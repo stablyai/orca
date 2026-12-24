@@ -187,8 +187,13 @@ export function codexPickedSkillText(
     return text
   }
   const names = [...new Set(skills.map((skill) => skill.name))]
-  const token = new RegExp(`(^|\\s)/(${names.map(escapeRegex).join('|')})(?![\\w:-])`, 'gu')
+  const token = new RegExp(`(^|\\s)/(${names.map(escapeRegex).join('|')})(?![\\w:/-])`, 'gu')
   return text.replace(token, (_, prefix: string, name: string) => `${prefix}$${name}`)
+}
+
+export function hasLeadingSkill(text: string, skills: readonly AgentJournalSkillRef[]): boolean {
+  const token = text.split(/\s/u, 1)[0]
+  return skills.some((skill) => token === `/${skill.name}`)
 }
 
 function textNamesSkill(text: string, name: string, sigil: '$' | '/'): boolean {
@@ -197,6 +202,7 @@ function textNamesSkill(text: string, name: string, sigil: '$' | '/'): boolean {
     // Match Codex mention boundaries: $review, ends at review.
     if (
       (sigil !== '/' || at === 0 || /\s/u.test(text.charAt(at - 1))) &&
+      !(sigil === '/' && text.charAt(at + token.length) === '/') &&
       !/[\w:-]/u.test(text.charAt(at + token.length))
     ) {
       return true

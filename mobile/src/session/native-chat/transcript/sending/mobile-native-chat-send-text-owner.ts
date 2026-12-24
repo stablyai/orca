@@ -1,3 +1,8 @@
+import { codexPickedSkillText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  readMobileNativeChatPickedSkills,
+  readMobileNativeChatSkillOrigin
+} from '../../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 
@@ -21,4 +26,23 @@ export function nativeChatSendTextOwner(
       intent?.onHandBack?.()
     }
   }
+}
+
+export function terminalSkillText(
+  agent: string | null,
+  text: string,
+  origin: MobileNativeChatSendOrigin,
+  intent: MobileNativeChatSendIntent | undefined
+) {
+  const skillOrigin =
+    intent?.queued?.skillOrigin ??
+    readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
+  const wireText =
+    agent === 'codex'
+      ? codexPickedSkillText(
+          text,
+          intent?.queued?.skills ?? readMobileNativeChatPickedSkills(origin.draftKey)
+        )
+      : text
+  return { skillOrigin, wireText }
 }

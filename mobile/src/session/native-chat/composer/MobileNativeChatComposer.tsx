@@ -1,5 +1,6 @@
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
 import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
+import { recordTypedSkill } from './menus/mobile-native-chat-composer-menu'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
 import {
   pruneMobileNativeChatDraftSkills,
@@ -135,6 +136,7 @@ export function MobileNativeChatComposer({
   })
   const menu = useMobileNativeChatComposerMenu({
     value,
+    skillOrigin: orca.skillOrigin,
     onChangeText: (text) => {
       if (editSession && draftScopeKey) {
         pruneMobileNativeChatDraftSkills(draftScopeKey, text)
@@ -148,7 +150,7 @@ export function MobileNativeChatComposer({
       }
     },
     refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,
-    onPickOrcaCommand: editSession ? undefined : orca.onPickCommand,
+    onPickCommand: editSession ? undefined : orca.onPickCommand,
     editing: editSession !== undefined,
     goalMode: goal.menu,
     agent,
@@ -211,6 +213,9 @@ export function MobileNativeChatComposer({
       goal.consumeBareGoal(value, () => onChangeText(''))
     ) {
       return
+    }
+    if (!editSession) {
+      recordTypedSkill(value, menu.catalog, sendSurfaceId, !structured)
     }
     // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
     // to hand the user back exactly what they typed (#14819).

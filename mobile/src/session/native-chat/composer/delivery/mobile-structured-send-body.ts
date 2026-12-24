@@ -36,12 +36,12 @@ export function mobileStructuredMessageText(
   agent: string | null,
   text: string,
   objective: string | null,
-  skills: readonly AgentJournalSkillRef[] = []
+  fallbackSkills: readonly AgentJournalSkillRef[] = []
 ): string {
   if (objective !== null) {
     return `/goal ${objective}`
   }
-  return agent === 'codex' ? codexPickedSkillText(text, skills) : text
+  return agent === 'codex' ? codexPickedSkillText(text, fallbackSkills) : text
 }
 
 export function prepareMobileStructuredSendBody(

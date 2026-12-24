@@ -13,8 +13,7 @@ import type { CatalogCommandDelivery } from '../../../../../../src/shared/agent-
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { healMobileNativeChatStaleInput } from '../../composer/delivery/mobile-native-chat-stale-input'
 import { classifyMobileNativeChatSend } from '../../composer/delivery/mobile-native-chat-send-classification'
-import { readMobileNativeChatSkillOrigin } from '../../composer/drafts/mobile-native-chat-draft-store'
-import { nativeChatSendTextOwner } from './mobile-native-chat-send-text-owner'
+import { nativeChatSendTextOwner, terminalSkillText } from './mobile-native-chat-send-text-owner'
 import {
   beginMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
@@ -122,9 +121,7 @@ export function useMobileNativeChatMessageSend(args: {
       }
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
       const owner = nativeChatSendTextOwner(intent, syncComposer ? restoreRejectedDraft : null)
-      const skillOrigin =
-        owner.skillOrigin ??
-        readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
+      const { skillOrigin, wireText } = terminalSkillText(agent, text, origin, intent)
       // Clear optimistically before slow/lost acknowledgements; only definite rejection restores the draft.
       if (syncComposer) {
         clearDraftForSend(origin, draftText)
@@ -187,7 +184,7 @@ export function useMobileNativeChatMessageSend(args: {
         : await sendMobileNativeChatMessageWithOutcome({
             client,
             terminal: handle,
-            text: buildNativeChatPasteBytes(text),
+            text: buildNativeChatPasteBytes(wireText),
             ...(resolvedLaunchDraft ? { resolvedLaunchDraft } : {}),
             deadline,
             ...(mobileClient ? { mobileClient } : {})

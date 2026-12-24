@@ -1,6 +1,7 @@
-import type {
-  StructuredAgentSessionSendControl,
-  StructuredAgentSessionAttachment
+import {
+  codexPickedSkillText,
+  type StructuredAgentSessionSendControl,
+  type StructuredAgentSessionAttachment
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -133,7 +134,10 @@ export function useStructuredAgentSessionSends(args: {
         sessionId,
         target,
         onCreated: request?.onCreated,
-        text,
+        text:
+          !takesSkills && activeAgent === 'codex' && request?.skills
+            ? codexPickedSkillText(text, request.skills)
+            : text,
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
         ...(request?.callerKeepsText ? { callerKeepsText: request.callerKeepsText } : {}),

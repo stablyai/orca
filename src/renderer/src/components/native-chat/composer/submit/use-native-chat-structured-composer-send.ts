@@ -13,7 +13,6 @@ import {
   captureNativeChatStagedInput
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import { promptSkillRefs } from '../editor/native-chat-prompt-document'
 import { useCallback, useRef } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -23,6 +22,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
+  resolveSkillRefs,
   prepareNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
   nativeChatStructuredSendFailureNotice
@@ -52,6 +52,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   isComposing: () => boolean
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
   classifySend: NativeChatPickerState['classifySend']
+  typedSkill?: NativeChatPickerState['typedSkill']
   clearSkillOrigin: () => void
   setDraft: (value: string) => void
   setCaret: (caret: number) => void
@@ -71,6 +72,7 @@ export function useNativeChatStructuredComposerSend({
   structuredTransport,
   isComposing,
   classifySend,
+  typedSkill,
   clearSkillOrigin,
   setDraft,
   setCaret
@@ -245,7 +247,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport,
         text,
         attachments,
-        promptSkillRefs(submission.draft?.document),
+        resolveSkillRefs(submittedText, submission.draft, typedSkill),
         {
           ...intent,
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
@@ -301,6 +303,7 @@ export function useNativeChatStructuredComposerSend({
     [
       agent,
       classifySend,
+      typedSkill,
       clearSkillOrigin,
       draftScopeKey,
       imageAttachments,

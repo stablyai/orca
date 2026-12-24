@@ -196,11 +196,12 @@ export function turnInputFor(
   const blocks = body.blocks as NativeChatBlock[]
   const text = blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
   const picked = pickedSkillsInText(text, body.skills ?? [], ['$', '/'])
+  const fallback = picked.filter((skill) => host.skillReport?.hasSkillPath(skill.path) === false)
   for (const block of blocks) {
     if (block.type === 'text' && block.text.length > 0) {
       input.push({
         type: 'text',
-        text: codexPickedSkillText(block.text, picked)
+        text: codexPickedSkillText(block.text, fallback)
       })
     } else if (block.type === 'image-ref' && block.path) {
       input.push({ type: 'localImage', path: block.path })
@@ -208,9 +209,9 @@ export function turnInputFor(
       input.push({ type: 'image', url: block.url })
     }
   }
-  // Unknown skill paths suppress plain $name resolution, so send only loaded files when known.
+  // Keep slash text for a file pick. A stale path would suppress Codex's plain $name resolution.
   for (const skill of picked) {
-    if (host.skillReport?.hasSkillPath(skill.path) !== false) {
+    if (!fallback.includes(skill)) {
       input.push({ type: 'skill', name: skill.name, path: skill.path })
     }
   }
