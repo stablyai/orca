@@ -36,13 +36,14 @@ export async function importCookiesFromFile(
   } catch {
     return browserCookieImportFailure('fileUnreadable')
   }
-  return importCookiesFromJson(rawContent, targetPartition)
+  return importCookiesFromJson(rawContent, targetPartition, options)
 }
 
 // Why: the agentcookie sync feeds the same JSON array as the file import, so both share one pipeline.
 export async function importCookiesFromJson(
   rawContent: string,
-  targetPartition: string
+  targetPartition: string,
+  options: { saveSessionCookies?: boolean } = {}
 ): Promise<BrowserCookieImportResult> {
   let parsed: unknown
   try {
