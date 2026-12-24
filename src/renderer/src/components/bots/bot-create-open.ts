@@ -2,12 +2,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotGroup } from '@/lib/bot-group-catalog'
-import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import {
   claimCreatedBotGroupInCurrentWindow,
   claimCreatedBotInCurrentWindow
 } from '@/lib/workspace/ownership/claim-created-in-window'
-import { isBotWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import type { Bot } from '../../../../shared/bot-types'
@@ -17,9 +16,8 @@ import { botErrorText } from './bot-presentation'
 /** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
  *  Create again would make a second group. */
 export function openCreatedBotGroup(group: BotGroup): void {
-  publishCreatedBotGroup(group)
   const open = async (): Promise<void> => {
-    if (isBotWindow()) {
+    if (isSecondarySidebarWindow()) {
       const claimed = await claimCreatedBotGroupInCurrentWindow(group)
       if (!claimed) {
         throw new Error(
@@ -53,7 +51,7 @@ export async function openCreatedBot(
   bot: Bot,
   reveal = () => openBotHomeTab(bot)
 ): Promise<boolean> {
-  if (isBotWindow()) {
+  if (isSecondarySidebarWindow()) {
     const claimed = await claimCreatedBotInCurrentWindow(bot).catch(() => false)
     if (!claimed) {
       toast.error(

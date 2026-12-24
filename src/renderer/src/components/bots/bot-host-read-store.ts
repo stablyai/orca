@@ -54,8 +54,8 @@ export type BotHostRead<T> = {
   reading: (key: string) => boolean
   /** Reading, or owed a read a hidden window deferred: the value may be behind. */
   pending: (key: string) => boolean
-  /** Told whenever some bot's `pending` flips; a value's listeners are not. */
-  subscribePending: (listener: () => void) => () => void
+  /** Told when this bot's `pending` flips, separately from its value. */
+  subscribePending: (key: string, listener: () => void) => () => void
   /** A notice the window deferred while hidden; pending until the next read starts. */
   noteMissed: (bot: BotRef) => void
 }
@@ -76,7 +76,7 @@ export function createBotHostRead<T>(
   options?: BotHostReadOptions<T>
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
-  const pendingListeners = new Set<() => void>()
+  const pendingListeners = new Map<string, Set<() => void>>()
   const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
     callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
@@ -194,7 +194,7 @@ export function createBotHostRead<T>(
           tell(landed)
         }
       }
-      tellBotReadPending(entry, pendingListeners, () => {
+      tellBotReadPending(entry, pendingListeners.get(key), () => {
         entry.inFlight = false
         if (entry.again && entries.get(key) === entry) {
           entry.again = false
@@ -271,7 +271,7 @@ export function createBotHostRead<T>(
     if (entry.timer) {
       clearTimeout(entry.timer)
     }
-    tellBotReadPending(entry, pendingListeners, () => (entry.scheduled = true))
+    tellBotReadPending(entry, pendingListeners.get(key), () => (entry.scheduled = true))
     const start = (): void => {
       entry.scheduled = false
       entry.timer = null
@@ -283,7 +283,7 @@ export function createBotHostRead<T>(
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
       } else if (!isBotReadPending(entry)) {
-        pendingListeners.forEach((listener) => listener())
+        pendingListeners.get(key)?.forEach((listener) => listener())
       }
     }
     const wait = now ? 0 : entry.startedAt + minIntervalMs - Date.now()

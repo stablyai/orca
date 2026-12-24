@@ -2,6 +2,17 @@ import {
   getTaskProjectPickerGroups,
   type TaskRepo
 } from '../../../../src/shared/work-items/task-repo-selection'
+import { createRecordedHostedRepoClassifier } from './hosted-repo-classifier'
+
+export {
+  classifyRecordedHostedRepoChange,
+  createRecordedHostedRepoClassifier,
+  hasDroppedHostedRepo,
+  isWideningFromRecordedSelection,
+  isWideningFromRecordedSelectionWithIndex,
+  type RecordedHostedRepoClassifier,
+  type RecordedHostedSnapshotAction
+} from './hosted-repo-classifier'
 
 export function isHostedTaskRepo(repo: Pick<TaskRepo, 'kind'>): boolean {
   return repo.kind !== 'folder'
@@ -66,8 +77,6 @@ export type HostedSourceRepoChange = {
   gitlabTodoSourceChanged: boolean
   droppedGitlabTodoSource: boolean
 }
-
-export type RecordedHostedSnapshotAction = 'keep' | 'invalidate' | 'reset'
 
 export type HostedRepoIndex<T extends TaskRepo = TaskRepo> = {
   byId: ReadonlyMap<string, readonly T[]>
@@ -171,79 +180,6 @@ export function taskStreamSourceSignature(
   )
 }
 
-/** True when a previously cached signature included at least one repo no longer in the next signature. */
-export function hasDroppedHostedRepo(previousSignature: string, nextSignature: string): boolean {
-  if (!previousSignature || previousSignature === nextSignature) {
-    return false
-  }
-  const nextSet = new Set(nextSignature ? nextSignature.split('\n') : [])
-  return previousSignature.split('\n').some((key) => !nextSet.has(key))
-}
-
-function recordedContainsSelectedRepo(
-  recordedSignature: string,
-  selectedRepoIds: ReadonlySet<string>
-): boolean {
-  return recordedSignature.split('\n').some((entry) => {
-    const sep = entry.indexOf('\0')
-    return selectedRepoIds.has(sep === -1 ? entry : entry.slice(sep + 1))
-  })
-}
-
-/** True when `recordedSignature` holds an explicitly selected repo that is currently absent from `index`. */
-export function isWideningFromRecordedSelectionWithIndex(
-  recordedSignature: string,
-  index: HostedRepoIndex,
-  selectedRepoIds: ReadonlySet<string>
-): boolean {
-  if (
-    selectedRepoIds.size === 0 ||
-    !recordedSignature ||
-    hasMatchingHostedRepo(index, selectedRepoIds)
-  ) {
-    return false
-  }
-  return recordedContainsSelectedRepo(recordedSignature, selectedRepoIds)
-}
-
-/** True when `recordedSignature` holds an explicitly selected repo that is currently absent from `repos`. */
-export function isWideningFromRecordedSelection(
-  recordedSignature: string,
-  repos: readonly TaskRepo[],
-  selectedRepoIds: ReadonlySet<string>
-): boolean {
-  if (
-    selectedRepoIds.size === 0 ||
-    !recordedSignature ||
-    repos.some((repo) => isHostedTaskRepo(repo) && selectedRepoIds.has(repo.id))
-  ) {
-    return false
-  }
-  return recordedContainsSelectedRepo(recordedSignature, selectedRepoIds)
-}
-
-/** Classifies whether a cached snapshot with a recorded source signature should stay, invalidate, or reset. */
-export function classifyRecordedHostedRepoChange(args: {
-  recorded: string
-  nextIndex: HostedRepoIndex
-  selectedRepoIds: ReadonlySet<string>
-  nextSignature: string
-}): RecordedHostedSnapshotAction {
-  const { recorded, nextIndex, selectedRepoIds, nextSignature } = args
-  if (recorded === nextSignature) {
-    return 'keep'
-  }
-  if (isWideningFromRecordedSelectionWithIndex(recorded, nextIndex, selectedRepoIds)) {
-    return 'keep'
-  }
-  if (hasDroppedHostedRepo(recorded, nextSignature)) {
-    return 'reset'
-  }
-  const currentlyWidened =
-    selectedRepoIds.size > 0 && !hasMatchingHostedRepo(nextIndex, selectedRepoIds)
-  return currentlyWidened ? 'keep' : 'invalidate'
-}
-
 /** Pre-indexes previous and next repo lists once per server-list update so diffing many cached queries stays O(P + L). */
 export function createServerRepoListDiffer(args: {
   repos: readonly TaskRepo[]
@@ -251,6 +187,7 @@ export function createServerRepoListDiffer(args: {
   nextServerRepos: readonly TaskRepo[]
 }) {
   const nextIndex = createHostedRepoIndex(args.repos)
+  const classifier = createRecordedHostedRepoClassifier(() => nextIndex)
   let prevIndex: HostedRepoIndex | null = null
   const getPrevIndex = (): HostedRepoIndex => {
     if (!prevIndex) {
@@ -275,8 +212,8 @@ export function createServerRepoListDiffer(args: {
     const nextMatched = hasMatchingHostedRepo(nextIndex, selectedRepoIds)
     const prevSig = resolveSourceSignatureWithIndex(previous, selectedRepoIds)
     const nextSig = resolveSourceSignatureWithIndex(nextIndex, selectedRepoIds)
-    const droppedRepos = hasDroppedHostedRepo(prevSig, nextSig)
-    const addedRepos = hasDroppedHostedRepo(nextSig, prevSig)
+    const droppedRepos = classifier.hasDropped(prevSig, nextSig)
+    const addedRepos = classifier.hasDropped(nextSig, prevSig)
     const widenedFromSelection =
       selectedRepoIds.size > 0 && !nextMatched && (prevMatched || !droppedRepos)
     const prevTodoKey = resolveTodoSignatureWithIndex(previous, selectedGitLabTodoRepoId)
