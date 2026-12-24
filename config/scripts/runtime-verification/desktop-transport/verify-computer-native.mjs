@@ -10,7 +10,12 @@ const checks = [
   {
     name: 'macOS Swift renderer/provider tests',
     command: 'swift',
-    args: ['test', '--package-path', 'native/computer-use-macos'],
+    args: [
+      'test',
+      '--package-path',
+      'native/computer-use-macos',
+      ...(process.env.GITHUB_ACTIONS === 'true' ? ['--disable-index-store'] : [])
+    ],
     enabled: process.platform === 'darwin'
   },
   {

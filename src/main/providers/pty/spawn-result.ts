@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { DaemonLaunchNote } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -10,6 +11,7 @@ import type { OpenCodeCliCapabilities } from '../../../shared/agent-launch/start
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 export type PtySpawnResult = TerminalLaunchResult & {
+  appliedCell?: PtyCellSize
   /** Execution-host probe; absent on older hosts and reattachments. */
   openCodeCapabilities?: OpenCodeCliCapabilities
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
@@ -52,6 +54,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
     generation: 'continued' | 'reset'
     /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
     connection?: number
+    /** Where the painted snapshot ends when a later re-snapshot covers more than `value`, the stream's attach point. */
+    snapshotValue?: number
   }
   /** Snapshot kitty flags seed hidden runtime query replies; renderers reassert after replay screen switches. */
   snapshotKittyKeyboardFlags?: number
@@ -73,4 +77,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
   coldRestore?: TerminalColdRestore
+  /** Main-only flag: daemon holds seeded scrollback from a replaced session; prefer daemon snapshots without re-parsing on main. */
+  historySeeded?: true
 }

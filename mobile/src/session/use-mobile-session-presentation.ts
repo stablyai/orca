@@ -1,8 +1,13 @@
 import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
+import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
+import {
+  sessionCommandDockShown,
+  type SessionCommandDockVisibilityState
+} from './mobile-session-command-dock-shown'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
@@ -20,7 +25,36 @@ function sessionPlaceLabel(name: string, branch: string | null, repo: string | n
   return repo && repo !== name ? repo : branch
 }
 
-export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel) {
+type MobileSessionPresentationScope = Pick<
+  MobileSessionBulkCloseModel,
+  | 'created'
+  | 'hostId'
+  | 'hostName'
+  | 'worktreeId'
+  | 'router'
+  | 'insets'
+  | 'connState'
+  | 'client'
+  | 'reconnectAttempts'
+  | 'lastConnectedAt'
+  | 'terminalsLoaded'
+  | 'activeHandle'
+  | 'creating'
+  | 'creatingBrowser'
+  | 'creatingMarkdown'
+  | 'hostEndpoint'
+  | 'initialSessionAutoCreateRef'
+  | 'handleCreateTerminal'
+  | 'visibleTabs'
+  | 'forceReconnectHost'
+  | 'activeSessionTab'
+  | 'worktreeName'
+  | 'worktreeBranch'
+  | 'worktreeRepo'
+> &
+  SessionCommandDockVisibilityState
+
+export function useMobileSessionPresentation(scope: MobileSessionPresentationScope) {
   const t = useMobileTranslation()
   const {
     created,
@@ -83,6 +117,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
 
   // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
   const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const hostRequestStalled = useHostRequestStalled(client, connState)
   // A session with nothing to draw says it is offline instead of showing an empty frame.
   const showOfflineState = presentedConnState !== 'connected' && nothingActive
   const statusLine = sessionStatusLine({
@@ -107,18 +142,16 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
         : statusLine.label
 
   const [sideRail, padAvailable] = [useShellSideRail(), useDirectionPadAvailable()]
-  const dockShown =
-    !scope.showNativeChat &&
-    !scope.activeMarkdownTab &&
-    !scope.activeFileTab &&
-    !scope.activeBrowserTab
-  const dockBottomInset = dockShown && (sideRail || padAvailable) ? 0 : insets.bottom
+  const dockBottomInset =
+    sessionCommandDockShown(scope) && (sideRail || padAvailable) ? 0 : insets.bottom
   return {
     presentedConnState,
+    hostRequestStalled,
     showLoadingState,
     showEmptyState,
     showOfflineState,
     connectionVerdict,
+    connectionStatusLabel: statusLine?.label ?? null,
     showConnectionRetry,
     connectionEscalated,
     statusDot,

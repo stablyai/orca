@@ -1,8 +1,6 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
 import { useAppStore } from '@/store/index'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
-import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
+import { appStoreActions } from '@/store/actions'
 import {
   attachEphemeralVmRuntimeToWorkspace,
   cleanupEphemeralVmRuntimeForFailedCreate,
@@ -20,19 +18,26 @@ import {
   worktreeCreationAgentLaunchOptions,
   windowStartupAfterCreate
 } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
-import {
-  launchStructuredWorktreeSession,
-  type WorktreeCreationStructuredSessionResult
-} from '@/lib/workspace/creation/worktree-creation-structured-session'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
-import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
-import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
-import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import {
   isCreatedWorkspaceInView,
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
-import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
+import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
+import {
+  currentWindowKey,
+  isSecondarySidebarWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isDirectUserPairedRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
+import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
 export async function executeWorktreeCreation(
@@ -49,16 +54,17 @@ export async function executeWorktreeCreation(
     return
   }
 
-  const structuredLaunch = preparedRequest.agentLaunchRoute === 'structured-native-chat'
+  // Checkout may run on another host. It must not start a terminal while the user can still choose Chat.
+  const deferAgentLaunch =
+    preparedRequest.agentLaunchRoute === 'structured-native-chat' || preparedRequest.canSwitchToChat
   const creationHostId =
     preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
-  const onCreationHost = creationHostId ? { executionHostId: creationHostId } : {}
-  const hostAgentLaunch = hostPlannableAgentLaunch(preparedRequest)
+  const hostAgentLaunch = deferAgentLaunch ? undefined : hostPlannableAgentLaunch(preparedRequest)
   let result: CreatedWorktreeResult
   try {
     const provisionedRoot = getProvisionedRootCreateOptions(preparedRequest)
     const backendStartup =
-      provisionedRoot || structuredLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
+      provisionedRoot || deferAgentLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
     result = await useAppStore
       .getState()
       .createWorktree(
@@ -91,8 +97,9 @@ export async function executeWorktreeCreation(
           ...setupCreateArgs(preparedRequest),
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
           memberBaseBranches: preparedRequest.memberBaseBranches,
+          selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
-          ...worktreeCreationAgentLaunchOptions(preparedRequest),
+          ...(deferAgentLaunch ? {} : worktreeCreationAgentLaunchOptions(preparedRequest)),
           executionHostId: creationHostId,
           ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
           ...(preparedRequest.displayNameKind
@@ -105,7 +112,7 @@ export async function executeWorktreeCreation(
             ? { linkedTaskSourceContext: preparedRequest.linkedTaskSourceContext }
             : {}),
           // Why: the remote host must own task-draft startup so its initial terminal is the agent, not an idle fallback shell.
-          ...(!structuredLaunch &&
+          ...(!deferAgentLaunch &&
           !backendStartup &&
           preparedRequest.agent &&
           preparedRequest.launchDraftPrompt
@@ -129,6 +136,7 @@ export async function executeWorktreeCreation(
     if (recoverWorktreeLegacyPreparation(creationId, preparedRequest, error)) {
       return
     }
+    verifyRefusingHost(creationHostId, error)
     showWorktreeCreationError(
       useAppStore.getState(),
       creationId,
@@ -151,166 +159,106 @@ export async function executeWorktreeCreation(
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
-  const backendSpawned = result.startupTerminal?.spawned === true
-  const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)
-  const startupOpt = windowStartup.startup
+  // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
+  let claimedIntoThisWorkspaceWindow = false
+  if (isSecondarySidebarWindow() && result.ownerWindowKey !== currentWindowKey()) {
+    const resolvedHostId =
+      normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
+    claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({
+      hostId: resolvedHostId,
+      workspaceKey: worktree.id,
+      instanceId: worktree.instanceId
+    })
+  }
 
-  // Hand off only if still viewing creation/new workspace; preserve later navigation and toast instead (#9944).
+  // Take the final choice and close the switch in one turn, before either window launches.
+  const pending = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!pending) {
+    return
+  }
+  const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
+  if (launchRequest.canSwitchToChat) {
+    appStoreActions.updatePendingWorktreeCreation(creationId, {
+      request: { ...launchRequest, canSwitchToChat: false }
+    })
+  }
+  const structuredLaunch = launchRequest.agentLaunchRoute === 'structured-native-chat'
+  const otherOwner = claimedIntoThisWorkspaceWindow
+    ? null
+    : resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
+        repoId: launchRequest.repoId,
+        hasParentWorktree: Boolean(launchRequest.parentWorktreeId)
+      })
+  if (otherOwner) {
+    const backendSpawned = result.startupTerminal?.spawned === true
+    const windowStartup = windowStartupAfterCreate(creationId, launchRequest, result)
+    const setupIsOnlySurface = launchRequest.setupOnly === true && result.setup !== undefined
+    const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
+    if (!backendSpawned && !result.hostPlannedStartup) {
+      await dispatchWorktreeCreationInOwnerWindow({
+        creationId,
+        request: launchRequest,
+        result,
+        target: otherOwner,
+        startupOpt: windowStartup.startup,
+        defaultTabs,
+        structuredLaunch,
+        creationHostId
+      })
+    }
+    await completeWorktreeCreation({
+      creationId,
+      request: launchRequest,
+      worktreeId: worktree.id,
+      structuredLaunchAccepted: structuredLaunch,
+      activation: false,
+      primaryTabId: null,
+      startupTerminalTabId: result.startupTerminal?.tabId,
+      startupAgent: result.worktree.createdWithAgent ?? undefined,
+      backendSpawned,
+      hostPlannedStartup: result.hostPlannedStartup === true,
+      focusOnCompletion: false,
+      ownedElsewhere: true
+    })
+    return
+  }
+
+  // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944, §5.5).
   const shouldActivateOnCompletion = isCreatedWorkspaceInView(
     useAppStore.getState(),
     creationId,
     worktree.id,
     originView
   )
-  const setupIsOnlySurface = preparedRequest.setupOnly === true && result.setup !== undefined
-  const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
-
-  let activation: ActivateAndRevealResult | false = false
-  let primaryTabId: string | null = null
-  if (shouldActivateOnCompletion && !structuredLaunch) {
-    try {
-      const prepared = prepareCreatedWorktreeActivation({
-        creationId,
-        request: preparedRequest,
-        result,
-        windowStartup,
-        defaultTabs,
-        setupIsOnlySurface,
-        executionHostId: creationHostId
-      })
-      primaryTabId = prepared.primaryTabId
-      activation = activateAndRevealWorktree(worktree.id, prepared.options)
-      primaryTabId ??= activation === false ? null : activation.primaryTabId
-    } catch (error) {
-      console.error('worktree create: activate-and-reveal failed', worktree.id, error)
-      // Activation can publish then throw; only freshly seeded/stamped startup tabs prove primary ownership, never default order.
-      const stateAfterActivationFailure = useAppStore.getState()
-      const existingTabs = stateAfterActivationFailure.tabsByWorktree[worktree.id] ?? []
-      const launchAgent = startupOpt?.launchAgent ?? preparedRequest.agent
-      const verifiedLaunchTabId =
-        result.startupTerminal?.tabId ??
-        (launchAgent ? existingTabs.find((tab) => tab.launchAgent === launchAgent)?.id : undefined)
-      if (verifiedLaunchTabId && !primaryTabId) {
-        // Startup terminal ids and stamped agent tabs are the only safe primary
-        // ids when activation returned no result.
-        primaryTabId = verifiedLaunchTabId
-      } else if (!primaryTabId && (existingTabs.length === 0 || startupOpt)) {
-        try {
-          primaryTabId = ensureWorktreeHasInitialTerminal(
-            useAppStore.getState(),
-            worktree.id,
-            startupOpt,
-            result.setup,
-            preparedRequest.issueCommand,
-            defaultTabs,
-            // Activation failed before providing its promised surface, so recovery must seed one.
-            { ...onCreationHost, ...windowStartup.terminalOptions }
-          )
-        } catch (recoveryError) {
-          console.error('worktree create: recovery seed failed', worktree.id, recoveryError)
-        }
-      }
-      if (!backendSpawned) {
-        try {
-          ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
-            startup: startupOpt,
-            agent: windowStartup.agent,
-            unknownHostCountIsEmpty: true
-          })
-        } catch (recoveryError) {
-          console.error('worktree create: after-wake recovery failed', worktree.id, recoveryError)
-        }
-      }
-    }
-  } else {
-    // Why: backgrounded creates still need explicit setup/issue terminals, but must not activate them.
-    const hasExplicitTerminalWork = Boolean(
-      startupOpt || result.setup || preparedRequest.issueCommand || defaultTabs
-    )
-    const callerProvidesSurface = preparedRequest.agent !== null || setupIsOnlySurface
-    if (preparedRequest.agent === null || hasExplicitTerminalWork) {
-      try {
-        primaryTabId = ensureWorktreeHasInitialTerminal(
-          useAppStore.getState(),
-          worktree.id,
-          startupOpt,
-          result.setup,
-          preparedRequest.issueCommand,
-          defaultTabs,
-          {
-            activateCreatedTabs: false,
-            ...onCreationHost,
-            ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
-            ...windowStartup.terminalOptions
-          }
-        )
-      } catch (error) {
-        console.error('worktree create: initial terminal seeding failed', worktree.id, error)
-      }
-      try {
-        mountCreatedWorktreeStartupTabsInBackground(worktree.id)
-      } catch (error) {
-        console.error('worktree create: background terminal mount failed', worktree.id, error)
-      }
-    }
-    if (!structuredLaunch && !backendSpawned) {
-      try {
-        ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
-          startup: startupOpt,
-          agent: windowStartup.agent,
-          activate: false,
-          // Why: this client just created the workspace, so it starts empty.
-          unknownHostCountIsEmpty: true
-        })
-      } catch (error) {
-        console.error('worktree create: after-wake terminal seeding failed', worktree.id, error)
-      }
-    }
-  }
-
-  let structuredLaunchAccepted = structuredLaunch
-  const { agentLaunchRoute } = preparedRequest
-  if (agentLaunchRoute === 'structured-native-chat' && preparedRequest.agent) {
-    let structuredSession: WorktreeCreationStructuredSessionResult | null = null
-    try {
-      structuredSession = await launchStructuredWorktreeSession({
-        creationId,
-        request: preparedRequest,
-        agentLaunchRoute,
-        worktreeId: worktree.id,
-        shouldActivateOnCompletion,
-        activation,
-        primaryTabId
-      })
-    } catch (error) {
-      // Guard plan.launch’s synchronous prologue too; treat escaped failure as accepted and still finish creation.
-      console.error('worktree create: structured session launch failed', worktree.id, error)
-    }
-    if (structuredSession) {
-      structuredLaunchAccepted = structuredSession.accepted
-      activation = structuredSession.activation
-      primaryTabId = structuredSession.primaryTabId
-      if (structuredSession.cancelled || structuredSession.retainedInput) {
-        return
-      }
-    }
-  }
-
-  if (!shouldActivateOnCompletion && useAppStore.getState().pendingWorktreeCreations[creationId]) {
-    showWorktreeCreationReadyToast(worktree, creationHostId)
-  }
-
-  await completeWorktreeCreation({
+  await launchCreatedWorktreeInWindow({
     creationId,
-    request: preparedRequest,
-    worktreeId: worktree.id,
-    structuredLaunchAccepted,
-    activation,
-    primaryTabId,
-    startupTerminalTabId: result.startupTerminal?.tabId,
-    startupAgent: result.worktree.createdWithAgent ?? undefined,
-    backendSpawned,
-    hostPlannedStartup: result.hostPlannedStartup === true,
-    focusOnCompletion: shouldActivateOnCompletion
+    request: launchRequest,
+    result,
+    creationHostId,
+    shouldActivateOnCompletion
   })
+}
+
+/** A refused request may beat host status there; one forced check lets the failed card offer Re-pair. */
+function verifyRefusingHost(hostId: string | null | undefined, error: unknown): void {
+  const host = hostId ? parseExecutionHostId(hostId) : null
+  if (host?.kind !== 'runtime' || !(error instanceof RuntimeRpcCallError)) {
+    return
+  }
+  const environment = useAppStore
+    .getState()
+    .runtimeEnvironments.find((entry) => entry.id === host.environmentId)
+  // Managed, Connect and Relay hosts own their recovery; a forced check would bypass their backoff.
+  if (
+    error.code !== 'unauthorized' ||
+    !environment ||
+    !isDirectUserPairedRuntimeEnvironment(environment)
+  ) {
+    return
+  }
+  void window.api.runtimeEnvironments
+    .getStatus({ selector: host.environmentId, timeoutMs: 10_000, force: true })
+    .catch(() => null)
+    .then(() => useAppStore.getState().readRuntimeHostStatusSnapshots())
+    .catch(() => {})
 }

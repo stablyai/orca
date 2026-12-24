@@ -30,7 +30,7 @@ import type { RolloutTarget } from './codex-rollout-workspace-references'
 
 const STATE_DB = /^state_(\d+)\.sqlite$/
 const CLI_UNSUPPORTED =
-  /unrecognized subcommand|unknown (?:sub)?command|invalid subcommand|no such command|unexpected argument ['"]?(?:delete|--force)['"]?|Usage:\s+codex\s+\[OPTIONS\]\s+\[PROMPT\]/i
+  /unrecognized subcommand|unknown (?:sub)?command|invalid subcommand|no such command|unexpected argument ['"]?(?:--no-daemon|delete|--force)['"]?|Usage:\s+codex\s+\[OPTIONS\]\s+\[PROMPT\]/i
 const CLI_UNAVAILABLE =
   /\bENOENT\b|not recognized as an internal or external command|command not found|spawn\b.*\bno such file or directory/i
 
@@ -50,12 +50,13 @@ export type HomeStateDbStatus =
   | { kind: 'present'; sqliteKey: string; dbDir: string; stateDbPath: string; isStore: boolean }
   | { kind: 'unreadable'; error: string }
 export type DbGroup = {
+  sqliteKey: string
   dbDir: string
   stateDbPath: string
   homes: { homePath: string; isStore: boolean }[]
   entries: NameState[]
 }
-export type TrackedChildFile = { path: string; size: number }
+export type TrackedChildFile = { path: string; size: number; content: string; nlink: bigint }
 
 const errStr = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -112,7 +113,7 @@ export async function probeCodexDeleteSupport(
   const res = await runProcess(
     {
       program,
-      args: ['delete', '--help'],
+      args: ['--no-daemon', 'delete', '--help'],
       env: process.env,
       timeoutMs: 10_000,
       maxOutputBytes: 65536,
@@ -211,7 +212,7 @@ export const rolloutPathWithZstTwin = (filePath: string): [string, string] => [
 ]
 
 export type GroupInspectOutcome =
-  | { kind: 'ok'; tracked: TrackedChildFile[]; childIds: string[] }
+  | { kind: 'ok'; tracked: TrackedChildFile[]; children: [string, string][] }
   | { kind: 'blocked'; block: 'protected' | 'spawnedChild' | RolloutUnlinkBlock }
   | { kind: 'unreadable'; error: string }
 
@@ -232,11 +233,10 @@ export async function vetSpawnedChildDescendants(args: {
       names: await args.archivedOf(homePath)
     }))
   )
-  if (archLists.some((a) => a.names === null)) {
-    return { kind: 'unreadable', error: 'Could not list archived_sessions.' }
-  }
-  if (archLists.some((a) => a.names === 'blocked')) {
-    return { kind: 'blocked', block: 'spawnedChild' }
+  if (archLists.some((a) => a.names === null || a.names === 'blocked')) {
+    return archLists.some((a) => a.names === null)
+      ? { kind: 'unreadable', error: 'Could not list archived_sessions.' }
+      : { kind: 'blocked', block: 'spawnedChild' }
   }
   const results = await Promise.all(
     args.children.map(async (child) => {
@@ -250,51 +250,49 @@ export async function vetSpawnedChildDescendants(args: {
       ) {
         return { kind: 'blocked' as const, block: 'spawnedChild' as const }
       }
-      const paths: string[] = [...rolloutPathWithZstTwin(child.rolloutPath)]
-      for (const { homePath, names } of archLists) {
-        if (Array.isArray(names)) {
-          for (const n of names) {
-            if (codexRolloutThreadId(n) === child.id) {
-              paths.push(join(homePath, 'archived_sessions', n))
-            }
-          }
-        }
-      }
+      const paths = [
+        ...rolloutPathWithZstTwin(child.rolloutPath),
+        ...archLists.flatMap(({ homePath, names }) =>
+          Array.isArray(names)
+            ? names
+                .filter((n) => codexRolloutThreadId(n) === child.id)
+                .map((n) => join(homePath, 'archived_sessions', n))
+            : []
+        )
+      ]
       const checks = await Promise.all(
-        [...new Set(paths)].map(async (filePath) => {
-          const safe = await isPathSafeOutsideProtectedRoots(filePath, args.protectedRoots)
-          if (!safe.safe) {
-            return 'blocked' as const
+        [...new Set(paths)].map(async (p): Promise<'absent' | 'blocked' | TrackedChildFile> => {
+          const safe = await isPathSafeOutsideProtectedRoots(p, args.protectedRoots)
+          if (!safe.safe || !safe.exists) {
+            return safe.safe ? 'absent' : 'blocked'
           }
-          if (!safe.exists) {
-            return 'absent' as const
-          }
-          if (!args.shouldDeletePath || !(await args.shouldDeletePath(filePath))) {
-            return 'blocked' as const
-          }
-          const st = await lstat(filePath).catch(() => null)
-          return st?.isFile() ? ({ path: filePath, size: st.size } as const) : ('blocked' as const)
+          const ok = args.shouldDeletePath && (await args.shouldDeletePath(p))
+          const st = ok ? await lstat(p, { bigint: true }).catch(() => null) : null
+          const content = st && (st.ino === 0n ? `path:${p}` : `${st.dev}:${st.ino}`)
+          return st?.isFile() && content
+            ? { path: p, size: Number(st.size), content, nlink: st.nlink }
+            : 'blocked'
         })
       )
       return checks.includes('blocked')
         ? { kind: 'blocked' as const, block: 'spawnedChild' as const }
         : {
             kind: 'ok' as const,
-            childId: child.id,
+            entry: [child.id, child.rolloutPath] satisfies [string, string],
             files: checks.filter((x): x is TrackedChildFile => typeof x === 'object')
           }
     })
   )
-  const trackedByPath = new Map<string, TrackedChildFile>()
-  const childIds: string[] = []
+  const tracked = new Map<string, TrackedChildFile>()
+  const children: [string, string][] = []
   for (const r of results) {
     if (r.kind !== 'ok') {
       return r
     }
-    childIds.push(r.childId)
-    r.files.forEach((f) => trackedByPath.set(norm(f.path), f))
+    children.push(r.entry)
+    r.files.forEach((f) => tracked.set(process.platform === 'linux' ? f.path : norm(f.path), f))
   }
-  return { kind: 'ok', tracked: [...trackedByPath.values()], childIds }
+  return { kind: 'ok', tracked: [...tracked.values()], children }
 }
 
 export function createPendingThreadTracker(targets: readonly RolloutTarget[]) {

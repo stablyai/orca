@@ -29,7 +29,7 @@ import {
   throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
-import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -44,8 +44,11 @@ export type WorkspaceCleanupGitEvidence = {
   merge?: WorkspaceCleanupMergeEvidence
   headOnRemote?: boolean
   atRiskLocalFiles: WorktreeAtRiskLocalFiles | null
+  /** Live branch ref from `git status` (`''` when detached); absent when Git was not read. */
+  branch?: string
   missingCheckout?: boolean
   blockers: WorkspaceCleanupBlocker[]
+  blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
 }
 
 /** Unique changed paths; null when the status read was capped, since the total is then unknown. */
@@ -74,6 +77,8 @@ export type WorkspaceCleanupLocalGitEvidence = {
   checkedAt: number
   dirtyFileCount: number | null
   atRiskLocalFiles: WorktreeAtRiskLocalFiles
+  /** Live branch ref from `git status` (`''` when detached). */
+  branch?: string
   missingCheckout?: boolean
 }
 
@@ -194,12 +199,13 @@ async function readLocalGitEvidence(
       missingCheckout: true
     }
   }
-  const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
+  const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
   let status: GitStatusResult
   try {
     status = await withWorkspaceCleanupTimeout(
       (signal) =>
         getStatus(worktree.path, {
+          admissionTier: 'background',
           includeLineStats: false,
           signal,
           ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
@@ -224,7 +230,8 @@ async function readLocalGitEvidence(
     upstreamBehind: hasUpstream ? behind : null,
     checkedAt,
     dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
-    atRiskLocalFiles: await readCleanupAtRiskLocalFiles(worktree, repo, signal)
+    atRiskLocalFiles: await readCleanupAtRiskLocalFiles(worktree, repo, signal),
+    branch: status.branch ?? ''
   }
 }
 
@@ -238,8 +245,10 @@ async function readRefGitEvidence(
   coordinatorBranch: string | null | undefined
 ): Promise<WorkspaceCleanupRefGitEvidence> {
   const missingCheckout = local.missingCheckout === true
+  const effectiveWorktree =
+    local.branch !== undefined ? { ...worktree, branch: local.branch } : worktree
   const merge = await readWorkspaceCleanupMergeEvidence(
-    worktree,
+    effectiveWorktree,
     repo,
     prCache,
     repoRefs,
@@ -282,16 +291,11 @@ function combineGitEvidence({
   local,
   refs
 }: WorkspaceCleanupGitEvidenceHalves): WorkspaceCleanupGitEvidence {
-  const blockers: WorkspaceCleanupBlocker[] = []
-  if (!local.clean) {
-    blockers.push('dirty-files')
-  }
-  if (refs.unpushed) {
-    blockers.push(refs.unpushed)
-  }
-  if (hasWorktreeAtRiskLocalFiles(local.atRiskLocalFiles)) {
-    blockers.push('ignored-files')
-  }
+  const blockers: WorkspaceCleanupBlocker[] = [
+    ...(local.clean ? [] : (['dirty-files'] as const)),
+    ...(refs.unpushed ? [refs.unpushed] : []),
+    ...(hasWorktreeAtRiskLocalFiles(local.atRiskLocalFiles) ? (['ignored-files'] as const) : [])
+  ]
   return {
     clean: local.clean,
     upstreamAhead: local.upstreamAhead,
@@ -301,6 +305,7 @@ function combineGitEvidence({
     ...(refs.merge ? { merge: refs.merge } : {}),
     ...(refs.headOnRemote ? { headOnRemote: true } : {}),
     atRiskLocalFiles: local.atRiskLocalFiles,
+    ...(local.branch !== undefined ? { branch: local.branch } : {}),
     ...(local.missingCheckout ? { missingCheckout: true } : {}),
     blockers
   }
@@ -315,7 +320,7 @@ async function readCleanupAtRiskLocalFiles(
     return await readWorktreeAtRiskLocalFiles({
       worktreePath: worktree.path,
       mainCheckoutPath: repo.path,
-      gitOptions: signal ? { signal } : {},
+      gitOptions: { admissionTier: 'background', ...(signal ? { signal } : {}) },
       deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
     })
   } catch (error) {

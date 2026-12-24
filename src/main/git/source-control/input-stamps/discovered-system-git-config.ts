@@ -18,14 +18,17 @@ export function recordDiscoveredSystemConfigFiles(
     return
   }
   const candidateKeys = new Set(candidates.map(configFileKey))
+  // Origins arrive in Git's read order (system, global, then repository), so every origin from the
+  // repository's own config onward, including its unconditional includes, is repo-scoped.
   for (const originFile of originFiles) {
-    const originKey = configFileKey(originFile)
     if (
-      !candidateKeys.has(originKey) &&
-      !conditionalIncludeTargets.has(originKey) &&
-      !isWithinDirectory(originFile, locations.commonDir) &&
-      !isWithinDirectory(originFile, locations.gitDir)
+      isWithinDirectory(originFile, locations.commonDir) ||
+      isWithinDirectory(originFile, locations.gitDir)
     ) {
+      return
+    }
+    const originKey = configFileKey(originFile)
+    if (!candidateKeys.has(originKey) && !conditionalIncludeTargets.has(originKey)) {
       discoveredSystemConfigFiles.set(originKey, originFile)
     }
   }

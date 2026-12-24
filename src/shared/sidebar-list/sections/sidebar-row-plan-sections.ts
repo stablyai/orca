@@ -7,7 +7,7 @@ import type {
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
   SidebarPRGroupReader,
-  SectionGroupBy
+  WorktreeGroupBy
 } from '../row-types'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import {
@@ -27,7 +27,7 @@ export type SidebarOccurrenceSection = WorktreeOccurrenceSection<Worktree> & {
 }
 
 export function buildSidebarOccurrenceSections(args: {
-  groupBy: SectionGroupBy
+  groupBy: WorktreeGroupBy
   sortBy: WorkspaceSortBy
   pinned: readonly Worktree[]
   natural: readonly Worktree[]
@@ -73,7 +73,7 @@ export function buildSidebarOccurrenceSections(args: {
       ? folders.boundRowsByGroupId(natural, displayRootByIdentity, lineageChildren)
       : null
   // Rows under a folder still count in their own projects; only their display moves.
-  const naturalWorktrees = folders.projectRows(natural, groupBy === 'repo')
+  const naturalWorktrees = folders.projectRows(natural, folderBound?.bound)
   const groups: OrderedGroupEntry[] =
     groupBy === 'none'
       ? [[ALL_GROUP_KEY, { label: '', items: naturalWorktrees, repoIds: new Set() }]]

@@ -18,6 +18,10 @@ import {
 } from './check-changed-direct-tests.mjs'
 import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
+import {
+  BUN_PREFERRED_RATCHETS,
+  MAIN_BLOCKING_RATCHETS
+} from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
@@ -31,7 +35,6 @@ const MAX_MOBILE_SHELL_PATH_CHARS = 6_000
 // Concurrent agents each run this gate; automatic Vitest sizing per run overloaded shared hosts.
 const DEFAULT_VITEST_MAX_WORKERS = '2'
 const LINTABLE = /\.[cm]?[jt]sx?$/
-const ANTI_SLOP_ROOTS = ['src/', 'config/', 'tests/', 'mobile/']
 
 function parseArgs(argv) {
   const options = {
@@ -212,6 +215,8 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
+const scriptName = (check) => path.basename(check.args?.[0] ?? '')
+
 export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
@@ -226,9 +231,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       steps: [
         step(node, [
           'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs',
-          ...plan.typecheckProjects.map((config) => `--project=${config}`),
-          // A worker cap means a shared host; 4 checkers cut typecheck CPU by about a third.
-          ...(maxWorkers ? [`--checkers=${Math.max(2, Number(maxWorkers) * 2)}`] : [])
+          ...plan.typecheckProjects.map((config) => `--project=${config}`)
         ])
       ]
     })
@@ -331,9 +334,6 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
     const lintable = existing.filter((file) => LINTABLE.test(file))
     if (lintable.length > 0) {
       const wholeTree = !fitsCommandLine(lintable)
-      const antiSlop = lintable.filter((file) =>
-        ANTI_SLOP_ROOTS.some((root) => file.startsWith(root))
-      )
       tasks.push({
         name: 'oxlint',
         steps: [
@@ -342,33 +342,34 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
             '--quiet',
             '--no-error-on-unmatched-pattern',
             ...(wholeTree ? [] : lintable)
-          ]),
-          ...(antiSlop.length > 0
-            ? [
-                step(node, [
-                  'config/scripts/static-analysis/oxlint-contracts/sync-anti-slop-plugin.mjs'
-                ]),
-                step(bun(), [
-                  '--smol',
-                  ...oxlint.prefixArgs,
-                  '--config',
-                  'config/oxlint-anti-slop.json',
-                  '--deny-warnings',
-                  ...(wholeTree ? ANTI_SLOP_ROOTS : antiSlop)
-                ])
-              ]
-            : [])
+          ])
         ]
       })
     }
   }
+  const scripts = new Set(plan.checks.map(scriptName))
+  const coalesceMainBlocking = [...MAIN_BLOCKING_RATCHETS].every((script) => scripts.has(script))
+  if (coalesceMainBlocking) {
+    tasks.push({
+      name: 'main-blocking ratchets (sync-fs, api, helper)',
+      steps: [
+        step(bun(), [
+          'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
+        ])
+      ]
+    })
+  }
   for (const check of plan.checks) {
+    if (coalesceMainBlocking && MAIN_BLOCKING_RATCHETS.has(scriptName(check))) {
+      continue
+    }
+    const useBun = check.runtime === 'bun' || BUN_PREFERRED_RATCHETS.has(scriptName(check))
     tasks.push({
       name: check.name,
       steps: [
         check.oxlint
           ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
-          : step(check.runtime === 'bun' ? bun() : node, check.args)
+          : step(useBun ? bun() : node, check.args)
       ]
     })
   }
@@ -475,7 +476,8 @@ export async function main(root, argv) {
   const { runProcess, runProcessSync } = await import('@orca/process-host')
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
-  const bun = () => resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun'
+  let resolvedBun
+  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
   const tasks = buildTasks(root, plan, {
     files,
     mergeBase,

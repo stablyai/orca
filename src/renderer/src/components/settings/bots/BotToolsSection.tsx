@@ -1,18 +1,19 @@
-import React, { useId, useState } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
-import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
-import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
-import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
-import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
+import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
+import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotToolKeyEntry'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
-import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
-import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/bot-tool-checks'
-import { retryBotToolCheck } from '@/components/bots/bot-tools-revision'
+import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
+import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
+import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
+import { retryBotToolCheck } from '@/components/bots/tools/bot-tools-revision'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
@@ -28,19 +29,20 @@ import {
 import { cn } from '@/lib/class-names'
 import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../../shared/composio/composio-apps'
 
 function OwnToolRow(props: {
   bot: Bot
   tool: BotOwnTool
   problem: BotToolProblem | undefined
+  onEdit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { bot, tool, problem } = props
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(false)
   const signIn = useBotToolSignInAction(bot, tool, problem)
   const keyFix = useBotToolKeyFix(tool, busy)
   const run = (action: () => Promise<void>) => {
@@ -49,9 +51,31 @@ function OwnToolRow(props: {
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
+  const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
-  const other = problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  const hasCheckAgain = Boolean(other)
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const checkAgainRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasCheckAgain && restoreFocus.current) {
+      restoreFocus.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        editButtonRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasCheckAgain])
   const signInPicker =
     !keyFix && signIn.action?.choices ? (
       <ConnectorPageBrowserPicker
@@ -82,6 +106,7 @@ function OwnToolRow(props: {
             }
           : null
       }
+      checking={checking}
       notice={
         keyFix ? (
           <ConnectorStatus label={keyFix.line} tone="attention" checking={false} />
@@ -109,14 +134,25 @@ function OwnToolRow(props: {
           {tool.detail}
         </p>
         {other ? (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
+          <Button
+            ref={checkAgainRef}
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={retryBotToolCheck}
+          >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
         ) : null}
-        <Button variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
+        <Button
+          ref={editButtonRef}
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          onClick={props.onEdit}
+        >
           {t('settings.bots.edit', 'Edit')}
         </Button>
-        <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -140,7 +176,7 @@ function OwnToolRow(props: {
         <p
           className={cn(
             'mt-2 text-xs leading-5 text-muted-foreground',
-            !botToolProblemOwnWords(other) && 'font-mono'
+            !botToolProblemOwnWords(other) && other?.kind !== 'unconfirmed' && 'font-mono'
           )}
         >
           {otherText}
@@ -211,11 +247,9 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              <span className="truncate">{botToolTitle(tool.name)}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{botToolTitle(tool.name)}</span>
               {tool.plugin ? (
-                <span className="text-xs text-muted-foreground">
-                  {t('settings.bots.tools.plugin', 'Plugin')}
-                </span>
+                <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
               ) : null}
             </li>
           ))}
@@ -257,12 +291,22 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const { view } = useBotTools(bot)
-  const [adding, setAdding] = useState(false)
+  // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
+  const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })
   const tools = view.status === 'ready' ? view.tools : null
+  // The Composio row is this tool, drawn as its app catalog.
+  const ownTools = tools?.own.filter((tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail)) ?? []
+  const title = t('settings.bots.tools.title', 'Tools')
+  // Composio's row counts though it may draw nothing; the cap is measured from the rows shown.
+  const rowCount =
+    (tools?.hostMcpServers !== undefined ? 1 : 0) +
+    1 +
+    ownTools.length +
+    (tools && tools.inherited.length > 0 ? 1 : 0)
   return (
     <section className="space-y-3">
       <SettingsSubsectionHeader
-        title={t('settings.bots.tools.title', 'Tools')}
+        title={title}
         description={
           tools?.hostMcpServers
             ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
@@ -270,37 +314,45 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
         }
       />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        {/* Present only from a host that serves MCP servers. */}
-        {tools?.hostMcpServers !== undefined ? (
-          <BotHostMcpServersRow
-            bot={bot}
-            enabled={tools.hostMcpServers}
-            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
-          />
-        ) : null}
-        <ComposioToolRow bot={bot} />
-        {tools
-          ? tools.own
-              // The Composio row above is this tool, drawn as its app catalog.
-              .filter((tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail))
-              .map((tool) => (
-                <OwnToolRow
-                  key={tool.name}
-                  bot={bot}
-                  tool={tool}
-                  problem={view.status === 'ready' ? view.problems[tool.name] : undefined}
-                />
-              ))
-          : null}
-        {tools && tools.inherited.length > 0 ? (
-          <InheritedToolsRow agent={bot.agent} tools={tools.inherited} />
-        ) : null}
+        <SettingsGroupScrollRows
+          rowCount={rowCount}
+          label={title}
+          inset
+          rowsClassName="divide-y divide-border"
+        >
+          {/* Present only from a host that serves MCP servers. */}
+          {tools?.hostMcpServers !== undefined ? (
+            <BotHostMcpServersRow
+              bot={bot}
+              enabled={tools.hostMcpServers}
+              workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+            />
+          ) : null}
+          <ComposioToolRow bot={bot} />
+          {ownTools.map((tool) => (
+            <OwnToolRow
+              key={tool.name}
+              bot={bot}
+              tool={tool}
+              problem={view.status === 'ready' ? view.problems[tool.name] : undefined}
+              onEdit={() => setEditor({ name: tool.name, open: true })}
+            />
+          ))}
+          {tools && tools.inherited.length > 0 ? (
+            <InheritedToolsRow agent={bot.agent} tools={tools.inherited} />
+          ) : null}
+        </SettingsGroupScrollRows>
         {view.status === 'error' ? (
           <p className="px-4 py-3 text-xs text-muted-foreground">{view.message}</p>
         ) : null}
-        <AddToolRow onOpen={() => setAdding(true)} />
+        <AddToolRow onOpen={() => setEditor({ open: true })} />
       </div>
-      <AddBotToolDialog bot={bot} open={adding} onOpenChange={setAdding} />
+      <AddBotToolDialog
+        bot={bot}
+        name={editor.name}
+        open={editor.open}
+        onOpenChange={(open) => setEditor((current) => ({ ...current, open }))}
+      />
     </section>
   )
 }

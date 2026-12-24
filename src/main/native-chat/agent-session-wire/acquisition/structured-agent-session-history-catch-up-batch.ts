@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
+import { journalHistoryResolutionBytes } from '../../agent-session-journal/writing/journal-writer-step'
 
 export const HISTORY_CATCH_UP_MAX_OPERATIONS = 1_024
 export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
@@ -17,11 +19,14 @@ export type ExpectedHistoryItem = {
 
 export type HistoryCatchUpPlan = {
   settlementId: string
-  mutations: JournalLifecycleIdentityMutationInput[]
+  /** Each staged mutation's JSON, as staging measured it; the writer receives only this. */
+  serializedMutations: readonly string[]
   keys: string[]
   reservedBytes: number
   expectedItems?: readonly ExpectedHistoryItem[]
   expectedCursor?: AgentJournalCursor
+  /** The chat's own context was compacted in the history read, whether or not a row says so. */
+  compacted?: true
 }
 
 export type HistoryCatchUpBatchEntry = {
@@ -31,8 +36,9 @@ export type HistoryCatchUpBatchEntry = {
 
 /** Stage the whole bounded plan before any sink admission. */
 export function createHistoryCatchUpBatch() {
-  const mutations: JournalLifecycleIdentityMutationInput[] = []
+  const serializedMutations: string[] = []
   const keys: string[] = []
+  let compacted = false
   const expectedItems: ExpectedHistoryItem[] = []
   let bytes = 0
   let admissions = 0
@@ -69,32 +75,41 @@ export function createHistoryCatchUpBatch() {
     }
     record(serialized, expectedText, cost, expected)
   }
+  // A saved row was told of when it was written; a helper's compaction is not the chat's.
+  const note = (mutation: JournalLifecycleIdentityMutationInput, expected?: object) => {
+    compacted ||=
+      !expected &&
+      mutation.kind === 'item' &&
+      !mutation.linkage &&
+      isAgentSessionCompactionRow(mutation.body)
+  }
   const stage = (
     mutation: JournalLifecycleIdentityMutationInput,
-    serialized: string,
     expected?: ExpectedHistoryItem
   ) => {
+    const serialized = JSON.stringify(mutation)
     admit(serialized, expected)
-    mutations.push(mutation)
+    note(mutation, expected)
+    serializedMutations.push(serialized)
     keys.push(agentJournalItemKey(mutation.identity))
   }
   return {
     get size(): number {
-      return mutations.length
+      return keys.length
     },
     get bytes(): number {
       return bytes
     },
     /** What this commit staged, in order; read once, at the end. */
     contentDigest: (): string => content.digest('hex'),
-    push(mutation: JournalLifecycleIdentityMutationInput, serialized = JSON.stringify(mutation)) {
-      stage(mutation, serialized)
+    push(mutation: JournalLifecycleIdentityMutationInput) {
+      stage(mutation)
     },
     revise(
       mutation: JournalLifecycleIdentityMutationInput,
       expected: Omit<ExpectedHistoryItem, 'key'>
     ) {
-      stage(mutation, JSON.stringify(mutation), {
+      stage(mutation, {
         ...expected,
         key: agentJournalItemKey(mutation.identity)
       })
@@ -107,7 +122,6 @@ export function createHistoryCatchUpBatch() {
         const expected = entry.expected ? { ...entry.expected, key } : undefined
         return {
           key,
-          mutation: entry.mutation,
           serialized,
           expected,
           ...measure(serialized, expected)
@@ -117,9 +131,12 @@ export function createHistoryCatchUpBatch() {
       if (!fits(prepared.length, addedBytes)) {
         throw new Error('too-large')
       }
+      for (const { mutation, expected } of entries) {
+        note(mutation, expected)
+      }
       for (const entry of prepared) {
         record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
-        mutations.push(entry.mutation)
+        serializedMutations.push(entry.serialized)
         keys.push(entry.key)
       }
     },
@@ -129,19 +146,36 @@ export function createHistoryCatchUpBatch() {
       expectedItems.push(item)
     },
     /** Digest imported identity so retries share one settlement ID. */
-    finish(settlementPrefix: string, digestOf: unknown): HistoryCatchUpPlan {
-      const expectations = expectedItems.length ? { expectedItems: [...expectedItems] } : {}
-      const hashed = expectedItems.length ? [digestOf, expectedItems, mutations] : digestOf
-      const digest = createHash('sha256').update(JSON.stringify(hashed)).digest('hex')
-      const settlementId = `${settlementPrefix}:${digest}`
+    finish(settlementPrefix: string, digestOf: readonly unknown[]): HistoryCatchUpPlan {
+      // Hashes the staged text as the JSON of [digestOf, expectedItems, mutations], never joining it.
+      const hash = createHash('sha256')
+      if (expectedItems.length) {
+        hash.update(`[${JSON.stringify(digestOf)},${JSON.stringify(expectedItems)},[`)
+        for (const [index, serialized] of serializedMutations.entries()) {
+          if (index > 0) {
+            hash.update(',')
+          }
+          hash.update(serialized)
+        }
+        hash.update(']]')
+      } else {
+        hash.update(JSON.stringify(digestOf))
+      }
+      const settlementId = `${settlementPrefix}:${hash.digest('hex')}`
       // Include batch-envelope cost and the transition’s publication byte.
       const reservedBytes =
-        Buffer.byteLength(JSON.stringify({ settlementId, mutations, ...expectations }), 'utf8') +
-        512
+        journalHistoryResolutionBytes(settlementId, serializedMutations, expectedItems) + 512
       if (reservedBytes + 1 > HISTORY_CATCH_UP_MAX_BYTES) {
         throw new Error('too-large')
       }
-      return { settlementId, mutations, keys: [...keys], reservedBytes, ...expectations }
+      return {
+        settlementId,
+        serializedMutations,
+        keys: [...keys],
+        reservedBytes,
+        ...(compacted ? { compacted } : {}),
+        ...(expectedItems.length ? { expectedItems: [...expectedItems] } : {})
+      }
     }
   }
 }

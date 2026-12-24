@@ -1,28 +1,7 @@
-import {
-  useAppStateValue,
-  useAppStateView,
-  useAppStateViewActive
-} from '@/store/retained-views/app-state-view'
-import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { toast } from 'sonner'
-import { shallow } from 'zustand/shallow'
-import { useShallow } from 'zustand/react/shallow'
-import {
-  selectLiveAgentStatusEntriesForWorktree,
-  selectTerminalLayoutsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import {
-  selectRuntimePaneTitlesForWorktree,
-  selectLivePtyIdsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import { useAppStore } from '@/store/index'
-import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
-import {
-  useWorktreeStructuredChatTabNames,
-  getStructuredChatTabNames
-} from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { getStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { QuickLaunchAgentMenuItems } from '@/components/agent/launch-menu/AgentMenuItems'
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -48,7 +27,6 @@ import { track } from '@/diagnostics/telemetry/telemetry'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
-import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -57,23 +35,27 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
-import React, { useCallback, useMemo } from 'react'
-import { orderSendTargetsByWorktreeAgentRows } from './review-notes-send-target-order'
+import React, { useCallback } from 'react'
+import { useNotesSendTargets } from './use-notes-send-targets'
 
 export function ReviewNotesSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  placement,
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
+  onUnconfirmed,
   mode = 'send'
 }: {
   worktreeId: string
   groupId: string
   prompt: string
+  /** The other workspace showing these notes, whose agents get their own spelling of the paths. */
+  placement?: { workspaceId: string; prompt: string } | null
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
   mode?: 'send' | 'add-to-chat'
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -82,74 +64,13 @@ export function ReviewNotesSendMenuContent({
   onPromptDelivered?: () => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
+  onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hasPrompt = prompt.trim().length > 0
 
   const viewActive = useAppStateViewActive()
-  const store = useAppStateView()
-  const agentRows = useWorktreeAgentRows(worktreeId)
   const now = useNow(30_000, viewActive)
-  const worktree = useAppStateValue(
-    useShallow((state) => {
-      const row = selectKnownWorktreeById(state, worktreeId)
-      return row
-        ? {
-            id: row.id,
-            hostId: row.hostId,
-            runtimeOwnerEnvironmentId: row.runtimeOwnerEnvironmentId
-          }
-        : null
-    })
-  )
-  const tabsKey = useAppStateValue((state) => state.unifiedTabsByWorktree[worktreeId])
-  const chatNames = useWorktreeStructuredChatTabNames(worktree, tabsKey, true)
-  const selectTargets = useMemo(() => {
-    let inputs: unknown[] = []
-    let previous: NotesSendAgentTarget[] = []
-    return (state: ReturnType<typeof store.getState>, statuses: RuntimeStatuses) => {
-      const nextInputs = [
-        state.tabsByWorktree[worktreeId],
-        state.unifiedTabsByWorktree[worktreeId],
-        selectLiveAgentStatusEntriesForWorktree(state, worktreeId),
-        selectTerminalLayoutsForWorktree(state, worktreeId),
-        selectLivePtyIdsForWorktree(state, worktreeId),
-        selectRuntimePaneTitlesForWorktree(state, worktreeId),
-        selectSendApprovalGuardEnvironmentIds(statuses),
-        state.agentStatusEpoch
-      ]
-      if (shallow(inputs, nextInputs)) {
-        return previous
-      }
-      inputs = nextInputs
-      // A narrow projection: only the fields target derivation reads, with the view's guard set.
-      const next = deriveNotesSendAgentTargets(
-        {
-          agentStatusByPaneKey: state.agentStatusByPaneKey,
-          tabsByWorktree: state.tabsByWorktree,
-          unifiedTabsByWorktree: state.unifiedTabsByWorktree,
-          terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-          ptyIdsByTabId: state.ptyIdsByTabId,
-          runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
-          sendApprovalGuardEnvironmentIds: selectSendApprovalGuardEnvironmentIds(statuses)
-        },
-        worktreeId,
-        chatNames
-      )
-      if (
-        next.length !== previous.length ||
-        next.some((target, i) => !shallow(target, previous[i]))
-      ) {
-        previous = next
-      }
-      return previous
-    }
-  }, [worktreeId, chatNames])
-  const sendTargets = useAppStateValueWithHostStatuses(selectTargets)
-  const orderedSendTargets = useMemo(
-    () => orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows),
-    [agentRows, sendTargets]
-  )
 
   const runNotesSend = useCallback(
     (
@@ -159,10 +80,7 @@ export function ReviewNotesSendMenuContent({
     ) => {
       // Settle the loading toast in place: immediate sends can resolve before Sonner mounts, racing a separate dismissal.
       const pending = toast.loading(
-        translate(
-          'auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea',
-          'Sending notes...'
-        )
+        t('auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea', 'Sending notes...')
       )
 
       const sending = Promise.resolve()
@@ -171,17 +89,15 @@ export function ReviewNotesSendMenuContent({
           if (result.status === 'sent') {
             onSent()
             toast.success(
-              translate(
-                'auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9',
-                'Notes sent.'
-              ),
+              t('auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9', 'Notes sent.'),
               { id: pending }
             )
             return
           }
 
           if (options.structured && result.status === 'unconfirmed') {
-            toast.dismiss(pending)
+            const notify = onUnconfirmed ?? toast.dismiss
+            notify(pending)
             return
           }
 
@@ -206,21 +122,25 @@ export function ReviewNotesSendMenuContent({
         })
       onPromptHandedOff?.(sending)
     },
-    [onPromptHandedOff]
+    [onPromptHandedOff, onUnconfirmed, t]
   )
 
-  const sendToAgentTarget = (target: NotesSendAgentTarget): void => {
-    if (!hasPrompt || target.status !== 'eligible') {
+  const sendToAgentTarget = (
+    target: NotesSendAgentTarget,
+    workspaceId: string,
+    prompt: string
+  ): void => {
+    if (!prompt.trim() || target.status !== 'eligible') {
       return
     }
 
-    const currentEligibility = resolveCurrentSendTargetEligibility(target, worktreeId)
+    const currentEligibility = resolveCurrentSendTargetEligibility(target, workspaceId)
     if (currentEligibility.status !== 'eligible') {
       toast.message(currentEligibility.disabledReason)
       return
     }
     if (mode === 'add-to-chat') {
-      void addQuoteToAgent(worktreeId, target.messageTarget, prompt).then((result) => {
+      void addQuoteToAgent(workspaceId, target.messageTarget, prompt).then((result) => {
         if (result.status !== 'sent') {
           toast.info(
             activeAgentNotesSendFailureMessage(result.status, {
@@ -237,10 +157,9 @@ export function ReviewNotesSendMenuContent({
       return
     }
     runNotesSend(
-      () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
+      () => sendMessageToAgent({ worktreeId: workspaceId, prompt, target: target.messageTarget }),
       () => {
         onPromptDelivered?.()
-        // Match sidebar telemetry for follow-up notes sent through the dropdown.
         track('agent_prompt_sent', {
           agent_kind: agentKindForAgentType(target.agentType),
           launch_source: launchSource,
@@ -258,19 +177,15 @@ export function ReviewNotesSendMenuContent({
           ? t('components.native-chat.addSelectionToChat', 'Add to chat')
           : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
       </DropdownMenuLabel>
-      {orderedSendTargets.map(({ target, agent }) => {
-        const itemProps = {
-          target,
-          now,
-          disabled: !hasPrompt || target.status !== 'eligible',
-          onSend: sendToAgentTarget
-        }
-        return agent ? (
-          <AgentRowTargetMenuItem key={target.paneKey} {...itemProps} agent={agent} />
-        ) : (
-          <AgentTargetMenuItem key={target.paneKey} {...itemProps} agent={null} name="" />
-        )
-      })}
+      {placement ? (
+        <WorkspaceSendTargets {...placement} now={now} onSend={sendToAgentTarget} />
+      ) : null}
+      <WorkspaceSendTargets
+        workspaceId={worktreeId}
+        prompt={prompt}
+        now={now}
+        onSend={sendToAgentTarget}
+      />
       <DropdownMenuSeparator />
       <DropdownMenuLabel>
         {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
@@ -284,11 +199,38 @@ export function ReviewNotesSendMenuContent({
         launchSource={launchSource}
         canSendPrompt={canSendPrompt}
         onPromptDelivered={onPromptDelivered}
+        onPromptDeliveryUnconfirmed={onUnconfirmed}
         onPromptHandedOff={onPromptHandedOff}
         disabled={!hasPrompt}
       />
     </>
   )
+}
+
+function WorkspaceSendTargets({
+  workspaceId,
+  prompt,
+  now,
+  onSend
+}: {
+  workspaceId: string
+  prompt: string
+  now: number
+  onSend: (target: NotesSendAgentTarget, workspaceId: string, prompt: string) => void
+}): React.JSX.Element[] {
+  return useNotesSendTargets(workspaceId).map(({ target, agent }) => {
+    const itemProps = {
+      target,
+      now,
+      disabled: !prompt.trim() || target.status !== 'eligible',
+      onSend: (picked: NotesSendAgentTarget) => onSend(picked, workspaceId, prompt)
+    }
+    return agent ? (
+      <AgentRowTargetMenuItem key={target.paneKey} {...itemProps} agent={agent} />
+    ) : (
+      <AgentTargetMenuItem key={target.paneKey} {...itemProps} agent={null} name="" />
+    )
+  })
 }
 
 function resolveCurrentSendTargetEligibility(
@@ -350,7 +292,6 @@ function AgentTargetMenuItem({
   const t = useTranslate()
   const tabTitle = target.tabTitle.trim()
   const typeLabel = formatAgentTypeLabel(target.agentType ?? agent?.agentType)
-  // Use the sidebar’s display state so failed/stopped agents agree across surfaces.
   const state = agent ? agentRowDisplayDotState(agent) : 'idle'
   const timeAgo = agent ? formatAgentRelativeTime(agent, now, t) : null
   const disabledReason =

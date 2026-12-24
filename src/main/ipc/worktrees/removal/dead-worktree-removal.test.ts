@@ -23,6 +23,7 @@ import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import type * as ArchiveHookConfigLookup from '../../../workspace-hooks/archive-hook-config-lookup'
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
@@ -48,12 +49,15 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooks: () => ({ scripts: { setup: '', archive: 'echo should-not-run' } }),
+    getEffectiveHooksAsync: async () => ({
+      scripts: { setup: '', archive: 'echo should-not-run' }
+    }),
     runHook: runHookSpy
   }
 })
 
-vi.mock('../../../workspace-hooks/archive-hook-config-lookup', () => ({
+vi.mock('../../../workspace-hooks/archive-hook-config-lookup', async (importOriginal) => ({
+  ...(await importOriginal<typeof ArchiveHookConfigLookup>()),
   hasEffectiveArchiveScriptAsync: async () => true
 }))
 

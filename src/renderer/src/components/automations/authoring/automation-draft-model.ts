@@ -40,6 +40,18 @@ export function buildDraftPrecheck(draft: AutomationDraft): AutomationPrecheck |
   }
 }
 
+const DRAFT_SCHEDULE_FIELDS = ['preset', 'time', 'dayOfWeek', 'customSchedule'] as const
+
+/** What changed since the editor opened; with no opened draft, every field counts as changed. */
+export function draftEdits(
+  draft: AutomationDraft,
+  draftAtOpen: AutomationDraft | null
+): { edited: (key: keyof AutomationDraft) => boolean; scheduleEdited: boolean } {
+  const edited = (key: keyof AutomationDraft): boolean =>
+    !draftAtOpen || draft[key] !== draftAtOpen[key]
+  return { edited, scheduleEdited: DRAFT_SCHEDULE_FIELDS.some(edited) }
+}
+
 /** The rule and grace a save sends, plus this computer's zone for a new schedule. */
 export function buildDraftSchedule(
   draft: Pick<AutomationDraft, 'preset' | 'customSchedule' | 'dayOfWeek' | 'missedRunGraceMinutes'>,

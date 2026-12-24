@@ -24,7 +24,7 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { BotSharedFromSchema } from '../../../../shared/bots/bot-shared-from'
 import type { Bot } from '../../../../shared/bot-types'
-import { useBotPeoplePick } from './BotPersonPickItems'
+import { useBotPeoplePick } from './access/BotPersonPickItems'
 import { BotPanelHeader } from './BotPanelHeader'
 import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 import { BotSharedFromLine } from './settings-view/BotSharedFromLine'
@@ -146,7 +146,8 @@ it('hides Ask before removing access in Settings › Bots until team sharing is 
       </ConfirmationDialogProvider>
     </TooltipProvider>
   )
-  expect(screen.getByText('Ask before a new Home Chat')).toBeTruthy()
+  expect(screen.getByText('Enable bots')).toBeTruthy()
+  expect(screen.queryByText('Ask before a new Home Chat')).toBeNull()
   expect(screen.queryByText('Ask before removing access')).toBeNull()
 
   const sharing = await act(async () => offerTeamSharing())
@@ -264,19 +265,19 @@ it('keeps server-to-client messaging switches visible whether team sharing is of
   // Gate unknown / off: server-to-client messaging switch stays visible and interactive.
   expect(screen.getByText('Messages from other computers')).toBeTruthy()
   expect(
-    screen.getByRole('switch', { name: 'Let agents on Studio Mac message bots here' })
+    screen.getByRole('switch', { name: 'Always allow agents on Studio Mac to message bots here' })
   ).toBeTruthy()
 
   // Gate on: still visible.
   const sharing = await act(async () => offerTeamSharing())
   stopSharing = sharing.stop
   expect(
-    screen.getByRole('switch', { name: 'Let agents on Studio Mac message bots here' })
+    screen.getByRole('switch', { name: 'Always allow agents on Studio Mac to message bots here' })
   ).toBeTruthy()
 
   // Gate off: still visible.
   act(() => sharing.publish({ hosts: [], sharing: false, requests: [] }))
   expect(
-    screen.getByRole('switch', { name: 'Let agents on Studio Mac message bots here' })
+    screen.getByRole('switch', { name: 'Always allow agents on Studio Mac to message bots here' })
   ).toBeTruthy()
 })

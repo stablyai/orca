@@ -1,9 +1,6 @@
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  ClosedBrowserWorkspaceSnapshot
-} from '../browser-slice-contract'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
@@ -12,10 +9,11 @@ import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
     reopenClosedBrowserTab: (worktreeId, browserTabId) => {
@@ -137,6 +135,9 @@ export function createBrowserTabFocusActions(
 
       // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
       const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
+      if (workspace) {
+        clearPendingFrameDrawnFollow(workspace.worktreeId)
+      }
       const activePage = workspace?.activePageId
         ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
             (page) => page.id === workspace.activePageId
@@ -159,9 +160,18 @@ export function createBrowserTabFocusActions(
           .catch(() => {})
       }
 
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === tabId)
+      const isBrowserTab = (entry: Tab): boolean =>
+        entry.contentType === 'browser' && entry.entityId === tabId
+      // The owner's bucket holds the tab; scan every workspace only for a stray entry.
+      const ownerWorktreeId = targetWorktreeId ?? workspace?.worktreeId
+      const ownedItem = ownerWorktreeId
+        ? get().unifiedTabsByWorktree[ownerWorktreeId]?.find(isBrowserTab)
+        : undefined
+      if (ownedItem) {
+        get().activateTab(ownedItem.id, { worktreeId: ownerWorktreeId })
+        return
+      }
+      const item = Object.values(get().unifiedTabsByWorktree).flat().find(isBrowserTab)
       if (item) {
         get().activateTab(item.id)
       }

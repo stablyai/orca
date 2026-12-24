@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   PtyManagementSeveredDaemon,
   PtyManagementSeveredDaemonRestartResult
@@ -86,13 +88,15 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
     if (window.api?.platform?.get().platform !== 'linux') {
       return
     }
-    void refresh()
     const onFocus = (): void => void refresh()
     window.addEventListener('focus', onFocus)
-    const timer = window.setInterval(() => void refresh(), POLL_INTERVAL_MS)
+    const stopInterval = installWindowVisibilityInterval({
+      run: () => void refresh(),
+      intervalMs: POLL_INTERVAL_MS
+    })
     return () => {
       window.removeEventListener('focus', onFocus)
-      window.clearInterval(timer)
+      stopInterval()
     }
   }, [refresh])
 
@@ -116,7 +120,7 @@ export function SeveredTerminalDaemonBanner(): React.JSX.Element | null {
       }
     } catch (error) {
       toast.error(translate('terminal.severedDaemonBanner.failed', 'Restart failed.'), {
-        description: error instanceof Error ? error.message : undefined
+        description: readIpcErrorDetail(error)
       })
     } finally {
       setRestarting(false)

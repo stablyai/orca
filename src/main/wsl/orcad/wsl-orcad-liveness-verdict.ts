@@ -8,7 +8,10 @@ export type WslLivenessTrigger =
 
 export type WslLivenessEvidence = {
   trigger: WslLivenessTrigger
-  /** A fresh `wsl --list --running` read; never a cached or fail-closed list. */
+  /**
+   * A `wsl --list --running` read, never a fail-closed list. Fresh, except that a heartbeat may take
+   * a live watcher's output, or (while a held watch proves orcad) a settled list, from within the lease.
+   */
   running: { status: 'confirmed'; running: boolean } | { status: 'unavailable' }
   /** Absent unless the distro was confirmed running; null when the guest could not answer. */
   identity?: { distroInstance: string; orcad: string | null } | null

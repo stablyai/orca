@@ -10,9 +10,11 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 type AuthFileSummary = {
   nonGoogleSettings: boolean
@@ -36,9 +38,6 @@ const MAX_CONFIG_CACHE_ENTRIES = 32
 const parsedConfigCache = new Map<string, CachedAuthFile>()
 const inFlightConfigReads = new Map<string, Promise<CachedAuthFile>>()
 
-const isJsonObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const readField = (record: Record<string, unknown>, key: string): unknown =>
   key in record
     ? record[key]
@@ -58,10 +57,10 @@ const isNonEmptyString = (value: unknown): boolean =>
 function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
   const provider = readField(parsed, 'modelProvider')
   const auth = readField(parsed, 'auth')
-  const rawType = isJsonObject(auth) ? readField(auth, 'type') : undefined
+  const rawType = isPlainRecord(auth) ? readField(auth, 'type') : undefined
   const type = typeof rawType === 'string' ? rawType.trim() : ''
   const gateway = readField(parsed, 'gateway')
-  const enabled = isJsonObject(gateway) ? readField(gateway, 'enabled') : undefined
+  const enabled = isPlainRecord(gateway) ? readField(gateway, 'enabled') : undefined
   return {
     nonGoogleSettings:
       (typeof provider === 'string' ? provider.trim().length > 0 : Boolean(provider)) ||
@@ -69,7 +68,7 @@ function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
     gatewayAuthType: type.toLowerCase() === 'gateway',
     gatewayEnabled: typeof enabled === 'boolean' ? enabled : null,
     gatewayHasUrl:
-      isJsonObject(gateway) &&
+      isPlainRecord(gateway) &&
       (isNonEmptyString(readField(gateway, 'url')) ||
         isNonEmptyString(readField(gateway, 'baseUrl'))),
     unusable: false
@@ -78,8 +77,8 @@ function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
 
 function parseAuthSummaryBuffer(bytes: Buffer): AuthFileSummary {
   try {
-    const parsed: unknown = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
-    return isJsonObject(parsed) ? parseAuthSummary(parsed) : UNUSABLE_SUMMARY
+    const parsed: unknown = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
+    return isPlainRecord(parsed) ? parseAuthSummary(parsed) : UNUSABLE_SUMMARY
   } catch {
     return UNUSABLE_SUMMARY
   }
@@ -301,7 +300,8 @@ const ENV_FINGERPRINT_KEYS = [
   'AGY_LLM_GATEWAY_HEADERS',
   'GOOGLE_APPLICATION_CREDENTIALS',
   'GEMINI_API_KEY',
-  'GOOGLE_GEMINI_BASE_URL'
+  'GOOGLE_GEMINI_BASE_URL',
+  'AGY_UNIFIED_LOGIN'
 ] as const
 
 /** Secret-free digest of the env vars that can authenticate or route agy on its own home. */

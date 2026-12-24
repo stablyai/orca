@@ -12,9 +12,46 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { RowActionGuard, stopRowKeyDown } from '../usage/UsageRefreshButton'
+
+export type ResetCreditUnsupportedRuntime = 'wsl' | 'antigravity'
+
+export function formatResetCreditsAvailableLabel(
+  count: number,
+  unsupportedRuntime: ResetCreditUnsupportedRuntime | undefined,
+  t: Translate
+): string {
+  if (unsupportedRuntime === 'wsl') {
+    return t(
+      'auto.components.status.bar.StatusBar.rateLimitResetsUnsupportedWsl',
+      '{{count}} resets available · not in WSL yet',
+      {
+        count,
+        defaultValue_one: '{{count}} reset available · not in WSL yet'
+      }
+    )
+  }
+  if (unsupportedRuntime === 'antigravity') {
+    return t(
+      'auto.components.status.bar.StatusBar.rateLimitResetsUnsupportedAntigravity',
+      '{{count}} resets available · claim in Antigravity',
+      {
+        count,
+        defaultValue_one: '{{count}} reset available · claim in Antigravity'
+      }
+    )
+  }
+  return t(
+    'auto.components.status.bar.StatusBar.rateLimitResetsAvailable',
+    '{{count}} resets available',
+    {
+      count,
+      defaultValue_one: '{{count}} reset available'
+    }
+  )
+}
 
 export type ResetConfirmationOption = {
   value: string
@@ -50,13 +87,12 @@ export function CodexResetActionButton({
   const defaultTooltip = resetFailed
     ? t(
         'auto.components.status.bar.StatusBar.retryResetTooltip',
-        "Reset didn't finish. Retry won't use a second credit"
+        "Reset didn't finish. Retry won't use a second reset"
       )
-    : t(
-        'auto.components.status.bar.StatusBar.useResetTooltip',
-        'Uses 1 of {{count}} reset credits',
-        { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
-      )
+    : t('auto.components.status.bar.StatusBar.useResetTooltip', 'Uses 1 of {{count}} resets', {
+        count: resetCreditCount,
+        defaultValue_one: 'Uses 1 of {{count}} reset'
+      })
   const tooltip = customTooltip ?? defaultTooltip
   const button = (
     <Button
@@ -119,7 +155,7 @@ export function CodexResetCredits({
   disabled?: boolean
   onReset: () => void
   renderAction?: (action: React.ReactElement) => React.ReactNode
-  unsupportedRuntime?: 'wsl'
+  unsupportedRuntime?: ResetCreditUnsupportedRuntime
   availableLabel?: string
   actionTooltip?: string
 }): React.JSX.Element {
@@ -127,27 +163,11 @@ export function CodexResetCredits({
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0 text-2xs text-muted-foreground">
-        {unsupportedRuntime === 'wsl'
-          ? t(
-              'auto.components.status.bar.StatusBar.rateLimitResetsUnsupportedWsl',
-              '{{count}} resets available · not in WSL yet',
-              {
-                count: resetCreditCount,
-                defaultValue_one: '{{count}} reset available · not in WSL yet'
-              }
-            )
-          : availableLabel ||
-            t(
-              'auto.components.status.bar.StatusBar.rateLimitResetsAvailable',
-              '{{count}} rate-limit resets available',
-              {
-                count: resetCreditCount,
-                defaultValue_one: '{{count}} rate-limit reset available'
-              }
-            )}
+        {availableLabel ||
+          formatResetCreditsAvailableLabel(resetCreditCount, unsupportedRuntime, t)}
         {resetCreditExpiry ? <div>{resetCreditExpiry}</div> : null}
       </div>
-      {canRedeemReset ? (
+      {!unsupportedRuntime && canRedeemReset ? (
         <CodexResetActionButton
           resetCreditCount={resetCreditCount}
           isRedeemingReset={isRedeemingReset}

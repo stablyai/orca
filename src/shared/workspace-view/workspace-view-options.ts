@@ -10,20 +10,6 @@ import type {
 export type WorkspaceGroupBy = PersistedUIState['groupBy']
 export type WorkspaceSortBy = PersistedUIState['sortBy']
 
-/** The shown Group by: the Host flag wins over the saved groupBy it leaves in place for older readers. */
-export function resolveWorkspaceGroupBy(
-  view: Pick<PersistedUIState, 'groupBy' | 'groupByHost'>
-): WorkspaceGroupBy {
-  return view.groupByHost === true ? 'host' : view.groupBy
-}
-
-/** The UI write for a Group by pick; Host never lands in groupBy, where an older build or RPC enum would drop it. */
-export function getGroupByChoiceUpdate(
-  choice: WorkspaceGroupBy
-): Pick<PersistedUIState, 'groupByHost'> & Partial<Pick<PersistedUIState, 'groupBy'>> {
-  return choice === 'host' ? { groupByHost: true } : { groupBy: choice, groupByHost: false }
-}
-
 export type WorkspaceViewChoice<Id extends string> = {
   id: Id
   label: string
@@ -34,8 +20,7 @@ export const WORKSPACE_GROUP_BY_CHOICES = [
   { id: 'none', label: 'None' },
   { id: 'workspace-status', label: 'Status' },
   { id: 'pr-status', label: 'PR' },
-  { id: 'repo', label: 'Project' },
-  { id: 'host', label: 'Host' }
+  { id: 'repo', label: 'Project' }
 ] as const satisfies readonly WorkspaceViewChoice<PersistedUIState['groupBy']>[]
 
 export const WORKSPACE_SORT_BY_CHOICES = [
@@ -112,14 +97,6 @@ export function getWorkspaceCardPropertiesValue(
   return count > 0 ? count : null
 }
 
-/** Project groups can hold folder workspaces, whose identity is a path, not a branch. */
-export function getWorkspaceCardDisplayChoiceLabel(
-  choice: (typeof WORKSPACE_CARD_DISPLAY_CHOICES)[number],
-  hasProjectGroups: boolean
-): string {
-  return choice.id === 'branch' && hasProjectGroups ? 'Branch / folder path' : choice.label
-}
-
 export type WorkspaceViewSection = 'show' | 'group' | 'arrange' | 'filters'
 
 export const WORKSPACE_VIEW_SECTION_LABELS: Record<WorkspaceViewSection, string | null> = {
@@ -173,6 +150,8 @@ export type WorkspaceViewOptionContext = {
   projectCount: number
   /** Paired servers exist, or might: other-client workspaces only come from shared servers. */
   mayHaveServerHosts: boolean
+  /** False on surfaces whose ordinary rows use a fixed layout (e.g. phone Simple rows). */
+  supportsCardDisplayOptions?: boolean
 }
 
 const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext) => boolean> = {
@@ -181,9 +160,10 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   groupBy: () => true,
   sortBy: () => true,
   projectOrderBy: (context) => context.groupBy === 'repo',
-  cardLayout: (context) => !context.newCardStyle,
-  cardProperties: (context) => !context.newCardStyle,
-  cardDisplay: (context) => context.newCardStyle,
+  cardLayout: (context) => context.supportsCardDisplayOptions !== false && !context.newCardStyle,
+  cardProperties: (context) =>
+    context.supportsCardDisplayOptions !== false && !context.newCardStyle,
+  cardDisplay: (context) => context.supportsCardDisplayOptions !== false && context.newCardStyle,
   hideSleepingWorkspaces: () => true,
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
