@@ -23,6 +23,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { canHoldDesktopCreatedServerTab } from '@/store/workspace-layout/frames/frame-drawn-chat-tab-placement'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
 
 type EnsureSimulatorTabOptions = {
@@ -175,6 +176,14 @@ export function ensureSimulatorTab(
 
   const opening = openingSimulatorTabId(worktreeId)
   if (opening) {
+    if (shouldSurface) {
+      // `attach --focus` asks for the tab before main has drawn it.
+      afterPendingTab(opening, (shownId) => {
+        if (shownId && useAppStore.getState().activeWorktreeId === worktreeId) {
+          surfaceCreatedSimulatorTab(worktreeId, shownId)
+        }
+      })
+    }
     return opening
   }
   const sent = openSimulatorTabThroughLayoutOwner(store, {
