@@ -172,7 +172,7 @@ export default function BrowserAddressBar({
     inputRef,
     value,
     committedValue: committedValue ?? pageAddress,
-    open,
+    open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
       prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
     restoreTypedQuery: () => {

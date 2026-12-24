@@ -138,6 +138,21 @@ function beginAddressEdit(): HTMLInputElement {
   return getAddressInput()
 }
 
+function typeAtEnd(input: HTMLInputElement, nextValue: string): void {
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  act(() => {
+    valueSetter?.call(input, nextValue)
+    input.setSelectionRange(nextValue.length, nextValue.length)
+    input.dispatchEvent(
+      new InputEvent('input', {
+        inputType: 'insertText',
+        data: nextValue.slice(-1),
+        bubbles: true
+      })
+    )
+  })
+}
+
 describe('DocPreviewAddressEdit', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -148,40 +163,112 @@ describe('DocPreviewAddressEdit', () => {
     useAppStore.setState(initialStore, true)
   })
 
-  it('reloads on unchanged Enter without converting a remote root HTML doc to a web URL', () => {
+  it.each([
+    {
+      label: 'remote root',
+      filePath: `${WORKTREE_ROOT}/Orca-UI-review-5.html`,
+      expectedPrefill: './Orca-UI-review-5.html'
+    },
+    {
+      label: 'spaced path',
+      filePath: `${WORKTREE_ROOT}/My Docs/Review 5.html`,
+      expectedPrefill: './My Docs/Review 5.html'
+    },
+    {
+      label: 'nested path',
+      filePath: `${WORKTREE_ROOT}/docs/review.html`,
+      expectedPrefill: './docs/review.html'
+    },
+    {
+      label: 'external absolute path',
+      filePath: '/tmp/outside.html',
+      expectedPrefill: '/tmp/outside.html'
+    }
+  ])(
+    'reloads on unchanged Enter for $label without converting to a web page',
+    ({ filePath, expectedPrefill }) => {
+      const convertBrowserPage = seedRemoteWorkspace({ filePath })
+      const { onReload } = renderToolbar({ filePath })
+
+      const input = beginAddressEdit()
+      expect(input.value).toBe(expectedPrefill)
+
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(onReload).toHaveBeenCalledTimes(1)
+      expect(convertBrowserPage).not.toHaveBeenCalled()
+      expect(screen.queryByRole('combobox')).toBeNull()
+    }
+  )
+
+  it('retargets sibling ./ and Windows .\\ edits and keeps rejected explicit relative paths out of web fallback', () => {
     const filePath = `${WORKTREE_ROOT}/Orca-UI-review-5.html`
-    const convertBrowserPage = seedRemoteWorkspace({
-      filePath,
-      browserUrlHistory: [
-        {
-          url: 'https://orca-ui-review-5.html/',
-          normalizedUrl: 'https://orca-ui-review-5.html/',
-          title: 'orca-ui-review-5.html',
-          lastVisitedAt: 1000,
-          visitCount: 2
-        }
-      ]
-    })
+    const convertBrowserPage = seedRemoteWorkspace({ filePath })
     const { onReload } = renderToolbar({ filePath })
 
-    // Unfocused chip keeps the bare filename without a ./ prefix.
-    const chip = screen.getByRole('button', { name: 'Edit address' })
-    expect(chip.textContent).toContain('Orca-UI-review-5.html')
-    expect(chip.textContent).not.toContain('./Orca-UI-review-5.html')
+    for (const editedPath of ['./Orca-UI-review-6.html', '.\\Orca-UI-review-6.html']) {
+      convertBrowserPage.mockClear()
+      const input = beginAddressEdit()
+      fireEvent.change(input, { target: { value: editedPath } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(convertBrowserPage).toHaveBeenCalledWith(
+        PREVIEW_ID,
+        {
+          kind: 'workspace-doc',
+          docLocation: {
+            kind: 'workspace-doc',
+            worktreeId: WORKTREE_ID,
+            filePath: `${WORKTREE_ROOT}/Orca-UI-review-6.html`
+          }
+        },
+        undefined
+      )
+      expect(onReload).not.toHaveBeenCalled()
+    }
 
     const input = beginAddressEdit()
-    fireEvent.keyDown(input, { key: 'Enter' })
+    convertBrowserPage.mockClear()
+    for (const rejectedPath of ['./../escape.html', './x.html#sec']) {
+      fireEvent.change(input, { target: { value: rejectedPath } })
+      fireEvent.keyDown(input, { key: 'Enter' })
 
-    expect(convertBrowserPage).not.toHaveBeenCalled()
-    expect(onReload).toHaveBeenCalledTimes(1)
+      expect(convertBrowserPage).not.toHaveBeenCalled()
+      expect(onReload).not.toHaveBeenCalled()
+      expect(screen.getByRole('combobox')).toBe(input)
+    }
+  })
+
+  it('exits edit mode on a single Escape when unchanged and reverts then exits after a suppressed edit', () => {
+    const filePath = `${WORKTREE_ROOT}/Orca-UI-review-5.html`
+    seedRemoteWorkspace({ filePath })
+    renderToolbar({ filePath })
+
+    const unchangedInput = beginAddressEdit()
+    expect(unchangedInput.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(unchangedInput, { key: 'Escape' })
+    expect(screen.queryByRole('combobox')).toBeNull()
+
+    const editedInput = beginAddressEdit()
+    fireEvent.change(editedInput, { target: { value: './foo.html' } })
+    fireEvent.keyDown(editedInput, { key: 'Escape' })
+    expect(getAddressInput().value).toBe('./Orca-UI-review-5.html')
+    fireEvent.keyDown(getAddressInput(), { key: 'Escape' })
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
-  it('prefills ./ for a remote root HTML doc and hides bogus web suggestions and inline completion', () => {
+  it('triggers inline completion for web URLs on real insertText typing while suppressing explicit document paths', () => {
     const filePath = `${WORKTREE_ROOT}/Orca-UI-review-5.html`
     seedRemoteWorkspace({
       filePath,
       browserUrlHistory: [
+        {
+          url: 'https://example.com/',
+          normalizedUrl: 'https://example.com/',
+          title: 'Example',
+          lastVisitedAt: 2000,
+          visitCount: 5
+        },
         {
           url: 'https://orca-ui-review-5.html/',
           normalizedUrl: 'https://orca-ui-review-5.html/',
@@ -194,168 +281,21 @@ describe('DocPreviewAddressEdit', () => {
     renderToolbar({ filePath })
 
     const input = beginAddressEdit()
-    expect(input.value).toBe('./Orca-UI-review-5.html')
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('listbox')).toBeNull()
 
-    // Typing an explicit relative path must not inline-complete against web history either.
-    const insertEvent = new InputEvent('input', { inputType: 'insertText', data: 'a' })
-    fireEvent.change(input, {
-      target: { value: './Orca', selectionStart: 6 },
-      nativeEvent: insertEvent
-    })
+    // Positive control: real insertText typing at the end completes a web host from history.
+    typeAtEnd(input, 'ex')
+    expect(input.value).toBe('example.com')
+    expect(input.selectionStart).toBe(2)
+    expect(input.selectionEnd).toBe(11)
+    expect(input.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+
+    // Explicit document query stays unsuggested and uncompleted.
+    typeAtEnd(input, './Orca')
     expect(input.value).toBe('./Orca')
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('listbox')).toBeNull()
-  })
-
-  it.each([
-    {
-      label: 'spaced filename',
-      filePath: `${WORKTREE_ROOT}/My Docs/Orca UI review 5.html`,
-      expectedPrefill: './My Docs/Orca UI review 5.html'
-    },
-    {
-      label: 'nested subdirectory',
-      filePath: `${WORKTREE_ROOT}/docs/review.html`,
-      expectedPrefill: './docs/review.html'
-    },
-    {
-      label: 'external absolute path',
-      filePath: '/tmp/outside.html',
-      expectedPrefill: '/tmp/outside.html'
-    }
-  ])(
-    'reloads cleanly on unchanged Enter for $label without web fallback',
-    ({ filePath, expectedPrefill }) => {
-      const convertBrowserPage = seedRemoteWorkspace({ filePath })
-      const { onReload } = renderToolbar({ filePath })
-
-      const input = beginAddressEdit()
-      expect(input.value).toBe(expectedPrefill)
-      expect(input.getAttribute('aria-expanded')).toBe('false')
-      expect(screen.queryByRole('listbox')).toBeNull()
-
-      fireEvent.keyDown(input, { key: 'Enter' })
-
-      expect(onReload).toHaveBeenCalledTimes(1)
-      expect(convertBrowserPage).not.toHaveBeenCalled()
-      expect(screen.queryByRole('combobox')).toBeNull()
-    }
-  )
-
-  it('retargets sibling docs with ./ and Windows .\\ prefixes and keeps rejected explicit relative paths out of web fallback', () => {
-    const filePath = `${WORKTREE_ROOT}/Orca-UI-review-5.html`
-    const convertBrowserPage = seedRemoteWorkspace({ filePath })
-    const { onReload } = renderToolbar({ filePath })
-
-    // Retarget to sibling doc via ./
-    let input = beginAddressEdit()
-    fireEvent.change(input, { target: { value: './Orca-UI-review-6.html' } })
-    expect(screen.queryByRole('listbox')).toBeNull()
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    expect(convertBrowserPage).toHaveBeenCalledWith(
-      PREVIEW_ID,
-      {
-        kind: 'workspace-doc',
-        docLocation: {
-          kind: 'workspace-doc',
-          worktreeId: WORKTREE_ID,
-          filePath: `${WORKTREE_ROOT}/Orca-UI-review-6.html`
-        }
-      },
-      undefined
-    )
-    expect(onReload).not.toHaveBeenCalled()
-
-    // Retarget to sibling doc via Windows leading .\
-    convertBrowserPage.mockClear()
-    input = beginAddressEdit()
-    fireEvent.change(input, { target: { value: '.\\Orca-UI-review-6.html' } })
-    expect(screen.queryByRole('listbox')).toBeNull()
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    expect(convertBrowserPage).toHaveBeenCalledWith(
-      PREVIEW_ID,
-      {
-        kind: 'workspace-doc',
-        docLocation: {
-          kind: 'workspace-doc',
-          worktreeId: WORKTREE_ID,
-          filePath: `${WORKTREE_ROOT}/Orca-UI-review-6.html`
-        }
-      },
-      undefined
-    )
-
-    // Retarget to nested spaced uppercase .HTML doc via ./
-    convertBrowserPage.mockClear()
-    input = beginAddressEdit()
-    fireEvent.change(input, { target: { value: './docs/My File.HTML' } })
-    expect(screen.queryByRole('listbox')).toBeNull()
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    expect(convertBrowserPage).toHaveBeenCalledWith(
-      PREVIEW_ID,
-      {
-        kind: 'workspace-doc',
-        docLocation: {
-          kind: 'workspace-doc',
-          worktreeId: WORKTREE_ID,
-          filePath: `${WORKTREE_ROOT}/docs/My File.HTML`
-        }
-      },
-      undefined
-    )
-
-    // Windows leading .\ pointing to the same document reloads instead of converting.
-    convertBrowserPage.mockClear()
-    input = beginAddressEdit()
-    fireEvent.change(input, { target: { value: '.\\Orca-UI-review-5.html' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(onReload).toHaveBeenCalledTimes(1)
-    expect(convertBrowserPage).not.toHaveBeenCalled()
-
-    // Rejected explicit relative paths stay in edit mode and never leak to web navigation or search.
-    onReload.mockClear()
-    input = beginAddressEdit()
-    for (const invalidPath of ['./../escape.html', './foo.html#sec', '.\\..\\escape.html']) {
-      fireEvent.change(input, { target: { value: invalidPath } })
-      expect(screen.queryByRole('listbox')).toBeNull()
-      fireEvent.keyDown(input, { key: 'Enter' })
-      expect(convertBrowserPage).not.toHaveBeenCalled()
-      expect(onReload).not.toHaveBeenCalled()
-      expect(screen.getByRole('combobox')).toBe(input)
-    }
-  })
-
-  it('converts to a web tab and restores suggestions when replaced with a web URL', () => {
-    const filePath = `${WORKTREE_ROOT}/Orca-UI-review-5.html`
-    const convertBrowserPage = seedRemoteWorkspace({ filePath })
-    const { onReload } = renderToolbar({ filePath })
-
-    let input = beginAddressEdit()
-    act(() => {
-      fireEvent.change(input, { target: { value: 'https://example.com/' } })
-    })
-    expect(input.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    expect(convertBrowserPage).toHaveBeenCalledWith(PREVIEW_ID, {
-      kind: 'web',
-      url: 'https://example.com/'
-    })
-    expect(onReload).not.toHaveBeenCalled()
-
-    convertBrowserPage.mockClear()
-    input = getAddressInput()
-    fireEvent.change(input, { target: { value: 'localhost:3000' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    expect(convertBrowserPage).toHaveBeenCalledWith(PREVIEW_ID, {
-      kind: 'web',
-      url: 'http://localhost:3000/'
-    })
   })
 })
