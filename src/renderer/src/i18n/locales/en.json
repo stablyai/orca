@@ -24838,7 +24838,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}} is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.",
         "continueAutomatically": "Continue automatically",
-        "switchingAutomatically": "Switching accounts automatically",
         "continuesAt": "Continues at {{time}}",
         "switchAccountsAutomatically": "Switch accounts automatically",
         "resumeOnReset": "Resume when usage resets",

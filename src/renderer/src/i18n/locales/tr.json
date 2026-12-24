@@ -25265,7 +25265,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}} hesabının kotası tükenmiş; {{time}} zamanına kadar kullanılamıyor. Orca bu sohbete otomatik devam edecek: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Bu hesabın kotası tükenmiş; {{time}} zamanına kadar kullanılamıyor. Orca bu sohbete otomatik devam edecek: {{autoTime}}.",
         "continueAutomatically": "Otomatik devam et",
-        "switchingAutomatically": "Hesaplar otomatik olarak değiştiriliyor",
         "continuesAt": "{{time}} itibarıyla devam eder",
         "switchAccountsAutomatically": "Hesapları otomatik olarak değiştir",
         "resumeOnReset": "Kullanım sıfırlandığında devam et",

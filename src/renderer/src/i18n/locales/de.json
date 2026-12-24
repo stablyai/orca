@@ -25261,7 +25261,6 @@
         "statusAccountOutOfQuotaAuto": "Das Kontingent für {{account}} ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Das Kontingent für dieses Konto ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
         "continueAutomatically": "Automatisch fortfahren",
-        "switchingAutomatically": "Konten werden automatisch gewechselt",
         "continuesAt": "Fährt um {{time}} fort",
         "switchAccountsAutomatically": "Konten automatisch wechseln",
         "resumeOnReset": "Bei Zurücksetzung der Nutzung fortsetzen",

@@ -23430,7 +23430,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}} 的配额已用完，将于 {{time}} 恢复。Orca 将在 {{autoTime}} 继续此聊天。",
         "statusUnnamedAccountOutOfQuotaAuto": "该账户的配额已用完，将于 {{time}} 恢复。Orca 将在 {{autoTime}} 继续此聊天。",
         "continueAutomatically": "自动继续",
-        "switchingAutomatically": "正在自动切换账户",
         "continuesAt": "将于 {{time}} 继续",
         "switchAccountsAutomatically": "自动切换账户",
         "resumeOnReset": "用量重置后继续",

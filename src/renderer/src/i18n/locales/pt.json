@@ -26352,7 +26352,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}} está sem cota até {{time}}. O Orca programou a continuação deste chat para {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Essa conta está sem cota até {{time}}. O Orca programou a continuação deste chat para {{autoTime}}.",
         "continueAutomatically": "Continuar automaticamente",
-        "switchingAutomatically": "Trocando de conta automaticamente",
         "continuesAt": "Continua às {{time}}",
         "switchAccountsAutomatically": "Trocar de conta automaticamente",
         "resumeOnReset": "Retomar quando o uso redefinir",
