@@ -15,7 +15,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
-type HomePermissionRuntime = Pick<
+export type HomePermissionRuntime = Pick<
   OrcaRuntimeService,
   | 'bots'
   | 'ensureStructuredAgentSessionHost'
@@ -27,6 +27,11 @@ const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()
 /** Counts each bot's syncs asked for: a pass drops what it found for a bot synced since it looked. */
 const syncRequests = new Map<string, number>()
+
+/** Serialize a newly named Home with the regular permission updates for its bot. */
+export function withBotHomePermissionSync<T>(botId: string, work: () => Promise<T>): Promise<T> {
+  return runKeyedSerializedOperation(permissionSyncQueues, botId, work)
+}
 
 function botById(
   bots: Pick<HomePermissionRuntime['bots'], 'list'>,
@@ -142,7 +147,7 @@ async function applyBotPermission(
   return changes
 }
 
-function saveFollowed(
+export function saveFollowed(
   runtime: Pick<HomePermissionRuntime, 'bots'>,
   changes: ReadonlyMap<string, BotHomeFollowChanges>
 ): Promise<void> {
@@ -181,7 +186,7 @@ export async function followNewBotGroupSeats(
   }
 }
 
-async function setChatMode(
+export async function setChatMode(
   host: StructuredAgentSessionHost,
   bot: Bot,
   sessionId: string,

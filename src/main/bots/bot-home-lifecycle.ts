@@ -12,7 +12,10 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  isAgentChatPermissionChoice,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from './bot-controller-store'
 import type { MoveRunChat } from '../automations/run-history/run-writer'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
@@ -56,6 +59,7 @@ export function botHomeLifecycle(
     BotChatDependencies,
     | 'bots'
     | 'createChat'
+    | 'syncCreatedPermission'
     | 'showTab'
     | 'isTabActive'
     | 'activateTab'
@@ -106,8 +110,12 @@ export function botHomeLifecycle(
     }
     const sessionId = randomUUID()
     let saved: Bot
+    const staged = newChatPermissionMode(latest.agent, 'ask') === 'ask'
     try {
-      await deps.createChat(latest, sessionId, of)
+      // A permission change can finish while the replacement is not yet among the bot's Homes.
+      // Found it at Ask where the agent supports approval modes; the saved Home can then receive
+      // the current permission through the normal serialized sync, before any queued work moves.
+      await deps.createChat(staged ? { ...latest, permissionMode: 'ask' } : latest, sessionId, of)
       // Saved before anything else can fail, so the agent never loses a Home it made.
       saved = await deps.bots.setHome(latest.id, of, {
         sessionId,
@@ -120,6 +128,9 @@ export function botHomeLifecycle(
         await restore(bot, replaced).catch(() => undefined)
       }
       throw error
+    }
+    if (staged) {
+      await deps.syncCreatedPermission?.(saved.id, of, sessionId)
     }
     if (ownTurn) {
       await writeInChatThrough(

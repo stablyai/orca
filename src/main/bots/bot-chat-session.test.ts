@@ -37,6 +37,7 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,
+  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestAttachParams,
   hostTestOperationId
@@ -44,9 +45,23 @@ import {
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
 import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
-import { saveBotHomeChange, type BotStore } from './bot-controller-store'
+import { syncCreatedBotHomePermission } from './bot-created-home-permission'
+import { registerCreatedHomePermissionCases } from './bot-created-home-permission.test-fixture'
+import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
+import { updateBot } from '../runtime/rpc/methods/bots-update'
+import type { RpcContext } from '../runtime/rpc/core'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  saveBotHomeChange,
+  homesFollowed,
+  type BotHomeFollowChanges,
+  type BotStore
+} from './bot-controller-store'
 import { localBotHomeFilesystem } from './bot-home'
-import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -72,6 +87,8 @@ describe('a Home Chat for each person', () => {
   let rig: QueuedMessageTestRig | undefined
   let botsRoot: string | undefined
   afterEach(async () => {
+    vi.restoreAllMocks()
+    setAgentFullAccessPolicy(() => false)
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     rig = undefined
@@ -164,6 +181,8 @@ describe('a Home Chat for each person', () => {
     let createFails = false
     let homeSavesFail = false
     let beforeCloseReturns: (() => Promise<void>) | undefined
+    let beforeCreateReturns: ((sessionId: string) => Promise<void>) | undefined
+    let beforeHandover: ((sessionId: string) => void) | undefined
     if (botsRoot) {
       rmSync(botsRoot, { recursive: true, force: true })
     }
@@ -181,6 +200,35 @@ describe('a Home Chat for each person', () => {
       updateFolderWorkspace: () => null,
       flushPendingOrThrowAsync: async () => {}
     }
+    let defaultPermission: Bot['permissionMode'] = 'ask'
+    const runtime = {
+      bots: {
+        list: () => [bot],
+        update: async (
+          _id: string,
+          edit: BotHostUpdates | ((current: Bot) => BotHostUpdates | null)
+        ) => {
+          const updates = typeof edit === 'function' ? edit(bot) : edit
+          if (updates) {
+            save(applyBotUpdates(bot, updates))
+          }
+          return bot
+        },
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          const changes = byBot.get(bot.id)
+          if (changes) {
+            save({ ...bot, homePermissionFollowed: homesFollowed(bot, changes) })
+          }
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => {
+        setStructuredAgentSessionHost(host)
+      },
+      getExistingOrchestrationDbForReceipts: () => null,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: defaultPermission }) })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: actual updateBot needs only this runtime subset.
+    const owner = { runtime } as unknown as RpcContext
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
@@ -205,8 +253,15 @@ describe('a Home Chat for each person', () => {
           throw new Error('agent_unavailable')
         }
         created.push({ sessionId, of })
-        await attach(sessionId, selected.agent, botLaunchSeedOptions(selected.launch))
+        const mode = newChatPermissionMode(selected.agent, selected.permissionMode)
+        await attach(sessionId, selected.agent, {
+          ...botLaunchSeedOptions(selected.launch),
+          ...(mode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: mode } : {})
+        })
+        await beforeCreateReturns?.(sessionId)
       },
+      syncCreatedPermission: (botId, of, sessionId) =>
+        syncCreatedBotHomePermission(owner.runtime, botId, of, sessionId),
       showTab,
       isTabActive: (_bot, sessionId) => activeTab === sessionId,
       activateTab,
@@ -217,6 +272,9 @@ describe('a Home Chat for each person', () => {
           activeTab = 'side-chat'
         }
         return { stopped: true }
+      },
+      handOverRuns: async (_bot, _of, _old, next) => {
+        beforeHandover?.(next)
       },
       moveRunChat: async () => {},
       dropUnreadMail: async () => {}
@@ -241,6 +299,23 @@ describe('a Home Chat for each person', () => {
       },
       beforeCloseReturns: (work: () => Promise<void>) => {
         beforeCloseReturns = work
+      },
+      beforeCreateReturns: (work: (sessionId: string) => Promise<void>) => {
+        beforeCreateReturns = work
+      },
+      beforeHandover: (work: (sessionId: string) => void) => {
+        beforeHandover = work
+      },
+      setDefaultPermission: (mode: Bot['permissionMode']) => {
+        defaultPermission = mode
+      },
+      updatePermission: async (permissionMode: Bot['permissionMode']) => {
+        vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+        setStructuredAgentSessionHost(host)
+        await updateBot(
+          { botId: 'bot-1', updates: { permissionMode: permissionMode ?? null } },
+          owner
+        )
       },
       retitled,
       bot: () => bot,
@@ -602,6 +677,8 @@ describe('a Home Chat for each person', () => {
         .sort()
     ).toEqual(before)
   })
+
+  registerCreatedHomePermissionCases(setup)
 
   it('makes the new Home active only where the old Home was the active tab', async () => {
     const { chats, activateTab, makeActive, activeTab } = await setup()
