@@ -4,7 +4,7 @@ import {
   type SpoolRecord
 } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
-import { HookEndpointPublication } from './hook-endpoint-publication'
+import { HookServerRuntimeEnv } from './server-runtime-env'
 import { AgentHookServerIngestRemote } from './server-ingest-remote'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -16,7 +16,7 @@ import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerIngestRemote {
-  protected readonly endpoint = new HookEndpointPublication({
+  protected readonly runtimeEnv = new HookServerRuntimeEnv({
     transport: () => ({ port: this.port, token: this.token, env: this.env }),
     statusHooksEnabled: () => this.statusHooksEnabled
   })
@@ -27,11 +27,11 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
 
   buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
-    return this.endpoint.buildPtyEnv(awaitingHookDecision)
+    return this.runtimeEnv.buildPtyEnv(awaitingHookDecision)
   }
 
   get endpointFilePath(): string | null {
-    return this.endpoint.filePath
+    return this.runtimeEnv.endpointFilePath
   }
 
   get lastStatusPath(): string | null {
@@ -247,12 +247,12 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         return
       }
       // Drain before binding so replay cannot race live hooks.
-      if (this.endpoint.dir) {
+      if (this.runtimeEnv.endpointDir) {
         const replayedPaneKeys = new Set<string>()
         // Why: records replay in order, so a per-record allowance would add up across panes.
         const answerBy = hookRootAnswerDeadline()
         await drainAgentHookSpoolAsync({
-          endpointDir: this.endpoint.dir,
+          endpointDir: this.runtimeEnv.endpointDir,
           getPersistedLaunchTokenHash: (paneKey) =>
             this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey)),
           ingest: async (record: SpoolRecord) => {

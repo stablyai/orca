@@ -52,11 +52,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.env = options?.env || this.env
     if (options?.userDataPath) {
       // Namespace dev endpoints per instance; packaged endpoints stay stable for PTY reconnect.
-      const dir = this.endpoint.configure(options.userDataPath, options.endpointNamespace)
+      const dir = this.runtimeEnv.configureEndpointPaths(
+        options.userDataPath,
+        options.endpointNamespace
+      )
       this.setStatusFilePath(join(dir, 'last-status.json'))
     }
     this.token = randomUUID()
-    this.endpoint.withdraw()
+    this.runtimeEnv.withdrawEndpointFile()
     this.closeStatusSnapshotWriter()
     this.heldIngress = options?.holdIngress ? () => openIngress() : null
     if (this.statusHooksEnabled) {
@@ -65,8 +68,10 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     if (!isCurrent()) {
       return
     }
-    if (this.endpoint.dir) {
-      void this.restoreClaudeAgentViews(join(this.endpoint.dir, 'claude-agent-views.json'))
+    if (this.runtimeEnv.endpointDir) {
+      void this.restoreClaudeAgentViews(
+        join(this.runtimeEnv.endpointDir, 'claude-agent-views.json')
+      )
     }
     const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       if (req.method !== 'POST') {
@@ -213,7 +218,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
               this.port = address.port
             }
             this.activateClaudeHelperObservations()
-            this.endpoint.write()
+            this.runtimeEnv.writeEndpointFile()
             this.scheduleReplayTranscriptPolls()
           },
           (error) => console.error('[agent-hooks] server error', error)
@@ -243,7 +248,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.server = null
     this.port = 0
     this.token = ''
-    this.endpoint.withdraw()
+    this.runtimeEnv.withdrawEndpointFile()
   }
 
   /** Quit retains status until chat teardown reads resumable child and background work. */
@@ -273,7 +278,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     this.clearAllTranscriptPolls()
     this.claudeOwedNotificationExpiry.clearAll()
     this.dshChildLivenessExpiry.clearAll()
-    this.endpoint.reset()
+    this.runtimeEnv.reset()
     this.setStatusFilePath(null)
     this.closeStatusSnapshotWriter()
     this.agentIdentities.close()

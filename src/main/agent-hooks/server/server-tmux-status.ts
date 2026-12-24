@@ -19,6 +19,7 @@ import { agentSightingOf } from '../identity/pane-agent-identities'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersistence {
+  protected allowLocalHook: HookServerStartOptions['allowLocalHook']
   protected readonly openCodeSessionBinding = new OpenCodeSessionBindingLoop({
     hookState: () => this.state,
     localHookFilter: () => this.allowLocalHook
@@ -118,7 +119,6 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersisten
     this.firstLocalHook?.(event.paneKey)
   }
 
-  protected allowLocalHook: HookServerStartOptions['allowLocalHook']
   protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
   protected firstLocalHook: HookServerStartOptions['firstLocalHook']
 
