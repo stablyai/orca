@@ -1,8 +1,8 @@
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
-import { RuntimeWorkspaceNavigation } from '../../workspaces/startup/runtime-workspace-navigation'
+import { RuntimeWorkspaceCatalogEvents } from '../../workspaces/catalog/runtime-workspace-catalog-events'
 
-export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigation {
+export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceCatalogEvents {
   private agentBrowserBridgeLoader: (() => Promise<AgentBrowserBridge>) | null = null
   private agentBrowserBridgePromise: Promise<AgentBrowserBridge | null> | null = null
 

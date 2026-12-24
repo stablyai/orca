@@ -111,7 +111,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       }
     )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
-      this.notifyActivateWorktree.bind(this),
+      this.workspaceNavigation.activate.bind(this.workspaceNavigation),
       args.navigation,
       {
         hostId: getRepoExecutionHostId(repo),
