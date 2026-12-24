@@ -23,13 +23,11 @@ import {
   isWslMoveFenceReadable,
   hasWslMoveFrozenSessions,
   isWslMoveWorkspaceHostOwned,
-  isWslMoveWorkspaceSessionFrozen
+  isWslMoveWorkspaceSessionFrozen,
+  isWslMoveWorkspaceStillKnownMoved
 } from '../quiescence/wsl-move-scope-guard'
 import { hostOwnedChatTabRows } from '../desktop-state/wsl-move-host-owned-chat-tabs'
-import {
-  canProveRepoIdsNotWslMoved,
-  isWslMovedChatRecordReadable
-} from '../desktop-state/wsl-moved-chat-record-lookup'
+import { canProveRepoIdsNotWslMoved } from '../desktop-state/wsl-moved-chat-record-lookup'
 
 const CHAT_TAB_FIELDS = ['unifiedTabs', 'tabGroups', 'tabGroupLayouts'] as const
 
@@ -97,14 +95,18 @@ export function keepWslMoveFrozenSessionsForStore(
   next: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined
 ): WorkspaceSessionState {
-  if (isWslMoveFenceLoaded() && !isWslMoveFenceReadable() && !isWslMovedChatRecordReadable()) {
-    // Neither file names a row-less moved workspace, so the renderer can't list one: a workspace
-    // whose tabs the write omits and that may be in WSL is kept, not closed.
+  const listed = (workspaceId: string): boolean =>
+    Object.hasOwn(next.unifiedTabs ?? {}, workspaceId)
+  if (isWslMoveFenceLoaded() && !isWslMoveFenceReadable()) {
+    // The unread move may name any WSL project, and the record lists no move still under way: a
+    // workspace whose tabs the write omits and that may be in WSL is kept, not closed.
     return keepWslMoveFrozenSessions(
       next,
       prior,
       (workspaceId) =>
-        !Object.hasOwn(next.unifiedTabs ?? {}, workspaceId) && mayBeWslWorkspace(workspaceId)
+        isWslMoveWorkspaceSessionFrozen(workspaceId) ||
+        (!listed(workspaceId) && mayBeWslWorkspace(workspaceId)),
+      (workspaceId) => listed(workspaceId) && isWslMoveWorkspaceStillKnownMoved(workspaceId)
     )
   }
   if (!hasWslMoveFrozenSessions()) {
@@ -116,9 +118,7 @@ export function keepWslMoveFrozenSessionsForStore(
     next,
     prior,
     isWslMoveWorkspaceSessionFrozen,
-    (workspaceId) =>
-      isWslMoveWorkspaceHostOwned(workspaceId) &&
-      (provable || Object.hasOwn(next.unifiedTabs ?? {}, workspaceId))
+    (workspaceId) => isWslMoveWorkspaceHostOwned(workspaceId) && (provable || listed(workspaceId))
   )
 }
 

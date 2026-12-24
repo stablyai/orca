@@ -12,7 +12,7 @@ import {
 import type { ProjectHostSetupExistingFolderArgs } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { assertWslMoveHostSetupWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWslMoveHostSetupWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-setup-guard'
 import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
 
 export type RepositoryMetadataOwner = {

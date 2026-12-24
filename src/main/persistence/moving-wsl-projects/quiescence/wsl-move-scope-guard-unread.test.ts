@@ -1,10 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { seedRecordedWslMove } from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
-import {
-  isPassiveWorkspaceUpdate,
-  shouldDropWslMoveProjectUpdate,
-  WslMoveProjectFencedError
-} from './wsl-move-scope-guard'
+import { shouldDropWslMoveProjectUpdate, WslMoveProjectFencedError } from './wsl-move-scope-guard'
+import { isPassiveWorkspaceUpdate } from './wsl-move-passive-workspace-update'
 
 let cleanup = (): void => {}
 afterEach(() => {

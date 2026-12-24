@@ -16,6 +16,8 @@ export type MigrationJournalDirectory<T extends { migrationId: string }> = {
   directory: (userDataPath: string) => string
   /** Throws rather than skipping an unreadable record. */
   list: (userDataPath: string) => T[]
+  /** Skips what `list` throws on; proves nothing about the records it leaves out. */
+  listReadable: (userDataPath: string) => T[]
   /** Durable before it returns. */
   write: (userDataPath: string, record: T) => void
   remove: (userDataPath: string, migrationId: string) => void
@@ -34,6 +36,13 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
   const parsed = new Map<string, Map<string, { version: string; record: T }>>()
   const swept = new Set<string>()
   const directory = (userDataPath: string): string => join(userDataPath, options.directoryName)
+  const namesIn = (dir: string): string[] => {
+    try {
+      return readdirSync(dir)
+    } catch (error) {
+      throw options.unreadable(errorMessage(error))
+    }
+  }
   const fileVersion = (path: string): string => {
     try {
       // Atomic replacement invalidates cached versions.
@@ -71,12 +80,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
         parsed.delete(dir)
         return []
       }
-      let names: string[]
-      try {
-        names = readdirSync(dir)
-      } catch (error) {
-        throw options.unreadable(errorMessage(error))
-      }
+      const names = namesIn(dir)
       if (options.sweepOrphanedTemporaries && !swept.has(dir)) {
         swept.add(dir)
         removeOrphanedTemporaries(dir, names)
@@ -106,6 +110,22 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       }
       parsed.set(dir, next)
       return records
+    },
+    listReadable: (userDataPath) => {
+      const dir = directory(userDataPath)
+      try {
+        return namesIn(dir).flatMap((name) => {
+          try {
+            return JOURNAL_FILE.test(name)
+              ? [readFile(join(dir, name), name.slice(0, -'.json'.length))]
+              : []
+          } catch {
+            return []
+          }
+        })
+      } catch {
+        return []
+      }
     },
     write: (userDataPath, record) => {
       const valid = options.parse(record)

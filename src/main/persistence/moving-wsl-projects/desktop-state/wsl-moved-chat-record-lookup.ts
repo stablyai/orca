@@ -12,31 +12,25 @@ import {
   wslMoveProjectRefForWorkspace,
   type WslMoveProjectRef
 } from '../quiescence/wsl-move-scope-guard'
+import {
+  isWslMovedChatRecordReadable,
+  knownWslMovedProject,
+  knownWslMovedProjects
+} from './wsl-moved-chat-record-memory'
 import { mayBeInWslWithoutLookup } from '../quiescence/wsl-move-unread-journal-folders'
 
-// The record as last read or written; empty until the startup load or the first listing.
-let known: readonly WslMovedProject[] = []
-let recordReadable = false
-
-export function rememberWslMovedChatRecord(projects: readonly WslMovedProject[]): void {
-  known = projects
-  recordReadable = true
-}
-
-export function markWslMovedChatRecordUnreadable(): void {
-  recordReadable = false
-}
-
-export function isWslMovedChatRecordReadable(): boolean {
-  return recordReadable
-}
+export {
+  isWslMovedChatRecordReadable,
+  markWslMovedChatRecordUnreadable,
+  rememberWslMovedChatRecord
+} from './wsl-moved-chat-record-memory'
 
 /**
  * Whether the record and journal can prove an id outside the catalog names no moved repo or folder.
  * False before the load or while either is unreadable: load sweeps must spare such ids then.
  */
 export function canProveRepoIdsNotWslMoved(): boolean {
-  return recordReadable && isWslMoveFenceReadable()
+  return isWslMovedChatRecordReadable() && isWslMoveFenceReadable()
 }
 
 type HostedRow = { id: string; connectionId?: string | null; executionHostId?: string | null }
@@ -47,9 +41,7 @@ type RowStore = {
 
 /** The recorded project `ref` names while a readable journal still calls it host-owned (fail closed otherwise). */
 function recordedWslMovedProject(ref: WslMoveProjectRef): WslMovedProject | null {
-  const kind = 'repoId' in ref ? 'repo' : 'folder'
-  const id = 'repoId' in ref ? ref.repoId : ref.folderWorkspaceId
-  const project = known.find((entry) => entry.kind === kind && entry.id === id)
+  const project = knownWslMovedProject(ref)
   return project && (!isWslMoveFenceReadable() || wslMoveHostDistro(ref) !== null) ? project : null
 }
 
@@ -97,7 +89,7 @@ export function keepsWslMovedFolderSessions(
 }
 
 export function addRecordedWslMovedRepoIds(ids: Set<string>): void {
-  for (const project of known) {
+  for (const project of knownWslMovedProjects()) {
     if (project.kind === 'repo' && isRecordedWslMovedRepo(project.id)) {
       ids.add(project.id)
     }
@@ -159,7 +151,7 @@ export function liveRepoIdsWithRowlessWslMoved(
     return null
   }
   const ids = new Set(repos.map((repo) => repo.id))
-  for (const project of known) {
+  for (const project of knownWslMovedProjects()) {
     if (project.kind === 'repo' && rowlessWslMovedProject(store, { repoId: project.id })) {
       ids.add(project.id)
     }

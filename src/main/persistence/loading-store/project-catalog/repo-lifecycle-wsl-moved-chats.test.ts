@@ -173,6 +173,56 @@ it("keeps the host's own tabs when only the journal names the repo moved", async
   expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
 })
 
+it("keeps tabs that may be a moved project's, and drops ordinary ones, when one move record is unreadable", async () => {
+  // Not in the moved-chat record: it may be the project the unreadable move names.
+  const unproven = 'unproven::\\\\wsl.localhost\\Ubuntu\\home\\dev\\unproven'
+  const windows = 'windows::C:\\dev\\windows'
+  const tab = (id: string, worktreeId: string, contentType: Tab['contentType']): Tab => ({
+    ...chatTab(worktreeId),
+    id,
+    contentType
+  })
+  const state = JSON.parse(profile(true, false))
+  const saved = {
+    [MOVED_REPO_WORKTREE_ID]: [
+      tab('chat', MOVED_REPO_WORKTREE_ID, 'agent-session'),
+      tab('editor', MOVED_REPO_WORKTREE_ID, 'editor')
+    ],
+    [unproven]: [tab('kept', unproven, 'editor'), tab('closed', unproven, 'editor')],
+    [windows]: [tab('windows', windows, 'editor')]
+  }
+  const store = await openTopologyStore(
+    await setUp({ unreadableJournal: true }),
+    JSON.stringify({
+      ...state,
+      workspaceSession: { ...state.workspaceSession, unifiedTabs: saved }
+    })
+  )
+  const save = (unifiedTabs: Record<string, Tab[]>) => {
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), unifiedTabs })
+    return Object.fromEntries(
+      Object.entries(store.getWorkspaceSession().unifiedTabs ?? {}).map(([id, tabs]) => [
+        id,
+        tabs.map((entry) => entry.id).toSorted()
+      ])
+    )
+  }
+
+  expect(
+    save({
+      [MOVED_REPO_WORKTREE_ID]: [
+        tab('chat', MOVED_REPO_WORKTREE_ID, 'agent-session'),
+        tab('new-chat', MOVED_REPO_WORKTREE_ID, 'agent-session')
+      ],
+      [unproven]: [tab('kept', unproven, 'editor')]
+    })
+  ).toEqual({ [MOVED_REPO_WORKTREE_ID]: ['chat', 'editor', 'new-chat'], [unproven]: ['kept'] })
+  expect(save({})).toEqual({
+    [MOVED_REPO_WORKTREE_ID]: ['chat', 'editor', 'new-chat'],
+    [unproven]: ['kept']
+  })
+})
+
 describe('with neither the journal nor the record readable', () => {
   async function unreadableStore(state: string) {
     const dir = await setUp({ unreadableJournal: true })
