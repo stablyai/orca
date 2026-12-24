@@ -105,11 +105,11 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     // The backend removal above already killed the workspace's PTYs.
     backendOwnsPtyTeardown: true,
     preserveWorkspace: () => {
-      if (args.paired?.pairingRevision() === null) {
+      if (args.paired?.pairingRevision() === null || args.checkoutReplaced()) {
         return 'replaced'
       }
       // A rejected stop must leave the original row available for a cleanup retry.
-      return args.checkoutReplaced() || args.hasTwin() ? 'shared' : undefined
+      return args.hasTwin() ? 'shared' : undefined
     }
   })
   if (current()) {
