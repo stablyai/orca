@@ -246,7 +246,7 @@ export async function getRuntimeGitRefs(
       query
     })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<GitHistoryItemRef[]>(
     context.target,
     'git.refs',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), query },
