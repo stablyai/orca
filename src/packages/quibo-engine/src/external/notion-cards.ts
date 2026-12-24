@@ -17,6 +17,7 @@ export type NotionCard = {
   status: string | null
   priority: string | null
   url: string | null
+  createdAt: string | null
   /** When it was completed, or last edited when the card does not say. Only means something once it is finished. */
   finishedAt: string | null
   hasCompletedDate: boolean
@@ -34,6 +35,7 @@ const property = z.looseObject({
 const page = z.object({
   id: z.string(),
   url: z.string().nullish(),
+  created_time: z.string().nullish(),
   last_edited_time: z.string().nullish(),
   properties: z.record(z.string(), property)
 })
@@ -49,7 +51,7 @@ export const pageIdOf = (value: string): string | null =>
   /([0-9a-f]{32})$/i.exec(value.split(/[?#]/)[0].replaceAll('-', ''))?.[1].toLowerCase() ?? null
 
 function toCard(
-  { id, url, last_edited_time: edited, properties }: z.infer<typeof page>,
+  { id, url, created_time: created, last_edited_time: edited, properties }: z.infer<typeof page>,
   { idProperty, statusProperty, priorityProperty, completedProperty }: ExternalConfig['notion']
 ): NotionCard {
   const chosen = (name: string): string | null =>
@@ -64,6 +66,7 @@ function toCard(
     status: chosen(statusProperty),
     priority: chosen(priorityProperty),
     url: url ?? null,
+    createdAt: created ?? null,
     finishedAt: completed ?? edited ?? null,
     hasCompletedDate: completed !== undefined
   }

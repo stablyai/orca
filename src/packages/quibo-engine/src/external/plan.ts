@@ -130,6 +130,7 @@ export function planTickets({ tasks, cards, heldKeys, projectOf }: PlanInput): M
         status: card?.status ?? null,
         url,
         pullRequests: task?.pullRequests ?? [],
+        createdAt: card?.createdAt ?? null,
         title: oneLine(card?.title || task?.title || '') || (key ?? 'Untitled'),
         body: bodyOf(task, url, heldBy),
         projectId: projectOf(task?.pullRequests[0]?.repo ?? null),

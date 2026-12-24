@@ -28,7 +28,7 @@ const mirrored = (heldBy: string, phase: 'review' | 'done' | 'deploy' | 'unknown
   ticket({
     status: phase === 'done' ? 'done' : 'open',
     heldBy,
-    external: { phase, status: null, url: null, pullRequests: [] }
+    external: { phase, status: null, url: null, createdAt: null, pullRequests: [] }
   })
 const kindOf = (of: QuiboEngineTicket) => ({
   state: stateOfCategory(engineStatusCategory(of)),

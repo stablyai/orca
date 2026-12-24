@@ -130,7 +130,7 @@ const mirrored = (
   heldBy,
   externalId: `${number}`.padStart(32, '0'),
   externalKey: `AB-${number}`,
-  external: { phase, status, url: null, pullRequests },
+  external: { phase, status, url: null, createdAt: null, pullRequests },
   lastRun: null
 })
 const pullRequest = (

@@ -11,6 +11,7 @@ const page = (number: number): string => number.toString(16).padStart(32, '0')
 const notionPage = (number: number, status: string | null, completed: string | null = null) => ({
   id: page(number).replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'),
   url: `https://notion.example/${page(number)}`,
+  created_time: '2025-11-03T09:00:00.000Z',
   last_edited_time: '2026-02-02T10:00:00.000Z',
   properties: {
     Name: { type: 'title', title: [{ plain_text: `Card ${number}` }] },
@@ -177,7 +178,8 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
       status: 'In progress',
       workflowName: 'bugfix',
       projectId: 'web-id',
-      priority: 2
+      priority: 2,
+      createdAt: '2025-11-03T09:00:00.000Z'
     })
     expect(spec.body).toContain(join(root, 'AB-1', 'research.md'))
     expect(spec.body).toContain('do not restart the research')
@@ -188,7 +190,7 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
         { repo: 'web', number: 21, state: 'open', ci: null, review: null }
       ]
     })
-    expect(tickets[8]).toMatchObject({ title: 'Old one', id: null })
+    expect(tickets[8]).toMatchObject({ title: 'Old one', id: null, createdAt: null })
     expect(unread).toEqual(['web#21'])
     const dates = new Map(cards.map(({ key, finishedAt }) => [key, finishedAt]))
     expect(dates.get('AB-6')).toBe('2026-01-05')

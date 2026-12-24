@@ -84,7 +84,8 @@ export function mapOnlineSnapshot(input: {
       ...(t.externalId ? { externalId: t.externalId } : {}),
       ...(t.externalKey ? { externalKey: t.externalKey } : {}),
       ...(t.external ? { external: t.external } : {}),
-      createdAt: t.createdAt ?? undefined,
+      // The engine's own time of a synced ticket is only when the sync found it.
+      createdAt: (t.external ? t.external.createdAt : t.createdAt) ?? undefined,
       updatedAt: t.updatedAt,
       facts: t.facts ?? null,
       pullRequest: t.pullRequest,

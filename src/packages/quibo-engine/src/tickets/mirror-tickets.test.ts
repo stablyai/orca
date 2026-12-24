@@ -24,6 +24,7 @@ const card = (key: string, extra: Partial<MirroredTicket> = {}): MirroredTicket 
   status: 'Not started',
   url: `https://notion.example/${key}`,
   pullRequests: [],
+  createdAt: '2025-11-03T09:00:00.000Z',
   ...extra
 })
 const inHerdr = (key: string): MirroredTicket =>
@@ -120,7 +121,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('tickets another tool keeps', () => 
     expect(await byKey('A-3')).toMatchObject({
       status: 'open',
       heldBy: 'herdr',
-      external: { phase: 'verification', status: 'To test', pullRequests: [{ ci: 'failing' }] }
+      external: {
+        phase: 'verification',
+        status: 'To test',
+        pullRequests: [{ ci: 'failing' }],
+        createdAt: '2025-11-03T09:00:00.000Z'
+      }
     })
     expect(await byKey('A-4')).toMatchObject({ status: 'done', heldBy: 'finished' })
     // It never ran here, so it says nothing about how the agents do.

@@ -64,6 +64,8 @@ Keep this file outside the repository. The Notion token stays in the environment
 | Deployed, or finished in herdr                      | `finished`, done                                  |
 | Anything that cannot be read or is contradictory    | The holder it has, with the phase `unknown`       |
 
+The age of a synced ticket counts from when its card was made, and is not known without a card.
+
 A ticket with a holder is read-only. The engine refuses to launch, claim, approve, link or change
 it, and so does the database itself, also when Run agents and Auto-start are on. Only the next sync
 can hand it to Quibo.

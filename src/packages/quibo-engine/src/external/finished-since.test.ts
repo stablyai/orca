@@ -22,7 +22,8 @@ const ticket = (id: string | null, key: string, finished = true): MirroredTicket
   priority: 0,
   workflowName: null,
   url: null,
-  pullRequests: []
+  pullRequests: [],
+  createdAt: null
 })
 const card = (id: string, finishedAt: string): NotionCard => ({
   id,
@@ -31,6 +32,7 @@ const card = (id: string, finishedAt: string): NotionCard => ({
   status: null,
   priority: null,
   url: null,
+  createdAt: null,
   finishedAt,
   hasCompletedDate: !finishedAt.includes('T')
 })

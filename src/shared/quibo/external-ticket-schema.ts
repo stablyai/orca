@@ -20,6 +20,8 @@ export const QuiboExternalTicketSchema = lazyZodSchema(() =>
     phase: z.enum(EXTERNAL_PHASES).catch('unknown'),
     status: known(z.string()),
     url: known(z.string()),
+    /** Null from an engine that does not say. */
+    createdAt: known(z.string()),
     pullRequests: z
       .array(
         z.object({

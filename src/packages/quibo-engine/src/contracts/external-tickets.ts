@@ -35,6 +35,8 @@ export type ExternalTicket = {
   status: string | null
   url: string | null
   pullRequests: ExternalPullRequest[]
+  /** When it was made in the source; the engine's own time is only when the sync found it. */
+  createdAt: string | null
 }
 
 /** One ticket as the sync found it. At least one of `id` and `key` is set. */

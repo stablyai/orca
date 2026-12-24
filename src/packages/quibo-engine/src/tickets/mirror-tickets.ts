@@ -43,7 +43,8 @@ const mirrored = z
     phase: z.enum(EXTERNAL_PHASES),
     status: z.string().max(200).nullable(),
     url: httpsUrl.nullable(),
-    pullRequests: z.array(pullRequest).max(50)
+    pullRequests: z.array(pullRequest).max(50),
+    createdAt: z.iso.datetime({ offset: true }).nullable().default(null)
   })
   .refine(({ id, key }) => id !== null || key !== null, 'needs an id or a key')
 const inputSchema = z.object({
@@ -58,11 +59,18 @@ const textHash = (title: string, body: string): string =>
     .update(JSON.stringify([title, body]))
     .digest('hex')
 
-const sayOf = ({ phase, status, url, pullRequests }: MirroredTicket): ExternalTicket => ({
+const sayOf = ({
   phase,
   status,
   url,
-  pullRequests
+  pullRequests,
+  createdAt
+}: MirroredTicket): ExternalTicket => ({
+  phase,
+  status,
+  url,
+  pullRequests,
+  createdAt
 })
 
 function parseInput(input: unknown): z.infer<typeof inputSchema> {
