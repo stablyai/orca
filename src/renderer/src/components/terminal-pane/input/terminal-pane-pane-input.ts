@@ -25,6 +25,7 @@ import {
   resolveNonLatinControlChordInput
 } from './keyboard/terminal-non-latin-control-chord'
 import {
+  isKittyNumpadTextKeydown,
   shouldBypassXtermKeyboardEvent,
   shouldHandleTerminalInterruptKeyboardEvent,
   shouldPreventDefaultTerminalImeCandidateKey,
@@ -224,9 +225,15 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
     return true
   }
 
-  pane.terminal.attachCustomKeyEventHandler((event) =>
-    kittyOrphanKeyupGuard.filter(event, resolveXtermKeyEvent(event), getKittyKeyboardFlags())
-  )
+  pane.terminal.attachCustomKeyEventHandler((event) => {
+    const reachesXterm = resolveXtermKeyEvent(event)
+    const kittyKeyboardFlags = getKittyKeyboardFlags()
+    return (
+      kittyOrphanKeyupGuard.filter(event, reachesXterm, kittyKeyboardFlags) &&
+      // After the guard, which must record the press: its keyup still owes a release report.
+      !isKittyNumpadTextKeydown(event, kittyKeyboardFlags)
+    )
+  })
 }
 
 function matchesTerminalPasteBinding(event: XtermBypassEvent): boolean {

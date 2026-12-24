@@ -61,21 +61,25 @@ export function useBotItemCommentBoxHandle(
     if (!element) {
       return
     }
-    return registerDictationComposerTarget(element, (text) => {
-      const focused = element.ownerDocument.activeElement
-      const focusedElsewhere =
-        !!focused && focused !== element.ownerDocument.body && !element.contains(focused)
-      if (
-        element.isConnected &&
-        !focusedElsewhere &&
-        !isComposing() &&
-        composer.current?.insertTypedText(text, { dictated: true })
-      ) {
+    return registerDictationComposerTarget(
+      element,
+      (text) => {
+        const focused = element.ownerDocument.activeElement
+        const focusedElsewhere =
+          !!focused && focused !== element.ownerDocument.body && !element.contains(focused)
+        if (
+          element.isConnected &&
+          !focusedElsewhere &&
+          !isComposing() &&
+          composer.current?.insertTypedText(text, { dictated: true })
+        ) {
+          return true
+        }
+        insertNativeChatComposerDraftText(scopeKey, text, { draftOnly: true, dictated: true })
         return true
-      }
-      insertNativeChatComposerDraftText(scopeKey, text, { draftOnly: true, dictated: true })
-      return true
-    })
+      },
+      scopeKey
+    )
   }, [box, composer, isComposing, scopeKey])
   const caretToEnd = (): void => {
     const node = input()

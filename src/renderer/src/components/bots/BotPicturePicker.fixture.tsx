@@ -10,9 +10,9 @@ import {
   READY,
   Settings,
   settle,
-  step,
   stubGeneration,
-  stubUpload
+  stubUpload,
+  pressUse
 } from '../../component-fixtures/fixture-bot-picture'
 
 export const newIdle = defineFixture({
@@ -214,14 +214,13 @@ export const generateOneAgent = defineFixture({
   interact: (frame) => openGenerate(frame, 'a friendly orange fox astronaut')
 })
 
-export const generateBackToMascot = defineFixture({
+export const generateUsed = defineFixture({
   width: 420,
   setup: stubGeneration(READY, 'image'),
   render: () => <Settings />,
   interact: async (frame) => {
     await openGenerate(frame, 'a friendly orange fox astronaut')
-    await step('ArrowRight')
-    await settle(400)
+    await pressUse()
   }
 })
 

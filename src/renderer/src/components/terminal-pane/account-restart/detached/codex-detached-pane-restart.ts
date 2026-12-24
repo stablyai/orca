@@ -33,6 +33,7 @@ import type { LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import { allowDetachedCodexPaneClaim } from '../codex-bulk-restart-claim'
 
 const inFlightPtyIds = new Set<string>()
 
@@ -72,6 +73,9 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
     }
     // Mounted tabs register before transport bind; taking over in that gap would kill the PTY being attached.
     if (hasRegisteredRuntimeTerminalTab(located.tab.id, located.worktreeId)) {
+      return
+    }
+    if (!allowDetachedCodexPaneClaim(useAppStore.getState(), located, ptyId)) {
       return
     }
     const agent = useAppStore.getState().consumePendingPaneAccountRestart(ptyId)
@@ -195,7 +199,7 @@ async function executeDetachedCodexPaneRestart(
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
   if (
     paneOwner === 'held' &&
-    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen))
+    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen, agent))
   ) {
     return
   }

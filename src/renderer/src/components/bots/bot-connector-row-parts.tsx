@@ -65,6 +65,16 @@ export function ConnectorStatus(props: {
 
 /** A row's ⋯ menu: adding access first, then the connector's own page, Remove (or Disconnect) last. */
 export type BotConnectorActions = {
+  /** Extra connector-specific actions placed at the top of the menu. */
+  extra?:
+    | readonly {
+        key: string
+        label: string
+        icon: React.ReactNode
+        onClick: () => void
+        disabled?: boolean
+      }[]
+    | null
   /** Which of the owner's accounts the bot uses, e.g. Google's; opens the row's menu popover. */
   accounts?: { label: string; onClick: () => void } | null
   /** More access on the connected account: GitHub repositories or organizations, or another workspace. */
@@ -117,8 +127,9 @@ export function BotConnectorMenu({
     }
     wasOpen.current = popoverOpen
   }, [popoverOpen])
-  const { accounts, add, addAccount, link, update, stop, remove } = actions
-  if (!accounts && !add && !addAccount && !link && !update && !stop && !remove) {
+  const { accounts, add, addAccount, extra, link, update, stop, remove } = actions
+  const hasExtra = Boolean(extra && extra.length > 0)
+  if (!accounts && !add && !addAccount && !hasExtra && !link && !update && !stop && !remove) {
     return null
   }
   const trigger = (
@@ -152,6 +163,19 @@ export function BotConnectorMenu({
           }
         }}
       >
+        {hasExtra ? (
+          <>
+            {extra!.map((item) => (
+              <DropdownMenuItem key={item.key} disabled={item.disabled} onSelect={item.onClick}>
+                {item.icon}
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+            {accounts || add || addAccount || link || update || stop ? (
+              <DropdownMenuSeparator />
+            ) : null}
+          </>
+        ) : null}
         {accounts ? (
           <DropdownMenuItem
             onSelect={() => {
@@ -193,7 +217,7 @@ export function BotConnectorMenu({
             {stop.label}
           </DropdownMenuItem>
         ) : null}
-        {(accounts || add || addAccount || link || update || stop) && remove ? (
+        {(accounts || add || addAccount || hasExtra || link || update || stop) && remove ? (
           <DropdownMenuSeparator />
         ) : null}
         {remove ? (

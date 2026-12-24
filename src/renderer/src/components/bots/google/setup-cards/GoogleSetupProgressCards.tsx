@@ -1,11 +1,12 @@
 // The live step list, and the card for a step the person does. Neither posts a chat message: Done,
 // "Take over from here" and "Let me do this one" are card answers the bot reads.
-import React, { useCallback } from 'react'
+import React from 'react'
 import { Check, ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTarget, type BotRef, useStableBotRef } from '@/lib/bot-hosts'
+import { botTarget, type BotRef } from '@/lib/bot-hosts'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   googleSetupAwaitsKey,
   type GoogleSetupRun,
@@ -34,11 +35,28 @@ import { googleSetupStepTitle } from './google-setup-card-copy'
 import { answerGoogleSetup, stopGoogleSetup, useGoogleSetupBlocker } from './google-setup-run-store'
 import { useNativeChatViewGuard } from '../../../native-chat/pane/ownership/native-chat-view-memory'
 
-function keySource(run: GoogleSetupRun, armed: boolean): KeySource {
-  // Orca's browser hands the key to main as it downloads; only the person's own browser needs a watch.
-  return armed && run.mode === 'guide-browser' && googleSetupAwaitsKey(run)
-    ? { kind: 'downloads' }
-    : null
+function keySource(run: GoogleSetupRun, armed: boolean, remoteHost: boolean): KeySource {
+  // Local Orca browsers and paired client-hosted pages claim the key in main as it downloads;
+  // guide-browser and remote-host setups watch this desktop's Downloads folder as a fallback.
+  if (!armed || !googleSetupAwaitsKey(run)) {
+    return null
+  }
+  if (run.mode === 'guide-browser') {
+    return {
+      kind: 'downloads',
+      runId: run.id,
+      ...(run.projectId ? { projectId: run.projectId } : {})
+    }
+  }
+  if (remoteHost && run.mode !== 'unchosen' && run.projectId) {
+    return {
+      kind: 'downloads',
+      runId: run.id,
+      projectId: run.projectId,
+      requireProjectMatch: true
+    }
+  }
+  return null
 }
 
 const DONE_KEY_READ_TIMEOUT_MS = 3000
@@ -58,7 +76,11 @@ function importsFoundKey(found: GoogleSetupFoundKey, host: GoogleHostView | null
 /** A step card answer. Done on the key step in the person's own browser saves a key already in
  *  Downloads first: the watch only sees files that land while its card is on screen. */
 async function answerStepCard(bot: BotRef, run: GoogleSetupRun, values: string[]): Promise<void> {
-  if (values[0] === 'done' && values[1] === 'client' && keySource(run, true)) {
+  if (
+    values[0] === 'done' &&
+    values[1] === 'client' &&
+    keySource(run, true, bot.hostId !== LOCAL_EXECUTION_HOST_ID)
+  ) {
     // Each read has its own limit. A stalled Downloads mount or an unanswered host answers Done as
     // before, without importing.
     const [found, host] = await Promise.all([
@@ -73,10 +95,10 @@ async function answerStepCard(bot: BotRef, run: GoogleSetupRun, values: string[]
       withTimeout(refreshGoogle(botTarget(bot)), DONE_KEY_READ_TIMEOUT_MS, null)
     ])
     if (found && importsFoundKey(found, host)) {
-      return saveGoogleSetupKey(bot, found.text)
+      return saveGoogleSetupKey(bot, found.text, run)
     }
   }
-  await answerGoogleSetup(bot, 'step', values)
+  await answerGoogleSetup(bot, 'step', values, run)
 }
 
 /** Saves the app key the moment it lands in Downloads, from the person's own browser. */
@@ -85,19 +107,22 @@ function useSetupKeyCapture(
   run: GoogleSetupRun,
   owns: boolean
 ): { owns: boolean; error: string | null } {
-  const ref = useStableBotRef(bot)
-  const onClient = useCallback((text: string) => saveGoogleSetupKey(ref, text), [ref])
-  return { owns, error: useCaptureClientKey(keySource(run, owns), onClient).error }
+  const { error, gaveUp } = useCaptureClientKey(
+    keySource(run, owns, bot.hostId !== LOCAL_EXECUTION_HOST_ID),
+    (text) => saveGoogleSetupKey(bot, text, run)
+  )
+  // On a remote host outside guide-browser, the key may still arrive via the server or client-hosted claim.
+  return { owns, error: gaveUp && run.mode !== 'guide-browser' ? null : error }
 }
 
-function answerAccount(bot: BotRef, values: string[]): void {
-  void answerGoogleSetup(bot, 'account', values).catch((error: unknown) =>
+function answerAccount(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
+  void answerGoogleSetup(bot, 'account', values, run).catch((error: unknown) =>
     toast.error(error instanceof Error ? error.message : String(error))
   )
 }
 
-function answerStep(bot: BotRef, values: string[]): void {
-  void answerGoogleSetup(bot, 'step', values).catch((error: unknown) =>
+function answerStep(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
+  void answerGoogleSetup(bot, 'step', values, run).catch((error: unknown) =>
     toast.error(error instanceof Error ? error.message : String(error))
   )
 }
@@ -200,7 +225,7 @@ export function GoogleSetupProgressCard({
                     <Button
                       variant="link"
                       size="inlineText"
-                      onClick={() => answerAccount(bot, ['other'])}
+                      onClick={() => answerAccount(bot, run, ['other'])}
                     >
                       {t('bots.googleSetup.otherAccount', 'Switch account')}
                     </Button>
@@ -215,14 +240,14 @@ export function GoogleSetupProgressCard({
             {capture.error}
           </p>
         ) : null}
-        {view.keyImport ? <GoogleSetupKeyImport bot={bot} /> : null}
+        {view.keyImport ? <GoogleSetupKeyImport bot={bot} run={run} /> : null}
         {panel ? <GoogleSetupBlockerPanel bot={bot} run={run} blocker={panel} /> : null}
         {letMe ? (
           <div className="mt-2">
             <Button
               variant="link"
               size="inlineText"
-              onClick={() => answerStep(bot, ['let-me', letMe])}
+              onClick={() => answerStep(bot, run, ['let-me', letMe])}
             >
               {t('bots.googleSetup.letMe', 'Let me do this one')}
             </Button>

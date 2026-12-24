@@ -139,19 +139,25 @@ describe('Antigravity AI Vault session deletion', () => {
     expect(after.sessions.map((s) => s.sessionId)).toEqual([siblingId])
   })
 
-  it('supports antigravity-ide, antigravity desktop, Orca antigravity-chat, and WSL roots', async () => {
+  it('supports antigravity-ide, antigravity desktop, Orca antigravity-chat, isolated agy-sessions slots, and WSL roots', async () => {
     const chatHome = join(root, 'userData', 'antigravity-chat', 'antigravity-acp')
+    const slotsRoot = join(root, 'userData', 'agy-sessions')
+    const slotHome = join(slotsRoot, '0123456789abcdef0123456789abcdef')
     const wslHome = join(root, 'wsl-ubuntu-home')
     const id = '33333333-3333-4333-8333-333333333333'
+    const siblingId = '55555555-5555-4555-8555-555555555555'
+    const sibling = seedConversation(slotHome, siblingId)
     const homes = [
       join(root, '.gemini', 'antigravity-ide'),
       join(root, '.gemini', 'antigravity'),
       chatHome,
+      slotHome,
       cliHomeOf(wslHome)
     ]
     const rootOptions = {
       antigravityAppHome: root,
       antigravityChatBrainDir: join(chatHome, 'brain'),
+      antigravitySessionSlotsDirs: [slotsRoot],
       includeAntigravityIdeSessions: true
     }
     for (const item of homes.map((h) => seedConversation(h, id))) {
@@ -159,6 +165,11 @@ describe('Antigravity AI Vault session deletion', () => {
       expect(res).toEqual({ outcome: 'deleted' })
       expect([item.brainDir, item.companions[0]].filter(existsSync)).toEqual([])
     }
+    expect([sibling.brainDir, sibling.companions[0]].every(existsSync)).toBe(true)
+    const bad = seedConversation(join(slotsRoot, 'not-a-slot-hash'), id)
+    expect(await deleteAgy(bad.transcriptPath, { rootOptions })).toEqual(
+      rejected('undiscoverable-path')
+    )
   })
 
   it('leaves brain/<id> intact if a companion removal fails so the row stays retryable', async () => {

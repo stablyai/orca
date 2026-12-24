@@ -14,6 +14,7 @@ import {
   type RemoteRuntimeOneLink
 } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
 import {
   closePairedRuntimeBrowserClientHostEnvironment,
@@ -129,7 +130,7 @@ export async function prepareTeammateViewBrowserPlacement(
 ): Promise<BrowserPageCreationPlacement> {
   const status = await answerTeammateViewStatus(args.selector, fromWindow)
   if (!status.ok) {
-    throw new Error(status.error.message)
+    throw new RemoteRuntimeClientError(status.error.code, status.error.message)
   }
   const environment = linkTeammateView(args.selector, status.result.machineName ?? 'Orca')
   return prepareBrowserClientHostPlacement({
@@ -138,8 +139,17 @@ export async function prepareTeammateViewBrowserPlacement(
     preference: args.preference,
     enabled: args.enabled,
     resolveEnvironment: () => environment,
-    getStatus: () => answerTeammateViewStatus(args.selector, fromWindow),
-    startHost: startPairedRuntimeBrowserClientHost,
+    getStatus: async () => {
+      const probe = await answerTeammateViewStatus(args.selector, fromWindow)
+      if (args.requireStatus && !probe.ok) {
+        throw new RemoteRuntimeClientError(probe.error.code, probe.error.message)
+      }
+      return probe
+    },
+    startHost: async (input) => {
+      await loadBrowserHub()
+      return startPairedRuntimeBrowserClientHost(input)
+    },
     closeHost: closePairedRuntimeBrowserClientHostEnvironment
   })
 }

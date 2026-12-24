@@ -3,6 +3,7 @@ import {
   currentWindowKey,
   focusWindowByKey,
   routeWorkspaceSelectionToOwner,
+  selectInOwnerWindow,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getProjectMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
@@ -37,13 +38,7 @@ function routeJumpTabToOwner(
   metric?: 'cmd-j-workspace-open' | 'cmd-j-browser-page-open'
 ): boolean {
   if (ownerWindowKey && ownerWindowKey !== currentWindowKey()) {
-    const ref = workspaceRefForRenderer(workspaceId, executionHostId)
-    const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
-    if (select) {
-      void select(ref, { focus: true, ...(tabId ? { tabId } : {}) }).catch((error: unknown) => {
-        console.warn('[ownership] Failed to route tab selection to owner window:', error)
-      })
-    } else {
+    if (!selectInOwnerWindow(workspaceRefForRenderer(workspaceId, executionHostId), tabId)) {
       void focusWindowByKey(ownerWindowKey)
     }
     if (metric) {

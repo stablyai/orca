@@ -44,7 +44,8 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     return true
   }
 
-  if (query.assignee) {
+  // Why: PR list rows can omit assignees; unknown is not unassigned.
+  if (query.assignee && item.assignees !== undefined) {
     const assignee = query.assignee.trim()
     if (assignee.toLowerCase() === '@me') {
       if (!skipMeQualifiers && viewer && !includesLogin(item.assignees, viewer)) {
