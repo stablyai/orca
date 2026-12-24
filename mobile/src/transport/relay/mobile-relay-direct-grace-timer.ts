@@ -18,6 +18,7 @@ type DirectGraceTimerDependencies = Pick<
 
 export class MobileRelayDirectGraceTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
+  // Cooldown retries use the last race in this outage even after its timer fires.
   private timerWaitsForDirect = false
   private armedAt: number | null = null
   // The pending timer holds Relay back for a direct redial or a direct-first resume.
@@ -150,6 +151,29 @@ export class MobileRelayDirectGraceTimer {
     this.startTimer(false, armedAt)
   }
 
+  // A scheduled retry can keep racing direct unless this network now gets a head start.
+  retryRace(): boolean {
+    const state = this.logical.getState()
+    if (
+      this.armedAt === null ||
+      this.timer ||
+      this.logical.getActivePath() === 'relay' ||
+      (state !== 'connecting' && state !== 'handshaking')
+    ) {
+      return false
+    }
+    // A new network can earn the remaining grace whether its path read landed before this retry or not.
+    const reading = this.hasPendingPathRead()
+    if (!this.timerWaitsForDirect && (reading || this.directHeadStart)) {
+      if (!this.directHeadStart) {
+        this.directHeadStart = null
+      }
+      this.armFrom(this.armedAt)
+      return false
+    }
+    return true
+  }
+
   clear(): void {
     this.holdSpent = false
     this.cancelTimer()
@@ -230,8 +254,6 @@ export class MobileRelayDirectGraceTimer {
     this.timerWaitsForDirect = waitForDirect
     this.timer = this.dependencies.setTimer(() => {
       this.timer = null
-      this.armedAt = null
-      this.timerWaitsForDirect = false
       this.holdSpent ||= this.holding
       this.holding = false
       if (!this.stopped && this.logical.getState() !== 'connected') {

@@ -50,7 +50,7 @@ export class RelayReconnectController {
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
-    private readonly onRetry: (forceReplacement?: boolean) => void,
+    private readonly onRetry: (reason?: 'cooldown') => void,
     onRetryPaused: () => void = () => {}
   ) {
     this.retryTimer = new RelayRetryTimer(dependencies, onRetryPaused)
@@ -322,7 +322,7 @@ export class RelayReconnectController {
   }
 
   private scheduleRetry(delayMs = Math.max(0, this.nextAttemptAt - this.dependencies.now())): void {
-    this.retryTimer.scheduleRetry(delayMs, () => this.onRetry())
+    this.retryTimer.scheduleRetry(delayMs, () => this.onRetry('cooldown'))
   }
 
   private holdGate(scheduleRetry: boolean, gate = this.recoveryGate): void {
