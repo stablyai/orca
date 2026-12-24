@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   clearStoredWebRuntimeEnvironment,
+  clearStoredWebRuntimeEnvironmentIfUnchanged,
   createStoredWebRuntimeEnvironment,
   isMixedContentWebSocket,
   isStoredPairingDamaged,
@@ -34,6 +35,10 @@ export default function WebConnect({
   const t = useTranslate()
   const [, refreshExistingEnvironment] = useReducer((count: number) => count + 1, 0)
   const existingEnvironment = readStoredWebRuntimeEnvironment()
+  // Why state: clearing must target the pairing this screen showed, not one another tab saved since.
+  const [damagedEnvironment, setDamagedEnvironment] = useState(() =>
+    existingEnvironment && isStoredPairingDamaged(existingEnvironment) ? existingEnvironment : null
+  )
   const [name, setName] = useState(
     (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Orca Server'
   )
@@ -55,8 +60,6 @@ export default function WebConnect({
   const visibleError = refusedOffer ? refusedOfferMessage : error
   const autoConnectAttempted = useRef(false)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
-  const damagedEnvironment =
-    existingEnvironment && isStoredPairingDamaged(existingEnvironment) ? existingEnvironment : null
   const replacedEnvironment = confirmReplacingSavedServer ? existingEnvironment : null
 
   const connect = async (): Promise<void> => {
@@ -126,7 +129,13 @@ export default function WebConnect({
   }, [confirmReplacingSavedServer, initialPairingInput])
 
   const clear = (): void => {
-    clearStoredWebRuntimeEnvironment()
+    if (!damagedEnvironment) {
+      clearStoredWebRuntimeEnvironment()
+    } else if (!clearStoredWebRuntimeEnvironmentIfUnchanged(damagedEnvironment)) {
+      window.location.reload()
+      return
+    }
+    setDamagedEnvironment(null)
     setPairingCode('')
     setError(null)
     refreshExistingEnvironment()

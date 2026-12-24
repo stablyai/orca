@@ -131,6 +131,17 @@ export function clearStoredWebRuntimeEnvironment(): void {
   window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
 }
 
+/** False when another tab replaced or removed the pairing the user was shown; nothing is cleared then. */
+export function clearStoredWebRuntimeEnvironmentIfUnchanged(
+  shown: StoredWebRuntimeEnvironment
+): boolean {
+  if (JSON.stringify(readStoredWebRuntimeEnvironment()) !== JSON.stringify(shown)) {
+    return false
+  }
+  clearStoredWebRuntimeEnvironment()
+  return true
+}
+
 export function createStoredWebRuntimeEnvironment(args: {
   name: string
   offer: WebPairingOffer

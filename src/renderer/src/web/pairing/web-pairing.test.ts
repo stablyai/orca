@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   decideWebPairingStartup,
   parseWebPairingInput,
@@ -6,12 +6,17 @@ import {
   type WebPairingOffer
 } from './web-pairing'
 import {
+  clearStoredWebRuntimeEnvironmentIfUnchanged,
   createStoredWebRuntimeEnvironment,
-  isStoredPairingDamaged
+  isStoredPairingDamaged,
+  readStoredWebRuntimeEnvironment,
+  saveStoredWebRuntimeEnvironment
 } from './web-runtime-environment'
 import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../../shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 
 describe('web pairing input', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   const offer: WebPairingOffer = {
     v: 2,
     endpoint: 'ws://127.0.0.1:6768',
@@ -67,6 +72,38 @@ describe('web pairing input', () => {
       })
     ).toEqual({ kind: 'confirm-replace-saved-server', initialPairingInput: link })
     expect(isStoredPairingDamaged(save(offer.publicKeyB64))).toBe(false)
+  })
+
+  it('clears the damaged pairing it was shown, never one another tab saved since', () => {
+    const items = new Map<string, string>()
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => items.get(key) ?? null,
+        setItem: (key: string, value: string) => items.set(key, value),
+        removeItem: (key: string) => items.delete(key)
+      }
+    })
+    const damaged = createStoredWebRuntimeEnvironment({
+      name: 'Home',
+      offer: { ...offer, publicKeyB64: 'irIcisaEV5RhVDZymHOYuA==' }
+    })
+    saveStoredWebRuntimeEnvironment(damaged)
+    const shown = readStoredWebRuntimeEnvironment()!
+
+    // Same id on purpose: a re-pair of the same server keeps it.
+    const repaired = {
+      ...damaged,
+      pairingRevision: damaged.createdAt + 1,
+      endpoints: [{ ...damaged.endpoints[0]!, publicKeyB64: offer.publicKeyB64 }]
+    }
+    saveStoredWebRuntimeEnvironment(repaired)
+    expect(clearStoredWebRuntimeEnvironmentIfUnchanged(shown)).toBe(false)
+    expect(readStoredWebRuntimeEnvironment()).toEqual(repaired)
+
+    items.clear()
+    saveStoredWebRuntimeEnvironment(damaged)
+    expect(clearStoredWebRuntimeEnvironmentIfUnchanged(shown)).toBe(true)
+    expect(readStoredWebRuntimeEnvironment()).toBeNull()
   })
 
   it('auto-saves a runtime link only when it targets the saved server', () => {
