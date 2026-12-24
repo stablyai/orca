@@ -48,7 +48,10 @@ export class ConversationEvents {
       ...deps,
       emit: (event) => this.emit(event),
       toldTurn: (paneKey) => this.chats.toldTurn(paneKey),
-      linkedFor: (paneKey) => this.linkedFor(paneKey)
+      linkedFor: (paneKey) => {
+        const linked = this.linkedFor(paneKey)
+        return linked && this.progressOff(linked.link) ? null : linked
+      }
     })
     this.chats = new ChatTurns({
       ...deps,
@@ -242,6 +245,14 @@ export class ConversationEvents {
 
   private linkedFor(paneKey: string): LinkedConversation | null {
     return findLinkForPane(this.deps.store, paneKey)
+  }
+
+  /** Whether the owner turned off the Slack progress message of the bot this chat answers as. */
+  private progressOff({ source, bot }: ExternalConversationLink): boolean {
+    return (
+      source === 'slack' &&
+      this.deps.store.getBots?.().find(({ id }) => id === bot?.botId)?.slackProgress === false
+    )
   }
 
   /** A turn end told from outside the chats' feed (one the Slack mirror held); false with no watcher. */

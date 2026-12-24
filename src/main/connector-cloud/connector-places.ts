@@ -310,7 +310,8 @@ export function connectorBots(
       ...sharedWith(bot.shares),
       ...everyoneField(bot, everyoneOf(bot.id)),
       ...purposeField(purposeOf(bot.id)),
-      ...cardField(bot, googleWorks(bot.id), everyoneOf(bot.id) !== undefined)
+      ...cardField(bot, googleWorks(bot.id), everyoneOf(bot.id) !== undefined),
+      ...(bot.slackProgress === false ? { progressMessage: false as const } : {})
     }))
     .map(withinBotBudget)
 }
