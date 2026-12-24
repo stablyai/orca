@@ -9,6 +9,9 @@
     "orca-dev": "./config/scripts/development/launch/orca-dev.mjs"
   },
   "main": "./out/main/index.js",
+  "imports": {
+    "#shared/*": "./src/shared/*.ts"
+  },
   "scripts": {
     "check:dependencies": "pnpm run build:packages && node config/scripts/dependency-security/audit-tools/check-dependency-security.mjs",
     "install:release": "pnpm install --frozen-lockfile --cpu=current,x64,arm64",
@@ -327,7 +330,7 @@
     "devalue": "6.0.4",
     "diff": "9.0.0",
     "dompurify": "3.5.1",
-    "electron": "45.6.1",
+    "electron": "45.8.0",
     "electron-builder": "26.15.3",
     "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",

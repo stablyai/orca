@@ -7,6 +7,7 @@ import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 import { beginPatchFirstPath } from './native-chat-begin-patch'
 import * as textSlice from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const MAX_PREVIEW_STRING_INPUT = 160
 const MAX_PREVIEW_COLLECTION_ITEMS = 8
@@ -129,7 +130,7 @@ export function toolFilePath(input: unknown): string | null {
 }
 
 function normalizedToolFilePath(input: unknown): string | null {
-  if (!isToolInputRecord(input)) {
+  if (!isPlainRecord(input)) {
     // Copilot sends apply_patch's whole envelope as a bare string; name the file it edits.
     return typeof input === 'string' ? beginPatchFirstPath(input) : null
   }
@@ -180,11 +181,7 @@ export function briefToolArg(input: unknown): string {
 /** Raw shell command distinguishes Codex classified read/search/list from same-named Claude tools. */
 export function toolInputCommand(input: unknown): string | null {
   const normalized = normalizeToolInput(input)
-  return isToolInputRecord(normalized) ? firstPrimaryToolArg(normalized, COMMAND_ARG_KEYS) : null
-}
-
-function isToolInputRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return isPlainRecord(normalized) ? firstPrimaryToolArg(normalized, COMMAND_ARG_KEYS) : null
 }
 
 /** Decode Codex JSON-string arguments for structural readers; retain prose strings. */
