@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Clock, KeyRound, ServerOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { tailscalePingCommand } from '../../../../../../../shared/remote-runtime/remote-runtime-tailscale-hint'
 import {
   remoteRuntimeDownForLabel,
@@ -15,9 +16,10 @@ function useNow(active: boolean): number {
     if (!active) {
       return
     }
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(timer)
+    return installWindowVisibilityInterval({
+      run: () => setNow(Date.now()),
+      intervalMs: 1_000
+    })
   }, [active])
   return now
 }
