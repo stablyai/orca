@@ -20,6 +20,8 @@ const CONNECT_TIMEOUT_MS = 5000
 const CONNECTION_ATTEMPT_WAIT_MS = CONNECT_TIMEOUT_MS * 4
 const REQUEST_TIMEOUT_MS = 30000
 const NOTIFY_SETTLEMENT_TIMEOUT_MS = 5000
+// A cancel answered this late still proves the daemon works, so sibling terminals keep the connection.
+const CREATE_CANCEL_TIMEOUT_MS = 10_000
 
 export class DaemonClient {
   readonly socketPath: string
@@ -247,7 +249,7 @@ export class DaemonClient {
         this.request<{ canceled: boolean }>(
           'cancelCreateOrAttach',
           { sessionId, requestId },
-          NOTIFY_SETTLEMENT_TIMEOUT_MS
+          CREATE_CANCEL_TIMEOUT_MS
         )
     })
   }

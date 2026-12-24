@@ -106,13 +106,13 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       }
     }
     // Allow a published create reply to arrive, but bound attach-only waits that may never get a response.
-    const awaitLateResponseThenReject = (resolveError: () => Error): void => {
+    const awaitLateResponseThenReject = (error: Error): void => {
       if (settled || cancelUnmatchedGrace) {
         return
       }
       cancelUnmatchedGrace = startResponsiveDeadline(
         opts.unmatchedCancelGraceMs,
-        () => rejectAndDrop(resolveError()),
+        () => rejectAndDrop(error),
         { unref: true }
       )
     }
@@ -127,7 +127,6 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         rejectAndDrop(error)
         return
       }
-      const receivedBeforeCancel = opts.pendingRequests.receivedReplyCount
       void opts
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
@@ -135,7 +134,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             rejectAndDrop(error)
             return
           }
-          awaitLateResponseThenReject(() => error)
+          awaitLateResponseThenReject(error)
         })
         .catch((cancelError: unknown) => {
           if (settled) {
@@ -146,12 +145,11 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             opts.onCreateCancellationFailure()
             return
           }
-          // Replies arrive in order, so one since the cancel means the daemon works and siblings keep the connection.
-          awaitLateResponseThenReject(() =>
-            opts.pendingRequests.receivedReplyCount === receivedBeforeCancel
-              ? (wedgedDaemonError(error, cancelError) ?? error)
-              : error
-          )
+          if (cancelError instanceof DaemonRequestTimeoutError) {
+            rejectAndDrop(wedgedDaemonError(error, cancelError) ?? error)
+            return
+          }
+          awaitLateResponseThenReject(error)
         })
     }
     // A reply that arrived while this process was frozen must settle before the timeout does.

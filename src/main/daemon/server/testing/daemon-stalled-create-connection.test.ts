@@ -90,7 +90,7 @@ it.each([
       request.payload.sessionId === STALLED_ID
         ? new Promise((resolve) => {
             if (request.type === 'cancelCreateOrAttach') {
-              answerCancel = () => resolve({ canceled: false })
+              answerCancel = () => resolve({ canceled: true })
             }
           })
         : route(clientId, request)
@@ -102,10 +102,9 @@ it.each([
       .catch((error: unknown) => {
         failure = error
       })
-    // Create timeout (30 s), cancel timeout (5 s) and late-reply grace (5 s).
+    // Create timeout (30 s), then cancel timeout (10 s).
     for (let elapsedMs = 0; !failure && !respawns && elapsedMs < 60_000; elapsedMs += 250) {
       outputs[0]('still-streaming')
-      // Past the cancel's own 5 s timeout, inside the grace that follows it.
       if (answersCancel && elapsedMs > 37_000) {
         answerCancel()
       }
