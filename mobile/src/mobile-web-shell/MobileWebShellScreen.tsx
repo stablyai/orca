@@ -33,7 +33,7 @@ import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
-import { stripOpenIntentParam, usePageOpenTarget } from './routing/page-open-target'
+import { usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
 import { useShellBanner } from './session/use-shell-update-check'
 import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
@@ -276,6 +276,7 @@ export function MobileWebShellScreen({
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error, stacks) => {
       recordShellPageFault(hostId, error, stacks, state, pageRoutes, pageRoute.pathname)
+      openTarget.forgetTrail()
       reportShellFailure('page-fault', false, pageFaultSummary(error))
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
@@ -288,10 +289,8 @@ export function MobileWebShellScreen({
     onPageBackClaim: reportPageBackClaim,
     // A caller that tracks the location takes it; pages from #34484 desktops report it only for a fold to reopen.
     onPageLocation: (href, trail) => {
-      openTarget.recordLocation(href, trail)
-      return onPageLocation === undefined
-        ? holdPageLocation(stripOpenIntentParam(href), ownsHostArea)
-        : onPageLocation(href)
+      const place = openTarget.recordLocation(href, trail)
+      return onPageLocation ? onPageLocation(href) : holdPageLocation(place, ownsHostArea)
     },
     // A newer build swaps in only on a resume where the page has nothing to lose (no draft, upload or open sheet).
     onPageSwapSafe: reportSwapSafe,

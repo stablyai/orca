@@ -11,7 +11,6 @@ import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.w
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
 import { trailOf } from './restore/route-trail'
-import { useTrailPanes } from './restore/session-trail-pane'
 import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
@@ -36,13 +35,7 @@ export const HostStack = memo(function HostStack({ animation }: { animation: Hos
 // Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
   const opening = useShellOpenTarget()
-  const { state } = Navigator.useContext()
-  const panes = useTrailPanes()
-  // The stack is not this document's own until the shell's target or the stack to rebuild is in.
-  useReportedPageLocation(
-    trailOf(state.routes, (key) => panes.get(key) ?? null),
-    opening
-  )
+  useReportedPageLocation(trailOf(Navigator.useContext().state.routes), opening)
   return opening ? null : <HostStackView animation={animation} />
 }
 

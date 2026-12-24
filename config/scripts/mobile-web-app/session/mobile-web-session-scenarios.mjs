@@ -126,7 +126,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
-    // A document replacing a lost one (renderer reclaim, relaunch) rebuilds the stack its shell held.
+    // A document replacing a lost one rebuilds the stack its shell held.
     id: 'session-stack-restore',
     routes: ['/h/[hostId]/session/[worktreeId]', '/h/[hostId]/tasks'],
     initialRoute: {

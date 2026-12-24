@@ -1,19 +1,23 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { usePageOpenTarget } from './page-open-target'
 
+vi.mock('../../navigation/restore/launch-place-session', () => ({
+  useRecordedPageSession: () => () => {}
+}))
+
 const SESSION = '/h/h1/session/w1'
-const TRAIL = [`${SESSION}?name=a`, '/h/h1/tasks', '/h/h1/session/w2?name=b']
+const TRAIL = [`${SESSION}?standalone=1`, '/h/h1/session/w2']
 
 const mounted: ReturnType<typeof create>[] = []
 afterEach(() => mounted.splice(0).forEach((renderer) => act(() => renderer.unmount())))
 
-/** The shell's side of one screen across page documents: each `sessionId` is a new document. */
-function mountShell(initial: BridgeInitRoute) {
+/** The shell's side of one screen: each `sessionId` is a new page document. */
+function mountShell(route: BridgeInitRoute) {
   let target!: ReturnType<typeof usePageOpenTarget>
-  let props = { route: initial, sessionId: 'doc-1' }
+  let props = { route, sessionId: 'doc-1' }
   function Harness(next: typeof props) {
     target = usePageOpenTarget({
       ...next,
@@ -29,9 +33,8 @@ function mountShell(initial: BridgeInitRoute) {
     mounted.push(renderer)
   })
   return {
-    get target() {
-      return target
-    },
+    route: () => target.pageRoute,
+    act: (run: (current: typeof target) => void) => act(() => run(target)),
     render(patch: Partial<typeof props>) {
       props = { ...props, ...patch }
       act(() => renderer.update(createElement(Harness, props)))
@@ -39,50 +42,35 @@ function mountShell(initial: BridgeInitRoute) {
   }
 }
 
-describe('usePageOpenTarget stack restore', () => {
-  it('drops the old stack once a replacement page takes a newer tap', () => {
+describe('the stack a replacement page rebuilds', () => {
+  it('is what the lost page last reported, however often pages are lost', () => {
     const shell = mountShell({ pathname: SESSION })
-    act(() => shell.target.recordLocation(TRAIL[2], TRAIL))
-    const tap = '/h/h1/session/w3'
-    shell.render({ route: { pathname: SESSION, params: { open: tap } } })
-    act(() => shell.target.onRouteParamClear('open', tap))
-    shell.render({ route: { pathname: SESSION } })
-    // Lost again before the page reports where the tap took it.
+    shell.act((target) => target.recordLocation(TRAIL[1], TRAIL))
     shell.render({ sessionId: 'doc-2' })
-    expect(shell.target.pageRoute.trail).toBeUndefined()
-  })
-
-  it('drops the stack for a tap on the same session on another server', () => {
-    const shell = mountShell({ pathname: SESSION })
-    act(() => shell.target.recordLocation(TRAIL[2], TRAIL))
-    const tap = `${TRAIL[2]}&executionHost=runtime%3Ae1`
-    shell.render({ route: { pathname: SESSION, params: { open: tap } } })
-    act(() => shell.target.onRouteParamClear('open', tap))
-    shell.render({ route: { pathname: SESSION } })
-    shell.render({ sessionId: 'doc-2' })
-    expect(shell.target.pageRoute.trail).toBeUndefined()
-  })
-
-  it('keeps the stack when the page only takes back the last place or a tap for the top screen', () => {
-    const shell = mountShell({ pathname: SESSION })
-    act(() => shell.target.recordLocation(TRAIL[2], TRAIL))
-    shell.render({ sessionId: 'doc-2' })
-    act(() => shell.target.onRouteParamClear('open', `${SESSION}`))
-    shell.render({ route: { pathname: SESSION, params: { open: TRAIL[2] } } })
-    act(() => shell.target.onRouteParamClear('open', TRAIL[2]))
-    shell.render({ route: { pathname: SESSION } })
+    // Lost again before it reported anything.
     shell.render({ sessionId: 'doc-3' })
-    expect(shell.target.pageRoute.trail).toEqual(TRAIL)
+    expect(shell.route().trail).toEqual(TRAIL)
+    // A page that can't name its stack, or one from an older desktop.
+    shell.act((target) => target.recordLocation(TRAIL[1]))
+    shell.render({ sessionId: 'doc-4' })
+    expect(shell.route().trail).toBeUndefined()
   })
 
-  it('does not replay the screen’s spent one-shot params beside a rebuilt stack', () => {
-    const route = {
-      pathname: '/h/h1/automations',
-      params: { server: 's', new: '1', automation: 'x' }
-    }
-    const shell = mountShell(route)
-    act(() => shell.target.recordLocation(TRAIL[1], ['/h/h1/automations?server=s', TRAIL[1]]))
+  it.each<Record<string, string>>([
+    { paneKey: 'chat:1', paneIntent: 'i2' },
+    { open: '/h/h1/session/w3' }
+  ])('gives way to a tap waiting for the page: %o', (tap) => {
+    const shell = mountShell({ pathname: SESSION })
+    shell.act((target) => target.recordLocation(TRAIL[1], TRAIL))
+    shell.render({ sessionId: 'doc-2', route: { pathname: SESSION, params: tap } })
+    expect(shell.route()).toEqual({ pathname: SESSION, params: tap })
+  })
+
+  it('is dropped when the page itself failed', () => {
+    const shell = mountShell({ pathname: SESSION })
+    shell.act((target) => target.recordLocation(TRAIL[1], TRAIL))
+    shell.act((target) => target.forgetTrail())
     shell.render({ sessionId: 'doc-2' })
-    expect(shell.target.pageRoute.params).toEqual({ server: 's' })
+    expect(shell.route().trail).toBeUndefined()
   })
 })

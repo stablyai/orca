@@ -282,8 +282,10 @@ bootstrapShellPage({
             ).value
         : null
     )
-    // An open-target boot paints the shell's target first, so that is the screen to preload and restore.
-    const route = bootRoute(session.route?.params?.[BRIDGE_OPEN_ROUTE_PARAM])
+    // The top of a rebuilt stack or the shell's target paints first, so that is the screen to preload and restore.
+    const route = bootRoute(
+      session.route?.trail?.at(-1) ?? session.route?.params?.[BRIDGE_OPEN_ROUTE_PARAM]
+    )
     const queryClient = createOrcaQueryClient()
     // One store read for the first screen's stored data, alongside the catalog and route loads.
     const firstPaintRestore = startPageQueryPersistence(

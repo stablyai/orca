@@ -82,6 +82,30 @@ function planOpenSplice(
   return { target, state: { ...state, index: routes.length - 1, routes } }
 }
 
+// Rebuild the stack the lost document reported, so Back still returns through it. All of it or none: a gap would send Back to the wrong screen.
+function planTrailSplice(
+  state: StackState,
+  linking: ExpoLinkingOptions | undefined,
+  route: BridgeInitRoute | null | undefined,
+  opensHere: (target: string) => boolean
+): OpenSplice | null {
+  if (!route?.trail || state.routes.length !== 1) {
+    return null
+  }
+  const routes: StackRoute[] = []
+  for (const [index, href] of route.trail.entries()) {
+    const own = index === 0 && decodedPathnameOf(href) === decodedPathnameOf(route.pathname)
+    const opened =
+      own || opensHere(href) ? stackRouteForHref(href, linking, state.routeNames) : null
+    if (opened === null) {
+      return null
+    }
+    routes.push(opened)
+  }
+  // The shell also sends the last place as `open`, for a page that can't rebuild; the stack already ends there.
+  return { target: openTargetOf(route), state: { ...state, index: routes.length - 1, routes } }
+}
+
 function decodedPathnameOf(href: string): string {
   try {
     return decodeURIComponent(new URL(href, 'orca-page://document').pathname)
@@ -102,9 +126,13 @@ export function useShellOpenTarget(): boolean {
   const container = useNavigationContainerRef()
   const { state, navigation } = Navigator.useContext()
   const linking = use(RouterConfigContext)?.linking
-  const [splice] = useState(() =>
-    planOpenSplice(state, linking, (target) => opensInDocument(client, target))
-  )
+  const [splice] = useState(() => {
+    const opensHere = (target: string): boolean => opensInDocument(client, target)
+    return (
+      planTrailSplice(state, linking, client.getShellSession()?.route, opensHere) ??
+      planOpenSplice(state, linking, opensHere)
+    )
+  })
   const [opening, setOpening] = useState(splice !== null)
 
   // Seeded navigation state can no longer be rewritten by the router, so splice before the first paint.
