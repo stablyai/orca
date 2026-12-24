@@ -83,7 +83,37 @@ describe('fetchFireworksNexusUsage', () => {
       updatedAt: 1_500,
       error: null,
       status: 'ok',
-      usageMetadata: { source: 'cli', attemptedSources: ['cli'], credentialSource: 'nexus-cli' }
+      usageMetadata: {
+        source: 'cli',
+        attemptedSources: ['cli'],
+        credentialSource: 'nexus-cli',
+        authProvenance: 'acct'
+      }
+    })
+  })
+
+  it('tags readings with account provenance and marks unknown failures unverified', async () => {
+    const home = await tempHome()
+    await writeStanding(home, 'credit-standing-aaaaaaaaaaaaaaaa.json', {
+      fetchedAt: 1_000,
+      status: 'ok',
+      monthlyUsedPercent: 42.5,
+      sessionUsedPercent: null
+    })
+    const otherAccount = JSON.stringify({
+      auth: { signedIn: true, email: 'other@example.com', accountId: 'other', reason: '' },
+      perHarness: []
+    })
+
+    await expect(fetchFireworksNexusUsage(options(SIGNED_IN, home))).resolves.toMatchObject({
+      usageMetadata: { authProvenance: 'acct' }
+    })
+    await expect(fetchFireworksNexusUsage(options(otherAccount, home))).resolves.toMatchObject({
+      usageMetadata: { authProvenance: 'other' }
+    })
+    await expect(fetchFireworksNexusUsage(options('not json', home))).resolves.toMatchObject({
+      status: 'error',
+      usageMetadata: { authProvenance: 'unverified' }
     })
   })
 

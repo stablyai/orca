@@ -3,6 +3,7 @@ import type {
   RateLimitWindow,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { FireworksNexusStatus } from '../../../../shared/agent-accounts/usage-credentials/fireworks-nexus-status'
 import {
   probeFireworksNexus,
   type FireworksNexusProbeOptions
@@ -12,11 +13,20 @@ import {
 const SESSION_WINDOW_MINUTES = 300
 const MONTHLY_WINDOW_MINUTES = 43_200
 
+// Bind readings to the signed-in Nexus account so stale policy never carries windows across accounts.
+function provenanceOf(status: FireworksNexusStatus): string {
+  if (!status.signedIn) {
+    return 'unverified'
+  }
+  return status.accountId ?? status.email ?? 'signed-in'
+}
+
 function failure(
   status: 'error' | 'unavailable',
   failureKind: UsageRateLimitFailureKind,
   error: string,
-  updatedAt: number
+  updatedAt: number,
+  authProvenance: string
 ): ProviderRateLimits {
   return {
     provider: 'fireworks-nexus',
@@ -25,7 +35,7 @@ function failure(
     updatedAt,
     error,
     status,
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind }
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], failureKind, authProvenance }
   }
 }
 
@@ -44,16 +54,24 @@ export async function fetchFireworksNexusUsage(
 ): Promise<ProviderRateLimits> {
   const now = options.now ?? Date.now
   const probe = await probeFireworksNexus(options)
+  const provenance = provenanceOf(probe.status)
   if (options.signal?.aborted) {
     return failure(
       'error',
       'usage-unavailable',
       'Fireworks Nexus usage refresh was cancelled.',
-      now()
+      now(),
+      provenance
     )
   }
   if (probe.failure) {
-    return failure(probe.failure.status, probe.failure.kind, probe.failure.message, now())
+    return failure(
+      probe.failure.status,
+      probe.failure.kind,
+      probe.failure.message,
+      now(),
+      provenance
+    )
   }
   const usage = probe.planUsage
   if (usage.kind === 'none') {
@@ -61,7 +79,8 @@ export async function fetchFireworksNexusUsage(
       'unavailable',
       'no-subscription',
       'Fireworks Nexus has no plan usage for this account.',
-      now()
+      now(),
+      provenance
     )
   }
   if (usage.kind === 'missing') {
@@ -69,7 +88,8 @@ export async function fetchFireworksNexusUsage(
       'unavailable',
       'usage-unavailable',
       'Fireworks Nexus plan usage is not available yet. Run `nexus status` to refresh it.',
-      now()
+      now(),
+      provenance
     )
   }
   const session =
@@ -85,7 +105,8 @@ export async function fetchFireworksNexusUsage(
       'unavailable',
       'no-subscription',
       'Fireworks Nexus has no plan usage for this account.',
-      now()
+      now(),
+      provenance
     )
   }
   return {
@@ -97,6 +118,11 @@ export async function fetchFireworksNexusUsage(
     updatedAt: usage.fetchedAt,
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'], credentialSource: 'nexus-cli' }
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      credentialSource: 'nexus-cli',
+      authProvenance: provenance
+    }
   }
 }

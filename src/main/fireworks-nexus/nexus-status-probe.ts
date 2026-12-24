@@ -138,13 +138,23 @@ async function runNexusStatusCommand(
   run: typeof runProcess,
   program: string,
   env: NodeJS.ProcessEnv,
-  timeoutMs: number
+  remainingMs: () => number
 ) {
   const cwd = await (options.resolveCwd ?? resolveHiddenProbeCwdAsync)()
   return withHiddenProbeCwdRecovery(
     cwd,
-    (probeCwd) =>
-      run({
+    (probeCwd) => {
+      const timeoutMs = remainingMs()
+      if (timeoutMs <= 0) {
+        return Promise.resolve({
+          code: null,
+          signal: null,
+          stdout: '',
+          stderr: '',
+          timedOut: true
+        })
+      }
+      return run({
         program,
         args: [...NEXUS_STATUS_ARGS],
         env,
@@ -153,7 +163,8 @@ async function runNexusStatusCommand(
         maxOutputBytes: NEXUS_MAX_OUTPUT_BYTES,
         terminationBarrier: true,
         signal: options.signal
-      }),
+      })
+    },
     { signal: options.signal }
   )
 }
@@ -195,14 +206,10 @@ export async function probeFireworksNexus(
         'Fireworks Nexus usage is unavailable. The `nexus` CLI was not found on this machine.'
     })
   }
-  const budgetMs = remainingMs()
-  if (budgetMs <= 0) {
-    return timedOut()
-  }
   const run = options.runCommand ?? runProcess
   let proc: Awaited<ReturnType<typeof runNexusStatusCommand>>
   try {
-    proc = await runNexusStatusCommand(options, run, program, env, budgetMs)
+    proc = await runNexusStatusCommand(options, run, program, env, remainingMs)
   } catch {
     return probeFailure(emptyStatus(true, null), {
       status: 'error',
