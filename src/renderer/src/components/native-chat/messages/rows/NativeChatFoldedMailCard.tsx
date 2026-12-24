@@ -39,6 +39,7 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
+import { nativeChatTimelineChevronStateClass } from '../events/native-chat-timeline-row'
 import { FoldedMailIconStack, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons'
 import { agentMessageRowFallback, agentMessageRowLead } from './agent-message-row-lead'
 
@@ -298,7 +299,7 @@ function FoldedMailMessageRow({
     <div data-testid="folded-mail-item">
       <div
         className={cn(
-          'relative flex min-h-6 items-center gap-2 rounded-md px-1.5 py-0.5 text-sm leading-snug',
+          'group/timeline-row relative flex min-h-6 items-center gap-2 rounded-md px-1.5 py-0.5 text-sm leading-snug',
           hasBody && 'hover:bg-foreground/[0.04]'
         )}
       >
@@ -388,8 +389,8 @@ function FoldedMailMessageRow({
           <ChevronRight
             aria-hidden
             className={cn(
-              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:opacity-70',
-              bodyShown && 'rotate-90'
+              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:text-chat-foreground-faint/70',
+              nativeChatTimelineChevronStateClass(bodyShown)
             )}
           />
         ) : null}

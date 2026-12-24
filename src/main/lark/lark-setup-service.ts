@@ -179,6 +179,7 @@ export function toLarkAppStatus(
     ...(state.canSendReplies !== undefined ? { canSendReplies: state.canSendReplies } : {}),
     wsState: state.wsState,
     ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
+    ...(state.wsFailureDetail ? { wsFailureDetail: state.wsFailureDetail } : {}),
     ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
     ...(state.lastInboundMessageAt !== undefined && {
       lastInboundMessageAt: state.lastInboundMessageAt
@@ -247,6 +248,9 @@ export async function saveAndConnectLarkApp(
     botOpenId: probe.botOpenId,
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus,
+    ...(sameInstallation && existing?.installationId
+      ? { installationId: existing.installationId }
+      : {}),
     ...(probe.appEnabled !== undefined && { appEnabled: probe.appEnabled }),
     ...(probe.canSendReplies !== undefined && { canSendReplies: probe.canSendReplies })
   }

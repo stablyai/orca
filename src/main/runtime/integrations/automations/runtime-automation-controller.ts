@@ -26,6 +26,7 @@ import type {
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import { paginateAutomationRuns } from '../../../../shared/automations/history/automation-run-cursor'
 import * as BatchUpdate from './runtime-automation-batch-update'
+import * as AutomationDelete from './runtime-automation-delete'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
@@ -35,6 +36,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
+import type { AutomationChatSupport } from './runtime-automation-default-surface'
 
 export class RuntimeAutomationController {
   /** Null until the runtime starts automations. */
@@ -52,10 +54,14 @@ export class RuntimeAutomationController {
   cloudTriggers = () => NO_CLOUD_TRIGGERS
   /** A bot's chat a run may continue; set with the runtime, which reads its chats. */
   botChat: BotChatLookup = async () => null
+  /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */
+  promptsWithdrawn: AutomationDelete.PromptsWithdrawn = async () => {}
 
   constructor(
     private readonly store: RuntimeStore | null,
-    private readonly resolvers: RuntimeAutomationTargetResolvers
+    private readonly resolvers: RuntimeAutomationTargetResolvers & {
+      supportsAutomationChat?: AutomationChatSupport
+    }
   ) {}
 
   setService(service: AutomationService): void {
@@ -130,31 +136,23 @@ export class RuntimeAutomationController {
       throw new Error('runtime_unavailable')
     }
     const [
-      {
-        assertAutomationBotAtWrite,
-        botAutomationAgent,
-        botAutomationTarget,
-        requireCreatableAutomationBot,
-        assertThreadReplies,
-        resolveRuntimeAutomationTarget
-      },
-      { assertAutomationRunContextMatchesTarget },
-      { botAutomationCreateRules }
+      { assertAutomationBotAtWrite, botAutomationAgent, resolveAutomationCreateTarget },
+      { botAutomationCreateRules },
+      { defaultAutomationLaunchSetup }
     ] = await Promise.all([
       import('./runtime-automation-target'),
-      import('./runtime-automation-run-context'),
-      import('./runtime-automation-bot-update')
+      import('./runtime-automation-bot-update'),
+      import('./runtime-automation-default-surface')
     ])
-    const bot = requireCreatableAutomationBot(store, input, this.webhooks, pendingOfferBotId)
-    assertThreadReplies(this.takesThreadReplies, input.bot)
-    const target = bot
-      ? botAutomationTarget(bot)
-      : await resolveRuntimeAutomationTarget(this.resolvers, input)
+    const { bot, target } = await resolveAutomationCreateTarget(
+      this,
+      store,
+      this.resolvers,
+      input,
+      pendingOfferBotId
+    )
+    const launch = await defaultAutomationLaunchSetup(store, target, input, this.resolvers)
     beforeWrite?.()
-    assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
-    if (input.reuseSession && target.workspaceMode !== 'existing') {
-      throw new Error('Session reuse requires an existing workspace target.')
-    }
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
@@ -166,8 +164,8 @@ export class RuntimeAutomationController {
           prompt: input.prompt,
           precheck: input.precheck,
           agentId: bot ? botAutomationAgent(botTarget, bot) : input.agentId,
-          extraAgentArgs: input.extraAgentArgs,
-          launchSetupPatch: input.launchSetupPatch,
+          extraAgentArgs: launch.extraAgentArgs,
+          launchSetupPatch: launch.launchSetupPatch,
           runContext: input.runContext,
           sourceContext: input.sourceContext,
           ...(botTarget ? { bot: botTarget } : {}),
@@ -288,15 +286,17 @@ export class RuntimeAutomationController {
     return this.service ?? this.unavailable()
   }
 
-  async delete(
-    id: string,
-    expectedOwner?: AutomationOwnerPrecondition
-  ): Promise<{ removed: boolean; id: string }> {
-    const deleteAutomation = this.store?.deleteAutomation ?? this.unavailable()
-    this.show(id)
-    deleteAutomation.call(this.store, id, expectedOwner ? { expectedOwner } : undefined)
-    await this.store?.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
-    return { removed: true, id }
+  async delete(id: string, expectedOwner?: AutomationOwnerPrecondition) {
+    return await AutomationDelete.deleteRuntimeAutomation(
+      this.store,
+      this.show(id),
+      this.promptsWithdrawn,
+      expectedOwner
+    )
+  }
+
+  async removeEndedWait(id: string) {
+    return await AutomationDelete.removeRuntimeAutomation(this.store, this.show(id))
   }
 
   async runNow(

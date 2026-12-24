@@ -105,6 +105,7 @@ function buildScanRpcParams(
   const worktreeIds = requestedIds?.slice(0, WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
   return {
     ...(worktreeIds !== undefined ? { worktreeIds } : {}),
+    ...(args?.catalogPassId ? { catalogPassId: args.catalogPassId } : {}),
     ...(args?.skipGitWorktreeIds !== undefined
       ? { skipGitWorktreeIds: args.skipGitWorktreeIds }
       : {}),

@@ -131,9 +131,7 @@ export async function createFolderWorkspace(
     }
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
-  const warning = [prepared?.warning, materializedTaskFolder?.staleBaseWarning]
-    .filter(Boolean)
-    .join(' ')
+  const warning = [prepared?.warning, materializedTaskFolder?.warning].filter(Boolean).join(' ')
   return {
     worktree,
     ...(setup?.setup ? { setup: setup.setup } : {}),

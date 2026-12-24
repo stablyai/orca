@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import {
   installedManagedAgentVersion,
   launchReleasesPending,
@@ -19,13 +20,6 @@ const probes = new Map<
   { result: Promise<OpenCodeCredentialBackend | null>; expiresAt: number }
 >()
 const MAX_PROBES = 32
-// mise and aqua shims may install a pinned-but-missing tool on first run; a background probe must not.
-const NO_SHIM_AUTO_INSTALL_ENV = {
-  MISE_AUTO_INSTALL: '0',
-  MISE_EXEC_AUTO_INSTALL: '0',
-  MISE_NOT_FOUND_AUTO_INSTALL: '0',
-  AQUA_DISABLE_LAZY_INSTALL: 'true'
-}
 
 export function resetOpenCodeCredentialBackendProbes(): void {
   probes.clear()
@@ -131,7 +125,7 @@ async function probeBackend(
     const result = await runProcess({
       program,
       args: ['--version'],
-      env: { ...environment, ...NO_SHIM_AUTO_INSTALL_ENV },
+      env: { ...environment, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
       cwd,
       timeoutMs: 5_000,
       maxOutputBytes: 1_024

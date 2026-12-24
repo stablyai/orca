@@ -122,7 +122,11 @@ export function createAccountSwitchController(
           cut.turnEndedAt,
           acquireCommit?.id === id ? 'refresh' : undefined
         ) &&
-        !auto?.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
+        !auto?.isWorkspaceAsleep(
+          live.location.workspaceId,
+          live.location.executionHostId,
+          live.sleptAt === undefined
+        )
       )
     }
     return {
