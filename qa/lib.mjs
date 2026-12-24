@@ -137,3 +137,15 @@ export async function ctrl(key, vk) { const s = await page(); for (const type of
 /** dev builds keep their state under the test home, whatever --user-data-dir says */
 export const dataDir = (tag) => join(tmp, `home-${tag}`, 'AppData', 'Roaming')
 export function stateFiles(tag) { const o = []; const walk = (d) => { let l; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) { if (!/cache|gpu|blob|indexeddb|^logs$|crashpad/i.test(e.name)) walk(f) } else if (/\.(json|jsonl|sqlite|db)$|-wal$|history/i.test(e.name)) o.push(f) } }; walk(dataDir(tag)); return o }
+
+/** one CDP connection to the window with this ownership key; `ev` runs a page expression, `key` types one character */
+export async function win(key = 'main') {
+  const list = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(8000) })).json()
+  for (const t of list.filter((x) => x.type === 'page' && /index\.html/.test(x.url))) {
+    const s = await session(CDP, (l) => l.find((x) => x.id === t.id)), raw = async (e) => { const r = await s.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description ?? null }
+    const k = await raw('window.api?.ownership?.windowKey')
+    if (key === '*' ? k !== 'main' : k === key) return { windowKey: k, close: () => s.close(), raw, send: s.send, ev: (body, args = {}) => raw(`(async()=>{${PRE.replace('ARGS', () => JSON.stringify(JSON.stringify(args)))}try{${body}\n}catch(e){return 'ERR '+String(e?.stack||e).slice(0,600)}})()`), char: (c) => s.send('Input.dispatchKeyEvent', { type: 'char', text: c, unmodifiedText: c, key: c }), down: (c) => s.send('Input.dispatchKeyEvent', { type: 'keyDown', text: c, unmodifiedText: c, key: c, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }), press: async (k, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: vk, modifiers }) }, clickAt: async ([x, y]) => { for (const [type, c] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1]]) await s.send('Input.dispatchMouseEvent', { type, x, y, button: c ? 'left' : 'none', clickCount: c }) } }
+    s.close()
+  }
+  return null
+}
