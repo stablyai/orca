@@ -37,6 +37,7 @@ export async function searchJira(
   const siteId = status.selectedSiteId ?? status.activeSiteId ?? undefined
   const search = (jql: string, searchSiteId = siteId) =>
     jiraSearchIssuesForTarget(target, jql, limit, searchSiteId, signal)
+  const numberSuffix = isBareJiraIssueNumber(query) ? `-${query.trim()}` : null
   const toResults = (issues: JiraIssue[]): CmdJTaskSearchResult[] =>
     issues.flatMap((issue) => {
       const itemSource =
@@ -52,16 +53,19 @@ export async function searchJira(
         })
       return itemSource
         ? [
-            makeCmdJTaskSearchResult(
-              { provider: 'jira', issue },
-              itemSource,
-              initialRepoId,
-              hostLabel
-            )
+            {
+              ...makeCmdJTaskSearchResult(
+                { provider: 'jira', issue },
+                itemSource,
+                initialRepoId,
+                hostLabel
+              ),
+              matchesIssueNumber: numberSuffix !== null && issue.key.endsWith(numberSuffix)
+            }
           ]
         : []
     })
-  if (!isBareJiraIssueNumber(query)) {
+  if (!numberSuffix) {
     return toResults(await searchJiraIssuesByKeyOrText(query, search))
   }
   const textJql = buildJiraTextMatchJql(query)
