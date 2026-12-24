@@ -1,20 +1,18 @@
-import { persistFreshPaneBinding } from '../spawn-commit-binding'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { persistFreshPaneBinding } from './fresh-pane-binding'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
-import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
-import { toSshExecutionHostId } from '../../../../shared/execution-host'
-import { makePaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
-import type { Store } from '../../../persistence'
-import { retireTerminalSurfaceFromPersistence } from '../../../runtime/mobile-session-terminal-persistence-retirement'
+import { freezePublishedWorkspaceSession } from '../../../persistence/restoring-sessions/published-workspace-session-freeze'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { Store } from '../../../persistence/loading-store/store'
+import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type {
-  IPtyProvider,
-  PtySpawnOptions,
-  PtySpawnResult
-} from '../../../providers/pty-provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { getPtySshConnectionId } from '../provider/registry'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
-import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/pty-binding-span'
+import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 
 export type StablePaneOwner = {
   handle?: string
@@ -46,9 +44,7 @@ export function resolvePersistedStablePaneOwner(
   if (!parsed) {
     return null
   }
-  const session = store.getWorkspaceSession(
-    connectionId ? toSshExecutionHostId(connectionId) : undefined
-  )
+  const session = store.getWorkspaceSession(paneSessionPartition(worktreeId, connectionId))
   const tab = session.tabsByWorktree?.[worktreeId]?.find(
     (candidate) => candidate.id === parsed.tabId && candidate.worktreeId === worktreeId
   )
@@ -129,16 +125,16 @@ export async function retirePersistedStablePaneOwner(
   }
   return store.runDurableMutation(() => {
     const paneKey = makePaneKey(owner.tabId, owner.leafId)
-    const hostId = connectionId ? toSshExecutionHostId(connectionId) : undefined
+    const hostId = paneSessionPartition(worktreeId, connectionId) ?? LOCAL_EXECUTION_HOST_ID
     const current = resolvePersistedStablePaneOwner(store, paneKey, worktreeId, connectionId)
     if (!current) {
       // A renderer removal may still be waiting for its debounced write.
-      return { value: true, persist: 'if-dirty' }
+      return { value: true, persist: 'if-dirty', writtenHostIds: [] }
     }
     if (current.ptyId !== owner.ptyId || current.incarnationId !== owner.persistedIncarnationId) {
-      return { value: false, persist: false }
+      return { value: false, persist: false, writtenHostIds: [] }
     }
-    const session = cloneWorkspaceSessionState(store.getWorkspaceSession(hostId))
+    const session = store.getWorkspaceSession(hostId)
     const retired = retireTerminalSurfaceFromPersistence(session, {
       worktreeId,
       parentTabId: owner.tabId,
@@ -147,12 +143,16 @@ export async function retirePersistedStablePaneOwner(
       ...(current.incarnationId ? { incarnationId: current.incarnationId } : {})
     })
     if (retired === session) {
-      return { value: false, persist: false }
+      return { value: false, persist: false, writtenHostIds: [] }
     }
-    store.setWorkspaceSession(retired, hostId)
-    const staged = cloneWorkspaceSessionState(store.getWorkspaceSession(hostId))
+    store.setWorkspaceSession(retired, hostId, { workspaces: new Set([worktreeId]) })
+    // The setter may normalize, so roll back from what it published.
+    const staged = store.getWorkspaceSession(hostId)
+    freezePublishedWorkspaceSession(staged)
     return {
       value: true,
+      writtenHostIds: [hostId],
+      writtenWorkspaces: new Map([[hostId, new Set([worktreeId])]]),
       rollback: () => {
         const current = store.getWorkspaceSession(hostId)
         const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
@@ -222,7 +222,7 @@ export async function persistAdmittedStablePaneBinding(args: {
   const persisted = expectedBinding
     ? await args.store.persistPtyBinding(
         binding,
-        args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+        paneSessionPartition(binding.worktreeId, args.connectionId)
       )
     : await persistFreshPaneBinding(args.store, binding, args.connectionId)
   if (persisted === false) {

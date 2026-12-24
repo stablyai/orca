@@ -1,12 +1,12 @@
-// Share whole English sentence pieces: the host interpolates them; desktop translates each with the same fallback.
-
 import {
   CLAUDE_PROFILE_MISSING_MESSAGE,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
-} from '../../claude-profile-routing'
+} from '../../agent-accounts/claude/claude-profile-routing'
 import type { AgentSessionRefusalReference } from './agent-session-wire-refusals'
-import type { AgentCliInstallationProblem } from '../../agent-cli-installation-problem'
-import { tuiAgentDisplayName } from '../../tui-agent-display-names'
+import { agentSessionRefusalAgentInstallation } from './agent-session-write-failure'
+import type { AgentCliInstallationProblem } from '../../agent-launch/catalog/agent-cli-installation-problem'
+import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
+// Share whole English sentence pieces: the host interpolates them; desktop translates each with the same fallback.
 
 /** Sentences a refusal notice shows too, so a chat says them one way. */
 export const TERMINAL_AGENT_HOLDS_CHAT = 'This chat is still open in a terminal agent.'
@@ -21,14 +21,29 @@ export const AGENT_STILL_WORKING = 'The agent is still working.'
 /** Whole translatable pieces; the host fills agent (name or theAgent) and command (conversation command name) in English. */
 export const AGENT_SESSION_FAILURE_COPY = {
   theAgent: 'The agent',
+  forkOriginalMissing:
+    '{{agent}} could not find this response in the original chat. Open it and fork from there.',
+  forkOriginalUnavailable:
+    '{{agent}} cannot fork this response in the original chat. Open it and fork from there.',
+  forkOriginalMissingNamed:
+    '{{agent}} could not find this response in "{{detail}}". Open that chat and fork from there.',
+  forkOriginalUnavailableNamed:
+    '{{agent}} cannot fork this response in "{{detail}}". Open that chat and fork from there.',
+  forkOriginalLatestOnly:
+    '{{agent}} can only fork the latest response in the original chat. Open that chat and fork its latest response once it has finished.',
+  forkOriginalLatestOnlyNamed:
+    '{{agent}} can only fork the latest response in "{{detail}}". Open that chat and fork its latest response once it has finished.',
+  unconfirmed: "Couldn't confirm whether this was sent. It hasn't been resent.",
   providerStartFailed: '{{agent}} stopped before it finished starting.',
+  savedConversationMissing: "{{agent}} couldn't find this chat's saved conversation.",
   runCommandAgain: 'Run /{{command}} again.',
   sendToTryAgain: 'Send your message to try again.',
   sendAgainToTryOnceMore: 'Send your message again to try once more.',
   couldNotStart: "{{agent}} couldn't start.",
   couldNotRestart: "{{agent}} couldn't restart.",
+  mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
   cliTooOld:
-    '{{agent}} {{installedVersion}} is too old for chats. Update to {{minimumVersion}} or newer.',
+    'Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
   startTimedOut: '{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).',
   startTimedOutKeepsHappening:
     'If this keeps happening, the computer running this chat may be overloaded.',
@@ -50,6 +65,9 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
   antigravityNotSignedIn:
     "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
+  antigravitySystemNotSignedIn:
+    "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+  antigravityAuthUnreachable: "Antigravity couldn't reach Google to verify your sign-in.",
   agentCommandNotSignedIn:
     'Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.',
   interactiveAgentNotSignedIn:
@@ -76,16 +94,28 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "This chat's history is in another Claude account. Switch back to that account to continue it.",
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
+  codexSystemHomeMissing:
+    'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+  agentCommandFailed:
+    "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
   runtimeNotInstalled:
     "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+  autoPermissionUnavailable:
+    "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
   fullAccessAsRoot:
     "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
+  botToolsNeedStatusHooks:
+    "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
+  botToolsGatewayOutdated:
+    "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
   launchPreparationFailed:
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
-    'Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.',
+    'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+  claudeBackgroundSessionOwned:
+    'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
     '{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.',
   chooseClaudeAccount: 'Choose or add one in Claude Accounts settings.',
@@ -101,7 +131,23 @@ export const AGENT_SESSION_FAILURE_COPY = {
   claudeEffortInvalid:
     'Claude effort is invalid; choose low, medium, high, xhigh, or max and send again.',
   modelUnavailable: "{{agent}} couldn't use {{detail}}. Pick another model and send again.",
+  selectedModel: 'the selected model',
+  providerUnavailable:
+    "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
+  providerSafetyStopped:
+    '{{agent}} stopped this response after a safety check. Review your request and send again.',
+  providerResponseFailed:
+    "{{agent}} couldn't finish this response. Open Details for more information.",
+  providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
+  permissionCheckUnavailable:
+    "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+  modelNotSelected:
+    '{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.',
+  modelUnavailableUpdate:
+    "{{agent}} couldn't use {{detail}}. Update {{agent}} to {{minimumVersion}} or later to keep it after a restart, or pick another model and send again.",
   providerRejected: "{{agent}} didn't accept this message.",
+  pluginInputRequired:
+    '{{agent}} stopped because the "{{plugin}}" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.',
   providerRejectedQuoted: "{{agent}} didn't accept this message: {{detail}}.",
   attachmentEmpty: 'An image on this message is empty, so the message was not sent.',
   attachmentTooLarge: 'An image on this message is too large, so the message was not sent.',
@@ -119,6 +165,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   attachmentNotAFile: "An image on this message isn't a file, so the message was not sent.",
   attachmentNoSource: 'An image on this message has no file to send, so the message was not sent.',
   attachmentInvalid: "An attachment on this message can't be sent to the agent.",
+  attachmentsExpired: '{{names}} expired.',
   attachmentUnreadable:
     "An attachment on this message couldn't be read, so the message was not sent.",
   emptyMessage: 'This message is empty, so it was not sent.',
@@ -171,15 +218,32 @@ export const AGENT_SESSION_FAILURE_COPY = {
   usageLimitSendAfterReset: 'Send a message once it resets to continue.',
   previousExitUnverifiable: "Couldn't stop {{agent}} from before.",
   sessionNotRestored:
-    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages."
+    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
+  sessionRestoredWithHistory:
+    "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
+  sessionBackendChanged:
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  sessionReplacedForMcpServers:
+    "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
+  agentSwitchUnavailable:
+    "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+  agentSwitchNoAccount:
+    "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+  agentSwitchDropsApprovals:
+    "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+  agentSwitchFailed: "Couldn't switch agents, so this chat stays on {{agent}}."
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY
 
 export type AgentSessionFailureCopyValues = {
+  /** Where the agent runs: "this computer", or the host's name. */
+  host?: string
   installedVersion?: string
   minimumVersion?: string
   agent?: string
+  targetAgent?: string
+  plugin?: string
   command?: string
   loginCommand?: string
   slashCommand?: string
@@ -195,9 +259,13 @@ export type AgentSessionFailureCopyValues = {
   size?: string
   attempt?: string
   maxRetries?: string
+  /** The MCP server the agent's own start rejection blamed (`failedMcpServer`). */
+  server?: string
   /** A provider protocol method that got no answer, e.g. `thread/start`. */
   method?: string
   seconds?: string
+  /** Attachment file names, already listed for the sentence. */
+  names?: string
 }
 
 export type AgentSessionFailureSay = (
@@ -205,12 +273,15 @@ export type AgentSessionFailureSay = (
   values?: AgentSessionFailureCopyValues
 ) => string
 
+/** `host` is the reader's name for the chat's host; the host itself can only say this computer. */
 export function agentCliTooOldWords(
   { agent, installedVersion, minimumVersion }: AgentCliInstallationProblem,
-  say: AgentSessionFailureSay
+  say: AgentSessionFailureSay,
+  host = 'this computer'
 ): string {
   return say('cliTooOld', {
     agent: tuiAgentDisplayName(agent) ?? agent,
+    host,
     installedVersion,
     minimumVersion
   })
@@ -219,22 +290,22 @@ export function agentCliTooOldWords(
 /** A refusal's installation sentence; a refusal saved before `agentInstallation` is Codex's. */
 export function agentCliInstallationFailureWords(
   refusal: AgentSessionRefusalReference | undefined,
-  say: AgentSessionFailureSay
+  say: AgentSessionFailureSay,
+  host?: string
 ): string | null {
-  if (refusal?.code !== 'agent_session_operation_invalid') {
-    return null
-  }
-  const { agentInstallation, codexInstallation } = refusal.details ?? {}
+  const agentInstallation = agentSessionRefusalAgentInstallation(refusal)
   if (agentInstallation) {
-    return agentCliTooOldWords(agentInstallation, say)
+    return agentCliTooOldWords(agentInstallation, say, host)
   }
+  const codexInstallation =
+    refusal?.code === 'agent_session_operation_invalid' ? refusal.details?.codexInstallation : null
   if (!codexInstallation) {
     return null
   }
   const { installedVersion, minimumVersion } = codexInstallation
   return installedVersion === null
     ? say('cliMissing', { agent: 'Codex' })
-    : agentCliTooOldWords({ agent: 'codex', installedVersion, minimumVersion }, say)
+    : agentCliTooOldWords({ agent: 'codex', installedVersion, minimumVersion }, say, host)
 }
 
 /** The host's words, and any surface without translations. */

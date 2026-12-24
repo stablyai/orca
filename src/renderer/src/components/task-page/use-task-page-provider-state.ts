@@ -1,13 +1,18 @@
 import type { TaskPageSourceAvailabilityModel } from './use-task-page-source-availability'
 import { useRef, useState, useEffect, useMemo } from 'react'
-import { resolveVisibleTaskProvider } from '../../../../shared/task-providers'
+import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
 import type {
   GitLabTaskFilter,
   GitLabIssueFilter
 } from '@/components/task-page/task-page-localized-options'
-import type { GitLabWorkItem, GitLabTodo } from '../../../../shared/gitlab-types'
+import type {
+  GitLabMRInvolvement,
+  GitLabWorkItem,
+  GitLabTodo
+} from '../../../../shared/gitlab/gitlab-types'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
+import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
 export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel) {
   const {
     settings,
@@ -60,16 +65,23 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
 
   // Like Linear, fetch GitLab directly for the primary repo without GitHub’s workItemsCache/aggregation path.
   const [gitlabFilter, setGitlabFilter] = useState<GitLabTaskFilter | GitLabIssueFilter>('opened')
+  const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(null)
+  const [gitlabSearchInput, setGitlabSearchInput] = useState('')
+  const [appliedGitlabSearch, setAppliedGitlabSearch] = useState('')
+  // GitLab search is not restored on a later visit, so there is no resume state to wait for.
+  useTaskSearchDebouncedApply(gitlabSearchInput, true, setAppliedGitlabSearch)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
+  const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
-  const [gitlabRefreshNonce, setGitlabRefreshNonce] = useState(0)
-  // Keep dialog targets outside the list so filtering/refresh cannot remove their context.
-  const [gitlabDialogItem, setGitlabDialogItem] = useState<GitLabWorkItem | null>(null)
+  // `user` counts the user's Refresh, which may start stopped WSL distros; `itemsChanged` never does.
+  const [gitlabReloads, setGitlabReloads] = useState({ user: 0, itemsChanged: 0 })
+  const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
   const [gitlabTodos, setGitlabTodos] = useState<GitLabTodo[]>([])
   const [gitlabTodosLoading, setGitlabTodosLoading] = useState(false)
+  const [gitlabTodosError, setGitlabTodosError] = useState<string | null>(null)
   const gitlabEmptyState = useMemo(
     () =>
       getRepoBackedTaskEmptyState({
@@ -99,6 +111,7 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     }
     return gitlabItems
   }, [gitlabItems, gitlabView])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every added field is assigned below before the model is returned.
   const nextModel = model as typeof model & {
     taskSourceManuallyChangedRef: typeof taskSourceManuallyChangedRef
     lastPageTaskSourceRef: typeof lastPageTaskSourceRef
@@ -114,16 +127,19 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     setGithubMode: typeof setGithubMode
     gitlabFilter: typeof gitlabFilter
     setGitlabFilter: typeof setGitlabFilter
+    gitlabMRInvolvement: typeof gitlabMRInvolvement
+    setGitlabMRInvolvement: typeof setGitlabMRInvolvement
     gitlabItems: typeof gitlabItems
     setGitlabItems: typeof setGitlabItems
+    gitlabListQueryKey: typeof gitlabListQueryKey
+    setGitlabListQueryKey: typeof setGitlabListQueryKey
     gitlabLoading: typeof gitlabLoading
     setGitlabLoading: typeof setGitlabLoading
     gitlabError: typeof gitlabError
     setGitlabError: typeof setGitlabError
-    gitlabRefreshNonce: typeof gitlabRefreshNonce
-    setGitlabRefreshNonce: typeof setGitlabRefreshNonce
+    gitlabReloads: typeof gitlabReloads
+    setGitlabReloads: typeof setGitlabReloads
     gitlabDialogItem: typeof gitlabDialogItem
-    setGitlabDialogItem: typeof setGitlabDialogItem
     gitlabView: typeof gitlabView
     setGitlabView: typeof setGitlabView
     gitlabTodos: typeof gitlabTodos
@@ -149,16 +165,19 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.setGithubMode = setGithubMode
   nextModel.gitlabFilter = gitlabFilter
   nextModel.setGitlabFilter = setGitlabFilter
+  nextModel.gitlabMRInvolvement = gitlabMRInvolvement
+  nextModel.setGitlabMRInvolvement = setGitlabMRInvolvement
   nextModel.gitlabItems = gitlabItems
   nextModel.setGitlabItems = setGitlabItems
+  nextModel.gitlabListQueryKey = gitlabListQueryKey
+  nextModel.setGitlabListQueryKey = setGitlabListQueryKey
   nextModel.gitlabLoading = gitlabLoading
   nextModel.setGitlabLoading = setGitlabLoading
   nextModel.gitlabError = gitlabError
   nextModel.setGitlabError = setGitlabError
-  nextModel.gitlabRefreshNonce = gitlabRefreshNonce
-  nextModel.setGitlabRefreshNonce = setGitlabRefreshNonce
+  nextModel.gitlabReloads = gitlabReloads
+  nextModel.setGitlabReloads = setGitlabReloads
   nextModel.gitlabDialogItem = gitlabDialogItem
-  nextModel.setGitlabDialogItem = setGitlabDialogItem
   nextModel.gitlabView = gitlabView
   nextModel.setGitlabView = setGitlabView
   nextModel.gitlabTodos = gitlabTodos
@@ -169,6 +188,13 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.gitlabFilterIsValid = gitlabFilterIsValid
   nextModel.activeGitlabFilter = activeGitlabFilter
   nextModel.displayedGitLabItems = displayedGitLabItems
-  return nextModel
+  return Object.assign(nextModel, {
+    gitlabTodosError,
+    setGitlabTodosError,
+    gitlabSearchInput,
+    setGitlabSearchInput,
+    appliedGitlabSearch,
+    setAppliedGitlabSearch
+  })
 }
 export type TaskPageProviderStateModel = ReturnType<typeof useTaskPageProviderState>

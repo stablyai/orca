@@ -1,22 +1,27 @@
-import { createBrowserUuid } from '@/lib/browser-uuid'
-import type { TabGroup } from '../../../../../shared/tab-types'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type {
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/pane-column-split-drop-no-op'
+import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import {
-  collapseGroupLayout,
   buildSplitNode,
+  removeGroupLayoutLeaf,
   replaceLeaf
-} from '../../../../../shared/workspace-layout/tab-group-layout-tree'
+} from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
+import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import {
-  findGroupAndWorktree,
-  findGroupForTab,
-  findTabAndWorktree,
   pickNextActiveTab,
-  pushRecentTabId,
+  recordRecentTabActivation,
   sanitizeRecentTabIds
-} from '../tab-group-state'
-import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-order'
+} from './tab-selection-history'
+import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../record-transitions/keyed-record-transitions'
 
 export function createTabsDropActions(
   set: TabsSliceSet,
@@ -26,8 +31,17 @@ export function createTabsDropActions(
     dropUnifiedTab: (tabId, target) => {
       let moved = false
       set((state) => {
-        const foundTab = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-        const foundTarget = findGroupAndWorktree(state.groupsByWorktree, target.groupId)
+        const scope = target.worktreeId
+        const tabs = state.unifiedTabsByWorktree
+        const groups = state.groupsByWorktree
+        const foundTab = findTabAndWorktree(
+          scope === undefined ? tabs : { [scope]: tabs[scope] ?? [] },
+          tabId
+        )
+        const foundTarget = findGroupAndWorktree(
+          scope === undefined ? groups : { [scope]: groups[scope] ?? [] },
+          target.groupId
+        )
         if (!foundTab || !foundTarget || foundTab.worktreeId !== foundTarget.worktreeId) {
           return state
         }
@@ -61,8 +75,8 @@ export function createTabsDropActions(
         moved = true
 
         let nextGroups = state.groupsByWorktree[worktreeId] ?? []
-        let nextLayoutByWorktree = state.layoutByWorktree
-        let nextActiveGroupIdByWorktree = state.activeGroupIdByWorktree
+        // Pending write to this worktree's layout entry; null deletes it.
+        let nextLayout: TabGroupLayoutNode | null | undefined
         let resolvedTargetGroupId = target.groupId
 
         if (target.splitDirection) {
@@ -74,7 +88,8 @@ export function createTabsDropActions(
             tabOrder: []
           }
           const currentLayout =
-            nextLayoutByWorktree[worktreeId] ?? ({ type: 'leaf', groupId: target.groupId } as const)
+            state.layoutByWorktree[worktreeId] ??
+            ({ type: 'leaf', groupId: target.groupId } as const)
           const replacement = buildSplitNode(
             target.groupId,
             newGroupId,
@@ -86,14 +101,7 @@ export function createTabsDropActions(
 
           resolvedTargetGroupId = newGroupId
           nextGroups = [...nextGroups, newGroup]
-          nextLayoutByWorktree = {
-            ...nextLayoutByWorktree,
-            [worktreeId]: replaceLeaf(currentLayout, target.groupId, replacement)
-          }
-          nextActiveGroupIdByWorktree = {
-            ...nextActiveGroupIdByWorktree,
-            [worktreeId]: newGroupId
-          }
+          nextLayout = replaceLeaf(currentLayout, target.groupId, replacement)
         }
 
         const dedupedSourceGroupOrder = dedupeTabOrder(sourceGroup.tabOrder)
@@ -135,8 +143,10 @@ export function createTabsDropActions(
               ...group,
               activeTabId: tabId,
               tabOrder: targetOrder,
-              recentTabIds: pushRecentTabId(
-                sanitizeRecentTabIds(group.recentTabIds, targetOrder),
+              recentTabIds: recordRecentTabActivation(
+                group.recentTabIds,
+                targetOrder,
+                group.activeTabId,
                 tabId
               )
             }
@@ -146,32 +156,32 @@ export function createTabsDropActions(
 
         if (sourceOrder.length === 0) {
           nextGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
-          const collapsedState = collapseGroupLayout(
-            nextLayoutByWorktree,
-            nextActiveGroupIdByWorktree,
-            worktreeId,
-            sourceGroup.id,
-            resolvedTargetGroupId
-          )
-          nextLayoutByWorktree = collapsedState.layoutByWorktree
-          nextActiveGroupIdByWorktree = collapsedState.activeGroupIdByWorktree
-        } else {
-          nextActiveGroupIdByWorktree = {
-            ...nextActiveGroupIdByWorktree,
-            [worktreeId]: resolvedTargetGroupId
+          const currentLayout =
+            nextLayout === undefined ? state.layoutByWorktree[worktreeId] : nextLayout
+          if (currentLayout) {
+            nextLayout = removeGroupLayoutLeaf(currentLayout, sourceGroup.id)
           }
         }
 
-        const nextUnifiedTabsByWorktree = {
-          ...state.unifiedTabsByWorktree,
-          [worktreeId]: (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
-            candidate.id === tabId ? { ...candidate, groupId: resolvedTargetGroupId } : candidate
-          )
-        }
-        const nextGroupsByWorktree = {
-          ...state.groupsByWorktree,
-          [worktreeId]: nextGroups
-        }
+        const nextLayoutByWorktree =
+          nextLayout === undefined
+            ? state.layoutByWorktree
+            : replaceRecordEntries(state.layoutByWorktree, [[worktreeId, nextLayout]])
+        // Why: the dropped tab is the target's active tab, so the target takes focus even when the emptied source's layout sibling is another group.
+        const nextActiveGroupIdByWorktree = replaceRecordEntries(state.activeGroupIdByWorktree, [
+          [worktreeId, resolvedTargetGroupId]
+        ])
+        const nextUnifiedTabsByWorktree = replaceTabBuckets(state.unifiedTabsByWorktree, [
+          [
+            worktreeId,
+            (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
+              candidate.id === tabId ? { ...candidate, groupId: resolvedTargetGroupId } : candidate
+            )
+          ]
+        ])
+        const nextGroupsByWorktree = replaceRecordEntries(state.groupsByWorktree, [
+          [worktreeId, nextGroups]
+        ])
 
         return {
           unifiedTabsByWorktree: nextUnifiedTabsByWorktree,

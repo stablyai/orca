@@ -1,15 +1,30 @@
-import { TmuxAgentHookOwner, type TmuxManagedPty } from '../../../shared/tmux-agent-hook-owner'
-import { commitTmuxSelectedStatus } from '../../../shared/tmux-selected-status'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { parseHookPayloadForPrefetch } from '../../../shared/agent-hook-listener/hook-envelope'
+import type { HookServerStartOptions } from './server-types'
+import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
+import { TmuxAgentHookOwner } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-owner'
+import type { TmuxManagedPty } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-contract'
+import { commitTmuxSelectedStatus } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
 import {
   serializeAgentStatusSubject,
+  type AgentStatusPtySubject,
   type AgentStatusSubject
-} from '../../../shared/agent-status-subject'
+} from '../../../shared/agent-status/contracts/agent-status-subject'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
-import type { AgentHookSource } from '../../../shared/agent-hook-relay'
+import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { AgentHookServerOpenCodeBinder } from './server-opencode-binder'
 import { tmuxCliWriterEvent } from './cli-writer-observation'
+import { agentSightingOf } from '../identity/pane-agent-identities'
 
 export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeBinder {
+  /** Unset in tests and embedders without a process table: every acquisition reads as unknown. */
+  protected readHookRootEvidence: HookRootEvidenceReader | undefined
+
+  setHookRootEvidenceReader(reader: HookRootEvidenceReader): void {
+    this.readHookRootEvidence = reader
+  }
+
   private tmuxOwner: TmuxAgentHookOwner | undefined
   private tmuxRootResolver: (paneKey: string) => Promise<TmuxManagedPty | null> = async () => null
 
@@ -22,43 +37,10 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       store: () => this.canonicalStatusStore,
       getRoot: (paneKey) => this.tmuxRootResolver(paneKey),
       isRetired: (paneKey) => this.getAgentStatusDisposition(paneKey) === 'suppress',
-      publish: (event, observedAt, subject, stateStartedAt) => {
-        if (this.getAgentStatusDisposition(event.paneKey, event) === 'suppress') {
-          return
-        }
-        this.clearPaneState(event.paneKey, { preserveTmuxInnerSubjects: true })
-        const previous = this.canonicalStatusStore.getParent(subject)?.status
-        const status = commitTmuxSelectedStatus(
-          this.canonicalStatusStore,
-          subject,
-          event,
-          observedAt,
-          stateStartedAt
-        )
-        if (!status) {
-          return
-        }
-        const key = serializeAgentStatusSubject(subject)
-        const subjects =
-          this.canonicalSubjectsByPane.get(event.paneKey) ?? new Map<string, AgentStatusSubject>()
-        subjects.set(key, subject)
-        this.canonicalSubjectsByPane.set(event.paneKey, subjects)
-        if (!this.canonicalListingOrder.has(key)) {
-          this.canonicalListingOrder.set(key, this.nextStatusListingOrder())
-        }
-        const after = {
-          ...structuredStatusLegacyEvent(status),
-          source: event.source,
-          hookEventName: event.hookEventName,
-          hasExplicitPrompt: event.hasExplicitPrompt,
-          launchToken: event.launchToken,
-          promptInteractionKey: event.promptInteractionKey
-        }
-        this.commitStatusRowMutation(previous && structuredStatusLegacyEvent(previous), after)
-        this.recordCurrentAuthorityObservation(after)
-        this.notifyStatusChangeListeners()
-        this.emitEnrichedStatus(tmuxCliWriterEvent(after))
-      },
+      canPublish: (event) =>
+        !event.source || this.allowLocalHook?.(event.source, event.paneKey) !== false,
+      publish: (event, observedAt, subject, stateStartedAt) =>
+        this.publishTmuxSelectedStatus(event, observedAt, subject, stateStartedAt),
       unavailable: (paneKey, subject) => {
         if (this.getAgentStatusDisposition(paneKey) === 'suppress') {
           return
@@ -77,8 +59,112 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     return this.tmuxOwner
   }
 
+  /** Commits the attachment's selected terminal status and publishes it like a hook row. */
+  protected publishTmuxSelectedStatus(
+    event: AgentHookEventPayload,
+    observedAt: number,
+    subject: AgentStatusPtySubject,
+    stateStartedAt: number | undefined
+  ): void {
+    if (this.getAgentStatusDisposition(event.paneKey, event) === 'suppress') {
+      return
+    }
+    this.clearPaneState(event.paneKey, { preserveTmuxInnerSubjects: true })
+    const previous = this.canonicalStatusStore.getParent(subject)?.status
+    const status = commitTmuxSelectedStatus(
+      this.canonicalStatusStore,
+      subject,
+      event,
+      observedAt,
+      stateStartedAt
+    )
+    if (!status) {
+      return
+    }
+    const key = serializeAgentStatusSubject(subject)
+    const subjects =
+      this.canonicalSubjectsByPane.get(event.paneKey) ?? new Map<string, AgentStatusSubject>()
+    subjects.set(key, subject)
+    this.canonicalSubjectsByPane.set(event.paneKey, subjects)
+    if (!this.canonicalListingOrder.has(key)) {
+      this.canonicalListingOrder.set(key, this.nextStatusListingOrder())
+    }
+    const committed = structuredStatusLegacyEvent(status)
+    // A tmux-selected terminal agent is named at commit, like a legacy row at admission.
+    const agentIdentity = this.agentIdentities.assignCanonical(
+      key,
+      event.paneKey,
+      agentSightingOf(committed)
+    )
+    const after = {
+      ...committed,
+      ...(agentIdentity ? { agentIdentity } : {}),
+      source: event.source,
+      hookEventName: event.hookEventName,
+      hasExplicitPrompt: event.hasExplicitPrompt,
+      launchToken: event.launchToken,
+      promptInteractionKey: event.promptInteractionKey
+    }
+    this.commitStatusRowMutation(previous && structuredStatusLegacyEvent(previous), after)
+    this.recordCurrentAuthorityObservation(after)
+    this.notifyStatusChangeListeners()
+    this.emitEnrichedStatus(tmuxCliWriterEvent(after))
+    this.firstLocalHook?.(event.paneKey)
+  }
+
+  protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
+  protected firstLocalHook: HookServerStartOptions['firstLocalHook']
+
+  protected takeLocalHookOptions(options: HookServerStartOptions | undefined): void {
+    this.hookPaneAgent = options?.hookPaneAgent
+    this.allowLocalHook = options?.allowLocalHook
+    this.firstLocalHook = options?.firstLocalHook
+  }
+
+  // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
+  private claudeHookAgent(body: unknown, paneKey?: string) {
+    if (!isRecord(body)) {
+      return undefined
+    }
+    const payload =
+      typeof body.payload === 'string'
+        ? parseHookPayloadForPrefetch(body, body.payload)
+        : body.payload
+    if (isRecord(payload) && typeof payload.transcript_path === 'string') {
+      const home = /(?:^|[\\/])\.(openclaude|claude)[\\/]projects[\\/]/i.exec(
+        payload.transcript_path
+      )
+      if (home) {
+        return home[1].toLowerCase() === 'openclaude' ? 'openclaude' : 'claude'
+      }
+    }
+    const paneAgent = paneKey ? this.hookPaneAgent?.(paneKey) : undefined
+    return paneAgent === 'openclaude' || paneAgent === 'claude' ? paneAgent : undefined
+  }
+
+  private hookPaneKey(body: unknown) {
+    return isRecord(body) && typeof body.paneKey === 'string'
+      ? this.resolvePaneKeyAlias(body.paneKey.trim())
+      : undefined
+  }
+
+  protected acceptsClaudeRoute(body: unknown): boolean {
+    return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
+  }
+
+  protected acceptsHook(source: AgentHookSource, body: unknown, ownerPane?: string): boolean {
+    if (!this.allowLocalHook) {
+      return true
+    }
+    const paneKey = ownerPane ?? this.hookPaneKey(body)
+    const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
+    return this.allowLocalHook(agent ?? 'claude', paneKey)
+  }
+
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
-    return this.owner.ingest(source, body, this.env)
+    return this.acceptsHook(source, body)
+      ? this.owner.ingest(source, body, this.env, () => this.acceptsHook(source, body))
+      : Promise.resolve(true)
   }
 
   protected clearTmuxInnerSubjects(paneKey: string): void {
@@ -96,13 +182,15 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
   }
 
   protected getTmuxSelectedStatus(paneKey: string) {
-    for (const subject of this.canonicalSubjectsByPane.get(paneKey)?.values() ?? []) {
+    for (const [key, subject] of this.canonicalSubjectsByPane.get(paneKey) ?? []) {
       if (subject.kind !== 'pty') {
         continue
       }
       const status = this.canonicalStatusStore.getParent(subject)?.status
       if (status) {
-        return structuredStatusLegacyEvent(status)
+        const agentIdentity = this.agentIdentities.canonicalIdentity(key)
+        const row = structuredStatusLegacyEvent(status)
+        return agentIdentity ? { ...row, agentIdentity } : row
       }
     }
     return undefined
@@ -113,9 +201,10 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     if (!previous) {
       return undefined
     }
-    for (const subject of this.canonicalSubjectsByPane.get(paneKey)?.values() ?? []) {
+    for (const [key, subject] of this.canonicalSubjectsByPane.get(paneKey) ?? []) {
       if (subject.kind === 'pty') {
         this.canonicalStatusStore.applyMutation({ parent: { subject } })
+        this.agentIdentities.dropCanonical(key)
       }
     }
     return previous
@@ -136,6 +225,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       ) {
         continue
       }
+      this.agentIdentities.dropCanonical(key)
       if (!unavailable) {
         subjects?.delete(key)
         this.canonicalListingOrder.delete(key)

@@ -1,30 +1,58 @@
-import { OrcaRuntimeWithMailboxTerminalIdentity } from '../../orchestration/mailbox-terminal-identity'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../../runtime-terminal-state-records'
-import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  TerminalIdentityRawInputs,
+  TerminalIdentityReadContext
+} from './terminal-identity-read-context'
+import { OrcaRuntimeWithMailboxTerminalIdentity } from '../../orchestration/mailbox/routing/mailbox-terminal-identity'
+import {
+  type RuntimeLeafRecord,
+  type RuntimePtyWorktreeRecord,
+  teammateOfPty
+} from '../records/runtime-terminal-state-records'
+import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
-import type { RuntimeTerminalRead, RuntimeTerminalSummary } from '../../../../shared/runtime-types'
-import { getLatestPtyTitle } from '../../runtime-worktree-status-projection'
-import { isTerminalLeafId, makePaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
+import type {
+  RuntimeTerminalRead,
+  RuntimeTerminalSummary
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import {
+  isTerminalLeafId,
+  makePaneKey,
+  parsePaneKey
+} from '../../../../shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   ptyHoldsRecordedSurface,
   type PtySurfaceTopology
-} from '../../pty-recorded-surface-topology'
-import type { PtyIncarnationHandleRecord } from '../../orca-runtime-core'
-import type { TerminalHandleRecord } from '../../runtime-terminal-contracts'
-import { readTerminalTail } from '../../terminal-tail-read'
-import { structuredWorkerTerminalRefusal } from '../../structured-worker-terminal-refusal'
-import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+} from '../surface/pty-recorded-surface-topology'
+import type {
+  PtyIncarnationHandleRecord,
+  TerminalHandleRecord
+} from '../identity/terminal-handle-records'
+
+import { readTerminalTail } from '../output/tail/terminal-tail-read'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
+import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-refusal'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isLaunchStarting } from '../launch/launch-evidence'
+import { unshownPtyTitle } from './unshown-pty-title'
 
 export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntimeWithMailboxTerminalIdentity {
   protected abstract bindPtyIncarnationHandle(
     retained: PtyIncarnationHandleRecord,
     leaf: RuntimeLeafRecord
   ): void
+
+  createTerminalIdentityRawInputs(): TerminalIdentityRawInputs {
+    return new TerminalIdentityRawInputs(this.terminalIdentitySources())
+  }
+
+  createTerminalIdentityReadContext(
+    inputs?: TerminalIdentityRawInputs
+  ): TerminalIdentityReadContext {
+    return new TerminalIdentityReadContext(this.terminalIdentitySources(), inputs)
+  }
 
   protected ptySurfaceTopology(): PtySurfaceTopology {
     return {
@@ -37,13 +65,15 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     pty: RuntimePtyWorktreeRecord,
     worktreesById: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary {
-    const worktree = worktreesById.get(pty.worktreeId)
+    const worktree = worktreesById.get(physicalWorkspaceOf(pty.worktreeId))
 
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.ptySurfaceTopology())
     const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
-    const title = this.getPtyManualTitle(pty, orphaned) ?? processTitle
+    const title = orphaned
+      ? unshownPtyTitle(this, pty, processTitle, this.store)
+      : (this.getPtyManualTitle(pty) ?? processTitle)
     const paneTitle =
       orphaned || !recorded.tabId || !pane
         ? null
@@ -51,6 +81,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     // A live process awaiting its pane binding is not evidence of an orphan.
     if (
       orphaned &&
+      !teammateOfPty(pty) &&
       (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
         this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
     ) {
@@ -64,7 +95,8 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       ...(orphaned && pane && pane.tabId === recorded.tabId && recorded.paneKey
         ? { recordedPaneKey: recorded.paneKey }
         : {}),
-      worktreeId: pty.worktreeId,
+      // A teammate's own terminal is named by the Home it runs in, as their devices address it.
+      worktreeId: physicalWorkspaceOf(pty.worktreeId),
       worktreePath: worktree?.path ?? '',
       branch: worktree?.branch ?? '',
       tabId: orphaned ? `pty:${pty.ptyId}` : recorded.tabId!,
@@ -75,9 +107,9 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       connected: pty.connected,
       writable: pty.connected,
       lastOutputAt: pty.lastOutputAt,
-      preview: pty.preview,
+      preview: readTerminalTailPreview(pty),
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
-      ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
+      ...this.terminalExecutionHostField(pty.ptyId, physicalWorkspaceOf(pty.worktreeId)),
       ...this.resolvePaneAgentIdentityField(
         pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,
@@ -88,12 +120,10 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
   }
 
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
-  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord, orphaned: boolean): string | null {
-    const tab = orphaned
-      ? undefined
-      : this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[pty.worktreeId]?.find(
-          (candidate) => candidate.id === this.paneOfPty(pty).tabId
-        )
+  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null {
+    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+      pty.worktreeId
+    ]?.find((candidate) => candidate.id === this.paneOfPty(pty).tabId)
     return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
   }
 
@@ -112,7 +142,11 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     }
 
     const leaf = this.leaves.get(this.getLeafKey(record.tabId, record.leafId))
-    if (!leaf || leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) {
+    if (
+      !leaf ||
+      ((leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
+        !this.isSleptLeafBinding(handle, leaf))
+    ) {
       throw new Error('terminal_handle_stale')
     }
     return { record, leaf }
@@ -128,6 +162,27 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       throw new Error('terminal_handle_stale')
     }
     return { pty }
+  }
+
+  /** The PTY a runtime or window-pane handle names; a reloading graph is unknown, not gone, so it throws. */
+  getTerminalPtyIdForHandle(handle: string): string | null {
+    try {
+      return this.getTerminalPtyForHandle(handle).pty.ptyId
+    } catch (error) {
+      if (error instanceof Error && error.message === 'runtime_unavailable') {
+        throw error
+      }
+      return null
+    }
+  }
+
+  /** Orca's own launch of `agent` in this terminal is still starting (launch-evidence.ts). */
+  isTerminalLaunchStarting(handle: string, agent: TuiAgent): boolean {
+    try {
+      return isLaunchStarting(this.getTerminalPtyForHandle(handle).pty, agent)
+    } catch {
+      return false
+    }
   }
 
   /** A pane-issued handle outlives the graph (a reload) while its PTY keeps the incarnation it was issued for. */
@@ -151,8 +206,8 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
   }
 
   private getPaneAliasPty(handle: string): RuntimePtyWorktreeRecord | undefined {
-    const [ptyId, retained] =
-      [...this.handleByPtyIncarnation].find(([, r]) => r.handle === handle) ?? []
+    const ptyId = this.terminalIdentity.firstIncarnationPtyId(handle)
+    const retained = ptyId === undefined ? undefined : this.handleByPtyIncarnation.get(ptyId)
     const pty = ptyId ? this.ptysById.get(ptyId) : undefined
     return retained?.incarnationId && pty?.incarnationId === retained.incarnationId
       ? pty
@@ -165,26 +220,29 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     return this.handles.has(handle) || named !== undefined
   }
 
-  protected getLivePtyForHandle(handle: string): {
+  protected getLivePtyForHandle(
+    handle: string,
+    context?: TerminalIdentityReadContext
+  ): {
     record: TerminalHandleRecord
     pty: RuntimePtyWorktreeRecord
   } | null {
     let record = this.handles.get(handle)
     if (!record) {
-      const ptyId = [...this.handleByPtyId.entries()].find(
-        ([, mappedHandle]) => mappedHandle === handle
-      )?.[0]
+      const ptyId = context
+        ? context.reversePtyIds(handle)[0]
+        : this.terminalIdentity.firstReversePtyId(handle)
       const pty = ptyId ? this.ptysById.get(ptyId) : null
       if (pty) {
         // Why: graph reload clears renderer handle records, but runtime-owned PTY handles remain the caller's control identity.
-        this.issuePtyHandle(pty)
+        this.issuePtyHandle(pty, context)
         record = this.handles.get(handle)
       }
     }
     if (
       !record ||
       record.runtimeId !== this.runtimeId ||
-      !(record.tabId.startsWith('pty:') || this.mainPaneOwnHandle(handle, record))
+      !(record.tabId.startsWith('pty:') || this.mainPaneOwnHandle(handle, record, context))
     ) {
       return null
     }
@@ -197,13 +255,17 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     }
     // Why: renderer adoption can race with CLI reads; keep ptyId → handle populated so summaries don't mint a second handle for the same terminal.
     this.setPtyHandle(record.ptyId, handle)
+    context?.changedReverseBinding(record.ptyId)
     return { record, pty }
   }
 
   /** Main-owned panes adopt the terminal's original handle; own-handle checks fence epochs because replacement incarnations drop that handle. */
-  private mainPaneOwnHandle(handle: string, record: TerminalHandleRecord): boolean {
+  private mainPaneOwnHandle(
+    handle: string,
+    record: TerminalHandleRecord,
+    context?: TerminalIdentityReadContext
+  ): boolean {
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       !record.ptyId ||
       !isTerminalLeafId(record.leafId) ||
       !isValidTerminalTabId(record.tabId) ||
@@ -211,8 +273,9 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     ) {
       return false
     }
+    const pty = this.ptysById.get(record.ptyId)
     return (
-      this.paneOfPty(this.ptysById.get(record.ptyId)).paneKey ===
+      (context && pty ? context.paneOf(pty) : this.paneOfPty(pty)).paneKey ===
       makePaneKey(record.tabId, record.leafId)
     )
   }
@@ -240,51 +303,27 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
       limit: opts.limit
     })
   }
-
-  protected issueHandle(leaf: RuntimeLeafRecord): string {
-    const leafKey = this.getLeafKey(leaf.tabId, leaf.leafId)
-    const existingHandle = this.handleByLeafKey.get(leafKey)
-    if (existingHandle) {
-      const existingRecord = this.handles.get(existingHandle)
-      if (
-        existingRecord &&
-        existingRecord.rendererGraphEpoch === this.rendererGraphEpoch &&
-        existingRecord.ptyId === leaf.ptyId &&
-        existingRecord.ptyGeneration === leaf.ptyGeneration
-      ) {
-        return existingHandle
-      }
+  getTerminalHandleForPaneKey(
+    paneKey: string,
+    context?: TerminalIdentityReadContext
+  ): string | null {
+    const parsed = parsePaneKey(paneKey)
+    const leaf = parsed ? this.leaves.get(this.getLeafKey(parsed.tabId, parsed.leafId)) : undefined
+    if (leaf?.ptyId && leaf.connected) {
+      return this.issueHandle(leaf, context)
     }
-
-    const preAllocatedHandle = this.adoptPreAllocatedHandle(leaf)
-    if (preAllocatedHandle) {
-      return preAllocatedHandle
+    const panePty = this.getPtyRecordForPaneKey(paneKey, context)
+    if (panePty?.connected) {
+      return this.issuePtyHandle(panePty, context)
     }
-    const incarnationId = leaf.ptyId ? (this.ptysById.get(leaf.ptyId)?.incarnationId ?? null) : null
-    const retained = leaf.ptyId ? this.handleByPtyIncarnation.get(leaf.ptyId) : undefined
-    if (retained && leaf.ptyId && retained.incarnationId !== incarnationId) {
-      this.invalidatePtyIncarnationHandle(leaf.ptyId)
-    } else if (retained) {
-      this.bindPtyIncarnationHandle(retained, leaf)
-      return retained.handle
+    // A slept pane keeps its own name: the stopped process's synthetic handle cannot wake it.
+    const slept = leaf && !leaf.ptyId ? this.sleptLeafHandle(leaf) : null
+    if (slept) {
+      return slept
     }
-    const handle = `term_${randomUUID()}`
-    this.syntheticTerminalHandles.add(handle)
-    this.handles.set(handle, {
-      handle,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
-    this.handleByLeafKey.set(leafKey, handle)
-    if (leaf.ptyId) {
-      this.handleByPtyIncarnation.set(leaf.ptyId, { handle, incarnationId, leafKey })
-      this.wakeMailForNewPtyHandle(leaf.ptyId)
+    if (leaf?.ptyId) {
+      return this.issueHandle(leaf, context)
     }
-    return handle
+    return panePty ? this.issuePtyHandle(panePty, context) : null
   }
 }

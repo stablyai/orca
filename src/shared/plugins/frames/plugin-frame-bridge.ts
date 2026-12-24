@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 import { PLUGIN_PROTOCOL_VERSION } from './plugin-protocol'
 
@@ -24,7 +25,13 @@ export const FRAME_EVENTS = {
   /** frame → host: a modifier chord, so Orca's save shortcut works inside an editor. */
   editorKeydown: 'editor.keydown',
   /** host → frame: the document, on ready and whenever it changes outside the frame. */
-  editorDocument: 'editor.document'
+  editorDocument: 'editor.document',
+  /** frame → host, once: the editor asked for its document, so `plugin shot` knows it is wired. */
+  editorSubscribed: 'editor.subscribed',
+  /** frame → host, once: its document session merges outside changes into unsaved work. */
+  editorMerges: 'editor.merges',
+  /** host → frame, payload `PluginPanelPush`: a worker post, an event or a data change. */
+  push: 'plugin.push'
 } as const
 
 /** Frame-local methods a custom editor handles or calls on the same envelope. */
@@ -47,9 +54,10 @@ export type PluginFrameHello = {
   locale?: string
 }
 
-/** Per-plugin bridge budgets, enforced host-side. */
+/** Per-plugin bridge budgets, enforced host-side. Why 120: a panel loading its storage atoms,
+ *  settings and first worker requests makes a burst of small calls. */
 export const PANEL_MESSAGE_MAX_BYTES = 64 * 1024
-export const PANEL_MESSAGE_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }
+export const PANEL_MESSAGE_RATE_LIMIT = { maxMessages: 120, perMs: 10_000 }
 
 /** Size-only liveness lane: count limits let a panel’s pongs exhaust the budget and starve genuine replies.
  * Pongs also spend the data budget, bounding aggregate cost; walks are capped here. */
@@ -59,21 +67,30 @@ export const PANEL_CONTROL_MESSAGE_MAX_BYTES = 1024
 export const PANEL_WATCHDOG_PING_INTERVAL_MS = 10_000
 export const PANEL_WATCHDOG_PONG_TIMEOUT_MS = 5_000
 
-export const panelSessionTokenSchema = z.string().min(32).max(128)
+export const panelSessionTokenSchema = lazyZodSchema(() => z.string().min(32).max(128))
 
 /** Host-issued opaque sessions identify approved frames; plugin callers never supply their own identity. */
-export const panelActionCallSchema = z
-  .object({
-    sessionToken: panelSessionTokenSchema,
-    action: z.string().min(1),
-    params: z.unknown().optional()
-  })
-  .strict()
+export const panelActionCallSchema = lazyZodSchema(() =>
+  z
+    .object({
+      sessionToken: panelSessionTokenSchema,
+      action: z.string().min(1),
+      params: z.unknown().optional(),
+      /** Set by Orca's renderer for a Link or Markdown link click; frames cannot supply it. */
+      click: z
+        .strictObject({ metaKey: z.boolean(), ctrlKey: z.boolean(), shiftKey: z.boolean() })
+        .optional()
+    })
+    .strict()
+)
 
 export type PluginPanelActionCall = z.infer<typeof panelActionCallSchema>
 
-/** Where a desktop frame loads as an isolated `<webview>` guest (plugin-frame-guest.ts). */
-export type PluginFrameGuest = { partition: string; url: string }
+/**
+ * Where a desktop frame loads as an isolated `<webview>` guest (plugin-frame-guest.ts). `dev`: a
+ * development folder's, whose URL changes on every save (components panels hot reload then).
+ */
+export type PluginFrameGuest = { partition: string; url: string; dev?: true }
 
 export type PluginFrameEntry = {
   html: string

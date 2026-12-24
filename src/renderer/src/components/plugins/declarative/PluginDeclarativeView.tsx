@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -8,6 +8,7 @@ import type {
   PluginDeclarativeNode,
   PluginDeclarativeProps
 } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import {
   PluginDeclarativeInput,
   PluginDeclarativeSelect,
@@ -23,6 +24,14 @@ import {
   PluginDeclarativeUnsupported
 } from './PluginDeclarativeDisplay'
 import { PluginDeclarativeListItem } from './PluginDeclarativeListItem'
+import {
+  isPluginDeclarativeRichNode,
+  PluginDeclarativeRichNodeView
+} from './PluginDeclarativeRichNode'
+import {
+  PluginDeclarativeHostServicesContext,
+  type PluginDeclarativeHostServices
+} from './plugin-declarative-assets'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'
 import {
   PluginDeclarativeGestureContext,
@@ -40,14 +49,26 @@ type ButtonVariant =
   | 'ghost'
   | 'destructive'
   | 'destructive-chip'
+  | 'success'
+  | 'success-chip'
+  | 'warning'
+  | 'warning-chip'
+
+const TONE_VARIANT = {
+  danger: { solid: 'destructive', chip: 'destructive-chip' },
+  success: { solid: 'success', chip: 'success-chip' },
+  warning: { solid: 'warning', chip: 'warning-chip' }
+} as const
 
 /** The shared tone vocabulary on Orca's button variants: colour only where it marks a role. */
 function buttonVariant(props: PluginDeclarativeProps<'Button' | 'IconButton'>): ButtonVariant {
   const variant = props.variant ?? 'outline'
-  if (props.tone === 'danger') {
-    return variant === 'solid' ? 'destructive' : 'destructive-chip'
+  const solid = variant === 'solid'
+  if (props.tone === 'danger' || props.tone === 'success' || props.tone === 'warning') {
+    const toneVariant = TONE_VARIANT[props.tone]
+    return solid ? toneVariant.solid : toneVariant.chip
   }
-  if (variant === 'solid') {
+  if (solid) {
     return props.tone === 'accent' ? 'default' : 'secondary'
   }
   return variant
@@ -58,15 +79,17 @@ export type PluginDeclarativeViewProps = {
   tree: PluginDeclarativeNode | null
   /** Fires a guest callback; the caller adds the revision the tree came from. */
   onEvent: PluginDeclarativeEmit
-  /** Opens a validated `http(s):`/`mailto:` Link href outside Orca. */
-  onOpenLink?: (href: string) => void
+  /** Opens a validated `http(s):`/`mailto:` href outside Orca, once `gestureId`'s control settled. */
+  onOpenLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
+  /** Object URL for a plugin-relative image file, or null when it cannot be shown. */
+  onLoadImage?: (path: string) => Promise<string | null>
   /** Tracks where granting controls sit, so a press can be judged settled. */
   gestures?: PluginDeclarativeGestureGeometry
 }
 
 type RenderContext = {
   emit: PluginDeclarativeEmit
-  openLink?: (href: string) => void
+  openLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Inside Text or Heading, where Text flows inline instead of as a block. */
   inline: boolean
 }
@@ -110,13 +133,25 @@ function PluginDeclarativeNodeView({
     ...context,
     inline: node.type === 'Text' || node.type === 'Heading'
   })
+  if (isPluginDeclarativeRichNode(node)) {
+    return (
+      <PluginDeclarativeRichNodeView
+        node={node}
+        emit={emit}
+        renderChildren={(nested) => renderChildren(nested, { ...context, inline: false })}
+      >
+        {children}
+      </PluginDeclarativeRichNodeView>
+    )
+  }
   switch (node.type) {
     case 'Stack':
       return (
         <div
           data-gap={node.props.gap ?? 'md'}
-          data-align={node.props.align ?? 'stretch'}
-          className="flex min-w-0 flex-col data-[align=center]:items-center data-[align=end]:items-end data-[align=start]:items-start data-[align=stretch]:items-stretch data-[gap=lg]:gap-4 data-[gap=md]:gap-3 data-[gap=none]:gap-0 data-[gap=sm]:gap-2 data-[gap=xs]:gap-1"
+          data-align={node.props.align ?? 'default'}
+          // Default: fields and tables fill the width, buttons keep their own; `stretch` stretches all.
+          className="flex min-w-0 flex-col data-[align=center]:items-center data-[align=default]:items-stretch data-[align=default]:[&>[data-slot=button]]:self-start data-[align=end]:items-end data-[align=start]:items-start data-[align=stretch]:items-stretch data-[gap=lg]:gap-4 data-[gap=md]:gap-3 data-[gap=none]:gap-0 data-[gap=sm]:gap-2 data-[gap=xs]:gap-1"
         >
           {children}
         </div>
@@ -159,8 +194,8 @@ function PluginDeclarativeNodeView({
         return <h3 className="text-sm font-semibold text-foreground">{children}</h3>
       }
       return <h2 className="text-base font-semibold text-foreground">{children}</h2>
-    case 'Button':
-      return (
+    case 'Button': {
+      const button = (
         <Button
           type="button"
           variant={buttonVariant(node.props)}
@@ -173,13 +208,24 @@ function PluginDeclarativeNodeView({
           {children}
         </Button>
       )
+      return node.props.tooltip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {node.props.tooltip}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        button
+      )
+    }
     case 'IconButton':
       return (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant={node.props.variant ? buttonVariant(node.props) : 'ghost'}
+              variant={buttonVariant({ ...node.props, variant: node.props.variant ?? 'ghost' })}
               size={ICON_BUTTON_SIZE[node.props.size ?? 'sm']}
               disabled={node.props.disabled}
               aria-label={node.props.label}
@@ -190,7 +236,7 @@ function PluginDeclarativeNodeView({
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {node.props.label}
+            {node.props.tooltip ?? node.props.label}
           </TooltipContent>
         </Tooltip>
       )
@@ -270,7 +316,11 @@ function PluginDeclarativeNodeView({
         <PluginDeclarativeLink
           props={node.props}
           trackRef={gestureId && gestures ? gestures.refFor(gestureId) : undefined}
-          onOpen={context.openLink}
+          onOpen={
+            href
+              ? (url, click) => context.openLink?.(url, pluginDeclarativeGestureId.href(url), click)
+              : undefined
+          }
           onPress={
             onPress && gestureId
               ? (grants) => emit(onPress, [], { press: { control: 'Link', gestureId, grants } })
@@ -301,8 +351,13 @@ export function PluginDeclarativeView({
   tree,
   onEvent,
   onOpenLink,
+  onLoadImage,
   gestures
 }: PluginDeclarativeViewProps): React.JSX.Element {
+  const services = useMemo<PluginDeclarativeHostServices>(
+    () => ({ openLink: onOpenLink, loadImage: onLoadImage }),
+    [onLoadImage, onOpenLink]
+  )
   const containerRef = useRef<HTMLDivElement | null>(null)
   // Every commit can move controls (a sibling grew, an ancestor reflowed), so re-measure.
   useLayoutEffect(() => {
@@ -311,17 +366,19 @@ export function PluginDeclarativeView({
   })
   return (
     <PluginDeclarativeGestureContext.Provider value={gestures ?? null}>
-      <div
-        ref={containerRef}
-        className="scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground"
-      >
-        {tree ? (
-          <PluginDeclarativeNodeView
-            node={tree}
-            context={{ emit: onEvent, openLink: onOpenLink, inline: false }}
-          />
-        ) : null}
-      </div>
+      <PluginDeclarativeHostServicesContext.Provider value={services}>
+        <div
+          ref={containerRef}
+          className="scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground [scrollbar-gutter:stable]"
+        >
+          {tree ? (
+            <PluginDeclarativeNodeView
+              node={tree}
+              context={{ emit: onEvent, openLink: onOpenLink, inline: false }}
+            />
+          ) : null}
+        </div>
+      </PluginDeclarativeHostServicesContext.Provider>
     </PluginDeclarativeGestureContext.Provider>
   )
 }

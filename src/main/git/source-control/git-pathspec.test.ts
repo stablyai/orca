@@ -1,36 +1,37 @@
+import type * as WindowsPathExecutableModule from '@orca/process-host/windows-path-executable'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { gitReportedPath, literalPathspec } from './git-pathspec'
 
-describe('literalPathspec', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
+const mocks = vi.hoisted(() => ({
+  resolveWindowsPathExecutable: vi.fn()
+}))
 
-  it('posix-normalizes a Windows-style path when only the cwd says WSL', () => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' })
-    expect(
-      literalPathspec('src\\index.ts', '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo', {})
-    ).toBe(':(literal)src/index.ts')
-  })
-
-  it('leaves a host path untouched', () => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' })
-    expect(literalPathspec('src\\index.ts', 'C:\\repo', {})).toBe(':(literal)src\\index.ts')
-  })
+vi.mock('@orca/process-host/windows-path-executable', async (importOriginal) => {
+  const actual = await importOriginal<typeof WindowsPathExecutableModule>()
+  return {
+    ...actual,
+    resolveWindowsPathExecutable: mocks.resolveWindowsPathExecutable
+  }
 })
 
-describe('gitReportedPath', () => {
+import { bulkPathspecCommands } from './git-pathspec'
+
+describe('bulkPathspecCommands', () => {
+  const originalPlatform = process.platform
+
   afterEach(() => {
-    vi.unstubAllGlobals()
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+    vi.clearAllMocks()
   })
 
-  it('matches Git status output for a native Windows path', () => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' })
-    expect(gitReportedPath('src\\app.ts', 'C:\\repo', {})).toBe('src/app.ts')
-  })
+  it('estimates command-line length on win32 with zero Windows PATH filesystem probes', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const longSegment = 'a'.repeat(500)
+    const files = Array.from({ length: 80 }, (_, index) => `dir/${index}/${longSegment}.txt`)
 
-  it('keeps a POSIX filename backslash, which Git prints literally', () => {
-    vi.stubGlobal('process', { ...process, platform: 'linux' })
-    expect(gitReportedPath('dir\\file.txt', '/repo', {})).toBe('dir\\file.txt')
+    const commands = bulkPathspecCommands(['add', '--'], files, 'C:\\work\\repo', {})
+
+    expect(mocks.resolveWindowsPathExecutable).not.toHaveBeenCalled()
+    expect(commands.length).toBeGreaterThan(1)
+    expect(commands.flatMap((cmd) => cmd.slice(2))).toHaveLength(files.length)
   })
 })

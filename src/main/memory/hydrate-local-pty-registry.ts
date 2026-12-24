@@ -1,21 +1,35 @@
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
-import { mapSettledWithConcurrency } from '../../shared/map-with-concurrency'
-import { parsePtySessionId } from '../../shared/pty-session-id-format'
-import { isFolderRepo } from '../../shared/repo-kind'
-import type { Repo } from '../../shared/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../shared/concurrency/abort-signal-reason'
+import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { isFolderRepo } from '../../shared/repository/repo-kind'
+import type { Repo } from '../../shared/repository/repo-types'
 import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
-import { getDaemonProvider } from '../daemon/daemon-provider-state'
-import { getAllDaemonAdapters, type DaemonProvider } from '../daemon/daemon-provider-routing'
-import type { SessionInfo } from '../daemon/types'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../shared/workspace/identity/person-workspace-key'
+import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  getAllDaemonAdapters,
+  type DaemonProvider
+} from '../daemon/providers/lifecycle/daemon-provider-routing'
+import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
 import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
-import type { Store } from '../persistence'
+import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
-import { listLocalRepoWorktreesStrict } from '../repo-worktrees'
+import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
+import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
-import { errorMessage } from '../../shared/error-message'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type HydrationStore = Store
 
@@ -36,7 +50,10 @@ export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
-export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<void> {
+export function hydrateLocalPtyRegistryAtBoot(
+  store: HydrationStore,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
   }
@@ -50,7 +67,7 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal),
+    hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
@@ -73,7 +90,8 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
 
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -120,7 +138,7 @@ async function hydrateLocalPtyRegistry(
       async (repo) => {
         throwIfSignalAborted(signal)
         const worktrees = await waitForPromiseWithSignal(
-          listLocalRepoWorktreesStrict(repo, {
+          listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
             signal
           }),
@@ -173,11 +191,15 @@ async function hydrateLocalPtyRegistry(
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }
+    onHydratedPty?.(info.sessionId, worktreeId)
     registerPty({
       ptyId: info.sessionId,
       worktreeId,
       sessionId: info.sessionId,
+      // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
       paneKey: null,
+      // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
+      ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
       pid:
         typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
     })
@@ -185,6 +207,10 @@ async function hydrateLocalPtyRegistry(
   return complete
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {
+    if (isPersonWorkspaceKey(worktreeId)) {
+      const home = homeOfPersonWorkspace(worktreeId)
+      return home !== null && verifiedLocalFolderKeys.has(home)
+    }
     if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
       return true
     }

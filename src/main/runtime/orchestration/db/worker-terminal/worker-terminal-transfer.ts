@@ -1,8 +1,73 @@
-import type { WorkerTerminalResourceRow } from '../../worker-terminal-ownership'
+import {
+  WORKER_SETTLED_STATES,
+  type WorkerTerminalResourceRow
+} from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
-import { isEquivalentPaneKey, parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
-import type { DispatchContextRow } from '../../types'
+import { isEquivalentPaneKey } from '../pane-key-match'
+import { createPreviousCustodianLookup } from './worker-custody-read'
 import type { OrchestrationDb } from '../orchestration-db'
+import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
+
+export type RetainedWorkerTerminal = {
+  resourceId: string
+  ownerDispatchId: string
+  handle: string
+}
+
+export type RetainedWorkerAuthority = RetainedWorkerTerminal & {
+  paneKey: string
+  processIncarnation: string
+  hostScope: string
+}
+
+export function refuseUnsettledWorkerTerminalRelease(row: WorkerTerminalResourceRow): void {
+  const state = row.release_state
+  if (state === 'requested' || state === 'releasing' || state === 'unknown') {
+    const reason =
+      state === 'unknown'
+        ? `an unconfirmed release; check worker-show for Dispatch ${row.owner_dispatch_id}`
+        : 'a release in progress'
+    throw new OrchestrationError(
+      'terminal_busy',
+      `Terminal ${row.terminal_handle} has ${reason}. No effects were applied.`,
+      { effectsApplied: false, dispatchId: row.owner_dispatch_id }
+    )
+  }
+}
+
+/** The follow-up may take only the row its admission selected, while holding the write transaction. */
+export function requireRetainedWorkerTerminal(
+  db: OrchestrationDb,
+  selected: RetainedWorkerAuthority,
+  worktreeId: string | null
+): void {
+  const row = db.getWorkerTerminalResource(selected.resourceId)
+  if (row?.owner_dispatch_id === selected.ownerDispatchId) {
+    refuseUnsettledWorkerTerminalRelease(row)
+  }
+  const owner = db.getWorkerDispatch(selected.ownerDispatchId)
+  if (
+    !row ||
+    row.owner_dispatch_id !== selected.ownerDispatchId ||
+    row.terminal_handle !== selected.handle ||
+    row.pane_key !== selected.paneKey ||
+    row.process_incarnation !== selected.processIncarnation ||
+    row.host_scope !== selected.hostScope ||
+    row.worktree_id !== worktreeId ||
+    row.ownership_state !== 'owned' ||
+    !['not_requested', 'retained'].includes(row.release_state) ||
+    !owner ||
+    !WORKER_SETTLED_STATES.includes(owner.state) ||
+    db.findActiveDispatchForAssignee(selected.handle, selected.paneKey) ||
+    db.workerTerminalResourceHasIdentityConflict(row.id)
+  ) {
+    throw new OrchestrationError(
+      'worker_identity_changed',
+      `Terminal ${selected.handle} no longer has one settled resource held by Dispatch ${selected.ownerDispatchId}. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+}
 
 // Finds an owned, settled, exact-match resource for an explicitly reused terminal.
 export function findTransferableWorkerTerminalResource(
@@ -17,9 +82,10 @@ export function findTransferableWorkerTerminalResource(
   if (!params.paneKey || !params.processIncarnation) {
     return undefined
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
   const candidates = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE process_incarnation = ? AND host_scope IS ?
           AND ownership_state != 'released'`
     )
@@ -125,9 +191,10 @@ export function workerTerminalResourceHasIdentityConflict(
   if (!resource?.pane_key || !resource.process_incarnation) {
     return true
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
   const candidates = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE process_incarnation = ? AND host_scope IS ?
           AND id != ? AND ownership_state != 'released'`
     )
@@ -145,70 +212,58 @@ export function workerTerminalResourceHasIdentityConflict(
   )
 }
 
+const WORKER_TERMINAL_INCARNATION_PREFIX_SQL = `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
+  WHERE process_incarnation >= ? AND process_incarnation < ? ORDER BY updated_at DESC`
+
+function incarnationPrefixUpperBound(prefix: string): string | null {
+  if (prefix.length === 0) {
+    return null
+  }
+  const lastCode = prefix.charCodeAt(prefix.length - 1)
+  // Stay below UTF-16 surrogates so +1 is a valid UTF-8 code point in SQLite BINARY collation.
+  if (lastCode >= 0xd7ff) {
+    return null
+  }
+  return `${prefix.slice(0, -1)}${String.fromCharCode(lastCode + 1)}`
+}
+
 /** Every resource whose process incarnation starts with `prefix`, newest first. */
 export function listWorkerTerminalResourcesByIncarnationPrefix(
   this: OrchestrationDb,
   prefix: string
 ): WorkerTerminalResourceRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  if (prefix.length === 0) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
+    return this.db
+      .prepare(
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
+          WHERE process_incarnation IS NOT NULL ORDER BY updated_at DESC`
+      )
+      .all() as WorkerTerminalResourceRow[]
+  }
+  const upperBound = incarnationPrefixUpperBound(prefix)
+  if (upperBound !== null) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
+    return this.db
+      .prepare(WORKER_TERMINAL_INCARNATION_PREFIX_SQL)
+      .all(prefix, upperBound) as WorkerTerminalResourceRow[]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE substr(process_incarnation, 1, ?) = ? ORDER BY updated_at DESC`
     )
-    .all(prefix.length, prefix) as WorkerTerminalResourceRow[]
+    .all([...prefix].length, prefix) as WorkerTerminalResourceRow[]
 }
 
-const IDENTITY_COHORT_SQL =
-  'SELECT * FROM worker_terminal_resources WHERE process_incarnation = ? AND host_scope IS ?'
+const IDENTITY_COHORT_SQL = `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE process_incarnation = ? AND host_scope IS ?`
 
-type OwnerHistory = Map<string, string | undefined>
-
-/** For one caller check: who held a Dispatch's exact terminal process right before it, from saved custody only. Each
- *  owner history and identity cohort is read and decoded at most once per check; it is evidence, never permission, and
- *  goes when the check does. */
-export function previousCustodianLookup(
-  db: OrchestrationDb
-): (dispatch: DispatchContextRow) => string | undefined {
-  const histories = new Map<string, OwnerHistory | null>()
-  // Per exact process: each former holder's one custody row, or null when several rows name it.
-  const cohorts = new Map<string, Map<string, WorkerTerminalResourceRow | null>>()
-  // Each holder's predecessor in the row's ordered owners; unreadable or repeating history proves nothing.
-  const historyOf = (resource: WorkerTerminalResourceRow) => {
-    if (!histories.has(resource.id)) {
-      const prior = parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids)
-      const owners = prior && [...prior, resource.owner_dispatch_id]
-      const previous = owners && new Map(owners.map((owner, index) => [owner, owners[index - 1]]))
-      histories.set(resource.id, previous?.size === owners?.length ? previous : null)
-    }
-    return histories.get(resource.id)
-  }
-  const cohortOf = (incarnation: string, host: string | null) => {
-    const key = JSON.stringify([incarnation, host])
-    let holders = cohorts.get(key)
-    if (!holders) {
-      holders = new Map()
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
-      const rows = db.db
-        .prepare(IDENTITY_COHORT_SQL)
-        .all(incarnation, host) as WorkerTerminalResourceRow[]
-      for (const row of rows) {
-        for (const holder of historyOf(row)?.keys() ?? []) {
-          holders.set(holder, holders.has(holder) ? null : row)
-        }
-      }
-      cohorts.set(key, holders)
-    }
-    return holders
-  }
-  return (dispatch) => {
-    const resource =
-      db.getWorkerTerminalResourceByOwner(dispatch.id) ??
-      (dispatch.process_incarnation
-        ? cohortOf(dispatch.process_incarnation, dispatch.host_scope).get(dispatch.id)
-        : undefined)
-    return resource ? historyOf(resource)?.get(dispatch.id) : undefined
-  }
+export function previousCustodianLookup(db: OrchestrationDb) {
+  return createPreviousCustodianLookup({
+    owned: (id) => db.getWorkerTerminalResourceByOwner(id),
+    cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host)
+  })
 }
 
 export type WorkerTerminalTransferMethods = {
@@ -223,4 +278,13 @@ export function attachWorkerTerminalTransfer(ctor: { prototype: object }): void 
     workerTerminalResourceHasIdentityConflict,
     listWorkerTerminalResourcesByIncarnationPrefix
   })
+}
+
+export function readCustodyCohort(
+  db: OrchestrationDb,
+  incarnation: string,
+  host: string | null
+): WorkerTerminalResourceRow[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The complete table projection is the resource row contract.
+  return db.db.prepare(IDENTITY_COHORT_SQL).all(incarnation, host) as WorkerTerminalResourceRow[]
 }

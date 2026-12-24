@@ -1,11 +1,12 @@
-import { hostRouteWithNotice } from '../host-route-notice'
-import type { AiVaultSession } from '../../../src/shared/ai-vault-types'
-import type { StructuredSessionOpenFailure } from '../../../src/shared/open-structured-agent-session'
-import type { RpcClient } from '../transport/rpc-client'
+import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type { StructuredSessionOpenFailure } from '../../../src/shared/agent-session/view/open-structured-agent-session'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isBotGroupMemberSession } from '../../../src/shared/bots/bot-group'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import {
   openMobileStructuredSession,
   mobileStructuredSessionHref
-} from '../session/open-mobile-structured-session'
+} from '../session/native-chat/agent-session/open-mobile-structured-session'
 
 /** Consume native opens and ambiguous failures; only an explicit pre-effect refusal resumes in a terminal. */
 export async function openMobileAgentHistoryChat(args: {
@@ -14,7 +15,10 @@ export async function openMobileAgentHistoryChat(args: {
   hostId: string
   assertCurrentOwner: () => void
   opened: (href: string) => void
-  failed: (reason: StructuredSessionOpenFailure['reason']) => void
+  failed: (
+    reason: StructuredSessionOpenFailure['reason'],
+    workspaceKind?: StructuredSessionOpenFailure['workspaceKind']
+  ) => void
 }): Promise<boolean> {
   const { session, assertCurrentOwner } = args
   if (!session.structuredSession) {
@@ -34,17 +38,22 @@ export async function openMobileAgentHistoryChat(args: {
   })
   assertCurrentOwner()
   if (result.kind === 'opened') {
-    args.opened(mobileStructuredSessionHref(args.hostId, result.target, result.tab))
-  } else if (result.kind === 'failed' && result.failure.reason === 'workspace-missing') {
-    args.opened(hostRouteWithNotice(args.hostId, 'worktree-missing'))
+    args.opened(mobileStructuredSessionHref(args.hostId, result.target))
+  } else if (result.kind === 'room') {
+    // The caller's router adds this route's server, as for a chat's own route.
+    args.opened(botGroupRouteHref(args.hostId, result.groupId, undefined, result.threadId))
   } else if (
     result.kind === 'failed' &&
     result.failure.reason === 'unsupported' &&
-    result.failure.beforeEffects
+    result.failure.beforeEffects &&
+    // A group member is answered only in its room, so it never resumes in a terminal.
+    !isBotGroupMemberSession(session.structuredSession.sessionId)
   ) {
     return false
   } else if (result.kind !== 'superseded') {
-    args.failed(result.kind === 'failed' ? result.failure.reason : 'unknown')
+    const failure: StructuredSessionOpenFailure | undefined =
+      result.kind === 'failed' ? result.failure : undefined
+    args.failed(failure?.reason ?? 'unknown', failure?.workspaceKind)
   }
   return true
 }

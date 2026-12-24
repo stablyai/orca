@@ -1,55 +1,28 @@
-import { describe, expect, it } from 'vitest'
-import { makePaneKey } from '../../../shared/stable-pane-id'
+import { afterEach, expect, it } from 'vitest'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { LEAF_1, PANE } from '../../agent-hooks/server/testing/server.test-fixtures'
 import {
   mergeLegacyPaneKeyAliasEntries,
-  normalizeLegacyPaneKeyAliasEntries
+  registerPersistedPaneKeyAlias
 } from './pane-alias-normalization'
 
-const PANE_A = makePaneKey('tab-1', '11111111-1111-4111-8111-111111111111')
-const PANE_B = makePaneKey('tab-2', '22222222-2222-4222-8222-222222222222')
-const REMINTED = '$$MFRGGZDFMY:L$$'
+const ptyId = 'moved-terminal'
+const middle = `middle:${LEAF_1}`
+const current = `current:${LEAF_1}`
+const older = { ptyId, legacyPaneKey: middle, stablePaneKey: `stale:${LEAF_1}`, updatedAt: 1 }
+const newer = { ptyId, legacyPaneKey: PANE, stablePaneKey: current, updatedAt: 2 }
 
-describe('persisted remint pane-key aliases', () => {
-  it('accepts remint and UUID relocation rows and drops hostile unmatched tokens', () => {
-    const normalized = normalizeLegacyPaneKeyAliasEntries([
-      { ptyId: 'pty-remint', legacyPaneKey: REMINTED, stablePaneKey: PANE_A, updatedAt: 10 },
-      {
-        ptyId: 'pty-relocated',
-        legacyPaneKey: PANE_A,
-        stablePaneKey: PANE_B,
-        updatedAt: 11
-      },
-      {
-        ptyId: 'pty-hostile',
-        legacyPaneKey: '$$not-a-token$$',
-        stablePaneKey: PANE_B,
-        updatedAt: 12
-      },
-      {
-        ptyId: 'pty-numeric-cross',
-        legacyPaneKey: 'tab-other:0',
-        stablePaneKey: PANE_A,
-        updatedAt: 13
-      }
-    ])
-    expect(normalized).toEqual([
-      expect.objectContaining({ legacyPaneKey: REMINTED, stablePaneKey: PANE_A }),
-      expect.objectContaining({ legacyPaneKey: PANE_A, stablePaneKey: PANE_B })
-    ])
-  })
+afterEach(() => {
+  agentHookServer.clearPaneKeyAliasesForPty(ptyId)
+})
 
-  it('keeps the newest remint row during merge instead of binding two destinations', () => {
-    const merged = mergeLegacyPaneKeyAliasEntries([
-      { ptyId: 'pty-a', legacyPaneKey: REMINTED, stablePaneKey: PANE_A, updatedAt: 10 },
-      { ptyId: 'pty-b', legacyPaneKey: REMINTED, stablePaneKey: PANE_B, updatedAt: 20 }
-    ])
-    expect(merged).toEqual([
-      expect.objectContaining({
-        ptyId: 'pty-b',
-        legacyPaneKey: REMINTED,
-        stablePaneKey: PANE_B,
-        updatedAt: 20
-      })
-    ])
-  })
+it.each([
+  [older, newer],
+  [newer, older]
+])('restores the latest owner from conflicting saved addresses (order %#)', (first, second) => {
+  for (const entry of mergeLegacyPaneKeyAliasEntries([first, second])) {
+    registerPersistedPaneKeyAlias(entry)
+  }
+  expect(agentHookServer.resolvePaneAuthorityOwner(PANE)).toBe(current)
+  expect(agentHookServer.resolvePaneAuthorityOwner(middle)).toBe(current)
 })

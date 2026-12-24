@@ -1,7 +1,10 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import type { PluginSyntaxMetadata } from '../../../../shared/plugins/artifacts/plugin-syntax-artifact'
 import { parsePluginSyntaxPayload } from '../../../../shared/plugins/artifacts/plugin-syntax-artifact'
-import { pluginSyntaxRevisionKey, recordPluginSyntaxFailure } from '@/store/plugin-syntax-failures'
+import {
+  pluginSyntaxRevisionKey,
+  recordPluginSyntaxFailure
+} from '@/store/plugins/syntax/plugin-syntax-failures'
 import { createPluginSyntaxEngine, type PluginSyntaxEngine } from './plugin-syntax-engine'
 import { PluginSyntaxSlotPool, type PluginSyntaxLease } from './plugin-syntax-slot-pool'
 
@@ -29,7 +32,7 @@ function slotPool(): PluginSyntaxSlotPool<PluginSyntaxEngine> {
  *  revision gets its own slot, so a plugin update re-highlights open files with the new grammar. */
 export function acquirePluginSyntaxLanguage(
   syntax: PluginSyntaxMetadata
-): PluginSyntaxLease | null {
+): PluginSyntaxLease<PluginSyntaxEngine> | null {
   const lease = slotPool().acquire(pluginSyntaxRevisionKey(syntax))
   if (!lease) {
     console.warn(`[plugins] ${syntax.id} shows plain text: every syntax slot is in use`)

@@ -1,22 +1,22 @@
-import type { ClassifiedError } from '../../../../shared/classified-error'
-import { classifyGitHubUnavailable } from '../../../../shared/github/api-availability'
-import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/task-query'
-import { sortWorkItemsByNumber } from '../../../../shared/work-items'
+import type { ClassifiedError } from '../../../../shared/errors/classified-error'
+import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
+import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { sortWorkItemsByNumber } from '../../../../shared/work-items/work-item-order'
+import { classifyListIssuesError, classifyListPrsError } from '../../api/gh-error-classification'
 import {
-  classifyListIssuesError,
-  classifyListPrsError,
   ghRepoExecOptions,
   githubRepoContext,
-  type LocalGitExecOptions,
-  type OwnerRepo
-} from '../../gh-utils'
-import { githubHostExecOptions } from '../../github-api-repository'
+  type LocalGitExecOptions
+} from '../../repositories/github-repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { githubPRStackExecutionScope } from './../github-exec-scope'
 import { hydrateWorkItemRepositoryMergeMetadata } from './../detect/hydrate-work-item-merge-metadata'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   assertSshRepoHasResolvedGitHubSource,
-  type PartialWorkItemsResult
+  type PartialWorkItemsResult,
+  type WorkItemRestGate
 } from './work-item-list-request'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
@@ -28,7 +28,8 @@ export async function listRecentWorkItems(
   page: number,
   connectionId?: string | null,
   noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  runRest?: WorkItemRestGate
 ): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
@@ -45,7 +46,8 @@ export async function listRecentWorkItems(
           options: { ...ghOptions, ...githubHostExecOptions(issueOwnerRepo) },
           connectionId,
           localGitOptions,
-          noCache
+          noCache,
+          runRest
         })
       : Promise.resolve([]),
     prOwnerRepo
@@ -55,7 +57,8 @@ export async function listRecentWorkItems(
           limit,
           page,
           options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
-          noCache
+          noCache,
+          runRest
         })
       : Promise.resolve([])
   ])
@@ -108,7 +111,8 @@ export async function listQueriedWorkItems(
   page?: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  noCache?: boolean
+  noCache?: boolean,
+  runRest?: WorkItemRestGate
 ): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
@@ -142,7 +146,8 @@ export async function listQueriedWorkItems(
         options: { ...ghOptions, ...githubHostExecOptions(issueOwnerRepo) },
         connectionId,
         localGitOptions,
-        noCache
+        noCache,
+        runRest
       })
       successfulRequestCount += 1
       return { items }
@@ -171,7 +176,8 @@ export async function listQueriedWorkItems(
         query,
         page: page ?? 1,
         options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
-        noCache
+        noCache,
+        runRest
       })
       const hydrated = await hydrateWorkItemRepositoryMergeMetadata(
         mapped,

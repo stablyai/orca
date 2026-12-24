@@ -1,6 +1,7 @@
 // Shared-home hosts need per-machine state and runtime GC: a PID can prove ownership only on the machine that issued it (#29059).
-import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
   machineKeyOf,
   namedMachineHome,
@@ -8,13 +9,13 @@ import {
   parseOrcadMachineNameProbe
 } from './orcad-machine-name-home'
 import { ORCAD_ACTIVATION_FILENAME } from '../activation/orcad-activation-record'
-import { parseDarwinPlatformUuid } from '../../persistence/profile-state/profile-state-access-identity'
+import { parseDarwinPlatformUuid } from '../../persistence/profile-state/access/profile-state-access-identity'
 import {
   joinRemotePath,
   normalizeRemoteHome,
   validateRemoteHome,
   type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+} from '../../ssh/remote-host/ssh-remote-platform'
 
 export const ORCAD_MACHINE_CLAIM_FILENAME = 'orcad-machine.json'
 export const ORCAD_MACHINE_HOMES_DIRNAME = 'hosts'
@@ -131,7 +132,7 @@ export function parseOrcadMachineHomeProbe(
   const hostnameLines = hostnameRaw.split('\n').map((line) => line.trim())
   const loginHome = normalizeRemoteHome(homeRaw, host)
   if (!validateRemoteHome(loginHome, host)) {
-    throw new Error(`Remote home is not a valid path: ${loginHome.slice(0, 100)}`)
+    throw new Error(`Remote home is not a valid path: ${sliceAtCodeUnitLimit(loginHome, 100)}`)
   }
   return {
     loginHome,

@@ -1,23 +1,38 @@
+import {
+  planSemanticWorkerFollowUp,
+  workerFollowUpArguments
+} from '../worker/follow-up/worker-follow-up-admission'
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
-import type { OrchestrationDb } from '../../../../orchestration/db'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   carryWorkerResumeSession,
-  FOLLOW_UP_MESSAGE_TYPES,
   resolveWorkerLineage
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { DispatchContextRow, MessageType } from '../../../../orchestration/types'
-import type { WorkerTerminalResourceRow } from '../../../../orchestration/worker-terminal-ownership'
+import type {
+  DispatchContextRow,
+  MessageType
+} from '../../../../orchestration/db/orchestration-records'
+import {
+  workerKeepOpenReason,
+  type WorkerTerminalResourceRow
+} from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { RpcContext } from '../../../core'
-import { startWorker } from '../worker/workers'
+import { startWorker } from '../worker/worker-start-method'
 import {
   chooseWorkerFollowUpPlacement,
   type WorkerFollowUpDelivery
-} from '../worker/worker-follow-up-choice'
+} from '../worker/follow-up/worker-follow-up-choice'
+import { assertSameItem } from './worker-follow-up-item'
 
-const ACTIVE_STATUSES: readonly string[] = ['pending', 'dispatched']
+export {
+  assertFollowUpForItem,
+  dropWorkingWorkerSameItem,
+  splitForItem
+} from './worker-follow-up-item'
 
 export type WorkerFollowUpPlan =
   | { kind: 'steer'; dispatchId: string }
@@ -42,29 +57,17 @@ export type FollowUpContext = Pick<
 export function planWorkerFollowUp(
   db: OrchestrationDb,
   dispatchId: string,
-  type: MessageType
+  params: { type?: MessageType; interrupt?: boolean } | MessageType = 'status'
 ): WorkerFollowUpPlan | undefined {
-  const addressed = db.getDispatchContextById(dispatchId)
-  // A working worker reads its mail; only a settled Dispatch can have been continued.
-  const lineage =
-    addressed && !ACTIVE_STATUSES.includes(addressed.status)
-      ? resolveWorkerLineage(db, addressed.id)
-      : undefined
-  if (!lineage) {
-    return undefined
-  }
-  const { latest, resource } = lineage
-  if (ACTIVE_STATUSES.includes(latest.status)) {
-    return { kind: 'steer', dispatchId: latest.id }
-  }
-  if (
-    !FOLLOW_UP_MESSAGE_TYPES.some((followUpType) => followUpType === type) ||
-    db.getFederatedDispatch(latest.id) ||
-    !db.getWorkerDispatch(resource?.origin_dispatch_id ?? latest.id)
-  ) {
-    return latest.id === dispatchId ? undefined : { kind: 'steer', dispatchId: latest.id }
-  }
-  return { kind: 'start', addressed: dispatchId, latest, resource }
+  const type = typeof params === 'string' ? params : (params.type ?? 'status')
+  return planSemanticWorkerFollowUp(
+    dispatchId,
+    db.getDispatchContextById(dispatchId),
+    () => resolveWorkerLineage(db, dispatchId),
+    type,
+    (id) => Boolean(db.getFederatedDispatch(id)),
+    (id) => Boolean(db.getWorkerDispatch(id))
+  )
 }
 
 export async function startWorkerFollowUp(args: {
@@ -75,9 +78,16 @@ export async function startWorkerFollowUp(args: {
   message: { subject: string; body?: string | undefined }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
+  forItem?: string
+  /** `send --for <message id>`: the question this follow-up is started to answer. */
+  forQuestion?: string
 }): Promise<WorkerFollowUpOutcome> {
   const { ctx, db } = args
   const { latest, resource } = args.plan
+  if (args.forItem !== undefined) {
+    await assertSameItem(ctx, db, args.plan, args.forItem)
+  }
   const { subject, body } = args.message
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
@@ -90,14 +100,16 @@ export async function startWorkerFollowUp(args: {
         from: args.from,
         run: latest.run_id,
         spec: body || subject,
-        taskTitle: subject
+        taskTitle: subject,
+        ...(args.forItem !== undefined
+          ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
+          : {}),
+        ...(args.forQuestion !== undefined ? { forQuestion: args.forQuestion } : {})
       },
       // The send's own receipt is already pending; the follow-up only names what it accepted.
       { ...ctx, orchestrationMutation: undefined },
       {
-        of: latest.id,
-        addressed: args.plan.addressed,
-        ...(resource ? { custodian: resource.owner_dispatch_id } : {}),
+        ...workerFollowUpArguments(args.plan),
         place: async (assertCreatorCurrent) => {
           const placement = await chooseWorkerFollowUpPlacement(ctx.runtime, db, latest, resource, {
             admit: assertCreatorCurrent,
@@ -112,8 +124,8 @@ export async function startWorkerFollowUp(args: {
             ...placement,
             ...(reopen
               ? {
-                  reopen: async (dispatchId: string) => {
-                    const reopened = await reopen(dispatchId)
+                  reopen: async (dispatchId, launchPreferences) => {
+                    const reopened = await reopen(dispatchId, launchPreferences)
                     freshInstead = reopened === null
                     return reopened
                   }
@@ -145,6 +157,12 @@ export async function startWorkerFollowUp(args: {
     !freshInstead
   ) {
     carryWorkerResumeSession(db, started.dispatchId, resource)
+    // Keep open belongs to the conversation, not its closed terminal. Read the snapshot taken before
+    // placement, because closing the leftover shell clears it on the live row.
+    const keptOpen = workerKeepOpenReason(resource)
+    if (keptOpen) {
+      db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+    }
   }
   return { kind: 'started', receipt: started }
 }

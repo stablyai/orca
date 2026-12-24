@@ -15,15 +15,18 @@ import {
   buildPluginPanelShellHtml,
   type PluginFrameSurface
 } from '../../../shared/plugins/frames/plugin-panel-shell'
-import type { ValidDiscoveredPlugin } from '../plugin-discovery'
-import type { PluginHostCaller } from '../plugin-service-host-call'
+import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import type { PluginHostCaller } from '../runtime/plugin-service-host-call'
 import { getPluginHostMethodSpec } from '../../../shared/plugins/workers/plugin-host-api'
-import type { PluginContentVerifier } from '../plugin-content-integrity'
+import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
+import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import {
-  PLUGIN_PANEL_ENTRY_MAX_BYTES,
-  readContainedPluginArtifactText
-} from '../plugin-artifact-validation'
-import { PluginPanelSessions, type PluginPanelSessionBinding } from './plugin-panel-sessions'
+  PluginPanelSessions,
+  type PluginPanelSessionBinding,
+  type ResolvedPluginPanelSession
+} from './panel-lifetime/plugin-panel-sessions'
+import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -37,6 +40,8 @@ type PluginPanelControllerOptions = {
   ) => Promise<PluginHostCallOutcome>
   log: (pluginKey: string) => (line: string) => void
   panelAdmission?: PluginPanelCallAdmission
+  /** A session's public id once it can no longer be used (its panel's requests stop). */
+  onSessionClosed?: (panelId: string) => void
 }
 
 type FrameOpenOptions = { shell?: boolean }
@@ -47,12 +52,24 @@ type LoadedPluginPanel = {
 }
 
 export class PluginPanelController {
-  private readonly sessions = new PluginPanelSessions()
+  private readonly sessions: PluginPanelSessions
   private readonly boundOwnerSignals = new WeakSet<AbortSignal>()
   private readonly panelAdmission: PluginPanelCallAdmission
 
   constructor(private readonly options: PluginPanelControllerOptions) {
     this.panelAdmission = options.panelAdmission ?? createPluginPanelCallAdmission()
+    this.sessions = new PluginPanelSessions((panelId) => options.onSessionClosed?.(panelId))
+  }
+
+  /** The live, still-approved panel behind an owner's session: what its push channel serves. */
+  sessionCaller(
+    ownerKey: string,
+    sessionToken: string
+  ): { pluginKey: string; caller: PluginPanelCaller } | null {
+    const binding = this.sessions.resolve(ownerKey, sessionToken)
+    return binding && this.isCurrent(binding)
+      ? { pluginKey: binding.pluginKey, caller: panelCaller(binding) }
+      : null
   }
 
   async readEntry(pluginKey: string, panelId: string): Promise<{ html: string } | null> {
@@ -83,6 +100,18 @@ export class PluginPanelController {
 
   /** The plugin behind this owner's live components-panel session, for its persisted state. */
   componentsPanelPlugin(ownerKey: string, sessionToken: string): string | null {
+    return this.componentsPanelBinding(ownerKey, sessionToken)?.pluginKey ?? null
+  }
+
+  /** That plugin's root folder, for the image files its panel draws. */
+  componentsPanelRoot(ownerKey: string, sessionToken: string): string | null {
+    return this.componentsPanelBinding(ownerKey, sessionToken)?.rootDir ?? null
+  }
+
+  private componentsPanelBinding(
+    ownerKey: string,
+    sessionToken: string
+  ): { pluginKey: string; rootDir: string } | null {
     const binding = this.sessions.resolve(ownerKey, sessionToken)
     if (!binding || binding.surface !== 'panel') {
       return null
@@ -90,7 +119,7 @@ export class PluginPanelController {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
     const panel = plugin ? findFrameContribution(plugin, 'panel', binding.contributionId) : null
     return plugin && plugin.rootDir === binding.rootDir && panel?.ui === 'components'
-      ? binding.pluginKey
+      ? { pluginKey: binding.pluginKey, rootDir: plugin.rootDir }
       : null
   }
 
@@ -135,13 +164,7 @@ export class PluginPanelController {
     if (!parsed.success) {
       return { ok: false, code: 'invalid_request', error: 'malformed panel action call' }
     }
-    const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
-    if (
-      !plugin ||
-      plugin.rootDir !== binding.rootDir ||
-      JSON.stringify(plugin.manifest) !== binding.manifestRevision ||
-      !findFrameContribution(plugin, binding.surface, binding.contributionId)
-    ) {
+    if (!this.isCurrent(binding)) {
       return { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
     }
     return this.options.executeHostCall(
@@ -149,7 +172,21 @@ export class PluginPanelController {
       parsed.data.action,
       parsed.data.params,
       binding.surface,
-      origin.desktop ? { webContentsId: origin.callerWebContentsId } : undefined
+      {
+        ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
+        ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
+        panel: panelCaller(binding)
+      }
+    )
+  }
+
+  private isCurrent(binding: PluginPanelSessionBinding): boolean {
+    const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
+    return (
+      plugin !== null &&
+      plugin.rootDir === binding.rootDir &&
+      JSON.stringify(plugin.manifest) === binding.manifestRevision &&
+      findFrameContribution(plugin, binding.surface, binding.contributionId) !== null
     )
   }
 
@@ -230,11 +267,10 @@ export class PluginPanelController {
       return null
     }
     const declarative = contribution.ui === 'components'
-    // Why no entry text: a declarative entry is a module the desktop guest imports; browser
-    // clients get an empty shell and show that the panel needs the desktop app.
-    const html = withShell
-      ? await this.readShell(plugin, declarative ? null : contribution.entry, surface)
-      : ''
+    // Why no entry text: a declarative entry is a module the desktop guest imports, and an
+    // isolated-only editor never runs in the srcdoc fallback; both show they need the desktop app.
+    const shellEntry = declarative || contribution.frame === 'isolated' ? null : contribution.entry
+    const html = withShell ? await this.readShell(plugin, shellEntry, surface) : ''
     if (html === null) {
       return null
     }
@@ -283,11 +319,15 @@ export class PluginPanelController {
   }
 }
 
+function panelCaller(binding: ResolvedPluginPanelSession): PluginPanelCaller {
+  return { id: binding.publicId, surface: binding.surface, contributionId: binding.contributionId }
+}
+
 function findFrameContribution(
   plugin: ValidDiscoveredPlugin,
   surface: PluginPanelSessionBinding['surface'],
   id: string
-): { entry: string; ui?: string } | null {
+): { entry: string; ui?: string; frame?: string } | null {
   const list =
     surface === 'panel'
       ? plugin.manifest.contributes.panels

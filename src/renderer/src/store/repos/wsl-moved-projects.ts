@@ -8,23 +8,38 @@
  */
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import type { Tab } from '../../../../shared/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
-import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  wslMovedProjectKey,
+  type WslMovedProject
+} from '../../../../shared/wsl-move/wsl-moved-project'
+
+import {
+  type ExecutionHostId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   getRepoIdFromWorktreeId,
   splitWorktreeIdForFilesystem
 } from '../../../../shared/worktree/id'
-import { findWorktreeById } from '../slices/worktree-helpers'
-import { selectFolderWorkspaces, selectWorktreesByRepo } from '../workspace-record-selectors'
+import { findFirstIndexedWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '../workspaces/catalog/workspace-record-fields'
+import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
+import { wslMovedProjectHostRegistered } from './wsl-moved-project-host-row'
+
+export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-project-host-row'
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
 export async function fetchWslMovedProjects(
-  set: Parameters<StateCreator<AppState>>[0]
+  set: Parameters<StateCreator<AppState>>[0],
+  get: Parameters<StateCreator<AppState>>[1]
 ): Promise<void> {
   const list = window.api?.repos?.listWslMoved
   if (typeof list !== 'function') {
@@ -35,6 +50,10 @@ export async function fetchWslMovedProjects(
     set((state) =>
       sameMovedProjects(state.wslMovedProjects, projects) ? state : { wslMovedProjects: projects }
     )
+    // Desktop only: a web client's list is always empty, and its prune would drop the desktop's keys.
+    if (!isWebClientLocation()) {
+      get().retainHiddenWslMovedProjects(projects)
+    }
   } catch (error) {
     // Without the list the moved chats stay hidden, as before this entry existed; nothing breaks.
     console.warn('[wsl-move] Could not list moved projects:', error)
@@ -92,7 +111,7 @@ export function findWslMovedProjectForWorkspace(
   }
   const scope = parseWorkspaceKey(workspaceKey)
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
-  return findWorktreeById(selectWorktreesByRepo(state), worktreeId) ? null : project
+  return findFirstIndexedWorktree(selectWorktreesByRepo(state), worktreeId) ? null : project
 }
 
 /**
@@ -135,16 +154,18 @@ export function collectWslMovedWorkspaceKeysFromSession(
 
 /**
  * Every moved project, in list order, with its workspaces holding chats. A project without chats
- * still lists: its entry is the only way to "Use on this computer again".
+ * still lists until hidden, while its distro's host is registered.
  */
 export function selectWslMovedChatWorkspaces(
-  state: MovedCatalog & Pick<AppState, 'unifiedTabsByWorktree'>
+  state: MovedCatalog & Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
+  // Narrower callers pass just the moved workspaces' tabs.
+  tabsByWorkspace: Readonly<Record<string, Tab[]>> = state.unifiedTabsByWorktree ?? {}
 ): { project: WslMovedProject; workspaces: { key: string; chats: Tab[] }[] }[] {
   if (state.wslMovedProjects.length === 0) {
     return []
   }
   const byProject = new Map<WslMovedProject, { key: string; chats: Tab[] }[]>()
-  for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
     const chats = tabs.filter(isWslMovedChatTab)
     const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
     if (project) {
@@ -155,6 +176,38 @@ export function selectWslMovedChatWorkspaces(
     project,
     workspaces: byProject.get(project) ?? []
   }))
+}
+
+type WslMovedEntry = ReturnType<typeof selectWslMovedChatWorkspaces>[number]
+
+/**
+ * Hideable: no chats (the entry is the only way to them) and its distro's host still registered,
+ * even once the project is deleted there; after removing the host, the entry is the only place
+ * it shows.
+ */
+export function canHideWslMovedEntry(
+  catalog: Pick<AppState, 'runtimeEnvironments'>,
+  entry: WslMovedEntry
+): boolean {
+  return (
+    entry.workspaces.length === 0 &&
+    wslMovedProjectHostRegistered(catalog.runtimeEnvironments, entry.project)
+  )
+}
+
+export function selectListedWslMovedChatWorkspaces(
+  groups: readonly WslMovedEntry[],
+  hiddenKeys: readonly string[],
+  catalog: Pick<AppState, 'runtimeEnvironments'>
+): readonly WslMovedEntry[] {
+  if (hiddenKeys.length === 0) {
+    return groups
+  }
+  const hidden = new Set(hiddenKeys)
+  return groups.filter(
+    (entry) =>
+      !hidden.has(wslMovedProjectKey(entry.project)) || !canHideWslMovedEntry(catalog, entry)
+  )
 }
 
 export type WslMovedWorkspaceSurface = { id: string; path: string }

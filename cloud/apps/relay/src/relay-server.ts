@@ -1,64 +1,80 @@
 import { createAdaptorServer } from '@hono/node-server'
+import { hasAdmissionCapacity, RELAY_ADMISSION_BUDGETS, cellPlacementCeiling } from '@orca-cloud/relay-contract/admission-budgets'
 import {
-  hasAdmissionCapacity,
   HostDataAuthSchema,
-  parseRelayHostCapabilities,
+  MAX_EARLY_E2EE_HEADER_BYTES,
   RELAY_ASSIGNMENT_LEASE_HEADER,
-  RELAY_ADMISSION_BUDGETS,
   RELAY_HOST_CAPABILITIES_HEADER,
-  RELAY_CLOSE_CODE,
-  RELAY_DEFAULT_REGION,
-  RELAY_PROTOCOL_LIMITS,
-  RelayAuthSchema,
-  cellPlacementCeiling
-} from '@orca-cloud/relay-contract'
+  RELAY_HOST_DATA_ATTACHED_HEADER,
+  RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER,
+  RELAY_HOST_DATA_E2EE_READY_HEADER,
+  RELAY_HOST_DATA_GENERATION_HEADER,
+  RELAY_HOST_DATA_TICKET_HEADER,
+  RELAY_PHONE_AUTH_HEADER,
+  RELAY_PHONE_E2EE_HELLO_HEADER,
+  decodeEarlyE2eeHeader,
+  decodeRelayPhoneAuthHeader,
+  parseRelayHostCapabilities
+} from '@orca-cloud/relay-contract/control-messages'
+import { RELAY_CLOSE_CODE } from '@orca-cloud/relay-contract/close-codes'
+import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
+import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limits'
+import { RelayAuthSchema } from '@orca-cloud/relay-contract/credential-messages'
 import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import { WebSocketServer } from 'ws'
 import type WebSocket from 'ws'
 import type { RawData } from 'ws'
-import { CellAdmitEffectiveWriter } from './cell-admit-effective-writer.js'
-import { ReserveDeadMan, reserveDeadManWindowMs } from './cell-reserve-dead-man.js'
+import { CellAdmitEffectiveWriter } from './cell/reservations/cell-admit-effective-writer.js'
+import {
+  RESERVE_DEAD_MAN_BOOT_GRACE_MS,
+  ReserveDeadMan,
+  reserveDeadManWindowMs
+} from './cell/reservations/cell-reserve-dead-man.js'
 import { createRelayApp } from './app.js'
+import { EDGE_CELL_ID, EdgeAssignments } from './edge-relay.js'
+import { EdgeEvacuation } from './edge-relay-evacuation.js'
+import type { EdgeControl } from './edge-relay-control.js'
+import { createEdgeAdmin } from './edge-admin-client.js'
 import { classifyAssignmentLease } from './assignment/assignment-lease.js'
-import { defaultIntakePerSec, type CellFlags } from './cell-flags.js'
-import { CellReserveBook } from './cell-reserve-book.js'
-import type { DemoteRequest, ReserveRequest } from './cell-reserve-contract.js'
+import { defaultIntakePerSec, type CellFlags } from './cell/control-flags/cell-flags.js'
+import { CellReserveBook } from './cell/reservations/cell-reserve-book.js'
+import type { DemoteRequest, ReserveRequest } from './cell/reservations/cell-reserve-contract.js'
 import { AssignmentLeaseShadow } from './assignment/assignment-lease-shadow.js'
-import { RelayAssignmentStore } from './assignment-store.js'
+import { RelayAssignmentStore } from './assignment/assignment-store.js'
 import type { RelayConfig } from './config.js'
-import { RelayCredentialStore } from './credential-store.js'
+import { RelayCredentialStore } from './credentials/credential-store.js'
 import {
   readRelayDatabasePoolOldestWaitMs,
   readRelayDatabasePoolPressure,
   type RelayDatabase
-} from './database.js'
-import { HostSessionRegistry } from './host-session-registry.js'
-import { observeRelayDatabase } from './observed-relay-database.js'
-import { RelayObservability } from './relay-observability.js'
-import { combineRegionalRehomeSafety } from './regional-rehome-safety.js'
-import { RelayConnectionLedger, type RelayConnectionUpgrade } from './relay-connection-ledger.js'
-import { PlacementLoadBand } from './placement-load-band.js'
-import type { AppliedControlFlags } from './relay-control-flag-channel.js'
-import { createRelayLocalReadiness } from './relay-local-readiness.js'
-import { createRelayReadiness } from './relay-readiness.js'
-import { createRelayTokenVerifier, readBearer } from './relay-token-verifier.js'
-import { createStaleIfErrorJWKSet } from './stale-if-error-jwks.js'
-import { closeRelayWebSocket } from './relay-websocket-close.js'
-import { ShadowDirectoryCompare } from './shadow-directory-compare.js'
-import { type ShadowSeatPoller, startShadowSeatPoller } from './shadow-seat-directory.js'
-import { CellReserveClient } from './cell-reserve-client.js'
-import { googleMetadataIdentityToken, reusedIdentityToken } from './google-metadata-identity-token.js'
-import { ReserveAssignment } from './reserve-assignment.js'
-import { ReservePlacer } from './reserve-placement.js'
-import { ReserveRehome, ReserveRehomeSwitch } from './reserve-rehome.js'
+} from './database/database.js'
+import { HostSessionRegistry } from './connections/host-session-registry.js'
+import { observeRelayDatabase } from './database/observed-relay-database.js'
+import { RelayObservability } from './observability/relay-observability.js'
+import { combineRegionalRehomeSafety } from './assignment/regional-rehome/regional-rehome-safety.js'
+import { RelayConnectionLedger, type RelayConnectionUpgrade } from './connections/relay-connection-ledger.js'
+import { PlacementLoadBand } from './assignment/reserve-placement/placement-load-band.js'
+import type { AppliedControlFlags } from './cell/control-flags/relay-control-flag-channel.js'
+import { createRelayLocalReadiness } from './process-lifecycle/relay-local-readiness.js'
+import { createRelayReadiness } from './process-lifecycle/relay-readiness.js'
+import { createRelayTokenVerifier, readBearer } from './authentication/relay-token-verifier.js'
+import { createStaleIfErrorJWKSet } from './authentication/stale-if-error-jwks.js'
+import { closeRelayWebSocket } from './connections/relay-websocket-close.js'
+import { ShadowDirectoryCompare } from './cell/seats/shadow-directory-compare.js'
+import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-directory.js'
+import { CellReserveClient } from './cell/reservations/cell-reserve-client.js'
+import { googleMetadataIdentityToken, reusedIdentityToken } from './authentication/google-metadata-identity-token.js'
+import { ReserveAssignment } from './assignment/reserve-placement/reserve-assignment.js'
+import { ReservePlacer } from './assignment/reserve-placement/reserve-placement.js'
+import { ReserveRehome, ReserveRehomeSwitch } from './assignment/reserve-placement/reserve-rehome.js'
 import {
   reconcileReserveLedger,
   RESERVE_LEDGER_RECONCILE_MS,
   ReserveLedgerWriter
-} from './reserve-ledger-writer.js'
-import { ProcessQueuedByteBudget } from './splice-forwarder.js'
+} from './assignment/reserve-placement/reserve-ledger-writer.js'
+import { ProcessQueuedByteBudget } from './connections/splice-forwarder.js'
 
 // Malformed upgrade paths must return client errors; an uncaught listener URIError kills the process.
 function decodePathSegment(value: string): string | null {
@@ -138,6 +154,8 @@ export function createRelayServer(
     connectionLedgerLimits?: { hardCap: number; controlReserve: number }
     cellIncarnation?: string
     cellFlags?: () => AppliedControlFlags<CellFlags>
+    // Runtime edge control (director/edge.json); absent, the edge runs on its boot config.
+    edgeControl?: EdgeControl
   } = {}
 ) {
   const cellIncarnation = options.cellIncarnation ?? randomUUID()
@@ -169,6 +187,42 @@ export function createRelayServer(
       observability.recordControlRenewal?.(durationMs, outcome),
     deadCellVerdict: (cellId, now) => pollEvidence.deadCellVerdict?.(cellId, now) ?? null
   })
+  // Relay edge: directors with an edge URL seed the edge cell and then answer the cohort there.
+  // Until the seed lands (or if it fails) the override answers nothing and today's path runs.
+  const edgeAdmin =
+    config.role === 'director' && config.edge?.adminSigningKey
+      ? createEdgeAdmin({
+          cellUrl: config.edge.cellUrl,
+          signingKey: config.edge.adminSigningKey,
+          issuer: config.publicUrl
+        })
+      : undefined
+  const edgeConfig =
+    config.edge && options.edgeControl ? { ...config.edge, control: options.edgeControl.flags } : config.edge
+  const edgeAssignments =
+    config.role === 'director' && edgeConfig
+      ? new EdgeAssignments(observedDatabase, edgeConfig, options.now, edgeAdmin)
+      : undefined
+  // Hosts that left the cohort are drained off the edge, rather than waiting out their lease.
+  const edgeEvacuation =
+    config.role === 'director' && edgeConfig && edgeAdmin
+      ? new EdgeEvacuation(observedDatabase, edgeConfig, edgeAdmin, EDGE_CELL_ID, options.now, options.random)
+      : undefined
+  edgeEvacuation?.start()
+  // A rollback (mode off/down, a smaller share) starts draining within seconds.
+  options.edgeControl?.onChange(() => edgeEvacuation?.controlChanged())
+  if (edgeAssignments) {
+    void edgeAssignments.ensureEdgeCell().then(
+      () => console.warn(JSON.stringify({ event: 'orca_relay_edge_cell_ready' })),
+      (error: unknown) =>
+        console.error(
+          JSON.stringify({
+            event: 'orca_relay_edge_cell_seed_failed',
+            reason: error instanceof Error ? error.message : 'unknown'
+          })
+        )
+    )
+  }
   const readiness = createRelayReadiness(observedDatabase, config.jwksUrl, {
     jwksGraceMs: config.readinessJwksGraceMs,
     sqlGraceMs: config.readinessSqlGraceMs,
@@ -347,7 +401,13 @@ export function createRelayServer(
     readRelayDatabasePoolPressure(database).databasePoolWaiting >= config.databasePoolMax &&
     readRelayDatabasePoolOldestWaitMs(database) >= HOST_HELLO_SHED_OLDEST_WAIT_MS
   const reserveDeadMan = reserveBook
-    ? new ReserveDeadMan(config.cellId, options.now, reserveDeadManWindowMs(config.cellId))
+    ? new ReserveDeadMan(
+        config.cellId,
+        options.now,
+        reserveDeadManWindowMs(config.cellId),
+        undefined,
+        RESERVE_DEAD_MAN_BOOT_GRACE_MS
+      )
     : null
   const effectiveAdmitMode = (): 'db' | 'reserve' => {
     const applied = options.cellFlags?.()
@@ -485,6 +545,7 @@ export function createRelayServer(
     recordRegionRequest: (region) => observability.recordRegionRequest?.(region),
     shadowSeats: shadowSeatPoller?.directory,
     reservePlacement,
+    edgeAssignments,
     compareShadowSeats: shadowCompare
       ? (route, identity, answer) => {
           shadowCompare.compare(route, identity, answer)
@@ -512,6 +573,13 @@ export function createRelayServer(
     clientTracking: false,
     perMessageDeflate: false,
     maxPayload: RELAY_PROTOCOL_LIMITS.maxFrameBytes
+  })
+  const dataUpgradeHeaders = new WeakMap<IncomingMessage, string[]>()
+  dataSockets.on('headers', (headers, request) => {
+    const extra = dataUpgradeHeaders.get(request)
+    if (extra) {
+      headers.push(...extra)
+    }
   })
   let preAuthConnections = 0
   let totalConnections = 0
@@ -651,6 +719,81 @@ export function createRelayServer(
         phoneAdmission?.hostData.release()
       }
       socket.once('close', releasePhoneUpgrade)
+      const earlyAuthHeader = firstHeader(request.headers[RELAY_PHONE_AUTH_HEADER])
+      const earlyE2eeHelloHeader = firstHeader(request.headers[RELAY_PHONE_E2EE_HELLO_HEADER])
+      const handlePhoneAuth = async (
+        webSocket: WebSocket,
+        auth: ReturnType<typeof RelayAuthSchema.safeParse>,
+        early?: {
+          e2eeHello?: string
+          consumeLeadingClientFrame?: () => ((data: RawData, binary: boolean) => boolean) | undefined
+        }
+      ): Promise<void> => {
+        if (!auth.success) {
+          phoneAdmission?.hostData.release()
+          observability.recordAuth(false)
+          webSocket.send(
+            JSON.stringify({
+              type: 'relay-hello',
+              ok: false,
+              code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+            })
+          )
+          closeRelayWebSocket(
+            webSocket,
+            RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
+            'invalid relay auth'
+          )
+          return
+        }
+        if (config.role === 'director') {
+          const invite = await store.resolveInviteForMove(hostId, auth.data.credential)
+          const identity = invite ? { userId: invite.userId, relayHostId: hostId } : null
+          // Released combined-service invites gain their first durable cell assignment here.
+          // A host on the relay edge is answered there; the liveness rule would re-place it.
+          const assignment = identity
+            ? ((await edgeAssignments?.edgeAssignment(identity)) ??
+              (await assignments.resolve(identity)) ??
+              (await assignments.assign(identity)))
+            : null
+          if (!invite || !assignment) {
+            phoneAdmission?.hostData.release()
+            observability.recordAuth(false)
+            webSocket.send(
+              JSON.stringify({
+                type: 'relay-hello',
+                ok: false,
+                code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+              })
+            )
+            closeRelayWebSocket(
+              webSocket,
+              RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
+              'invalid invite'
+            )
+            return
+          }
+          phoneAdmission?.hostData.release()
+          observability.recordAuth(true)
+          webSocket.send(
+            JSON.stringify({
+              type: 'relay-moved',
+              v: 1,
+              cellUrl: assignment.cellUrl,
+              assignmentEpoch: assignment.assignmentEpoch
+            })
+          )
+          closeRelayWebSocket(webSocket, RELAY_CLOSE_CODE.DRAINING, 'connect to assigned cell')
+          return
+        }
+        await sessions.acceptClient(
+          webSocket,
+          hostId,
+          auth.data.credential,
+          phoneAdmission?.hostData,
+          early
+        )
+      }
       try {
         clients.handleUpgrade(request, socket, head, (webSocket) => {
           socket.off('close', releasePhoneUpgrade)
@@ -660,64 +803,52 @@ export function createRelayServer(
             webSocket.once('close', () => phoneAdmission.hostData.release())
           }
           noDelay(webSocket)
-          awaitFirstFrame(webSocket, source, async (raw) => {
-            const auth = RelayAuthSchema.safeParse(firstPayload(raw, 'relay-auth'))
-            if (!auth.success) {
-              phoneAdmission?.hostData.release()
-              observability.recordAuth(false)
-              webSocket.send(
-                JSON.stringify({ type: 'relay-hello', ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL })
+          if (earlyAuthHeader !== undefined) {
+            authenticated(source)
+            let redundantAuthPending = true
+            const onPendingMessage = (): void => {
+              // Redundant relay-auth can only arrive as the first frame while auth is in flight.
+              redundantAuthPending = false
+              webSocket.off('message', onPendingMessage)
+            }
+            webSocket.on('message', onPendingMessage)
+            webSocket.once('close', () => webSocket.off('message', onPendingMessage))
+            const consumeLeadingClientFrame = ():
+              | ((data: RawData, binary: boolean) => boolean)
+              | undefined => {
+              webSocket.off('message', onPendingMessage)
+              if (!redundantAuthPending) {
+                return undefined
+              }
+              redundantAuthPending = false
+              return (data: RawData, binary: boolean) =>
+                !binary && data.toString().startsWith('{"type":"relay-auth"')
+            }
+            const earlyE2eeHello =
+              decodeEarlyE2eeHeader(earlyE2eeHelloHeader, MAX_EARLY_E2EE_HEADER_BYTES) ?? undefined
+            const auth = RelayAuthSchema.safeParse({
+              v: 1,
+              mode: 'connect',
+              credential: decodeRelayPhoneAuthHeader(earlyAuthHeader) ?? ''
+            })
+            void handlePhoneAuth(webSocket, auth, {
+              e2eeHello: earlyE2eeHello,
+              consumeLeadingClientFrame
+            }).catch((error: unknown) => {
+              console.warn(
+                '[orca-relay] early phone auth failed',
+                error instanceof Error ? error.message : ''
               )
               closeRelayWebSocket(
                 webSocket,
-                RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
-                'invalid relay auth'
+                RELAY_CLOSE_CODE.LIMIT_EXCEEDED,
+                'relay temporarily unavailable'
               )
-              return
-            }
-            if (config.role === 'director') {
-              const invite = await store.resolveInviteForMove(hostId, auth.data.credential)
-              const identity = invite ? { userId: invite.userId, relayHostId: hostId } : null
-              // Released combined-service invites gain their first durable cell assignment here.
-              const assignment = identity
-                ? ((await assignments.resolve(identity)) ?? (await assignments.assign(identity)))
-                : null
-              if (!invite || !assignment) {
-                phoneAdmission?.hostData.release()
-                observability.recordAuth(false)
-                webSocket.send(
-                  JSON.stringify({
-                    type: 'relay-hello',
-                    ok: false,
-                    code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
-                  })
-                )
-                closeRelayWebSocket(
-                  webSocket,
-                  RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
-                  'invalid invite'
-                )
-                return
-              }
-              phoneAdmission?.hostData.release()
-              observability.recordAuth(true)
-              webSocket.send(
-                JSON.stringify({
-                  type: 'relay-moved',
-                  v: 1,
-                  cellUrl: assignment.cellUrl,
-                  assignmentEpoch: assignment.assignmentEpoch
-                })
-              )
-              closeRelayWebSocket(webSocket, RELAY_CLOSE_CODE.DRAINING, 'connect to assigned cell')
-              return
-            }
-            await sessions.acceptClient(
-              webSocket,
-              hostId,
-              auth.data.credential,
-              phoneAdmission?.hostData
-            )
+            })
+            return
+          }
+          awaitFirstFrame(webSocket, source, async (raw) => {
+            await handlePhoneAuth(webSocket, RelayAuthSchema.safeParse(firstPayload(raw, 'relay-auth')))
           })
         })
       } catch {
@@ -752,12 +883,82 @@ export function createRelayServer(
         dataUpgrade?.release()
       }
       socket.once('close', releaseDataUpgrade)
+      const ticketHeader = firstHeader(request.headers[RELAY_HOST_DATA_TICKET_HEADER])
+      const generationHeader = firstHeader(request.headers[RELAY_HOST_DATA_GENERATION_HEADER])
+      const earlyDataAuth =
+        ticketHeader !== undefined && generationHeader !== undefined
+          ? HostDataAuthSchema.safeParse({
+              v: 1,
+              connTicket: ticketHeader,
+              generation: /^\d+$/.test(generationHeader) ? Number(generationHeader) : Number.NaN
+            })
+          : null
+      const earlyE2eeReady = earlyDataAuth?.success
+        ? decodeEarlyE2eeHeader(
+            firstHeader(request.headers[RELAY_HOST_DATA_E2EE_READY_HEADER]),
+            MAX_EARLY_E2EE_HEADER_BYTES
+          )
+        : null
+      const earlyDataCheck = earlyDataAuth?.success
+        ? sessions.canAttachHostDataEarly(
+            connId,
+            earlyDataAuth.data.connTicket,
+            earlyDataAuth.data.generation,
+            earlyE2eeReady
+          )
+        : null
+      if (earlyDataCheck?.ok) {
+        dataUpgradeHeaders.set(request, [
+          `${RELAY_HOST_DATA_ATTACHED_HEADER}: 1`,
+          ...(earlyDataCheck.forwardE2eeReady
+            ? [`${RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER}: 1`]
+            : [])
+        ])
+      }
       try {
         dataSockets.handleUpgrade(request, socket, head, (webSocket) => {
           socket.off('close', releaseDataUpgrade)
           trackConnection(webSocket, dataUpgrade)
           guardSocketErrors(webSocket, 'host-data')
           noDelay(webSocket)
+          if (earlyDataAuth !== null) {
+            authenticated(source)
+            if (!earlyDataAuth.success || !earlyDataCheck?.ok) {
+              observability.recordAuth(false)
+              closeRelayWebSocket(
+                webSocket,
+                RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
+                'invalid host data auth'
+              )
+              return
+            }
+            void sessions
+              .acceptHostData(
+                webSocket,
+                connId,
+                earlyDataAuth.data.connTicket,
+                earlyDataAuth.data.generation,
+                earlyDataCheck.forwardE2eeReady ? earlyE2eeReady : null,
+                true
+              )
+              .then((accepted) => {
+                if (accepted) {
+                  dataUpgrade?.commitHostData()
+                }
+              })
+              .catch((error: unknown) => {
+                console.warn(
+                  '[orca-relay] early host data auth failed',
+                  error instanceof Error ? error.message : ''
+                )
+                closeRelayWebSocket(
+                  webSocket,
+                  RELAY_CLOSE_CODE.LIMIT_EXCEEDED,
+                  'relay temporarily unavailable'
+                )
+              })
+            return
+          }
           awaitFirstFrame(webSocket, source, async (raw) => {
             const auth = HostDataAuthSchema.safeParse(firstPayload(raw, 'host-data-auth'))
             if (!auth.success) {
@@ -877,6 +1078,7 @@ export function createRelayServer(
     dataSockets.close()
     store.resumeAudit.stop()
     rehomeSwitch?.stop()
+    edgeEvacuation?.stop()
   })
   const resumeAuditDropped = (): number => {
     const drops = store.resumeAudit.drops()

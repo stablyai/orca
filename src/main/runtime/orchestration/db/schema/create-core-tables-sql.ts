@@ -1,4 +1,4 @@
-import { LEGACY_RUN_ID } from '../contract-constants'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 
 export function createCoreTablesSql(): string {
   return `
@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS mutation_caller_identities (
   caller_fingerprint  TEXT NOT NULL UNIQUE
 );
 
+CREATE TABLE IF NOT EXISTS sent_session_request_publications (
+  caller_fingerprint TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  publication TEXT NOT NULL,
+  mail_nudged INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (caller_fingerprint, request_id),
+  FOREIGN KEY (caller_fingerprint, request_id)
+    REFERENCES mutation_receipts (caller_fingerprint, request_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
 -- Attempt evidence stays additive so old Task/Dispatch/worker CHECK enums remain wire-compatible.
 CREATE TABLE IF NOT EXISTS attempt_observation_facts (
   id                    TEXT PRIMARY KEY,
@@ -196,13 +206,13 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
   created_at               TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at               TEXT NOT NULL DEFAULT (datetime('now')),
   -- JSON: the agent conversation a closed worker reopens in (WorkerResumeSession).
-  resume_session           TEXT
+  resume_session           TEXT,
+  -- JSON: boot id bound to process_incarnation when local; null when remote, non-minted, or unknown.
+  process_boot_id          TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner
   ON worker_terminal_resources(owner_dispatch_id);
-CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle
-  ON worker_terminal_resources(terminal_handle);
 CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_pane
   ON worker_terminal_resources(pane_key);
 CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_identity
@@ -210,9 +220,7 @@ CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_identity
 CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_release
   ON worker_terminal_resources(release_state);
 
--- One live agent-session operation id per structured worker mailbox. Persisted because the id is
--- the send's idempotency key: re-minting it after a restart would re-deliver an already-queued
--- pointer as a second turn.
+-- Read and written only by builds that sent chats a count notice per mailbox; kept for them.
 CREATE TABLE IF NOT EXISTS structured_pointer_operations (
   mailbox_handle    TEXT PRIMARY KEY,
   session_id        TEXT NOT NULL,
@@ -221,12 +229,31 @@ CREATE TABLE IF NOT EXISTS structured_pointer_operations (
   minted_at_ms      INTEGER NOT NULL
 );
 
+-- One row per orchestration message a chat session holds but has not yet been handed. Persisted
+-- because the operation id is the send's idempotency key and the only way to find its queued card.
+CREATE TABLE IF NOT EXISTS structured_mail_sends (
+  mailbox_handle TEXT NOT NULL,
+  message_id     TEXT NOT NULL,
+  session_id     TEXT NOT NULL,
+  operation_id   TEXT NOT NULL,
+  minted_at_ms   INTEGER NOT NULL,
+  PRIMARY KEY (mailbox_handle, message_id)
+);
+CREATE INDEX IF NOT EXISTS idx_structured_mail_sends_session ON structured_mail_sends(session_id);
+CREATE INDEX IF NOT EXISTS idx_structured_mail_sends_message ON structured_mail_sends(message_id);
+
 CREATE TABLE IF NOT EXISTS worker_terminal_archives (
   dispatch_id   TEXT PRIMARY KEY,
   resource_id   TEXT NOT NULL,
   kind          TEXT NOT NULL CHECK(kind IN ('transcript_pin', 'terminal_tail', 'structured_journal')),
   content       TEXT NOT NULL,
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- When maintenance last pruned settled history (epoch ms), so a restart waits out the interval.
+CREATE TABLE IF NOT EXISTS orchestration_maintenance (
+  id        INTEGER PRIMARY KEY CHECK(id = 1),
+  pruned_at INTEGER
 );
 
   `

@@ -1,9 +1,7 @@
 import { androidButtonKeycode, normalizedToDevicePixels } from './android-input-mapping'
 import {
   encodeInjectKeycode,
-  encodeInjectText,
   encodeInjectTouchEvent,
-  splitScrcpyInjectText,
   type ScrcpyTouchAction
 } from './scrcpy-control-protocol'
 import type { ScrcpyControlTarget } from './scrcpy-stream-session'
@@ -13,6 +11,11 @@ import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 // cannot take the event, so callers can fall back to adb shell input.
 
 export type ScrcpyTouchPhase = EmulatorGesturePoint['type']
+
+// KEYCODE_SHIFT_LEFT and AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON. Text fields select only while a
+// SHIFT key is held, so Shift+key presses SHIFT_LEFT around the key like a hardware keyboard.
+const KEYCODE_SHIFT_LEFT = 59
+const META_SHIFT = 0x41
 
 const TOUCH_ACTION: Record<ScrcpyTouchPhase, ScrcpyTouchAction> = {
   begin: 'down',
@@ -91,14 +94,22 @@ export async function sendScrcpyGesture(
   return true
 }
 
-export function sendScrcpyText(control: ScrcpyControlTarget, text: string): boolean {
-  return splitScrcpyInjectText(text).every((chunk) => control.sendControl(encodeInjectText(chunk)))
-}
-
-export function sendScrcpyButton(control: ScrcpyControlTarget, name: string): boolean {
+export function sendScrcpyButton(
+  control: ScrcpyControlTarget,
+  name: string,
+  modifiers: { shift?: boolean } = {}
+): boolean {
   const keycode = androidButtonKeycode(name)
+  const metaState = modifiers.shift ? META_SHIFT : 0
+  const press = (action: 'down' | 'up', code: number, meta = metaState) =>
+    control.sendControl(encodeInjectKeycode({ action, keycode: code, metaState: meta }))
+  if (!modifiers.shift) {
+    return press('down', keycode) && press('up', keycode)
+  }
   return (
-    control.sendControl(encodeInjectKeycode({ action: 'down', keycode })) &&
-    control.sendControl(encodeInjectKeycode({ action: 'up', keycode }))
+    press('down', KEYCODE_SHIFT_LEFT) &&
+    press('down', keycode) &&
+    press('up', keycode) &&
+    press('up', KEYCODE_SHIFT_LEFT, 0)
   )
 }

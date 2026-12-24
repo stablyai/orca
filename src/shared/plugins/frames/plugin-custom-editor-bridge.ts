@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 import { EDITOR_METHODS } from './plugin-frame-bridge'
 import { pluginError, type PluginError } from './plugin-protocol'
@@ -32,16 +33,21 @@ export type CustomEditorDocument = {
   content: CustomEditorContent
   /** Bytes documents: the manifest suffix that matched, e.g. `xlsx`; never a path or file name. */
   fileType?: string
+  /** Sent only to a session that merges: the file changed on disk while the tab held unsaved
+   *  edits. `content` is the new disk text and `ancestor` the disk text those edits started from. */
+  ancestor?: CustomEditorContent
 }
 
-const customEditorEditSchema = z.strictObject({
-  // Why required: an edit that names no version could silently overwrite an outside change.
-  baseVersion: z.number().int().nonnegative(),
-  content: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('text'), text: z.string() }),
-    z.strictObject({ kind: z.literal('bytes'), bytes: z.instanceof(ArrayBuffer) })
-  ])
-})
+const customEditorEditSchema = lazyZodSchema(() =>
+  z.strictObject({
+    // Why required: an edit that names no version could silently overwrite an outside change.
+    baseVersion: z.number().int().nonnegative(),
+    content: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('text'), text: z.string() }),
+      z.strictObject({ kind: z.literal('bytes'), bytes: z.instanceof(ArrayBuffer) })
+    ])
+  })
+)
 
 export type CustomEditorEdit = z.infer<typeof customEditorEditSchema>
 

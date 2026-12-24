@@ -1,19 +1,21 @@
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
-import { PendingWorktreeRow } from '../../PendingWorktreeRow'
-import ImportedWorktreesVisibilityLine from '../../ImportedWorktreesVisibilityLine'
-import NewExternalWorktreesInboxLine from '../../NewExternalWorktreesInboxLine'
-import type { ImportedWorktreeCardActionState } from '../../imported-worktrees-card-actions'
-import type { NewExternalWorktreesInboxActionState } from '../../new-external-worktrees-inbox-actions'
+import { PendingWorktreeRow } from './PendingWorktreeRow'
+import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
+import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 
-export function canKeepImportedWorktreesHidden(
-  row: Extract<Row, { type: 'imported-worktrees-card' }>,
-  actionState: ImportedWorktreeCardActionState | undefined
-): boolean {
-  return row.placement === 'repo-group' && actionState?.forceVisible !== true
-}
+const LazyImportedWorktreesVisibilityLine = lazyWithRetry(
+  () => import('../listing/ImportedWorktreesVisibilityLine'),
+  { reloadKey: 'imported-worktrees-visibility-line' }
+)
+
+const LazyNewExternalWorktreesInboxLine = lazyWithRetry(
+  () => import('../listing/NewExternalWorktreesInboxLine'),
+  { reloadKey: 'new-external-worktrees-inbox-line' }
+)
 
 type NoticeRowFrameProps = {
   vItem: VirtualItem
@@ -49,33 +51,51 @@ export function renderImportedWorktreesVirtualRow(args: {
   row: Extract<Row, { type: 'imported-worktrees-card' }>
   vItem: VirtualItem
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
-  actionState: ImportedWorktreeCardActionState | undefined
+  actionStateByProjectId: ReadonlyMap<string, ImportedWorktreeCardActionState>
   onShow: (projectId: string) => void
   onKeepHidden: (projectId: string) => void
 }): React.JSX.Element {
-  const { row, actionState } = args
-  return (
+  const { row, actionStateByProjectId } = args
+  const frame = (line: React.JSX.Element): React.JSX.Element => (
     <NoticeRowFrame
       key={args.vItem.key}
       vItem={args.vItem}
       measureVirtualRowElement={args.measureVirtualRowElement}
     >
-      <ImportedWorktreesVisibilityLine
+      {line}
+    </NoticeRowFrame>
+  )
+  if (row.placement === 'all-projects') {
+    const states = row.projects.map((project) => actionStateByProjectId.get(project.repo.id))
+    return frame(
+      <React.Suspense fallback={null}>
+        <LazyImportedWorktreesVisibilityLine
+          hostContextLabel={row.hostContextLabel}
+          hostContextHostId={row.hostContextHostId}
+          hiddenWorktrees={row.projects.flatMap((project) => project.hiddenWorktrees)}
+          pending={states.some((state) => state?.pending)}
+          error={states.find((state) => state?.error)?.error ?? null}
+          onShow={() => row.projects.forEach((project) => args.onShow(project.repo.id))}
+        />
+      </React.Suspense>
+    )
+  }
+  const actionState = actionStateByProjectId.get(row.repo.id)
+  return frame(
+    <React.Suspense fallback={null}>
+      <LazyImportedWorktreesVisibilityLine
         repoDisplayName={row.repo.displayName}
         hostContextLabel={row.hostContextLabel}
         hostContextHostId={row.hostContextHostId}
         hiddenWorktrees={row.hiddenWorktrees}
-        placement={row.placement}
         pending={actionState?.pending ?? false}
         error={actionState?.error ?? null}
         onShow={() => args.onShow(row.repo.id)}
         onKeepHidden={
-          canKeepImportedWorktreesHidden(row, actionState)
-            ? () => args.onKeepHidden(row.repo.id)
-            : undefined
+          actionState?.forceVisible !== true ? () => args.onKeepHidden(row.repo.id) : undefined
         }
       />
-    </NoticeRowFrame>
+    </React.Suspense>
   )
 }
 
@@ -94,16 +114,18 @@ export function renderNewExternalWorktreesInboxVirtualRow(args: {
       vItem={args.vItem}
       measureVirtualRowElement={args.measureVirtualRowElement}
     >
-      <NewExternalWorktreesInboxLine
-        repoDisplayName={row.repo.displayName}
-        hostContextLabel={row.hostContextLabel}
-        hostContextHostId={row.hostContextHostId}
-        inboxCount={row.inboxWorktrees.length}
-        pending={actionState?.pending ?? false}
-        error={actionState?.error ?? null}
-        onReview={() => args.onReview(row.repo)}
-        onSuppress={() => args.onSuppress(row.repo.id)}
-      />
+      <React.Suspense fallback={null}>
+        <LazyNewExternalWorktreesInboxLine
+          repoDisplayName={row.repo.displayName}
+          hostContextLabel={row.hostContextLabel}
+          hostContextHostId={row.hostContextHostId}
+          inboxCount={row.inboxWorktrees.length}
+          pending={actionState?.pending ?? false}
+          error={actionState?.error ?? null}
+          onReview={() => args.onReview(row.repo)}
+          onSuppress={() => args.onSuppress(row.repo.id)}
+        />
+      </React.Suspense>
     </NoticeRowFrame>
   )
 }
