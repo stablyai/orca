@@ -11,9 +11,9 @@ export async function noteStructuredAgentSessionCompacted(
 ): Promise<void> {
   deps.turnContext?.compacted?.(sessionId, deps.store?.getRecord?.(sessionId)?.botContextKeys)
   try {
-    await deps.store?.updateRecord?.(sessionId, { kind: 'clear-bot-context-keys', fence })
+    await deps.store?.updateRecord?.(sessionId, { kind: 'context-compacted', fence })
   } catch (error) {
-    deps.logger.warn('failed to clear bot context keys after compaction', {
+    deps.logger.warn('failed to update the context receipt after compaction', {
       scope: 'compaction-clear',
       sessionId,
       error

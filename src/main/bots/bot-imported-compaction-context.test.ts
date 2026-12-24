@@ -67,6 +67,8 @@ beforeEach(async () => {
     memory: '- 2026-11-01 canary runs on Tuesdays'
   })
   await chat.send()
+  chat.bot.name = 'Pipkin'
+  expect(await chat.send()).toContain('Pipkin')
   expect(await chat.send()).toBe(WORDS)
 })
 
@@ -108,6 +110,7 @@ it.each(cases)('imported live: %s', async (_name, rows, resends) => {
   expect(await importTranscript(chat.rig.providerEvents())).toBe(true)
   const next = await chat.send()
   expect(next.includes(SOUL)).toBe(resends)
+  expect(next.includes('Your name is Pipkin.')).toBe(resends)
   expect(next.includes('canary runs on Tuesdays')).toBe(resends)
   expect(await chat.send()).toBe(WORDS)
   expect(await contextNotes()).toBe(0)
@@ -132,6 +135,7 @@ it.each(cases)('imported at rest after a restart: %s', async (_name, rows, resen
   expect(chat.keys() === undefined).toBe(resends)
   const next = await chat.send()
   expect(next.includes(SOUL)).toBe(resends)
+  expect(next.includes('Your name is Pipkin.')).toBe(resends)
   expect(await chat.send()).toBe(WORDS)
   expect(await contextNotes()).toBe(0)
 })

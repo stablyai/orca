@@ -1,10 +1,6 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  type BotMemoryTopics,
-  botTurnFingerprint as fingerprint,
-  readBotMemoryTopics
-} from './bot-turn-memory-update'
+import { type BotMemoryTopics, readBotMemoryTopics } from './bot-turn-memory-update'
 import { botListKey, botTurnListsUpdate, unknownBotLists } from './bot-turn-lists'
 import {
   type BotTurnCarried,
@@ -16,6 +12,7 @@ import type { BotTurnNotes } from './bot-turn-notes'
 import { type BotTurnNoteRead, withNoteGiven } from './bot-idle-items-note'
 import {
   type BotTurnLinkedSkills,
+  launchedLinkedSkills,
   linkedProjectsKey,
   linkedSkillsUpdate as skillsUpdate,
   NO_BOT_TURN_LINKED_SKILLS,
@@ -264,7 +261,7 @@ export function createBotTurnContext(
       }
     },
     linkedSkillsLaunched: (sessionId, section, delivered) =>
-      update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
+      update(sessionId, launchedLinkedSkills(section, delivered)),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
     launchedInstructions: (sessionId) => {
