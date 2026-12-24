@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorPollBackoff } from '../connector-cloud/connector-poll-control'
 import { ConnectorWakeChannel } from '../connector-cloud/connector-wake-channel'
+import { RelayReadinessWaiters } from '../runtime/mobile-cloud-relay/authentication/relay-readiness'
 import {
   RelayRetrySchedule,
   RelaySuspendGate
@@ -87,6 +88,26 @@ describe('a Retry-After floor when the wall clock is corrected', () => {
     expect(schedule.retryAt).toBe(Date.now() + 30_000)
     schedule.expediteOnResume()
     expect(await msUntil(() => retry.mock.calls.length > 0)).toBe(30_000)
+  })
+
+  it('keeps a readiness wait within its budget when the clock is set back during it', async () => {
+    const schedule = new RelayRetrySchedule(() => 0)
+    schedule.schedule(60_000, vi.fn())
+    const reconcile = Promise.withResolvers<void>()
+    let done = false
+    void new RelayReadinessWaiters()
+      .waitForReady(20_000, false, {
+        isDone: () => false,
+        latestReconcile: () => reconcile.promise,
+        controlRecovery: () => null,
+        retryAt: () => schedule.retryAt,
+        retrySettled: () => schedule.settled()
+      })
+      .then(() => (done = true))
+    await run(5_000)
+    setClockBack(HOUR_MS)
+    reconcile.resolve()
+    expect(await msUntil(() => done)).toBeLessThanOrEqual(15_000)
   })
 
   it('runs a relay reconcile refused during sleep on time after a wake', async () => {
