@@ -4,6 +4,7 @@ import {
   type AgentBrowserOfflineState
 } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
+import { toInterceptList } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
 import {
@@ -12,7 +13,6 @@ import {
 } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
 import {
   toBrowserConsoleResult,
-  toBrowserInterceptedRequests,
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
@@ -146,15 +146,9 @@ export function externalChromiumCommandArguments(
       return ['set', 'viewport', text('width'), text('height')]
     case 'browserCookieSet':
       return agentBrowserCookieSetArguments(params)
-    case 'browserInterceptEnable':
-      return ['network', 'route', interceptPattern(params)]
     default:
       return null
   }
-}
-
-function interceptPattern(params: Record<string, unknown>): string {
-  return (params.patterns as string[] | undefined)?.[0] ?? '**/*'
 }
 
 export function normalizeExternalChromiumCommandResult(
@@ -166,6 +160,14 @@ export function normalizeExternalChromiumCommandResult(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only after `network requests` and `console`, which reply in these shapes.
   const log = result as AgentBrowserNetworkOutput & AgentBrowserConsoleOutput
   switch (method) {
+    case 'browserNetworkLog':
+      return toBrowserNetworkLogResult(log, limit)
+    case 'browserConsoleLog':
+      return toBrowserConsoleResult(log, limit)
+    case 'browserInterceptList':
+      return toInterceptList(result)
+    case 'browserInterceptDisable':
+      return { disabled: true }
     case 'browserClick':
       return { clicked: String(params.element) }
     case 'browserScroll':
@@ -189,16 +191,6 @@ export function normalizeExternalChromiumCommandResult(
         deviceScaleFactor: 1,
         mobile: false
       }
-    case 'browserInterceptEnable':
-      return { enabled: true, patterns: [interceptPattern(params)] }
-    case 'browserInterceptDisable':
-      return { disabled: true }
-    case 'browserInterceptList':
-      return toBrowserInterceptedRequests(log)
-    case 'browserNetworkLog':
-      return toBrowserNetworkLogResult(log, limit)
-    case 'browserConsoleLog':
-      return toBrowserConsoleResult(log, limit)
     default:
       return result
   }

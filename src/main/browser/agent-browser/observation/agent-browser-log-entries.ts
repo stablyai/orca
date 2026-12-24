@@ -1,20 +1,16 @@
 import type {
   BrowserConsoleEntry,
   BrowserConsoleResult,
-  BrowserInterceptedRequest,
   BrowserNetworkEntry,
   BrowserNetworkLogResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 
-// Shapes agent-browser prints for `console --json` and `network requests --json` (checked against 0.45).
+// Shapes agent-browser prints for `console --json` and `network requests --json` (0.27 and 0.41).
 export type AgentBrowserConsoleOutput = { messages: { type: string; text: string }[] }
 export type AgentBrowserNetworkOutput = {
   requests: {
-    requestId: string
     url: string
     method: string
-    headers: Record<string, string>
-    resourceType: string
     status?: number
     mimeType?: string
     timestamp?: number
@@ -51,10 +47,4 @@ export function toBrowserNetworkLogResult(
     mimeType: r.mimeType,
     timestamp: r.timestamp
   }))
-}
-
-export function toBrowserInterceptedRequests(output: AgentBrowserNetworkOutput): {
-  requests: BrowserInterceptedRequest[]
-} {
-  return { requests: output.requests.map((r) => ({ ...r, id: r.requestId })) }
 }
