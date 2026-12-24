@@ -1,3 +1,4 @@
+import { PULL_REQUEST_BOT_POST_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post-presentation'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -5,14 +6,28 @@ import {
   pullRequestEventClientMessageId,
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import type { PRWatchStorage } from './pr-watch-storage'
+import type { PRWatchReadValues, PRWatchStorage } from './pr-watch-storage'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
-import type { PRPendingDelivery } from './pr-check-event-tables'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
 
-function eventItem(delivery: PRPendingDelivery) {
+function eventItem(delivery: NonNullable<PRWatchReadValues['oldest-delivery']>) {
+  if (delivery.verdict === 'review-post') {
+    const identity = {
+      provider: 'orca' as const,
+      clientMessageId: `pr-review:${delivery.prKey}:${delivery.postId}`
+    }
+    return {
+      identity,
+      itemId: agentJournalItemKey(identity),
+      body: {
+        kind: 'status' as const,
+        presentation: PULL_REQUEST_BOT_POST_PRESENTATION,
+        text: delivery.text
+      }
+    }
+  }
   const match = PR_KEY.exec(delivery.prKey)
   if (!match) {
     return null
@@ -61,7 +76,7 @@ type DeliveryInput = {
 const draining = new Map<string, { input: DeliveryInput; again: boolean; done: Promise<void> }>()
 
 /**
- * Appends a chat's pending CI lines oldest first, each in the transaction that marks it delivered.
+ * Appends pending PR notices with CI first, each in the transaction that marks it delivered.
  * One drain per chat at a time; a trigger while one runs makes it look again when it ends, with that
  * trigger's journal and fence.
  */
@@ -115,7 +130,8 @@ async function drain(input: DeliveryInput): Promise<void> {
       kind: 'delivered' as const,
       chatId: sessionId,
       eventId: delivery.eventId,
-      itemId: item?.itemId ?? ''
+      itemId: item?.itemId ?? '',
+      ...(delivery.verdict === 'review-post' ? { reviewPost: true as const } : {})
     }
     if (!item || (await journal.reads.hasRecordedItem(item.itemId))) {
       await database.write(operation)
