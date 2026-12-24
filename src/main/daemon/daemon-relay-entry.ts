@@ -109,8 +109,7 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
         message: error instanceof Error ? error.message : String(error)
       })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -158,15 +157,13 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
     log: daemonLog,
     ...(deathWatch ? { onAuthenticatedClientPair: () => deathWatch.notifyClientActivity() } : {}),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onShutdownRequested: beginShutdown
   })

@@ -1,4 +1,5 @@
 import type { DaemonFileLog } from '../observability/daemon-file-log'
+import { exitDaemonProcess } from './daemon-process-exit'
 
 export const DAEMON_SHUTDOWN_TIMEOUT_MS = 5_000
 
@@ -8,9 +9,13 @@ type LiveSessionGroups = { killLiveSessionGroupsSync(): void }
 export function createDaemonShutdownDeadline(
   log: DaemonFileLog,
   liveSessions: () => LiveSessionGroups | null,
-  exit: () => void = () => process.exit(0)
-): { start: () => void; cancel: () => void } {
+  exit: () => void = () => exitDaemonProcess(0)
+): { start: () => void; cancel: () => void; finish: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined
+  const cancel = (): void => {
+    clearTimeout(timer)
+    timer = undefined
+  }
   return {
     start: () => {
       if (timer) {
@@ -25,9 +30,10 @@ export function createDaemonShutdownDeadline(
       }, DAEMON_SHUTDOWN_TIMEOUT_MS)
       timer.unref()
     },
-    cancel: () => {
-      clearTimeout(timer)
-      timer = undefined
+    cancel,
+    finish: () => {
+      cancel()
+      exit()
     }
   }
 }
