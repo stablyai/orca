@@ -298,7 +298,8 @@ export function planSidebarFeedRows(
     activityOnlyWorktrees: getHiddenMainCheckouts(
       { repos: visibleRepos, worktreesByRepo, visibleWorktrees },
       defaultHostId
-    ),
+      // Feed rows drop the VM checkout mode, so only the host's fact tells a provisioned root apart.
+    ).filter((worktree) => factsOf(worktree)?.defaultBranch !== false),
     hostScoped
   })
   return {
