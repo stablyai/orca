@@ -1,3 +1,4 @@
+import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
@@ -30,6 +31,7 @@ import {
   reattachLocalPty,
   reserveLocalPtySpawn
 } from './local-pty-spawn-state'
+import { loadHeadlessEmulator } from '../../daemon/emulation/headless-emulator-loader'
 import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
@@ -68,6 +70,9 @@ export async function spawnLocalPty(
       throw new SessionNotFoundError(args.sessionId ?? '')
     }
     throwIfCanceled()
+    const emulatorReady = loadHeadlessEmulator()
+    // Preflight can fail or be canceled before the native launch awaits this promise.
+    void emulatorReady.catch(() => {})
     const jcodeRuntimeDir = args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
     if (jcodeRuntimeDir) {
       try {
@@ -101,7 +106,8 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
-    const envResult = buildLocalPtySpawnEnvironment({
+    const plugins: hooks.PluginPreparation = { files: {} }
+    const envResult = hooks.preparingPlugins.run(plugins, buildLocalPtySpawnEnvironment, {
       id,
       spawn: args,
       getOptions,
@@ -118,7 +124,11 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn(),
+      prepareMacosTccLoginShell(),
+      emulatorReady
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()
@@ -195,6 +205,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
+      plugins.publish?.(id)
       return { ...session, releaseUsersRecorded: true }
     })
   })

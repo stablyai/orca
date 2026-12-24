@@ -21,6 +21,7 @@ import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
+import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 import {
   REMOTE_CLI_PROVIDER_META,
   remoteCliHeaderCopy,
@@ -44,8 +45,8 @@ function formatResetDate(resetsAt: number | null, locale: string): string | null
   }
 }
 
-async function refreshRemoteCliUsage(args: {
-  provider: RemoteCliUsageProvider
+export async function refreshRemoteCliUsage(args: {
+  provider?: RemoteCliUsageProvider
   environmentId: string
   isActive: () => boolean
   onRefreshed: (rateLimits: RateLimitState | null) => void
@@ -373,9 +374,7 @@ export function RemoteCliUsageAccountsSection({
                 })}
               </p>
             ) : null}
-            {statusError && usage?.status === 'error' ? (
-              <p className="text-xs text-destructive">{statusError}</p>
-            ) : null}
+            {usage ? <CopilotCachedUsageNote usage={usage} /> : null}
           </div>
         </SearchableSetting>
       ) : null}

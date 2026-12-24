@@ -117,7 +117,52 @@ it.each([
   ['Use NO_REPLY', 'Use NO_REPLY'],
   ['````\nNO_REPLY\n````', '````\nNO_REPLY\n````'],
   ['The NO_REPLYgm reply leaked.', 'The NO_REPLYgm reply leaked.'],
-  ['NO_REPLY NO_REPLY', 'NO_REPLY NO_REPLY']
+  ['NO_REPLY NO_REPLY', 'NO_REPLY NO_REPLY'],
+  [
+    "Wait — that's just my thought. Outputting strictly NO_REPLY now.NO_REPLY",
+    "Wait — that's just my thought. Outputting strictly NO_REPLY now."
+  ],
+  ["Let's just output NO_REPLY.NO_REPLY", "Let's just output NO_REPLY."],
+  ['Outputting **NO_REPLY**.NO_REPLY', 'Outputting **NO_REPLY**.'],
+  ['Outputting "NO_REPLY".NO_REPLY', 'Outputting "NO_REPLY".'],
+  ['Got it. Noted.NO_REPLY', 'Got it. Noted.'],
+  ['Is a reply needed? No.NO_REPLY', 'Is a reply needed? No.'],
+  ['Done!NO_REPLY', 'Done!'],
+  ['Ready?NO_REPLY', 'Ready?'],
+  ['Wait...NO_REPLY', 'Wait...'],
+  ['Done.**NO_REPLY**', 'Done.'],
+  ['Done.`NO_REPLY`', 'Done.'],
+  ['Done.NO_REPLYgm', 'Done.'],
+  ['Done.NO_REPLY\nNO_REPLY', 'Done.'],
+  ['Updated `src/foo.ts`.NO_REPLY', 'Updated `src/foo.ts`.'],
+  ['Updated `src/foo.ts``.NO_REPLY', 'Updated `src/foo.ts``.NO_REPLY'],
+  ['See *foo**.NO_REPLY', 'See *foo**.NO_REPLY'],
+  ['Use ` as the delimiter. Done.NO_REPLY', 'Use ` as the delimiter. Done.'],
+  ['Check `a` and done.NO_REPLY', 'Check `a` and done.'],
+  ['Done.NO_REPLY_TOKEN', 'Done.NO_REPLY_TOKEN'],
+  ['Check `foo.NO_REPLY`', 'Check `foo.NO_REPLY`'],
+  ['Check `foo.NO_REPLY`.', 'Check `foo.NO_REPLY`.'],
+  ['Use `` as delimiter, then `a b.`NO_REPLY`', 'Use `` as delimiter, then `a b.`NO_REPLY`'],
+  ['See "foo.NO_REPLY"', 'See "foo.NO_REPLY"'],
+  ['See (foo.NO_REPLY)', 'See (foo.NO_REPLY)'],
+  ['See **foo.NO_REPLY**', 'See **foo.NO_REPLY**'],
+  ['See _foo.NO_REPLY_', 'See _foo.NO_REPLY_'],
+  ['See a.b.NO_REPLY', 'See a.b.NO_REPLY'],
+  ['See foo_bar.NO_REPLY', 'See foo_bar.NO_REPLY'],
+  ['See src/foo.NO_REPLY', 'See src/foo.NO_REPLY'],
+  ['See https://example.com/a.NO_REPLY', 'See https://example.com/a.NO_REPLY'],
+  ['See getBot().NO_REPLY', 'See getBot().NO_REPLY'],
+  ['Use obj?.NO_REPLY', 'Use obj?.NO_REPLY'],
+  ['Use obj!.NO_REPLY', 'Use obj!.NO_REPLY'],
+  ['Check .NO_REPLY', 'Check .NO_REPLY'],
+  ['See foo.NO_REPLY.ts', 'See foo.NO_REPLY.ts'],
+  ['    Done.NO_REPLY', '    Done.NO_REPLY'],
+  ['Answer\n\n    Done.NO_REPLY', 'Answer\n\n    Done.NO_REPLY'],
+  ['Answer\n    Done.NO_REPLY', 'Answer\n    Done.'],
+  ['\tDone.NO_REPLY', '\tDone.NO_REPLY'],
+  ['```ts\nDone.NO_REPLY', '```ts\nDone.NO_REPLY'],
+  ['```ts\nconst x = 1\n```\nDone.NO_REPLY', '```ts\nconst x = 1\n```\nDone.'],
+  ['Done.**NO_REPLY', 'Done.**NO_REPLY']
 ])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
   expect(
     quietBotAnswer(input, {
@@ -138,11 +183,16 @@ it('holds a possible inline marker while a reply is streaming', () => {
   }
   for (const tail of ['NO_', 'NO_REPLY', '**NO_RE', '**NO_REPLY**']) {
     expect(quietBotAnswer(`Done. ${tail}`, row).words).toBe('Done.')
+    expect(quietBotAnswer(`Done.${tail}`, row).words).toBe('Done.')
   }
   expect(quietBotAnswer('Done. NO_REPLYgm', row).words).toBe('Done.')
+  expect(quietBotAnswer('Done.NO_REPLYgm', row).words).toBe('Done.')
   expect(quietBotAnswer('NO_REPLYg', row).words).toBe('')
   expect(quietBotAnswer('Done. NO_REPLY is', row).words).toBe('Done. NO_REPLY is')
   expect(quietBotAnswer('Use NO_REPLY', row).words).toBe('Use NO_REPLY')
+  for (const kept of ['Check `foo.NO_', 'See "foo.NO_', 'See (foo.NO_', 'Done.NO_REPLY_']) {
+    expect(quietBotAnswer(kept, row).words).toBe(kept)
+  }
 })
 
 it('shows partial-looking tokens after their streamed line ends', () => {
@@ -152,11 +202,12 @@ it('shows partial-looking tokens after their streamed line ends', () => {
     inAutomationTurn: false,
     inActingTurn: false
   }
-  for (const text of ['Done.\nNO_RE\n', 'Done. NO_RE\r\n', 'Done.\nNO_RE\n  ']) {
+  for (const text of ['Done.\nNO_RE\n', 'Done. NO_RE\r\n', 'Done.NO_RE\n', 'Done.\nNO_RE\n  ']) {
     expect(quietBotAnswer(text, row).words).toBe(text)
   }
   expect(quietBotAnswer('Done.\nNO_RE', row).words).toBe('Done.')
   expect(quietBotAnswer('Done.\nNO_REPLY\n', row).words).toBe('Done.')
+  expect(quietBotAnswer('Done.NO_REPLY\n', row).words).toBe('Done.')
 })
 
 it('keeps text and attachment blocks between standalone markers', () => {

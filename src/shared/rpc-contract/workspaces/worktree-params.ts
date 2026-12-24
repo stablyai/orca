@@ -66,7 +66,8 @@ export const WorktreeSet = lazyZodSchema(() =>
       .object({
         remoteName: z.string(),
         branchName: z.string(),
-        remoteUrl: OptionalString
+        remoteUrl: OptionalString,
+        localBranchName: OptionalString
       })
       .nullable()
       .optional(),
@@ -77,6 +78,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
     // Older clients may send unsupported review shapes alongside unrelated metadata edits.
     mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
+    mobileDiffReviewFileKey: z.string().min(1).optional(),
     parentWorktree: OptionalString,
     matchFolderWorkspaces: MatchFolderWorkspaces,
     /** Sent only to hosts advertising worktree.lineage.crossMachine; older hosts strip it. */
@@ -91,6 +93,19 @@ export const WorktreeSet = lazyZodSchema(() =>
     ifParentWorkspace: OptionalString
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
+    const reviewKey = params.mobileDiffReviewFileKey
+    if (
+      reviewKey !== undefined &&
+      (!params.mobileDiffReview ||
+        !Object.hasOwn(params.mobileDiffReview.files, reviewKey) ||
+        params.mobileDiffReview.files[reviewKey].key !== reviewKey)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['mobileDiffReviewFileKey'],
+        message: 'The review update must include the file it changes.'
+      })
+    }
     if ((params.parentWorktree || params.crossStoreParent) && params.noParent === true) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -130,6 +145,20 @@ export const WorktreeRemove = lazyZodSchema(() =>
     // The caller runs inside the target: reply once every refusal passed, then stop it and delete.
     replyBeforeCallerStop: OptionalBoolean
   })
+)
+
+// An older host can strip unknown fields, but it cannot remove a non-string selector.
+export const WorktreeRemoveRequest = lazyZodSchema(() =>
+  WorktreeRemove.or(
+    WorktreeRemove.extend({
+      hostId: OptionalExecutionHostId.unwrap(),
+      worktree: z.object({
+        selector: z.string().startsWith('id:').min(4),
+        receiptId: z.uuid().optional(),
+        runtimeId: z.string().min(1)
+      })
+    })
+  )
 )
 
 /** Archive: delete the checkout, keep the branch and the workspace. Not exposed to users yet. */

@@ -95,3 +95,47 @@ it('edits and runs the visible cell without changing skipped notebook records', 
     { ...code, source: ['ls'], outputs: [], execution_count: 2 }
   ])
 })
+
+it('preserves every byte outside the edited cell source, including exact numbers', () => {
+  const content = String.raw`{"cells": [
+      {"cell_type":"code","source":["old"],"metadata":{"scale":2.0},
+        "outputs":[{"text":["]}","{\"","\\\\"]}]},
+      {"cell_type":"raw","source":[],"metadata":{"id":12345678901234567890}}
+    ],
+    "metadata":{"tolerance":1e-05}
+  }`
+  const edited = updateIpynbCellSource(content, 0, 'changed')
+  expect(edited).toBe(content.replace('["old"]', '["changed"]'))
+})
+
+describe('cells protected by editable/deletable metadata', () => {
+  const notebookWith = (...metadata: Record<string, boolean>[]): string =>
+    JSON.stringify({
+      nbformat: 4,
+      nbformat_minor: 5,
+      metadata: {},
+      cells: metadata.map((entry, index) => ({
+        id: `cell-${index}`,
+        cell_type: 'markdown',
+        metadata: entry,
+        source: ['Read me']
+      }))
+    })
+
+  it('leaves the file untouched by an edit, a type change or a delete', () => {
+    const content = notebookWith({ editable: false, deletable: false }, {})
+    expect(updateIpynbCellSource(content, 0, 'Overwritten')).toBe(content)
+    expect(updateIpynbCellKind(content, 0, 'code')).toBe(content)
+    expect(deleteIpynbCell(content, 0)).toBe(content)
+  })
+
+  it('does not replace a sole protected cell with an empty one', () => {
+    const content = notebookWith({ deletable: false })
+    expect(deleteIpynbCell(content, 0)).toBe(content)
+  })
+
+  it('still deletes a cell that is only protected from edits', () => {
+    const content = notebookWith({ editable: false }, {})
+    expect(parseIpynb(deleteIpynbCell(content, 0)).cells.map((cell) => cell.id)).toEqual(['cell-1'])
+  })
+})

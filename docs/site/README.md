@@ -153,7 +153,9 @@ deployment needs `basePath`, first move the route tree to an unprefixed
    checks out the tag's exact commit. Remove the old marketing docs routes in a
    follow-up after the proxy is stable.
 
-`.github/workflows/docs.yml` runs credential-free checks for every pull request.
+`.github/workflows/docs.yml` runs credential-free checks for non-draft pull
+requests (including forks) that change `docs/site/**` or the workflow file
+itself. For matching drafts, checks run when the PR is marked ready for review.
 It intentionally does not deploy PR previews: a PR-controlled build must not
 receive Vercel credentials. A maintainer can add a separate trusted preview
 workflow later. Production deploys only from an authorized stable desktop release: an exact
@@ -163,6 +165,12 @@ branch and name an existing release that meets the same checks. Mobile,
 prerelease, draft, and human-authored releases are skipped. Fork pull requests
 remain build-only because GitHub does not expose deployment secrets to fork
 jobs.
+
+Before redeploying an older tag, or cutting a stable release from an older
+branch, check that it contains `public/docs/oauth/client-metadata.json`. Orca signs in to some MCP servers with
+that address as its identity. A deploy from a tag without the file removes it:
+new sign-ins at those servers fail, and existing ones stop renewing until a
+deploy brings it back.
 
 ## Versioning
 

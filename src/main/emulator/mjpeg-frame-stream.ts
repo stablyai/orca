@@ -1,6 +1,6 @@
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { MjpegFrameAccumulator } from './mjpeg-frame-parser'
+import { SimulatorFrameAccumulator } from './mjpeg-frame-parser'
 
 const RECONNECT_DELAY_MS = 1_000
 const REQUEST_TIMEOUT_MS = 10_000
@@ -41,7 +41,7 @@ function requestForUrl(url: URL, response: (res: IncomingMessage) => void): Clie
 }
 
 export class MjpegFrameStream {
-  private readonly accumulator = new MjpegFrameAccumulator()
+  private readonly accumulator = new SimulatorFrameAccumulator()
   private reconnectTimer: NodeJS.Timeout | null = null
   private request: ClientRequest | null = null
   private stopped = false

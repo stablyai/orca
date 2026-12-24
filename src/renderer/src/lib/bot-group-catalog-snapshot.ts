@@ -196,6 +196,11 @@ export function retainListedBotGroupHosts(): void {
   reflatten()
 }
 
+/** True once this host has answered with a live group list (not merely seeded from its kept cache). */
+export function readBotGroupHostListed(hostId: ExecutionHostId): boolean {
+  return livePublishedHosts.has(hostId)
+}
+
 /** An empty list is a known answer; undefined means this host has yet to answer. */
 export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[] | undefined {
   return byHost.get(hostId)

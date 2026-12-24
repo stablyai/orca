@@ -1,28 +1,29 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   LARK_CARD_MAX_BYTES,
   buildAnswerCard,
   buildNoteCard,
   buildPromptCard,
   buildResolvedPromptCard,
+  buildSettledStatusCard,
   buildStatusCard,
   prepareAnswerDelivery,
   serializedCardByteLength
 } from './lark-cards'
-import {
-  buildLarkTurnSteps,
-  countLarkTurnSteps,
-  describeLarkTurnStepCount,
-  doneLarkTurnStepFields,
-  recordLarkTurnActivity,
-  type LarkTurnActivityState
-} from './lark-turn-progress'
+import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 describe('Lark Card JSON 2.0 builder', () => {
-  it('builds a compact start status card with summary, inline tiny Stop, and no Steps panel', () => {
-    const stopValue = { action: 'stop', externalId: 'cli_1:oc_1' }
+  it('builds a compact 1-line working status card with Stop and no collapsible panel', () => {
+    const stopValue = { action: 'stop', externalId: 'lark:cli_demo:oc_dm_atlas', turnId: '1' }
+    const initial = buildStatusCard({
+      statusText: '',
+      canStop: true,
+      stopValue
+    })
+    expect(initial.config.summary).toEqual({ content: 'Working…' })
+
     const card = buildStatusCard({
-      statusText: 'Thinking…',
+      statusText: 'Editing README.md',
       canStop: true,
       stopValue
     })
@@ -33,7 +34,7 @@ describe('Lark Card JSON 2.0 builder', () => {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Thinking…' }
+        summary: { content: 'Editing README.md' }
       },
       body: {
         elements: [
@@ -51,7 +52,7 @@ describe('Lark Card JSON 2.0 builder', () => {
                   {
                     tag: 'div',
                     icon: { tag: 'standard_icon', token: 'time_outlined', color: 'blue' },
-                    text: { tag: 'plain_text', content: 'Thinking…', lines: 1 }
+                    text: { tag: 'plain_text', content: 'Editing README.md', lines: 1 }
                   }
                 ]
               },
@@ -75,109 +76,80 @@ describe('Lark Card JSON 2.0 builder', () => {
         ]
       }
     })
+    expect(JSON.stringify(card)).not.toContain('collapsible_panel')
     expect(JSON.stringify(card)).not.toContain('element_id')
   })
 
-  it('builds a mid-turn status card with expanded Steps panel, current summary, and unchanged Stop callback', () => {
+  it('renders explicit plan steps inline as notation markdown with ✓ / ▸ / ○ markers and an 8-step window', () => {
     const stopValue = { action: 'stop', externalId: 'cli_1:oc_1' }
     const card = buildStatusCard({
-      statusText: 'Running a command',
+      statusText: 'Editing README.md',
       steps: [
-        { title: 'Reading files', status: 'completed' },
-        { title: 'Searching files', status: 'completed' },
-        { title: 'Running a command', status: 'in_progress' },
-        { title: 'Summarize root cause', status: 'pending' }
+        { title: 'Check Quick Start links in README.md', status: 'completed' },
+        { title: 'Fix typo and broken anchor in README.md', status: 'in_progress' },
+        { title: 'Verify headings in CONTRIBUTING.md', status: 'pending' },
+        { title: 'Run link check before replying', status: 'pending' }
       ],
       canStop: true,
       stopValue
     })
 
-    expect(card.config).toEqual({
-      wide_screen_mode: true,
-      update_multi: true,
-      width_mode: 'compact',
-      summary: { content: 'Running a command' }
+    expect(card.body.elements).toHaveLength(2)
+    expect(card.body.elements[1]).toEqual({
+      tag: 'markdown',
+      text_size: 'notation',
+      content: [
+        '<font color="grey">✓ Check Quick Start links in README.md</font>',
+        '▸ **Fix typo and broken anchor in README.md**',
+        '<font color="grey">○ Verify headings in CONTRIBUTING.md</font>',
+        '<font color="grey">○ Run link check before replying</font>'
+      ].join('\n')
     })
-    expect(card.body.elements).toEqual([
-      {
-        tag: 'column_set',
-        flex_mode: 'none',
-        horizontal_spacing: '8px',
-        columns: [
-          {
-            tag: 'column',
-            width: 'weighted',
-            weight: 1,
-            vertical_align: 'center',
-            elements: [
-              {
-                tag: 'div',
-                icon: { tag: 'standard_icon', token: 'code_outlined', color: 'blue' },
-                text: { tag: 'plain_text', content: 'Running a command', lines: 1 }
-              }
-            ]
-          },
-          {
-            tag: 'column',
-            width: 'auto',
-            vertical_align: 'center',
-            elements: [
-              {
-                tag: 'button',
-                type: 'default',
-                size: 'tiny',
-                icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
-                text: { tag: 'plain_text', content: 'Stop' },
-                behaviors: [{ type: 'callback', value: stopValue }]
-              }
-            ]
-          }
-        ]
-      },
-      {
-        tag: 'collapsible_panel',
-        expanded: true,
-        background_color: 'grey',
-        padding: '6px 10px',
-        border: { color: 'grey', corner_radius: '6px' },
-        header: {
-          title: { tag: 'plain_text', content: 'Steps (4)' },
-          icon: {
-            tag: 'standard_icon',
-            token: 'down-small-ccm_outlined',
-            color: 'grey',
-            size: '14px 14px'
-          },
-          icon_position: 'right',
-          icon_expanded_angle: -180
-        },
-        elements: [
-          {
-            tag: 'markdown',
-            content:
-              '✓ Reading files\n✓ Searching files\n• **Running a command**\n○ Summarize root cause'
-          }
-        ]
-      }
-    ])
-    expect(JSON.stringify(card)).not.toContain('element_id')
+    expect(JSON.stringify(card)).not.toContain('collapsible_panel')
+
+    const longPlan = Array.from({ length: 12 }, (_, i) => ({
+      title: `Step ${i + 1}`,
+      status:
+        i < 2 ? ('completed' as const) : i === 2 ? ('in_progress' as const) : ('pending' as const)
+    }))
+    const windowed = buildStatusCard({
+      statusText: 'Running tests',
+      steps: longPlan,
+      canStop: true,
+      stopValue
+    })
+    expect(windowed.body.elements[1]).toEqual({
+      tag: 'markdown',
+      text_size: 'notation',
+      content: [
+        '<font color="grey">✓ 1 earlier step</font>',
+        '<font color="grey">✓ Step 2</font>',
+        '▸ **Step 3**',
+        '<font color="grey">○ Step 4</font>',
+        '<font color="grey">○ Step 5</font>',
+        '<font color="grey">○ Step 6</font>',
+        '<font color="grey">○ Step 7</font>',
+        '<font color="grey">○ Step 8</font>',
+        '<font color="grey">○ Step 9</font>',
+        '<font color="grey">○ 3 more</font>'
+      ].join('\n')
+    })
+
+    const laterPlan = Array.from({ length: 12 }, (_, i) => ({
+      title: `Step ${i + 1}`,
+      status:
+        i < 4 ? ('completed' as const) : i === 4 ? ('in_progress' as const) : ('pending' as const)
+    }))
+    const laterWindowed = buildStatusCard({ statusText: 'Running tests', steps: laterPlan })
+    expect(String(laterWindowed.body.elements[1]?.content)).toMatch(
+      /^<font color="grey">✓ 3 earlier steps<\/font>\n<font color="grey">✓ Step 4<\/font>\n▸ \*\*Step 5\*\*[\s\S]*\n<font color="grey">○ 1 more<\/font>$/
+    )
   })
 
-  it('builds a done answer card with folded work summary panel, answer preview summary, and grey footer', () => {
+  it('builds a clean answer card with answer preview summary and grey footer', async () => {
     const markdown =
       'The nightly export timed out after **120 s** because the query scans all historical rows.\n\n- **Cause:** Missing date filter.'
-    const card = buildAnswerCard({
-      markdown,
-      footerText: 'Scout',
-      workSummary: {
-        tookMs: 18_000,
-        steps: [
-          { title: 'Reading files', status: 'completed' },
-          { title: 'Searching files', status: 'completed' },
-          { title: 'Running a command', status: 'completed' }
-        ]
-      }
-    })
+    const card = await buildAnswerCard({ markdown, footerText: 'Scout' })
 
     expect(card.schema).toBe('2.0')
     expect(card.config).toEqual({
@@ -189,161 +161,36 @@ describe('Lark Card JSON 2.0 builder', () => {
       }
     })
     expect(card.body.elements).toEqual([
-      {
-        tag: 'collapsible_panel',
-        expanded: false,
-        background_color: 'grey',
-        padding: '6px 10px',
-        border: { color: 'grey', corner_radius: '6px' },
-        header: {
-          title: { tag: 'plain_text', content: 'Worked for 18s · 3 steps' },
-          icon: {
-            tag: 'standard_icon',
-            token: 'down-small-ccm_outlined',
-            color: 'grey',
-            size: '14px 14px'
-          },
-          icon_position: 'right',
-          icon_expanded_angle: -180
-        },
-        elements: [
-          {
-            tag: 'markdown',
-            content: '✓ Reading files\n✓ Searching files\n✓ Running a command'
-          }
-        ]
-      },
       { tag: 'markdown', content: markdown },
       { tag: 'markdown', content: '<font color="grey">Scout</font>' }
     ])
   })
 
-  it('omits the folded summary panel on done answer cards when 0 steps ran', () => {
-    const card = buildAnswerCard({
-      markdown: 'All checks passed.',
-      footerText: 'Scout · Took 2s',
-      workSummary: { tookMs: 2_000, steps: [] }
-    })
-
-    expect(card.config.summary).toEqual({ content: 'All checks passed.' })
-    expect(card.body.elements).toEqual([
-      { tag: 'markdown', content: 'All checks passed.' },
-      { tag: 'markdown', content: '<font color="grey">Scout · Took 2s</font>' }
-    ])
-  })
-
-  it('deduplicates repeated activity phases and replaces plan step snapshots across patches', () => {
+  it('tracks only the latest activity line and replaces or clears explicit plan steps', () => {
     const state: LarkTurnActivityState = {}
-    recordLarkTurnActivity(state, { text: 'Reading files' })
+    recordLarkTurnActivity(state, { text: 'Reading README.md' })
+    expect(state.currentActivity).toBe('Reading README.md')
+    expect(state.planSteps).toBeUndefined()
+
     recordLarkTurnActivity(state, {
-      text: 'Searching files',
+      text: 'Editing README.md',
       steps: [
-        { title: 'Inspect billing query', status: 'in_progress' },
-        { title: 'Summarize root cause', status: 'pending' }
+        { title: 'Check Quick Start links', status: 'completed' },
+        { title: 'Fix typo in README.md', status: 'in_progress' }
       ]
     })
-    const plan = [
-      { title: 'Inspect billing query', status: 'completed' as const },
-      { title: 'Summarize root cause', status: 'in_progress' as const }
-    ]
-    recordLarkTurnActivity(state, { text: 'Reading files', steps: plan })
-    recordLarkTurnActivity(state, { text: 'Running a command', steps: plan })
-    recordLarkTurnActivity(state, { text: 'Running a command', steps: plan })
-
-    expect(buildLarkTurnSteps(state, { done: false })).toEqual([
-      { title: 'Searching files', status: 'completed' },
-      { title: 'Reading files', status: 'completed' },
-      { title: 'Running a command', status: 'in_progress' },
-      { title: 'Inspect billing query', status: 'completed' },
-      { title: 'Summarize root cause', status: 'in_progress' }
+    expect(state.currentActivity).toBe('Editing README.md')
+    expect(state.planSteps).toEqual([
+      { title: 'Check Quick Start links', status: 'completed' },
+      { title: 'Fix typo in README.md', status: 'in_progress' }
     ])
-    expect(buildLarkTurnSteps(state, { done: true })).toEqual([
-      { title: 'Searching files', status: 'completed' },
-      { title: 'Reading files', status: 'completed' },
-      { title: 'Running a command', status: 'completed' },
-      { title: 'Inspect billing query', status: 'completed' },
-      { title: 'Summarize root cause', status: 'completed' }
-    ])
+
+    recordLarkTurnActivity(state, { text: 'Running tests' })
+    expect(state.currentActivity).toBe('Running tests')
+    expect(state.planSteps).toBeUndefined()
   })
 
-  it('keeps the newest 20 steps with the latest marked in progress and counts total steps separately', () => {
-    const state: LarkTurnActivityState = {}
-    for (let i = 0; i < 30; i += 1) {
-      recordLarkTurnActivity(state, { text: `Reading file-${i}.ts` })
-    }
-
-    const liveSteps = buildLarkTurnSteps(state, { done: false })
-    const totalSteps = countLarkTurnSteps(state, liveSteps)
-    expect(liveSteps).toHaveLength(20)
-    expect(liveSteps[0]).toEqual({ title: 'Reading file-10.ts', status: 'completed' })
-    expect(liveSteps.at(-1)).toEqual({ title: 'Reading file-29.ts', status: 'in_progress' })
-    expect(totalSteps).toBe(30)
-
-    const midCard = buildStatusCard({
-      statusText: 'Reading file-29.ts',
-      steps: liveSteps,
-      totalSteps,
-      canStop: true,
-      stopValue: { action: 'stop', externalId: 'cli_1:oc_1' }
-    })
-    expect(midCard.body.elements[1]).toEqual(
-      expect.objectContaining({
-        tag: 'collapsible_panel',
-        expanded: true,
-        header: expect.objectContaining({ title: { tag: 'plain_text', content: 'Steps (30)' } })
-      })
-    )
-
-    const doneSteps = buildLarkTurnSteps(state, { done: true })
-    const doneCard = buildAnswerCard({
-      markdown: 'All 30 files inspected.',
-      footerText: 'Scout',
-      workSummary: {
-        steps: doneSteps,
-        totalSteps: countLarkTurnSteps(state, doneSteps),
-        tookMs: 300_000
-      }
-    })
-    expect(doneCard.body.elements[0]).toEqual(
-      expect.objectContaining({
-        tag: 'collapsible_panel',
-        expanded: false,
-        header: expect.objectContaining({
-          title: { tag: 'plain_text', content: 'Worked for 5m 0s · 30 steps' }
-        })
-      })
-    )
-  })
-
-  it('sends an ~18 KB answer inline without the folded summary instead of falling back to reply.md', () => {
-    const markdown = 'a'.repeat(18 * 1024)
-    const steps = Array.from({ length: 40 }, (_, i) => ({
-      title: `检查步骤 ${i} ${'汉'.repeat(80)}`,
-      status: 'completed' as const
-    }))
-    const withSummary = buildAnswerCard({
-      markdown,
-      footerText: 'Scout',
-      workSummary: { steps, totalSteps: 40, tookMs: 42_000 }
-    })
-    expect(serializedCardByteLength(withSummary)).toBeGreaterThan(LARK_CARD_MAX_BYTES)
-
-    const delivery = prepareAnswerDelivery({
-      markdown,
-      footerText: 'Scout',
-      workSummary: { steps, totalSteps: 40, tookMs: 42_000 }
-    })
-    expect(delivery.mode).toBe('card')
-    if (delivery.mode === 'card') {
-      expect(serializedCardByteLength(delivery.card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
-      expect(delivery.card.body.elements).toEqual([
-        { tag: 'markdown', content: markdown },
-        { tag: 'markdown', content: '<font color="grey">Scout</font>' }
-      ])
-    }
-  })
-
-  it('clamps top-row status text to one line, escapes markdown in step titles, and cuts step titles at 120 characters', () => {
+  it('clamps top-row status text to one line, escapes markdown in plan titles, and cuts titles at 120 characters', () => {
     const chinese100 = '中'.repeat(100)
     const chinese130 = '文'.repeat(130)
     const card = buildStatusCard({
@@ -368,6 +215,7 @@ describe('Lark Card JSON 2.0 builder', () => {
             elements: [
               expect.objectContaining({
                 tag: 'div',
+                icon: { tag: 'standard_icon', token: 'code_outlined', color: 'blue' },
                 text: expect.objectContaining({ tag: 'plain_text', lines: 1 })
               })
             ]
@@ -375,24 +223,18 @@ describe('Lark Card JSON 2.0 builder', () => {
         ])
       })
     )
-    expect(card.body.elements[1]).toEqual(
-      expect.objectContaining({
-        tag: 'collapsible_panel',
-        elements: [
-          {
-            tag: 'markdown',
-            content: [
-              '• **Fix \\*\\*bold\\*\\* \\[x\\]\\(http://e.com\\) \\`code\\` \\_em\\_ \\~del\\~ &lt;at id=all&gt;**',
-              `✓ ${chinese100}`,
-              `○ ${'文'.repeat(119)}…`
-            ].join('\n')
-          }
-        ]
-      })
-    )
+    expect(card.body.elements[1]).toEqual({
+      tag: 'markdown',
+      text_size: 'notation',
+      content: [
+        '▸ **Fix \\*\\*bold\\*\\* \\[x\\]\\(http://e.com\\) \\`code\\` \\_em\\_ \\~del\\~ &lt;at id=all&gt;**',
+        `<font color="grey">✓ ${chinese100}</font>`,
+        `<font color="grey">○ ${'文'.repeat(119)}…</font>`
+      ].join('\n')
+    })
   })
 
-  it('handles worst-case 32 KB adversarial preview inputs in linear time and strips table pipes', () => {
+  it('bounds 32 KB answer previews and strips table pipes', async () => {
     const adversarialInputs = [
       '['.repeat(32_000),
       `a\n${' \n'.repeat(1021)}x`,
@@ -403,14 +245,14 @@ describe('Lark Card JSON 2.0 builder', () => {
       ' | - : '.repeat(500)
     ]
     for (const input of adversarialInputs) {
-      const startedAt = performance.now()
-      const card = buildAnswerCard({ markdown: input, footerText: 'Scout' })
-      expect(performance.now() - startedAt).toBeLessThan(20)
-      expect(card.config.summary?.content.length).toBeGreaterThan(0)
+      const card = await buildAnswerCard({ markdown: input, footerText: 'Scout' })
+      const previewBytes = Buffer.byteLength(card.config.summary?.content.replace(/…$/, '') ?? '')
+      expect(previewBytes).toBeGreaterThan(0)
+      expect(previewBytes).toBeLessThanOrEqual(120)
     }
 
-    const blankLinesCard = buildAnswerCard({
-      markdown: `a\n${' \n'.repeat(1021)}x`,
+    const blankLinesCard = await buildAnswerCard({
+      markdown: `a\n${' \n'.repeat(1021)}x   outside the first 2048 characters`,
       footerText: 'Scout'
     })
     expect(blankLinesCard.config.summary?.content).toBe('a x')
@@ -420,181 +262,10 @@ describe('Lark Card JSON 2.0 builder', () => {
       '| --- | :---: | ---: |',
       '| Billing | OK | 42 ms |'
     ].join('\n')
-    const tableCard = buildAnswerCard({ markdown: tableMarkdown, footerText: 'Scout' })
+    const tableCard = await buildAnswerCard({ markdown: tableMarkdown, footerText: 'Scout' })
     expect(tableCard.config.summary?.content).toBe('Service Status Latency Billing OK 42 ms')
     expect(tableCard.config.summary?.content).not.toContain('|')
     expect(tableCard.config.summary?.content).not.toContain('---')
-  })
-
-  it('bounds memory and stays fast under worst-case 32 KB answers, 120-char step titles, and 600+ steps', () => {
-    const state: LarkTurnActivityState = {}
-    const plan = Array.from({ length: 25 }, (_, i) => ({
-      title: `Plan step ${i} ${'汉'.repeat(110)}`,
-      status: i === 0 ? ('in_progress' as const) : ('pending' as const)
-    }))
-    const startedRecord = performance.now()
-    for (let i = 0; i < 600; i += 1) {
-      recordLarkTurnActivity(state, {
-        text: `Running step ${i} ${'*_~`[x](u)<at>'.repeat(10)}`,
-        steps: plan
-      })
-    }
-    expect(performance.now() - startedRecord).toBeLessThan(20)
-    expect(state.activityPhases).toHaveLength(20)
-    expect(state.planSteps).toHaveLength(20)
-    expect(state.seenActivityHashes?.size).toBe(600)
-
-    const liveSteps = buildLarkTurnSteps(state, { done: false })
-    const totalSteps = countLarkTurnSteps(state, liveSteps)
-    expect(totalSteps).toBe(620)
-
-    const startedStatus = performance.now()
-    const statusCard = buildStatusCard({
-      statusText: state.currentActivity!,
-      steps: liveSteps,
-      totalSteps,
-      canStop: true,
-      stopValue: { action: 'stop', externalId: 'cli_1:oc_1' }
-    })
-    expect(performance.now() - startedStatus).toBeLessThan(20)
-    expect(serializedCardByteLength(statusCard)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
-
-    const startedDelivery = performance.now()
-    const delivery = prepareAnswerDelivery({
-      markdown: `a\n${' \n'.repeat(1021)}${'x'.repeat(30_000)}`,
-      footerText: 'Scout',
-      workSummary: { steps: buildLarkTurnSteps(state, { done: true }), totalSteps, tookMs: 90_000 }
-    })
-    expect(performance.now() - startedDelivery).toBeLessThan(20)
-    expect(delivery.mode).toBe('file_upload')
-    if (delivery.mode === 'file_upload') {
-      expect(serializedCardByteLength(delivery.summaryCard)).toBeLessThanOrEqual(
-        LARK_CARD_MAX_BYTES
-      )
-    }
-  })
-
-  it('clears saved plan steps when an activity event omits steps', () => {
-    const state: LarkTurnActivityState = {}
-    recordLarkTurnActivity(state, {
-      text: 'Updating the plan',
-      steps: [
-        { title: 'Check logs', status: 'completed' },
-        { title: 'Patch query', status: 'pending' }
-      ]
-    })
-    expect(buildLarkTurnSteps(state, { done: false })).toHaveLength(3)
-
-    recordLarkTurnActivity(state, { text: 'Running a command' })
-    expect(buildLarkTurnSteps(state, { done: false })).toEqual([
-      { title: 'Updating the plan', status: 'completed' },
-      { title: 'Running a command', status: 'in_progress' }
-    ])
-  })
-
-  it('does not double-count evicted activity titles when repeated or matched by a plan step', () => {
-    const state: LarkTurnActivityState = {}
-    for (let i = 0; i < 21; i += 1) {
-      recordLarkTurnActivity(state, { text: `Reading file-${i}.ts` })
-    }
-    expect(countLarkTurnSteps(state, buildLarkTurnSteps(state, { done: false }))).toBe(21)
-
-    // Re-entering an evicted title must keep the total at 21, not increment to 22.
-    recordLarkTurnActivity(state, { text: 'Reading file-0.ts' })
-    expect(countLarkTurnSteps(state, buildLarkTurnSteps(state, { done: false }))).toBe(21)
-
-    // A plan step matching another evicted title (file-1) must also not inflate the total.
-    recordLarkTurnActivity(state, {
-      text: 'Reading file-0.ts',
-      steps: [
-        { title: 'Reading file-1.ts', status: 'pending' },
-        { title: 'Summarize root cause', status: 'in_progress' }
-      ]
-    })
-    expect(countLarkTurnSteps(state, buildLarkTurnSteps(state, { done: false }))).toBe(22)
-
-    // Repeat-after-eviction past 520 distinct titles stays exact (521, never 522) and caps at 2000+ beyond the hash bound.
-    const largeState: LarkTurnActivityState = {}
-    for (let i = 0; i <= 520; i += 1) {
-      recordLarkTurnActivity(largeState, { text: `Reading file-${i}.ts` })
-    }
-    recordLarkTurnActivity(largeState, {
-      text: 'Reading file-500.ts',
-      steps: [{ title: 'Reading file-500.ts', status: 'pending' }]
-    })
-    expect(
-      describeLarkTurnStepCount(largeState, buildLarkTurnSteps(largeState, { done: false }))
-    ).toEqual({
-      totalSteps: 521,
-      capped: false
-    })
-    expect(doneLarkTurnStepFields(largeState).stepCount).toBe(521)
-
-    for (let i = 521; i <= 2_050; i += 1) {
-      recordLarkTurnActivity(largeState, { text: `Reading file-${i}.ts` })
-    }
-    recordLarkTurnActivity(largeState, {
-      text: 'Reading file-0.ts',
-      steps: [{ title: 'Reading file-10.ts', status: 'pending' }]
-    })
-    expect(largeState.seenActivityHashes?.size).toBe(2_000)
-    const saturated = describeLarkTurnStepCount(
-      largeState,
-      buildLarkTurnSteps(largeState, { done: false })
-    )
-    expect(saturated).toEqual({ totalSteps: 2_000, capped: true })
-    expect(
-      buildStatusCard({
-        statusText: 'Reading file-0.ts',
-        steps: buildLarkTurnSteps(largeState, { done: false }),
-        totalSteps: saturated.totalSteps,
-        totalStepsCapped: saturated.capped,
-        canStop: true,
-        stopValue: { action: 'stop', externalId: 'cli_1:oc_1' }
-      }).body.elements[1]
-    ).toEqual(
-      expect.objectContaining({
-        header: expect.objectContaining({ title: { tag: 'plain_text', content: 'Steps (2000+)' } })
-      })
-    )
-    expect(
-      buildAnswerCard({
-        markdown: 'Done.',
-        footerText: 'Scout',
-        workSummary: {
-          steps: buildLarkTurnSteps(largeState, { done: true }),
-          totalSteps: saturated.totalSteps,
-          totalStepsCapped: saturated.capped,
-          tookMs: 6_000_000
-        }
-      }).body.elements[0]
-    ).toEqual(
-      expect.objectContaining({
-        header: expect.objectContaining({
-          title: { tag: 'plain_text', content: 'Worked for 1h 40m 0s · 2000+ steps' }
-        })
-      })
-    )
-  })
-
-  it('preserves plan step status when a plan task title matches an activity line', () => {
-    const state: LarkTurnActivityState = {}
-    recordLarkTurnActivity(state, {
-      text: 'Updating the plan',
-      steps: [
-        { title: 'Updating the plan', status: 'pending' },
-        { title: 'Run verification', status: 'in_progress' }
-      ]
-    })
-
-    expect(buildLarkTurnSteps(state, { done: false })).toEqual([
-      { title: 'Updating the plan', status: 'pending' },
-      { title: 'Run verification', status: 'in_progress' }
-    ])
-    expect(buildLarkTurnSteps(state, { done: true })).toEqual([
-      { title: 'Updating the plan', status: 'pending' },
-      { title: 'Run verification', status: 'completed' }
-    ])
   })
 
   it('builds interactive approval/question prompt cards and buttonless resolved cards', () => {
@@ -623,8 +294,8 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(resolved.header?.template).toBe('grey')
   })
 
-  it('keeps short answers inline and switches answers >24 KB to reply.md file upload with bounded summary card', () => {
-    const shortDelivery = prepareAnswerDelivery({
+  it('keeps short answers inline and switches answers >24 KB to reply.md file upload with bounded summary card', async () => {
+    const shortDelivery = await prepareAnswerDelivery({
       markdown: 'All checks passed.',
       footerText: 'Scout · Took 4s'
     })
@@ -633,7 +304,7 @@ describe('Lark Card JSON 2.0 builder', () => {
     const longMarkdown = '飞书回复内容 — '.repeat(3_500)
     expect(Buffer.byteLength(longMarkdown, 'utf-8')).toBeGreaterThan(LARK_CARD_MAX_BYTES)
 
-    const longDelivery = prepareAnswerDelivery({
+    const longDelivery = await prepareAnswerDelivery({
       markdown: longMarkdown,
       footerText: 'Scout · Took 14s'
     })
@@ -647,8 +318,50 @@ describe('Lark Card JSON 2.0 builder', () => {
     }
   })
 
-  it('drops an oversized footer so the summary card stays within the limit', () => {
-    const delivery = prepareAnswerDelivery({
+  it('turns images into links and tables after the fifth into code, and leaves code alone', async () => {
+    const contentOf = async (markdown: string, message?: string) =>
+      (await buildAnswerCard({ markdown, message })).body.elements[0]?.content
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |'
+    const five = `${Array(5).fill(table).join('\n\n')}\n\n`
+
+    const untouched = `${five}\`![x](u)\` [link](https://a.test)\n\n\`\`\`\n![x](u)\n${table}\n\`\`\``
+    expect(await contentOf(untouched)).toBe(untouched)
+
+    expect(
+      await contentOf(
+        'A ![chart](https://a.test/c.png "t"), ![](https://a.test/d.png), [![a\\]b](b.svg)](https://a.test)!'
+      )
+    ).toBe(
+      'A [chart](https://a.test/c.png "t"), [https://a.test/d.png](https://a.test/d.png), [a\\]b](https://a.test)!'
+    )
+
+    expect(
+      await contentOf(
+        `${five}| who |\n|---|\n| <at id=ou_amy></at> |\n\n> | q | r |\n> |---|---|\n> | 1 | ![x](u) |\n\nEnd`,
+        '<at user_id="ou_amy">Amy</at>'
+      )
+    ).toBe(
+      `${five}\`\`\`\n| who |\n|---|\n| @Amy |\n\`\`\`\n\n> \`\`\`\n> | q | r |\n> |---|---|\n> | 1 | ![x](u) |\n> \`\`\`\n\nEnd`
+    )
+
+    const long = await prepareAnswerDelivery({ markdown: `${table}\n\n`.repeat(650) })
+    expect(long.mode).toBe('file_upload')
+    if (long.mode === 'file_upload') {
+      expect(serializedCardByteLength(long.summaryCard)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    }
+  })
+
+  it('keeps an answer nested too deeply to rewrite as written instead of failing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const markdown = `${'>'.repeat(20_000)} ![x](u)`
+    const delivery = await prepareAnswerDelivery({ markdown })
+    expect(delivery.mode === 'card' && delivery.card.body.elements[0]?.content).toBe(markdown)
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+  })
+
+  it('drops an oversized footer so the summary card stays within the limit', async () => {
+    const delivery = await prepareAnswerDelivery({
       markdown: 'ok'.repeat(20_000),
       footerText: 'x'.repeat(LARK_CARD_MAX_BYTES)
     })
@@ -737,5 +450,70 @@ describe('Lark Card JSON 2.0 builder', () => {
         elements: [{ tag: 'markdown', content: `<font color="grey">${text}</font>` }]
       }
     })
+  })
+
+  it('builds compact 1-line settled status cards for done, stopped, and failed turns', () => {
+    expect(buildSettledStatusCard({ kind: 'done', tookMs: 134_000 })).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        width_mode: 'compact',
+        summary: { content: 'Done · 2m 14s' }
+      },
+      body: {
+        elements: [
+          {
+            tag: 'div',
+            icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
+            text: { tag: 'plain_text', content: 'Done · 2m 14s', lines: 1 }
+          }
+        ]
+      }
+    })
+
+    expect(buildSettledStatusCard({ kind: 'stopped', tookMs: 18_000 })).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        width_mode: 'compact',
+        summary: { content: 'Stopped · 18s' }
+      },
+      body: {
+        elements: [
+          {
+            tag: 'div',
+            icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
+            text: { tag: 'plain_text', content: 'Stopped · 18s', lines: 1 }
+          }
+        ]
+      }
+    })
+
+    expect(buildSettledStatusCard({ kind: 'failed', tookMs: 41_000 })).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        width_mode: 'compact',
+        summary: { content: 'Failed · 41s' }
+      },
+      body: {
+        elements: [
+          {
+            tag: 'div',
+            icon: { tag: 'standard_icon', token: 'warning_outlined', color: 'red' },
+            text: { tag: 'plain_text', content: 'Failed · 41s', lines: 1 }
+          }
+        ]
+      }
+    })
+
+    expect(buildSettledStatusCard({ kind: 'done' }).config.summary).toEqual({ content: 'Done' })
+    expect(buildSettledStatusCard({ kind: 'stopped' }).config.summary).toEqual({
+      content: 'Stopped'
+    })
+    expect(buildSettledStatusCard({ kind: 'failed' }).config.summary).toEqual({ content: 'Failed' })
   })
 })

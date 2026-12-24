@@ -11,7 +11,11 @@ import {
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store'
 import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { useMcpHostWorkspacesCatalog, useMcpHostWorkspacesLoading } from './use-mcp-host-workspaces'
+import {
+  useHostProjectsCatalog,
+  useMcpHostWorkspacesCatalog,
+  useMcpHostWorkspacesLoading
+} from './use-mcp-host-workspaces'
 
 const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
 
@@ -267,5 +271,43 @@ describe('useMcpHostWorkspacesLoading', () => {
       result.current.retry()
     })
     expect(callRuntimeRpcMock).not.toHaveBeenCalled()
+  })
+
+  it('joins a connecting read, so a failed second read cannot cost it its projects', async () => {
+    useAppStore.getState().setRuntimeEnvironmentStatus(ENVIRONMENT_ID, verifiedStatus('rt-1', 1))
+    const connecting = Promise.withResolvers<unknown>()
+    const repoReads = [connecting.promise, Promise.reject(new Error('second read failed'))]
+    repoReads[1].catch(() => {})
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'repo.list') {
+        return repoReads.shift()
+      }
+      throw new Error(`unexpected method: ${method}`)
+    })
+    let discovered: string[] | null = null
+    const connect = useAppStore
+      .getState()
+      .fetchRuntimeEnvironmentRepos(ENVIRONMENT_ID, async (repos) => {
+        discovered = repos.map((repo) => repo.id)
+      })
+
+    const { result } = renderHook(() => useHostProjectsCatalog(REMOTE))
+    await act(async () => {
+      connecting.resolve({
+        repos: [
+          {
+            id: 'storefront',
+            path: '/srv/storefront',
+            displayName: 'storefront',
+            badgeColor: '',
+            addedAt: 1
+          }
+        ]
+      })
+      await connect
+    })
+
+    expect(discovered).toEqual(['storefront'])
+    expect(result.current.loading).toBe(false)
   })
 })

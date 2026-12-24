@@ -12,7 +12,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { restartKeptAccount, spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
-import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
@@ -130,10 +130,7 @@ export async function acquireAcpStructuredSession(input: {
           slot.reattaching
         )
         if (event.kind === 'known') {
-          const isReplay =
-            acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
-            true
-          slot.observeChildUpdate(event.notification.update, isReplay)
+          const isReplay = slot.observeUpdate(event.notification)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
             titleTracker.observeUpdate({
@@ -207,6 +204,8 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
+      setActivity: acquire.launch?.location.wslDistro ? undefined : sink.setActivity,
+      pid: connection.pid,
       launch: spawnedLaunch,
       lane,
       providerSessionId,
@@ -238,7 +237,7 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
-    visualsScratchFolder: spawnedLaunch.visualsScratchFolder,
+    ...childState.acpSpawnedChildFields(spawnedLaunch, connection.kept),
     orcaCliCommand: spawnedLaunch.env.ORCA_CLI_COMMAND,
     windowsPathext: childState.readWindowsPathext(spawnedLaunch.env),
     hasActiveWorkerDispatch: () => deps.hasActiveWorkerDispatch?.(sessionId) === true,
@@ -300,7 +299,11 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
-  const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
+  const launchAccount = acpLaunchAccountProof(
+    spawnedLaunch,
+    connection.kept,
+    relayed?.keptAccountKey
+  )
   const acquisition = { process, acquisitionGeneration: generation, launchAccount }
   return {
     acquisition: { ...acquisition, ...restartKeptAccount(acquire, relayed) },

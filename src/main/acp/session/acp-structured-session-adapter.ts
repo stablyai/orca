@@ -147,7 +147,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         signal,
         msgOptions.mailModelCommand(command, steersMail, session.turns),
         input.admitFreshInput
-          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
           : undefined
       )
       if (!prepared.applied) {
@@ -175,6 +175,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           },
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
+        this.children.staleModels.admitted(sessionId, session.options)
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
@@ -224,6 +225,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   launchAccountKey = (id: string) =>
     relayWork.acpChildLaunchAccountKey(this.session(id), this.deps.spec.launchAccount)
   launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
+  launchAuthSwitched = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
   permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
     const s = this.session(id)
     return childState.isAcpReadySession(s)
@@ -299,7 +301,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     relayWork.acpChildReconcileStaleWork(this.session(id), this.now())
   relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.session(id), this.now())
   keptLaunchOutgrown = (id: string, o: boolean, w: () => Promise<boolean>) =>
-    relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w)
+    relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w, this.deps.backgroundCompaction)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
     this.children.endedBeforeAcquire.get(sessionId) === generation

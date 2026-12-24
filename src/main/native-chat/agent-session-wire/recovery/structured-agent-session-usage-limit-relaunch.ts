@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
@@ -29,7 +31,7 @@ export function sameAccountHome(
 /** The account a cut hit: prefers the root turn's immutable launch snapshot, falling back only to
  *  an exact-fence launch on the record. A later fence leaves the record's launch unknown (`relaunched`). */
 export function usageLimitCutLaunch(
-  launched: AgentSessionLaunchedAccount | undefined,
+  record: Pick<AgentSessionRecord, 'provider' | 'launchedAccount'> | null | undefined,
   fence: number | undefined,
   turnLaunchAccount?: AgentSessionLaunchedAccount
 ): {
@@ -41,18 +43,21 @@ export function usageLimitCutLaunch(
   /** Explicit route classification when proven; undefined on legacy records. */
   route?: AgentSessionLaunchedAccountRoute
 } {
+  const launched = record?.launchedAccount
   const own = turnLaunchAccount ?? (launched && launched.fence === fence ? launched : undefined)
+  // Older root snapshots can classify agy's unnamed login as managed. Leave the stored row intact.
+  const route = isUnnamedAgyLogin(record?.provider, own?.accountId) ? 'unknown' : own?.route
   const relaunched =
     launched !== undefined &&
     fence !== undefined &&
     launched.fence > fence &&
-    (!own || own.route === 'unknown')
+    (!own || route === 'unknown')
   return {
     home: relaunched ? null : own ? own.accountHome : null,
     relaunched,
     ...(relaunched ? { launchFence: launched.fence } : {}),
     ...(own?.accountId ? { accountId: own.accountId } : {}),
-    ...(own?.route ? { route: own.route } : {})
+    ...(route ? { route } : {})
   }
 }
 
@@ -185,7 +190,7 @@ export class UsageLimitRelaunchedCuts {
       return undefined
     }
     relaunch.seenAt = reading.updatedAt
-    if (!demandEval.demandReadingShowsRoom(reading, demand)) {
+    if (!demandEval.demandReadingShowsRoom(reading, demand, now)) {
       relaunch.room = undefined
       return undefined
     }

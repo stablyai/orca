@@ -26,7 +26,7 @@ import type {
 } from '../ipc/pty/host-env/types'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import { registerSshHandlers } from '../ipc/ssh/ssh'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import {
   hasSystemMediaAccess,
   requestSystemMediaAccess
@@ -193,7 +193,7 @@ export async function attachMainWindowServices(
   } else {
     await sshReady
   }
-  registerDroppedPathPreparation(async () => {
+  registerDroppedPathPreparation(store, async () => {
     const [{ ensureStructuredAgentSessionHostUnlessRefused }, { getAgentSessionAttachmentStore }] =
       await Promise.all([
         import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),
@@ -247,13 +247,17 @@ export async function attachMainWindowServices(
 
   const mainWebContentsId = mainWindow.webContents.id
   // A reloaded window starts with no tab muted; main's copy of its mutes follows.
-  mainWindow.webContents.on('did-navigate', () => browserManager.windowPageRows.clearTabMutes())
+  mainWindow.webContents.on('did-navigate', () =>
+    getLoadedBrowserHub()?.browserManager.windowPageRows.clearTabMutes()
+  )
   mainWindow.on('closed', () => {
+    // Without the hub no guest was ever registered.
+    const browserManager = getLoadedBrowserHub()?.browserManager
     // Drop only this window's guests while other full windows remain open; full reset when none remain.
     if (hasFullTrustWindow()) {
-      browserManager.unregisterGuestsForRenderer(mainWebContentsId)
+      browserManager?.unregisterGuestsForRenderer(mainWebContentsId)
     } else {
-      browserManager.unregisterAll()
+      browserManager?.unregisterAll()
     }
     detachMainPtyWindow(mainWindow)
   })

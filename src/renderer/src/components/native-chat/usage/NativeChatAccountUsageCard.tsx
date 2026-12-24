@@ -23,7 +23,7 @@ import {
   CodexResetConfirmation,
   CodexResetCredits
 } from '../../status-bar/accounts/CodexResetCredits'
-import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/usage/provider-usage-panel'
+import { formatResetCreditExpiry, ProviderIcon } from '../../status-bar/usage/provider-usage-labels'
 import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
 
 type UsageResult = Extract<AgentSessionAccountUsage, { status: 'ok' }>

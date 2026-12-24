@@ -49,6 +49,8 @@ export type AcpStructuredSessionAdapterDeps = {
     sentAt?: number | null
   }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+  /** Whether Orca's model catalog for the chat, listed by a fresh process, includes `model`. */
+  freshlyListsModel?: (sessionId: string, model: string) => Promise<boolean>
   /** Whether `sessionId` currently holds an active orchestration worker dispatch. */
   hasActiveWorkerDispatch?: (sessionId: string) => boolean
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
@@ -82,4 +84,6 @@ export type AcpStructuredSessionAdapterDeps = {
   stopGraceMs?: number
   optionWriteTimeoutMs?: number
   isWindowsProcessStartTimeAvailable?: () => boolean
+  /** Host background compaction gate; retires idle OpenCode 2.3.1+ children on toggle. */
+  backgroundCompaction?: () => boolean
 }

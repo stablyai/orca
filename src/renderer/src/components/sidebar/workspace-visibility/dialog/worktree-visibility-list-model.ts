@@ -151,8 +151,13 @@ function sourceRootPath(repo: Repo, row: WorktreeVisibilitySourceRow): string | 
   return null
 }
 
+// Why NFC: macOS can list a folder decomposed (NFD) while its branch keeps the typed form.
+// Why \s: Git allows non-ASCII spaces such as U+3000 in a branch name.
 function comparableName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  return value
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/(?:[^a-z0-9\u0080-\uffff]|\s)+/g, '-')
 }
 
 /** The path worth reading next to the name: relative to its source, empty when it only repeats the name. */

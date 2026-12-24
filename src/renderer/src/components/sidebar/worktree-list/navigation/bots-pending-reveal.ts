@@ -60,7 +60,6 @@ export function useDropInactiveBotsReveal(): void {
 export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): boolean {
   const state = useAppStore.getState()
   return (
-    !request.keepCollapsedGroups &&
     state.activeView === 'terminal' &&
     selectSidebarBotsShown(state) &&
     selectSidebarCycleOrigin(state) === request.worktreeId &&
@@ -73,7 +72,10 @@ export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): bool
 
 export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
   if (useAppStore.getState().pendingRevealWorktree === request && isPendingBotsReveal(request)) {
-    requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
+    requestScrollToCurrentWorkspaceReveal({
+      highlight: request.highlight === true,
+      keepFolds: request.keepFolds
+    })
     appStoreActions.clearPendingRevealWorktreeId(request)
   }
 }
