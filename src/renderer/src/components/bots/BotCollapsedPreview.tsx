@@ -107,7 +107,7 @@ export function useBotPreviewFacts(
 }
 
 type BotPreviewFact = ReturnType<typeof useBotPreviewFacts>[number]
-function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
+function botPreviewLabel(fact: BotPreviewFact, t: Translate, inSplit?: boolean): string {
   const status = fact.hostDown
     ? botHostDownText(t, fact.hostDown)
     : botPreviewSignal(fact) === 'attention'
@@ -120,7 +120,8 @@ function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
   return [
     fact.bot.name,
     status,
-    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : [])
+    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : []),
+    ...(inSplit ? [t('workspaceChatSplit.visibleLabel', 'Chat visible in split view')] : [])
   ].join(' · ')
 }
 
@@ -302,7 +303,6 @@ export function BotCollapsedPreview({
                 (pane) =>
                   pane.isActive && pane.worktreeId === workspaceId && pane.owner === fact.bot.hostId
               )
-              const name = botPreviewLabel(fact, t)
               const cardOpen = key === openCardKey && openMenuKey === null
               return (
                 <ContextMenu
@@ -328,11 +328,7 @@ export function BotCollapsedPreview({
                       <ContextMenuTrigger asChild>
                         <button
                           type="button"
-                          aria-label={
-                            inSplit
-                              ? `${name} · ${t('workspaceChatSplit.visibleLabel', 'Chat visible in split view')}`
-                              : name
-                          }
+                          aria-label={botPreviewLabel(fact, t, inSplit)}
                           aria-current={isCurrent || undefined}
                           className={botPreviewFaceClassName(fact, signal, isCurrent)}
                           style={{ left: botPreviewFaceStart(index) }}
