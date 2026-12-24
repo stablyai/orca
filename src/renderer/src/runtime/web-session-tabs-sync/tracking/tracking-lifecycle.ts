@@ -15,6 +15,7 @@ import {
   sessionTabsEnvironmentsByWorktree,
   lastHostTerminalTabCountByWorktree,
   sessionTabsInventoryOmissionsByWorktree,
+  hostSessionGroupIdByLocalKey,
   hostSessionTabIdByLocalKey,
   hostSessionTabMappingKeysByEnvironmentAndWorktree,
   markHostSessionTabMappingsChanged,
@@ -33,9 +34,9 @@ import {
 import { clearWebSessionReorderIntentsForWorktree } from '../navigation/web-session-reorder-intent'
 import { clearWebSessionCloseIntentsForWorktree } from '../closing/web-session-close-intent'
 import {
-  forgetMirroredTerminalHandles,
-  resetMirroredTerminalHandlesForTests
-} from '../terminal-handles/mirrored-terminal-handle-index'
+  forgetMirroredTerminalTabs,
+  resetMirroredTerminalTabsForTests
+} from '../terminal-handles/mirrored-terminal-tab-index'
 import {
   forgetRetiredEpochCensuses,
   resetRetiredEpochCensusesForTests
@@ -58,6 +59,16 @@ import { clearHostMirrorHandleGapVerdictsForEnvironment } from '@/lib/agent-sess
 import { createBoundedGenerationMap } from '@/lib/bounded-generation-map'
 import { clearHostSessionTabIdMappings } from '../identity/tracking-mappings'
 import { untrackWebSessionTabsWorktree, removeWebSessionTabsEnvironment } from './tracking'
+import {
+  clearDirectlyOpenedChats,
+  clearDirectlyOpenedChatsForWorktree
+} from './directly-opened-chat-tabs'
+import { clearPendingBrowserActivity } from '../frame-drawn/frame-drawn-browser-activity'
+import {
+  clearPendingFrameDrawnFollow,
+  clearPendingFrameDrawnFollowsForEnvironment,
+  resetPendingFrameDrawnFollowsForTests
+} from '../frame-drawn/frame-drawn-follow-intent'
 
 const sessionTabsTrackingGenerations = createBoundedGenerationMap(512)
 
@@ -83,6 +94,7 @@ export function getLatestWebSessionTabsPublicationEpoch(
 }
 
 export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
+  clearDirectlyOpenedChats(() => true)
   latestSessionTabsSnapshotByWorktree.clear()
   replayableSessionTabsSnapshotByWorktree.clear()
   latestReceivedSessionTabsSnapshotByWorktree.clear()
@@ -96,6 +108,7 @@ export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
   resetReceivedSessionTabsFrameSequence()
   lastHostTerminalTabCountByWorktree.clear()
   sessionTabsInventoryOmissionsByWorktree.clear()
+  hostSessionGroupIdByLocalKey.clear()
   hostSessionTabIdByLocalKey.clear()
   hostSessionTabMappingKeysByEnvironmentAndWorktree.clear()
   markHostSessionTabMappingsChanged()
@@ -103,7 +116,9 @@ export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
   sessionTabsTrackingGenerations.reset()
   resetWebSessionBrowserPlacementsForTests()
   resetRetiredEpochCensusesForTests()
-  resetMirroredTerminalHandlesForTests()
+  resetMirroredTerminalTabsForTests()
+  clearPendingBrowserActivity()
+  resetPendingFrameDrawnFollowsForTests()
 }
 
 export function clearWebSessionTabsTrackingForWorktree(
@@ -111,6 +126,7 @@ export function clearWebSessionTabsTrackingForWorktree(
   worktreeId: string
 ): void {
   const key = sessionTabsFreshnessKey(environmentId, worktreeId)
+  clearDirectlyOpenedChatsForWorktree(environmentId, worktreeId)
   latestSessionTabsSnapshotByWorktree.delete(key)
   replayableSessionTabsSnapshotByWorktree.delete(key)
   forgetRetiredEpochCensuses((candidate) => candidate === key)
@@ -127,8 +143,10 @@ export function clearWebSessionTabsTrackingForWorktree(
   clearHostSessionTabIdMappings(environmentId, worktreeId)
   clearWebSessionBrowserPlacementsForWorktree(environmentId, worktreeId)
   clearWebSessionTerminalPlacementsForWorktree(environmentId, worktreeId)
-  forgetMirroredTerminalHandles(environmentId, worktreeId)
+  forgetMirroredTerminalTabs(environmentId, worktreeId)
   forgetVisibleTabPicksForWorktree(environmentId, worktreeId)
+  clearPendingBrowserActivity(environmentId, worktreeId)
+  clearPendingFrameDrawnFollow(worktreeId)
 }
 
 export function clearWebSessionTabsTrackingForEnvironment(environmentId: string): void {
@@ -137,6 +155,7 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
     return
   }
   const keyPrefix = `${trimmedEnvironmentId}:`
+  clearDirectlyOpenedChats((key) => key.startsWith(keyPrefix))
   sessionTabsTrackingGenerations.advance(trimmedEnvironmentId)
   forgetRetiredEpochCensuses((key) => key.startsWith(keyPrefix))
   for (const key of latestSessionTabsSnapshotByWorktree.keys()) {
@@ -188,6 +207,7 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
     for (const mappingKeys of mappingKeysByWorktree.values()) {
       for (const mappingKey of mappingKeys) {
         hostSessionTabIdByLocalKey.delete(mappingKey)
+        hostSessionGroupIdByLocalKey.delete(mappingKey)
       }
     }
     hostSessionTabMappingKeysByEnvironmentAndWorktree.delete(trimmedEnvironmentId)
@@ -200,7 +220,9 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
   clearHostMirrorHandleGapVerdictsForEnvironment(trimmedEnvironmentId)
   clearAllWebRuntimeWakeTerminalRespawn()
   clearWebRuntimeInitialTerminalBootstrapsForEnvironment(trimmedEnvironmentId)
-  forgetMirroredTerminalHandles(trimmedEnvironmentId)
+  forgetMirroredTerminalTabs(trimmedEnvironmentId)
+  clearPendingBrowserActivity(trimmedEnvironmentId)
+  clearPendingFrameDrawnFollowsForEnvironment(trimmedEnvironmentId)
 }
 
 export function getWebSessionTabsTrackingGeneration(environmentId: string): number {

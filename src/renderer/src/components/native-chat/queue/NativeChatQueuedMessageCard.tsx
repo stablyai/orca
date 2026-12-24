@@ -1,32 +1,36 @@
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
+import {
+  NativeChatReplyQuoteChip,
+  nativeChatReplySummaryOmits
+} from '../composer/reply/NativeChatReplyQuoteChip'
+import { nativeChatReplyQuoteOf } from '../composer/reply/native-chat-reply-quote'
 import type { QueuedMessageDragPresentation } from '@/components/native-chat/queue/NativeChatQueuedMessageRows'
 import { useId, useState } from 'react'
-import { AlertCircle, CornerDownRight, ListEnd, Pencil, Send, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { AlertCircle, ListEnd } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
-  queuedMessageCardSteers,
+  queuedMessageCardOffersSend,
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
-import { NativeChatTypedByQueuedLine } from '@/components/native-chat/NativeChatTypedByTag'
-import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
+import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
+import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
+import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
+import { queuedMessageCardSendNow } from '@/components/native-chat/queue/NativeChatQueuedMessageSendNow'
+import { QueuedMessageSendButton } from '@/components/native-chat/queue/NativeChatQueuedMessageSendButton'
 import type { QueuedMessagesPendingAction } from '@/components/native-chat/queue/use-structured-agent-session-queued-messages'
 import { useNativeChatClippedLine } from '@/components/native-chat/queue/use-native-chat-clipped-line'
 import {
-  QUEUED_ROW_REVEAL,
-  QueuedMessageExpandToggle,
-  QueuedMessageRowTool
+  QUEUED_ROW_INSET_VAR,
+  QUEUED_ROW_TARGET,
+  QueuedMessageRowTools,
+  queuedRowToolsStyle
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import {
@@ -35,17 +39,16 @@ import {
 } from '@/components/native-chat/queue/editing/NativeChatQueuedMessageComposer'
 import type { QueuedMessageInlineEditor } from '@/components/native-chat/queue/editing/native-chat-queued-edit-session'
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
-import {
-  NATIVE_CHAT_UNKERNED_CSS,
-  nativeChatTextHasUnkernedRun
-} from '@/components/native-chat/composer/editor/native-chat-unkerned-runs'
+import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
+import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
 
 /** The visible caption under the text; the default waiting hold needs none. */
 export function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName?: string,
   statedFailures: readonly AgentSessionFailureFact[] = [],
-  t: Translate = translate
+  t: Translate = translate,
+  agentWorking = false
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -60,6 +63,12 @@ export function queuedMessageCardCaption(
     case 'paused':
       // Localize known pause markers; unknown newer-host markers fall back to a plain pause.
       if (card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
+        if (card.automationRun && agentWorking) {
+          return t(
+            'components.native-chat.queuedMessages.couldNotSendRetryAfterTurn',
+            "Couldn't send · retry after this turn"
+          )
+        }
         // Its Send shows only while the agent is idle; the words match what is on the card.
         return card.waitsForAgent
           ? t(
@@ -70,39 +79,10 @@ export function queuedMessageCardCaption(
       }
       return t('components.native-chat.queuedMessages.paused', 'Paused')
     case 'sending':
-      return t('components.native-chat.messageSending', 'Sending…')
     case 'turn':
     case 'queue-paused':
       // Plainly queued; a paused queue's header row carries the why.
       return null
-  }
-}
-
-/** Steer's or Send's label and tooltip: Steer only into a turn that is running (`queuedMessageCardSteers`). */
-export function queuedMessageCardSendNow(
-  card: QueuedMessageCard,
-  agentWorking: boolean,
-  t: Translate = translate
-): {
-  /** Steer's ↳, or Send's paper plane. */
-  steers: boolean
-  label: string
-  hint: string
-} {
-  if (!agentWorking || !queuedMessageCardSteers(card)) {
-    return {
-      steers: false,
-      label: t('components.native-chat.queuedMessages.send', 'Send'),
-      hint: t('components.native-chat.queuedMessages.sendHint', 'Send this message now')
-    }
-  }
-  return {
-    steers: true,
-    label: t('components.native-chat.queuedMessages.steer', 'Steer'),
-    hint: t(
-      'components.native-chat.queuedMessages.steerHint',
-      'Send now, while the agent keeps working'
-    )
   }
 }
 
@@ -113,7 +93,9 @@ export function NativeChatQueuedMessageCard({
   statedFailures,
   showsSteerShortcut,
   agentWorking,
+  steerInterrupts = false,
   steerHeld = false,
+  hideSwitchBadge = false,
   pending = null,
   onSteer,
   onDelete,
@@ -132,8 +114,12 @@ export function NativeChatQueuedMessageCard({
   showsSteerShortcut: boolean
   /** The agent is working: a steerable card's action reads Steer, otherwise Send. */
   agentWorking: boolean
+  /** Sending into the running turn cancels it first: Steer reads Interrupt & send. */
+  steerInterrupts?: boolean
   /** The chat reads Stopping: the card waits for the stop (`NativeChatQueuedMessageList`). */
   steerHeld?: boolean
+  /** Hide the "Switches to <agent>" badge before any turn has started. */
+  hideSwitchBadge?: boolean
   /** Disable the card during its own action or Clear all; spin only the pressed action. */
   pending?: QueuedMessagesPendingAction | null
   onSteer: () => void
@@ -149,23 +135,29 @@ export function NativeChatQueuedMessageCard({
   drag?: QueuedMessageDragPresentation
 }): React.JSX.Element {
   const t = useTranslate()
-  const caption = queuedMessageCardCaption(card, agentName, statedFailures, t)
-  const line = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  const caption = queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
+  const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
+  // in full so the user can check what the agent will read.
+  const replyQuote = nativeChatReplyQuoteOf(cardText)
+  const line = replyQuote ? replyQuote.rest.trim() : cardText
   const returned = card.state === 'returned'
   const attention = queuedMessageCardNeedsAttention(card)
   const failed = attention && caption !== null
-  const sendNow = queuedMessageCardSendNow(card, agentWorking, t)
+  const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
+  // A retry that would cancel the running turn says so instead of reading Retry.
+  const retries = failed && sendNow.action !== 'interrupt'
   const busy = pending !== null
-  const isMac = isMacPlatform()
   // Allow inspecting clipped text before acting; another agent may have authored the card.
   const [expanded, setExpanded] = useState(false)
   const [clipped, measureLine] = useNativeChatClippedLine(false)
+  const [quoteClipped, measureQuote] = useNativeChatClippedLine(false)
   const textId = useId()
-  const sender = card.from ? (
-    <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
-  ) : card.typedByOther ? (
-    <NativeChatTypedByQueuedLine typist={card.typedByOther} />
-  ) : null
+  const typist = useOtherPersonTypist(card.typist)
+  const sender =
+    card.from || card.automationRun || card.itemOwner || typist ? (
+      <QueuedMessageSender card={card} typist={typist} chatWorktreeId={chatWorktreeId} />
+    ) : null
   if (editor) {
     return (
       // The editor fills the row, so a drop anywhere on the card reaches it.
@@ -179,59 +171,30 @@ export function NativeChatQueuedMessageCard({
       </li>
     )
   }
-  const steer =
-    card.hold === 'sending' || card.waitsForAgent ? null : (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant={showsSteerShortcut ? 'queued-head-steer' : 'chat-tool'}
-            size="xs"
-            data-queued-message-send
-            onClick={onSteer}
-            disabled={steerHeld || busy}
-          >
-            <NativeChatPendingIcon pending={pending === 'send'} className="size-3">
-              {failed && drag?.grip ? (
-                <AlertCircle className="size-3 text-destructive" />
-              ) : sendNow.steers ? (
-                <CornerDownRight className="size-3" />
-              ) : (
-                <Send className="size-3" />
-              )}
-            </NativeChatPendingIcon>
-            {failed ? t('components.native-chat.queuedMessages.retry', 'Retry') : sendNow.label}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          <span className="flex items-center gap-2">
-            <span>{failed ? caption : sendNow.hint}</span>
-            {showsSteerShortcut ? (
-              <ShortcutKeyCombo keys={isMac ? ['⌘', '⇧', '⏎'] : ['Ctrl', 'Shift', 'Enter']} />
-            ) : null}
-          </span>
-        </TooltipContent>
-      </Tooltip>
-    )
+  const switchBadge =
+    !caption && card.switchesTo && !hideSwitchBadge ? (
+      <QueuedMessageSwitchBadge
+        agent={card.switchesTo}
+        waitsForBackgroundTasks={card.waitsForBackgroundTasks === true}
+      />
+    ) : null
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
-  // Tools fade in over the line's end, so the row reserves no empty space for them at rest.
-  const toolCount =
-    (expanded || clipped ? 1 : 0) + (card.hold === 'sending' ? 0 : 1) + (editable ? 1 : 0)
-  // Shown while open or acting, so a pressed tool never vanishes under a pointer that left.
-  const toolsPinned = expanded || busy
-  const rowStyle: React.CSSProperties & { '--queued-tools-mask': string } = {
-    ...drag?.rowStyle,
-    '--queued-tools-mask': `linear-gradient(to left, transparent ${toolCount * 24}px, #000 ${toolCount * 24 + 16}px)`
-  }
+  const toolCount = editable ? 2 : 1
   return (
     <li
       ref={drag?.rowRef}
-      style={rowStyle}
+      style={drag?.rowStyle}
       data-queued-message-id={card.messageId}
       data-queued-message-state={card.state}
       // Touch has no hover: a tap focuses the row, and focus-within reveals its tools there only, so a mouse click never pins them.
       tabIndex={-1}
-      className="group/queued relative rounded-md py-1 pr-1 pl-1.5 outline-none hover:bg-accent/50 has-[:focus-visible]:bg-accent/50 [@media(hover:none)]:focus-within:bg-accent/50"
+      className={cn(
+        'group/queued relative px-2.5 py-1.5 outline-none',
+        // Lit while the chat's composer shows Steer queued: the card that press would send.
+        showsSteerShortcut &&
+          !busy &&
+          '[[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-accent'
+      )}
     >
       {drag?.insertion ? (
         <span
@@ -242,7 +205,7 @@ export function NativeChatQueuedMessageCard({
           )}
         />
       ) : null}
-      <div className="flex min-h-6 items-center gap-2">
+      <div className={cn('flex gap-1', expanded ? 'items-start' : 'items-center')}>
         <span className="relative flex size-3.5 shrink-0 items-center justify-center">
           {attention && !drag?.grip ? (
             <AlertCircle className="size-3.5 text-destructive" aria-hidden />
@@ -261,24 +224,42 @@ export function NativeChatQueuedMessageCard({
         <div
           className={cn(
             'min-w-0 flex-1',
-            toolCount > 0 &&
-              (toolsPinned
+            // The line fades out under the revealed tools; shown while acting, so a pressed tool never vanishes.
+            expanded
+              ? '[padding-right:var(--queued-tools-width)]'
+              : busy
                 ? '[mask-image:var(--queued-tools-mask)]'
-                : 'group-hover/queued:[mask-image:var(--queued-tools-mask)] group-has-[:focus-visible]/queued:[mask-image:var(--queued-tools-mask)] [@media(hover:none)]:group-focus-within/queued:[mask-image:var(--queued-tools-mask)]')
+                : 'group-hover/queued:[mask-image:var(--queued-tools-mask)] group-has-[:focus-visible]/queued:[mask-image:var(--queued-tools-mask)] [@media(hover:none)]:group-focus-within/queued:[mask-image:var(--queued-tools-mask)]'
           )}
+          style={queuedRowToolsStyle(toolCount)}
         >
           {sender}
-          {expanded ? null : (
-            <p ref={measureLine} className="truncate text-sm text-foreground" title={line}>
-              {line}
-            </p>
+          {expanded ? (
+            <QueuedMessageFullText id={textId} text={line} quote={replyQuote} />
+          ) : (
+            <>
+              {line ? (
+                <p ref={measureLine} className="truncate text-sm text-foreground" title={line}>
+                  {line}
+                </p>
+              ) : null}
+              {replyQuote ? (
+                <NativeChatReplyQuoteChip
+                  quote={replyQuote}
+                  className="mb-0"
+                  measureExcerpt={measureQuote}
+                />
+              ) : null}
+            </>
           )}
           {caption ? (
             <p
               className={cn(
                 'truncate text-xs',
                 returned ? 'text-destructive' : 'text-muted-foreground',
-                failed && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
+                retries &&
+                  queuedMessageCardOffersSend(card, agentWorking) &&
+                  'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
             >
               {attention && drag?.grip ? (
@@ -289,69 +270,57 @@ export function NativeChatQueuedMessageCard({
               ) : null}
               {caption}
             </p>
-          ) : null}
+          ) : card.waitsForBackgroundTasks ? null : (
+            switchBadge
+          )}
         </div>
-        <div className="relative flex shrink-0 items-center gap-1">
-          {toolCount > 0 ? (
-            <div
+        {/* Each glyph's own box spacing (an icon button's 5px, the image count's padding) sets the even
+            rhythm. A 1px seam separates every target, the hover-revealed tools included: at a fractional x
+            the browser hit-tests a point up to 1px left of a box, so flush targets each lose a sliver. */}
+        <div className={cn('relative flex shrink-0 items-center gap-px', QUEUED_ROW_INSET_VAR)}>
+          <QueuedMessageRowTools
+            busy={busy}
+            deleting={pending === 'delete'}
+            editDisabled={editDisabled}
+            onEdit={editable ? onEdit : undefined}
+            onDelete={onDelete}
+          />
+          {card.images ? (
+            <QueuedMessageImageCount
+              images={card.images}
+              // 1px less after the digit, whose own side bearing already widens the gap to the chevron.
               className={cn(
-                'absolute inset-y-0 right-full flex items-center transition-opacity motion-reduce:transition-none',
-                !toolsPinned && QUEUED_ROW_REVEAL
+                'h-6 rounded-md pr-[calc(var(--queued-row-inset)-1px)] pl-(--queued-row-inset)',
+                QUEUED_ROW_TARGET
               )}
-            >
-              {expanded || clipped ? (
-                <QueuedMessageExpandToggle
-                  expanded={expanded}
-                  controls={expanded ? textId : undefined}
-                  onToggle={() => setExpanded(!expanded)}
-                />
-              ) : null}
-              {editable ? (
-                <QueuedMessageRowTool
-                  label={t('components.native-chat.queuedMessages.editMessage', 'Edit message')}
-                  disabled={busy || editDisabled}
-                  onClick={onEdit}
-                >
-                  <Pencil className="size-3.5" />
-                </QueuedMessageRowTool>
-              ) : null}
-              {/* Nothing acts on a send still on its way: the host holds no card for it yet. */}
-              {card.hold === 'sending' ? null : (
-                <QueuedMessageRowTool
-                  label={t('components.native-chat.queuedMessages.delete', 'Delete')}
-                  disabled={busy}
-                  onClick={onDelete}
-                >
-                  <NativeChatPendingIcon pending={pending === 'delete'} className="size-3.5">
-                    <Trash2 className="size-3.5" />
-                  </NativeChatPendingIcon>
-                </QueuedMessageRowTool>
-              )}
-            </div>
+            />
           ) : null}
-          {card.images ? <QueuedMessageImageCount images={card.images} /> : null}
-          {/* Steer keeps one column on every row; at rest it shows only where ⌘⇧⏎ or a retry would act. */}
-          {steer ? (
-            <div
-              className={cn(
-                'flex transition-opacity motion-reduce:transition-none',
-                !(showsSteerShortcut || attention || busy) && QUEUED_ROW_REVEAL
-              )}
-            >
-              {steer}
-            </div>
+          {expanded ||
+          clipped ||
+          (replyQuote && (quoteClipped || nativeChatReplySummaryOmits(replyQuote))) ? (
+            <QueuedMessageExpandToggle
+              expanded={expanded}
+              controls={expanded ? textId : undefined}
+              onToggle={() => setExpanded(!expanded)}
+            />
+          ) : null}
+          {/* Every row keeps its own Steer at rest, since each sends that one message. A command
+              never steers: its Send shows only while the agent is idle. */}
+          {queuedMessageCardOffersSend(card, agentWorking) ? (
+            <QueuedMessageSendButton
+              sendNow={sendNow}
+              failure={retries ? caption : null}
+              sending={pending === 'send'}
+              busy={busy}
+              held={steerHeld}
+              showsShortcut={showsSteerShortcut}
+              showsFailureGlyph={Boolean(drag?.grip)}
+              onSend={onSteer}
+            />
           ) : null}
         </div>
       </div>
-      {expanded ? (
-        <p
-          id={textId}
-          className="scrollbar-sleek mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap break-words pl-5.5 text-sm text-foreground"
-          style={nativeChatTextHasUnkernedRun(line) ? NATIVE_CHAT_UNKERNED_CSS : undefined}
-        >
-          {line}
-        </p>
-      ) : null}
+      {card.waitsForBackgroundTasks ? switchBadge : null}
     </li>
   )
 }

@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow } from 'electron'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { sendScrcpyTouch, type ScrcpyTouchPhase } from '../../emulator/android/scrcpy-control-input'
 import { sendScrcpyInOrder } from '../../emulator/android/scrcpy-input-queue'
@@ -26,20 +26,15 @@ function isScrcpyTouchMessage(value: unknown): value is ScrcpyTouchMessage {
   )
 }
 
-// Live Android pane touches, one fire-and-forget message per pointer phase, so drags reach
-// the scrcpy control socket as they happen instead of being replayed on release.
-export function registerEmulatorScrcpyTouchHandler(): void {
-  ipcMain.removeAllListeners('emulator:scrcpyTouch')
-  ipcMain.on('emulator:scrcpyTouch', (event, touch: unknown) => {
-    if (!BrowserWindow.fromWebContents(event.sender) || !isScrcpyTouchMessage(touch)) {
-      return
-    }
-    // No adb fallback per phase: a v2.4 server stops its video when the control socket ends,
-    // so a pane that still streams has a live socket, and adb would add ~150 ms per event.
-    const control = scrcpyVideoRegistry.control(touch.deviceId)
-    if (control) {
-      // A tap that moves focus must not overtake text still waiting for its paste.
-      void sendScrcpyInOrder(control, () => sendScrcpyTouch(control, touch.type, touch.x, touch.y))
-    }
-  })
+export function handleEmulatorScrcpyTouch(event: Electron.IpcMainEvent, touch: unknown): void {
+  if (!BrowserWindow.fromWebContents(event.sender) || !isScrcpyTouchMessage(touch)) {
+    return
+  }
+  // No adb fallback per phase: a v2.4 server stops its video when the control socket ends,
+  // so a pane that still streams has a live socket, and adb would add ~150 ms per event.
+  const control = scrcpyVideoRegistry.control(touch.deviceId)
+  if (control) {
+    // A tap that moves focus must not overtake text still waiting for its paste.
+    void sendScrcpyInOrder(control, () => sendScrcpyTouch(control, touch.type, touch.x, touch.y))
+  }
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_SOURCES,
   type ConnectorSource
@@ -10,13 +11,19 @@ import { refused, type ConversationKey, type Delivery } from './external-convers
 
 export type DeliveryReceiptDb = OrchestrationDb
 
-const RecordedDelivery = z.discriminatedUnion('outcome', [
-  z.object({ outcome: z.literal('accepted') }),
-  z.object({
-    outcome: z.literal('unknown'),
-    reason: z.enum(['writer_failed', 'replayed_after_restart'])
-  })
-])
+const RecordedDelivery = lazyZodSchema(() =>
+  z.discriminatedUnion('outcome', [
+    z.object({
+      outcome: z.literal('accepted'),
+      inTurn: z.literal(true).optional(),
+      muted: z.literal(true).optional()
+    }),
+    z.object({
+      outcome: z.literal('unknown'),
+      reason: z.enum(['writer_failed', 'replayed_after_restart'])
+    })
+  ])
+)
 
 const LOST: Delivery = { outcome: 'unknown', reason: 'replayed_after_restart' }
 
@@ -34,15 +41,24 @@ export class DeliveryReceipts {
   private readonly inFlight = new Map<string, Promise<Delivery>>()
   private leftoversSettled = false
 
-  constructor(private readonly db: () => DeliveryReceiptDb) {}
+  constructor(
+    private readonly db: () => DeliveryReceiptDb,
+    /** Pending while the database code loads: nothing can be recorded yet, and writes wait for it. */
+    private readonly codeLoading: () => Promise<unknown> | null = () => null
+  ) {}
 
   run(
     key: ConversationKey,
     deliveryId: string,
-    method: 'connector.start' | 'connector.send' | 'connector.cancel',
+    // connector.mute: a send a thread's mute held before the agent, which started no turn.
+    method: 'connector.start' | 'connector.send' | 'connector.cancel' | 'connector.mute',
     payload: unknown,
     execute: () => Promise<Delivery>
   ): Promise<Delivery> {
+    const loading = this.codeLoading()
+    if (loading) {
+      return loading.then(() => this.run(key, deliveryId, method, payload, execute))
+    }
     const identity = {
       callerFingerprint: callerFingerprint(key.source),
       requestId: JSON.stringify([key.externalId, deliveryId]),
@@ -51,12 +67,7 @@ export class DeliveryReceipts {
     }
     const flightKey = JSON.stringify([identity.callerFingerprint, identity.requestId])
     const db = this.settledDb()
-    if (
-      !db.getMutationReceipt(identity.callerFingerprint, identity.requestId) &&
-      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) >=
-        CONNECTOR_PENDING_RECEIPT_LIMIT +
-          (method === 'connector.cancel' ? CONNECTOR_CANCEL_RECEIPT_RESERVE : 0)
-    ) {
+    if (!this.admits(key, deliveryId, method)) {
       return Promise.resolve(refused('delivery_backlog_full'))
     }
     let begun: ReturnType<DeliveryReceiptDb['beginMutationReceipt']>
@@ -97,6 +108,27 @@ export class DeliveryReceipts {
     return delivery
   }
 
+  /** Whether `run` would take this delivery now (its receipt exists, or the backlog has room),
+   *  without writing anything. */
+  admits(
+    key: ConversationKey,
+    deliveryId: string,
+    method: 'connector.start' | 'connector.send' | 'connector.cancel' | 'connector.mute'
+  ): boolean {
+    const db = this.settledDb()
+    return (
+      Boolean(
+        db.getMutationReceipt(
+          callerFingerprint(key.source),
+          JSON.stringify([key.externalId, deliveryId])
+        )
+      ) ||
+      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) <
+        CONNECTOR_PENDING_RECEIPT_LIMIT +
+          (method === 'connector.cancel' ? CONNECTOR_CANCEL_RECEIPT_RESERVE : 0)
+    )
+  }
+
   /** A send whose words another delivery's turn carried: it settles as that delivery did, and its
    *  receipt records it, so a resend replays it rather than running it again. */
   async carried<Result extends { outcome: string }>(
@@ -121,7 +153,7 @@ export class DeliveryReceipts {
     const fingerprint = callerFingerprint(key.source)
     return (
       this.inFlight.has(JSON.stringify([fingerprint, requestId])) ||
-      Boolean(this.settledDb().getMutationReceipt(fingerprint, requestId))
+      Boolean(this.recordedDb()?.getMutationReceipt(fingerprint, requestId))
     )
   }
 
@@ -133,12 +165,29 @@ export class DeliveryReceipts {
     if (running) {
       return running
     }
-    const row = this.settledDb().getMutationReceipt(fingerprint, requestId)
+    const row = this.recordedDb()?.getMutationReceipt(fingerprint, requestId)
     if (row?.state !== 'completed') {
       return Promise.resolve(null)
     }
     const recorded = RecordedDelivery.safeParse(JSON.parse(row.receipt ?? 'null'))
     return Promise.resolve(recorded.success ? recorded.data : LOST)
+  }
+
+  /** What a send a thread's mute held came to, so a resend replays it without a turn's automations;
+   *  null for any other delivery. Another payload under its id is refused, as `run` refuses it. */
+  heldByMute(key: ConversationKey, deliveryId: string, payload: unknown): Promise<Delivery> | null {
+    const requestId = JSON.stringify([key.externalId, deliveryId])
+    const row = this.recordedDb()?.getMutationReceipt(callerFingerprint(key.source), requestId)
+    if (row?.method !== 'connector.mute') {
+      return null
+    }
+    return row.payload_hash === hashCanonical(payload)
+      ? this.recorded(key, deliveryId).then((recorded) => recorded ?? LOST)
+      : Promise.resolve(refused('delivery_id_reused'))
+  }
+
+  private recordedDb(): DeliveryReceiptDb | null {
+    return this.codeLoading() ? null : this.settledDb()
   }
 
   private settledDb(): DeliveryReceiptDb {

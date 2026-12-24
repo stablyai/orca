@@ -1,22 +1,76 @@
-import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
-import type { ClaudePromptClaim } from '../permissions/claude-prompt-registry'
+import {
+  isClaudeElicitationReply,
+  type ClaudePromptClaim,
+  type ClaudePromptReply
+} from '../permissions/claude-prompt-registry'
 import {
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { providerDiagnosticOf } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { CLAUDE_STOP_GRACE_MS } from './claude-request-end-wait'
 
 const INTERRUPT_CANCEL_QUEUED_CAPABILITY = 'interrupt_cancel_queued_v1'
+/** Claude names the turns a schedule starts. */
+const WAKEUP_SOURCE_CAPABILITY = 'lifecycle_wakeup_source_v1'
 
 export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession): boolean {
   return session.capabilities.includes(INTERRUPT_CANCEL_QUEUED_CAPABILITY)
 }
 
 export type ClaudeTurnCancellationGuard = () => boolean | Promise<boolean>
+
+/** A card Claude drops after Orca's interrupt records that its turn ended, unless Claude refused. */
+async function interruptMarkingOpenCards<T>(
+  session: ClaudeSession,
+  interrupt: () => Promise<T>
+): Promise<T> {
+  const unmark = session.translator?.journalPrompts.markTurnStopped()
+  try {
+    return await interrupt()
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      unmark?.()
+    }
+    throw error
+  }
+}
+
+/** Turn-only interrupt via the Agent SDK query's own interrupt(), keeping queued sends and the process. */
+export async function interruptClaudeTurnOnly(
+  request: { sessionId: string; turnId: string; fence: number },
+  sessions: Map<string, ClaudeSession>,
+  timeoutMs?: number
+): Promise<AgentSessionCancelOutcome> {
+  const session = sessions.get(request.sessionId)
+  if (!session || session.fence !== request.fence) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const liveTurnId = session.translator?.currentTurnId ?? null
+  if (liveTurnId !== request.turnId && session.translator?.commandTurnId !== request.turnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const boundedTimeoutMs = Math.min(timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
+  try {
+    await interruptMarkingOpenCards(session, () =>
+      session.connection.interrupt({ timeoutMs: boundedTimeoutMs })
+    )
+    return { cancelled: true, turnId: request.turnId }
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      const detail = providerDiagnosticOf(error)
+      return { cancelled: false, refusal: detail ? { detail } : {} }
+    }
+    throw error
+  }
+}
 
 /** Cancel queued sends atomically when supported; otherwise withdraw UUIDs from the interrupt receipt. */
 export async function cancelClaudeTurn(
@@ -25,7 +79,7 @@ export async function cancelClaudeTurn(
   isCurrent: ClaudeTurnCancellationGuard = () => true,
   onDispatchSettledLate?: ClaudeLateDispatchSettlement,
   stoppedAt?: number
-): Promise<{ cancelled: boolean }> {
+): Promise<AgentSessionCancelOutcome> {
   // Interrupt is session-scoped; recheck ownership immediately before sending.
   const remaining = () =>
     stoppedAt === undefined
@@ -37,10 +91,12 @@ export async function cancelClaudeTurn(
   }
   const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
   try {
-    const receipt = await session.connection.interrupt({
-      ...(cancelQueued ? { cancelQueued: true } : {}),
-      timeoutMs: interruptTimeout
-    })
+    const receipt = await interruptMarkingOpenCards(session, () =>
+      session.connection.interrupt({
+        ...(cancelQueued ? { cancelQueued: true } : {}),
+        timeoutMs: interruptTimeout
+      })
+    )
     if (cancelQueued) {
       settleCancelledClaudeDispatchWaiters(session, receipt?.cancelled ?? [], onDispatchSettledLate)
     } else {
@@ -62,9 +118,10 @@ export async function cancelClaudeTurn(
     }
     return { cancelled: true }
   } catch (error) {
-    // Only an explicit refusal proves the interrupt had no effect.
+    // Only an explicit refusal proves the interrupt had no effect; it lets Stop end the process.
     if (error instanceof ClaudeControlRequestError) {
-      return { cancelled: false }
+      const detail = providerDiagnosticOf(error)
+      return { cancelled: false, refusal: detail ? { detail } : {} }
     }
     throw error
   }
@@ -131,12 +188,44 @@ export async function stopCurrentClaudeBackgroundTasks(input: {
 export async function answerClaudePrompt(
   session: ClaudeSession,
   claim: ClaudePromptClaim,
-  reply: PermissionResult
+  reply: ClaudePromptReply
 ): Promise<void> {
   if (!session.prompts.ownsClaim(claim)) {
     throw new Error(`claude is no longer waiting on ${claim.itemId}`)
   }
   session.prompts.forget(claim.found.prompt)
   claim.found.prompt.settle(reply)
-  session.translator?.journalPrompts.resolve(claim.found.prompt.promptKey)
+  session.translator?.journalPrompts.resolve(
+    claim.found.prompt.promptKey,
+    !isClaudeElicitationReply(reply) || reply.action === 'accept'
+  )
+}
+
+/** Which background-task stops a live chat supports. */
+export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string) => {
+    const session = sessions.get(sessionId)
+    return session
+      ? {
+          supportsTaskStop: true,
+          supportsStopAll: true,
+          // Why: without atomic queued cancellation a failed withdrawal could still run after Stop,
+          // and a kept agent launched without per-task stops ends its tasks on interrupt anyway.
+          // A live schedule has no Stop of its own, so only ending the agent stops it.
+          turnStopSparesTasks:
+            supportsClaudeQueuedInterruptCancellation(session) &&
+            session.capabilities.includes(WAKEUP_SOURCE_CAPABILITY) &&
+            !session.schedules.any &&
+            keptClaudeAgentRelay(session.connection)?.sparesTasks !== false
+        }
+      : undefined
+  }
+}
+
+/** The adapter's `relayOpenWork`: a chat's open work for the daemon's detached idle stop. */
+export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null => {
+    const session = sessions.get(sessionId)
+    return session ? claudeRelayOpenWork(session, rootTurnRunning) : null
+  }
 }

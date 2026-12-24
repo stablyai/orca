@@ -2,6 +2,9 @@
 // with its photos, and a request id where the host dedupes by one; a failure says why in a toast.
 import { useEffect, useSyncExternalStore } from 'react'
 import {
+  BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY,
+  BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY,
+  BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
@@ -10,12 +13,16 @@ import {
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
 } from '../../../../src/shared/bots/bot-item-pending-comments'
+import type { Bot } from '../../../../src/shared/bot-types'
+import { botSharePersonName } from '../../../../src/shared/bots/bot-home-of'
 import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import { rereadBotItemViews } from '../../../../src/shared/bots/bot-item-view-rereads'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { commentOnBotItem } from './bot-item-operations'
 import { botItemWriteFailure } from './use-bot-item-moves'
+import { phoneBotItemReturnText } from './phone-bot-item-refused-reply'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 
@@ -25,7 +32,9 @@ export function usePhoneBotItemPendingComments({
   uid,
   events,
   hostName,
-  showToast
+  showToast,
+  draftKey,
+  shareViewer
 }: {
   client: RpcClient | null
   /** One item on one host. */
@@ -34,33 +43,63 @@ export function usePhoneBotItemPendingComments({
   events: readonly BotItemEvent[]
   hostName: string
   showToast: (message: string) => void
+  /** The item's comment box draft, which a refused reply's words go back to. */
+  draftKey: string
+  shareViewer?: Bot['shareViewer']
 }) {
   const t = useMobileTranslation()
   const requestIds = useRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
   const skills = useRouteCapability(BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY)
+  const questionIds = useRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
+  const plain = useRouteCapability(BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY)
+  const skipped = useRouteCapability(BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY)
+  const person = shareViewer
+    ? {
+        accountId: shareViewer.accountId,
+        name: botSharePersonName({ shareViewer }, shareViewer.accountId)
+      }
+    : undefined
   return usePendingComments(key, events, {
     post: async (entry) => {
       const outcome = client
         ? await commentOnBotItem(client, uid, botItemPendingCommentText(entry), {
             images: entry.paths,
             requestId: entry.requestId ?? undefined,
-            skills: entry.skills
+            skills: entry.skills,
+            questionId: entry.questionId ?? undefined,
+            plain: entry.plain,
+            skipped: entry.skipped
           })
         : ({ kind: 'not-sent' } as const)
       if (outcome.kind !== 'done') {
         const message = botItemWriteFailure(outcome, hostName, t)
+        // The host's code goes along: a reply to a question since replaced is dropped, not retried.
         throw outcome.kind === 'unknown'
           ? new BotItemCommentMayHaveArrived(message)
-          : new Error(message)
+          : Object.assign(
+              new Error(message),
+              outcome.kind === 'refused' ? { code: outcome.code } : {}
+            )
       }
       return outcome.result
     },
-    failed: (error) => showToast(error instanceof Error ? error.message : String(error)),
+    failed: (error, replaced) =>
+      showToast(
+        replaced
+          ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
+          : error instanceof Error
+            ? error.message
+            : String(error)
+      ),
+    returnText: phoneBotItemReturnText(key, draftKey),
+    // The host has a question the page hasn't read: the page open now (maybe not the one this was
+    // sent from, after Back and the item again) reads it, so its box stops naming the old one.
+    refresh: () => rereadBotItemViews(key),
     requestIds,
-    // The phone's ask card answers through its own send, so typed comments carry no question.
-    questionIds: false,
-    // Nor do they ever opt out of answering: the phone's box has no reply mark to close.
-    plain: false,
-    skills
+    questionIds,
+    plain,
+    skills,
+    skipped,
+    ...(person ? { person } : {})
   })
 }

@@ -3,6 +3,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
+import { editorNavigationHistory } from '../navigation/navigation-history'
 import { remapOpenEditorTabsForPathChange } from './remap-open-editor-tabs-for-path-change'
 import {
   drawTabsFromMain,
@@ -48,6 +49,73 @@ describe('remapOpenEditorTabsForPathChange', () => {
   })
 
   afterEach(() => main.close())
+
+  it('keeps cursor history on the renamed open file across Back and Forward', async () => {
+    const worktreeId = 'wt-history'
+    const origin = {
+      worktreeId,
+      runtimeEnvironmentId: null,
+      filePath: '/repo/caller.ts',
+      relativePath: 'caller.ts',
+      line: 5,
+      column: 17
+    }
+    const destination = { ...origin, filePath: '/repo/sum.ts', relativePath: 'sum.ts', line: 1 }
+    for (const file of [origin, destination]) {
+      useAppStore
+        .getState()
+        .openFile({ ...file, language: 'typescript', mode: 'edit' }, { preview: false })
+      editorNavigationHistory.record(file)
+    }
+    try {
+      await remap({
+        fromPath: '/repo/caller.ts',
+        toPath: '/repo/invoice.ts',
+        worktreePath: '/repo',
+        worktreeId,
+        owner: localMoveOwner(worktreeId)
+      })
+      expect(editorNavigationHistory.back(worktreeId, destination)).toEqual({
+        ...origin,
+        filePath: '/repo/invoice.ts',
+        relativePath: 'invoice.ts'
+      })
+      expect(editorNavigationHistory.forward(worktreeId)).toEqual(destination)
+    } finally {
+      editorNavigationHistory.clear(worktreeId)
+    }
+  })
+
+  it('leaves a staged diff on its index path while the unstaged diff follows the moved file', async () => {
+    const state = useAppStore.getState()
+    state.openDiff('wt-1', '/repo/src/index.ts', 'src/index.ts', 'typescript', true, {
+      preview: false
+    })
+    state.openDiff('wt-1', '/repo/src/index.ts', 'src/index.ts', 'typescript', false, {
+      preview: false
+    })
+    const staged = useAppStore.getState().openFiles.find((file) => file.diffSource === 'staged')!
+
+    await remap({
+      fromPath: '/repo/src/index.ts',
+      toPath: '/repo/src/renamed.ts',
+      worktreePath: '/repo',
+      worktreeId: 'wt-1',
+      owner: localMoveOwner('wt-1')
+    })
+
+    const { openFiles } = useAppStore.getState()
+    // Explorer moves only the working file; the index still holds the staged change at its old path.
+    expect(openFiles.find((file) => file.diffSource === 'staged')).toMatchObject({
+      id: staged.id,
+      filePath: '/repo/src/index.ts',
+      relativePath: 'src/index.ts'
+    })
+    expect(openFiles.find((file) => file.diffSource === 'unstaged')).toMatchObject({
+      filePath: '/repo/src/renamed.ts',
+      relativePath: 'src/renamed.ts'
+    })
+  })
 
   it('moves only the renaming host’s editor of a same-id twin, with its draft and preview', async () => {
     const state = useAppStore.getState()

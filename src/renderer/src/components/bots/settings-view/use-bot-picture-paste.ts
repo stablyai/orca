@@ -1,11 +1,17 @@
 // A pasted image becomes the bot's picture, with Undo; text fields keep their own paste.
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
-import { avatarPngFromBlob, BotAvatarIntakeFailure, pastedAvatarSource } from '../bot-avatar-intake'
-import { useIntakeErrorMessage } from '../BotPictureIntakeLine'
-import { pictureMascotIndex } from '../BotPicturePicker'
+import {
+  avatarPngFromBlob,
+  BotAvatarIntakeFailure,
+  pastedAvatarSource
+} from '../avatars/bot-avatar-intake'
+import { setWaitingPicture } from '../avatars/avatar-generation-requests'
+import { useIntakeErrorMessage } from '../avatars/BotPictureIntakeLine'
+import { pictureMascotIndex } from '../avatars/BotPicturePicker'
 import { updateBotReporting } from '../bot-update-reporting'
 
 export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => void {
@@ -29,18 +35,24 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
       picture.value.kind === 'custom' && picture.custom
         ? picture.custom.after
         : pictureMascotIndex(picture.value, picture.custom)
-    void avatarPngFromBlob(image).then(
-      (png) => {
-        picture.upload(png, after)
-        toast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
-          action: { label: t('bots.avatar.intake.undo', 'Undo'), onClick: picture.undo }
-        })
-      },
-      (error: unknown) => {
-        if (error instanceof BotAvatarIntakeFailure) {
-          toast.error(intakeError(error.error))
+    // A choice as the paste begins, so a picture asked for meanwhile doesn't land on top of it.
+    const settle = picture.beginIntake()
+    void avatarPngFromBlob(image)
+      .then(
+        (png) => {
+          // The newer choice: a generated picture still waiting is discarded.
+          setWaitingPicture(botRefKey(bot), null)
+          picture.upload(png, after)
+          toast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
+            action: { label: t('bots.avatar.intake.undo', 'Undo'), onClick: picture.undo }
+          })
+        },
+        (error: unknown) => {
+          if (error instanceof BotAvatarIntakeFailure) {
+            toast.error(intakeError(error.error))
+          }
         }
-      }
-    )
+      )
+      .finally(settle)
   }
 }

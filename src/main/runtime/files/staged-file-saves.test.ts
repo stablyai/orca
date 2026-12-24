@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as FsPromises from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { STAGED_FILE_SAVE_LIMITS } from '../../../shared/file-write/staged-file-save'
 import { StagedFileSaves } from './staged-file-saves'
 
@@ -32,10 +33,13 @@ const createGate = vi.hoisted(
     looseDirectory: false
   })
 )
-const removeGate = vi.hoisted((): { hold: Promise<void> | null; entered: boolean } => ({
-  hold: null,
-  entered: false
-}))
+const removeGate = vi.hoisted(
+  (): { hold: Promise<void> | null; entered: boolean; failAfterRemove: boolean } => ({
+    hold: null,
+    entered: false,
+    failAfterRemove: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
@@ -66,7 +70,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       removeGate.entered = true
       await removeGate.hold
-      return actual.rm(...args)
+      const result = await actual.rm(...args)
+      if (removeGate.failAfterRemove) {
+        removeGate.failAfterRemove = false
+        throw new Error('staged_save_cleanup_failed')
+      }
+      return result
     }
   }
 })
@@ -84,6 +93,7 @@ beforeEach(() => {
   createGate.looseDirectory = false
   removeGate.hold = null
   removeGate.entered = false
+  removeGate.failAfterRemove = false
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -109,6 +119,21 @@ const same = async (path: string) => path
 const PID = 4242
 const ownDir = () => join(staging, String(PID))
 const temps = () => (existsSync(ownDir()) ? readdirSync(ownDir()) : [])
+
+// A large save from a remote host commits through the same guarded write as a one-request save.
+it('lets an explicit staged save recreate a file whose folder was deleted', async () => {
+  const target = join(root, 'src', 'lib', 'a.ts')
+  mkdirSync(join(root, 'src', 'lib'), { recursive: true })
+  writeFileSync(target, 'old\n')
+  const staged = saves()
+  const { saveId } = await staged.begin('conn-1', at(target), 5)
+  await staged.append('conn-1', saveId, 0, Buffer.from('mine\n'))
+  rmSync(join(root, 'src'), { recursive: true })
+
+  const precondition = { expectedSignature: getDiskBaselineSignature('old\n'), allowMissing: true }
+  await expect(staged.commit('conn-1', saveId, precondition, same)).resolves.toEqual({ ok: true })
+  expect(readFileSync(target, 'utf8')).toBe('mine\n')
+})
 
 // E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
@@ -237,6 +262,77 @@ describe('a staged save', () => {
     await staged.abortConnection('conn-1')
   })
 
+  it('keeps a successful commit successful if temp cleanup reports an error', async () => {
+    const staged = saves()
+    const target = join(root, 'cleanup.txt')
+    const { saveId } = await staged.begin('conn-1', at(target), 3)
+    await staged.append('conn-1', saveId, 0, Buffer.from('new'))
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    removeGate.failAfterRemove = true
+
+    try {
+      await expect(staged.commit('conn-1', saveId, undefined, same)).resolves.toEqual({ ok: true })
+      expect(readFileSync(target, 'utf8')).toBe('new')
+      expect(temps()).toEqual([])
+      expect(warning).toHaveBeenCalledWith(
+        '[files] Could not remove staged save:',
+        expect.any(Error)
+      )
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it('hands a staged save to beforeEditorSave only when the guarded write lands', async () => {
+    const staged = saves()
+    const target = join(root, 'MEMORY.md')
+    writeFileSync(target, 'old\n')
+    const recorded: string[] = []
+    const beforeEditorSave = vi.fn(async () => (saved: string) => void recorded.push(saved))
+
+    const first = await staged.begin('conn-1', at(target), 4)
+    await staged.append('conn-1', first.saveId, 0, Buffer.from('new\n'))
+    await expect(
+      staged.commit(
+        'conn-1',
+        first.saveId,
+        { expectedSignature: getDiskBaselineSignature('old\n'), requireLosslessUtf8: true },
+        same,
+        beforeEditorSave
+      )
+    ).resolves.toEqual({ ok: true })
+    expect(beforeEditorSave).toHaveBeenCalledWith(target)
+    expect(recorded).toEqual(['new\n'])
+
+    const stale = await staged.begin('conn-1', at(target), 6)
+    await staged.append('conn-1', stale.saveId, 0, Buffer.from('newer\n'))
+    await expect(
+      staged.commit(
+        'conn-1',
+        stale.saveId,
+        { expectedSignature: getDiskBaselineSignature('old\n'), requireLosslessUtf8: true },
+        same,
+        beforeEditorSave
+      )
+    ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
+
+    const identical = await staged.begin('conn-1', at(target), 4)
+    await staged.append('conn-1', identical.saveId, 0, Buffer.from('new\n'))
+    await expect(
+      staged.commit(
+        'conn-1',
+        identical.saveId,
+        { expectedSignature: getDiskBaselineSignature('old\n'), requireLosslessUtf8: true },
+        same,
+        beforeEditorSave
+      )
+    ).resolves.toMatchObject({ ok: true, unchanged: true })
+
+    expect(beforeEditorSave).toHaveBeenCalledTimes(1)
+    expect(recorded).toEqual(['new\n'])
+    expect(readFileSync(target, 'utf8')).toBe('new\n')
+  })
+
   it("clears at host start its own and exited owners' folders, and nothing a live process holds", async () => {
     for (const owner of [String(PID), '111', '222', '333', 'not-a-pid']) {
       mkdirSync(join(staging, owner), { recursive: true })
@@ -263,5 +359,57 @@ describe('a staged save', () => {
     )
     expect(readFileSync(target, 'utf8')).toBe('old')
     expect(temps()).toEqual([])
+  })
+})
+
+// #31892: a phone upload must never leave a file in the folder unless it commits, nor replace one.
+describe('a staged upload', () => {
+  it('creates the file whole, refuses a taken name, and never commits as a save', async () => {
+    const staged = saves()
+    const target = join(root, 'photo.bin')
+    const bytes = Buffer.from([0, 255, 1, 254, 10, 13])
+    const upload = await staged.begin('conn-1', at(target), bytes.length, 'upload')
+    await staged.append('conn-1', upload.saveId, 0, bytes)
+    expect(existsSync(target)).toBe(false)
+    await expect(staged.commit('conn-1', upload.saveId, undefined, same)).rejects.toThrow(
+      'staged_save_unknown'
+    )
+    await staged.commitUpload('conn-1', upload.saveId, same)
+    expect(readFileSync(target)).toEqual(bytes)
+
+    const taken = join(root, 'taken.txt')
+    const late = await staged.begin('conn-1', at(taken), 3, 'upload')
+    await staged.append('conn-1', late.saveId, 0, Buffer.from('new'))
+    writeFileSync(taken, 'mine')
+    await expect(staged.commitUpload('conn-1', late.saveId, same)).rejects.toThrow('already exists')
+    expect(readFileSync(taken, 'utf8')).toBe('mine')
+    expect(readdirSync(root).filter((name) => name.startsWith('.orca-upload-'))).toEqual([])
+
+    const save = await staged.begin('conn-1', at(taken), 3)
+    await staged.append('conn-1', save.saveId, 0, Buffer.from('new'))
+    await expect(staged.commitUpload('conn-1', save.saveId, same)).rejects.toThrow(
+      'staged_save_unknown'
+    )
+    await staged.abortConnection('conn-1')
+    expect(readFileSync(taken, 'utf8')).toBe('mine')
+    expect(temps()).toEqual([])
+  })
+
+  it('refuses a chunk sent before the last one landed instead of holding it', async () => {
+    const staged = saves()
+    let release = () => {}
+    appendGate.hold = new Promise((resolve) => {
+      release = resolve
+    })
+    const { saveId } = await staged.begin('conn-1', at(join(root, 'a.bin')), 6, 'upload')
+    const first = staged.append('conn-1', saveId, 0, Buffer.from('abc'))
+    await expect(staged.append('conn-1', saveId, 3, Buffer.from('def'))).rejects.toThrow(
+      'staged_save_out_of_order'
+    )
+    release()
+    await first
+    await staged.append('conn-1', saveId, 3, Buffer.from('def'))
+    await staged.commitUpload('conn-1', saveId, same)
+    expect(readFileSync(join(root, 'a.bin'), 'utf8')).toBe('abcdef')
   })
 })

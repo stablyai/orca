@@ -1,5 +1,6 @@
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { classifyGhError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -26,7 +27,7 @@ import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
 
-type PRWorkItemReadOptions = { includeChecksSummary?: boolean }
+type PRWorkItemReadOptions = { includeChecksSummary?: boolean; rejectOnFailure?: boolean }
 
 async function withCompletePRChecks(
   item: MainWorkItem,
@@ -67,7 +68,7 @@ export async function fetchIssueWorkItem(
     if ('pull_request' in item) {
       return null
     }
-    return mapIssueWorkItem(item)
+    return mapIssueWorkItem(item, ownerRepo)
   }
 
   if (connectionId) {
@@ -75,10 +76,15 @@ export async function fetchIssueWorkItem(
     return null
   }
 
-  const { stdout } = await ghExecFileAsync(
-    ['issue', 'view', String(number), '--json', 'number,title,state,url,labels,updatedAt,author'],
-    ghOptions
-  )
+  const fields = 'number,title,state,url,labels,updatedAt,author'
+  const readIssue = (selection: string) =>
+    ghExecFileAsync(['issue', 'view', String(number), '--json', selection], ghOptions)
+  const { stdout } = await readIssue(`${fields},stateReason`).catch((error: unknown) => {
+    if (!/unknown json field: "stateReason"/i.test(extractExecError(error).stderr)) {
+      throw error
+    }
+    return readIssue(fields)
+  })
   return mapIssueWorkItem(JSON.parse(stdout) as Record<string, unknown>)
 }
 
@@ -180,6 +186,9 @@ export async function fetchPullRequestWorkItem(
           ...(mergeMetadata.autoMergeAllowed !== null
             ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed }
             : {}),
+          ...(mergeMetadata.viewerCanMerge !== null
+            ? { viewerCanMerge: mergeMetadata.viewerCanMerge }
+            : {}),
           ...(mergeMethodSettings ? { mergeMethodSettings } : {})
         }
       } catch {
@@ -247,6 +256,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
       readOptions
     )
   }
+  let denied: unknown
   for (const candidate of candidates) {
     try {
       return await fetchPullRequestWorkItem(
@@ -260,10 +270,15 @@ export async function fetchPullRequestWorkItemFromCandidates(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       const classification = classifyGhError(message).type
-      if (classification !== 'not_found' && classification !== 'permission_denied') {
+      if (classification === 'permission_denied') {
+        denied = err
+      } else if (classification !== 'not_found') {
         throw err
       }
     }
+  }
+  if (readOptions?.rejectOnFailure && denied) {
+    throw denied
   }
   return null
 }

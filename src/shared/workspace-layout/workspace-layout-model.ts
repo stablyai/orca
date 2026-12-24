@@ -31,8 +31,11 @@ type LayoutTabFields = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
 }
+
+export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>
 
 export type LayoutTerminalCreation = Pick<
   TerminalTab,
@@ -67,7 +70,7 @@ export type LayoutEditorFile = Omit<
 /** A browser tab minus the live page state its host view reports. */
 export type LayoutBrowserTab = Pick<
   BrowserWorkspace,
-  'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt'
+  'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt' | 'clientHost'
 >
 
 /** A sleeping agent record minus what its pane key and workspace already say. */
@@ -115,7 +118,7 @@ export type WorkspaceLayout = {
 export type WorkspaceLayoutRecords = {
   defaultTabsAppliedByWorkspace?: Record<string, true>
   clientHostedBrowserPagesByWorkspace?: Record<string, PersistedClientHostedBrowserPage[]>
-  /** Panes main dropped while their terminals may run on (layout-owner builds). */
+  /** Panes main dropped while their terminals may run on. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }
 
@@ -141,6 +144,18 @@ export function paneKeyOf(terminalTabId: string, leafId: string): string {
 }
 
 export function tabsInOrder(workspace: WorkspaceLayout): LayoutTab[] {
-  const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
-  return workspace.groups.flatMap((group) => group.tabOrder.flatMap((id) => byId.get(id) ?? []))
+  const byId = new Map<string, LayoutTab>()
+  for (const tab of workspace.tabs) {
+    byId.set(tab.id, tab)
+  }
+  const ordered: LayoutTab[] = []
+  for (const group of workspace.groups) {
+    for (const id of group.tabOrder) {
+      const tab = byId.get(id)
+      if (tab) {
+        ordered.push(tab)
+      }
+    }
+  }
+  return ordered
 }

@@ -1,11 +1,12 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { AppState } from '../../../types'
+import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   assignBrowserPageLoadingOwner,
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import {
   browserWorkspaceMirrorFieldsEqual,
@@ -16,15 +17,21 @@ import {
   normalizeUrl
 } from './browser-page-records'
 import { normalizeBrowserHistoryUrl } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
-import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
+import {
+  linkRecordWrite,
+  replaceTabBuckets
+} from '../../../record-transitions/keyed-record-transitions'
 import {
   browserCertificateFailureEqual,
   browserPageEqual
 } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-tabs'
 
+// Navigation and page-state writes replace one workspace's browser bucket. Naming it in the record's
+// change journal lets journal readers (the bot sidebar attention reader) skip a scan of every
+// browser workspace; the spread keeps surviving keys in order, as linkRecordWrite requires.
 export function createBrowserPageStateActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'updateBrowserTabPageState'
@@ -38,6 +45,7 @@ export function createBrowserPageStateActions(
       get().updateBrowserPageState(pageId, updates, loadingOwner),
 
     updateBrowserPageState: (pageId, updates, loadingOwner) => {
+      updates = redactBrowserMetadata(updates)
       set((s) => {
         const page = findPage(s.browserPagesByWorkspace, pageId)
         if (!page) {
@@ -93,6 +101,9 @@ export function createBrowserPageStateActions(
                 (tab) => (tab.id === workspace.id ? mirroredWorkspace : tab)
               )
             }
+            linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
+              workspace.worktreeId
+            ])
           }
           if (unifiedLabelNeedsRepair) {
             nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
@@ -115,8 +126,9 @@ export function createBrowserPageStateActions(
           }
         }
         if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
+          const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
-            (entry) => entry.normalizedUrl === normalizeBrowserHistoryUrl(page.url)
+            (entry) => entry.normalizedUrl === normalizedPageUrl
           )
           const historyEntry = s.browserUrlHistory[historyIndex]
           if (historyEntry && historyEntry.faviconUrl !== updates.faviconUrl) {
@@ -132,22 +144,24 @@ export function createBrowserPageStateActions(
               (tab) => (tab.id === workspace.id ? nextWorkspace : tab)
             )
           }
+          linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
+            workspace.worktreeId
+          ])
         }
         if (
           workspace.activePageId === pageId &&
           updates.title !== undefined &&
-          unifiedIndex !== -1
+          unifiedIndex !== -1 &&
+          (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title)
         ) {
-          if (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title) {
-            nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
-              [
-                workspace.worktreeId,
-                unifiedTabs.map((entry, index) =>
-                  index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
-                )
-              ]
-            ])
-          }
+          nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
+            [
+              workspace.worktreeId,
+              unifiedTabs.map((entry, index) =>
+                index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
+              )
+            ]
+          ])
         }
         return nextState
       })
@@ -185,6 +199,7 @@ export function createBrowserPageStateActions(
     setBrowserTabUrl: (pageId, url) => get().setBrowserPageUrl(pageId, url),
 
     setBrowserPageUrl: (pageId, url, options) => {
+      discardKagiPrivateInitialNavigation(pageId)
       const nextUrl = normalizeUrl(url)
       if (nextUrl !== 'about:blank' && nextUrl !== ORCA_BROWSER_BLANK_URL) {
         const currentPage = findPage(get().browserPagesByWorkspace, pageId)
@@ -217,7 +232,7 @@ export function createBrowserPageStateActions(
             : entry
         )
         const nextWorkspace = mirrorWorkspaceFromActivePage(workspace, nextPages)
-        return {
+        const nextState = {
           browserPagesByWorkspace: {
             ...s.browserPagesByWorkspace,
             [workspace.id]: nextPages
@@ -229,6 +244,10 @@ export function createBrowserPageStateActions(
             )
           }
         }
+        linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
+          workspace.worktreeId
+        ])
+        return nextState
       })
       if (!options?.preserveLoadError) {
         get().setBrowserPageCertificateFailure(pageId, null)

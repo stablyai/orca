@@ -1,6 +1,7 @@
 // What the owner has seen of each bot's Up next, for the "N new" in it, its Activity tab and its sidebar row.
 import type { Bot } from '../../shared/bot-types'
-import { lookAroundOn, upNextItems, type BotLookState } from './bot-look-around-state'
+import type { BotLookState } from './bot-look-around-state'
+import { lookAroundOn, upNextItems } from './bot-look-around-up-next'
 
 /** Open suggestions the owner hasn't seen in Up next yet. */
 export function unseenSuggestions(state: BotLookState, now: number): number {

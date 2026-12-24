@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript-api'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { listTrackedFiles, readTrackedSources } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 import {
@@ -19,6 +20,7 @@ const EXTERNAL = [
   'fsevents',
   'cpu-features'
 ]
+const EVENT_LOOP_SOURCE_ROOTS = ['src/main', 'src/shared', 'src/preload']
 
 const externalNativeAddons = {
   name: 'external-native-addons',
@@ -104,17 +106,16 @@ function createRequireTargets(file, contents, sources) {
       (isCreateRequire(node.expression) ||
         (ts.isIdentifier(node.expression) && loaders.has(node.expression.text))) &&
       node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0]) &&
-      node.arguments[0].text.startsWith('.')
+      ts.isStringLiteralLike(node.arguments[0])
     ) {
-      const base = path.posix.normalize(
-        path.posix.join(path.posix.dirname(file), node.arguments[0].text)
-      )
-      const resolved = [
-        base,
-        ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
-        ...RESOLVE_EXTENSIONS.map((ext) => `${base}/index${ext}`)
-      ].find((candidate) => sources.has(candidate))
+      const base = sourceImportPath(file, node.arguments[0].text)
+      const resolved =
+        base !== null &&
+        [
+          base,
+          ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
+          ...RESOLVE_EXTENSIONS.map((ext) => `${base}/index${ext}`)
+        ].find((candidate) => sources.has(candidate))
       if (resolved) {
         targets.push(resolved)
       }
@@ -219,12 +220,8 @@ export function workerOnlyFiles(graph, files, eventLoopEntries = []) {
 }
 
 /** Tracked event-loop sources under `pathspecs`: main-blocking sources minus worker-only modules. */
-export async function readEventLoopSources(root, pathspecs) {
-  const sources = readTrackedSources(
-    root,
-    ['src/main', 'src/shared', 'src/preload'],
-    isMainBlockingSource
-  )
+export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
+  const sources = readTrackedSources(root, EVENT_LOOP_SOURCE_ROOTS, isMainBlockingSource)
   // Worker entries themselves are not main-blocking sources, but the graph must start from them.
   const entries = new Set(listTrackedFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
   const graph = await collectImportGraph(root, [...sources.keys(), ...entries])
@@ -240,4 +237,21 @@ export async function readEventLoopSources(root, pathspecs) {
   const inPathspecs = (file) =>
     pathspecs.some((spec) => file === spec || file.startsWith(`${spec}/`))
   return new Map([...sources].filter(([file]) => inPathspecs(file) && !workerOnly.has(file)))
+}
+
+const parsedSourceCache = new WeakMap()
+
+/** Lazily parses each file in a `sources` Map at most once so multi-pass ratchets share ASTs. */
+export function getParsedEventLoopSource(sources, file, contents) {
+  let byFile = parsedSourceCache.get(sources)
+  if (!byFile) {
+    byFile = new Map()
+    parsedSourceCache.set(sources, byFile)
+  }
+  let parsed = byFile.get(file)
+  if (!parsed) {
+    parsed = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
+    byFile.set(file, parsed)
+  }
+  return parsed
 }

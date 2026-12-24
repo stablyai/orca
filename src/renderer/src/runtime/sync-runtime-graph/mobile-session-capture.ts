@@ -1,4 +1,3 @@
-import '../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { serializePaneTree } from '@/components/terminal-pane/layout/terminal-layout-dom-serialization'
 import type { AppState } from '@/store/types'
@@ -180,6 +179,11 @@ export function canReuseMobileSessionSnapshot(
     narrowedEntriesEqual(
       previous.certificateFailureByBrowserPageId,
       next.certificateFailureByBrowserPageId
+    ) &&
+    narrowedEntriesEqual(previous.audibleBrowserPageIds, next.audibleBrowserPageIds) &&
+    narrowedEntriesEqual(
+      previous.audioMutedBrowserWorkspaceIds,
+      next.audioMutedBrowserWorkspaceIds
     ) &&
     mountedSurfaceCapturesEqual(
       previous.mountedSurfaceCaptureByTabId,

@@ -1,3 +1,4 @@
+import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -6,8 +7,9 @@ import type {
   AutomationPrecheckResult
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
-import type { AutomationRunWriter } from '../run-history/run-writer'
+import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
   AutomationBotLauncher,
   AutomationLauncher,
@@ -20,6 +22,7 @@ import type {
   AutomationRunTargetResult
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
+import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
   describeScheduledRefusal,
@@ -41,10 +44,10 @@ type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
 type DispatchContext = Pick<
   AutomationLaunchContext,
-  'runPrecheck' | 'markDispatchResult' | 'watchRun'
+  'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
-  runs: AutomationRunWriter
+  runs: CancellableRunWriter
   isActive(): boolean
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
@@ -125,7 +128,7 @@ export async function requestAutomationDispatch(
     })
   }
   const returnDurable = async (current: AutomationRun) => {
-    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     return current
   }
 
@@ -181,6 +184,7 @@ export async function requestAutomationDispatch(
       automation,
       run,
       target: launchTarget,
+      trackCompletion: ctx.runs.trackCompletion,
       // The status check and the store write share one synchronous step, so a settled run stays settled.
       transition: (result) => {
         const current = readRun()
@@ -188,7 +192,17 @@ export async function requestAutomationDispatch(
           ? { applied: true, run: ctx.runs.updateRun({ runId: run.id, ...result }) }
           : { applied: false, run: returnDurable(current) }
       },
-      dispatcher: (request) => {
+      // A stopped service or a removed automation reads as no longer dispatching.
+      isDispatching: () => {
+        try {
+          return readRun().status === 'dispatching'
+        } catch {
+          return false
+        }
+      },
+      dispatcher: async (request) => {
+        // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
+        await dispatcher.prepare?.()
         if (readRun().status !== 'dispatching') {
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'
@@ -219,7 +233,13 @@ export async function requestAutomationDispatch(
             'The automation destination changed before this run could launch.'
           )
         }
-        return dispatcher({ ...request, target: latestTarget })
+        const prompt = withAutomationRerunContext(automation.prompt, run)
+        return dispatcher({
+          ...request,
+          // A bot's launcher adds this itself, after the run's event.
+          ...('bot' in launchTarget ? {} : { automation: { ...automation, prompt } }),
+          target: latestTarget
+        })
       }
     })
   if ('bot' in target) {
@@ -245,7 +265,9 @@ export async function runAutomationRequestPrecheck(
   store: Store,
   automationId: string,
   runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
+  resolveTarget: (automation: Automation) => AutomationRunTargetResult,
+  signal: AbortSignal,
+  botPrecheckHomeOf?: BotPrecheckHomeOf
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -262,11 +284,22 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
+  // cmd.exe cannot start in a UNC folder and silently runs in C:\Windows instead.
+  const localCwd =
+    'repo' in target && isWslUncPath(target.cwd) && !isWslUncPath(target.repo.path)
+      ? target.repo.path
+      : target.cwd
+  const botEnv =
+    automation.bot && 'bot' in target && botPrecheckHomeOf
+      ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
+      : undefined
   return await runAutomationPrecheck({
     precheck: automation.precheck,
+    signal,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
+        : { type: 'local', cwd: localCwd },
+    ...(botEnv && automation.executionTargetType !== 'ssh' ? { env: botEnv } : {})
   })
 }

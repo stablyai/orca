@@ -1,8 +1,12 @@
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
+import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 
 import type { OrchestrationDb } from './orchestration-db'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -13,7 +17,7 @@ import {
 export type DispatchCreatorTurnSource = NonNullable<DispatchContextRow['creator_turn_source']>
 
 /** The system root is internal host-local coordinator code; never let callers select it to bypass depth. */
-export type DispatchCreator =
+export type DispatchCreator = (
   | { kind: 'system' }
   | {
       kind: 'terminal'
@@ -24,9 +28,19 @@ export type DispatchCreator =
       /** A structured worker's bare Orca session id, recorded beside its handle. */
       orcaSessionId?: OrcaSessionId | null
       turnSource?: DispatchCreatorTurnSource
+      answerDeliveryId?: string
     }
   /** A structured session with no terminal handle, identified by its Orca session id alone. */
-  | { kind: 'session'; orcaSessionId: OrcaSessionId; turnSource?: DispatchCreatorTurnSource }
+  | {
+      kind: 'session'
+      orcaSessionId: OrcaSessionId
+      turnSource?: DispatchCreatorTurnSource
+      answerDeliveryId?: string
+    }
+) & {
+  /** Whose work a Dispatch it creates is (`DispatchStarter`), stamped on the row once. */
+  starter?: string
+}
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
 export function recordedCreatorIdentity(creator: DispatchCreator): {
@@ -34,30 +48,85 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
   creatorPaneKey: string | null
   creatorOrcaSessionId: OrcaSessionId | null
   creatorTurnSource: DispatchCreatorTurnSource | null
+  creatorAnswerDeliveryId: string | null
+  creatorStarter: string | null
 } {
+  const creatorStarter = creator.starter ?? null
   if (creator.kind === 'system') {
     return {
       creatorHandle: null,
       creatorPaneKey: null,
       creatorOrcaSessionId: null,
-      creatorTurnSource: null
+      creatorTurnSource: null,
+      creatorAnswerDeliveryId: null,
+      creatorStarter
     }
   }
   const creatorTurnSource = creator.turnSource ?? null
+  const creatorAnswerDeliveryId = creator.answerDeliveryId ?? null
   if (creator.kind === 'session') {
     return {
       creatorHandle: null,
       creatorPaneKey: null,
       creatorOrcaSessionId: creator.orcaSessionId,
-      creatorTurnSource
+      creatorTurnSource,
+      creatorAnswerDeliveryId,
+      creatorStarter
     }
   }
   return {
     creatorHandle: creator.handle,
     creatorPaneKey: creator.paneKey ?? null,
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
-    creatorTurnSource
+    creatorTurnSource,
+    creatorAnswerDeliveryId,
+    creatorStarter
   }
+}
+
+export type RecordedCreatorIdentity = ReturnType<typeof recordedCreatorIdentity>
+
+export type CreatorTurnSourcePredecessor = {
+  creator_handle: string | null
+  creator_orca_session_id: string | null
+  creator_turn_source: DispatchCreatorTurnSource | null
+  creator_answer_delivery_id?: string | null
+}
+
+function sameCreatorParty(
+  creator: Pick<RecordedCreatorIdentity, 'creatorHandle' | 'creatorOrcaSessionId'>,
+  predecessor: Pick<CreatorTurnSourcePredecessor, 'creator_handle' | 'creator_orca_session_id'>
+): boolean {
+  if (creator.creatorOrcaSessionId && predecessor.creator_orca_session_id) {
+    if (!isOrcaSessionId(predecessor.creator_orca_session_id)) {
+      return false
+    }
+    return (
+      canonicalOrcaSessionId(creator.creatorOrcaSessionId) ===
+      canonicalOrcaSessionId(predecessor.creator_orca_session_id)
+    )
+  }
+  return Boolean(creator.creatorHandle && creator.creatorHandle === predecessor.creator_handle)
+}
+
+/** A same-creator retry or follow-up keeps `'connector'` when the current turn has no source of its own. */
+export function inheritConnectorTurnSource(
+  creator: RecordedCreatorIdentity,
+  predecessors: readonly (CreatorTurnSourcePredecessor | undefined)[]
+): RecordedCreatorIdentity {
+  if (creator.creatorTurnSource !== null) {
+    return creator
+  }
+  const inherited = predecessors.find(
+    (earlier) => earlier?.creator_turn_source === 'connector' && sameCreatorParty(creator, earlier)
+  )
+  return inherited
+    ? {
+        ...creator,
+        creatorTurnSource: 'connector',
+        creatorAnswerDeliveryId: inherited.creator_answer_delivery_id ?? null
+      }
+    : creator
 }
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */
@@ -100,6 +169,14 @@ function findPotentiallyLiveAttachmentsForCreator(
   return rows
 }
 
+/** Whether the creator's own live Dispatch starts its workers as chats: the row depth reads, one indexed lookup. */
+export function creatorStartsChatWorkers(this: OrchestrationDb, creator: DispatchCreator): boolean {
+  return (
+    creator.kind !== 'system' &&
+    findActiveDispatchForCreator.call(this, creator)?.chat_lineage === 1
+  )
+}
+
 export function resolveCreatorDepth(this: OrchestrationDb, creator: DispatchCreator): number {
   return (
     requireOrchestrationAdmission(
@@ -132,6 +209,7 @@ export function liveDispatchCreatorEvaluation(db: OrchestrationDb, creator: Disp
 }
 
 export type DispatchDepthMethods = {
+  creatorStartsChatWorkers: typeof creatorStartsChatWorkers
   resolveCreatorDepth: typeof resolveCreatorDepth
   resolveCreatorDispatchId: typeof resolveCreatorDispatchId
   resolveChildDispatchDepth: typeof resolveChildDispatchDepth
@@ -139,6 +217,7 @@ export type DispatchDepthMethods = {
 
 export function attachDispatchDepth(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
+    creatorStartsChatWorkers,
     resolveCreatorDepth,
     resolveCreatorDispatchId,
     resolveChildDispatchDepth

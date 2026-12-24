@@ -37,8 +37,6 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
-import './structured-agent-session-turns-prompt'
-import './structured-agent-session-turns-cancel'
 
 export type AgentSessionTurnContext = {
   forkInstall?: JournalForkInstall
@@ -111,10 +109,12 @@ export function agentSessionAdmissionWriteRefusal(
   if (isAgentSessionAttachmentExpiredError(error)) {
     return agentSessionAttachmentExpiredRefusal(error)
   }
-  // Preserve typed refusals, corrupt-database errors and newer-version guards; never retry writes past them.
+  // Preserve typed refusals, corrupt-database or full-disk errors and newer-version guards; never retry writes past them.
+  const openFailure = classifyJournalOpenFailure(error)
   if (
     isAgentSessionRefusalError(error) ||
-    classifyJournalOpenFailure(error) === 'journalCorrupt' ||
+    openFailure === 'journalCorrupt' ||
+    openFailure === 'journalStorageFull' ||
     isJournalWrittenByNewerOrca(error)
   ) {
     return { ok: false, refusal: journalOpenRefusal(error) }

@@ -5,11 +5,23 @@ import type {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { redactOrchestrationCompatibilitySecrets } from '../../../shared/orchestration/orchestration-compatibility-evidence'
 
+export type OrchestrationContractProbe = {
+  capabilities: readonly string[]
+  runtimeId: string | undefined
+}
+
 export type RuntimeCallOptions = {
   timeoutMs?: number
+  signal?: AbortSignal
   legacyTerminalPrompt?: true
   terminalPromptPreflight?: { runtimeId: string | null }
+  /** The local runtime whose capabilities shaped this request; a restart must not redirect it to another. */
+  preflightRuntimeId?: string | null | undefined
   requestSelection?: RuntimeRequestSelection
+  /** Send under the replay-only contract: the runtime may replay or join this request id, never run it anew. */
+  orchestrationReplayOnly?: true
+  /** `orca status` on a WSL host: a probe that never wakes or reconnects it (a person's command does). */
+  statusProbe?: true
 } & RuntimeOrchestrationEnvelope
 
 export class RuntimeClientError extends Error {
@@ -23,6 +35,9 @@ export class RuntimeClientError extends Error {
     this.data = redactOrchestrationCompatibilitySecrets(data)
   }
 }
+
+/** The dial failed before the host answered the handshake, so the request was never sent. */
+export class RuntimeNeverConnectedError extends RuntimeClientError {}
 
 export class RuntimeRpcFailureError extends RuntimeClientError {
   readonly response: RuntimeRpcFailure

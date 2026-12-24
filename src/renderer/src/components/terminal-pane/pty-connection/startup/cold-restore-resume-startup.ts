@@ -1,4 +1,5 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { mailWakeLaunchToken } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
@@ -48,6 +49,10 @@ export function findColdRestoreResumeSource(session: ConnectPanePtySession, stat
     liveEntry ? liveEntry.providerSession : sleepingRecord?.providerSession
   )
   return providerSession ? { agent, providerSession, liveEntry, sleepingRecordEntry } : null
+}
+
+export type ColdRestoreResumeStartup = {
+  buildColdRestoreAgentResumeStartup: () => ColdRestoreAgentResumeStartup | null
 }
 
 export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySession): void {
@@ -118,7 +123,13 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       agent,
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+      ...resolveResumeLaunchRecipe(
+        launchConfig,
+        agent,
+        providerSession,
+        // Why null: this client's proxy and CA paths are wrong on a paired server.
+        session.runtimeEnvironmentId ? null : state.settings
+      ),
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,
@@ -127,7 +138,7 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
     if (!startupPlan) {
       return null
     }
-    const coldRestoreLaunchToken = createBrowserUuid()
+    const coldRestoreLaunchToken = mailWakeLaunchToken(sleepingRecord) ?? createBrowserUuid()
     return {
       agent,
       command: startupPlan.launchCommand,

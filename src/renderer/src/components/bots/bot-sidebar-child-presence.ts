@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 type Children = { workspaces: boolean; chats: boolean; available: boolean }
 const rows = new Map<string, Children>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let snapshot = botSidebarHasChildren
 
 export function botSidebarHasChildren(key: string): boolean {
@@ -16,16 +17,15 @@ export function hasBotSidebarChildPresence(key: string): boolean {
 
 function publish(): void {
   snapshot = (key) => botSidebarHasChildren(key)
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 /** Keep the last known chat presence when folding unmounts its reader; never start another read. */
 export function setBotSidebarChildren(key: string, update: Partial<Children>): void {
+  const hadRow = rows.has(key)
   const before = botSidebarHasChildren(key)
   rows.set(key, { workspaces: false, chats: false, available: true, ...rows.get(key), ...update })
-  if (before !== botSidebarHasChildren(key)) {
+  if (!hadRow || before !== botSidebarHasChildren(key)) {
     publish()
   }
 }
@@ -34,7 +34,7 @@ export function pruneBotSidebarChildren(liveKeys: ReadonlySet<string>): void {
   let changed = false
   for (const key of rows.keys()) {
     if (!liveKeys.has(key)) {
-      changed = botSidebarHasChildren(key) || changed
+      changed = true
       rows.delete(key)
     }
   }
@@ -43,11 +43,6 @@ export function pruneBotSidebarChildren(liveKeys: ReadonlySet<string>): void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useBotSidebarChildren(): typeof botSidebarHasChildren {
-  return useSyncExternalStore(subscribe, () => snapshot)
+  return useSyncExternalStore(listeners.subscribe, () => snapshot)
 }

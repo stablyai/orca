@@ -32,12 +32,13 @@ export function DeleteWorktreeDialogDescription({
   )
 }
 
-/** Question title, an "On devbox-2" line for remote workspaces, then the one consequence line. */
+/** Question title, an "On devbox-2" line for remote workspaces, then the consequences. */
 export function DeleteWorktreeDialogHeading({
   title,
   worktree,
   hostLabelById,
   mainWorktreeBlocker,
+  chatDeletion,
   ...description
 }: {
   title: string
@@ -45,6 +46,7 @@ export function DeleteWorktreeDialogHeading({
   hostLabelById: ReadonlyMap<ExecutionHostId, string>
   /** The main worktree can't be deleted; this replaces the consequence line. */
   mainWorktreeBlocker: string | null
+  chatDeletion: string | null
   description: string
   targetClassName: string
   targetName: string | undefined
@@ -54,7 +56,9 @@ export function DeleteWorktreeDialogHeading({
   const remoteHostLabel = host && host.kind !== 'local' ? hostLabelById.get(host.id) : undefined
   return (
     <DialogHeader>
-      <DialogTitle className="break-all">{title}</DialogTitle>
+      <DialogTitle title={title}>
+        <span className="block min-w-0 truncate">{title}</span>
+      </DialogTitle>
       {remoteHostLabel ? (
         <DialogDescription size="compact">
           {t('worktree.delete.onHost', 'On {{host}}', { host: remoteHostLabel })}
@@ -65,6 +69,7 @@ export function DeleteWorktreeDialogHeading({
       ) : (
         <DeleteWorktreeDialogDescription {...description} />
       )}
+      {chatDeletion ? <p className="text-[13px] text-muted-foreground">{chatDeletion}</p> : null}
     </DialogHeader>
   )
 }

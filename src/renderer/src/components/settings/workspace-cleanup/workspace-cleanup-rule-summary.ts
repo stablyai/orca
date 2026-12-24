@@ -10,6 +10,11 @@ export function formatWorkspaceCleanupRuleSummary(
   t: Translate
 ): string {
   const parts: string[] = []
+  if (rules.botWorkspaces.enabled) {
+    parts.push(
+      t('components.settings.workspaceCleanup.summary.botWorkspaces', 'Finished bot workspaces')
+    )
+  }
   if (rules.merged.enabled) {
     parts.push(t('components.settings.workspaceCleanup.summary.merged', 'Delete merged'))
   }
@@ -37,6 +42,6 @@ export function formatWorkspaceCleanupRuleSummary(
     )
   }
   return parts.length > 0
-    ? parts.join(', ')
+    ? parts.join(t('components.settings.workspaceCleanup.listSeparator', ', '))
     : t('components.settings.workspaceCleanup.summary.off', 'Off')
 }

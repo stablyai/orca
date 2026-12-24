@@ -7,8 +7,8 @@ import type {
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { copySleepingAgentLaunchConfig } from '../launch/runtime-agent-launch-resolution'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
+import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitForLeafPtyId {
   protected abstract getPtyManualTitle(
@@ -85,20 +85,21 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           const recorded = this.paneOfPty(live.pty)
           const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
-          const revealed = await notifier.revealTerminalSession(live.pty.worktreeId, {
+          const revealed = await notifier.revealTerminalSession(this.tabWorkspaceOf(live.pty), {
             ptyId: live.pty.ptyId,
             title:
-              this.getPtyManualTitle(live.pty, false) ??
+              this.getPtyManualTitle(live.pty) ??
               getLatestPtyTitle(this.getPtyDisplayRecord(live.pty)),
             ...(live.pty.launchConfig
-              ? { launchConfig: copySleepingAgentLaunchConfig(live.pty.launchConfig) }
+              ? { launchConfig: copyLaunchConfig(live.pty.launchConfig) }
               : {}),
             ...(live.pty.launchToken ? { launchToken: live.pty.launchToken } : {}),
             ...(live.pty.launchAgent ? { launchAgent: live.pty.launchAgent } : {}),
             ...(recorded.tabId !== null ? { tabId: recorded.tabId } : {}),
             ...(parsedPaneKey ? { leafId: parsedPaneKey.leafId } : {})
           })
-          if (!ctx.isCurrent() || this.notifier !== notifier) {
+          // A notifier that answers nothing is not a confirmed reveal, as with focusTerminal.
+          if (!revealed || !ctx.isCurrent() || this.notifier !== notifier) {
             return {
               handle,
               tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
@@ -108,7 +109,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           return {
             handle,
-            tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+            tabId: revealed.tabId,
             worktreeId: live.pty.worktreeId,
             navigated: true
           }
@@ -157,8 +158,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             navigated: false
           }
         }
-        notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
-        if (!ctx.isCurrent() || this.notifier !== notifier) {
+        // Only a send the window took counts; a refused one, or a notifier that reports nothing,
+        // is not a navigation, as with activateWorktree.
+        const sent = notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
+        if (sent !== true || !ctx.isCurrent() || this.notifier !== notifier) {
           return {
             handle,
             tabId: liveLeaf.tabId,
@@ -205,7 +208,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     // One lookup captured on first use: per-PTY `paneOfPty` would scan every main leaf for each PTY.
     let paneOf: PtyPaneOf | undefined
     for (const pty of this.ptysById.values()) {
-      if (pty.connected && pty.worktreeId === worktreeId) {
+      if (pty.connected && this.tabWorkspaceOf(pty) === worktreeId) {
         paneOf ??= this.captureTerminalPaneReader()
         add(paneOf(pty).tabId, pty.ptyId)
       }

@@ -20,14 +20,22 @@ function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: s
   return `${questionAnswerWaitPrefix(question.dispatch_id)}${question.message_id}`
 }
 
-/** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker. */
+/** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker.
+ *  True when a waiter took it: the ask, or a `check --wait` on the Dispatch mailbox. */
 export function deliverQuestionAnswer(
-  runtime: Pick<OrcaRuntimeService, 'notifyMessageWaiters' | 'notifyMessageArrived'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'notifyMessageWaiters' | 'notifyMessageArrived' | 'hasMessageWaiterFor'
+  >,
   question: { message_id: string; dispatch_id: string }
-): void {
-  if (!runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
-    runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+): boolean {
+  if (runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
+    return true
   }
+  const dispatchMailbox = `dispatch:${question.dispatch_id}`
+  const dispatchWaiting = runtime.hasMessageWaiterFor(dispatchMailbox, 'status')
+  runtime.notifyMessageArrived(dispatchMailbox, 'status')
+  return dispatchWaiting
 }
 
 const ASKED_QUESTION_NEXT = 'End your turn; Orca wakes you with the answer.'
@@ -63,6 +71,8 @@ export async function waitForQuestionAnswer(args: {
   timeoutMs: number
   signal?: AbortSignal
   recordMutationReceipt?: (receipt: unknown) => void
+  /** Re-proves a restart-recovered asker before each take; false leaves the answer for its worker. */
+  callerCurrent?: () => boolean
 }): Promise<unknown> {
   const { questionId, timeoutMs } = args
   const unanswered = { answer: null, messageId: questionId, threadId: questionId, timeoutMs }
@@ -76,15 +86,25 @@ export async function waitForQuestionAnswer(args: {
   const deadline = Date.now() + timeoutMs
   while (true) {
     const current = args.readQuestion()
-    if (args.signal?.aborted) {
-      // A departed caller must not take the answer: leave it unread and wake the worker with it.
+    // A departed or replaced caller must not take the answer: leave it unread and wake the worker with it.
+    const wakeWorker = (): void => {
       if (current?.status === 'answered' || (current && unreadNotice(args.runtime, current))) {
         args.runtime.notifyMessageArrived(`dispatch:${current.dispatch_id}`, 'status')
       }
+    }
+    if (args.signal?.aborted) {
+      wakeWorker()
       return { ...unanswered, timedOut: false, cancelled: true, connectionLost: true }
     }
     if (!current || current.status === 'closed') {
       throw new OrchestrationError('dispatch_inactive', args.closedMessage)
+    }
+    if (args.callerCurrent && !args.callerCurrent()) {
+      wakeWorker()
+      throw new OrchestrationError(
+        'consumer_fenced',
+        `This asker no longer holds the Dispatch of question ${questionId}; its answer stays unread for its worker.`
+      )
     }
     if (current.status === 'answered') {
       // This caller shows the answer, so its Dispatch mail must not deliver it again.
@@ -124,7 +144,8 @@ export async function waitForQuestionAnswer(args: {
     }
     await args.runtime.waitForMessage(questionAnswerWaitHandle(current), {
       timeoutMs: remainingMs,
-      signal: args.signal
+      signal: args.signal,
+      questionDispatchId: current.dispatch_id
     })
   }
 }

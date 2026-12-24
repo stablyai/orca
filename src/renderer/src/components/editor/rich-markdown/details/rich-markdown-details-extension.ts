@@ -13,10 +13,12 @@ import {
   matchDetailsHtmlBlock,
   parseDetailsAttributes,
   parseToggleHeadingVariant,
-  renderDetailsAttributes,
+  renderDetailsOpeningTag,
   type DetailsHtmlToken,
   type ToggleHeadingVariant
 } from './details-markdown-html'
+import { wrapOrcaDetailsNodeView } from './rich-markdown-details-node-view'
+import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
 const TOGGLE_HEADING_PLACEHOLDERS: Record<ToggleHeadingVariant, readonly [string, string]> = {
   'heading-1': ['auto.components.editor.rich.markdown.slash.commands.e66e7f04c6', 'Heading 1'],
@@ -217,8 +219,18 @@ const OrcaDetails = Details.extend({
           const parsed = parseToggleHeadingVariant(variant)
           return parsed ? { 'data-orca-toggle': parsed } : {}
         }
+      },
+      // The source tag had no Orca class; the HTML attribute carries that through copy and paste.
+      plain: {
+        default: false,
+        parseHTML: (element) => element.hasAttribute('data-orca-plain'),
+        renderHTML: ({ plain }) => (plain ? { 'data-orca-plain': '' } : {})
       }
     }
+  },
+  addNodeView() {
+    const createParentView = this.parent?.()
+    return createParentView ? wrapOrcaDetailsNodeView(createParentView) : null
   },
   addKeyboardShortcuts() {
     const parentShortcuts = this.parent?.() ?? {}
@@ -285,13 +297,12 @@ const OrcaDetails = Details.extend({
   renderMarkdown: (node, helpers) => {
     const summary = node.content?.find((child) => child.type === 'detailsSummary')
     const content = node.content?.find((child) => child.type === 'detailsContent')
-    const summaryText = escapeDetailsHtml(
-      decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], ''))
+    const summaryText = encodeEdgeSpaces(
+      escapeDetailsHtml(decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], '')))
     )
-    const body = helpers.renderChildren(content?.content ?? [], '\n\n').trim()
-    const attrs = renderDetailsAttributes(node.attrs)
+    const body = encodeEdgeSpaces(helpers.renderChildren(content?.content ?? [], '\n\n')).trim()
 
-    return `<details ${attrs}>\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
+    return `${renderDetailsOpeningTag(node.attrs)}\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
   }
 })
 

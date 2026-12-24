@@ -2,12 +2,11 @@ import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
 } from '@/attention/agent-subject-read-actions'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -15,6 +14,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TaskResumeState, TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type {
+  AutomationListBotFilter,
   AutomationRunPageOrigin,
   AutomationsPageLocation,
   AutomationsPageVisitMode
@@ -38,6 +38,7 @@ export type PendingSidebarWorktreeReveal = {
   behavior: 'auto' | 'smooth'
   highlight?: boolean
   beginRename?: boolean
+  keepFolds?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -60,6 +61,7 @@ export type AgentSendPopoverTargetMode = {
   sendingPaneKey?: string
   error?: string
   onPromptDelivered?: () => void
+  canSendPrompt?: () => boolean
   /** Told the send's own result the moment the prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
@@ -72,6 +74,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   label: string
   launchSource: LaunchSource
   onPromptDelivered?: () => void
+  canSendPrompt?: () => boolean
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
 
@@ -82,6 +85,8 @@ export type TaskPageData = {
   openGitHubWorkItem?: GitHubWorkItem
   openGitHubSourceContext?: TaskSourceContext | null
   openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
+  /** Bumped by each user open of the item; its dialog may wake a stopped WSL distro once per act (E9). */
+  openGitHubOpenAct?: GitHubItemOpenAct
   openGitLabWorkItem?: GitLabWorkItem
   openGitLabSourceContext?: TaskSourceContext | null
   openLinearIssue?: LinearIssue
@@ -137,8 +142,17 @@ export type UiViewHistory =
   | 'automations'
   | 'space'
   | 'skills'
+  | 'plugins'
   | 'artifacts'
   | 'mobile'
+
+export type DiffNotesSendMenuOpenRequest = {
+  worktreeId: string
+  fileId: string
+  tabId: string
+  nonce: number
+  issuedAt: number
+}
 
 export type UISliceCore = {
   sidebarOpen: boolean
@@ -151,10 +165,10 @@ export type UISliceCore = {
   closeAgentSendPopoverTargetMode: (id?: string, instanceId?: string) => void
   sendPromptToSidebarAgentTarget: (paneKey: string) => Promise<boolean>
   /** Shortcut request for the active notes menu; issuedAt expires requests the menu never consumed. */
-  diffNotesSendMenuOpenRequest: { worktreeId: string; nonce: number; issuedAt: number } | null
-  /** Reveal Source Control and request its notes send menu open; returns false (no-op) when the active worktree has no unsent notes. */
+  diffNotesSendMenuOpenRequest: DiffNotesSendMenuOpenRequest | null
+  /** Open Changes and its notes menu only when the selected copy has a sendable note. */
   openDiffNotesSendMenuForActiveWorktree: () => boolean
-  consumeDiffNotesSendMenuOpenRequest: (worktreeId: string) => void
+  consumeDiffNotesSendMenuOpenRequest: (request: DiffNotesSendMenuOpenRequest) => boolean
   /** Persisted read timestamps by pane; absent ack or newer stateStartedAt makes the row unvisited. */
   acknowledgedAgentsByPaneKey: Record<string, number>
   /** `explicit` only from a user action on the row (Mark read, a jump, a dashboard ack). */
@@ -178,6 +192,7 @@ export type UISliceCore = {
   previousViewBeforeSpace: Exclude<UiViewHistory, 'space'>
   previousViewBeforeSkills: Exclude<UiViewHistory, 'skills'>
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
+  previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
   taskPageData: TaskPageData
@@ -187,11 +202,33 @@ export type UISliceCore = {
   setTaskListPosition: (position: UISliceCore['taskListPosition']) => void
   githubTaskDrawerWorkItem: GitHubWorkItem | null
   setGithubTaskDrawerWorkItem: (item: GitHubWorkItem | null) => void
+  /** The newest open act a dialog has spent; a remount at or below it reads passively (E9). */
+  consumedGitHubOpenAct: number
+  /** True once per act: the first dialog pass that sees it spends it. */
+  consumeGitHubOpenAct: (act: number) => boolean
   newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
-    options?: { recordTasksInteraction?: boolean }
+    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list (E9). */
+    options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
+  /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL (E9). */
+  taskOpenAct: { nonce: number; source: TaskProvider }
+  consumedTaskOpenActNonce: number
+  /** Records an entry into Tasks showing the requested source. */
+  recordTaskOpenAct: (requested: TaskProvider | undefined) => void
+  /**
+   * Spends the entry once: its source if unspent, else null. A list pass names its own `source`, so it
+   * spends only an entry into that source and leaves another source's entry for that source's list.
+   * `shownProviders`: the page's providers; an entry into one it hides is an entry into its fallback.
+   */
+  consumeTaskOpenAct: (
+    source?: TaskProvider,
+    shownProviders?: readonly TaskProvider[]
+  ) => TaskProvider | null
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  taskRepoPickNonce: number
+  recordTaskRepoPick: () => void
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void
@@ -213,6 +250,10 @@ export type UISliceCore = {
   automationsPageNextVisitMode: AutomationsPageVisitMode
   setAutomationsPageNextVisitMode: (mode: AutomationsPageVisitMode) => void
   openAutomationsPage: () => void
+  /** The bot filter the Automations list applies next; the page applies it and clears it, and any
+   *  other way of opening or leaving the page drops it. */
+  automationsPageBotFilterRequest: AutomationListBotFilter | null
+  setAutomationsPageBotFilterRequest: (bot: AutomationListBotFilter | null) => void
   closeAutomationsPage: () => void
   openSpacePage: () => void
   closeSpacePage: () => void
@@ -232,6 +273,8 @@ export type UISliceCore = {
   closeArtifactsPage: () => void
   openMobilePage: () => void
   closeMobilePage: () => void
+  openPluginsPage: () => void
+  closePluginsPage: () => void
   setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
   clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
@@ -243,6 +286,7 @@ export type UISliceCore = {
       behavior?: PendingSidebarWorktreeReveal['behavior']
       highlight?: boolean
       beginRename?: boolean
+      keepFolds?: boolean
       executionHostId?: ExecutionHostId
     }
   ) => void
@@ -254,6 +298,3 @@ export type UISliceCore = {
     }
   ) => void
 }
-
-export type UISliceSet = Parameters<StateCreator<AppState, [], [], UISliceCore>>[0]
-export type UISliceGet = Parameters<StateCreator<AppState, [], [], UISliceCore>>[1]

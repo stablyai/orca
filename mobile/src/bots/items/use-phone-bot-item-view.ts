@@ -3,7 +3,9 @@
 // with the route's other reads.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { BotItemShowRead } from '../../../../src/shared/bots/bot-item-schema'
 import { mergeBotItemEvents } from '../../../../src/shared/bots/bot-item-merge'
+import { addBotItemViewReread } from '../../../../src/shared/bots/bot-item-view-rereads'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { readBotItem } from './bot-item-operations'
 
@@ -21,19 +23,45 @@ export type PhoneBotItemView = {
 
 type Loaded = { uid: string; item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
 
+const loadedFrom = (uid: string, page: BotItemShowRead): Loaded => ({
+  uid,
+  item: page.item,
+  events: page.events,
+  earlierCursor: page.earlierCursor ?? null
+})
+
+let seed: { itemKey: string; page: BotItemShowRead } | null = null
+
+/** Hands an item's newest page, just read to find it, to the one view about to open on it, which
+ *  shows it at once and reads what changed since. */
+export function seedPhoneBotItemView(itemKey: string, page: BotItemShowRead): void {
+  seed = { itemKey, page }
+}
+
 export function usePhoneBotItemView({
   client,
+  itemKey,
   uid,
   reads
 }: {
   client: RpcClient | null
+  /** One item on one host, which `rereadBotItemViews` re-reads by. */
+  itemKey: string
   uid: string
   reads: number
 }): PhoneBotItemView {
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loaded, setLoaded] = useState<Loaded | null>(() =>
+    seed?.itemKey === itemKey ? loadedFrom(uid, seed.page) : null
+  )
   const [failure, setFailure] = useState<{ uid: string; notFound: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
+  // Every render, so a seed for the item already open is dropped too, never shown on a later open.
+  useEffect(() => {
+    if (seed?.itemKey === itemKey) {
+      seed = null
+    }
+  })
   useLayoutEffect(() => {
     current.current = loaded?.uid === uid ? loaded : null
   }, [loaded, uid])
@@ -51,12 +79,7 @@ export function usePhoneBotItemView({
           return
         }
         if (page.kind === 'read') {
-          setLoaded({
-            uid,
-            item: page.value.item,
-            events: page.value.events,
-            earlierCursor: page.value.earlierCursor ?? null
-          })
+          setLoaded(loadedFrom(uid, page.value))
           setFailure(null)
         } else {
           setFailure({ uid, notFound: page.notFound })
@@ -95,6 +118,7 @@ export function usePhoneBotItemView({
       live = false
     }
   }, [client, uid, reads, attempt])
+  useEffect(() => addBotItemViewReread(itemKey, () => setAttempt((value) => value + 1)), [itemKey])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
@@ -103,11 +127,15 @@ export function usePhoneBotItemView({
     }
     void readBotItem(client, uid, { newest: true, before }).then((page) => {
       if (page.kind !== 'read') {
-        setFailure({ uid, notFound: page.notFound })
+        // Only while the view is still on this item and cursor: another item's read owns its failure.
+        if (current.current?.uid === uid && current.current.earlierCursor === before) {
+          setFailure({ uid, notFound: page.notFound })
+        }
         return
       }
+      // A page asked for from a cursor the view has since moved past (a second ask, or a retry) is stale.
       setLoaded((prev) =>
-        prev?.uid === uid
+        prev?.uid === uid && prev.earlierCursor === before
           ? {
               ...prev,
               events: mergeBotItemEvents(page.value.events, prev.events),
@@ -119,6 +147,18 @@ export function usePhoneBotItemView({
   }, [client, uid])
 
   const own = loaded?.uid === uid ? loaded : null
+  // The waiting question is read even when older than the loaded page (later comments can push it
+  // back): earlier pages load until it shows.
+  const waitingOn = own ? (own.item.waitingAsk ?? own.item.question?.eventId) : undefined
+  const waitingUnread =
+    waitingOn !== undefined && !own?.events.some((event) => event.id === waitingOn)
+  const earlierCursor = own?.earlierCursor ?? null
+  useEffect(() => {
+    if (waitingUnread && earlierCursor) {
+      loadEarlier()
+    }
+    // A retry reads again from the newest page, so it starts paging back again too.
+  }, [waitingUnread, earlierCursor, loadEarlier, attempt])
   const failed = failure?.uid === uid ? failure : null
   return {
     item: own?.item ?? null,

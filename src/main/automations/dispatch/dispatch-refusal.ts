@@ -18,9 +18,6 @@ import {
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 
-export const NO_DISPATCH_HOST = AUTOMATION_RUN_FAILURE_COPY.noDispatchHost
-export const WSL_MOVE_IN_PROGRESS = AUTOMATION_RUN_FAILURE_COPY.wslMoveInProgress
-export const WSL_MOVE_OWNED_BY_HOST = AUTOMATION_RUN_FAILURE_COPY.wslMoveOwnedByHost
 export const MISSED_RUN = AUTOMATION_RUN_FAILURE_COPY.missedGraceWindow
 
 function targetFailure({
@@ -70,6 +67,12 @@ export async function describeStoppedWslDistroRefusal(
     // A runtime needing repair fails its own dispatch; the path alone still names a UNC distro.
   }
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
+  if (blocked?.state === 'offline') {
+    // An offline bridge project (slice 10): no start lifts it, so the copy names Move or Remove.
+    return automationRunFailure(blocked.drive ? 'wslBridgeOfflineDrive' : 'wslBridgeOffline', {
+      distro: blocked.distro
+    })
+  }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
 }
 
@@ -141,18 +144,21 @@ export async function recordUnevaluableAutomation(input: {
   }
 }
 
-/** Allow tick jitter beyond downtime grace; elapsed time still catches system sleep.
- * Short outages inside the tolerance are accepted; long inline dispatches may still exceed it. */
+/** How late past grace a run may start: one 60 s tick to reach it and one for jitter. */
+const LATE_START_TOLERANCE_MS = 2 * 60 * 1000
+
+/** Whether a run starting now is past grace plus tolerance; the wake gate's own wait never counts. */
 export function missedBeyondGrace(input: {
   automation: Automation
   scheduledFor: number
   now: number
-  tickMs: number
+  wakeGateDelayMs: number
+  /** A scheduled run's spread after its occurrence, which is not lateness. */
+  spreadMs?: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  // Allow one interval for the next tick and another for jitter.
-  const jitterMs = input.tickMs * 2
-  return input.now - input.scheduledFor > graceMs + jitterMs
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
+  return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
 
 /** A missed event folds into the previous missed row, so events missed while Orca was off read as one. */

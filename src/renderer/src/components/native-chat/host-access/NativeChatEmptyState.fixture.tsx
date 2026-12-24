@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { useAppStore } from '../../../store'
-import { BotAvatarTile } from '../../bots/BotAvatar'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { BotAvatarTile } from '../../bots/avatars/BotAvatar'
 import { useNativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import { NativeChatContextClearFade } from '../conversation/projection/NativeChatContextClearFade'
@@ -18,7 +18,7 @@ function WelcomePane({
   height: number
   withIcon?: boolean
 }) {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const appearance = useNativeChatAppearanceStyle(settings)
   return (
     <div

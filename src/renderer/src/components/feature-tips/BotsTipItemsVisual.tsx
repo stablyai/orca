@@ -1,7 +1,7 @@
 import { memo, useRef, type JSX } from 'react'
 import { ChevronDown, ListTodo, MessagesSquare, Plug, Plus, Square } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
+import { BOT_MASCOT_URLS } from '@/components/bots/avatars/bot-mascots'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { NativeChatBotItemNoteRow } from '@/components/native-chat/bot-items/NativeChatBotItemNoteRow'
 import { NativeChatEventRow } from '@/components/native-chat/messages/events/NativeChatEventRow'
@@ -110,7 +110,7 @@ function ItemRow({
   return (
     <div ref={rowRef} className={closed ? 'bt-item bt-closed' : 'bt-item'} data-state={state}>
       <span className="bt-item-glyph">
-        <BotItemStatusIcon status={status} live={status === 'working'} />
+        <BotItemStatusIcon status={status} />
       </span>
       <span className="bt-item-number">#{item.number}</span>
       <span className="bt-item-text">
@@ -125,9 +125,9 @@ function ItemRow({
 function GroupHead({ label, count }: { label: string; count: number }): JSX.Element {
   return (
     <div className="bt-ghead">
-      <ChevronDown className="size-3" />
       {label}
       <span className="bt-gcount">{count}</span>
+      <ChevronDown className="size-3" />
     </div>
   )
 }
