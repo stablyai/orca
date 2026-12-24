@@ -1,3 +1,4 @@
+import { observeTerminalInputScreen } from './terminal-input-screen-observation'
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
 import type {
   RuntimePtyWorktreeRecord,
@@ -135,6 +136,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       escapeTail,
       ...(oscScan.headlessOscTitle ? { oscTitle: oscScan.headlessOscTitle } : {})
     })
+    observeTerminalInputScreen(this.terminalRunFacts, ptyId, this.headlessTerminals.get(ptyId))
 
     const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
     const leaves = this.getLeavesForPty(ptyId)

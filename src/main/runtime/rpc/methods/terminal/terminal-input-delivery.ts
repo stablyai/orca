@@ -1,4 +1,8 @@
 import {
+  commitMobileInputFloorClaim,
+  type MobileInputFloorClaimHolder
+} from './terminal-mobile-input-floor'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError,
   type TerminalInputSource
@@ -194,27 +198,6 @@ function streamInputOutcome(result: RuntimeTerminalSend): TerminalStreamInputOut
     return result.writeSettlement.bytesHandedToTransport ? 'failed' : 'rejected'
   }
   return result.accepted ? 'delivered' : 'rejected'
-}
-
-export type MobileInputFloorClaimHolder = {
-  current: ReturnType<OrcaRuntimeService['beginMobileInputFloor']>
-}
-
-export async function commitMobileInputFloorClaim(
-  claim: MobileInputFloorClaimHolder
-): Promise<void> {
-  const current = claim.current
-  if (!current) {
-    return
-  }
-  try {
-    await current.commit()
-  } finally {
-    // After runtime yields, reserve again if desktop reclaimed the floor before the next write.
-    if (claim.current === current) {
-      claim.current = null
-    }
-  }
 }
 
 export function getTerminalSendGuardRefusedReason(

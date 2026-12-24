@@ -8,7 +8,11 @@ import {
   type PushCoverageRequest,
   type PushCoverageResult
 } from '../../../shared/rpc-contract/notifications/notifications-params'
-import { livePushTargets, type PushDispatcherRegistry } from './push-target-registry'
+import {
+  livePushTargets,
+  type PushDispatcherRegistry,
+  type PushTarget
+} from './push-target-registry'
 import { allowsMobilePushDelivery } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
@@ -115,6 +119,28 @@ export class PushBurstSlots {
   >()
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  reserveTargets(
+    registry: PushDispatcherRegistry,
+    event: MobileNotificationDispatchEvent,
+    covered?: MirrorCoverage
+  ): PushTarget[] {
+    return livePushTargets(registry.listDevices(), Date.now()).flatMap((target) => {
+      const { deviceId, registration } = target
+      if (
+        !allowsMobilePushDelivery(registration.filter, event) ||
+        (registration.tokenDigest !== undefined && covered?.digests.has(registration.tokenDigest))
+      ) {
+        return []
+      }
+      if (event.emittedAt === undefined) {
+        return [target]
+      }
+      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
+      const slot = this.reserve(holder, pushBurstSubject(event), event.emittedAt)
+      return slot ? [{ ...target, slot }] : []
+    })
+  }
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
