@@ -11,7 +11,7 @@ type DrainStepResult = { code: number | null; stdout: string; stderr: string; ti
 const DETAIL_LIMIT = 300
 const WSL_ERROR_CODE = /\bWsl\/[A-Za-z0-9_/]{1,100}/
 
-/** No marker means the guest never ran the inspect: wsl.exe failed outright, or timed out before the guest started. */
+/** No sign that a guest ran the inspect: wsl.exe failed outright, or timed out before its marker arrived. */
 export function inspectNeverStarted(result: DrainStepResult): boolean {
   if (result.stdout.includes(INSPECT_STARTED_MARKER)) {
     return false
