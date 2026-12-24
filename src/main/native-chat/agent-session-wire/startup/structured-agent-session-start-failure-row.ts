@@ -12,8 +12,8 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { failedProviderChildStart } from '../host/structured-agent-session-provider-child'
+import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 
 /** A failed start applies only to the queued message that requested it. */
@@ -89,7 +89,8 @@ export async function recordStructuredAgentSessionStartFailure(
     fence: number
   },
   failure: StructuredAgentSessionStartFailure,
-  clientMessageId: string | null
+  clientMessageId: string | null,
+  owner?: Pick<StructuredAgentSessionHostSession, 'restartSelection'>
 ): Promise<void> {
   const startKey = failure.startKey ?? clientMessageId
   if (startKey === null) {
@@ -102,23 +103,15 @@ export async function recordStructuredAgentSessionStartFailure(
     reason: failure.reason,
     rejection: failure.rejection
   })
-}
-
-export async function acceptedNoLaterThan(
-  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads'>,
-  cursor: AgentJournalCursor
-): Promise<(submission: AgentJournalSubmission) => boolean> {
-  const current = await journal.reads.cursor()
-  return (submission) =>
-    current.epoch === cursor.epoch &&
-    submission.acceptedSequence !== undefined &&
-    submission.acceptedSequence <= cursor.sequence
+  if (clientMessageId) {
+    settleRestartSelection(owner, clientMessageId)
+  }
 }
 
 /** A direct attach's failed open, recorded for the oldest queued send. Reading that send and
  *  wording the row happen inside this one promise, so any of them failing only rejects it. */
 export async function recordStructuredAgentSessionOpenFailure(
-  session: Pick<StructuredAgentSessionHostSession, 'journal'>,
+  session: Pick<StructuredAgentSessionHostSession, 'journal' | 'restartSelection'>,
   failed: { generation: string | null; fence: number },
   cause: StructuredAgentSessionStartFailureCause,
   wording: () => AgentSessionFailureWordsContext
@@ -126,7 +119,8 @@ export async function recordStructuredAgentSessionOpenFailure(
   await recordStructuredAgentSessionStartFailure(
     { journal: session.journal, fence: failed.fence },
     { startKey: failed.generation, ...structuredAgentSessionStartFailure(cause, wording()) },
-    (await oldestQueuedSubmission(session))?.clientMessageId ?? null
+    (await oldestQueuedSubmission(session))?.clientMessageId ?? null,
+    session
   )
 }
 
@@ -137,15 +131,17 @@ export async function oldestQueuedSubmission(
 }
 
 export async function recordStructuredAgentSessionDeliveryFailure(
-  session: Pick<StructuredAgentSessionHostSession, 'journal'> & { fence: number },
+  session: Pick<StructuredAgentSessionHostSession, 'journal' | 'restartSelection'>,
+  fence: number,
   failure: NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>,
   context: AgentSessionFailureWordsContext,
   clientMessageId: string | null
 ): Promise<void> {
   await recordStructuredAgentSessionStartFailure(
-    session,
+    { journal: session.journal, fence },
     { startKey: failure.startKey, ...structuredAgentSessionStartFailure(failure.cause, context) },
-    clientMessageId
+    clientMessageId,
+    session
   )
 }
 

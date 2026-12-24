@@ -105,13 +105,10 @@ export function claudeAccountSwitchCopy(t: Translate = translate): AccountSwitch
             '{{count}} Claude sessions may still be on {{previous}}. Restart them manually to switch.',
             { count, previous }
           ),
-    settingTitle: t(
-      'accounts.claude.switchSessions.settingTitle',
-      'When you switch accounts while Claude is running in terminals'
-    ),
+    settingTitle: t('accounts.claude.switchSessions.settingTitle', 'Running Claude terminals'),
     settingDescription: t(
       'accounts.claude.switchSessions.settingDescription',
-      'Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.'
+      'Idle sessions resume on the new account. You can restart busy sessions manually.'
     ),
     updateFailed: t(
       'auto.components.settings.AccountsPane.2743cdc0af',
@@ -226,11 +223,11 @@ export function antigravityAccountSwitchCopy(t: Translate = translate): AccountS
           ),
     settingTitle: t(
       'accounts.antigravity.switchSessions.settingTitle',
-      'When you switch accounts while agy is running in terminals'
+      'Running Antigravity terminals'
     ),
     settingDescription: t(
       'accounts.antigravity.switchSessions.settingDescription',
-      'Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.'
+      'Idle sessions with saved chats resume on the new account. Other sessions keep running until you restart them.'
     ),
     updateFailed: t('accounts.antigravity.switchFailedToast', 'Antigravity account update failed.')
   }

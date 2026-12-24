@@ -1,6 +1,6 @@
 // Settings › Orca Account › Linked accounts: the Slack, GitHub and Linear people linked to the account,
 // several per service. Presentational; LinkedAccountsSettings feeds it the host's state.
-import { useState, type ComponentType } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,7 +14,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
-import { BOT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
+import { BOT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
@@ -25,7 +26,7 @@ import {
  *  host's cloud has no sign-in for the service. */
 export type LinkedAccountsTrip = { waiting: boolean; error: string | null; canLink: boolean } | null
 
-type Trips = Readonly<Record<ConnectorLinkSource, LinkedAccountsTrip>>
+type Trips = Readonly<Partial<Record<ConnectorLinkSource, LinkedAccountsTrip>>>
 
 const ROW = 'group flex h-10 items-center gap-3 rounded-md px-2.5'
 const ROW_HOVER =
@@ -191,16 +192,18 @@ function LinkedAccountsSourceRows({
 }
 
 function LinkAccountMenu({
-  links,
+  sources: visibleSources,
+  linksBySource,
   trips,
   onLink
 }: {
-  links: readonly ConnectorLink[]
+  sources: readonly ConnectorLinkSource[]
+  linksBySource: ReadonlyMap<ConnectorLinkSource, readonly ConnectorLink[]>
   trips: Trips
   onLink: (source: ConnectorLinkSource) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const sources = CONNECTOR_LINK_SOURCES.filter((source) => canStartLink(trips[source]))
+  const sources = visibleSources.filter((source) => canStartLink(trips[source] ?? null))
   if (sources.length === 0) {
     return null
   }
@@ -226,7 +229,7 @@ function LinkAccountMenu({
             <DropdownMenuItem key={source} onSelect={() => onLink(source)}>
               {Icon ? <Icon className="size-3.5" /> : null}
               <span className="flex-1">{service}</span>
-              {links.some((link) => link.source === source) ? (
+              {linksBySource.has(source) ? (
                 <span className="text-xs text-muted-foreground">
                   {t('settings.linkedAccounts.anotherAccount', 'Another account')}
                 </span>
@@ -240,12 +243,14 @@ function LinkAccountMenu({
 }
 
 export function LinkedAccountsList({
+  sources = CONNECTOR_LINK_SOURCES,
   links,
   trips,
   onLink,
   onCancel,
   onUnlink
 }: {
+  sources?: readonly ConnectorLinkSource[]
   links: readonly ConnectorLink[]
   trips: Trips
   onLink: (source: ConnectorLinkSource) => void
@@ -253,20 +258,40 @@ export function LinkedAccountsList({
   onUnlink: (link: ConnectorLink) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const linksBySource = useMemo(() => Map.groupBy(links, (link) => link.source), [links])
+  // One row per link, or one placeholder row for a service with none or a sign-in waiting.
+  const rowCount = sources.reduce((count, source) => {
+    const linked = linksBySource.get(source)?.length ?? 0
+    return count + linked + (trips[source]?.waiting || linked === 0 ? 1 : 0)
+  }, 0)
   return (
     <section className="space-y-2">
       <SettingsSubsectionHeader
         className="items-center"
         title={t('settings.linkedAccounts.title', 'Linked accounts')}
-        action={<LinkAccountMenu links={links} trips={trips} onLink={onLink} />}
+        action={
+          <LinkAccountMenu
+            sources={sources}
+            linksBySource={linksBySource}
+            trips={trips}
+            onLink={onLink}
+          />
+        }
       />
-      <div className="-mx-2.5">
-        {CONNECTOR_LINK_SOURCES.map((source) => (
+      <div
+        className={cn(
+          '-mx-2.5',
+          // Rows are h-10; past five the list scrolls with half the sixth in view.
+          rowCount > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'scrollbar-sleek scrollbar-sleek-persistent max-h-55 overflow-y-auto overscroll-contain'
+        )}
+      >
+        {sources.map((source) => (
           <LinkedAccountsSourceRows
             key={source}
             source={source}
-            links={links.filter((link) => link.source === source)}
-            trip={trips[source]}
+            links={linksBySource.get(source) ?? []}
+            trip={trips[source] ?? null}
             onLink={onLink}
             onCancel={onCancel}
             onUnlink={onUnlink}

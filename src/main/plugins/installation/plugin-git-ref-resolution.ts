@@ -20,6 +20,8 @@ import type {
   PluginGitResolution,
   PluginGitSourceResolution
 } from '../../../shared/plugins/installation/plugin-git-resolution'
+import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { runPluginGit } from './plugin-git-repository'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
@@ -72,12 +74,23 @@ export function resolvePluginGitRefFromRemote(
     const tag = newestPluginVersionTag(refs.tags.keys())
     return tag ? { kind: 'latest-tag', ref: tag, commit: refs.tags.get(tag)! } : null
   }
-  const tagCommit = refs.tags.get(ref)
+  const tag = shortRefName(ref, 'refs/tags/')
+  const tagCommit = tag === null ? undefined : refs.tags.get(tag)
   if (tagCommit) {
     return { kind: 'tag', ref, commit: tagCommit }
   }
-  const branchCommit = refs.branches.get(ref)
+  const branch = shortRefName(ref, 'refs/heads/')
+  const branchCommit = branch === null ? undefined : refs.branches.get(branch)
   return branchCommit ? { kind: 'branch', ref, commit: branchCommit } : null
+}
+
+/** A bare name may be a tag or a branch; a full ref names only its own namespace, so it settles
+ *  which one wins when a branch and tag share a name. */
+function shortRefName(ref: string, namespace: 'refs/tags/' | 'refs/heads/'): string | null {
+  if (!ref.startsWith('refs/')) {
+    return ref
+  }
+  return ref.startsWith(namespace) ? ref.slice(namespace.length) : null
 }
 
 /** Commit SHA from `pluginGitResolveRefArgs` output, or null when missing or ambiguous. */
@@ -142,7 +155,14 @@ export async function resolvePluginGitRefCommit(input: {
       temporaryRoot
     )
     return parsePluginGitSingleRefCommit(output, ref)
-  } catch {
+  } catch (error) {
+    // Do not fall back to a full clone against the same timed-out remote or during shutdown abort.
+    if (
+      error instanceof GitCommandTimeoutError ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
+      throw error
+    }
     return null
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })
@@ -186,7 +206,7 @@ export async function resolvePluginGitSource(input: {
     return {
       ok: false,
       reason: 'unreachable',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })

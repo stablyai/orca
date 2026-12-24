@@ -3,13 +3,13 @@ import {
   normalizeOptionalField
 } from '../../../../agent-status/contracts/agent-status-field-normalization'
 import { baseModelId } from '../../../../agent-session/options/model-catalog/model-id-label'
-import { isRecord } from '../../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { parseHookBodyPayloadRecord } from '../../../grok-result-discovery'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import { parseTranscriptRecord } from '../../../transcript-entry-text'
 import { TRANSCRIPT_CHUNK_BYTES, TRANSCRIPT_MAX_SCAN_BYTES } from '../../../transcript-reader'
 import type { AgentHookSource } from '../../../transport/agent-hook-relay'
 import { scanFileRegionsBackwardAsync } from '../../../reverse-file-region-scan'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 /** The model of the turn's reply, or null when the transcript ends on a user record (reply not written yet). */
 type ReplyModelFind = { model: string | null }
@@ -86,7 +86,7 @@ function findReplyModel(region: Buffer): ReplyModelFind | undefined {
 function replyModelOfLine(line: string): ReplyModelFind | undefined {
   const record = parseTranscriptRecord(line.trim())
   const message = record?.message
-  if (!record || record.isSidechain === true || !isRecord(message)) {
+  if (!record || record.isSidechain === true || !isPlainRecord(message)) {
     return undefined
   }
   if (record.type === 'user') {
@@ -95,7 +95,7 @@ function replyModelOfLine(line: string): ReplyModelFind | undefined {
     const toolResultsOnly =
       Array.isArray(content) &&
       content.length > 0 &&
-      content.every((part) => isRecord(part) && part.type === 'tool_result')
+      content.every((part) => isPlainRecord(part) && part.type === 'tool_result')
     return toolResultsOnly ? undefined : { model: null }
   }
   if (record.type !== 'assistant') {

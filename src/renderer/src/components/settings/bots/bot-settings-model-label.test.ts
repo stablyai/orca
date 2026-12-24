@@ -1,9 +1,5 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
-import {
-  explicitStructuredLaunchSeedOptions,
-  structuredLaunchSeedOptions
-} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 const catalog = {
@@ -16,19 +12,15 @@ const catalog = {
   ]
 } satisfies AgentSessionModelCatalogResult
 
-it('names a paired host’s saved launch seed ahead of its workspace catalog default', () => {
-  const settings = { nativeChatSessionOptions: { codex: { model: 'gpt-6.2-astra' } } }
-  const chat = structuredLaunchSeedOptions(settings, 'codex')
-  const background = explicitStructuredLaunchSeedOptions(settings, 'codex')
-  expect(botSettingsModelLabel('codex', catalog, chat?.model)).toMatchObject({
-    id: 'gpt-6.2-astra',
-    label: 'GPT-6.2-Astra'
+it('names an unlisted saved Claude default like the launch pickers', () => {
+  expect(botSettingsModelLabel('claude', undefined, 'claude-opus-5-5')).toEqual({
+    id: 'claude-opus-5-5',
+    label: 'Opus 5.5'
   })
-  expect(botSettingsModelLabel('codex', catalog, background?.model)?.label).toBe('GPT-6.2-Sol')
-  expect(botSettingsModelLabel('codex', catalog, 'custom-model')?.label).toBe('custom-model')
-  expect(
-    botSettingsModelLabel('codex', { ...catalog, listingNamesConfiguredModel: false }, undefined)
-  ).toBeUndefined()
+  expect(botSettingsModelLabel('codex', undefined, 'claude-opus-5-5')).toEqual({
+    id: 'claude-opus-5-5',
+    label: 'claude-opus-5-5'
+  })
 })
 
 it('keeps a late Settings reply only when it agrees with the observed menu model', () => {

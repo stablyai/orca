@@ -1,7 +1,14 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store/index'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { appStoreActions } from '@/store/actions'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
   overlaySidebarPendingLayer,
@@ -18,7 +25,6 @@ import {
   subscribeHiddenVmCheckouts,
   withoutHiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import {
   getLocalExecutionHostLabel,
   type ExecutionHostId
@@ -30,33 +36,26 @@ import {
   renderSidebarFeedRows,
   type SidebarFeedView
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import {
-  indexSidebarFeed,
-  rankSidebarFeedWorktrees
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
-import {
-  filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet
-} from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { rankSidebarFeedWorktrees } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
-export { withWindowCreations } from './window-worktree-creations'
-import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
+import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
+import { useMainVisibleRepos } from './use-main-visible-repos'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import {
   indexFoldersByKey,
+  useWindowSidebarFeedIndex,
   indexWorktreesByIdentity,
   overlayWindowSectionRows,
   windowFolderRecordOf,
   windowRecordOf
 } from './window-record-overlay'
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 // The window renders its own collapse, so planning never re-runs on a toggle.
 const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
 
@@ -68,14 +67,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const pending = useSyncExternalStore(subscribeSidebarPendingLayer, readSidebarPendingLayer)
   const endedCreationIds = useSyncExternalStore(subscribeEndedCreations, readEndedCreations)
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
-  const pendingCreationKeys = useAppStore(
-    useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
+  const pendingCreationKeys = useAppStoreKey('pendingWorktreeCreations', useShallow(creationKeys))
+  const hiddenCreationKeys = useAppStoreKey(
+    'pendingWorktreeCreations',
+    useShallow((s) => creationKeys(s, 'hidden'))
   )
-  const hiddenCreationKeys = useAppStore(
-    useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations, 'hidden'))
-  )
-  const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
-  const { setWorkspaceHostOrder } = getAppStoreState()
+  const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
+  const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
     () =>
       withWindowCreations(
@@ -133,23 +131,29 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       workspaceHostOrder
     ]
   )
-  const liveIndex = useMemo(() => indexSidebarFeed(domains, repos), [domains, repos])
+  const liveIndex = useWindowSidebarFeedIndex(domains, repos)
   const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 
-  const visibleReposForRows = useMemo(
-    () =>
-      filterReposForVisibleHosts(
-        repos,
-        getVisibleSidebarHostIdSet(
-          filterState.visibleWorkspaceHostIds,
-          filterState.workspaceHostScope
-        ),
-        defaultHostId
-      ),
-    [repos, filterState.visibleWorkspaceHostIds, filterState.workspaceHostScope, defaultHostId]
-  )
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
+  const hidePoppedOutWorkspaces =
+    filterState.hidePoppedOutWorkspaces === true &&
+    canHidePoppedOut({ effectiveWindowKey: thisWindowKey, projectScope: args.projectWindowScope })
+  // The window-model list leaves these out too (compute-visible-worktrees.ts).
+  const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
+  const visibleReposForRows = useMainVisibleRepos({
+    repos,
+    filterState,
+    defaultHostId,
+    index,
+    domains,
+    botListedWorktreeIdentities,
+    hidePoppedOutWorkspaces,
+    ownershipIndex,
+    thisWindowKey
+  })
   const externalWorktreeCards = useSidebarExternalWorktreeCards({
     repos,
     visibleReposForRows,
@@ -157,8 +161,10 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     filterRepoIds: filterState.filterRepoIds
   })
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
-  // The window-model list leaves these out too (compute-visible-worktrees.ts).
-  const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
+  const relayedWslCopies = useRelayedWslCopies()
+  const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
+  const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined
   const planned = useMemo(
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
@@ -166,8 +172,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
           ? [args.agentSendTargetWorktreeId]
           : undefined,
         botListedWorktreeIdentities,
+        relayedWslCopies,
         importedWorktreesByRepo,
-        newExternalWorktreesInboxByRepo
+        newExternalWorktreesInboxByRepo,
+        projectWindowScope: args.projectWindowScope,
+        windowOwnership: windowOwnershipForPlan,
+        thisWindowKey: thisWindowKeyForPlan,
+        hidePoppedOutWorkspaces
       }),
     [
       domains,
@@ -177,8 +188,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       rankedIds,
       args.agentSendTargetWorktreeId,
       botListedWorktreeIdentities,
+      relayedWslCopies,
       importedWorktreesByRepo,
-      newExternalWorktreesInboxByRepo
+      newExternalWorktreesInboxByRepo,
+      args.projectWindowScope,
+      windowOwnershipForPlan,
+      thisWindowKeyForPlan,
+      hidePoppedOutWorkspaces
     ]
   )
 

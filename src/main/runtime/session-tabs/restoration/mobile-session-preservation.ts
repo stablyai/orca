@@ -17,7 +17,6 @@ import {
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import {
@@ -198,23 +197,20 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     }
   }
 
-  /** Switch-on: the row's live, owned terminal that main's close left in no pane. */
+  /** Whether main's close left a live, owned terminal of the row in no pane. */
   private ownsTerminalMainClosed(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    return (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
-        const pty = this.ptysById.get(ptyId)
-        return (
-          pty?.worktreeId === worktreeId &&
-          pty.connected &&
-          pty.runtimeSessionOwned &&
-          this.paneOfPty(pty).tabId === null
-        )
-      })
-    )
+    return getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
+      const pty = this.ptysById.get(ptyId)
+      return (
+        pty?.worktreeId === worktreeId &&
+        pty.connected &&
+        pty.runtimeSessionOwned &&
+        this.paneOfPty(pty).tabId === null
+      )
+    })
   }
 
   protected buildPreservedHeadlessMobileSessionSnapshot(

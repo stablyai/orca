@@ -24,6 +24,10 @@ export function readJournalDomainQueueRow(
 ): JournalDomainQueueRow {
   const parsed: QueuedMessageRow = JSON.parse(String(row.payload_json))
   const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
+  // Older hosts copied the next message’s staged switch onto queued conversation commands.
+  if (card.body.command && card.targetSelection) {
+    delete card.targetSelection
+  }
   return {
     card: {
       ...card,
@@ -48,12 +52,7 @@ export function journalDomainQueueRow(
   return row ? readJournalDomainQueueRow(target.sessionId, row) : null
 }
 
-/** Whether an attempt admitted from this selected current card counts as the person's own input. */
-export function journalDomainAdmittedPersonal(
-  card: Pick<QueuedMessageRow, 'body' | 'unattended'>
-): boolean {
-  return card.unattended !== true && card.body.from === undefined
-}
+export { journalDomainAdmittedPersonal } from './queued-messages/queued-message-table'
 
 function commandTurnItemId(card: QueuedMessageRow): string | null {
   return card.state === 'returned' && card.body.command && card.consumedAs !== null

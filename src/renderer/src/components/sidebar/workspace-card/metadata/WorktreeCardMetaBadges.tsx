@@ -4,14 +4,15 @@ import { cn } from '@/lib/class-names'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { MetaIconBadge } from './WorktreeCardMetadataControls'
-import { getReviewLabel, ReviewIcon } from '../review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewLabel } from '../review/worktree-review-presentation'
 import type {
   WorktreeCardMetaBadgesProps,
   WorktreeCardMetaBadgesRootProps
 } from './worktree-card-meta-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 
 export function hasComment(comment: string | null): boolean {
   return (comment ?? '').trim().length > 0

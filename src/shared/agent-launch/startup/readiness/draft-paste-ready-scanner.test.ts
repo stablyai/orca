@@ -139,7 +139,7 @@ function mulberry32(seed: number): () => number {
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
     let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
@@ -238,5 +238,37 @@ describe('DraftPasteReadyScanner old-vs-new differential equivalence', () => {
         }
       }
     }
+  })
+
+  it('ignores the hint after agy Agent View list-focused footer bytes only', () => {
+    // agy 1.6.1 in a 140x40 PTY: list pane focused at start, chat pane focused after alt+] and a resize, Agent View off.
+    const listFocused =
+      ' \x1b[94m?\x1b[m \x1b[90mall keys\x1b[39;2m · \x1b[94;22malt+]\x1b[m \x1b[90mchat\x1b[m\x1b[25X\x1b[40;50H\x1b[90m│\x1b[m \x1b[90m? for shortcuts\x1b[m'
+    const chatFocused =
+      ' \x1b[94m?\x1b[m \x1b[90mall keys\x1b[39;2m · \x1b[94;22malt+[\x1b[m \x1b[90mlist\x1b[m\x1b[25X\x1b[40;50H\x1b[94;1m│\x1b[m \x1b[90m? for shortcuts\x1b[m'
+    const standalone = '\x1b[90m────────\x1b[m\r\n\x1b[90m? for shortcuts\r\x1b[m'
+    const scan = (chunks: readonly string[]) => {
+      const scanner = createDraftPasteReadyScanner('antigravity-composer-prompt')
+      return chunks.some((chunk) => scanner.observe(chunk).ready)
+    }
+    const paste = '\x1b[?2004h'
+
+    for (let split = 0; split <= listFocused.length; split++) {
+      expect(scan([paste + listFocused.slice(0, split), listFocused.slice(split)])).toBe(false)
+    }
+    expect(scan([paste + chatFocused])).toBe(true)
+    expect(scan([paste + standalone])).toBe(true)
+    expect(scan([paste + listFocused, '\x1b[35;53H? for shortcuts'])).toBe(true)
+
+    // A vetoed hint must stay vetoed after the 512-char carry cuts off `chat`.
+    const truncated = [paste + listFocused, `\r\n${'x'.repeat(480)}`, 'x']
+    expect(scan(truncated)).toBe(false)
+    const group = createDraftPasteReadyScannerGroup(['antigravity-composer-prompt'])
+    for (const chunk of truncated) {
+      group.observe(chunk)
+    }
+    expect(group.hasSeen('antigravity-composer-prompt')).toBe(false)
+    group.observe(standalone)
+    expect(group.hasSeen('antigravity-composer-prompt')).toBe(true)
   })
 })

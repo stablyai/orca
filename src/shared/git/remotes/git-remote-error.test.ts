@@ -6,6 +6,7 @@ import {
   runPullWithDivergenceFallback,
   stripCredentialsFromMessage
 } from './git-remote-error'
+import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -42,6 +43,24 @@ describe('stripCredentialsFromMessage', () => {
 })
 
 describe('normalizeGitErrorMessage', () => {
+  it.each(['\n', '\r\n'])(
+    'keeps the configured ref when pull cannot fetch its upstream (%j)',
+    (eol) => {
+      const error = new Error(
+        [
+          'Command failed: git pull',
+          "Your configuration specifies to merge with the ref 'refs/heads/feature'",
+          'from the remote, but no such ref was fetched.',
+          ''
+        ].join(eol)
+      )
+
+      expect(normalizeGitErrorMessage(error, 'pull')).toBe(
+        "Your configuration specifies to merge with the ref 'refs/heads/feature' from the remote, but no such ref was fetched."
+      )
+    }
+  )
+
   it.each([
     'https://user:sec\x1b[1 qret@example.com/repo.git',
     'https://sec\x1b]8;;https://example.org\x07ret\x1b]8;;\x07@example.com/repo.git'
@@ -115,6 +134,59 @@ describe('normalizeGitErrorMessage', () => {
     expect(normalizeGitErrorMessage(error, 'push')).toBe(
       "error: failed to push some refs to 'origin'"
     )
+  })
+
+  // Why: the reason ranks GHnnn, remote error:, a specific ref status, then the first remote: line.
+  it.each([
+    [
+      'GitHub rule',
+      [
+        'remote: error: GH013: Repository rule violations found for refs/heads/feat.        ',
+        'remote: ',
+        'remote: - GITHUB PUSH PROTECTION        ',
+        ' ! [remote rejected] feat -> feat (push declined due to repository rule violations)'
+      ],
+      'error: GH013: Repository rule violations found for refs/heads/feat.\n' +
+        '[remote rejected] feat -> feat (push declined due to repository rule violations)'
+    ],
+    [
+      'GitLab protected branch',
+      [
+        'remote: GitLab: You are not allowed to push code to protected branches on this project.',
+        ' ! [remote rejected] main -> main (pre-receive hook declined)'
+      ],
+      'remote: GitLab: You are not allowed to push code to protected branches on this project.\n' +
+        '[remote rejected] main -> main (pre-receive hook declined)'
+    ],
+    [
+      'Gerrit',
+      [
+        'remote: Processing changes: refs: 1, done    ',
+        ' ! [remote rejected] HEAD -> refs/for/master (no new changes)'
+      ],
+      '[remote rejected] HEAD -> refs/for/master (no new changes)'
+    ],
+    [
+      'server pre-push check',
+      [
+        'remote: fatal: pre-push checks failed on server',
+        ' ! [remote rejected] HEAD -> feat (push declined by server policy)'
+      ],
+      'fatal: pre-push checks failed on server\n' +
+        '[remote rejected] HEAD -> feat (push declined by server policy)'
+    ]
+  ])("names the server's reason when the remote rejects a ref: %s", (_name, lines, expected) => {
+    const error = new Error(
+      [
+        'Command failed: git push --set-upstream --end-of-options origin HEAD',
+        ...lines,
+        "error: failed to push some refs to 'https://example.com/acme/repo.git'"
+      ].join('\n')
+    )
+
+    const normalized = normalizeGitErrorMessage(error, 'push')
+    expect(normalized).toBe(expected)
+    expect(isPushHookFailure(normalized)).toBe(false)
   })
 
   // Real Git 2.55 stderr: the cause comes first, then generic consequences and advice.
@@ -314,6 +386,18 @@ describe('normalizeGitErrorMessage', () => {
     expect(normalizeGitErrorMessage(error, 'fetch')).toBe(expected)
   })
 
+  it('keeps an emoji straddling the cause-line cap whole', () => {
+    const error = new Error(`fatal: ${'x'.repeat(492)}😀 tail`)
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(`fatal: ${'x'.repeat(492)}...`)
+  })
+
+  it('keeps an emoji straddling a newline-free stderr window cap whole', () => {
+    const error = new Error(`x😀${'a'.repeat(65_535)}`)
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(`${'a'.repeat(500)}...`)
+  })
+
   it('ignores the partial first line of the stderr window', () => {
     const error = new Error(
       [
@@ -413,9 +497,10 @@ describe('runPullWithDivergenceFallback', () => {
       if (effectiveArgs.length === 0) {
         throw divergentError
       }
+      return 'retry stderr'
     })
 
-    await runPullWithDivergenceFallback([], runPull)
+    await expect(runPullWithDivergenceFallback([], runPull)).resolves.toBe('retry stderr')
 
     expect(calls).toEqual([[], ['--no-rebase']])
     expect(runPull).toHaveBeenCalledTimes(2)

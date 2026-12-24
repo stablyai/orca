@@ -8,33 +8,85 @@ import {
 import { terminalLastOutput } from '../output/tail/terminal-tail-read'
 import {
   observeRemoteWorkerExit,
-  observeTerminalWorkerExit
+  observeTerminalWorkerExit,
+  type TerminalWorkerExit
 } from '../../orchestration/workers/lifecycle/worker-exit-observation'
+import {
+  releaseEndedExternalWorkerTerminals,
+  type TerminalExitFacts
+} from '../../orchestration/workers/lifecycle/external-worker-terminal-exit'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
+import { agentExitEnding, CLOSED_WORKER_GONE } from './agent-exit-ending'
+import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
 export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurfaceReads {
+  /** Proven agent exits deferred while an in-place replacement stop is in flight, replayed if the stop fails. */
+  private readonly deferredAgentExitPaneByPtyId = new Map<string, string>()
+
+  protected override onPtyStopSettled(ptyId: string, stopped: boolean): void {
+    super.onPtyStopSettled(ptyId, stopped)
+    const paneKey = this.deferredAgentExitPaneByPtyId.get(ptyId)
+    if (!paneKey) {
+      return
+    }
+    this.deferredAgentExitPaneByPtyId.delete(ptyId)
+    if (!stopped) {
+      this.observeWorkerAgentExit(paneKey)
+    }
+  }
+
+  protected clearDeferredWorkerAgentExit(ptyId: string): void {
+    this.deferredAgentExitPaneByPtyId.delete(ptyId)
+  }
   /** Observe exits here, so a Dispatch settles without waiting for coordinator polling. */
   protected failActiveDispatchOnExit(
     handle: string,
     paneKey: string | null,
     cause: TerminalExitCause,
     lastOutput?: string,
-    options: { paneRespawning?: boolean } = {}
+    options: TerminalExitFacts = {}
   ): void {
     const db = this._orchestrationDb
     if (!db) {
       return
     }
     const processIncarnation = this.getTerminalProcessIncarnation(handle)
-    const fail = (): void =>
-      this.observeWorkerTerminalExit(db, handle, paneKey, processIncarnation, cause, lastOutput)
-    // Its pane is starting again where the window's restore resumes the conversation: the Dispatch waits for it.
-    const respawning = options.paneRespawning && paneKey
+    const fail = (): void => {
+      this.observeWorkerTerminalExit(
+        db,
+        handle,
+        paneKey,
+        processIncarnation,
+        cause,
+        lastOutput,
+        options.processDeathCertified === true
+      )
+      releaseEndedExternalWorkerTerminals(db, options, this.workerTurnStopReportDeps.notify)
+    }
+    const { exited } = options
+    // Without an incarnation (an older relay) the exited process cannot be told apart: fail as before.
+    if (exited?.incarnationId) {
+      const exitedProcess = `${exited.ptyId}:${exited.incarnationId}`
+      if (this.terminalWorkerRestartResume.takeLostProcessExit(exitedProcess, fail)) {
+        return
+      }
+      // A live terminal took the handle over (a restart reusing it) and the Dispatch moved to it.
+      const named = this.handles.get(handle)?.ptyId
+      const taker = named && named !== exited.ptyId ? this.ptysById.get(named) : undefined
+      const moved =
+        taker?.connected &&
+        db.getActiveDispatchForTerminal(handle, paneKey ?? undefined)?.process_incarnation
+      if (taker && moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)) {
+        return
+      }
+    }
+    // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
+    const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
     const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined
     if (
       respawning &&
@@ -43,7 +95,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         dispatch.id,
         respawning,
         processIncarnation,
-        fail
+        fail,
+        options.replacedWithResume && !options.paneRespawning ? { replaced: true } : undefined
       )
     ) {
       return
@@ -112,12 +165,13 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     paneKey: string | null,
     processIncarnation: string | null,
     cause: TerminalExitCause,
-    lastOutput: string | undefined
+    lastOutput: string | undefined,
+    processDeathCertified: boolean
   ): void {
     const errorContext = describeTerminalExitCause(cause)
     // A person closing the pane leaves the task unowned; any other end is the agent's exit.
     const gone = isDeliberateTerminalExit(cause)
-      ? { reason: 'lost' as const, cause: 'it was closed in Orca', lastOutput }
+      ? { ...CLOSED_WORKER_GONE, lastOutput }
       : { reason: 'exited' as const, cause: errorContext, lastOutput }
     const settledLocally = observeTerminalWorkerExit(
       db,
@@ -129,6 +183,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         error: errorContext,
         options: { workerProcessExited: true, terminationReason: cause.kind },
         processExited: true,
+        processDeathCertified,
         gone
       },
       this.workerTurnStopReportDeps
@@ -147,7 +202,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     const reason = 'Codex lost its app-server and could not reconnect; relaunch Codex to continue'
     this.settleEndedAgentSession(ptyId, {
       error: reason,
-      workerStage: 'agent_session_lost',
+      options: { workerStage: 'agent_session_lost' },
       gone: { reason: 'lost', cause: `${reason}; its terminal is still open for inspection` }
     })
   }
@@ -160,10 +215,20 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     if (!ptyId) {
       return
     }
+    const pty = this.ptysById.get(ptyId)
+    const stops = this.intentionalPtyStops.claimExit(ptyId, pty?.incarnationId)
+    if (stops.includes('replaced-resume')) {
+      if (this.intentionalPtyStops.isKindInFlight(ptyId, 'replaced-resume')) {
+        this.deferredAgentExitPaneByPtyId.set(ptyId, paneKey)
+      }
+      return
+    }
     this.retireStatusAfterProvenAgentExit(ptyId)
+    void this.clearAgentTitleAtShell(ptyId)
+    // Closing a terminal ends its agent before the PTY exits, and that is still the close.
+    const closed = this.stopRequestedPtyIds.has(ptyId) && !this.stoppedUnasked(stops, pty)
     this.settleEndedAgentSession(ptyId, {
-      error: "The worker's agent exited",
-      gone: { reason: 'exited', cause: 'its agent exited; its terminal is still open' },
+      ...agentExitEnding(closed),
       startDecides: true
     })
   }
@@ -194,7 +259,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     ptyId: string,
     ending: {
       error: string
-      workerStage?: string
+      options?: TerminalWorkerExit['options']
       gone: Pick<WorkerGone, 'reason' | 'cause'>
       /** A start still deciding reports its own outcome; an agent in its pane before then may be another's. */
       startDecides?: true
@@ -224,7 +289,12 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         const active = db.getActiveDispatchForTerminal(handle, paneKey)
         const attachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
         const state = active ? db.getWorkerDispatch(active.id)?.state : attachment?.state
-        if (ending.startDecides && (state === 'starting' || state === 'start_unknown')) {
+        if (
+          ending.startDecides &&
+          (state === 'starting' ||
+            state === 'start_unknown' ||
+            (active && this.terminalWorkerRestartResume.deferAgentExit(active.id)))
+        ) {
           return
         }
         const processIncarnation = this.getTerminalProcessIncarnation(handle)
@@ -238,10 +308,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
             processIncarnation,
             error: ending.error,
             // The terminal and worktree stay up for inspection; workerProcessExited bypasses the active-worker guard for this ended session.
-            options: {
-              workerProcessExited: true,
-              ...(ending.workerStage ? { workerStage: ending.workerStage } : {})
-            },
+            options: { workerProcessExited: true, ...ending.options },
             processExited: false,
             gone
           },

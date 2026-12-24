@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DocsReadView, DocsWriteView } from '../../shared/google/google-files-types'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
@@ -65,7 +66,7 @@ export async function readDoc(
     ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {
-            from: Math.min(args.offset ?? 0, page.total),
+            from: page.from,
             to: page.nextOffset ?? page.total,
             of: page.total
           }
@@ -172,9 +173,13 @@ export async function appendDoc(
     (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
   const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
-    withTab(request, tabId)
-  )
+  const appended = await appendRequests(args.markdown, endIndex - 1, hasContent)
+  const requests = appended.map((request) => withTab(request, tabId))
+  if (requests.length === 0) {
+    throw new GoogleToolError(
+      'That Markdown has no text to add. Give text with --body or --body-file.'
+    )
+  }
   await batchUpdate(api, doc, requests)
   return written(api, doc, 'Added to the end')
 }
@@ -291,7 +296,7 @@ export async function commentOnDoc(
   return written(api, doc, 'Commented on the quoted text')
 }
 
-const short = (text: string) => text.replace(/\s+/g, ' ').slice(0, 60)
+const short = (text: string) => sliceAtCodeUnitLimit(text.replace(/\s+/g, ' '), 60)
 
 const written = (api: GoogleApi, doc: GoogleDocument, done: string): DocsWriteView => ({
   account: api.email,

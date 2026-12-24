@@ -2,6 +2,8 @@ import type { HostOwnedSettingKey } from './host-owned-settings'
 
 /** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
 export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
+  // Sharing shell history can expose commands from other workspaces.
+  'terminalScopeHistoryByWorktree',
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',

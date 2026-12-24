@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { windowsProcessTreeAddonPath } from '../../../config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs'
+import {
+  windowsProcessTreeAddonDefect,
+  windowsProcessTreeAddonPath
+} from '../../../config/scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs'
 
 type AddonRow = {
   pid: number
@@ -15,6 +17,7 @@ type AddonRow = {
 type Addon = {
   getProcessList: (callback: (rows: AddonRow[] | undefined) => void, flags: number) => void
   getProcessCreationTime: (pid: number) => number | undefined
+  getSnapshotProcessCreationTime: (pid: number) => number | undefined
 }
 
 const addonRequire = createRequire(import.meta.url)
@@ -49,9 +52,9 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
     new Map((await scanRows()).map((row) => [row.pid, row.commandLine ?? '']))
 
   it('was built from the patched source, not the published prebuild', () => {
-    // Import inspection distinguishes patched binaries; successful require and matching output cannot.
-    const binary = readFileSync(windowsProcessTreeAddonPath())
-    expect(binary.includes('ReadProcessMemory')).toBe(false)
+    // The gate reads the binary: successful require and matching output cannot tell the two apart.
+    const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
+    expect(windowsProcessTreeAddonDefect(windowsProcessTreeAddonPath(), arch)).toBeNull()
   })
 
   it('recovers command lines byte-for-byte, quoting and trailing spaces included', async () => {
@@ -104,7 +107,14 @@ describe.runIf(process.platform === 'win32')('windows-process-tree command line 
       const created = byPid.get(pid)?.creationTimeMs
       expect(created).toBeGreaterThan(0)
       expect(created).toBe(addon.getProcessCreationTime(pid))
+      expect(addon.getSnapshotProcessCreationTime(pid)).toBe(created)
     }
+    // #61561: the snapshot getter also reads another account's process (lsass runs as SYSTEM).
+    const lsass = rows.find((row) => row.name.toLowerCase() === 'lsass.exe')
+    if (!lsass) {
+      throw new Error('lsass.exe missing from the process snapshot')
+    }
+    expect(addon.getSnapshotProcessCreationTime(lsass.pid)).toBe(lsass.creationTimeMs)
     // Other accounts' processes (lsass, services) included; System's time is not guaranteed.
     expect(rows.filter((row) => row.pid !== 4 && !((row.creationTimeMs ?? 0) > 0))).toEqual([])
   })

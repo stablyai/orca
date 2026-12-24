@@ -6,6 +6,7 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
@@ -35,6 +36,8 @@ export type RemoteManagedHookInstallOptions = {
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
   claudeVersion?: string
+  /** Enabled only for WSL guest installs whose relay hands spooled tool events over on attach. */
+  spoolClaudeToolEvents?: boolean
   /** Cancellation stops the next installer; individual mutations remain atomic. */
   signal?: AbortSignal
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
@@ -42,7 +45,7 @@ export type RemoteManagedHookInstallOptions = {
 }
 
 type RemoteManagedHookInstaller = readonly [
-  AgentHookInstallStatus['agent'],
+  AgentHookTarget,
   (
     sftp: SFTPWrapper,
     remoteHome: string,
@@ -55,7 +58,8 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
     'claude',
     (sftp, remoteHome, options) =>
       claudeHookService.installRemote(sftp, remoteHome, {
-        claudeVersion: options?.claudeVersion
+        claudeVersion: options?.claudeVersion,
+        spoolClaudeToolEvents: options?.spoolClaudeToolEvents
       })
   ],
   ['openclaude', (sftp, remoteHome) => openClaudeHookService.installRemote(sftp, remoteHome)],
@@ -97,7 +101,7 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
   ]
 ]
 
-export const REMOTE_MANAGED_HOOK_INSTALLER_AGENTS: readonly AgentHookInstallStatus['agent'][] =
+export const REMOTE_MANAGED_HOOK_INSTALLER_AGENTS: readonly AgentHookTarget[] =
   REMOTE_MANAGED_HOOK_INSTALLERS.map(([agent]) => agent)
 
 export async function installRemoteManagedAgentHooks(
@@ -129,7 +133,7 @@ export async function installRemoteManagedAgentHooks(
       }
     } catch (error) {
       // Hook failures must not prevent SSH terminals, files, and Git from becoming available.
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       console.warn(`[agent-hooks] Remote ${agent} managed hook install threw: ${detail}`)
       results.push({
         agent,

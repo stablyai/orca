@@ -9,6 +9,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { readGlobalAndSystemGitConfigSignature } from '../../remotes/effective-git-config-signature'
 import { readWorkingTreeComponent } from '../input-stamps/worktree-diff-stamp'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const OWNERSHIP_VERIFY_TIMEOUT_MS = 5_000
 const OWNERSHIP_VERIFY_TTL_MS = 5 * 60_000
@@ -27,12 +28,6 @@ export function clearVerifiedGitDirCache(): void {
   verifiedGitDirInFlight.clear()
 }
 
-function isMissingEntryError(error: unknown): boolean {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 /**
  * Returns a stamp for replacement-ref safety on fixed-OID workers, or null when `refs/replace` exists or cannot be verified.
  * Includes packed-refs / reftable tables.list so newly packed replace refs invalidate cached fixed-OID workers.
@@ -44,7 +39,7 @@ export async function readFixedOidReplaceSafeStamp(commonDir: string): Promise<s
       // Replacement refs present: fall back so pooled workers never return un-replaced bytes.
       return null
     } catch (error) {
-      if (!isMissingEntryError(error)) {
+      if (!isDefinitiveAbsence(error)) {
         return null
       }
     }
@@ -53,7 +48,7 @@ export async function readFixedOidReplaceSafeStamp(commonDir: string): Promise<s
       readFile(path.join(commonDir, 'reftable', 'tables.list'), 'utf8').then(
         (text) => text.trim(),
         (error: unknown) => {
-          if (isMissingEntryError(error)) {
+          if (isDefinitiveAbsence(error)) {
             return '-'
           }
           throw error
@@ -109,7 +104,8 @@ export async function verifyWorktreeGitDirOwnership(
     process.env.GIT_CONFIG_NOSYSTEM ?? ''
   ])
   const policySignatureBefore = await withDeadlineAndSignal(
-    readGlobalAndSystemGitConfigSignature(worktreePath),
+    // Reuse the pool's lookup: a second discovery walk per warm read buys no extra proof.
+    readGlobalAndSystemGitConfigSignature(worktreePath, located),
     OWNERSHIP_VERIFY_TIMEOUT_MS,
     options.signal,
     undefined
@@ -155,7 +151,10 @@ export async function verifyWorktreeGitDirOwnership(
           norm(actualGitDir) === norm(expectedGitDir) &&
           norm(actualCommonDir) === norm(expectedCommonDir)
         if (ok && policySignatureBefore !== undefined) {
-          const policySignatureAfter = await readGlobalAndSystemGitConfigSignature(worktreePath)
+          const policySignatureAfter = await readGlobalAndSystemGitConfigSignature(
+            worktreePath,
+            located
+          )
           if (policySignatureAfter === policySignatureBefore) {
             verifiedGitDirCache.set(key, {
               expiresAt: Date.now() + OWNERSHIP_VERIFY_TTL_MS,

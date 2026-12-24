@@ -1,6 +1,7 @@
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { DESKTOP_FIT_RESIZE_SUPPRESSION_MS } from '../../../../shared/terminal/pty/pty-cell-size'
 import { OrcaRuntimeWithPickMostRecentActor } from './terminal-layout-queue'
 import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from './terminal-layout-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
 import { PaneGridRecorder } from './pane-grid-recording'
@@ -10,14 +11,31 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   private paneGrids: PaneGridRecorder | null = null
 
-  /** Layout-owner build: remembers a resized terminal's grid on the pane showing it. */
+  /** Remembers a resized terminal's grid on the pane showing it. */
   protected notePaneGrid(ptyId: string, cols: number, rows: number): void {
-    this.paneGridRecorder()?.record(ptyId, { cols, rows })
+    const held = this.terminalFitOverrides.get(ptyId)
+    const desktopBeforePhone =
+      held?.previousCols != null &&
+      held.previousRows != null &&
+      held.cols === cols &&
+      held.rows === rows &&
+      this.getAutoRestoreFitMs() == null
+        ? { cols: held.previousCols, rows: held.previousRows }
+        : undefined
+    this.paneGridRecorder().record(ptyId, {
+      cols,
+      rows,
+      ...(desktopBeforePhone && { desktopBeforePhone })
+    })
   }
 
-  /** Layout-owner build: a terminal that never resizes still restarts at the grid it started at. */
+  /** A terminal that never resizes still restarts at the grid it started at. */
   notePaneStartGrid(ptyId: string, grid: { cols: number; rows: number }, keepSaved: boolean): void {
-    this.paneGridRecorder()?.recordStart(ptyId, grid, keepSaved)
+    this.paneGridRecorder().recordStart(ptyId, grid, keepSaved)
+  }
+
+  protected flushRetainedPaneGrid(ptyId: string): Promise<void> | undefined {
+    return this.paneGrids?.flushPane(ptyId)
   }
 
   /** Runs on terminal exit; an exited id may come back for a new start. */
@@ -26,10 +44,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     this.paneGrids?.forget(ptyId)
   }
 
-  private paneGridRecorder(): PaneGridRecorder | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return null
-    }
+  protected paneGridRecorder(): PaneGridRecorder {
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
         (this.store?.getAllWorkspaceSessionPartitionIds?.() ?? []).flatMap((hostId) => {
@@ -41,7 +56,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     return this.paneGrids
   }
 
-  /** Layout-owner build: writes each grid still waiting out its burst; null when none waits. */
+  /** Writes each grid still waiting out its burst; null when none waits. */
   flushPaneGrids(): Promise<void> | null {
     return this.paneGrids?.flush() ?? null
   }
@@ -72,6 +87,8 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     const modeChanged = (prev?.kind ?? 'desktop') !== target.kind
 
     const prevFitOverride = this.terminalFitOverrides.get(ptyId) ?? null
+    const releasesSavedFit =
+      !prev && target.kind !== 'phone' && !!this.savedPhoneFitBaseline(ptyId, currentSize)
 
     // Tentative writes — the resize is the point of no return.
     this.layouts.set(ptyId, next)
@@ -122,11 +139,14 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
         return { ok: false, reason: 'resize-failed' }
       }
       this.resizeHeadlessTerminal(ptyId, target.cols, target.rows)
-      this.notePaneGrid(ptyId, target.cols, target.rows)
     }
 
     // Publish remote-desktop ownership even at equal geometry; also notify on override changes to repair inconsistent held banners (#7588).
-    const overrideChanged = (prevFitOverride != null) !== (target.kind === 'phone')
+    const overrideChanged =
+      releasesSavedFit || (prevFitOverride != null) !== (target.kind === 'phone')
+    if (dimsChanged || overrideChanged) {
+      this.notePaneGrid(ptyId, target.cols, target.rows)
+    }
     if (target.kind === 'remote-desktop' || modeChanged || overrideChanged) {
       // Arm cascade suppression before desktop-fit notifications can provoke collateral renderer resizes.
       // Only the window hears of, and remeasures on, a fit of a terminal it shows.
@@ -134,7 +154,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
       if (target.kind === 'desktop') {
         this.lastRendererSizes.delete(ptyId)
         if (windowShows) {
-          this.suppressResizesForMs(500)
+          this.suppressResizesForMs(DESKTOP_FIT_RESIZE_SUPPRESSION_MS)
         }
       }
       if (windowShows) {
@@ -175,31 +195,87 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
-    if (mode === this.getDefaultMobileDisplayMode(ptyId)) {
+    this.mobileDisplayModeChoices.set(ptyId, Symbol())
+    this.commitMobileDisplayMode(ptyId, mode)
+  }
+
+  protected commitMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
+    if (mode === 'auto' && this.getDefaultMobileDisplayMode(ptyId) === 'auto') {
       this.mobileDisplayModes.delete(ptyId)
     } else {
       this.mobileDisplayModes.set(ptyId, mode)
     }
   }
 
+  protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
+    this.mobileDisplayModeChoices.set(ptyId, Symbol())
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
+      return
+    }
+    if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
+      this.mobileDisplayModes.delete(ptyId)
+    } else {
+      this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
+    }
+  }
+
+  protected clearDesktopRestoreHoldForExplicitMobileOpen(ptyId: string): void {
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop-restore-hold') {
+      this.mobileDisplayModes.delete(ptyId)
+    }
+  }
+
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
-    return this.mobileDisplayModes.get(ptyId) ?? this.getDefaultMobileDisplayMode(ptyId)
+    const stored = this.mobileDisplayModes.get(ptyId)
+    return stored === 'desktop-restore-hold'
+      ? 'desktop'
+      : (stored ?? this.getDefaultMobileDisplayMode(ptyId))
   }
 
   // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that
-  // only views a terminal must not shrink it for all of them. Phone input or an explicit
-  // phone-mode request still claims the size. servesHeadlessGraph is fixed for the process, so
+  // only views a terminal must not shrink it for all of them. Phone input fits unless Desktop
+  // was explicitly pinned. Phone-mode requests always claim the size. servesHeadlessGraph is fixed for the process, so
   // a desktop host keeps fitting phones on open and no PTY's mode flips mid-session. A PTY the window
   // does not show (a teammate's own) is served as a headless host serves it; its holder never changes.
   protected getDefaultMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
     return this.servesHeadlessGraph || this.isTeammatePtyId(ptyId) ? 'desktop' : 'auto'
   }
 
-  // A phone opening a terminal no phone is on (or holding at phone size) starts passive again.
+  // Only resume a saved phone grid if no desktop layout or resize has superseded it.
+  protected savedPhoneFitBaseline(
+    ptyId: string,
+    currentSize?: { cols: number; rows: number } | null
+  ): { cols: number; rows: number } | undefined {
+    if (
+      !this.store?.getWorkspaceSession ||
+      this.layouts.has(ptyId) ||
+      this.paneGrids?.hasReleasedPhoneFit(ptyId) ||
+      this.getAutoRestoreFitMs() != null
+    ) {
+      return
+    }
+    const size = currentSize === undefined ? this.getTerminalSize(ptyId) : currentSize
+    const pty = this.ptysById.get(ptyId)
+    if (!size || !pty) {
+      return
+    }
+    const pane = parsePaneKey(this.paneOfPty(pty).paneKey ?? '')
+    if (!pane) {
+      return
+    }
+    const session = this.getWorkspaceSessionForWorktree(pty.worktreeId)
+    const saved = session?.terminalLayoutsByTabId?.[pane.tabId]?.lastGridsByLeafId?.[pane.leafId]
+    return saved?.desktopBeforePhone && saved.cols === size.cols && saved.rows === size.rows
+      ? (this.lastRendererSizes.get(ptyId) ?? saved.desktopBeforePhone)
+      : undefined
+  }
+
+  // A fresh phone view starts passive unless Desktop is explicitly pinned.
   // Phones still present or in their leave grace keep the earlier claim, as before.
   protected resetMobileDisplayModeForFreshViewer(ptyId: string): void {
     if (
       this.getDefaultMobileDisplayMode(ptyId) === 'desktop' &&
+      this.mobileDisplayModes.get(ptyId) !== 'desktop' &&
       !this.mobileSubscribers.get(ptyId)?.size &&
       !this.pendingSoftLeavers.has(ptyId) &&
       !this.terminalFitOverrides.has(ptyId)

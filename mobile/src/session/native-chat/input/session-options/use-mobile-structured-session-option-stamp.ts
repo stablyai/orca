@@ -10,16 +10,19 @@ export function useMobileStructuredSessionOptionStamp(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
-}): string {
+}): string | undefined {
   const { client, sessionId, enabled } = args
   const feed = enabled && client && sessionId ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
     (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
     [feed]
   )
-  const readStamp = (): string => {
+  const readStamp = (): string | undefined => {
     const summary = feed && sessionId ? feed.getSnapshot().get(sessionId) : undefined
-    return JSON.stringify([structuredAgentSessionOptionStamp(summary), summary?.hostExecutionPhase])
+    if (summary === undefined) {
+      return undefined
+    }
+    return JSON.stringify([structuredAgentSessionOptionStamp(summary), summary.hostExecutionPhase])
   }
   return useSyncExternalStore(subscribe, readStamp, readStamp)
 }

@@ -1,7 +1,7 @@
 import {
   REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES,
-  REMOTE_RUNTIME_MAX_SEALING_OVERHEAD_BYTES,
-  REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES,
+  REMOTE_RUNTIME_MAX_SEALING_OVERHEAD_BYTES
 } from '../remote-runtime-memory-limits'
 /**
  * Binary channels: several binary streams on one connection, each as if on its own socket.
@@ -13,9 +13,6 @@ import {
  * own. Used only when the client advertises the capability and the host lists it.
  */
 export const RUNTIME_BINARY_CHANNELS_CAPABILITY = 'rpc.binary-channels.v1' as const
-
-/** The request field naming a subscription's channel; requests without it use the socket itself. */
-export const RUNTIME_BINARY_CHANNEL_REQUEST_FIELD = 'binaryChannel' as const
 
 // Clear of the leading bytes of compressed (0x7a), terminal (0x74), screencast (0x62) and download
 // copy (0x64) frames.
@@ -30,9 +27,7 @@ export const MAX_CLIENT_CHANNEL_PAYLOAD_BYTES =
   REMOTE_RUNTIME_MAX_SEALING_OVERHEAD_BYTES -
   BINARY_CHANNEL_HEADER_BYTES
 export const MAX_HOST_CHANNEL_PAYLOAD_BYTES =
-  REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES -
-  REMOTE_RUNTIME_MAX_SEALING_OVERHEAD_BYTES -
-  BINARY_CHANNEL_HEADER_BYTES
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES - BINARY_CHANNEL_HEADER_BYTES
 /** Channels open on one connection at once; a client releasing its channels never comes near it. */
 export const MAX_OPEN_BINARY_CHANNELS = 256
 
