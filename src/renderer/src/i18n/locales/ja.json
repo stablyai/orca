@@ -15896,7 +15896,7 @@
             "gitlabMoreActions": "その他の MR 操作",
             "gitlabLinkAnother": "別の MR をリンクする",
             "reviewUpdatedAt": "{{review}} の更新: {{time}}",
-            "5c1e8f0a7d": "Agent を開始する前にプロンプトを確認してください。プロンプトの送信後、Orca は選択したホスト上のスレッドを解決します。",
+            "5c1e8f0a7d": "Agent を開始する前にプロンプトを確認してください。プロンプトの送信後、Orca はホスト上の選択したスレッドを解決します。",
             "3b7d0e95c2": "Agent を開始しました。解決したスレッド: {{value0}} 件、失敗: {{value1}} 件。{{value2}}",
             "9e41c7a6d8": "Agent を開始しました。解決したスレッド: {{value0}} 件。",
             "6f2a8d13b4": "Agent を開始しました。",
@@ -15964,9 +15964,9 @@
           "HostedReviewActions": {
             "9845a71e17": "その他の操作",
             "2bfaf4379c": "その他の {{value0}} 操作",
-            "377269db6f": "{{value0}} が再開されました",
-            "78f5ff294c": "これにより、{{value0}} が再度開きます。",
-            "a3d572a4de": "これにより、{{value0}} が閉じられます。",
+            "377269db6f": "{{value0}} を再オープンしました",
+            "78f5ff294c": "これにより、{{value0}} が再オープンされます。",
+            "a3d572a4de": "これにより、{{value0}} がクローズされます。",
             "e4aca40024": "ワークスペースの削除",
             "eefd50457e": "削除中…",
             "3ce211ece6": "{{value0}} を再オープン",
@@ -15982,7 +15982,7 @@
             "markingReady": "レビュー可能に変更中…",
             "markReady": "レビュー準備完了としてマークを付ける",
             "draftMoreActions": "その他の {{value0}} 操作",
-            "readyToast": "{{value0}} はレビュー準備完了としてマークされています",
+            "readyToast": "{{value0}} をレビュー準備完了としてマークしました",
             "closeReview": "{{review}} をクローズ",
             "closeReviewConfirmTitle": "{{review}} をクローズしますか？",
             "reopenReviewConfirmTitle": "{{review}} を再オープンしますか？",
@@ -16038,7 +16038,7 @@
             "c1b115c375": "ワークスペースが選択されていません",
             "98e9a414f8": "ブラウザを開けませんでした",
             "a00f3a2840": "ポートの更新に失敗しました",
-            "97b562d21d": ":{{value0}} でプロセスを停止しました",
+            "97b562d21d": "ポート :{{value0}} のプロセスを停止しました",
             "9079776663": "保存",
             "9f475dc994": "転送中…",
             "d7c83cfd24": "保存中…",
@@ -16098,7 +16098,7 @@
             "03194cfff4": "ここで開いた競合から派生したローカルセッション状態。",
             "27a50fe970": "競合をレビューする",
             "f6cb48b6fe": "AIで解決する",
-            "3eeccbb221": "解決されたファイルは、ライブ競合状態を抜けた後、通常の変更に戻ります。",
+            "3eeccbb221": "解決されたファイルは、アクティブな競合状態が解消された後、通常の変更に戻ります。",
             "c321542ee2": "{{value0}} 行目のメモを削除",
             "b656381c18": "メモの削除",
             "c085946bda": "{{value0}} 行目のメモをコピーします",
@@ -16191,7 +16191,7 @@
             "b16b8f0e4b": "AI コミットメッセージ",
             "ddc1fbd690": "コミットメッセージの生成を停止する",
             "5acbcedc1a": "{{value0}} を作成",
-            "aaf1451654": "ドラフト {{value0}} を作成する",
+            "aaf1451654": "下書きの {{value0}} を作成",
             "26511c22b4": "作成中…",
             "d7ae61269b": "コミット済み",
             "48a003c1b1": "ステージ済み",
@@ -16204,8 +16204,8 @@
             "d13edef890": "メモを折りたたむ",
             "d6fb1df5fe": "{{value0}} はすでに開いています",
             "0b5b8c234c": "{{value0}} ({{value1}}) を開く",
-            "d97ef8f221": "{{value0}}-{{value1}} 行",
-            "6f8bfa0eb9": "{{value0}} 行",
+            "d97ef8f221": "{{value0}}-{{value1}} 行目",
+            "6f8bfa0eb9": "{{value0}} 行目",
             "c569d29a02": "双方で変更",
             "ea7287d84f": "双方で追加",
             "bd0151ef7b": "こちらで削除",
@@ -16229,22 +16229,22 @@
             "15b6e834ac": "コミットをブラウザで開けませんでした",
             "d37e68f61d": "レビュー用にブランチを準備中…",
             "8d8f5c6c94": "コミットメッセージを生成中…",
-            "fda060d6ce": "コミットメッセージを確認してから、レビューの作成をやり直してください。",
+            "fda060d6ce": "コミットメッセージを確認してから、「PR を作成」または「MR を作成」を再試行してください。",
             "b75cb1fd0c": "変更をコミット中…",
             "995c5e67ec": "レビュー設定の確認が必要です。",
-            "d7492cafce": "ソース管理を更新できませんでした。レビューの作成をやり直してください。",
+            "d7492cafce": "ソース管理を更新できませんでした。「PR を作成」または「MR を作成」を再試行してください。",
             "473f18758e": "ソース管理 AI 設定",
             "createPrIntentConfigureAi": "コミットメッセージを追加するか、ソース管理 AI 設定を構成してください。",
             "createPrIntentGenerateFailed": "コミットメッセージを生成できませんでした。追加してから再試行してください。",
-            "createPrIntentCommitFailed": "変更をコミットできませんでした。問題を修正してからレビューの作成をやり直してください。",
+            "createPrIntentCommitFailed": "変更をコミットできませんでした。問題を修正してから、「PR を作成」または「MR を作成」を再試行してください。",
             "createPrIntentNeedsSync": "レビューを作成する前にこのブランチを同期してください。",
             "createPrIntentBranchNotReady": "このブランチはまだレビューを作成できる状態ではありません。",
             "createPrIntentPublishing": "ブランチを公開中…",
             "createPrIntentForcePushing": "lease 付きで強制プッシュ中…",
             "createPrIntentPushing": "コミットをプッシュ中…",
             "createPrIntentFastForwarding": "ブランチを更新中…",
-            "createPrIntentRemoteFailed": "リモートブランチを更新できませんでした。レビューの作成をやり直してください。",
-            "createPrIntentAutostashConflict": "未コミットの変更が更新後のブランチと競合しています。競合を解決してから、もう一度 PR を作成してください。",
+            "createPrIntentRemoteFailed": "リモートブランチを更新できませんでした。「PR を作成」または「MR を作成」を再試行してください。",
+            "createPrIntentAutostashConflict": "未コミットの変更が更新後のブランチと競合しています。競合を解決してから、「PR を作成」または「MR を作成」を再試行してください。",
             "createPrIntentGeneratingDetails": "レビューの詳細を生成中…",
             "createPrIntentBranchChangedDuringDetails": "レビューの詳細を生成中にブランチが変更されました。Create PR を再試行してください。",
             "createPrIntentCreatingReview": "レビューを作成中…",
@@ -16254,7 +16254,7 @@
             "c8e4a1f902": "フィルター: {{value0}}",
             "b3c8f1a902": "ファイル名でフィルター",
             "d4f8c2a901": "フィルターをクリアして閉じる",
-            "createPrIntentCommitBlockedSummary": "コミットがブロックされました：{{value0}} 問題を修正して、PR 作成を再試行してください。",
+            "createPrIntentCommitBlockedSummary": "コミットがブロックされました: {{value0}} 問題を修正してから、「PR を作成」または「MR を作成」を再試行してください。",
             "pushRecovery": {
               "4b37ae99b0": "デフォルトのAIAgent を起動してこのプッシュ失敗を修正",
               "30b8d4f181": "AIでプッシュ失敗を修正",
@@ -16273,7 +16273,7 @@
             "97e7124eac": "ソース管理を更新できませんでした。もう一度お試しください。",
             "b8c2e1a904": "{{value0}} → {{value1}}",
             "a4e93c21d7": "現在のブランチ: {{value0}}",
-            "createPrIntentGenerateDetailsFailed": "レビューの詳細を生成できませんでした。PR の作成を再試行してください。",
+            "createPrIntentGenerateDetailsFailed": "レビューの詳細を生成できませんでした。「PR を作成」または「MR を作成」を再試行してください。",
             "entryStageFailed": "「{{value0}}」のステージに失敗しました",
             "entryUnstageFailed": "「{{value0}}」のステージを解除できませんでした",
             "entryDiscardFailed": "「{{value0}}」を破棄できませんでした",
@@ -16362,7 +16362,7 @@
             "operationAbortConfirm": "もう一度選択すると中止します",
             "operationRunChangedTitle": "何も中止されていません",
             "operationRunChangedDescription": "中止を選んだ後に操作が変わりました。現在の状態を確認して、もう一度お試しください。",
-            "operationRunUnknown": "どの実行が一時停止中か判別できないため、ここでは中止できません。ソース管理を更新するか、ターミナルで中止してください。",
+            "operationRunUnknown": "どの操作が一時停止中か判別できないため、ここでは中止できません。ソース管理を更新するか、ターミナルで中止してください。",
             "discardFailedSampleMore_one": "{{paths}}、他 {{count}} 件",
             "discardFailed_one": "{{count}} 個のファイルの破棄に失敗",
             "compareBaseCommitsAhead_one": "{{ref}} より {{count}} 件先行",
@@ -16494,7 +16494,7 @@
                 "f8a2c91d04": "Agent のキューに追加",
                 "b4e8a1c902": "キュー待ち",
                 "e8b4c1a903": "解決済み · {{value0}}",
-                "c3a8e5d710": "レビュー待ち · {{value0}}",
+                "c3a8e5d710": "レビューが必要 · {{value0}}",
                 "a7f0c7e8d1": "キュー",
                 "8a621a2c4f": "グループ化",
                 "b13f85d75c": "タイムライン",
@@ -16516,7 +16516,7 @@
                 "pendingChecks_other": "保留中のチェック {{count}} 件",
                 "unresolvedChecks_one": "未解決のチェック {{count}} 件",
                 "unresolvedChecks_other": "未解決のチェック {{count}} 件",
-                "passingCount_other": "{{count}} 件合格",
+                "passingCount_other": "{{count}} 件成功",
                 "failingCount_other": "{{count}} 件失敗",
                 "pendingCount_other": "{{count}} 件保留中",
                 "unresolvedCount_other": "{{count}} 件未解決",
@@ -16544,10 +16544,10 @@
               },
               "review": {
                 "detail": {
-                  "positive": "Orca は保存された {{reviewLabel}} 情報を持っていますが、検証できませんでした。",
-                  "rate_limited": "Orca は {{provider}} がリクエストを一時的に制限しているため、{{reviewLabel}} ステータスを確認できませんでした。",
-                  "network": "Orca はこの環境から {{provider}} に接続できないため、{{reviewLabel}} ステータスを確認できませんでした。",
-                  "untyped": "Orca はこのブランチに {{reviewLabel}} が既に存在するかどうかを確認できませんでした。"
+                  "positive": "また、Orca には {{reviewLabel}} 情報が保存されていますが、検証できませんでした。",
+                  "rate_limited": "また、{{provider}} がリクエストを一時的に制限しているため、Orca は {{reviewLabel}} ステータスを確認できませんでした。",
+                  "network": "また、この環境から {{provider}} に接続できないため、Orca は {{reviewLabel}} ステータスを確認できませんでした。",
+                  "untyped": "また、Orca はこのブランチに {{reviewLabel}} が既に存在するかどうかを確認できませんでした。"
                 },
                 "positive": {
                   "title": "{{reviewLabelCap}} の詳細が利用できません",
@@ -16563,15 +16563,15 @@
                 },
                 "git_loading": {
                   "title": "ブランチのステータスを確認中",
-                  "body": "Orca はこのブランチの作成または公開操作を表示する前に確認しています。"
+                  "body": "作成または公開操作を表示する前に、Orca はこのブランチを確認しています。"
                 },
                 "git_error": {
                   "title": "ブランチのステータスを確認できませんでした",
-                  "body": "Orca はこの環境からこのブランチのアップストリームを確認できませんでした。公開または {{reviewLabel}} の作成前に再試行してください。"
+                  "body": "Orca はこの環境からこのブランチのアップストリームを確認できませんでした。ブランチの公開や {{reviewLabel}} の作成を行う前に再試行してください。"
                 },
                 "unknown": {
                   "title": "{{reviewLabelCap}} ステータスが利用できません",
-                  "body": "Orca はこのブランチの {{reviewLabel}} ステータスを確認していません。再試行して再度確認してください。"
+                  "body": "Orca はこのブランチの {{reviewLabel}} ステータスをまだ確認できていません。再試行して再度確認してください。"
                 },
                 "paused": {
                   "title": "{{provider}} の更新が一時停止されています",
@@ -16599,7 +16599,7 @@
                 },
                 "repo": {
                   "title": "{{provider}} リポジトリが利用できません",
-                  "body": "{{provider}} は現在のリモートとアカウントのリポジトリを解決またはアクセスできませんでした。リモートとリポジトリのアクセス権を確認して再試行してください。"
+                  "body": "{{provider}} は現在のリモートとアカウントに対応するリポジトリを特定できなかったか、そのリポジトリにアクセスできませんでした。リモートとリポジトリのアクセス権を確認して再試行してください。"
                 },
                 "cli": {
                   "title": "{{provider}} CLI が利用できません",
@@ -16620,7 +16620,7 @@
                   },
                   "host_off": {
                     "title": "WSL ホストがオフです",
-                    "body": "Orca はこのプロジェクトの WSL ホストを通じて {{reviewLabel}} の状態を更新しますが、ホストはオフです。更新するには再接続してください。"
+                    "body": "Orca はこのプロジェクトの WSL ホストを通じて {{reviewLabel}} ステータスを更新しますが、ホストはオフになっています。更新するには WSL ホストに再接続してください。"
                   },
                   "not_git": {
                     "title": "Git リポジトリではありません",
@@ -16962,7 +16962,7 @@
                   "e9b5d1f470": "{{value0}} を作成する前にブランチをチェックアウトしてください。",
                   "f0c6e2a581": "このブランチはまだ {{value0}} の準備ができていません。",
                   "8f9a0b1c2d": "コミットするものがありません。ブランチは最新です。",
-                  "h3i4j5k607": "このブランチが {{value0}} を作成できるか確認中…",
+                  "h3i4j5k607": "このブランチから {{value0}} を作成できるか確認中…",
                   "nothingToCommit": "コミットする内容はありません"
                 }
               },
@@ -17090,7 +17090,7 @@
                 "button": {
                   "label": {
                     "96ae7358e0": "スタックに PR をプッシュして作成する",
-                    "8e8149a0bf": "ドラフト PR をスタックに作成する",
+                    "8e8149a0bf": "下書き PR をスタックに作成する",
                     "8df1a05952": "スタックに PR を作成する"
                   }
                 }
@@ -17312,7 +17312,7 @@
             "pr": {
               "stack": {
                 "confirmation": {
-                  "84f6f5b9eb": "含まれるもの: {{numbers}}。",
+                  "84f6f5b9eb": "対象 PR: {{numbers}}。 ",
                   "541984b2eb": "#{{pr}} までをキューに追加しますか？",
                   "1feef35ca4": "#{{pr}} まで含めてマージしますか?",
                   "queueDescription_other": "{{included}}GitHub は {{count}} 件の PR をまとめてマージキューに追加します。キューはマージ方法を選択し、別々のグループに分けてマージする場合があります。",
@@ -17353,7 +17353,7 @@
           },
           "AiVaultSessionLimitMenu": {
             "historyDepth": "履歴の件数: {{value0}}",
-            "performanceWarning": "履歴を増やすと、特にリモートホストではアプリ全体が遅くなる場合があります。無制限では利用可能な履歴をすべてスキャンします。",
+            "performanceWarning": "履歴の件数を増やすと、特にリモートホストではアプリ全体が遅くなる場合があります。「無制限」では利用可能な履歴をすべてスキャンします。",
             "recommended": "推奨",
             "mayBeSlower": "遅くなる可能性あり",
             "slowest": "最も低速",
