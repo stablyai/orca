@@ -33,8 +33,13 @@ export async function keepCommentLines(
 ): Promise<boolean> {
   // latin1 keeps the bytes of a message in any encoding.
   const prepared = await readFile(source, 'latin1').catch(() => '')
-  const message = prepared.replace(CONFLICT_LIST, '').replace(/(?<!\n)\n*$/, '\n')
-  if (!COMMENT_LINE.test(message) || (isMerge && GIT_MERGE_NOTES.test(message))) {
+  const withoutList = prepared.replace(CONFLICT_LIST, '')
+  // Without a conflict, MERGE_MSG can end in Git's translated editor help, which only the cleanup removes.
+  if (isMerge && (withoutList === prepared || GIT_MERGE_NOTES.test(withoutList))) {
+    return false
+  }
+  const message = withoutList.replace(/(?<!\n)\n*$/, '\n')
+  if (!COMMENT_LINE.test(message)) {
     return false
   }
   await replaceMessage(messageFile, message)

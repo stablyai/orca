@@ -1,4 +1,5 @@
-import { rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { completeMerge } from './commit-changes'
@@ -103,6 +104,23 @@ describe('continueRebase against real git', () => {
     await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
     expect(git('log', '-1', '--format=%B')).toBe(`${committed}\n`)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'drops the editor help of a merge whose editor was killed',
+    async () => {
+      const { repoPath, git } = createFeatureBehindConflictingMain()
+      git('checkout', '--quiet', '-B', 'side', 'main~1')
+      git('commit', '--quiet', '--allow-empty', '-m', 'side')
+      const env = { ...process.env, GIT_EDITOR: 'kill -HUP $PPID;:' }
+      expect(() =>
+        execFileSync('git', ['merge', '--edit', 'main'], { cwd: repoPath, env, stdio: 'ignore' })
+      ).toThrow()
+      expect(readFileSync(join(repoPath, '.git', 'MERGE_MSG'), 'utf8')).toMatch(/^#/m)
+
+      await expect(completeMerge(repoPath)).resolves.toEqual({ success: true })
+      expect(git('log', '-1', '--format=%B')).toBe("Merge branch 'main' into side\n\n")
+    }
+  )
 
   it('refuses a Continue without a token or with one from an earlier stop', async () => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
