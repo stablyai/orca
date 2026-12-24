@@ -380,6 +380,43 @@ describe('terminal live input Android IME order and commit invariants', () => {
     expect(pairedBrackets.repairedValues).toEqual([null, null])
   })
 
+  it('sends each finished Hangul syllable while an Android keyboard still composes the word', () => {
+    vi.stubGlobal('navigator', { userAgent: ANDROID_UA })
+    const compose = (...states: string[]) =>
+      runHiddenAndroidSequence(
+        states.map((rawText) => ({
+          rawText,
+          selection: { start: rawText.length, end: rawText.length },
+          composing: true,
+          inputType: 'insertCompositionText'
+        }))
+      )
+
+    // Captured from Gboard's Cheonjiin 10-key, which shows its dots as ㆍ and ： while a vowel forms.
+    const word = compose(
+      'ㅎ',
+      '히',
+      '하',
+      '핫',
+      '핫ㆍ',
+      '하서',
+      '하세',
+      '하셍',
+      '하셍ㆍ',
+      '하셍：',
+      '하세요'
+    )
+    expect([word.payloads, word.held]).toEqual([['하', '세'], '요'])
+
+    // A final consonant can still join the syllable before it, so nothing is sent then erased.
+    const joined = compose('안', '안ㅅ', '않', '안하')
+    expect([joined.payloads, joined.held]).toEqual([['안'], '하'])
+
+    // Japanese converts the whole reading, so it stays held.
+    const reading = compose('に', 'にほ', 'にほん')
+    expect([reading.payloads, reading.held]).toEqual([[], 'にほん'])
+  })
+
   it('forwards cursor keys to the PTY instead of moving an invisible caret on hidden fields', () => {
     expect(
       getTerminalLiveSpecialKeyDecision({
