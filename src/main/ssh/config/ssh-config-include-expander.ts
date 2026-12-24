@@ -127,7 +127,7 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
   if (hasGlobPattern(absolutePattern)) {
     try {
       // OpenSSH glob(3) orders matches bytewise, not by locale collation.
-      const matches = globSync(absolutePattern).sort(compareCodePoints)
+      const matches = globAsOpenSsh(absolutePattern, context.pathApi).sort(compareCodePoints)
       if (matches.length > MAX_INCLUDE_GLOB_MATCHES) {
         console.warn(
           `[ssh] Include pattern "${absolutePattern}" matched ${matches.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
@@ -237,6 +237,20 @@ function resolveIncludePatternPath(input: string, context: IncludeExpansionConte
   }
 
   return pathApi.normalize(pathApi.join(context.rootDir, input))
+}
+
+// OpenSSH's glob(3) reads a ** segment as *; Node's walks the whole tree on the main thread.
+function globAsOpenSsh(pattern: string, { sep }: PathApi): string[] {
+  const oneLevel = pattern
+    .split(sep)
+    .map((segment) => (segment === '**' ? '*' : segment))
+    .join(sep)
+  const matches = globSync(oneLevel)
+  if (oneLevel === pattern) {
+    return matches
+  }
+  // ssh enters linked directories. Alone, followSymlinks skips a path through a link to its own ancestor.
+  return [...new Set([...matches, ...globSync(oneLevel, { followSymlinks: true })])]
 }
 
 function hasGlobPattern(input: string): boolean {

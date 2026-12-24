@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as OsModule from 'node:os'
 import { dirname, join } from 'node:path'
@@ -135,6 +135,18 @@ Host 'quoted-key' team#1 # comment
     writeFile(home, '.ssh/conf.d/10-first.conf', 'Host first\n  HostName first.example.com\n')
 
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['first', 'second'])
+  })
+
+  it('matches ** one directory level deep, as OpenSSH does', () => {
+    const home = makeHome()
+    writeFile(home, '.ssh/config', 'Include conf.d/**/*.conf\n')
+    writeFile(home, '.ssh/conf.d/top.conf', 'Host top\n')
+    writeFile(home, '.ssh/conf.d/a/one.conf', 'Host one\n')
+    writeFile(home, '.ssh/conf.d/a/b/two.conf', 'Host two\n')
+    writeFile(home, 'dotfiles/work.conf', 'Host linked\n')
+    symlinkSync(join(home, 'dotfiles'), join(home, '.ssh/conf.d/link'), 'junction')
+
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one', 'linked'])
   })
 
   it('supports relative includes, ${VAR}, and local % tokens', () => {
