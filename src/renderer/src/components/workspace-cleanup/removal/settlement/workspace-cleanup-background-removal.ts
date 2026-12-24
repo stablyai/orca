@@ -13,6 +13,7 @@ import type {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
   createCleanupPathLengthOrder,
   getSkippedAncestorMessage,
@@ -314,7 +315,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
         'Workspace cleanup failed'
       ),
       {
-        description: error instanceof Error ? error.message : String(error)
+        description: errorMessage(error)
       }
     )
   })
