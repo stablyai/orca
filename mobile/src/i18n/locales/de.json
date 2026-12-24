@@ -394,6 +394,13 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} aktualisiert",
+      "automationCreated": "{{name}} erstellt",
+      "title": "Was sich geändert hat",
+      "remembered_one": "{{count}} Information gemerkt",
+      "remembered_other": "{{count}} Informationen gemerkt"
+    },
     "card": {
       "savedForLater": "{{what}} für später gespeichert",
       "moreOptions": "Weitere Optionen",
@@ -8088,6 +8095,22 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "von dir",
+          "byAnotherAgent": "von einem anderen Agenten",
+          "inChat": "Chat: {{chat}}",
+          "newStatus": "Neu · {{status}}",
+          "forOwner": "für {{name}}",
+          "commented": "Kommentiert · {{status}}",
+          "linkedTo": "{{name}} verknüpft · {{status}}",
+          "linked": "Verknüpft · {{status}}",
+          "itemsAdded_one": "{{count}} Eintrag hinzugefügt",
+          "itemsAdded_other": "{{count}} Einträge hinzugefügt",
+          "itemsDone_one": "{{count}} Eintrag erledigt",
+          "itemsDone_other": "{{count}} Einträge erledigt",
+          "itemsUpdated_one": "{{count}} Eintrag aktualisiert",
+          "itemsUpdated_other": "{{count}} Einträge aktualisiert"
+        },
         "opensInItems": "Wird unter „Einträge“ geöffnet",
         "marked": "{{items}} als erledigt markiert",
         "canceled": "{{items}} abgebrochen",

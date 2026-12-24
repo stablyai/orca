@@ -394,6 +394,12 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} を更新しました",
+      "automationCreated": "{{name}} を作成しました",
+      "title": "変更内容",
+      "remembered_other": "{{count}} 件記憶しました"
+    },
     "card": {
       "savedForLater": "{{what}} を後で確認できるように保存しました",
       "moreOptions": "その他のオプション",
@@ -8083,6 +8089,19 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "あなたによる操作",
+          "byAnotherAgent": "別の Agent による操作",
+          "inChat": "チャット：{{chat}}",
+          "newStatus": "新規 · {{status}}",
+          "forOwner": "{{name}} 宛て",
+          "commented": "コメント追加 · {{status}}",
+          "linkedTo": "{{name}} をリンク · {{status}}",
+          "linked": "リンク済み · {{status}}",
+          "itemsAdded_other": "アイテムを {{count}} 件追加",
+          "itemsDone_other": "アイテムを {{count}} 件完了",
+          "itemsUpdated_other": "アイテムを {{count}} 件更新"
+        },
         "opensInItems": "「アイテム」で開きます",
         "marked": "{{items}} を完了にしました",
         "canceled": "{{items}} をキャンセルしました",
