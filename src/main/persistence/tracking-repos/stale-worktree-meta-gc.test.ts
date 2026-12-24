@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,13 +10,24 @@ import {
   loadNoWslMoves,
   seedRecordedWslMove
 } from '../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { loadWslMoveFence } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { markWslMovedChatRecordUnreadable } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  rememberWslMappedDriveFailure,
+  rememberWslMappedDriveRead
+} from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   findDeletedStaleWorktreeMeta,
   removeStillStaleWorktreeMeta,
   type StaleWorktreeMetaCandidate,
   WORKTREE_META_GC_GRACE_MS
 } from './stale-worktree-meta-gc'
+
+// No drive exists here: every probed checkout reads as deleted.
+vi.mock(import('../../filesystem/known-sibling-mount-proof'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  createLocalWorktreeGoneProbe: () => async () => true
+}))
 
 const NOW = 1 + WORKTREE_META_GC_GRACE_MS
 
@@ -107,5 +119,27 @@ describe('findDeletedStaleWorktreeMeta and moved WSL repos', () => {
     markWslMovedChatRecordUnreadable()
 
     expect(await findDeletedStaleWorktreeMeta(orphanState('other'), NOW)).toEqual([])
+  })
+
+  it('keeps a checkout on a drive Windows would not name while a move record is unreadable', async () => {
+    const { userDataPath, cleanup } = await seedRecordedWslMove()
+    cleanups.push(cleanup)
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const state = getDefaultPersistedState('C:\\Users\\dev')
+    state.repos = [
+      { id: 'other', path: 'Q:\\repo', displayName: 'other', badgeColor: '#000', addedAt: 0 }
+    ]
+    state.worktreeMeta['other::C:\\trees\\wt'] = idleMeta()
+    rememberWslMappedDriveFailure('Q', 1)
+    expect(await findDeletedStaleWorktreeMeta(state, NOW)).toHaveLength(1)
+
+    const journal = join(userDataPath, 'orcad-migration-cutovers-wsl')
+    mkdirSync(journal, { recursive: true })
+    writeFileSync(join(journal, 'corrupt.json'), '{')
+    loadWslMoveFence(userDataPath)
+    expect(await findDeletedStaleWorktreeMeta(state, NOW)).toEqual([])
+
+    rememberWslMappedDriveRead('Q', 'Q:\\', 2)
+    expect(await findDeletedStaleWorktreeMeta(state, NOW)).toHaveLength(1)
   })
 })

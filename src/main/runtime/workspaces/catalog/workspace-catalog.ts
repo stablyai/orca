@@ -34,6 +34,7 @@ import {
 } from './runtime-worktree-filesystem'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isUnreadWslMoveScanHeld } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-unread-drive'
 import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
@@ -319,7 +320,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     )
     // Why: this process serves no SSH git, so an SSH repo answers from its stored rows. A moved
     // project's retained local row is its WSL host's now: still listed, never read with Git here.
-    if (sshConnectionId || isWslMoveRepoHostOwned(repo)) {
+    if (sshConnectionId || isWslMoveRepoHostOwned(repo) || (await isUnreadWslMoveScanHeld(repo))) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     return await this.readRepoWorktreeCatalog(
