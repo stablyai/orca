@@ -5240,6 +5240,7 @@
         "keptMany": "他のチャットが上書きした {{count}} 行を残しました",
         "keptOne": "別のチャットが上書きした 1 行を残しました",
         "owner": "あなた(設定から)",
+        "cli": "Orca CLI から",
         "secret": "{{author}} · 元に戻せません: シークレットが含まれていました",
         "tidied_other": "{{count}} 行を整理しました",
         "tidied_one": "{{count}} 行を整理しました",

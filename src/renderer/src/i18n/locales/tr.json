@@ -2491,6 +2491,7 @@
         "chatFrom": "{{chat}} · Kaynak: {{source}}",
         "kept": "Orca · {{chat}} üzerine yazdı",
         "owner": "Siz, Ayarlar üzerinden",
+        "cli": "Orca CLI üzerinden",
         "bot": "Unutma işlemi · {{chat}} sohbetinden",
         "undo": "Geri al",
         "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
