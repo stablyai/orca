@@ -19,6 +19,7 @@ import {
   isAttachmentCardPath,
   isChatAttachmentStorePath
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   useNativeChatFileOpen,
@@ -174,6 +175,8 @@ function AttachmentButton({
     setOpen(null)
   }
   const stored = staged || isChatAttachmentStorePath(path)
+  // A referenced file shows its path, to tell same-named files apart; an uploaded copy's is internal.
+  const hoverName = stored || isDropStagingPath(path) ? name : path
   const openPreview = staged
     ? () => setOpen('staged')
     : stored
@@ -204,6 +207,7 @@ function AttachmentButton({
         variant="card"
         path={path}
         name={name}
+        hoverName={hoverName}
         // Type only in v1: a size would need an owner-scoped read per attachment.
         meta={
           uploadProgress !== undefined
@@ -215,12 +219,11 @@ function AttachmentButton({
           canOpen
             ? {
                 label: actionLabel,
-                // The full name, which the card may truncate, alongside what a click does.
                 tooltip: uploadFailed
                   ? uploadState.reason
                   : uploadProgress !== undefined
                     ? `${name} (${uploadProgress}%)`
-                    : `${actionLabel}: ${name}`,
+                    : `${actionLabel}: ${hoverName}`,
                 onOpen: (event) => {
                   if (!visible) {
                     return
