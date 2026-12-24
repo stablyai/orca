@@ -187,6 +187,7 @@ export type UISliceSurfaces = {
     projection: { key: string; result: WorkspacePortScanResult } | null
   ) => void
   setWorkspacePortScanForKey: (key: string, result: WorkspacePortScanResult | null) => void
+  /** Pair every true with a false; the flag stays set until all overlapping refreshes end. */
   setWorkspacePortScanRefreshing: (refreshing: boolean) => void
   /** Persisted pet visibility, independent of the experimentalPet render gate. */
   petVisible: boolean

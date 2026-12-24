@@ -33,18 +33,15 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
         : undefined,
       previous: deepseekBeforeFetch,
-      resolveConfig: () => this.resolveDeepSeekConfig(),
-      getGeneration: () => this.deepseekFetchGeneration,
-      getLastConfigHash: () => this.lastDeepSeekConfigHash,
-      onConfigChanged: (nextHash) => {
-        this.lastDeepSeekConfigHash = nextHash
-        this.deepseekFetchGeneration += 1
-      },
+      resolveConfig: () => this.deepSeekUsage.resolveConfig(),
+      getGeneration: () => this.deepSeekUsage.generation.current,
+      getLastConfigHash: () => this.deepSeekUsage.generation.lastConfigHash,
+      onConfigChanged: (nextHash) => void this.deepSeekUsage.generation.advance(nextHash),
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'deepseek'),
       onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
       getCurrent: () => this.state.deepseek
     })
-    const fireworksNexusCycle = this.startFireworksNexusFullCycle(signal, options)
+    const fireworksNexusCycle = this.fireworksNexusUsage.startFullCycle(signal, options)
     const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
     let prepared
     try {
@@ -54,7 +51,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         museCycle.abort()
         deepseekCycle.abort()
         copilotTask.abort()
-        await this.stopFireworksNexusFullCycle(fireworksNexusCycle)
+        await this.fireworksNexusUsage.stopFullCycle(fireworksNexusCycle)
         await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
       }
@@ -132,12 +129,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyOpencode =
       !prepared.opencodeSkipped &&
       isCurrent('opencode-go') &&
-      prepared.opencodeGeneration === this.opencodeFetchGeneration
+      prepared.opencodeGeneration === this.openCodeGoUsage.generation.current
     const shouldApplyKimi = !prepared.kimiDisabled && isCurrent('kimi')
     const shouldApplyMiniMax =
       !prepared.miniMaxDisabled &&
       isCurrent('minimax') &&
-      prepared.miniMaxGeneration === this.minimaxFetchGeneration
+      prepared.miniMaxGeneration === this.miniMaxUsage.generation.current
 
     const nextClaude = shouldApplyClaude
       ? this.resolveClaudeFetchApply(claude, previousState.claude)
@@ -215,7 +212,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyZcode =
       !prepared.zcodeSkipped &&
       isCurrent('zcode') &&
-      prepared.zcodeGeneration === this.zcodeFetchGeneration
+      prepared.zcodeGeneration === this.zcodeUsage.generation.current
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
@@ -292,7 +289,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const deepseek = resolveDeepSeekCycleState({
       enabledNow: this.isProviderUsageEnabled('deepseek'),
       aborted: deepseekProviderSignal.aborted,
-      currentGeneration: this.deepseekFetchGeneration,
+      currentGeneration: this.deepSeekUsage.generation.current,
       fetchGeneration: deepseekFetch.generation,
       configChanged: deepseekFetch.configChanged,
       skipped: deepseekFetch.skipped,

@@ -1,7 +1,7 @@
-import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
+import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { MIN_REFETCH_MS } from './service-types'
+import { MIN_REFETCH_MS, type ActiveRateLimitProvider } from './service-types'
 import * as cf from './service-claude-freshness'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
@@ -19,7 +19,8 @@ type BooleanQueuedFlag =
   | 'deepseekOnlyFetchQueued'
   | 'fireworksNexusOnlyFetchQueued'
 
-export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
+export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProviderCycles {
+  protected readonly resetReads = new Set<ActiveRateLimitProvider>()
   private missingKimiFetchQueued = false
 
   protected clearQueuedKimiFetch(): void {
@@ -45,7 +46,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.missingKimiFetchQueued = true
       return
     }
-    return this.runFetchQueue((signal) => this.runFetchKimiOnlyCycle(signal))
+    return this.runFetchQueue((signal) => this.kimiUsage.runCycle(signal))
   }
 
   protected onFetchQueueSettled(): void {}
@@ -59,6 +60,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       !this.isWithinRefetchLimit(this.antigravityFetchStartedAt)
     ) {
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
+    }
+    if (!this.isFetching || options?.scheduled) {
+      this.resetReads.clear()
     }
     if (this.isFetching) {
       if (options?.force || options?.scheduled) {
@@ -110,7 +114,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected fetchQueuedProvider(
+  private fetchQueuedProvider(
     flag: BooleanQueuedFlag,
     run: FetchCycle,
     force?: boolean
@@ -126,19 +130,23 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }
 
   protected fetchGrokOnly(o?: GatedFetchOptions): Promise<void> {
-    return this.fetchGated('grokOnlyFetchQueued', (s) => this.runFetchGrokOnlyCycle(s, o), o)
+    return this.fetchGated('grokOnlyFetchQueued', (s) => this.grokUsage.runCycle(s, o), o)
   }
 
   protected fetchKimiOnly(o?: GatedFetchOptions): Promise<void> {
-    return this.fetchGated('kimiOnlyFetchQueued', (s) => this.runFetchKimiOnlyCycle(s, o), o)
+    return this.fetchGated('kimiOnlyFetchQueued', (s) => this.kimiUsage.runCycle(s, o), o)
+  }
+
+  private fetchSiblingOnly(
+    flag: BooleanQueuedFlag,
+    usage: { runCycle(signal: AbortSignal, options?: { force?: boolean }): Promise<void> },
+    options?: { force?: boolean }
+  ): Promise<void> {
+    return this.fetchQueuedProvider(flag, (s) => usage.runCycle(s, options), options?.force)
   }
 
   protected fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'cursorOnlyFetchQueued',
-      (s) => this.runFetchCursorOnlyCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
+    return this.fetchSiblingOnly('cursorOnlyFetchQueued', this.cursorUsage, options)
   }
 
   protected fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
@@ -150,32 +158,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }
 
   protected fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'openCodeGoOnlyFetchQueued',
-      (s) => this.runFetchOpenCodeGoOnlyCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
+    return this.fetchSiblingOnly('openCodeGoOnlyFetchQueued', this.openCodeGoUsage, options)
   }
 
   protected fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'zcodeOnlyFetchQueued',
-      (s) => this.runFetchZcodeOnlyCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
+    return this.fetchSiblingOnly('zcodeOnlyFetchQueued', this.zcodeUsage, options)
   }
 
   protected fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'deepseekOnlyFetchQueued',
-      (s) => this.runFetchDeepSeekOnlyCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
+    return this.fetchSiblingOnly('deepseekOnlyFetchQueued', this.deepSeekUsage, options)
   }
 
-  protected fetchFireworksNexusOnly(): Promise<void> {
-    const run = (s: AbortSignal) => this.runFetchFireworksNexusOnlyCycle(s, true)
-    return this.fetchQueuedProvider('fireworksNexusOnlyFetchQueued', run, true)
+  protected fetchFireworksNexusOnly(options?: { force?: boolean }): Promise<void> {
+    return this.fetchSiblingOnly('fireworksNexusOnlyFetchQueued', this.fireworksNexusUsage, options)
   }
 
   protected async fetchAntigravityOnly(
@@ -300,20 +295,23 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       const { allowDisabled } = this.kimiOnlyFetchQueued
       this.kimiOnlyFetchQueued = false
       this.missingKimiFetchQueued = false
-      return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })
+      return (signal) => this.kimiUsage.runCycle(signal, { allowDisabled })
     }
     if (this.grokOnlyFetchQueued) {
       const { allowDisabled } = this.grokOnlyFetchQueued
       this.grokOnlyFetchQueued = false
-      return (signal) => this.runFetchGrokOnlyCycle(signal, { allowDisabled })
+      return (signal) => this.grokUsage.runCycle(signal, { allowDisabled })
     }
     const booleanQueued: readonly [BooleanQueuedFlag, FetchCycle][] = [
-      ['cursorOnlyFetchQueued', (s) => this.runFetchCursorOnlyCycle(s, { force: true })],
+      ['cursorOnlyFetchQueued', (s) => this.cursorUsage.runCycle(s, { force: true })],
       ['copilotOnlyFetchQueued', (s) => this.runFetchCopilotOnlyCycle(s, { force: true })],
-      ['openCodeGoOnlyFetchQueued', (s) => this.runFetchOpenCodeGoOnlyCycle(s, { force: true })],
-      ['zcodeOnlyFetchQueued', (s) => this.runFetchZcodeOnlyCycle(s, { force: true })],
-      ['deepseekOnlyFetchQueued', (s) => this.runFetchDeepSeekOnlyCycle(s, { force: true })],
-      ['fireworksNexusOnlyFetchQueued', (s) => this.runFetchFireworksNexusOnlyCycle(s, true)]
+      ['openCodeGoOnlyFetchQueued', (s) => this.openCodeGoUsage.runCycle(s, { force: true })],
+      ['zcodeOnlyFetchQueued', (s) => this.zcodeUsage.runCycle(s, { force: true })],
+      ['deepseekOnlyFetchQueued', (s) => this.deepSeekUsage.runCycle(s, { force: true })],
+      [
+        'fireworksNexusOnlyFetchQueued',
+        (s) => this.fireworksNexusUsage.runCycle(s, { force: true })
+      ]
     ]
     for (const [flag, run] of booleanQueued) {
       if (this[flag]) {
@@ -324,7 +322,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.missingKimiFetchQueued) {
       this.missingKimiFetchQueued = false
       if (this.canRunQueuedKimiFetch()) {
-        return (signal) => this.runFetchKimiOnlyCycle(signal)
+        return (signal) => this.kimiUsage.runCycle(signal)
       }
     }
     return null

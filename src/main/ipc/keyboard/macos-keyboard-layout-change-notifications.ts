@@ -73,5 +73,3 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
   app.once('will-quit', dispose)
   return dispose
 }
-
-export const MAC_KEYBOARD_INPUT_SOURCE_CHANGED_NOTIFICATION = INPUT_SOURCE_CHANGED_NOTIFICATION
