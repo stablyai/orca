@@ -56,7 +56,7 @@ function SessionArrival() {
   const request = useSessionRouteRequest(
     'expectedBotRuntimeId',
     BRIDGE_OPEN_INTENT_ROUTE_PARAM,
-    undefined,
+    'paneIntent',
     admitted
   )
   const [initial] = useState(request)

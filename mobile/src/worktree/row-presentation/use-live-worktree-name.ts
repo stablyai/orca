@@ -84,6 +84,7 @@ export function useLiveWorktreeName({
       }
       let stale = false
       let eventStreamReady = false
+      let reusedAdmission = false
       let hasSuccessfulRefresh = false
       let cancelPoll: (() => void) | undefined
       let refreshInFlight = false
@@ -102,12 +103,16 @@ export function useLiveWorktreeName({
         try {
           const initial = initialRead.current
           initialRead.current = undefined
-          const response =
-            initial?.client === client && initial.worktreeId === worktreeId
+          const seed =
+            !eventStreamReady && initial?.client === client && initial.worktreeId === worktreeId
               ? initial.response
-              : await sessionWorktreeRecordRead.request(client, {
-                  worktree: `id:${worktreeId}`
-                })
+              : undefined
+          reusedAdmission = seed?.ok === true
+          const response =
+            seed ??
+            (await sessionWorktreeRecordRead.request(client, {
+              worktree: `id:${worktreeId}`
+            }))
           if (stale || refreshSuperseded) {
             return
           }
@@ -188,12 +193,11 @@ export function useLiveWorktreeName({
         }
         if (event.type === 'ready') {
           eventStreamReady = true
-          if (hasSuccessfulRefresh) {
-            stopFallbackPoll()
-          }
-          if ('replayed' in event) {
-            // A reopened stream or path switch missed title notices.
+          // The admission read predates this subscription and can miss a rename.
+          if (reusedAdmission || 'replayed' in event) {
             invalidateAndRefresh()
+          } else if (hasSuccessfulRefresh) {
+            stopFallbackPoll()
           }
           return
         }

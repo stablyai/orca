@@ -47,15 +47,17 @@ export function mobileSessionRouteTarget({
   standalone,
   itemOnly
 }: MobileSessionRouteParams): HostStackRouteTarget {
+  const guard = expectedBotRuntimeId ? nextPaneIntent() : undefined
   return {
     name: HOST_SESSION_ROUTE,
     params: {
       hostId,
       worktreeId,
       // A later Home open ends a refused link even when it has no pane to switch to.
-      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: expectedBotRuntimeId ? nextPaneIntent() : '1',
+      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: guard ?? '1',
       ...(name ? { name } : {}),
-      ...(paneKey ? { paneKey, [SESSION_PANE_INTENT_PARAM]: nextPaneIntent() } : {}),
+      ...(paneKey ? { paneKey } : {}),
+      ...(guard || paneKey ? { [SESSION_PANE_INTENT_PARAM]: guard ?? nextPaneIntent() } : {}),
       ...(botItem ? { botItem } : {}),
       ...(homeDraft ? { homeDraft } : {}),
       ...(executionHost ? { executionHost } : {}),

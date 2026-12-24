@@ -1,4 +1,12 @@
-import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
@@ -13,6 +21,7 @@ function routeRequest(param: BridgeClearableRouteParam, value: string, params?: 
   return {
     value,
     guard: runtime ? firstParam(params?.paneIntent) || runtime : undefined,
+    waitForPane: Boolean(runtime && firstParam(params?.paneKey)),
     sourceId: runtime ? firstParam(params?.expectedBotSourceId) : undefined
   }
 }
@@ -44,6 +53,7 @@ export function useSessionRouteRequest(
   const [request, setRequest] = useState(() =>
     seed ? routeRequest(param, seed, shellParams?.[param] ? shellParams : search) : null
   )
+  const [completed, complete] = useState<typeof request>(null)
   const applied = useRef(seed)
   const mountUrlValue = useRef(urlValue)
   const mountUrlIntent = useRef(urlIntent)
@@ -120,9 +130,13 @@ export function useSessionRouteRequest(
       record(next)
     })
   }, [client, intentParam, ownsShellRequest, paneParam, param, record, startsIntent])
-  // A document replacement must retry an unfulfilled request. Only acknowledge after admission.
+  // Keep the route for a replacement document until admission and the requested pane have settled.
   useEffect(() => {
-    if (!request?.guard || admitted !== request.guard) {
+    if (
+      !request?.guard ||
+      admitted !== request.guard ||
+      (request.waitForPane && request !== completed)
+    ) {
       return
     }
     const held = client.getShellSession()?.route?.params
@@ -130,15 +144,25 @@ export function useSessionRouteRequest(
       held?.[param] === request.value &&
       routeRequest(param, request.value, held).guard === admitted
     ) {
-      client.clearRouteParam(param, request.value)
+      // One request can share both its runtime and its pane with the next tap.
+      if (held.paneIntent) {
+        client.clearRouteParam('paneIntent', request.guard)
+      } else {
+        client.clearRouteParam(param, request.value)
+      }
     }
     if (urlValue === request.value && fromUrl(request.value).guard === admitted) {
-      navigation.setParams(
-        param === 'expectedBotRuntimeId'
-          ? { expectedBotRuntimeId: undefined, expectedBotSourceId: undefined }
-          : { [param]: undefined }
-      )
+      navigation.setParams({
+        expectedBotRuntimeId: undefined,
+        expectedBotSourceId: undefined,
+        paneKey: undefined
+      })
     }
-  }, [admitted, client, navigation, param, request, urlValue])
-  return param === 'paneKey' && request?.guard && request.guard !== admitted ? null : request
+  }, [admitted, client, completed, navigation, param, request, urlValue])
+  return useMemo<(NonNullable<typeof request> & { acknowledge?: () => void }) | null>(() => {
+    if (param !== 'paneKey' || !request?.guard) {
+      return request
+    }
+    return request.guard === admitted ? { ...request, acknowledge: () => complete(request) } : null
+  }, [admitted, param, request])
 }

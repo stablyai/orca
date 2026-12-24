@@ -42,7 +42,7 @@ export function replaceBotRequest(previous: unknown, params: Readonly<Record<str
     expectedBotRuntimeId: '',
     expectedBotSourceId: '',
     paneKey: '',
-    paneIntent: params.paneKey ? openIntent : '',
+    paneIntent: params.paneKey || params.expectedBotRuntimeId ? openIntent : '',
     ...params,
     openIntent
   }
