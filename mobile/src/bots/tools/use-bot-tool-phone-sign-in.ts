@@ -8,6 +8,7 @@ import {
   botToolSignInPastedQuery,
   type BotToolSignInFailure
 } from '../../../../src/shared/bot-tool-sign-in'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useSignInLinkCopy, type SignInLinkCopy } from './use-sign-in-link-copy'
@@ -44,8 +45,7 @@ export type BotToolPhoneSignIn = {
 } & SignInLinkCopy
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const messageOf = (error: unknown) =>
-  botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+const messageOf = (error: unknown) => botFailureMessage(error) ?? errorMessage(error)
 
 export function useBotToolPhoneSignIn(args: {
   client: RpcClient | null

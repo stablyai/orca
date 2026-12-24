@@ -8,6 +8,7 @@ import Animated, {
   useSharedValue
 } from 'react-native-reanimated'
 import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
@@ -173,7 +174,7 @@ function Content({
       // The host's order stands; the list shows it again.
       setDropped(null)
       triggerError()
-      Alert.alert(error instanceof Error ? error.message : String(error))
+      Alert.alert(errorMessage(error))
     })
   }
   return (

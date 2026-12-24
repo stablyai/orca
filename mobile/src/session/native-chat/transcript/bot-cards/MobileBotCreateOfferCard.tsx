@@ -62,6 +62,7 @@ import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
 import { MobileBotOfferRunMetadata, MobileRemoteBotOfferCard } from './MobileBotOfferRunMetadata'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
 const NO_BOTS: readonly PhoneBot[] = []
 
@@ -231,8 +232,7 @@ function MobileSameHostBotOfferCard({
       ),
       templatePackages: takesTemplates
     })
-  const fail = (caught: unknown) =>
-    setError(caught instanceof Error ? caught.message : String(caught))
+  const fail = (caught: unknown) => setError(errorMessage(caught))
 
   const create = () => {
     if (!client || !agent) {

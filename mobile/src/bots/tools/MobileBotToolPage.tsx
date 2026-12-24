@@ -30,6 +30,7 @@ import {
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
 import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotToolPage(props: {
@@ -136,7 +137,7 @@ export function MobileBotToolPage(props: {
               })
               .catch((caught: unknown) => {
                 setBusy(false)
-                setError(caught instanceof Error ? caught.message : String(caught))
+                setError(errorMessage(caught))
               })
           }}
         />
