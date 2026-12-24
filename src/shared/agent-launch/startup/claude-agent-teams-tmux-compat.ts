@@ -1,6 +1,6 @@
 import { claudeResumeFolderLaunch, isClaudeLaunchWord } from './claude-resume-folder'
 import { isPlainShellWord } from '../../shell/launch/shell-argument-quoting'
-import { quoteStartupArg } from './tui-agent-startup-shell'
+import { quoteStartupArg, tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 export type ClaudeAgentTeamsMode = 'off' | 'in-process' | 'native-panes-shim'
 
@@ -210,25 +210,53 @@ function claudeLaunchStart(command: string): number {
   return launch?.firstWordIndex === 0 ? launch.claudeStart : 0
 }
 
+function parseDirectClaudeLaunch(
+  command: string
+): { start: number; tokens: string[]; executableEnd: number } | null {
+  const start = claudeLaunchStart(command)
+  const launch = command.slice(start)
+  if (!launch.trim()) {
+    return null
+  }
+  const parsed = tokenizeStartupCommand(launch, 'posix')
+  const executableSpan = parsed.ok ? parsed.spans[0] : undefined
+  if (!parsed.ok || !executableSpan || executableSpan.divergesFromShell) {
+    return null
+  }
+  return { start, tokens: parsed.tokens, executableEnd: start + executableSpan.end }
+}
+
+function hasTeammateModeArg(tokens: readonly string[]): boolean {
+  for (const token of tokens.slice(1)) {
+    if (token === '--') {
+      return false
+    }
+    if (token === '--teammate-mode' || token.startsWith('--teammate-mode=')) {
+      return true
+    }
+  }
+  return false
+}
+
 export function isDirectClaudeCommand(command: string | undefined): boolean {
   const trimmed = command?.trim() ?? ''
-  const launch = trimmed.slice(claudeLaunchStart(trimmed))
-  if (!launch) {
+  const parsed = parseDirectClaudeLaunch(trimmed)
+  if (!parsed) {
     return false
   }
-  if (/[;&|<>`]/.test(launch)) {
+  if (/[;&|<>`]/.test(trimmed.slice(parsed.start))) {
     return false
   }
-  const first = launch.match(/^\S+/)?.[0] ?? ''
-  return isClaudeLaunchWord(first)
+  return isClaudeLaunchWord(parsed.tokens[0] ?? '')
 }
 
 function addClaudeTeammateMode(command: string, mode: 'auto' | 'in-process'): string {
-  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
+  const parsed = parseDirectClaudeLaunch(command)
+  if (!parsed || hasTeammateModeArg(parsed.tokens)) {
     return command
   }
-  const start = claudeLaunchStart(command)
-  return `${command.slice(0, start)}${command.slice(start).replace(/^(\S+)/, `$1 --teammate-mode ${mode}`)}`
+  const end = parsed.executableEnd
+  return `${command.slice(0, end)} --teammate-mode ${mode}${command.slice(end)}`
 }
 
 export function addClaudeTeammateModeAuto(command: string): string {
