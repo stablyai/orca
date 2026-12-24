@@ -57,6 +57,8 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorReadCapture',
   'emulatorKill',
   'emulatorShutdown',
+  'emulatorListTabs',
+  'emulatorCloseTab',
   'emulatorExecRaw'
 ] as const satisfies readonly (keyof RuntimeEmulatorCommands)[]
 

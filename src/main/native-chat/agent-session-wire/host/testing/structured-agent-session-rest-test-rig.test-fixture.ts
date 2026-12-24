@@ -41,7 +41,7 @@ export const REST_TEST_CALLER = { callerKey: 'client-1' }
 
 export const SWEEP_INTERVAL_MS = 5
 
-export type RestTestAdapter = {
+type RestTestAdapter = {
   open: StructuredAgentSessionAdapter['open']
   acquire: Mock<StructuredAgentSessionAdapter['acquire']>
   closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>>
@@ -241,8 +241,4 @@ export async function foundRestTestChat(rig: RestTestRig): Promise<void> {
 
 export function sweepOnce(host: StructuredAgentSessionHost): Promise<void> {
   return host.collaboratorsForTests().lifetime.idleSweep.tick()
-}
-
-export function sweepTicks(count = 6): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, SWEEP_INTERVAL_MS * count))
 }

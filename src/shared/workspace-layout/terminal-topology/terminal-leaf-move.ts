@@ -1,3 +1,4 @@
+import { isReservedDraftTabId } from '../../native-chat/input/drafts/draft-namespace'
 import { makePaneKey, type PaneKey } from '../stable-pane-id'
 
 /** Detach one pane into a new tab; the leaf id and its terminal move with it. */
@@ -69,6 +70,7 @@ export function isTerminalLeafMoveRequest(value: unknown): value is TerminalLeaf
     !isId(candidate.worktreeId) ||
     !isId(candidate.sourceTabId) ||
     !isId(candidate.targetTabId) ||
+    isReservedDraftTabId(candidate.targetTabId) ||
     !isId(candidate.leafId) ||
     !(candidate.ptyId === null || isId(candidate.ptyId)) ||
     !(candidate.keepsSourcePane === undefined || candidate.keepsSourcePane === true) ||
