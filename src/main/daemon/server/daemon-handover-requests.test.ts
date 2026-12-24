@@ -26,6 +26,7 @@ import {
   replaceDaemonProvider,
   installDaemonProvider
 } from '../providers/lifecycle/daemon-provider-state'
+import { findUnlistedLiveDaemon } from '../providers/lifecycle/unlisted-live-daemon'
 import {
   adoptRetainedRelay,
   connectRetainedRelays,
@@ -519,6 +520,7 @@ it
           installDaemonProvider(null, new DaemonPtyAdapter(current), retained)
           try {
             await checkRetainedRelay('inventory', 'before\nafter\ninventory')
+            await expect(findUnlistedLiveDaemon(dir)).resolves.toBeNull()
           } finally {
             await disconnectDaemon()
           }
