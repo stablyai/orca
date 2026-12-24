@@ -15,42 +15,13 @@ export function pickQuickWorkspaceAgent(
   )
 }
 
-function hasDetectedAgent(detectedAgentIds: Iterable<TuiAgent>, agent: TuiAgent): boolean {
-  if (detectedAgentIds instanceof Set) {
-    return detectedAgentIds.has(agent)
-  }
-  for (const detectedAgentId of detectedAgentIds) {
-    if (detectedAgentId === agent) {
-      return true
-    }
-  }
-  return false
-}
-
-function isQuickWorkspaceAgentAvailable(
-  agent: TuiAgent,
-  detectedAgentIds: Iterable<TuiAgent> | null,
-  disabledTuiAgents?: Iterable<unknown> | null
-): boolean {
-  if (!isTuiAgentEnabled(agent, disabledTuiAgents)) {
-    return false
-  }
-  return detectedAgentIds === null || hasDetectedAgent(detectedAgentIds, agent)
-}
-
 export function resolveQuickWorkspaceAgentSelection({
   quickAgentOverride,
   preferredQuickAgent,
-  detectedAgentIds,
-  disabledTuiAgents,
-  offeredAgentIds,
-  selectedChoiceUnresolved = false
+  disabledTuiAgents
 }: {
-  offeredAgentIds?: ReadonlySet<TuiAgent> | null
-  selectedChoiceUnresolved?: boolean
   quickAgentOverride: TuiAgent | null | undefined
   preferredQuickAgent: TuiAgent | null
-  detectedAgentIds: Iterable<TuiAgent> | null
   disabledTuiAgents?: Iterable<unknown> | null
 }): {
   quickAgent: TuiAgent | null
@@ -62,12 +33,9 @@ export function resolveQuickWorkspaceAgentSelection({
       quickAgentOverride
     }
   }
-  if (
-    isTuiAgentEnabled(quickAgentOverride, disabledTuiAgents) &&
-    (selectedChoiceUnresolved ||
-      offeredAgentIds?.has(quickAgentOverride) ||
-      isQuickWorkspaceAgentAvailable(quickAgentOverride, detectedAgentIds, disabledTuiAgents))
-  ) {
+  // An explicit pick outranks detection: an unsettled host inventory must not silently replace it.
+  // Launch readiness still decides whether Create can submit the picked agent.
+  if (isTuiAgentEnabled(quickAgentOverride, disabledTuiAgents)) {
     return { quickAgent: quickAgentOverride, quickAgentOverride }
   }
   return { quickAgent: preferredQuickAgent, quickAgentOverride: preferredQuickAgent }

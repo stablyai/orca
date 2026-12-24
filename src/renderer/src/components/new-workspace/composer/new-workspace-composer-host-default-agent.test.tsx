@@ -80,11 +80,13 @@ vi.mock('@/components/new-workspace/composer/NewWorkspaceComposerCard', () => ({
     quickAgent,
     defaultTuiAgent,
     onSetDefaultAgent,
+    onQuickAgentChange,
     onCreate
   }: {
     quickAgent: TuiAgent | null
     defaultTuiAgent: TuiAgent | 'blank' | null | undefined
     onSetDefaultAgent: (next: TuiAgent | 'blank') => void
+    onQuickAgentChange: (agent: TuiAgent, surface?: 'terminal' | 'chat') => void
     onCreate: () => void
   }) => (
     <>
@@ -98,6 +100,9 @@ vi.mock('@/components/new-workspace/composer/NewWorkspaceComposerCard', () => ({
       </button>
       <button type="button" onClick={() => onSetDefaultAgent(quickAgent ?? 'blank')}>
         Set as default
+      </button>
+      <button type="button" onClick={() => onQuickAgentChange('codex', 'terminal')}>
+        Pick Codex
       </button>
     </>
   )
@@ -163,6 +168,17 @@ it("falls back as before when the server's default is disabled or not installed 
   host.offered = new Set(['claude'])
   host.detected = new Set(['claude'])
   expect(await createWith({ defaultTuiAgent: 'codex', disabledTuiAgents: [] })).toBe('claude')
+})
+
+it('keeps an explicit pick after detection settles without that agent', async () => {
+  host.offered = new Set(['claude'])
+  host.detected = new Set(['claude'])
+  host.preferences = { defaultTuiAgent: 'claude', disabledTuiAgents: [] }
+  render(<NewWorkspaceComposerModal />)
+  fireEvent.click(screen.getByRole('button', { name: 'Pick Codex' }))
+  expect(screen.getByRole('button', { name: 'Create' }).getAttribute('data-quick-agent')).toBe(
+    'codex'
+  )
 })
 
 it("marks the paired server's default and saves a new default to that server", async () => {
