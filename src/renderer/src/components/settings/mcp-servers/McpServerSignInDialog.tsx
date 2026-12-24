@@ -9,17 +9,17 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import {
   BotAppBrowserWait,
   BotAppOutcome,
   BotAppStepHeader
 } from '@/components/bots/apps/BotAppStepParts'
-import { SignInAddressPaste } from '@/components/bots/SignInAddressPaste'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
-import { BotToolPasteRefused } from '@/components/bots/bot-tool-host-sign-in'
+import { SignInAddressPaste } from '@/components/bots/tools/SignInAddressPaste'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import { BotToolPasteRefused } from '@/components/bots/tools/bot-tool-host-sign-in'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { openBotToolSignInPage as openPage } from '@/components/bots/bot-tool-sign-in-state'
+import { openBotToolSignInPage as openPage } from '@/components/bots/tools/bot-tool-sign-in-state'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   botToolSignInFailureWords,

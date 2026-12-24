@@ -13,19 +13,14 @@ import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-gran
 import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../../shared/browser/browser-page-runtime-owner'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageConversionActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'convertBrowserPage' | 'reopenClosedBrowserPage' | 'setActiveBrowserPage'> {
   return {
     convertBrowserPage: (pageId, target, options) => {
@@ -187,10 +182,8 @@ export function createBrowserPageConversionActions(
         }
         return newPage
       }
-      // Switch point: main puts the new page in the old one's place; the page shows once it did.
-      const sentPlan = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? planBrowserPageConversion(get(), pageId, target, options)
-        : null
+      // Main puts the new page in the old one's place; the page shows once it did.
+      const sentPlan = planBrowserPageConversion(get(), pageId, target, options)
       if (
         sentPlan &&
         sendBrowserLayoutCommand(

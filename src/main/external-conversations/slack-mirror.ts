@@ -62,6 +62,16 @@ function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
 }
 
+/** Null for a throw (a lazy chunk that didn't load), so a post always settles and frees its reply. */
+async function nullIfThrown<T>(run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run()
+  } catch (error) {
+    console.warn('[connectors] a Slack mirror post threw', error)
+    return null
+  }
+}
+
 export class SlackMirror extends SlackMirrorLinks {
   private readonly turnPosts = new Map<string, Set<string>>()
   private readonly statusCache = new Map<string, { at: number; status: SlackMirrorStatus }>()
@@ -96,7 +106,7 @@ export class SlackMirror extends SlackMirrorLinks {
     const mirror = slackMirrorDefault(
       opener,
       asker.place.kind,
-      link.externalId,
+      link,
       this.deps.botSetting(link.bot.botId)
     )
     const next = { ...link, opener, mirror }
@@ -278,7 +288,7 @@ export class SlackMirror extends SlackMirrorLinks {
   ): Promise<void> {
     const linked = this.linkOfSession(sessionId)
     if (linked && !linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
-      await this.status(sessionId)
+      await nullIfThrown(() => this.status(sessionId))
     }
     const current = this.linkOfSession(sessionId)
     if (current && slackMirrorPosts(current.link)) {
@@ -299,14 +309,17 @@ export class SlackMirror extends SlackMirrorLinks {
     const linked = this.linkOfSession(sessionId)
     const cloud = this.enabled()
     const conversation = linked && cloudConversation(linked.link)
+    const botId = linked?.link.bot?.botId
     const sent =
-      linked?.link.bot && conversation && cloud
-        ? await postSlackMirrorMessage(this.caller(cloud, linked.link.bot.botId), {
-            clientMessageId,
-            conversation,
-            body,
-            orcaName: this.deps.orcaName()
-          })
+      botId && conversation && cloud
+        ? await nullIfThrown(() =>
+            postSlackMirrorMessage(this.caller(cloud, botId), {
+              clientMessageId,
+              conversation,
+              body,
+              orcaName: this.deps.orcaName()
+            })
+          )
         : null
     const current = this.linkOfSession(sessionId)
     if (!current) {

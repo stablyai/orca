@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
+import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isOwnedSshTargetId,
   toRuntimeExecutionHostId,
@@ -54,8 +55,9 @@ export function TerminalPredictiveEchoSetting({
   updateSettings
 }: TerminalPredictiveEchoSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const scopeId = useId()
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const storeUpdateSettings = appStoreActions.updateSettings
   const storeUpdateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
@@ -215,11 +217,11 @@ export function TerminalPredictiveEchoSetting({
       : effectiveMode === 'always'
         ? t(
             'components.settings.TerminalPredictiveEcho.modeAlwaysDescription',
-            'Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.'
+            'Predict typing once the prompt confirms echo. Skip passwords and screens with hidden cursors.'
           )
         : t(
             'components.settings.TerminalPredictiveEcho.modeAutoDescription',
-            'Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.'
+            'Predict typing only on slow connections. Passwords and modals stay hidden.'
           )
 
   return (
@@ -227,33 +229,34 @@ export function TerminalPredictiveEchoSetting({
       <SearchableSetting
         title={t(
           'components.settings.TerminalPredictiveEcho.title',
-          'Remote predictive local echo'
+          'Predict typing in remote terminals'
         )}
         description={t(
           'components.settings.TerminalPredictiveEcho.searchDescription',
-          'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
+          'Display text before the remote host confirms each keystroke to reduce typing lag.'
         )}
         keywords={searchKeywords(
           [
-            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
-            { key: 'components.settings.terminal.search.localEcho', fallback: 'local echo' },
-            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
-            { key: 'components.settings.terminal.search.ssh', fallback: 'ssh' },
-            { key: 'components.settings.terminal.search.latency', fallback: 'latency' },
-            { key: 'components.settings.terminal.search.lag', fallback: 'lag' },
-            { key: 'components.settings.terminal.search.typing', fallback: 'typing' },
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+            ['components.settings.terminal.search.predictive', 'predictive'],
+            ['components.settings.terminal.search.localEcho', 'local echo'],
+            ['components.settings.terminal.search.remote', 'remote'],
+            ['components.settings.terminal.search.ssh', 'ssh'],
+            ['components.settings.terminal.search.latency', 'latency'],
+            ['components.settings.terminal.search.lag', 'lag'],
+            ['components.settings.terminal.search.typing', 'typing'],
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
           ],
           t
         )}
       >
         <div data-settings-row="">
           {showScopePicker && (
-            <div className="flex items-center justify-end gap-1.5 pt-2">
-              <span className="text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2">
+              <Label htmlFor={scopeId} variant="settings">
                 {t('components.settings.TerminalPredictiveEcho.applyTo', 'Apply to')}
-              </span>
+              </Label>
               <HostCombobox
+                id={scopeId}
                 value={activeScope}
                 onChange={(next) => {
                   const choice = choices.find((candidate) => candidate.id === next)
@@ -276,14 +279,14 @@ export function TerminalPredictiveEchoSetting({
           <SettingsRow
             label={t(
               'components.settings.TerminalPredictiveEcho.title',
-              'Remote predictive local echo'
+              'Predict typing in remote terminals'
             )}
             description={modeDescription}
             control={
               <SettingsSegmentedControl
                 ariaLabel={t(
                   'components.settings.TerminalPredictiveEcho.title',
-                  'Remote predictive local echo'
+                  'Predict typing in remote terminals'
                 )}
                 value={effectiveMode}
                 onChange={handleModeChange}
@@ -311,17 +314,17 @@ export function TerminalPredictiveEchoSetting({
         title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
         description={t(
           'components.settings.TerminalPredictiveEcho.styleDescription',
-          'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+          'Style typed text until the remote host confirms it.'
         )}
         keywords={searchKeywords(
           [
-            { key: 'components.settings.terminal.search.predictive', fallback: 'predictive' },
-            { key: 'components.settings.terminal.search.echo', fallback: 'echo' },
-            { key: 'components.settings.terminal.search.underline', fallback: 'underline' },
-            { key: 'components.settings.terminal.search.dim', fallback: 'dim' },
-            { key: 'components.settings.terminal.search.style', fallback: 'style' },
-            { key: 'components.settings.terminal.search.remote', fallback: 'remote' },
-            { key: 'auto.components.settings.terminal.search.39ea7c0d28', fallback: 'terminal' }
+            ['components.settings.terminal.search.predictive', 'predictive'],
+            ['components.settings.terminal.search.echo', 'echo'],
+            ['components.settings.terminal.search.underline', 'underline'],
+            ['components.settings.terminal.search.dim', 'dim'],
+            ['components.settings.terminal.search.style', 'style'],
+            ['components.settings.terminal.search.remote', 'remote'],
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
           ],
           t
         )}
@@ -330,7 +333,7 @@ export function TerminalPredictiveEchoSetting({
           label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
           description={t(
             'components.settings.TerminalPredictiveEcho.styleDescription',
-            'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+            'Style typed text until the remote host confirms it.'
           )}
           control={
             <SettingsSegmentedControl

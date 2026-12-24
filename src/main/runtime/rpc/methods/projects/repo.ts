@@ -24,6 +24,7 @@ import {
 } from '../../workspace-client-views/repo-visibility-projection'
 import {
   RepoClone,
+  RepoCloneTarget,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -31,6 +32,7 @@ import {
   RepoList,
   RepoPath,
   RepoReorder,
+  RepoBaseRefDefault,
   RepoSearchRefs,
   RepoSetBaseRef,
   RepoSetHidden,
@@ -156,14 +158,9 @@ export const REPO_METHODS = [
     name: 'repo.clone',
     ...notShared('workspace'),
     params: RepoClone,
-    handler: async (params, context) => ({
+    handler: async ({ url, destination, folderName, displayName }, context) => ({
       repo: projectRepoVisibilityForClient(
-        await context.runtime.cloneRepo(
-          params.url,
-          params.destination,
-          undefined,
-          params.folderName
-        ),
+        await context.runtime.cloneRepo(url, destination, undefined, folderName, displayName),
         context
       )
     })
@@ -172,7 +169,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.checkCloneTarget',
     ...notShared('workspace'),
-    params: RepoClone,
+    params: RepoCloneTarget,
     handler: async (params, { runtime }) => ({ target: await runtime.checkCloneTarget(params) })
   }),
   defineMethod({
@@ -242,8 +239,9 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.baseRefDefault',
     ...notShared('workspace'),
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoBaseRefDefault(params.repo)
+    params: RepoBaseRefDefault,
+    handler: async (params, { runtime }) =>
+      runtime.getRepoBaseRefDefault(params.repo, { wakeWslDistro: params.wakeWslDistro === true })
   }),
   defineMethod({
     name: 'repo.searchRefs',
@@ -267,7 +265,9 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     params: RepoHooksRead,
     handler: async (params, { runtime }) =>
-      runtime.getRepoHooks(params.repo, { createSource: params.createSource })
+      runtime.getRepoHooks(hostQualifiedRepoSelector(params.repo, params.repoHostId), {
+        createSource: params.createSource
+      })
   }),
   defineMethod({
     name: 'repo.hooksCheck',

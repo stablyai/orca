@@ -7,7 +7,7 @@ import type { BotGitHubView } from '@/lib/bot-github-state'
 import { ghSignedOut } from '../../../../../shared/connector-bot-github-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useBotComputerLabel } from '../use-bot-host-label'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 
 const GH_AUTH_LOGIN = 'gh auth login'
 

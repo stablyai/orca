@@ -10,7 +10,7 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -29,10 +29,10 @@ import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-oper
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
-  dirtyEditorWorktreeIds,
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { readCleanupSession } from './workspace-cleanup-session-evidence'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -46,6 +46,15 @@ export type RemovalOutcome = Pick<
 class WorkspaceCleanupHold extends Error {
   constructor(readonly keepCause: NonNullable<RemovalOutcome['keepCause']>) {
     super(keepCause)
+  }
+}
+
+function assertNoOrchestrationHold(snapshot: BotOrchestrationSnapshot, worktreeId: string): void {
+  if (snapshot.status === 'unverified') {
+    throw new WorkspaceCleanupHold('bot-storage-unverified')
+  }
+  if (snapshot.status === 'ok' && hasBotOrchestrationHold(snapshot.byWorktreeId.get(worktreeId))) {
+    throw new WorkspaceCleanupHold('bot-work-active')
   }
 }
 
@@ -124,15 +133,7 @@ export async function deleteCheckedWorkspace(args: {
         orchestrationSnapshot
       })
     const beforeItems = readOrchestration()
-    if (beforeItems.status === 'unverified') {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
-    }
-    if (
-      beforeItems.status === 'ok' &&
-      hasBotOrchestrationHold(beforeItems.byWorktreeId.get(worktreeId))
-    ) {
-      throw new WorkspaceCleanupHold('bot-work-active')
-    }
+    assertNoOrchestrationHold(beforeItems, worktreeId)
     const itemHost = runtime.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
@@ -155,12 +156,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
     const current = readOrchestration()
-    if (current.status === 'unverified') {
-      throw new WorkspaceCleanupHold('bot-storage-unverified')
-    }
-    if (current.status === 'ok' && hasBotOrchestrationHold(current.byWorktreeId.get(worktreeId))) {
-      throw new WorkspaceCleanupHold('bot-work-active')
-    }
+    assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
       runtime.botItems !== itemHost ||
@@ -187,7 +183,7 @@ export async function deleteCheckedWorkspace(args: {
         withCleanupHostBlockers(
           workspace.input,
           evidence.summary,
-          dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(worktreeId))
+          readCleanupSession(store, runtime, worktreeId)
         ),
         evidence.terminalBlocker,
         workspace.policy,
@@ -196,6 +192,8 @@ export async function deleteCheckedWorkspace(args: {
       if (evaluation.action === 'keep') {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
+      // An open dispatch can keep an idle terminal alive without changing its process evidence.
+      assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
@@ -246,6 +244,9 @@ export async function deleteCheckedWorkspace(args: {
     )
   } catch (error) {
     // A veto must reject the queued command so it does not settle as a completed deletion.
+    if (error instanceof PreflightWorktreeLockError) {
+      return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
+    }
     if (error instanceof WorkspaceCleanupHold) {
       return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
     }

@@ -28,7 +28,8 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['copilot', 'copilot'],
   ['zcode', 'zcode'],
   ['muse', 'muse'],
-  ['deepseek', 'deepseek']
+  ['deepseek', 'deepseek'],
+  ['mistral-vibe', 'mistralVibe']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -192,7 +193,8 @@ export class ProviderUsageGate {
       copilot: this.signal('copilot'),
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
-      deepseek: this.signal('deepseek')
+      deepseek: this.signal('deepseek'),
+      'mistral-vibe': this.signal('mistral-vibe')
     }
   }
 
@@ -218,17 +220,21 @@ export class ProviderUsageGate {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
+    kimiReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
     const nextState: InternalRateLimitState = { ...state }
     let stateChanged = false
     let sharedReEnabled = false
     let antigravityReEnabled = false
+    let kimiReEnabled = false
     let configuredOnlyChanged = false
 
     const markReEnabled = (provider: GatedUsageProvider): void => {
       if (provider === 'antigravity') {
         antigravityReEnabled = true
+      } else if (provider === 'kimi') {
+        kimiReEnabled = true
       } else {
         sharedReEnabled = true
       }
@@ -285,9 +291,10 @@ export class ProviderUsageGate {
     return {
       nextState,
       stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled,
+      reEnabled: sharedReEnabled || antigravityReEnabled || kimiReEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      kimiReEnabled,
       configuredOnlyChanged
     }
   }

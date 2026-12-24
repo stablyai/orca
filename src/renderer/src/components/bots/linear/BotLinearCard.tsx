@@ -11,16 +11,16 @@ import {
   type Bot,
   type BotLinear
 } from '../../../../../shared/bot-types'
-import { connectorAddAccessLabel } from '../bot-connectors'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
-import { BotConnectorRow } from '../BotConnectorRow'
-import type { BotConnectorTitle } from '../bot-connector-titles'
+import { connectorAddAccessLabel } from '../connectors/bot-connectors'
+import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
+import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
+import { linearWorkspaceDescription, linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
 import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
 
 export { linearCardFace }
@@ -88,7 +88,11 @@ export function BotLinearCard({
     <BotConnectorRow
       connector={{ id: 'linear', Icon: LinearIcon }}
       name={title ?? 'Linear'}
-      description={face.description}
+      description={
+        !face.linked && face.status?.tone === 'attention'
+          ? linearWorkspaceDescription(face.status.label, linear.urlKey)
+          : face.description
+      }
       status={face.status}
       checking={view.status === 'loading'}
       fix={

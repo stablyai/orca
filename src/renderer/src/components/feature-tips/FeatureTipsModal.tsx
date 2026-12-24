@@ -6,10 +6,10 @@ import {
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
 } from '@/components/orchestration/setup/orchestration-setup-state'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatUiHereTipDialog } from './ChatUiHereTipDialog'
 import { BotsTeammateTipDialog } from './BotsTeammateTipDialog'
-import { NewBotDialog } from '../bots/NewBotDialog'
+import { NewBotDialog } from '../bots/create/NewBotDialog'
 import { useBotsEnabled, useHasBot } from '@/lib/bot-catalog'
 import {
   setAgentDefaultSurfaceFromFeatureTip,
@@ -38,17 +38,17 @@ import { appStoreActions } from '@/store/actions'
 
 export default function FeatureTipsModal(): JSX.Element | null {
   const t = useTranslate()
-  const activeModal = useAppStore((s) => s.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   const closeModal = appStoreActions.closeModal
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
-  const seenTipIds = useAppStore((s) => s.featureTipsSeenIds)
-  const featureInteractions = useAppStore((s) => s.featureInteractions)
-  const chatUiLaunchTipVariant = useAppStore((s) => s.chatUiLaunchTipVariant) ?? 'none'
+  const seenTipIds = useAppStoreKey('featureTipsSeenIds')
+  const featureInteractions = useAppStoreKey('featureInteractions')
+  const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant') ?? 'none'
   const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const showAiVaultSearch = appStoreActions.showAiVaultSearch
   const mountedRef = useMountedRef()
   const activeModalRef = useRef(activeModal)

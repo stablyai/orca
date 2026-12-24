@@ -2,7 +2,6 @@ import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../../ui/button'
-import type { SettingsNavSection, SettingsNavInstallStatus } from './settings-navigation-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
@@ -10,14 +9,12 @@ import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-g
 
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
-import { useAppStore } from '@/store/index'
-import { BotAvatar } from '../../bots/BotAvatar'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   rankSettingsSearchResults,
   SETTINGS_SEARCH_RESULT_LIMIT,
   type SettingsSearchResult
 } from './settings-search-results'
-import { WorkspaceCleanupNavProgress } from '../../workspace-cleanup/removal/run/WorkspaceCleanupNavProgress'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
@@ -30,24 +27,23 @@ import {
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
 import { appStoreActions } from '@/store/actions'
+import {
+  SettingsSidebarPageItem,
+  SettingsSidebarPageGroups,
+  type SettingsSidebarPage,
+  type SettingsSidebarPageGroup
+} from './SettingsSidebarPageNav'
 
-type NavSection = Pick<
-  SettingsNavSection,
-  'id' | 'title' | 'icon' | 'badge' | 'installStatus' | 'bot'
->
-
-type NavGroup = {
-  id: string
-  title: string
-  sections: NavSection[]
-}
+export type { SettingsSidebarPage, SettingsSidebarPageGroup } from './SettingsSidebarPageNav'
 
 type SettingsSidebarProps = {
   activeSectionId: string
   activeCheckout?: ProjectHostSetup
   revealRequestTick?: number
   settings: GlobalSettings | null
-  generalGroups: NavGroup[]
+  pageGroups: readonly SettingsSidebarPageGroup[]
+  /** Every page, including pinned ones, for search breadcrumbs. */
+  pageRows: readonly SettingsSidebarPage[]
   repoSections: SettingsProjectNavSection[]
   projectTree: readonly SettingsProjectTreeNode[]
   searchCandidates: readonly SettingsSearchResult[]
@@ -62,23 +58,13 @@ type SettingsSidebarProps = {
   onOpenSearchResult: (result: SettingsSearchResult) => void
 }
 
-type VisibleInstallStatus = Extract<
-  SettingsNavInstallStatus,
-  'update-available' | 'needs-attention'
->
-
-function isVisibleInstallStatus(
-  status: SettingsNavInstallStatus | undefined
-): status is VisibleInstallStatus {
-  return status === 'update-available' || status === 'needs-attention'
-}
-
 export function SettingsSidebar({
   activeSectionId,
   activeCheckout,
   revealRequestTick = 0,
   settings,
-  generalGroups,
+  pageGroups,
+  pageRows,
   repoSections,
   projectTree,
   searchCandidates,
@@ -93,7 +79,7 @@ export function SettingsSidebar({
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
+  const searchQuery = useAppStoreKey('settingsSearchInputQuery')
   const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
@@ -125,9 +111,19 @@ export function SettingsSidebar({
     [repoSections]
   )
   const projectSuffixes = useSettingsProjectSuffixes(repoSections)
-  const groupTitleById = useMemo(
-    () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
-    [generalGroups]
+  const pageTitleBySectionId = useMemo(
+    () =>
+      new Map(
+        pageRows.flatMap((page) => [
+          ...page.members.map(({ id }) => [id, page.title] as const),
+          ...page.children.map((child) => [child.id, page.title] as const)
+        ])
+      ),
+    [pageRows]
+  )
+  const pinnedPages = useMemo(
+    () => pageRows.filter((page) => !pageGroups.some((group) => group.pages.includes(page))),
+    [pageGroups, pageRows]
   )
   const { collapsedGroupIds, toggleGroup, revealSection } = useSettingsProjectGroupCollapse(
     projectTree,
@@ -209,19 +205,12 @@ export function SettingsSidebar({
         ? 'bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground'
         : 'text-worktree-sidebar-foreground/80 hover:bg-worktree-sidebar-accent/70 hover:text-worktree-sidebar-foreground'
     )
-  const installStatusLabel = (status: VisibleInstallStatus): string => {
-    switch (status) {
-      case 'update-available':
-        return t(
-          'auto.components.skills.SkillFreshnessStatusPill.updateAvailable',
-          'Update available'
-        )
-      case 'needs-attention':
-        return t('auto.components.skills.SkillFreshnessStatusPill.needsAttention', 'Review skill')
-    }
+  const pageNav = {
+    activeSectionId,
+    navItemClassName,
+    onSelectSection: (sectionId: string) => onSelectSection(sectionId),
+    onPreloadSection
   }
-  const installStatusClassName =
-    'ml-auto shrink-0 rounded-full border border-status-warning-border bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-foreground'
 
   return (
     <aside
@@ -268,7 +257,7 @@ export function SettingsSidebar({
           getOptionId={getOptionId}
           repoSectionById={repoSectionById}
           projectSuffixes={projectSuffixes}
-          groupTitleById={groupTitleById}
+          pageTitleBySectionId={pageTitleBySectionId}
           hiddenResultCount={hiddenResultCount}
           pending={searchPending}
           onClear={() => {
@@ -294,73 +283,20 @@ export function SettingsSidebar({
         <div
           ref={navScrollRef}
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-2 pb-4',
+            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3 pb-4',
             inSheet && 'scrollbar-sleek-persistent'
           )}
         >
           <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
-            {generalGroups.map((group) => (
-              <div key={group.id} className="space-y-1">
-                <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
-                  {group.title}
-                </p>
-                <div>
-                  {group.sections
-                    .filter((section) => section.id !== 'setup-guide')
-                    .map((section) => {
-                      const Icon = section.icon
-                      const isActive = activeSectionId === section.id
-
-                      return (
-                        <button
-                          key={section.id}
-                          aria-current={isActive ? 'page' : undefined}
-                          data-current={isActive ? 'true' : undefined}
-                          onPointerEnter={() => onPreloadSection?.(section.id)}
-                          onFocus={() => onPreloadSection?.(section.id)}
-                          onClick={() => onSelectSection(section.id)}
-                          className={navItemClassName(isActive)}
-                        >
-                          {section.bot ? (
-                            <BotAvatar
-                              bot={section.bot}
-                              className="size-4 rounded-[4px] text-3xs"
-                            />
-                          ) : (
-                            <Icon
-                              className={cn(
-                                'size-4 shrink-0',
-                                !isActive && 'text-worktree-sidebar-foreground/65'
-                              )}
-                            />
-                          )}
-                          <span className="min-w-0 wrap-anywhere">{section.title}</span>
-                          {section.id === 'workspace-cleanup' ? (
-                            <WorkspaceCleanupNavProgress />
-                          ) : null}
-                          {isVisibleInstallStatus(section.installStatus) ? (
-                            <span className={installStatusClassName}>
-                              {installStatusLabel(section.installStatus)}
-                            </span>
-                          ) : section.badge ? (
-                            <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
-                              {section.badge}
-                            </span>
-                          ) : null}
-                        </button>
-                      )
-                    })}
-                </div>
-              </div>
-            ))}
+            <SettingsSidebarPageGroups groups={pageGroups} {...pageNav} />
 
             <div className="space-y-1">
-              <p className="px-3 text-2xs font-semibold uppercase tracking-wider text-worktree-sidebar-foreground">
+              <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
                 {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
               </p>
 
               {projectTree.length > 0 ? (
-                <div>
+                <div className="flex flex-col gap-0.5">
                   <SettingsProjectGroupNav
                     nodes={projectTree}
                     collapsedGroupIds={collapsedGroupIds}
@@ -386,6 +322,9 @@ export function SettingsSidebar({
       )}
       {isSearching ? null : (
         <SettingsSidebarFooter
+          pinnedPages={pinnedPages.map((page) => (
+            <SettingsSidebarPageItem key={page.id} page={page} {...pageNav} />
+          ))}
           count={repoSections.length}
           activeSectionId={activeSectionId}
           progress={showSetupGuide ? setupGuideProgress : null}

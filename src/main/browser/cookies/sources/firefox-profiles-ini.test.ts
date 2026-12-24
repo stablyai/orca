@@ -2,8 +2,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { selectBrowserProfile } from './browser-cookie-detection'
-import { detectFirefox, discoverFirefoxProfiles } from './browser-cookie-source-profiles'
+import {
+  detectFirefox,
+  detectInstalledBrowserByFamily,
+  selectBrowserProfile
+} from './browser-cookie-detection'
+import { discoverFirefoxProfiles } from './browser-cookie-source-profiles'
 import { firefoxCustomProfileId, parseFirefoxProfilesIni } from './firefox-profiles-ini'
 
 let sandbox: string
@@ -39,6 +43,7 @@ beforeEach(() => {
   sandbox = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-firefox-ini-')))
   vi.stubEnv('HOME', sandbox)
   vi.stubEnv('APPDATA', join(sandbox, 'AppData'))
+  vi.stubEnv('XDG_CONFIG_HOME', join(sandbox, '.config'))
 })
 
 afterEach(() => {
@@ -346,4 +351,86 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
       ).toBe(join(snapCustom, 'cookies.sqlite'))
     }
   )
+
+  it.runIf(process.platform === 'linux')(
+    'discovers Firefox 147+ profiles under $XDG_CONFIG_HOME/mozilla/firefox when ~/.mozilla is absent',
+    async () => {
+      const xdgRoot = join(sandbox, '.config', 'mozilla', 'firefox')
+      const profile = createProfileDir(join(xdgRoot, 'ab12cd34.default-release'))
+      writeIni(
+        xdgRoot,
+        '[Profile0]\nName=default-release\nIsRelative=1\nPath=ab12cd34.default-release\nDefault=1\n'
+      )
+
+      expect((await detectFirefox())?.cookiesPath).toBe(join(profile, 'cookies.sqlite'))
+    }
+  )
+
+  it.runIf(process.platform === 'linux')(
+    'discovers Firefox 147+ Flatpak profiles under the app XDG config folder',
+    async () => {
+      const flatpakXdgRoot = join(
+        sandbox,
+        '.var',
+        'app',
+        'org.mozilla.firefox',
+        'config',
+        'mozilla',
+        'firefox'
+      )
+      const profile = createProfileDir(join(flatpakXdgRoot, 'ef56gh78.default-release'))
+      writeIni(
+        flatpakXdgRoot,
+        '[Profile0]\nName=default-release\nIsRelative=1\nPath=ef56gh78.default-release\nDefault=1\n'
+      )
+
+      expect((await detectFirefox())?.cookiesPath).toBe(join(profile, 'cookies.sqlite'))
+    }
+  )
+
+  it('excludes non-profile folders such as Crash Reports, Pending Pings, and Profile Groups from detectFirefox', async () => {
+    const root = firefoxPrimaryProfilesRoot()
+    createProfileDir(join(root, 'p8m4t7zb.default-release'))
+    createProfileDir(join(root, 'k3x9w2qa.unregistered'))
+    mkdirSync(join(root, 'Crash Reports', 'events'), { recursive: true })
+    mkdirSync(join(root, 'Pending Pings'))
+    mkdirSync(join(root, 'Profile Groups'))
+    writeFileSync(join(root, 'Profile Groups', 'store.sqlite'), '')
+    mkdirSync(join(root, 'Background Tasks Profiles', 'x.MozillaBackgroundTask-1'), {
+      recursive: true
+    })
+    mkdirSync(join(root, 'user-backup'))
+    const relativePath =
+      process.platform === 'linux'
+        ? 'p8m4t7zb.default-release'
+        : 'Profiles/p8m4t7zb.default-release'
+    writeIni(
+      firefoxIniDir(),
+      `[Profile0]\nName=default-release\nIsRelative=1\nPath=${relativePath}\n`
+    )
+
+    const detected = await detectFirefox()
+    expect(detected?.profiles.map((profile) => profile.directory)).toEqual([
+      'p8m4t7zb.default-release',
+      'k3x9w2qa.unregistered'
+    ])
+    expect(detected?.selectedProfile).toBe('p8m4t7zb.default-release')
+    expect(
+      detected
+        ? await selectBrowserProfile(detected, 'Crash Reports', { requireCookies: false })
+        : null
+    ).toBeNull()
+  })
+
+  it('includes history-only Firefox profiles and honors requireCookies=false', async () => {
+    const root = firefoxPrimaryProfilesRoot()
+    const historyOnly = createProfileDir(join(root, 'his.history-only'), false)
+    writeFileSync(join(historyOnly, 'places.sqlite'), '')
+    mkdirSync(join(root, 'Crash Reports'), { recursive: true })
+
+    expect(await detectInstalledBrowserByFamily('firefox')).toBeNull()
+    const detected = await detectInstalledBrowserByFamily('firefox', { requireCookies: false })
+    expect(detected?.selectedProfile).toBe('his.history-only')
+    expect(detected?.profiles.map((profile) => profile.directory)).toEqual(['his.history-only'])
+  })
 })

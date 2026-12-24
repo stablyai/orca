@@ -15,6 +15,7 @@ import {
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
 import type { CtrlDeleteEncoding } from './terminal-ctrl-delete'
+import { encodeCommandArrow, type KittyCmdArrowEncoding } from './terminal-command-arrow'
 import {
   resolveTerminalOptionShortcutAction,
   type MacOptionAsAlt
@@ -101,7 +102,9 @@ export function resolveTerminalShortcutAction(
   // Why: cmd.exe echoes \x17 literally and expects \x08 (ConPTY Ctrl+VK_BACK) for Ctrl+Backspace (#40325).
   isWindowsCmdPromptPane?: () => boolean,
   // Why: lazy so the pane's agent lookup runs only on Ctrl+Delete.
-  getActivePaneCtrlDeleteEncoding?: () => CtrlDeleteEncoding | null
+  getActivePaneCtrlDeleteEncoding?: () => CtrlDeleteEncoding | null,
+  // Why: lazy so the pane's agent lookup runs only on Cmd+Left/Right under kitty flags.
+  getActivePaneKittyCmdArrowEncoding?: () => KittyCmdArrowEncoding | null
 ): TerminalShortcutAction | null {
   const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
   const matchOptions: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
@@ -251,14 +254,10 @@ export function resolveTerminalShortcutAction(
     if (event.key === 'Delete') {
       return { type: 'sendInput', data: '\x0b' }
     }
-    // Why: xterm.js has no Cmd+Arrow mapping; translate Cmd+←/→ to readline Ctrl+A/Ctrl+E for line start/end (iTerm2/Ghostty).
-    // A kitty-protocol TUI may bind Ctrl+A/E to app actions (such as DSH-TUI's dashboard), so send Home/End instead.
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      const isLeft = event.key === 'ArrowLeft'
-      if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
-        return { type: 'sendInput', data: isLeft ? '\x1b[H' : '\x1b[F' }
-      }
-      return { type: 'sendInput', data: isLeft ? '\x01' : '\x05' }
+      const kittyFlags = getKittyKeyboardFlagsActivePane?.() ?? 0
+      const data = encodeCommandArrow(event.key, kittyFlags, getActivePaneKittyCmdArrowEncoding)
+      return { type: 'sendInput', data }
     }
     // Why: macOS users expect Cmd+↑/↓ to scroll scrollback, not write escape bytes to the shell.
     if (event.key === 'ArrowUp') {

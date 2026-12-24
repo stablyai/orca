@@ -70,6 +70,12 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.xsm
   },
+  titleRowFlush: {
+    minHeight: 24,
+    gap: spacing.sm,
+    paddingHorizontal: 0,
+    paddingVertical: 0
+  },
   titleMark: {
     width: PROMPT_CARD_MARK_SLOT,
     height: type.rowTitle.lineHeight,
@@ -88,6 +94,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     marginStart: -spacing.sm,
     marginEnd: -(MIN_TOUCH_TARGET - 16) / 2
   },
+  // Over foldButton: the box ends where the fold chevron's begins.
+  cancelButton: { marginEnd: -(spacing.md - spacing.sm) },
   title: {
     ...type.rowTitle,
     fontWeight: '600',
@@ -166,6 +174,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   stopText: { color: colors.statusRed },
   progress: {
     ...type.meta,
+    flexShrink: 1,
+    textAlign: 'center',
     color: colors.textSecondary
   },
   // A failed answer, quiet in the bar rather than a banner over the card.

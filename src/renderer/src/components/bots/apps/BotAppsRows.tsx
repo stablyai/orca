@@ -9,7 +9,7 @@ import {
   type Bot
 } from '../../../../../shared/bot-types'
 import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
-import type { BotConnector } from '../bot-connectors'
+import type { BotConnector } from '../connectors/bot-connectors'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
@@ -129,7 +129,12 @@ export function DirectAppRow({
   const full =
     connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES
   const another =
-    row.added && connector && connector.id !== 'google' && !full && !startupError
+    row.added &&
+    connector &&
+    connector.id !== 'google' &&
+    connector.id !== 'imessage' &&
+    !full &&
+    !startupError
       ? connector.id === 'github'
         ? {
             label: t('bots.connectors.addOrg', 'Add org'),

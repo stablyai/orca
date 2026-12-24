@@ -1,6 +1,5 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -9,6 +8,7 @@ import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runt
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -34,8 +34,8 @@ import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-ho
 import { showAddProjectFailure } from './wsl-host-ready-for-add'
 
 export function createRepoAddActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'addRepoPath' | 'addRepo' | 'addNonGitFolder'> {
   return {
     addRepoPath: async (path, kind = 'git', options) => {
@@ -109,19 +109,23 @@ export function createRepoAddActions(
             }
           }
           // Why: folder mode is a capability downgrade (no worktrees/SCM/PRs/checks), so confirm via dialog rather than silently falling back.
-          const { openModal } = get()
-          openModal('confirm-non-git-folder', {
+          const folder = {
             folderPath: path,
             ...(displayName ? { displayName } : {}),
             ...(target.kind === 'environment' ? { runtimeEnvironmentId: target.environmentId } : {})
-          })
+          }
+          if (options?.onNonGitFolder) {
+            options.onNonGitFolder(folder)
+          } else {
+            get().openModal('confirm-non-git-folder', folder)
+          }
           return null
         }
         repo = adoptFromEndpoint(target, { kind: 'repo', row: repo })
         const repoIdentity = getRepoHostIdentity(repo)
         const alreadyAdded = get().repos.some((r) => getRepoHostIdentity(r) === repoIdentity)
         if (alreadyAdded) {
-          get().clearOrcaHookTrustForRepo(repo.id)
+          get().clearOrcaHookTrustForRepo(repo.id, getRepoExecutionHostId(repo), { silent: true })
         }
         set((s) => {
           const existing = s.repos.find((r) => getRepoHostIdentity(r) === repoIdentity)
@@ -179,7 +183,7 @@ export function createRepoAddActions(
           }
           return null
         }
-        showAddProjectFailure(err instanceof Error ? err.message : String(err))
+        showAddProjectFailure(readIpcErrorDetail(err) ?? String(err))
         return null
       }
     },
@@ -206,7 +210,7 @@ export function createRepoAddActions(
           )
         } catch (err) {
           console.error('Failed to add project:', err)
-          showAddProjectFailure(err instanceof Error ? err.message : String(err))
+          showAddProjectFailure(readIpcErrorDetail(err) ?? String(err))
           return null
         }
         if (picked.kind === 'picked') {
@@ -254,6 +258,9 @@ export function createRepoAddActions(
               ? toRuntimeExecutionHostId(options.runtimeEnvironmentId)
               : LOCAL_EXECUTION_HOST_ID
         await get().fetchWorktrees(repo.id, executionHostId ? { executionHostId } : undefined)
+        if (options?.activateFolder === false) {
+          return repo
+        }
         const folderWorktree = selectWorktreesByRepo(get())[repo.id]?.find(
           (worktree) => executionHostId === undefined || worktree.hostId === executionHostId
         )
@@ -280,7 +287,7 @@ export function createRepoAddActions(
         return repo
       } catch (err) {
         console.error('Failed to add folder:', err)
-        const message = err instanceof Error ? err.message : String(err)
+        const message = readIpcErrorDetail(err) ?? String(err)
         toast.error(translate('auto.store.slices.repos.b7e14472ae', 'Failed to add folder'), {
           description: message,
           duration: ERROR_TOAST_DURATION

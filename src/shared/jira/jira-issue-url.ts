@@ -62,8 +62,9 @@ function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | nul
   }
   const rest = url.pathname.slice(start[0].length)
   const issueKey =
-    rest.match(/(?:^|\/)projects\/[^/]+\/(?:issues|queues\/custom\/\d+)\/([^/]+)\/*$/i)?.[1] ??
-    url.searchParams.get('selectedIssue')
+    rest.match(
+      /(?:^|\/)projects\/[^/]+\/(?:issues|queues\/(?:custom\/\d+|issue))\/([^/]+)\/*$/i
+    )?.[1] ?? url.searchParams.get('selectedIssue')
   return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 
@@ -82,16 +83,15 @@ export function getMatchingJiraSites(
 }
 
 export function isResolvedJiraIssueMatch(
-  parsed: ParsedJiraIssueUrl,
   site: JiraSite,
-  issue: JiraIssue
+  issue: Pick<JiraIssue, 'key' | 'siteId' | 'url'>
 ): boolean {
+  // Jira resolves old keys after a move and returns the current key on the same site.
   const canonical = parseJiraIssueUrl(issue.url)
   return (
-    issue.key.toUpperCase() === parsed.issueKey &&
     issue.siteId === site.id &&
     canonical !== null &&
-    canonical.issueKey === parsed.issueKey &&
+    canonical.issueKey === issue.key.toUpperCase() &&
     getMatchingJiraSites(canonical, [site]).length === 1
   )
 }

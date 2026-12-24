@@ -1,9 +1,5 @@
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  ClosedBrowserWorkspaceSnapshot
-} from '../browser-slice-contract'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
@@ -13,10 +9,11 @@ import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
     reopenClosedBrowserTab: (worktreeId, browserTabId) => {
@@ -138,6 +135,9 @@ export function createBrowserTabFocusActions(
 
       // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
       const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
+      if (workspace) {
+        clearPendingFrameDrawnFollow(workspace.worktreeId)
+      }
       const activePage = workspace?.activePageId
         ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
             (page) => page.id === workspace.activePageId

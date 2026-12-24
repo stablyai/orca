@@ -763,6 +763,31 @@ describe('terminal tail ring differential equivalence and safety guards', () => 
     expect(leafStep.lines.toArray()).toEqual(['alpha', 'beta'])
     expect(ptyRec.tailBuffer.toArray()).toEqual(['alpha'])
 
+    // Windowed multiline redraw must not evict middle suffix lines while retaining older prefix rows.
+    const prefixRows = Array.from({ length: 11 }, () => 'a'.repeat(50))
+    const middleRow = 'x'.repeat(1000)
+    const tailRows = Array.from({ length: 8 }, () => 'b'.repeat(10))
+    const initialRows = [...prefixRows, middleRow, ...tailRows]
+    // Middle row + rewritten row overflow the cap by one char; prefix + kept tail + rewritten row fit.
+    const overflowChunk = `\u001b[1A${'c'.repeat(MAX_TAIL_CHARS - middleRow.length + 1)}\n`
+    const windowedResult = appendNormalizedToTailBuffer(
+      createLineRingFromLines(initialRows),
+      '',
+      overflowChunk,
+      null
+    )
+    const referenceResult = appendNormalizedToMultilineTailBufferUnwindowed(
+      initialRows,
+      '',
+      overflowChunk,
+      false,
+      null
+    )
+    expect(windowedResult.lines.toArray()).toEqual(referenceResult.lines)
+    expect(windowedResult.truncated).toBe(referenceResult.truncated)
+    expect(windowedResult.partialLine).toBe(referenceResult.partialLine)
+    expect(windowedResult.redrawCursor).toEqual(referenceResult.redrawCursor)
+
     // Scratch buffer copier preserves lone surrogates and CJK code units byte-for-byte.
     const probe = `\ud800hello\udfff\u0000\u6f22${'x'.repeat(30)}`
     expect(ownRetainedString(probe)).toBe(probe)

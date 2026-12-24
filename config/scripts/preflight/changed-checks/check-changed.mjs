@@ -18,6 +18,10 @@ import {
 } from './check-changed-direct-tests.mjs'
 import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
+import {
+  BUN_PREFERRED_RATCHETS,
+  MAIN_BLOCKING_RATCHETS
+} from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
@@ -211,6 +215,8 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
+const scriptName = (check) => path.basename(check.args?.[0] ?? '')
+
 export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
@@ -225,9 +231,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       steps: [
         step(node, [
           'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs',
-          ...plan.typecheckProjects.map((config) => `--project=${config}`),
-          // A worker cap means a shared host; 4 checkers cut typecheck CPU by about a third.
-          ...(maxWorkers ? [`--checkers=${Math.max(2, Number(maxWorkers) * 2)}`] : [])
+          ...plan.typecheckProjects.map((config) => `--project=${config}`)
         ])
       ]
     })
@@ -343,13 +347,29 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       })
     }
   }
+  const scripts = new Set(plan.checks.map(scriptName))
+  const coalesceMainBlocking = [...MAIN_BLOCKING_RATCHETS].every((script) => scripts.has(script))
+  if (coalesceMainBlocking) {
+    tasks.push({
+      name: 'main-blocking ratchets (sync-fs, api, helper)',
+      steps: [
+        step(bun(), [
+          'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
+        ])
+      ]
+    })
+  }
   for (const check of plan.checks) {
+    if (coalesceMainBlocking && MAIN_BLOCKING_RATCHETS.has(scriptName(check))) {
+      continue
+    }
+    const useBun = check.runtime === 'bun' || BUN_PREFERRED_RATCHETS.has(scriptName(check))
     tasks.push({
       name: check.name,
       steps: [
         check.oxlint
           ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
-          : step(check.runtime === 'bun' ? bun() : node, check.args)
+          : step(useBun ? bun() : node, check.args)
       ]
     })
   }
@@ -456,7 +476,8 @@ export async function main(root, argv) {
   const { runProcess, runProcessSync } = await import('@orca/process-host')
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
-  const bun = () => resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun'
+  let resolvedBun
+  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
   const tasks = buildTasks(root, plan, {
     files,
     mergeBase,

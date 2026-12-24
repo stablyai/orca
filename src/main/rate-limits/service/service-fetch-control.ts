@@ -4,9 +4,24 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
+import { MuseWeeklyExpiry, withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { RateLimitServicePublication } from './service-publication'
+import type { InternalRateLimitState } from './service-types'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  protected readonly museWeeklyExpiry = new MuseWeeklyExpiry()
+
+  protected override updateState(next: InternalRateLimitState): void {
+    super.updateState(next)
+    this.watchMuseWeeklyExpiry()
+  }
+
+  protected watchMuseWeeklyExpiry(): void {
+    this.museWeeklyExpiry.watch(this.state.muse, () =>
+      this.updateState({ ...this.state, muse: withoutExpiredMuseWeekly(this.state.muse) })
+    )
+  }
+
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {
@@ -123,14 +138,6 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityTargetUsageReads.abortAll()
   }
 
-  protected clearSwitchAccountChecks(prefix: string): void {
-    for (const key of this.switchAccountChecks.keys()) {
-      if (key.startsWith(prefix)) {
-        this.switchAccountChecks.delete(key)
-      }
-    }
-  }
-
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
@@ -191,14 +198,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),
       publishAccounts,
-      publishReadStatus: () => this.pushToRenderer(),
-      clearSwitchCheck: (id) => {
-        const key = `antigravity:${id}`
-        const existing = this.switchAccountChecks.get(key)
-        if (existing?.status === 'settled' && existing.result.kind === 'rejected') {
-          this.switchAccountChecks.delete(key)
-        }
-      }
+      publishReadStatus: () => this.pushToRenderer()
     }
   }
 

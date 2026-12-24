@@ -8,11 +8,9 @@ import {
 } from '../arguments/args'
 import { unknownCommandData } from './command-suggestion'
 import { formatCommandScopedFlagHelp } from './command-scoped-flag-help'
+import { BROWSER_GROUP_HELP_TEXT } from './browser-group-help-text'
 import { FLAG_HELP_TEXT } from './flag-help-text'
-import { ROOT_HELP_TEXT_PRIMARY } from './root-help-text-primary'
-import { ROOT_HELP_TEXT_SECONDARY } from './root-help-text-secondary'
-
-const ROOT_HELP_TEXT = [ROOT_HELP_TEXT_PRIMARY, ROOT_HELP_TEXT_SECONDARY].join('\n')
+import { formatRootHelp } from './root-help'
 
 export function printHelp(specs: CommandSpec[], commandPath: string[] = []): void {
   console.log(formatHelp(specs, commandPath))
@@ -31,10 +29,10 @@ function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
   if (commandPath.length > 0) {
     const { nextSteps } = unknownCommandData(specs, commandPath)
     const recovery = nextSteps.map((step) => `Next step: ${withInvokedCliCommand(step)}`).join('\n')
-    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}\n\n${withInvokedCliCommand(ROOT_HELP_TEXT)}`
+    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}\n\n${withInvokedCliCommand(formatRootHelp(specs))}`
   }
 
-  return withInvokedCliCommand(ROOT_HELP_TEXT)
+  return withInvokedCliCommand(formatRootHelp(specs))
 }
 
 export function formatCommandHelp(spec: CommandSpec): string {
@@ -78,13 +76,37 @@ export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): stri
       spec.path.length > groupPath.length &&
       matches(spec.path.slice(0, groupPath.length), groupPath)
   )
+  const movedTo = retiredGroupDestination(specs, groupPath)
+  if (members.length === 0 && movedTo) {
+    return formatGroupHelp(specs, movedTo)
+  }
   const visible = members.filter((spec) => spec.hidden !== true)
   // A group of only hidden commands was typed by name, so it lists them.
   for (const spec of visible.length > 0 ? visible : members) {
     lines.push(`  ${spec.path.slice(groupPath.length).join(' ').padEnd(18)} ${spec.summary}`)
   }
+  if (movedTo) {
+    lines.push('', `Other ${group} commands: \`orca ${movedTo.join(' ')} --help\`.`)
+  }
+  if (group === 'browser') {
+    lines.push('', BROWSER_GROUP_HELP_TEXT)
+  }
   lines.push('', `Run \`orca ${group} <command> --help\` for command-specific usage.`)
   return lines.join('\n')
+}
+
+function retiredGroupDestination(specs: CommandSpec[], groupPath: string[]): string[] | undefined {
+  for (const spec of specs) {
+    for (const retired of spec.retiredPaths ?? []) {
+      if (
+        retired.length > groupPath.length &&
+        matches(retired.slice(0, groupPath.length), groupPath)
+      ) {
+        return spec.path.slice(0, spec.path.length - (retired.length - groupPath.length))
+      }
+    }
+  }
+  return undefined
 }
 
 function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
@@ -217,7 +239,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }
   if (command === 'agent models' && flag === 'agent') {
-    return '--agent <id>           Agent ID from orca agent installed'
+    return '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
@@ -229,10 +251,10 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--name <text>         New name for the chat'
   }
   if (flag === 'key' && command === 'computer hotkey') {
-    return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A'
+    return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   }
   if (flag === 'key' && command === 'computer press-key') {
-    return '--key <key>            Single key, e.g. Return, Escape, Tab, Left, or PageUp'
+    return '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
   }
   return formatFlagHelp(flag)
 }

@@ -89,7 +89,14 @@ it('reads the project catalog of an idle-stopped host without waking it', async 
 it('reads the sidebar rows and catalog of an idle-stopped host without waking it', async () => {
   const hosts = createRuntimeEnvironmentMobileRelayHosts()
   const entry = newPairedServerEntry('wsl-1', 'fence', identity)
-  await fetchPairedServerEntry(hosts, new ServerReadsInParts(), entry)
+  await fetchPairedServerEntry({
+    hosts,
+    reads: new ServerReadsInParts(),
+    entry,
+    isCurrent: () => true,
+    bumpRevision: () => {},
+    unconfirm: () => {}
+  })
   expectNoWake()
   expect(mocks.prepared.map((read) => read.method)).toEqual(
     expect.arrayContaining(['rpc.callInParts', 'repo.list'])

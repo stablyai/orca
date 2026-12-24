@@ -1,15 +1,16 @@
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
@@ -35,7 +36,7 @@ export function BotsSettingsPane({
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
   const enabled = !blocked && settings.botsEnabled !== false
   const sharingOffered = useTeamSharingOffered()
-  const query = useAppStateValue((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
   ])
@@ -47,7 +48,7 @@ export function BotsSettingsPane({
           ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
           : t(
               'settings.bots.enableDescription',
-              'Shows bots on this computer, including bots on your servers, and lets this computer’s bots take messages and run automations. Turning this off hides them; their folders, memory and chats stay where they are.'
+              'Show local and remote bots and let local bots receive messages and run automations. Turning this off hides bots but keeps files, memory and chats.'
             )
       }
       checked={enabled}
@@ -56,9 +57,35 @@ export function BotsSettingsPane({
     />
   )
   return (
-    <div className="space-y-8">
-      <div>
+    <div className="flex flex-col gap-10">
+      <SettingsGroup>
         {enableRow}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
+            description={t(
+              'settings.bots.askAgentSwitchDescription',
+              'Switching agents in Home Chat also changes the bot’s default agent.'
+            )}
+            checked={!settings.skipBotAgentSwitchConfirm}
+            onChange={() =>
+              updateSettings({ skipBotAgentSwitchConfirm: !settings.skipBotAgentSwitchConfirm })
+            }
+          />
+        ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works')}
+            description={t(
+              'settings.bots.queueFollowUpsDescription',
+              'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
+            )}
+            checked={botQueueFollowUps(settings)}
+            onChange={() =>
+              updateSettings({ botFollowUps: botQueueFollowUps(settings) ? 'steer' : 'queue' })
+            }
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
@@ -72,7 +99,7 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
-      </div>
+      </SettingsGroup>
       {showCleanup ? (
         <div className="space-y-3">
           <SettingsGroupHeader
@@ -89,16 +116,14 @@ export function BotsSettingsPane({
           />
         </div>
       ) : null}
-      {enabled ? (
-        <div className="space-y-6">
-          {accounts.map((account) => (
-            <BotAccountGroup key={account.email ?? ''} account={account} />
-          ))}
-          {computers.map((computer) => (
+      {enabled
+        ? accounts.map((account) => <BotAccountGroup key={account.email ?? ''} account={account} />)
+        : null}
+      {enabled
+        ? computers.map((computer) => (
             <BotComputerGroup key={computer.hostId} computer={computer} />
-          ))}
-        </div>
-      ) : null}
+          ))
+        : null}
     </div>
   )
 }

@@ -4,8 +4,14 @@
  * progress. Every call refuses with `wsl_move_unavailable` while the internal WSL hosts gate is off.
  */
 import type { WslMoveBrowserCookieFreshPartitionReason } from './wsl-move-browser-cookie-copy'
-import type { WslMoveCutoverPhase, WslMoveFocusBeforePause } from './wsl-move-cutover'
+import type {
+  WslMoveCutoverPhase,
+  WslMoveFocusBeforePause,
+  WslMoveInitiator
+} from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
+import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
 export type WslMoveRequest = {
@@ -36,11 +42,18 @@ export type WslMoveBlockerKind =
 
 export type WslMoveBlockerAction = 'wait' | 'end' | 'skip-project' | 'clear-scrollback'
 
+/** Stands in for the chats when Orca could not read any of them, so it names none to open. */
+export const WSL_MOVE_UNREAD_CHATS_ID = 'native-chats'
+
+export type WslMoveBlockingChat = { sessionId: string; workspaceId: string; title: string | null }
+
 /** One reason the move cannot start now, with the ids it names (pane keys, run or dispatch ids). */
 export type WslMoveBlocker = {
   kind: WslMoveBlockerKind
   ids: string[]
   actions: WslMoveBlockerAction[]
+  /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
+  chats?: WslMoveBlockingChat[]
 }
 
 export type WslMoveRefusalCode =
@@ -112,6 +125,12 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
+  pauseReason?: WslMovePauseReason
+  /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
+  terminalNames?: string[]
+  /** With `exit_other_daemon`. */
+  otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
   refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
 }
@@ -136,6 +155,8 @@ export type WslMoveResult =
       browserLoginsNotCopiedReason?: string
       /** Previewed projects this start left: their drive letter points elsewhere now. */
       droppedForMappedDrives?: WslMoveDroppedProject[]
+      /** Projects that touch the distro but this move left on this computer, with the reason. */
+      refused?: WslMoveRefusedProject[]
     }
   | WslMoveRefusal
   | {
@@ -149,7 +170,16 @@ export type WslMoveResult =
       outcome: 'waiting-for-host'
       migrationId: string
       detail: string
+      /** As for `moved`: what this move left on this computer. */
+      refused?: WslMoveRefusedProject[]
     }
+
+/** A project that touches the distro but a move leaves on this computer, with the reason. */
+export type WslMoveRefusedProject = {
+  kind: 'repo' | 'folder-workspace'
+  id: string
+  reason: string
+}
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */
 export type WslMoveProgressStep =
@@ -178,6 +208,8 @@ export type WslMoveProgressEvent = {
    * for the window to give back while nothing else is selected.
    */
   focusBeforePause?: WslMoveFocusBeforePause
+  /** `auto`: Orca's own move (Stage 2), which never opens the move dialog. */
+  initiator?: WslMoveInitiator
 }
 
 /** A committed move whose host steps are not all confirmed yet, for the sidebar/settings notice. */
