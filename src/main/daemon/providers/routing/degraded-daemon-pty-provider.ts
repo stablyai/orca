@@ -179,9 +179,9 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
   resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
 
-  async reportFocusLost(id: string): Promise<void> {
-    await this.providerFor(id).reportFocusLost?.(id)
-  }
+  reportFocusLost = async (id: string): Promise<void> => this.providerFor(id).reportFocusLost?.(id)
+
+  prepareInput = (id: string): Promise<void> | void => this.providerFor(id).prepareInput?.(id)
 
   async requestRepaint(id: string): Promise<void> {
     await this.providerFor(id).requestRepaint?.(id)
@@ -318,8 +318,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     combineUnsubscribes(this.unsubscribers.splice(0))()
   }
 
-  async shutdownFallbackSessions(): Promise<number> {
-    return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback)
+  async shutdownFallbackSessions(isCanceled: () => boolean = () => false): Promise<number> {
+    return shutdownDegradedFallbackSessions(this.sessionProviders, this.fallback, isCanceled)
   }
 
   getSessionIdsRoutedTo(route: 'current-daemon' | 'fallback'): string[] {

@@ -27,6 +27,7 @@ import {
   type TextShortcutInput
 } from '../../../shared/keybindings/text-input-shortcut-policy'
 import { resolveWindowShortcutDispatch } from '../../../shared/keybindings/window-shortcut-dispatch'
+import { claimChordForPlugin } from '../../plugins/commands/plugin-chord-claims'
 
 export function installMainWindowShortcutRouting(args: {
   focus: MainWindowFocusLifecycle
@@ -62,6 +63,19 @@ export function installMainWindowShortcutRouting(args: {
     if (dispatch === 'consume') {
       return true
     }
+    // Why here: a plugin's key replaces only what Orca would run.
+    if (
+      claimChordForPlugin({
+        action,
+        input: options.input,
+        keybindings: options.keybindings,
+        matchOptions: focusedShortcutContext,
+        isAutoRepeat,
+        target: mainWindow.webContents
+      })
+    ) {
+      return true
+    }
     if (
       focusedShortcutContext.context === 'terminal' &&
       focusedShortcutContext.terminalShortcutPolicy === 'orca-first' &&
@@ -88,6 +102,10 @@ export function installMainWindowShortcutRouting(args: {
   }
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (event.defaultPrevented) {
+      doubleTapDetector.reset()
+      return
+    }
     if (focus.isShortcutRecorderFocused()) {
       return
     }

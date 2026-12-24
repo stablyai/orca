@@ -25,7 +25,7 @@ import {
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
-import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
+import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export { WSL_DRIVE_PROJECT_HANDLER_CHANNELS }
@@ -64,7 +64,7 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    return repairWslDriveProjectWorktrees(gatedDeps(store, target), {
+    return repairWslDriveProjectWorktreesForRuntime(gatedDeps(store, target), {
       projectId: requireId('projectId' in request ? request.projectId : undefined),
       repoId: requireId('repoId' in request ? request.repoId : undefined)
     })

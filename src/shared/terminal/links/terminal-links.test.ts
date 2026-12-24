@@ -23,7 +23,8 @@ describe('terminal path helpers', () => {
   describe('shared terminal file-link tap conformance', () => {
     // Desktop offers every reading at the tap and lets the host's existence check choose.
     it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)('$name', (testCase) => {
-      const readings = readingsAt(testCase.lineText, columnForTerminalFileLinkTap(testCase))
+      const { lineText, windowsHost } = testCase
+      const readings = readingsAt(lineText, columnForTerminalFileLinkTap(testCase), windowsHost)
       if (testCase.expected) {
         expect(readings).toContainEqual(testCase.expected)
       } else {

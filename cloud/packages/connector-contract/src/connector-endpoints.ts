@@ -54,7 +54,11 @@ export const CONNECTOR_PATHS = {
   // `…/<share id>/accept` (202 queued) and `…/<share id>/decline` (200 declined); POST and GET
   // `…/<share id>/messages` hold a message and read held states.
   // The messages routes also take a phone's `Bearer <share credential>` in place of a connector token.
-  shares: '/v1/shares'
+  shares: '/v1/shares',
+  // The account's computers, for its signed-in phones (computer-messages.ts). By a computer: PUT and
+  // DELETE `${computers}/this`; PUT `…/opens/<request id>`. By a phone: GET `${computers}`; POST
+  // `…/<computer id>/open`; GET `…/opens/<request id>`.
+  computers: '/v1/computers'
 } as const
 
 export const CONNECTOR_ERROR_CODES = [
