@@ -1,4 +1,5 @@
 // The shares of one computer, and the one Relay link between them.
+import { runEachDespiteErrors } from '../../errors/run-each-despite-errors'
 import { unrefTimer } from '../../timers/unref-timer'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RelayClientPlatform } from '../relay/client/relay-client-platform'
@@ -135,7 +136,7 @@ export class LinkGroup {
     const riding = Array.from(this.idle).filter(
       (member) => member.ridesCarrier() && !member.needsOwnLink()
     )
-    riding.forEach((member) => member.args.reopen?.())
+    runEachDespiteErrors(riding, (member) => member.args.reopen?.())
   }
 
   /** The host turned lanes off: its link stays its own share's, and the others dial their own. */
@@ -157,16 +158,12 @@ export class LinkGroup {
     }
     this.carrier = null
     const close = hostWide?.[2]
-    carrier.lanes?.closeAll(close?.code ?? 1006, close?.reason ?? 'shared link closed')
+    carrier.lanes?.closeAll(close?.code ?? 1006, close?.wireReason ?? '')
     const waiters = Array.from(carrier.waiters)
     carrier.waiters.clear()
-    for (const waiter of waiters) {
-      if (hostWide) {
-        waiter.failWithCarrier(hostWide, room)
-      } else {
-        waiter.proceed()
-      }
-    }
+    runEachDespiteErrors(waiters, (waiter) =>
+      hostWide ? waiter.failWithCarrier(hostWide, room) : waiter.proceed()
+    )
   }
 }
 

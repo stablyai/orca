@@ -1,6 +1,6 @@
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Results travel to remote clients with a 768 KB budget; agents read them in their context.
 const PAGE_CHARS = 6_000
@@ -10,8 +10,8 @@ type PageChange = Exclude<BrowserActionEffects['page'], undefined>
 
 /** agent-browser 0.39's `snapshot --delta` reply as the lines that changed, within PAGE_CHARS. */
 export function readPageChange(reply: unknown): PageChange | undefined {
-  const snapshot = isRecord(reply) ? reply.snapshot : undefined
-  if (!isRecord(snapshot)) {
+  const snapshot = isPlainRecord(reply) ? reply.snapshot : undefined
+  if (!isPlainRecord(snapshot)) {
     return undefined
   }
   if (snapshot.kind === 'unchanged') {
@@ -21,7 +21,7 @@ export function readPageChange(reply: unknown): PageChange | undefined {
     return budgetLines(snapshot.tree.split('\n'), 0, true)
   }
   const change = snapshot.treeChange
-  if (snapshot.kind === 'delta' && isRecord(change) && Array.isArray(change.lines)) {
+  if (snapshot.kind === 'delta' && isPlainRecord(change) && Array.isArray(change.lines)) {
     const lines = change.lines.filter((line): line is string => typeof line === 'string')
     const removed = typeof change.deleteCount === 'number' ? change.deleteCount : 0
     return budgetLines(lines, removed, false)

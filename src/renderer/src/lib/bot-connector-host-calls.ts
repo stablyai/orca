@@ -2,6 +2,7 @@
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
@@ -48,13 +49,14 @@ import type {
   ConnectorLinkKey,
   ConnectorLinksResponse
 } from '../../../shared/connectors/connector-links-contract'
-import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-contract/bots-connector-setup-params'
+import {
+  BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+  type BotSlackSetUp as SlackSetUpArgs
+} from '../../../shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
-import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
+import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-
-type SlackSetUpArgs = { botId: string; teamId: string; viaOrca?: true }
 
 /** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
 export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>
@@ -72,7 +74,7 @@ export { call as connectorHostCall }
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
   hostId: ExecutionHostId,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   timeoutMs?: number,
   scope?: { requiredCapability?: string; expectedEnvironmentPairingRevision?: number }
@@ -108,8 +110,6 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     /** The token is handed to the host's cloud and nowhere else. */
     saveGrant: (args: { refreshToken: string }) =>
       call<{ teamId: string }>(hostId, 'bots.slack.saveGrant', args),
-    forgetGrant: (args: { teamId: string }) =>
-      call<undefined>(hostId, 'bots.slack.forgetGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) =>
       call<ConnectorBotSlackStateResponse>(hostId, 'bots.slack.state', args),

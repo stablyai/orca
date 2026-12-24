@@ -7,6 +7,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { rankWorktreesForSort } from '../../../../shared/sidebar-list/sorting/smart-sort'
 import { ranksFollowPersistedOrder } from '../../../../shared/sidebar-list/sorting/smart-sort-phase'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { botSmartSortSources } from './bot-smart-sort-sources'
 
 /** A bot's workspaces in the project list's Smart order, held still while the pointer is on the bots list. */
@@ -22,7 +23,7 @@ export function useBotWorkspaceOrder(worktrees: readonly Worktree[]): Worktree[]
   const ranking = useMemo(() => {
     const state = useAppStore.getState()
     const ranked = rankWorktreesForSort({
-      worktrees: [...worktrees],
+      worktrees: [...withWorkspaceActivityStamps(worktrees, state)],
       sortBy: 'smart',
       latched: latchedRef.current,
       repoMap: getIndexedRepoMap(state.repos),
