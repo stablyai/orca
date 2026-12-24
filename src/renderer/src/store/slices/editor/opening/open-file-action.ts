@@ -195,7 +195,8 @@ export function createOpenFileAction(
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
-      pendingOpens.delete(options?.placementWorkspaceId ?? file.worktreeId)
+      const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
+      pendingOpens.delete(workspaceId)
       const candidates = editorFileAliasCandidates(get(), file, options)
       const show = (alias?: OpenFile) =>
         open(
@@ -214,10 +215,17 @@ export function createOpenFileAction(
       if (!candidates) {
         return show()
       }
-      const isCurrent = isCurrentRequest ?? (() => true)
-      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) =>
-        isCurrent() ? show(alias) : null
-      )
+      const request = Symbol()
+      pendingOpens.set(workspaceId, request)
+      const isCurrent = () =>
+        pendingOpens.get(workspaceId) === request && (isCurrentRequest?.() ?? true)
+      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) => {
+        const current = isCurrent()
+        if (pendingOpens.get(workspaceId) === request) {
+          pendingOpens.delete(workspaceId)
+        }
+        return current ? show(alias) : undefined
+      })
     }
   }
 }

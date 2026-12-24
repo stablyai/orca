@@ -36,9 +36,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.rememberPtyLivenessVerdict(ptyId, { status: 'live', ptyIds: [ptyId] })
   }
 
-  /** Record stop intent before killing: provider exit codes cannot distinguish operator closes from agent death (STA-4603). */
-  markPtyStopRequested(ptyId: string): void {
-    this.stopRequestedPtyIds.add(ptyId)
+  markPtyStopRequested(ptyId: string, source?: 'operator'): void {
+    this.intentionalPtyStops.noteStopRequest(ptyId, source)
+    this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
   }
 
   /** A stop that failed or was refused: the PTY runs on, so nothing may read it as closing. */
