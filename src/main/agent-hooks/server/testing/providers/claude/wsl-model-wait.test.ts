@@ -278,7 +278,7 @@ it('applies spooled Claude events at their own age, skips older ones, keeps cach
   expect(observed.find((o) => o.paneKey === paneF)).toBeUndefined()
 })
 
-it('offers the transcript to read only for a pane on this host', async () => {
+it('offers no transcript to read when a relay carried the hook', async () => {
   const transcriptPath = '/home/me/.claude/projects/app/session.jsonl'
   const pathOffered = async (connectionId: string | null): Promise<string | undefined> => {
     const server = new AgentHookServer()

@@ -22,7 +22,7 @@ export type TerminalModelWait = {
   stillWaiting: () => boolean
   /** The screen shows a tool running: model time can only start after it. */
   toolSeenRunning: () => void
-  /** The lead Claude's transcript, as its last hook named it; absent when it is not on this host. */
+  /** The lead Claude's transcript, as its last hook named it; absent when a relay carried that hook. */
   transcriptPath?: string
   /** True once per stretch: a repeat look's notice is already in mail, so it needs no read. */
   firstTranscriptLook: () => boolean
