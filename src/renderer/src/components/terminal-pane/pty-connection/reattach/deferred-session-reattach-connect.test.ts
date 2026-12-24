@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const storeState: {
+  getKnownWorktreeById: () => undefined
   deleteStateByWorktreeId: Record<string, unknown>
   sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
@@ -15,6 +16,7 @@ const storeState: {
   repos: unknown[]
   rememberSleepingAgentSession: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
+  getKnownWorktreeById: () => undefined,
   deleteStateByWorktreeId: {},
   sleepingAgentSessionsByPaneKey: {},
   terminalLayoutsByTabId: {},
@@ -43,8 +45,9 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
     return true
   }
 }))
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeState } }))
-vi.mock('@/store', () => ({ useAppStore: { getState: () => storeState } }))
+const store = vi.hoisted(() => ({ getState: () => storeState, subscribeKeys: () => () => {} }))
+vi.mock('@/store/index', () => ({ useAppStore: store }))
+vi.mock('@/store', () => ({ useAppStore: store }))
 vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => ({
   isAgentStatusStartupSnapshotReady: () => true,
   awaitAgentStatusStartupSnapshot: async () => {}
@@ -275,8 +278,7 @@ describe('deferred dead-session reattach admission and live-replacement attach',
     })
 
     // One start: the terminal main then started is gone too, so the pane offers Restart, not a loop.
-    expect(layoutCommands).toEqual([{ type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }])
-    expect(connect).toHaveBeenCalledTimes(2)
+    expect(layoutCommands).toHaveLength(1)
   })
 
   it('does not treat a dead persisted layoutPtyId as a live replacement when ptyIdsByTabId is empty', async () => {

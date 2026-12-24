@@ -18270,6 +18270,7 @@
           "description": "Se cerrará su sesión de Orca y ya no podrá abrir tus equipos.",
           "remove": "Quitar",
           "removedHere": "Quitado de este equipo",
+          "signOutUnsaved": "Orca aún no pudo cerrar la sesión del teléfono, así que todavía puede abrir tus otros equipos. Orca lo seguirá intentando, pero solo hasta que cierres Orca.",
           "stillSignedIn": "Orca aún no pudo cerrar la sesión del teléfono, así que todavía puede abrir tus otros equipos. Orca lo seguirá intentando.",
           "pairedDescription": "No podrá conectarse hasta que lo emparejes de nuevo.",
           "removed": "Teléfono quitado",
@@ -23198,10 +23199,8 @@
       "backgroundTasks": {
         "groupAgents": "Agentes",
         "groupTasks": "Tareas",
-        "monitoring": "Supervisando tareas en segundo plano",
         "stop": "Detener",
         "stopTask": "Detener {{value0}}",
-        "stopAll": "Detener tareas en segundo plano",
         "agent": "Agente en segundo plano",
         "workflow": "Flujo de trabajo en segundo plano",
         "command": "Comando en segundo plano",
@@ -23209,7 +23208,6 @@
         "task": "Tarea en segundo plano",
         "outputFile": "Salida: {{value0}}",
         "detailsUnavailable": "Los detalles de la tarea no están disponibles para esta sesión.",
-        "countShellCommandOne": "1 comando de shell",
         "stateWorking": "trabajando",
         "stateMonitoring": "supervisando",
         "stateWaiting": "esperando",
@@ -23222,53 +23220,6 @@
         "groupShell": "Shell",
         "groupMonitors": "Monitores",
         "groupWorkflows": "Flujos de trabajo",
-        "countAgents_one": "{{count}} agente",
-        "countAgents_other": "{{count}} agentes",
-        "countAgents_many": "{{count}} agentes",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countShell_many": "{{count}} shells",
-        "countMonitors_one": "{{count}} monitor",
-        "countMonitors_other": "{{count}} monitores",
-        "countMonitors_many": "{{count}} monitores",
-        "countWorkflows_one": "{{count}} flujo de trabajo",
-        "countWorkflows_other": "{{count}} flujos de trabajo",
-        "countWorkflows_many": "{{count}} flujos de trabajo",
-        "countTasks_one": "{{count}} tarea",
-        "countTasks_other": "{{count}} tareas",
-        "countTasks_many": "{{count}} tareas",
-        "headerTotal_one": "{{count}} tarea en segundo plano",
-        "headerTotal_other": "{{count}} tareas en segundo plano",
-        "headerTotal_many": "{{count}} tareas en segundo plano",
-        "stateWorkingCount_one": "{{value0}} trabajando",
-        "stateWorkingCount_other": "{{value0}} trabajando",
-        "stateWorkingCount_many": "{{value0}} trabajando",
-        "stateMonitoringCount_one": "{{value0}} supervisando",
-        "stateMonitoringCount_other": "{{value0}} supervisando",
-        "stateMonitoringCount_many": "{{value0}} supervisando",
-        "stateWaitingCount_one": "{{value0}} esperando",
-        "stateWaitingCount_other": "{{value0}} esperando",
-        "stateWaitingCount_many": "{{value0}} esperando",
-        "stateBlockedCount_one": "{{value0}} en estado bloqueado",
-        "stateBlockedCount_other": "{{value0}} en estado bloqueado",
-        "stateBlockedCount_many": "{{value0}} en estado bloqueado",
-        "stateDoneCount_one": "{{value0}} en estado terminado",
-        "stateDoneCount_other": "{{value0}} en estado terminado",
-        "stateDoneCount_many": "{{value0}} en estado terminado",
-        "stateIdleCount_one": "{{value0}} en estado detenido",
-        "stateIdleCount_other": "{{value0}} en estado detenido",
-        "stateIdleCount_many": "{{value0}} en estado detenido",
-        "stateUnverifiableCount_one": "{{value0}} con estado no disponible",
-        "stateUnverifiableCount_other": "{{value0}} con estado no disponible",
-        "stateUnverifiableCount_many": "{{value0}} con estado no disponible",
-        "headerTotal": "{{value0}} tareas en segundo plano",
-        "stateBlockedCount": "{{value0}} en estado bloqueado",
-        "stateDoneCount": "{{value0}} en estado terminado",
-        "stateIdleCount": "{{value0}} en estado detenido",
-        "stateMonitoringCount": "{{value0}} supervisando",
-        "stateUnverifiableCount": "{{value0}} con estado no disponible",
-        "stateWaitingCount": "{{value0}} esperando",
-        "stateWorkingCount": "{{value0}} trabajando",
         "openAgent": "Abrir {{value0}}"
       },
       "taskList": {
@@ -26442,6 +26393,24 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Para emparejar un teléfono con este servidor, abre una terminal y ejecuta `orca pair --mobile`."
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} instalado",
+        "addedToPhotos": "{{name}} añadido a Fotos",
+        "savedToDownloads": "{{name}} guardado en Descargas",
+        "adding": "Añadiendo a {{device}}…",
+        "addingFile": "Añadiendo {{name}}…",
+        "addingFileOfMany": "Añadiendo {{name}}… ({{position}} de {{total}})",
+        "unknownSource": "Arrastra estos archivos desde el explorador de archivos para añadirlos.",
+        "serverCannotReceive": "No se pudieron copiar los archivos al equipo que ejecuta este dispositivo. No se admiten espacios de trabajo en un host SSH.",
+        "otherComputer": "Estos archivos están en un equipo distinto al de este dispositivo, así que no se pueden añadir.",
+        "addedCount": "{{count}} archivos añadidos",
+        "addedCount_one": "{{count}} archivo añadido",
+        "addedCount_other": "{{count}} archivos añadidos",
+        "moreFailures": "…y {{count}} más",
+        "addedCount_many": "{{count}} archivos añadidos"
       }
     }
   },
@@ -31486,7 +31455,14 @@
       "scrcpyDownloadFailed": "No se pudo descargar el servidor de scrcpy: {{detail}}",
       "scrcpyServerInvalid": "El servidor de scrcpy descargado no era válido o estaba incompleto.",
       "simulatorNotResponding": "El simulador dejó de responder (se agotó el tiempo de espera de simctl {{command}}). Reinicia el simulador e inténtalo de nuevo.",
-      "noAppForUrl": "Ninguna aplicación de este dispositivo puede abrir ese enlace."
+      "noAppForUrl": "Ninguna aplicación de este dispositivo puede abrir ese enlace.",
+      "foldersUnsupported": "No se pueden añadir carpetas a un dispositivo.",
+      "uninstallableFile": "Los archivos {{extension}} no se pueden instalar aquí.",
+      "androidAppOnIos": "Las apps de Android no se pueden ejecutar en un iOS Simulator.",
+      "iosAppOnAndroid": "Las apps de iOS no se pueden ejecutar en un emulador de Android.",
+      "droppedFileMissing": "Archivo no encontrado.",
+      "noFilesStorage": "Este simulador no tiene almacenamiento de Archivos.",
+      "mediaScanFailed": "Se guardó {{name}}, pero puede que Fotos no lo muestre: falló el análisis de medios."
     },
     "pane": {
       "listDevicesFailed": "No se pudieron enumerar los dispositivos emuladores.",
@@ -31571,6 +31547,13 @@
       "recent": "Enlaces recientes",
       "clearRecent": "Borrar",
       "invalid": "Escribe un enlace completo sin espacios, como https://example.com o myapp://path."
+    },
+    "frame": {
+      "label": "Marco del dispositivo",
+      "match": "Según el dispositivo",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sin marco"
     }
   },
   "ephemeralVm": {
