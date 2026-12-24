@@ -138,10 +138,22 @@ describe('which Android emulators Orca powers off', () => {
     }
     await bridge.destroyAllSessions()
     expect(host.instances).toEqual([other])
+    child.emit('exit', 0, null)
     const replacement = start('Pixel')
     await android.shutdownDevicesBootedByOrca()
     await closePane(android)
     expect(host.instances).toEqual([other, replacement])
+  })
+
+  it('powers off its live emulator after an adb restart renumbered every connection', async () => {
+    const android = backend()
+    await android.ensureBooted('Pixel')
+    const other = start('Pixel', true, 'emulator-5556')
+    for (const instance of host.instances) {
+      instance.transport = host.nextTransport++
+    }
+    await android.shutdownDevicesBootedByOrca()
+    expect(host.instances).toEqual([other])
   })
 
   it('can quit without SDK access when there is no surviving launch', async () => {
