@@ -32,6 +32,7 @@ import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
+import { createHeldTouchWheelGuard } from '../input/held-touch-wheel-guard'
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
 
 type EmulatorDeviceFrameProps = {
@@ -129,6 +130,7 @@ export function EmulatorDeviceFrame({
     [onGesture]
   )
 
+  const [dropsWheelForHeldTouch] = useState(createHeldTouchWheelGuard)
   const { cancel: cancelWheelGesture, queue: queueWheelGesture } =
     useEmulatorWheelGesture(sendTouch)
   useEffect(cancelWheelGesture, [cancelWheelGesture, canInteract, connected, inputRotation, wsUrl])
@@ -302,9 +304,12 @@ export function EmulatorDeviceFrame({
         return
       }
       event.preventDefault()
+      if (dropsWheelForHeldTouch(activePointerIdRef.current !== null, event.timeStamp)) {
+        return
+      }
       queueWheelGesture(delta)
     },
-    [canInteract, inputRotation, queueWheelGesture, visualStreamGeometry]
+    [canInteract, dropsWheelForHeldTouch, inputRotation, queueWheelGesture, visualStreamGeometry]
   )
 
   const handleStreamSize = useCallback((size: NonNullable<StreamSize>) => {
