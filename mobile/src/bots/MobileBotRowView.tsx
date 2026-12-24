@@ -48,7 +48,7 @@ export function MobileBotRowView({
   more?: string | null
   /** Drawn before the preview, e.g. a server bot's computer. */
   previewLeading?: React.ReactNode
-  age: string | null
+  age: string | React.ReactElement | null
   active?: boolean
   dimmed?: boolean
   /** A hairline above it, from its text's edge: the Bots list's rows draw their own, since a

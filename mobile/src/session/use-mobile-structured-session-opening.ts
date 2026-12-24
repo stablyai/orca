@@ -1,6 +1,7 @@
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import {
@@ -122,6 +123,9 @@ export function useMobileStructuredSessionOpening(
           }
           switchSessionTab(tab, { activate: false })
         }
+      } else if (result.kind === 'room') {
+        // The workspace router adds this route's server, so the room opens on the same computer.
+        router.push(botGroupRouteHref(hostId, result.groupId, undefined, result.threadId))
       } else if (result.kind === 'failed' && result.failure.reason === 'workspace-missing') {
         router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {

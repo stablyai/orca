@@ -138,35 +138,35 @@ set -e __orca_claude_type
  * `Remove-Item` (on .NET 9+, setting `$null` writes `""` instead of deleting the env var).
  */
 export function getPowerShellClaudeShellFunction(): string {
-  return `$orcaClaudeCommand = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
-if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and $orcaClaudeCommand -and
-    $orcaClaudeCommand.CommandType -in @("Application", "ExternalScript")) {
+  return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
+    (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
     $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN')
     $saved = @{}
-    foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+    foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
         if ($env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES)) {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
         }
+        $orcaPointer = $env:ORCA_CLAUDE_PROFILE_POINTER
         $orcaClaudeHome = ''
-        if ($env:ORCA_CLAUDE_PROFILE_POINTER -and (Test-Path -LiteralPath $env:ORCA_CLAUDE_PROFILE_POINTER -PathType Leaf)) {
-            $orcaClaudeHome = [IO.File]::ReadAllText($env:ORCA_CLAUDE_PROFILE_POINTER).TrimEnd()
+        if ($orcaPointer -and (Test-Path -LiteralPath $orcaPointer -PathType Leaf)) {
+            $orcaClaudeHome = [IO.File]::ReadAllText($orcaPointer).TrimEnd()
         }
         $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
-        if (-not $env:ORCA_CLAUDE_PROFILE_POINTER -or (
+        if (-not $orcaPointer -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
             (-not $own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own))) {
         } elseif (-not $orcaClaudeHome) {
-            Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ErrorAction SilentlyContinue
+            Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ea 0
             if ($env:CLAUDE_CONFIG_DIR -and $env:ORCA_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_USER_CONFIG_DIR }
-            else { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
+            else { Remove-Item Env:CLAUDE_CONFIG_DIR -ea 0 }
         } elseif (-not [IO.Path]::IsPathRooted($orcaClaudeHome)) {
             $global:LASTEXITCODE = 1
             return
         } else {
-            if (-not [IO.Directory]::Exists($orcaClaudeHome)) { $null = New-Item -ItemType Directory -Path $orcaClaudeHome -Force -ErrorAction SilentlyContinue }
-            Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction SilentlyContinue
+            if (-not [IO.Directory]::Exists($orcaClaudeHome)) { $null = New-Item -ItemType Directory -Path $orcaClaudeHome -Force -ea 0 }
+            Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ea 0
             $env:CLAUDE_CONFIG_DIR = $orcaClaudeHome
             $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $orcaClaudeHome
         }
@@ -176,22 +176,21 @@ function Global:claude {
         $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ })
         if ($orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $orcaPlugin -and
             (Test-Path -LiteralPath (Join-Path $orcaPlugin 'hooks/hooks.json') -PathType Leaf) -and
-            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ErrorAction SilentlyContinue)) {
+            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ea 0)) {
             $env:CLAUDE_CODE_PLUGIN_DIRS = (@($plugins) + $orcaPlugin) -join $sep
         }
-        $binary = Get-Command claude -CommandType Application,ExternalScript -ErrorAction Stop | Select-Object -First 1
+        $binary = Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1
         $claudeArgs = @(__OrcaEscapeNativeArgs $binary.Source $args)
         if ($MyInvocation.ExpectingInput) { $input | & $binary.Source @claudeArgs } else { & $binary.Source @claudeArgs }
         $global:LASTEXITCODE = $LASTEXITCODE
-    } catch { $global:LASTEXITCODE = 1; Write-Error $_ -ErrorAction Continue }
+    } catch { $global:LASTEXITCODE = 1; Write-Error $_ -ea Continue }
     finally {
         foreach ($name in $names) {
-            if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
-            else { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+            if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ea 0 }
+            else { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
         }
     }
 }
 }
-Remove-Variable orcaClaudeCommand -ErrorAction SilentlyContinue
 `
 }

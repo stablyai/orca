@@ -32,6 +32,8 @@ import {
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
@@ -175,6 +177,12 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     }
   }, [homeDraft, homeTabId, hostId, worktreeId])
   const { connectTrips, signInTrip, signInTab } = useMobileConnectSignIn(controller, closePanel)
+  const openRoom = useCallback(({ groupId, threadId }: MobileGroupRoomTarget) => {
+    const cur = actionsRef.current
+    if (cur.hostId) {
+      cur.hostRouter.push(botGroupRouteHref(cur.hostId, groupId, cur.executionHost, threadId))
+    }
+  }, [])
   const treeActions = useMemo<BotChatTreeActions>(
     () => ({
       openChat: (chat) => {
@@ -217,12 +225,13 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
               ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
             })
           },
+          room: openRoom,
           current: () => true,
           showToast: cur.showToast
         })
       }
     }),
-    []
+    [openRoom]
   )
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
   const leaveDeletedBot = useCallback(() => {
@@ -334,6 +343,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
             hostKey={hostKey}
             listNeedsYou={routeBot.needsYou}
             treeActions={treeActions}
+            onOpenRoom={openRoom}
             onOpenItemChat={onOpenItemChat}
             onOpenFile={onOpenFile}
             onStartSuggestion={startSuggestion}
@@ -367,6 +377,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     worktreeId,
     hostKey,
     treeActions,
+    openRoom,
     onOpenItemChat,
     onOpenFile,
     startSuggestion,

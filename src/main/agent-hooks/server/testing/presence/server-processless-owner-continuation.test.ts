@@ -239,4 +239,230 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
       relay.stop()
     }
   })
+
+  it('keeps S1 as owner when a second Claude clears its chat before Codex works', async () => {
+    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'SB1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'SB2' })
+
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-1',
+      prompt: 'nested codex'
+    })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Bash' })
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      providerSession: { id: 'S1' }
+    })
+  })
+
+  it('keeps S1 as owner when a second Claude emits SessionEnd(clear) after S1 ran a tool', async () => {
+    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'startup', session_id: 'SB1' })
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Read' })
+    await postClaude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'SB1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'SB2' })
+
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-1',
+      prompt: 'nested codex'
+    })
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S1', tool_name: 'Bash' })
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      providerSession: { id: 'S1' }
+    })
+  })
+
+  it('advances owner across a second /clear even after a late SessionEnd and an active Codex turn', async () => {
+    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
+    // A second Claude clearing before S1's late SessionEnd arrives must neither steal S2 nor poison S2's next clear.
+    await postClaude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'SB1' })
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'SB2' })
+    await postClaude({ hook_event_name: 'SessionEnd', reason: 'clear', session_id: 'S1' })
+    await postClaude({ hook_event_name: 'PreToolUse', session_id: 'S2', tool_name: 'Read' })
+    await postClaude({ hook_event_name: 'Stop', session_id: 'S2' })
+
+    // Nested Codex is still working (no Stop) when S2 itself clears into S3.
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-1',
+      prompt: 'nested codex'
+    })
+    expect(row()).toMatchObject({
+      agentType: 'codex',
+      state: 'working',
+      providerSession: { id: 'codex-1' }
+    })
+
+    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S3' })
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'done',
+      sessionBoundary: true,
+      providerSession: { id: 'S3' }
+    })
+
+    await postCodex({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'codex-2',
+      prompt: 'second codex'
+    })
+    await postClaude({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'S3',
+      prompt: 'back to claude'
+    })
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      prompt: 'back to claude',
+      providerSession: { id: 'S3' }
+    })
+  })
+
+  it('fails closed when a remote envelope carries an invalid continuesFromSession', async () => {
+    const connectionId = 'wsl:Ubuntu'
+    server.beginRemoteRelaySession(connectionId)
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'S1' },
+        payload: { agentType: 'claude', state: 'working', prompt: 'first' }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'claude',
+        hookEventName: 'SessionStart',
+        continuesOwnerSession: true,
+        continuesFromSession: '   ',
+        providerSession: { key: 'session_id', id: 'SB2' },
+        payload: { agentType: 'claude', state: 'done', prompt: '', sessionBoundary: true }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'codex',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested codex' }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'claude',
+        hookEventName: 'PreToolUse',
+        providerSession: { key: 'session_id', id: 'S1' },
+        payload: { agentType: 'claude', state: 'working', prompt: '', toolName: 'Bash' }
+      },
+      connectionId
+    )
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      providerSession: { id: 'S1' }
+    })
+  })
+
+  it('keeps the desktop owner across a relay restart when a second Claude clears its chat', async () => {
+    const connectionId = 'wsl:Ubuntu'
+    server.beginRemoteRelaySession(connectionId)
+    const startRelay = async () => {
+      const instance = new RelayAgentHookServer({
+        endpointDir: join(userDataPath, 'relay-clear-restart'),
+        forward: (envelope) =>
+          server.ingestRemote(JSON.parse(JSON.stringify(envelope)), connectionId)
+      })
+      await instance.start()
+      return instance
+    }
+
+    let relay = await startRelay()
+    try {
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'S1',
+        prompt: 'first'
+      })
+      relay.stop()
+      server.beginRemoteRelaySession(connectionId)
+      relay = await startRelay()
+
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'startup',
+        session_id: 'SB1'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'clear',
+        session_id: 'SB2'
+      })
+      await postToRelay(relay, '/hook/codex', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'codex-1',
+        prompt: 'nested codex'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'PreToolUse',
+        session_id: 'S1',
+        tool_name: 'Bash'
+      })
+      expect(row()).toMatchObject({
+        agentType: 'claude',
+        state: 'working',
+        providerSession: { id: 'S1' }
+      })
+
+      // Even though the restarted relay holds SB2 as its local owner, S1 clearing with SessionEnd still advances desktop S1 -> S2.
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionEnd',
+        reason: 'clear',
+        session_id: 'S1'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'clear',
+        session_id: 'S2'
+      })
+      await postToRelay(relay, '/hook/codex', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'codex-2',
+        prompt: 'second codex'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'S2',
+        prompt: 'owner resumed after clear'
+      })
+      expect(row()).toMatchObject({
+        agentType: 'claude',
+        state: 'working',
+        prompt: 'owner resumed after clear',
+        providerSession: { id: 'S2' }
+      })
+    } finally {
+      relay.stop()
+    }
+  })
 })

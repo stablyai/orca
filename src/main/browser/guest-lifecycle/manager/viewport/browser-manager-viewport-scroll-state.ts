@@ -1,13 +1,37 @@
 import { webContents } from 'electron'
+import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserViewportOverride,
   BrowserViewportScrollState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
+/** A user pick drops an agent's size, a load keeps it, an agent's holds it, a reset restores the pane's. */
+export type BrowserViewportOverrideSource = 'user' | 'load' | 'agent' | 'reset'
+
+export type BrowserViewportOverrideOptions = {
+  source?: BrowserViewportOverrideSource
+  errors?: string[]
+  device?: { live: boolean; identity: number }
+}
+
+export type ApplyViewportOptions = {
+  errors?: string[]
+  keepUserAgent?: boolean
+  metrics?: 'only' | 'preserve'
+  restoreEpoch?: number
+  attempt?: cdp.ViewportAttempt
+  rollback?: cdp.ViewportAttempt
+  /** Transient sizes leave the held preset's mobile identity unchanged. */
+  identityPreset?: BrowserViewportOverride | null
+}
+
+type Size = BrowserViewportOverride | null
 type ViewportPresetState = {
   guestWebContentsId: number
   requested: BrowserViewportOverride | null
+  deferred?: boolean
+  detachedAt?: number
   /** Metrics Chromium accepted for this guest, independent of the requested preset. */
   applied: BrowserViewportOverride | null
 }
@@ -21,6 +45,7 @@ export type HeldAgentViewport = {
 }
 
 export abstract class BrowserManagerViewportScrollState {
+  protected readonly viewerSize = new WeakMap<Electron.WebContents, { epoch?: number }>()
   protected readonly rendererWebContentsIdByTabId = new Map<string, number>()
   // Panning follows requested metrics; identity follows applied metrics, both fenced to one guest.
   protected readonly viewportPresetByTabId = new Map<string, ViewportPresetState>()
@@ -114,6 +139,50 @@ export abstract class BrowserManagerViewportScrollState {
       canScrollAxis(deltaX, state.scrollLeft, state.maxScrollLeft) ||
       canScrollAxis(deltaY, state.scrollTop, state.maxScrollTop)
     )
+  }
+
+  protected recordViewport(tab: string, size: Size, remote: boolean, guest?: number): void {
+    const previous = this.viewportPresetByTabId.get(tab)
+    // Keep a legacy size until a replacement succeeds. Remote requests need final authorization.
+    const retainCurrent = remote || this.transientAgentViewportTabIds.has(tab)
+    const prior = previous?.guestWebContentsId === guest ? previous : undefined
+    const requested = retainCurrent ? (prior?.requested ?? null) : size
+    if (guest !== undefined) {
+      const base = prior ?? { guestWebContentsId: guest, applied: null }
+      this.viewportPresetByTabId.set(tab, { ...base, requested })
+    }
+    this.clearStaleScrollBounds(tab, previous?.requested, requested)
+  }
+
+  protected clearStaleScrollBounds(tab: string, before: Size | undefined, after: Size): void {
+    // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
+    if (before?.width !== after?.width || before?.height !== after?.height) {
+      this.viewportScrollStateByTabId.delete(tab)
+    }
+  }
+
+  protected recordDeferredMetrics(tab: string, guestId: number, deferred?: boolean): void {
+    const preset = this.viewportPresetByTabId.get(tab)
+    if (deferred !== undefined && preset?.guestWebContentsId === guestId) {
+      preset.deferred = deferred
+    }
+  }
+
+  protected presetForRestore(tab: string, guestId: number): ViewportPresetState | undefined {
+    const preset = this.viewportPresetByTabId.get(tab)
+    return preset?.guestWebContentsId === guestId && (preset.requested || preset.deferred)
+      ? preset
+      : undefined
+  }
+
+  protected recordDetachedViewport(tab: string, guest: Electron.WebContents): void {
+    this.viewerSize.set(guest, { epoch: cdp.readGuestDeviceMetricsEpoch(guest) })
+    this.recordAppliedViewportOverride(tab, guest.id, null)
+    const preset = this.presetForRestore(tab, guest.id)
+    if (preset) {
+      preset.deferred = true
+      preset.detachedAt = cdp.readSettingsEpoch()
+    }
   }
 
   protected recordAppliedViewportOverride(

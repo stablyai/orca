@@ -87,10 +87,11 @@ describe('previewHookPresence owner session updates', () => {
     expect(ownerSwitchOverRelay.agentPresence?.session).toBe('S2')
   })
 
-  it('advances a process-less Claude owner only on an explicit continuation', () => {
+  it('advances a process-less Claude owner only when the continuation replaces the owner session', () => {
     const processless = (args: {
       sessionId?: string
       continuesOwnerSession?: true
+      continuesFromSession?: string
       connectionId?: string | null
       agentPresence?: AgentHookEventPayload['agentPresence']
     }): AgentHookEventPayload => ({
@@ -98,6 +99,7 @@ describe('previewHookPresence owner session updates', () => {
       connectionId: args.connectionId ?? null,
       payload: { agentType: 'claude', state: 'working', prompt: '' },
       ...(args.continuesOwnerSession ? { continuesOwnerSession: true as const } : {}),
+      ...(args.continuesFromSession ? { continuesFromSession: args.continuesFromSession } : {}),
       ...(args.sessionId ? { providerSession: { key: 'session_id', id: args.sessionId } } : {}),
       ...(args.agentPresence ? { agentPresence: args.agentPresence } : {})
     })
@@ -110,12 +112,33 @@ describe('previewHookPresence owner session updates', () => {
     ).transitioned!
     expect(nonContinuation.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
 
+    // A second Claude clearing its own non-owner session must not steal S1's ownership.
+    const foreignClear = previewHookPresence(
+      processless({ sessionId: 'S-nested-2', continuesOwnerSession: true }),
+      nonContinuation
+    ).transitioned!
+    expect(foreignClear.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
+    expect(foreignClear).not.toHaveProperty('continuesOwnerSession')
+
+    // Explicit continuesFromSession rejects a non-owner clear even when the last row showed S1.
+    const foreignExplicitClear = previewHookPresence(
+      processless({
+        sessionId: 'S-nested-2',
+        continuesOwnerSession: true,
+        continuesFromSession: 'S-nested'
+      }),
+      previous
+    ).transitioned!
+    expect(foreignExplicitClear.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
+    expect(foreignExplicitClear).not.toHaveProperty('continuesFromSession')
+
     const continued = previewHookPresence(
-      processless({ sessionId: 'S2', continuesOwnerSession: true }),
+      processless({ sessionId: 'S2', continuesOwnerSession: true, continuesFromSession: 'S1' }),
       previous
     ).transitioned!
     expect(continued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
     expect(continued).not.toHaveProperty('continuesOwnerSession')
+    expect(continued).not.toHaveProperty('continuesFromSession')
 
     const relayBase = previewHookPresence(
       processless({ sessionId: 'S1', connectionId: 'wsl:Ubuntu' }),
@@ -131,17 +154,40 @@ describe('previewHookPresence owner session updates', () => {
     ).transitioned!
     expect(relayRestartedNested.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
 
+    const relayForeignClear = previewHookPresence(
+      processless({
+        sessionId: 'S-nested-2',
+        connectionId: 'wsl:Ubuntu',
+        continuesOwnerSession: true,
+        continuesFromSession: 'S-nested',
+        agentPresence: { agent: 'claude', session: 'S-nested-2' }
+      }),
+      relayRestartedNested
+    ).transitioned!
+    expect(relayForeignClear.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
+
     const relayContinued = previewHookPresence(
       processless({
         sessionId: 'S2',
         connectionId: 'wsl:Ubuntu',
         continuesOwnerSession: true,
+        continuesFromSession: 'S1',
         agentPresence: { agent: 'claude', session: 'S2' }
       }),
       relayBase
     ).transitioned!
     expect(relayContinued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
     expect(relayContinued).not.toHaveProperty('continuesOwnerSession')
+    expect(relayContinued).not.toHaveProperty('continuesFromSession')
+
+    // An owner without a recorded session never matches an unknown replacedSession via undefined === undefined.
+    const unsessionedOwner = previewHookPresence(processless({}), undefined).transitioned!
+    expect(unsessionedOwner.agentPresence).toEqual({ agent: 'claude' })
+    const clearOverUnsessioned = previewHookPresence(
+      processless({ sessionId: 'SB2', continuesOwnerSession: true }),
+      unsessionedOwner
+    ).transitioned!
+    expect(clearOverUnsessioned.agentPresence).toEqual({ agent: 'claude' })
   })
 
   it('ignores continuesOwnerSession when the owner already records a process', () => {

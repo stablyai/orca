@@ -1,3 +1,4 @@
+import { slackRows } from './bot-slack-setup-teams'
 import type { IMessageCard } from '../connector-imessage-contract'
 // A bot's connectors as one list: each Slack workspace, Linear workspace and GitHub org it is in,
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
@@ -7,8 +8,6 @@ import {
   botLarkApps,
   botLarkServiceName,
   botLinearWorkspaces,
-  botMembersFrom,
-  botSlackApps,
   botTelegramBots,
   botTelegramHandle,
   type Bot,
@@ -121,6 +120,7 @@ type ConnectorBot = Pick<
   Bot,
   | 'slack'
   | 'slackApps'
+  | 'slackPending'
   | 'linear'
   | 'linearWorkspaces'
   | 'discordServers'
@@ -187,14 +187,14 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     entries.push(entry)
     parts.push({ key: entry.key, ...title })
   }
-  const slackApps = botSlackApps(bot)
-  for (const app of slackApps) {
-    const face = facts.slack(app.teamId)
+  const slack = slackRows(bot)
+  for (const teamId of slack.teamIds) {
+    const face = facts.slack(teamId)
     add(
       {
         kind: 'slack',
-        key: `slack:${app.teamId}`,
-        teamId: app.teamId,
+        key: `slack:${teamId}`,
+        teamId,
         needsOwner: face.needsOwner,
         ...(face.updateNeeded ? { updateNeeded: true as const } : {})
       },
@@ -202,7 +202,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     )
   }
   // People added in Slack stay listed even after the app is removed, so they can be removed too.
-  if (slackApps.length === 0 && botMembersFrom(bot.members, 'slack').length > 0) {
+  if (slack.peopleOnly) {
     add({ kind: 'slack', key: 'slack', needsOwner: false }, { service: 'Slack' })
   }
   for (const workspace of botLinearWorkspaces(bot)) {
