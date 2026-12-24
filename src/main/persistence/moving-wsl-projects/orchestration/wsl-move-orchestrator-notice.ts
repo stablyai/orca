@@ -233,7 +233,8 @@ export function trackWslMoveCommit(
     ports.track(trigger, next, cause)
   }
   if (wslMoveBackoffOverADay(next.state)) {
-    if (!toldOverADay.has(next.distro)) {
+    // Why cause: a dismissal also commits; the row waits for the failure that has a reason.
+    if (cause && !toldOverADay.has(next.distro)) {
       toldOverADay.add(next.distro)
       ports.track(trigger, next, cause, { kind: 'backoff-over-a-day' })
     }

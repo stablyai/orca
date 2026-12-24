@@ -66,6 +66,8 @@ export const WSL_MOVE_RESET_REASON_VALUES = [
   // More rows or bytes than a move carries, whatever the data.
   'saved_limit_exceeded',
   'saved_state_invalid',
+  // An earlier move of the distro is unfinished, often still finishing.
+  'move_in_flight',
   'journal_failed',
   'host_rejected',
   'pause_failed',

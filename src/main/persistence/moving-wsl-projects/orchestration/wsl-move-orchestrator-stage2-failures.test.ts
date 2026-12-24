@@ -111,6 +111,27 @@ describe("Stage 2's own failures", () => {
     expect(tooLong()).toBe(2)
   })
 
+  it('report a day-long backoff with its reason, not when its notice is dismissed first', async () => {
+    startWith(
+      record({
+        state: { kind: 'backoff', nextAttemptAt: 60 * MIN, reason: 'broken', retries: 20 },
+        notice: { kind: 'moved', migrationId: 'earlier' }
+      })
+    )
+    const causes = () =>
+      vi
+        .mocked(ports.track)
+        .mock.calls.filter(([, , , event]) => event?.kind === 'backoff-over-a-day')
+        .map(([, , cause]) => cause)
+    await orchestrator.userAction('Ubuntu', 'notice-seen')
+    expect(orchestrator.list()[0]?.notice).toBeUndefined()
+    expect(causes()).toEqual([])
+    vi.mocked(ports.preview).mockRejectedValue(new Error('broken'))
+    ports.clock.now = 60 * MIN
+    await orchestrator.trigger('Ubuntu', 'timer')
+    expect(causes()).toEqual([expect.objectContaining({ outcome: 'reset', detail: 'broken' })])
+  })
+
   it('count the waits of a start an earlier move holds up, and park it as stuck', async () => {
     failure = { outcome: 'refused', code: 'wsl_move_already_in_flight' }
     const times = startTimes()

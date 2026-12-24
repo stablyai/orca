@@ -94,6 +94,9 @@ const REASON_BY_MIGRATION_CODE: readonly [string, ResetReason][] = [
 
 const REASON_BY_MOVE_CODE: readonly [string, ResetReason][] = [
   ['window_unavailable', 'window_unavailable'],
+  ['already_in_flight', 'move_in_flight'],
+  ['browser_sessions_not_ready', 'local_read_failed'],
+  ['manifest_not_planned', 'source_changed'],
   ['destination_state_mismatch', 'host_rejected'],
   ['destination_receipt_mismatch', 'host_rejected'],
   ...[
@@ -103,7 +106,6 @@ const REASON_BY_MOVE_CODE: readonly [string, ResetReason][] = [
     'record_missing',
     'id_in_use',
     'must_extend_its_chain',
-    'already_in_flight',
     'in_flight',
     'phase_',
     'superseded',

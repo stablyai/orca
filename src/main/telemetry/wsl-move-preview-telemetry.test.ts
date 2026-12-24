@@ -8,6 +8,7 @@ vi.mock('./client', () => ({ track }))
 import { runTrackedWslMovePreview } from './wsl-move-preview-telemetry'
 import { WslMoveKeyCollisionError } from '../persistence/moving-wsl-projects/manifest-scope/wsl-move-canonical-form'
 import { WslMoveJournalUnreadableError } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { parseRetiredNames } from '../../shared/orcad-migration/orcad-migration-dormant-state-entry-validation'
 import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
@@ -57,10 +58,24 @@ it.each([
     'host_rejected'
   ],
   [new Error('wsl_move_ledger_changed'), 'journal_failed'],
+  [new Error('wsl_move_already_in_flight'), 'move_in_flight'],
+  [new Error('wsl_move_browser_sessions_not_ready'), 'local_read_failed'],
+  [new Error('wsl_move_manifest_not_planned'), 'source_changed'],
   [new Error('pause:sleep-failed'), 'pause_failed'],
   [new Error('pause:exit-unverifiable'), 'exit_unverifiable'],
   [Object.assign(new Error('busy'), { code: 'EBUSY' }), 'local_read_failed'],
   [new Error('something new'), 'other']
 ])('names %s as %s', (error, reason) => {
   expect(wslMoveResetReason(error.message, wslMoveErrorCode(error))).toBe(reason)
+})
+
+it('names too many retired workspace names as a limit, not damaged data', () => {
+  const names = Array.from({ length: 2_049 }, (_, index) => `name-${index}`)
+  let message = ''
+  try {
+    parseRetiredNames({ repoId: 'repo-1', registry: { exhaustedTiers: 0, names } })
+  } catch (error) {
+    message = String(error)
+  }
+  expect(wslMoveResetReason(message)).toBe('saved_limit_exceeded')
 })
