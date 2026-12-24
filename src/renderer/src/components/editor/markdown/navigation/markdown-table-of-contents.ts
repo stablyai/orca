@@ -6,9 +6,10 @@ import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import { matchHtmlSuperscriptLinkSource } from '../../rich-markdown/citations/rich-markdown-html-superscript-link-source'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
-import { normalizeMarkdownTocTitle, stripInlineMarkdownForToc } from './markdown-toc-text'
+import { stripInlineMarkdownForToc } from './markdown-toc-text'
+import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
-export { normalizeMarkdownTocTitle, stripInlineMarkdownForToc }
+export { stripInlineMarkdownForToc }
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
 
@@ -21,7 +22,7 @@ export type MarkdownTocItem = {
   richEditorTitle?: string
 }
 
-function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
+export function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
   return value >= 1 && value <= 5
 }
 
@@ -35,7 +36,7 @@ function nearestParent(stack: MarkdownTocItem[], level: MarkdownTocLevel): Markd
   return stack[0]
 }
 
-function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
+export function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
   nearestParent(stack, item.level).children.push(item)
   Reflect.set(stack, item.level, item)
   stack.length = item.level + 1
@@ -95,27 +96,30 @@ function superscriptLinkAt(
   return link && lastChild !== -1 ? { label: link.value.label, lastChild } : null
 }
 
+// Hoist frozen parser so TOC rebuilds reuse the assembled micromark/mdast pipeline.
+const markdownTocParser = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkCjkFriendly)
+  .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
+  .freeze()
+
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
   const slugger = new MarkdownHeadingSlugger()
   const root = { id: 'toc-root', level: 1 as const, title: '', children: [] }
   const stack: MarkdownTocItem[] = [root]
 
   // Use the parser so TOC headings match rendered setext/GFM/entity behavior.
-  const tree = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkCjkFriendly)
-    .use(remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS)
-    .parse(markdown)
+  const tree = markdownTocParser.parse(markdown)
 
   function visit(node: MarkdownAstNode): void {
     if (node.type === 'heading' && typeof node.depth === 'number') {
       // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
       const text = markdownAstNodeToText(node)
       const id = slugger.slug(text)
-      const richEditorTitle = normalizeMarkdownTocTitle(markdownAstNodeToText(node, markdown))
+      const richEditorTitle = foldWhitespace(markdownAstNodeToText(node, markdown))
       // Why: a heading made only of raw HTML has no rendered text, so it keeps its source as the label.
-      const title = normalizeMarkdownTocTitle(text) || richEditorTitle
+      const title = foldWhitespace(text) || richEditorTitle
       if (richEditorTitle && isMarkdownTocLevel(node.depth)) {
         const item = { children: [], id, level: node.depth, title }
         appendTocItem(stack, richEditorTitle === title ? item : { ...item, richEditorTitle })

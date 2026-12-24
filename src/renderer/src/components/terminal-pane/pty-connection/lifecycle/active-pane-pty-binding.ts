@@ -2,10 +2,34 @@ import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
 import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
-import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
+import {
+  createTerminalGitHubPRLinkDetector,
+  type TerminalGitHubPRLink
+} from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import { setRendererPtyVisibilityClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../reattach/pane-pty-layout-binding'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+export type ActivePanePtyBinding = {
+  remotePtyIncarnationId?: string | null
+  activePanePtyBinding: string | null
+  activePanePtyBindingBoundAt: number | null
+  spawnedFreshPtyId: string | null
+  observeTerminalGitHubPRLink: (data: string) => TerminalGitHubPRLink[]
+  reportPanePtyVisibility: (ptyId: string | null | undefined, visible: boolean) => void
+  bindActivePanePty: (
+    ptyId: string,
+    options?: {
+      seedInitialAgentStatus?: boolean
+      updateTabPtyId?: 'always' | 'if-missing'
+      replacePtyId?: string
+      sampleVisibleForegroundAgent?: boolean
+    }
+  ) => boolean
+  startupPtyBound?: boolean
+  onPtySpawn: (ptyId: string) => void
+  onPtyRebind: (ptyId: string, replacedPtyId: string, incarnationId?: string | null) => void
+}
 
 export function installActivePanePtyBinding(session: ConnectPanePtySession): void {
   session.observeTerminalGitHubPRLink = createTerminalGitHubPRLinkDetector()
@@ -68,6 +92,9 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     session.windowsPtyModel.apply()
     session.setPanePtyFitBinding(ptyId)
+    if (session.handledExitPtyId === ptyId) {
+      session.handledExitPtyId = null
+    }
     session.activePanePtyBinding = ptyId
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     // Why: record bind time on the spawn/attach chokepoint so the reconcile
@@ -152,6 +179,8 @@ export function installActivePanePtyBinding(session: ConnectPanePtySession): voi
     }
     session.remotePtyIncarnationId = incarnationId ?? null
     session.noteBoundProcessIncarnation(incarnationId)
+    session.predictiveEcho?.reset()
+    session.predictiveEcho?.setForegroundProgram(null)
     // Handle rotation replaces store identity within the same pane/session generation, without fresh-spawn exit semantics.
     session.bindActivePanePty(ptyId, { replacePtyId: replacedPtyId })
   }

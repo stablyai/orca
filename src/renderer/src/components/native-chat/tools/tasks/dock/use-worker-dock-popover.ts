@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { workerDockScope } from './WorkerDockPill'
 
@@ -108,9 +108,6 @@ export function useWorkerDockHoverIntent({
     }
     const active = document.activeElement
     const dialog = dockDialog.current
-    if (active && element.contains(active) && isEditableTarget(active)) {
-      return
-    }
     if (
       opener.current === 'key' &&
       (element.contains(active) || (dialog?.isConnected && dialog.contains(active)))
@@ -136,14 +133,15 @@ export function useWorkerDockHoverIntent({
       dockDialog.current = null
       return
     }
-    // Opened or pinned by the pointer while focus stays elsewhere: Escape closes it first, before the
-    // message box takes Escape (to stop a turn), unless a dialog or menu is open to take it. A pinned
-    // one takes it only from focus in its own pane; a hovered one is under the pointer.
+    // Open while focus is elsewhere: Escape closes it first, before the message box takes Escape (to
+    // stop a turn), unless a dialog or menu is open to take it. A hovered one is under the pointer;
+    // any other takes Escape only from focus in its own pane.
     const key = (event: KeyboardEvent) => {
       const element = root.current
       if (
         event.key !== 'Escape' ||
-        (opener.current !== 'hover' && opener.current !== 'press') ||
+        isImeOwnedKeyboardEvent(event) ||
+        !opener.current ||
         !element ||
         element.contains(document.activeElement) ||
         heldOpen(element)
@@ -151,7 +149,7 @@ export function useWorkerDockHoverIntent({
         return
       }
       if (
-        opener.current === 'press' &&
+        opener.current !== 'hover' &&
         document.activeElement?.closest('[data-native-chat-root]') !==
           element.closest('[data-native-chat-root]')
       ) {

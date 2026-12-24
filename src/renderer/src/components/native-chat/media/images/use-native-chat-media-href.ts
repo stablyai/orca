@@ -23,13 +23,13 @@ export function useNativeChatMediaHref({
 }: {
   href: string | undefined
   runtimeContext: NativeChatImageRuntimeContext
-  /** Where relative paths resolve when not the workspace: the sub-folder an adopted chat runs in. */
+  /** Where relative paths resolve when not the workspace: a multi-repo Task Folder root or the sub-folder an adopted chat runs in. */
   cwd?: string
   tabId?: string
   sessionId?: string | null
   active: boolean
   retryKey: number
-}): { href?: string; expectedEnvironmentPairingRevision?: number } {
+}): { href?: string; expectedEnvironmentPairingRevision?: number; settled: boolean } {
   const route = routeNativeChatHref(href)
   const pathText = route.kind === 'file' ? route.pathText : ''
   const resolve = Boolean(
@@ -99,5 +99,10 @@ export function useNativeChatMediaHref({
       })
     return () => controller.abort()
   }, [identity, active, runtimeContext, tabId, sessionId, pathText, retryKey, cwd])
-  return !resolve ? { href } : resolved?.identity === identity ? resolved : {}
+  // Settled once resolution finished, with or without a file; pending reads stay unsettled.
+  return !resolve
+    ? { href, settled: true }
+    : resolved?.identity === identity
+      ? { ...resolved, settled: true }
+      : { settled: false }
 }

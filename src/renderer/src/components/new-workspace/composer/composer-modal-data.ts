@@ -11,6 +11,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/target-store-model'
 
 export type ComposerModalData = {
   recovery?: {
@@ -30,7 +31,11 @@ export type ComposerModalData = {
   initialGitHubWorkItem?: GitHubWorkItem | null
   taskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
+  /** Fix the project (and host) in project windows so created workspaces always belong to this window. */
+  lockProject?: boolean
   initialBaseBranch?: string
+  /** The base is only the checkout start point, never a branch picked to name the workspace. */
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean
@@ -47,6 +52,9 @@ export function hasComposerModalUnsavedDraft(
     branchNameOverride?: string
     linkedWorkItem?: LinkedWorkItemSummary | null
     smartNameSelection: unknown
+    setupDecision?: 'run' | 'skip' | null
+    defaultSetupDecision?: 'run' | 'skip' | null
+    sparseSelectedPresetId?: string | null
   },
   modalData: ComposerModalData,
   pickerDraft?: AgentPickerDraft
@@ -57,6 +65,8 @@ export function hasComposerModalUnsavedDraft(
     Boolean(cardProps.branchNameOverride?.trim()) ||
     (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
     cardProps.smartNameSelection !== null ||
+    (cardProps.setupDecision ?? null) !== (cardProps.defaultSetupDecision ?? null) ||
+    Boolean(cardProps.sparseSelectedPresetId) ||
     Boolean(pickerDraft?.pendingArguments?.trim() || pickerDraft?.arguments?.trim())
   )
 }

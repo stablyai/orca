@@ -1,6 +1,7 @@
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
 import { shownRowCount, visibleWithOverflow } from '../list-overflow'
+import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type {
@@ -165,7 +166,7 @@ export function botItemLinkPage(
   // Stable: a worker and its PR, from one link, keep the grouped order.
   const newest = rows.toSorted((a, b) => at(b) - at(a))
   const page = visibleWithOverflow(newest, shown)
-  return { rows: page.visible, more: Math.min(page.hiddenCount, BOT_ITEM_LINK_ROWS) }
+  return { rows: page.visible, more: shownRowCount(page.hiddenCount, BOT_ITEM_LINK_ROWS) }
 }
 
 export function botItemLinkRows(links: readonly BotItemLinkView[]): BotItemLinkRow[] {
@@ -301,6 +302,11 @@ function markOtherRepos(rows: BotItemLinkRow[]): void {
   }
 }
 
+/** The link's `#N`, named `owner/repo#N` when it is in another repo than the item's. */
+export function botItemGitHubRef(row: BotItemGitHubRow): string {
+  return `${row.showRepo ? row.repo : ''}#${row.number}`
+}
+
 const WORKER_STATES = {
   working: 'running',
   completed: 'done',
@@ -326,7 +332,11 @@ export function botItemWorkerRow(
     ...(link.settledAt !== null ? { settledAt: link.settledAt } : {}),
     dispatchId: link.latest ?? link.ref,
     ...(link.neverStarted ? { neverStarted: true as const } : {}),
-    ...(link.host ? { hostId: link.host } : {}),
+    ...(link.hostEnvironmentId
+      ? { hostId: toRuntimeExecutionHostId(link.hostEnvironmentId), host: 'remote' as const }
+      : link.host
+        ? { hostId: link.host }
+        : {}),
     ...(link.report ? { summary: link.report.subject } : {})
   }
 }

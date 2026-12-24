@@ -3,11 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
   type AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { openTestAgentSessionDatabase } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import type { StructuredAgentSessionHostSession } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -77,6 +81,7 @@ export async function cleanupAntigravityReconcileHarnesses(): Promise<void> {
     await close()
   }
   for (const root of roots.splice(0)) {
+    await closeTestAgentSessionDatabase(join(root, 'state'))
     await rm(root, { recursive: true, force: true })
   }
 }
@@ -127,7 +132,11 @@ export async function setupAntigravityReconcileHarness(sessionId: string) {
       })
     ).session.journal
 
-  const refreshAtRest = async (opened: StructuredAgentSessionHostSession, overrideView = view) => {
+  const refreshAtRest = async (
+    opened: StructuredAgentSessionHostSession,
+    overrideView = view,
+    signal?: AbortSignal
+  ) => {
     const sessions = new Map<string, StructuredAgentSessionHostSession>([[sessionId, opened]])
     await refreshOpenStructuredAgentSessionAtRestHistory(
       {
@@ -137,7 +146,8 @@ export async function setupAntigravityReconcileHarness(sessionId: string) {
           agents
         },
         sessions,
-        isStarting: () => false
+        isStarting: () => false,
+        ...(signal ? { signal } : {})
       },
       sessionId
     )
@@ -193,7 +203,7 @@ export async function seedCompletedNativeTurn(
   input: {
     sessionId: string
     clientMessageId: string
-    prompt: string
+    prompt: string | AgentJournalMessageItem
     reply: string
     toolCall?: { id: string; name: string }
     turnIndex: number
@@ -201,7 +211,9 @@ export async function seedCompletedNativeTurn(
 ) {
   const userItem = await journal.appendItem(
     { provider: 'orca', clientMessageId: input.clientMessageId },
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: input.prompt }] },
+    typeof input.prompt === 'string'
+      ? { kind: 'message', role: 'user', blocks: [{ type: 'text', text: input.prompt }] }
+      : input.prompt,
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   const turnKey = `p:${TEST_PROVIDER_SESSION_ID}:prompt:${input.clientMessageId}`

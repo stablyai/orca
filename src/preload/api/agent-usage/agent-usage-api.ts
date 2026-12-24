@@ -1,8 +1,9 @@
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
-} from '../../../shared/backend/backend-service-contract'
+} from '../../../shared/backend/backend-service-constants'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageSnapshot
@@ -21,11 +22,14 @@ import type {
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
 import type {
   AntigravityTargetUsageRead,
+  ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
-  RuntimeTargetUsageRead
+  TargetUsageReadProvider,
+  RuntimeTargetUsageRead,
+  UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type UsageProviderSnapshot = {
@@ -70,14 +74,20 @@ export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdow
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>
+  getReadings?: (hostId?: string) => Promise<UsageReadingsSnapshot>
   refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<RateLimitState>
   refreshOnOwnerReturn: () => Promise<void>
   refreshCodexForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
+  useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
-  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean) => Promise<void>
-  fetchInactiveCodexAccounts: () => Promise<void>
+  /** True on web where refreshClaudeForTarget already runs active and inactive Claude on the server. */
+  claudeTargetRefreshIncludesInactive?: boolean
+  fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
+  fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
+  fetchInactiveAntigravityAccounts: (force?: boolean) => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
+  refreshKimi: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>
   refreshCopilot: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>
@@ -87,7 +97,7 @@ export type RateLimitsApi = {
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
-    providers: RuntimeTargetUsageProvider[],
+    providers: TargetUsageReadProvider[],
     explicit?: boolean
   ) => Promise<RuntimeTargetUsageRead | null>
   /** Null when this client cannot read another runtime's Antigravity CLI (web). */

@@ -23,6 +23,7 @@ import {
 } from './facet'
 import { isTurnScopedProgramStatusKind } from './protocol'
 import { ProgramStatusRecordSet, type ProgramStatusRecord } from './records'
+import { sameProjectedPayload } from './program-status-payload-equality'
 
 /** OSC 7501 `app` ids whose Orca agent id differs. Other apps pass through verbatim. */
 const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
@@ -30,7 +31,10 @@ const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
   'dsh-tui': 'dsh',
   'grok-build': 'grok',
   'kimi-code': 'kimi',
-  'kiro-cli': 'kiro'
+  'kiro-cli': 'kiro',
+  mcode: 'minimax-code',
+  qodercli: 'qoder',
+  qoderclicn: 'qoder-cn'
 }
 
 function agentTypeForProgramStatusApp(app: string | undefined): string | undefined {
@@ -93,6 +97,8 @@ export type ProgramStatusPayload = {
   payload: ParsedAgentStatusPayload
   offset: number
   removesRow?: true
+  /** Projected when the program ended (prompt start, reset), not from a report it wrote. */
+  atProgramEnd?: true
 }
 
 /** Children report only changes, so a hold none refreshed within `lapseAfterMs` settles to the lead's verdict; its stamp keeps that quiet. */
@@ -127,7 +133,7 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
   const scan = createProgramStatusOscScanner()
   const records = new ProgramStatusRecordSet()
   let lastRoot: RootProjection | null = null
-  let lastKey: string | null = null
+  let lastPayload: ParsedAgentStatusPayload | null = null
   let rootStateStartedAt = 0
   // Set once children hold this root's done open; that row and its all-clear share one completion stamp.
   let rootDoneHeldOpen = false
@@ -213,7 +219,7 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
     const projection = projectRoot(root, newInvocation)
     if (projection === null) {
       lastRoot = null
-      lastKey = null
+      lastPayload = null
       return null
     }
     // Why on a new invocation too: an identical result from the next run is still news.
@@ -224,7 +230,7 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
     ) {
       rootStateStartedAt = now()
       rootDoneHeldOpen = false
-      lastKey = null
+      lastPayload = null
     }
     lastRoot = projection
     const agentType = agentTypeForProgramStatusApp(root?.app)
@@ -240,7 +246,7 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
     const state = held?.stateName ?? projection.state
     rootDoneHeldOpen ||=
       held !== null && state !== 'done' && heldTurnCountsAsFinished(held, projection.outcome, false)
-    const payload: ParsedAgentStatusPayload = {
+    const payload = {
       state,
       prompt: '',
       ...(agentType ? { agentType } : {}),
@@ -258,13 +264,17 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
         ...(projection.outcome ? { outcome: projection.outcome } : {}),
         stateStartedAt: rootStateStartedAt
       }
-    }
+    } satisfies ParsedAgentStatusPayload
     // Deduplicate redraw reports so only changed payloads reach the store.
-    const key = JSON.stringify(payload)
-    if (key === lastKey) {
+    if (lastPayload !== null && sameProjectedPayload(lastPayload, payload)) {
       return null
     }
-    lastKey = key
+    // Emitted payloads belong to the caller, including nested child snapshots.
+    lastPayload = {
+      ...payload,
+      mainAgent: { ...payload.mainAgent },
+      subagents: payload.subagents?.map((child) => ({ ...child }))
+    }
     return payload
   }
 
@@ -308,14 +318,16 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
           lastFacet = programStatusFacetsEqual(lastFacet, facet) ? lastFacet : facet
           const payload = project()
           // A removal is news even when the last projection was already an at-rest boundary.
+          const atProgramEnd = ended ? { atProgramEnd: true as const } : {}
           if (root === undefined && records.descendants().length === 0) {
             payloads.push({
               payload: payload ?? { state: 'done', prompt: '', sessionBoundary: true },
               offset: event.offset,
-              removesRow: true
+              removesRow: true,
+              ...atProgramEnd
             })
           } else if (payload) {
-            payloads.push({ payload, offset: event.offset })
+            payloads.push({ payload, offset: event.offset, ...atProgramEnd })
           }
         }
         // After the ending event's own projection, so only the next report opens a new invocation.

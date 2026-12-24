@@ -17,6 +17,7 @@ export type RolloutHeader =
       base: string | null
       attachedTo: string | null
       historyMode: RolloutHistoryMode
+      cwd?: string | null
     }
   | { kind: 'unfinished' }
   | { kind: 'error' }
@@ -27,6 +28,7 @@ type SettledMeta = {
   base: string | null
   attachedTo: string | null
   historyMode: RolloutHistoryMode
+  cwd?: string | null
 }
 
 function parseHistoryMode(value: unknown): RolloutHistoryMode {
@@ -46,11 +48,12 @@ function settleLine(line: string): SettledMeta | undefined {
         ? (extractString(payload.forked_from_id)?.toLowerCase() ?? null)
         : null
     const historyMode = parseHistoryMode(payload.history_mode)
+    const cwd = typeof payload.cwd === 'string' ? payload.cwd : null
     if (base || attachedTo) {
-      return { base, attachedTo, historyMode }
+      return { base, attachedTo, historyMode, cwd }
     }
     const complete = REQUIRED_META_FIELDS.every((field) => typeof payload[field] === 'string')
-    return complete ? { base: null, attachedTo: null, historyMode } : undefined
+    return complete ? { base: null, attachedTo: null, historyMode, cwd } : undefined
   }
   return record?.type === 'response_item' && typeof payload.type === 'string'
     ? { base: null, attachedTo: null, historyMode: null }
@@ -61,6 +64,7 @@ async function streamRolloutHeader(path: string): Promise<RolloutHeader> {
   let completeLines = false
   let trailingComplete = true
   let fallbackMode: RolloutHistoryMode = null
+  let fallbackCwd: string | null = null
   for await (const { line, terminated } of splitTranscriptStreamLines(
     readCodexRolloutBytes(path),
     SESSION_META_MAX_BYTES
@@ -69,12 +73,14 @@ async function streamRolloutHeader(path: string): Promise<RolloutHeader> {
     if (trimmed) {
       const settled = settleLine(trimmed)
       if (settled) {
-        return { kind: 'settled', ...settled }
+        return { kind: 'settled', ...settled, cwd: settled.cwd ?? fallbackCwd }
       }
-      if (fallbackMode === null) {
+      if (fallbackMode === null || fallbackCwd === null) {
         const record = parseJsonObject(trimmed)
         if (record?.type === 'session_meta') {
-          fallbackMode = parseHistoryMode(asRecord(record.payload)?.history_mode)
+          const payload = asRecord(record.payload)
+          fallbackMode ??= parseHistoryMode(payload?.history_mode)
+          fallbackCwd ??= typeof payload?.cwd === 'string' ? payload.cwd : null
         }
       }
     }
@@ -82,7 +88,13 @@ async function streamRolloutHeader(path: string): Promise<RolloutHeader> {
     trailingComplete = terminated || !trimmed
   }
   return completeLines && trailingComplete
-    ? { kind: 'settled', base: null, attachedTo: null, historyMode: fallbackMode }
+    ? {
+        kind: 'settled',
+        base: null,
+        attachedTo: null,
+        historyMode: fallbackMode,
+        cwd: fallbackCwd
+      }
     : { kind: 'unfinished' }
 }
 
@@ -98,18 +110,23 @@ async function readOnce(path: string): Promise<RolloutHeader> {
     let completeLines = false
     let trailingComplete = true
     let fallbackMode: RolloutHistoryMode = null
+    let fallbackCwd: string | null = null
     for (let i = 0; i < checkCount; i++) {
       const terminated = i < lines.length - 1
       const trimmed = lines[i].trim()
       if (trimmed) {
         const settled = settleLine(trimmed)
         if (settled) {
-          return { kind: 'settled', ...settled }
+          return { kind: 'settled', ...settled, cwd: settled.cwd ?? fallbackCwd }
         }
-        if (readWholeFile && fallbackMode === null) {
+        if (fallbackMode === null || fallbackCwd === null) {
           const record = parseJsonObject(trimmed)
           if (record?.type === 'session_meta') {
-            fallbackMode = parseHistoryMode(asRecord(record.payload)?.history_mode)
+            const payload = asRecord(record.payload)
+            if (readWholeFile) {
+              fallbackMode ??= parseHistoryMode(payload?.history_mode)
+            }
+            fallbackCwd ??= typeof payload?.cwd === 'string' ? payload.cwd : null
           }
         }
       }
@@ -118,7 +135,13 @@ async function readOnce(path: string): Promise<RolloutHeader> {
     }
     if (readWholeFile) {
       return completeLines && trailingComplete
-        ? { kind: 'settled', base: null, attachedTo: null, historyMode: fallbackMode }
+        ? {
+            kind: 'settled',
+            base: null,
+            attachedTo: null,
+            historyMode: fallbackMode,
+            cwd: fallbackCwd
+          }
         : { kind: 'unfinished' }
     }
   }

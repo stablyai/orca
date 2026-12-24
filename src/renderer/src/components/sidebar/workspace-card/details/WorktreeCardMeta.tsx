@@ -3,14 +3,13 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { hasComment, hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
 import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdown-lazy'
 import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
-import { WorktreeCardReferencePeekContext } from './worktree-card-reference-peek-context'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
+import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
 
 const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
@@ -24,48 +23,18 @@ const LazyWorktreeCardHoverContent = lazyWithRetry(
 )
 
 export function WorktreeCardDetailsHover({
-  workspace,
-  referenceDetails,
-  onManageLinks,
-  issue,
-  linearIssue,
-  jiraIssue,
-  review,
-  comment,
-  automationProvenance,
-  cliProvenance,
-  bot,
   children,
-  branchName,
-  workspaceTitle,
-  identityOrder = 'workspace-first',
-  workspaceTitleRenameDisabled = false,
-  autoNameFailure,
-  detailsAfter,
   openDelay = 250,
   closeDelay = 120,
-  onRenameWorkspaceTitle,
+  hoverControl,
+  linkedItems = true,
   onWorkspaceTitleEditingChange,
-  onEditIssue,
-  onEditComment,
-  onOpenGitHubIssueInOrca,
-  onOpenIssueInBrowser,
-  onOpenLinearIssueInOrca,
-  onOpenReviewInOrca,
-  onUnlinkReview,
-  onOpenAutomation,
-  onOpenAutomationRun,
-  hoverControl
+  ...content
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
+  const { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment } = content
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
-  const {
-    hoverOpen,
-    contextMenuOpen,
-    handleHoverOpenChange,
-    referencePeekOpen,
-    handleReferencePeekOpenChange
-  } = detailsHoverControl
+  const { hoverOpen, contextMenuOpen, handleHoverOpenChange } = detailsHoverControl
   const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
   const pendingWorkspaceTitleCloseRef = React.useRef(false)
   const handleWorkspaceTitleEditingChange = React.useCallback(
@@ -94,33 +63,34 @@ export function WorktreeCardDetailsHover({
   const hoverIntent = useActivityThreadHoverCardIntent({
     open: hoverOpen || workspaceTitleEditing,
     onOpenChange: handleEffectiveHoverOpenChange,
-    openDelay,
-    enabled: !referencePeekOpen
+    openDelay
   })
-  const showIdentityHeader = Boolean(branchName || workspaceTitle)
   const attachments = getWorkspaceAttachments(workspace ?? {})
-  const showAttachmentCollection =
-    attachments.length > 1 ||
-    (attachments.length === 1 && !issue && !linearIssue && !jiraIssue && !review)
+  const linkedItemsFilter =
+    linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
+  const showAttachmentCollection = Boolean(
+    linkedItems &&
+    (linkedItemsFilter
+      ? attachments.some((item) =>
+          linkedItemsFilter === 'reviews' ? item.type !== 'issue' : item.type === 'issue'
+        )
+      : attachments.length > 1 ||
+        (attachments.length === 1 &&
+          ((!issue && !linearIssue && !jiraIssue && !review) ||
+            // A stored review that is not the live one stays listed beside it.
+            (attachments[0].type !== 'issue' &&
+              getUnstoredLiveReviewRow(attachments, review, referenceDetails) !== null))))
+  )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
 
   if (
-    !showIdentityHeader &&
+    !content.branchName &&
+    !content.workspaceTitle &&
     attachments.length === 0 &&
-    !onManageLinks &&
-    !hasWorktreeCardDetails({
-      issue,
-      linearIssue,
-      jiraIssue,
-      review,
-      comment,
-      automationProvenance,
-      cliProvenance,
-      bot
-    }) &&
-    !autoNameFailure &&
-    !detailsAfter
+    !hasWorktreeCardDetails(content) &&
+    !content.autoNameFailure &&
+    !content.ports?.length
   ) {
     return children
   }
@@ -132,55 +102,27 @@ export function WorktreeCardDetailsHover({
       openDelay={0}
       closeDelay={closeDelay}
     >
-      <WorktreeCardReferencePeekContext value={handleReferencePeekOpenChange}>
-        <HoverCardTrigger
-          asChild
-          {...hoverIntent.triggerHandlers}
-          onPointerEnter={(event) => {
-            hoverIntent.triggerHandlers.onPointerEnter(event)
-            void loadWorktreeCardHoverContent().catch(() => {})
-            if (hasComment(comment)) {
-              preloadCommentMarkdown()
-            }
-          }}
-        >
-          {children}
-        </HoverCardTrigger>
-      </WorktreeCardReferencePeekContext>
+      <HoverCardTrigger
+        asChild
+        {...hoverIntent.triggerHandlers}
+        onPointerEnter={(event) => {
+          hoverIntent.triggerHandlers.onPointerEnter(event)
+          void loadWorktreeCardHoverContent().catch(() => {})
+          if (hasComment(comment)) {
+            preloadCommentMarkdown()
+          }
+        }}
+      >
+        {children}
+      </HoverCardTrigger>
       {hasOpenedHover ? (
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
-            workspace={workspace}
-            referenceDetails={referenceDetails}
-            onManageLinks={onManageLinks}
-            issue={issue}
-            linearIssue={linearIssue}
-            jiraIssue={jiraIssue}
-            review={review}
-            comment={comment}
-            automationProvenance={automationProvenance}
-            cliProvenance={cliProvenance}
-            bot={bot}
-            branchName={branchName}
-            workspaceTitle={workspaceTitle}
-            identityOrder={identityOrder}
-            workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
-            autoNameFailure={autoNameFailure}
-            detailsAfter={detailsAfter}
-            onRenameWorkspaceTitle={onRenameWorkspaceTitle}
+            {...content}
             onWorkspaceTitleEditingChange={handleWorkspaceTitleEditingChange}
-            onEditIssue={onEditIssue}
-            onEditComment={onEditComment}
-            onOpenGitHubIssueInOrca={onOpenGitHubIssueInOrca}
-            onOpenIssueInBrowser={onOpenIssueInBrowser}
-            onOpenLinearIssueInOrca={onOpenLinearIssueInOrca}
-            onOpenReviewInOrca={onOpenReviewInOrca}
-            onUnlinkReview={onUnlinkReview}
-            onOpenAutomation={onOpenAutomation}
-            onOpenAutomationRun={onOpenAutomationRun}
             detailsHoverControl={detailsHoverControl}
-            showIdentityHeader={showIdentityHeader}
             showAttachmentCollection={showAttachmentCollection}
+            linkedItemsFilter={linkedItemsFilter}
           />
         </React.Suspense>
       ) : null}

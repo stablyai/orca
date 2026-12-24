@@ -8,6 +8,7 @@ import {
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import type { Translate } from '../i18n/mobile-i18n'
+import { formatList } from '../i18n/list-format'
 import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations'
 
 export const MCP_AGENT_FILES: Record<McpFileAgent, string> = {
@@ -28,10 +29,6 @@ export const mcpAgentName = (agent: string): string =>
   AGENT_NAMES[agent] ?? formatAgentTypeLabel(agent)
 
 export const ALL_MCP_WORKSPACES: PhoneMcpWorkspaces = { later: true, on: [], off: [] }
-
-function listOf(names: readonly string[], intlLocale: string): string {
-  return new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
-}
 
 /** `mcp.linear.app` on a row, `mcp.linear.app/mcp` under a page's title; a command as `npx server-postgres`. */
 export function mcpServerAddress(
@@ -126,9 +123,11 @@ export function mcpWorkspacesValue(
   const named = (keys: readonly string[]) =>
     keys.length > 2
       ? t('mcpServers.workspacesCount', '{{count}} workspaces', { count: keys.length })
-      : listOf(
+      : formatList(
+          t,
           keys.map((key) => names.get(key) ?? ''),
-          intlLocale
+          intlLocale,
+          { type: 'unit', style: 'short' }
         )
   if (workspaces.later) {
     const off = known(workspaces.off)
@@ -148,9 +147,10 @@ export function mcpWorkspacesValue(
  */
 export function toggleMcpWorkspace(
   workspaces: PhoneMcpWorkspaces,
-  key: string
+  key: string,
+  names?: ReadonlyMap<string, string> | null
 ): PhoneMcpWorkspaces {
-  if (isAllMcpWorkspaces(workspaces)) {
+  if (isAllMcpWorkspaces(workspaces, names)) {
     return { later: false, on: [key], off: [] }
   }
   const on = isMcpWorkspaceOn(workspaces, key)

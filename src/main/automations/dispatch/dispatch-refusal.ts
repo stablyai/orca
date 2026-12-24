@@ -18,9 +18,6 @@ import {
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 
-export const NO_DISPATCH_HOST = AUTOMATION_RUN_FAILURE_COPY.noDispatchHost
-export const WSL_MOVE_IN_PROGRESS = AUTOMATION_RUN_FAILURE_COPY.wslMoveInProgress
-export const WSL_MOVE_OWNED_BY_HOST = AUTOMATION_RUN_FAILURE_COPY.wslMoveOwnedByHost
 export const MISSED_RUN = AUTOMATION_RUN_FAILURE_COPY.missedGraceWindow
 
 function targetFailure({
@@ -70,6 +67,12 @@ export async function describeStoppedWslDistroRefusal(
     // A runtime needing repair fails its own dispatch; the path alone still names a UNC distro.
   }
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
+  if (blocked?.state === 'offline') {
+    // An offline bridge project (slice 10): no start lifts it, so the copy names Move or Remove.
+    return automationRunFailure(blocked.drive ? 'wslBridgeOfflineDrive' : 'wslBridgeOffline', {
+      distro: blocked.distro
+    })
+  }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
 }
 

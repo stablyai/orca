@@ -7,7 +7,6 @@ import type { BrowserPageInitializationActionParams } from '../../../../shared/b
 import type { z } from 'zod'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
-import '../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import {
   type ClientHostedBrowserRpcRoute,
@@ -30,6 +29,12 @@ import { canPlacePairedPage } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
 import { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../../session-graph/session-graph-authority'
+import {
+  ownsBrowserTabBarWorkspace,
+  resolveBrowserHostWorkspaceSelector
+} from '../tabs/browser-host-workspaces'
+import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
+import { readBrowserTabBar } from '../tabs/browser-tab-listing'
 
 export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntimeWithTransitionGraphReloadToTerminalState {
   async actOnClientPageInitialization(
@@ -83,6 +88,29 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     }
   }
 
+  /** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`, matching browser command resolution. */
+  async resolveBrowserPageReference(page: string, worktreeSelector?: string): Promise<string> {
+    const resolved = await resolveBrowserPageReference(
+      {
+        getAgentBrowserBridge: () => this.agentBrowserBridge,
+        getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+        resolveWorkspaceSelector: (selector) =>
+          resolveBrowserHostWorkspaceSelector(
+            selector,
+            (s) => this.resolveWorkspaceSelector(s),
+            this.mobileSessionTabsByWorktree
+          ),
+        readBrowserTabBar: (worktreeId) =>
+          readBrowserTabBar(this.mobileSessionTabsByWorktree, worktreeId, (id) =>
+            ownsBrowserTabBarWorkspace(this.store, id)
+          )
+      },
+      page,
+      worktreeSelector
+    )
+    return resolved ?? page
+  }
+
   routeClientHostedBrowserRpc(
     method: string,
     params: unknown,
@@ -108,20 +136,22 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
       resolveExecutionHostKey: (id) => this.resolveBrowserExecutionHostKeyForWorkspace(id),
       notifyPageList: (page) => this.notifyBrowserPageList(page),
       resolveWorkspace: (selector) =>
-        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector)
+        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
+      resolvePageAlias: (page, worktree) => this.resolveBrowserPageReference(page, worktree)
     })
   }
 
-  /** On orcad, sends this host's CLI browser commands to the desktop that opted in to serve them. */
+  /** On orcad, sends this host's CLI browser commands to the requesting desktop that opted in to serve them. */
   routeDesktopBrowserBridgeRpc(
     method: string,
     params: unknown,
-    context: Pick<RpcContext, 'caller' | 'signal'>
+    context: Pick<RpcContext, 'caller' | 'signal' | 'orchestrationCompatibilityEvidence'>
   ): Promise<DesktopBrowserBridgeRoute> {
     return routeDesktopBrowserBridgeRpc({
       method,
       params,
       caller: context.caller,
+      requester: context.orchestrationCompatibilityEvidence,
       signal: context.signal,
       hostEnabled: isDesktopBrowserBridgeHostEnabled(),
       registry: getDesktopBrowserBridgeRegistry(this),

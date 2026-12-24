@@ -1,11 +1,13 @@
-import '../pairing/pairing'
 import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
-import { redactRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
+import {
+  isRuntimeRelayEndpoint,
+  redactRuntimeRelayEndpoint
+} from '../pairing/runtime-relay-endpoint'
 import { sharedHostConnection } from '../pairing/shared-host-keys'
 import type { WslHostServerStop } from '../wsl-hosts/wsl-host-types'
 import {
@@ -55,6 +57,8 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   endpoints: PublicRuntimeAccessEndpoint[]
   /** Digest of the host's persisted E2EE public key, which its pairing handshake proves. */
   hostKeyFingerprint?: string
+  /** Orchestration peer fingerprint (base64url SHA-256 of raw host public key bytes) for direct pairings. */
+  peerFingerprint?: string
 }
 
 /** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */
@@ -83,6 +87,7 @@ export function createEnvironmentFromPairingOffer(args: {
   now: number
   offer: PairingOffer
   runtimeId?: string | null
+  hostPlatform?: NodeJS.Platform
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
 }): KnownRuntimeEnvironment {
@@ -96,6 +101,7 @@ export function createEnvironmentFromPairingOffer(args: {
     ...(args.offer.pairedDeviceId ? { pairedDeviceId: args.offer.pairedDeviceId } : {}),
     lastUsedAt: null,
     runtimeId: args.runtimeId ?? null,
+    ...(args.hostPlatform ? { hostPlatform: args.hostPlatform } : {}),
     ...(args.source ? { source: args.source } : {}),
     ...(args.connectionDependency ? { connectionDependency: args.connectionDependency } : {}),
     endpoints: [
@@ -141,6 +147,29 @@ export function runtimePairingRepairRoute(
     return 'ssh'
   }
   return isRepairableWithAccessLink(environment) ? 'access-link' : 'connect'
+}
+
+/** Paired by the user with an access link and reached directly: a refusal there is fixed by a new link. Relay keeps Retry. */
+export function isDirectUserPairedRuntimeEnvironment(
+  environment: Pick<
+    PublicKnownRuntimeEnvironment,
+    'source' | 'orcadDeployment' | 'endpoints' | 'preferredEndpointId'
+  >
+): boolean {
+  if (runtimePairingRepairRoute(environment) !== 'access-link') {
+    return false
+  }
+  const endpoint =
+    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
+    environment.endpoints[0]
+  return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
+}
+
+export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    environment.connectionDependency !== 'ssh-tunnel' &&
+    isDirectUserPairedRuntimeEnvironment(environment)
+  )
 }
 
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */

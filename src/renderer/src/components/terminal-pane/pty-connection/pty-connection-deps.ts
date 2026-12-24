@@ -1,3 +1,4 @@
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { isGeminiTerminalTitle } from '../../../../../shared/agent-status/title/agent-title-core'
 import type { isClaudeAgent } from '../../../../../shared/agent-status/title/agent-title-identity'
 import type { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
@@ -7,7 +8,6 @@ import type { NotificationWorkspaceOwner } from '../../../../../shared/notificat
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 import type { ReplayingPanesRef } from '../snapshots/replay-guard'
-import type { RestoredViewportBlankingPanesRef } from '../viewport/terminal-restored-viewport'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion/agent-completion-coordinator-types'
 import type { TerminalColorSchemeMode } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
@@ -52,14 +52,17 @@ export type PtyConnectionDeps = {
 
   paneLastThemeModeRef: React.RefObject<Map<number, TerminalColorSchemeMode>>
   replayingPanesRef: ReplayingPanesRef
-  restoredViewportBlankingPanesRef?: RestoredViewportBlankingPanesRef
   isActiveRef: React.RefObject<boolean>
   isVisibleRef: React.RefObject<boolean>
   onPtyExitRef: React.RefObject<(ptyId: string, exitCode?: number) => void>
   onAgentExitedRef: React.RefObject<(leafId: string) => void>
-  onPtyErrorRef?: React.RefObject<(paneId: number, message: string) => void>
+  onPtyErrorRef?: React.RefObject<
+    (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
+  >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
+  /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
+  clearPaneProcessExit?: (paneId: number, ptyId?: string) => void
   onPtyRecoveryStateRef?: React.RefObject<
     (paneId: number, state: PtyTransportRecoveryState | null) => void
   >

@@ -10,10 +10,7 @@ import {
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
 import { readItemsByKind } from './journal-items-by-kind-page'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
@@ -24,9 +21,14 @@ import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
 } from './projection/journal-thread-goal-source'
-import type { JournalMessageOptions, JournalNamedTurn } from './journal-reads'
+import type {
+  JournalItemKindsSelection,
+  JournalMessageOptions,
+  JournalNamedTurn,
+  JournalOptionsContext
+} from './journal-reads'
 import {
-  journalDomainContextHead,
+  journalDomainContextFloor,
   readJournalDomainContinuation,
   type JournalContinuationRead,
   type JournalContinuationReadResult
@@ -42,21 +44,19 @@ import type {
 
 /** Item reads by type and position; each names the rows it decodes, as projection reads do. */
 export type JournalSqlItemRead =
-  | {
+  | ({
       kind: 'items-by-kind'
-      kinds: readonly AgentJournalItemBody['kind'][]
       running?: boolean
       agentId?: string
       afterOrdinal: number
       limit: number
-      outputs?: 'preview'
-    }
+    } & JournalItemKindsSelection)
   | ({ kind: 'history-items' } & JournalHistoryItemsPageRequest)
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
   | { kind: 'running-turn'; root?: true }
-  | { kind: 'context-usage' }
+  | { kind: 'options-context'; includeUsage: boolean }
   | { kind: 'thread-goal-source' }
   | { kind: 'claude-snapshot' }
   | { kind: 'named-turn'; turnId: string }
@@ -72,7 +72,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
   | { kind: 'running-turn'; running: { item: AgentJournalRenderItem; turnId: string } | null }
-  | { kind: 'context-usage'; usage: AgentSessionContextUsage }
+  | { kind: 'options-context'; context: JournalOptionsContext }
   | { kind: 'thread-goal-source'; source: JournalThreadGoalSource }
   | { kind: 'claude-snapshot'; snapshot: ClaudeJournalSnapshot }
   | { kind: 'named-turn'; turn: JournalNamedTurn }
@@ -180,18 +180,8 @@ export function readJournalDomainItems(
     }
     case 'items-by-kind':
       return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
-    case 'context-floor': {
-      const row = db
-        .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
-        WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1 ORDER BY sequence DESC LIMIT 1`)
-        .get(...prefix)
-      return {
-        kind: 'context-floor',
-        floor: row
-          ? { epoch: journalDomainContextHead(db, target).epoch, sequence: Number(row.sequence) }
-          : null
-      }
-    }
+    case 'context-floor':
+      return { kind: operation.kind, floor: journalDomainContextFloor(db, target) }
     case 'running-turn': {
       const root = operation.root ? 'AND (root=1 OR context_clear=1)' : ''
       const row = db.prepare(`${TURN_MARKERS} ${root} ${NEWEST_TURN_FIRST} LIMIT 1`).get(...prefix)
@@ -203,8 +193,15 @@ export function readJournalDomainItems(
           : null
       }
     }
-    case 'context-usage':
-      return { kind: 'context-usage', usage: readContextUsage(db, prefix) }
+    case 'options-context':
+      return {
+        kind: operation.kind,
+        context: {
+          floor: journalDomainContextFloor(db, target),
+          goalSource: readThreadGoal(db, prefix),
+          ...(operation.includeUsage ? { contextUsage: readContextUsage(db, prefix) } : {})
+        }
+      }
     case 'claude-snapshot':
       return {
         kind: 'claude-snapshot',
@@ -245,7 +242,8 @@ export function journalVisibleItem(
 /** The input order's newest turn: latest position, then the greatest item ID among ties. */
 export function newestJournalDomainTurnOrClear(
   db: Database.Database,
-  prefix: Prefix
+  prefix: Prefix,
+  skip?: (item: AgentJournalRenderItem) => boolean
 ): AgentJournalRenderItem | null {
   let newest: AgentJournalRenderItem | null = null
   for (const row of db
@@ -261,7 +259,7 @@ export function newestJournalDomainTurnOrClear(
     ) {
       break
     }
-    if (!newest || item.itemId.localeCompare(newest.itemId) > 0) {
+    if ((!newest || item.itemId.localeCompare(newest.itemId) > 0) && !skip?.(item)) {
       newest = item
     }
   }
@@ -301,16 +299,23 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
   return latestStructuredAgentContextFacts(turns.toReversed())
 }
 
+const readGoalRow = (db: Database.Database, prefix: Prefix) =>
+  db
+    .prepare(`SELECT payload_json, owner_fence FROM journal_items INDEXED BY journal_items_goal_transition
+    WHERE session_id=+? AND epoch=+? AND hidden=0 AND goal_transition=1 ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
+    .get(...prefix)
+
 /** The newest transition wins; on equal sequence the earlier-admitted row, as a fold scan keeps it. */
 export function readJournalSqlGoalRows(db: Database.Database, prefix: Prefix) {
-  const row = db
-    .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_goal_transition
-    WHERE session_id=? AND epoch=? AND hidden=0 AND goal_transition=1
-    ORDER BY sequence DESC, ordinal ASC LIMIT 1`)
-    .get(...prefix)
+  const row = readGoalRow(db, prefix)
   return row ? [readJournalStoredItem(db, prefix, row.payload_json)] : []
 }
 
 function readThreadGoal(db: Database.Database, prefix: Prefix): JournalThreadGoalSource {
-  return journalThreadGoalSource(readJournalSqlGoalRows(db, prefix))
+  const row = readGoalRow(db, prefix)
+  if (!row) {
+    return { goal: null, row: null }
+  }
+  const source = journalThreadGoalSource([readJournalStoredItem(db, prefix, row.payload_json)])
+  return source.goal ? { ...source, ownerFence: Number(row.owner_fence) } : source
 }

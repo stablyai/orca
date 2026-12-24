@@ -1,7 +1,5 @@
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
@@ -9,9 +7,10 @@ import type {
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  isPlainObject,
-  readHooksJson
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -39,10 +38,8 @@ import {
   type DroidHookEvents,
   type DroidHooksFile
 } from './droid-hook-config-files'
-
-function getFactoryDir(): string {
-  return join(resolveAbsoluteDirOverride(process.env.FACTORY_HOME_OVERRIDE, homedir()), '.factory')
-}
+import { droidFactoryDir } from './droid-factory-dir'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 function getManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
@@ -109,15 +106,27 @@ type DroidConfigFiles = {
   hooksFile: DroidHooksFile
   settingsPath: string
   settings: Record<string, unknown>
+  /** settings.json bytes as read; null when absent. A NUL-filled file rebuilt from its .bak must be
+   * written even when the hooks are unchanged. */
+  settingsRaw: string | null
 }
 
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
-  const settingsPath = join(getFactoryDir(), 'settings.json')
-  const settings = readHooksJson(settingsPath)
+  const settingsPath = join(droidFactoryDir(), 'settings.json')
+  const { raw: settingsRaw, config: settings, unparsable } = readHooksJsonWithRaw(settingsPath)
+  const hooksFile = readDroidHooksFile(droidFactoryDir())
   if (!settings) {
-    return droidHookError(settingsPath, 'Could not parse Factory settings.json')
+    const detail = 'Could not parse Factory settings.json'
+    const managedHooksPresent =
+      !isCrashBlankedFileContent(hooksFile.raw) &&
+      hasManagedDroidHooks(hooksFile.events, getManagedScriptFileName())
+    return {
+      ...hooksJsonErrorStatus('droid', settingsPath, detail, unparsable),
+      managedHooksPresent,
+      ...(managedHooksPresent ? { additionalConfigPaths: [hooksFile.path] } : {})
+    }
   }
-  return { hooksFile: readDroidHooksFile(getFactoryDir()), settingsPath, settings }
+  return { hooksFile, settingsPath, settings, settingsRaw }
 }
 
 type DroidConfigUpdate = {
@@ -155,10 +164,11 @@ function writeDroidConfigFiles(files: DroidConfigFiles, command: string | null):
     getManagedScriptFileName(),
     command
   )
-  if (hooks) {
-    writeHooksJson(files.hooksFile.path, hooks)
+  // A crash-blanked file was rebuilt from its .bak, so it differs from the disk even when nothing changed.
+  if (hooks || (files.hooksFile.editable && isCrashBlankedFileContent(files.hooksFile.raw))) {
+    writeHooksJson(files.hooksFile.path, next.hooksFile.events)
   }
-  if (settingsHooks) {
+  if (settingsHooks || isCrashBlankedFileContent(files.settingsRaw)) {
     writeHooksJson(files.settingsPath, next.settings)
   }
   return next
@@ -179,7 +189,7 @@ function buildStatus(
 ): AgentHookInstallStatus {
   // Droid's merge: each hooks-file key replaces the same settings.json key.
   const effective: DroidHookEvents = {
-    ...(isPlainObject(settings.hooks) ? settings.hooks : {}),
+    ...(isPlainRecord(settings.hooks) ? settings.hooks : {}),
     ...hooksFile.events
   }
   const eventNames = DROID_EVENTS.map((event) => event.eventName)
@@ -263,7 +273,12 @@ export class DroidHookService {
         }
 
         const { hooks, settingsHooks, next } = nextDroidConfigFiles(
-          { hooksFile, settingsPath: remoteSettingsPath, settings: settingsSnapshot.config },
+          {
+            hooksFile,
+            settingsPath: remoteSettingsPath,
+            settings: settingsSnapshot.config,
+            settingsRaw: settingsSnapshot.raw
+          },
           'droid-hook.sh',
           command
         )

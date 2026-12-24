@@ -15,17 +15,22 @@ import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileBrowserProfiles } from '../browser/tab-navigation/use-mobile-browser-profiles'
+import { browserSessionProfileLabel } from '../../../src/shared/browser/profiles/browser-session-profile-label'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
   getMobileTerminalChatContinuationActions,
   resolveMobileTerminalChatContinuation
 } from './native-chat/history/mobile-terminal-chat-continuation-actions'
-import { continueMobileTerminalInChat } from './mobile-terminal-chat-continuation'
+import {
+  continueMobileTerminalInChat,
+  type MobileTerminalChatContinuationScope
+} from './mobile-terminal-chat-continuation'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
-import { useMobileAllowAutoCloseActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
   mobileSessionHeaderMenuScopeKey,
@@ -33,12 +38,55 @@ import {
 } from './mobile-header-menu-target'
 import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { isOwnBotHome } from '../../../src/shared/bots/bot-home-of'
 
 type Props = {
-  controller: MobileSessionController
+  controller: MobileSessionHeaderMoreMenuController
   anchorRef: RefObject<HostInstance | null>
   align?: 'end' | 'center'
 }
+
+export type MobileSessionHeaderMoreMenuController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'isFolderWorkspaceRoute'
+  | 'isFloatingWorkspaceRoute'
+  | 'headerMoreActionsTarget'
+  | 'setHeaderMoreActionsTarget'
+  | 'showAgentSessionHistoryAction'
+  | 'openAgentSessionHistory'
+  | 'canSplitTerminals'
+  | 'terminalSplitActive'
+  | 'setShowTerminalLayout'
+  | 'activeSessionTab'
+  | 'activeSessionTabId'
+  | 'sessionTabs'
+  | 'connState'
+  | 'createTabBusy'
+  | 'handleOpenQuickCommands'
+  | 'client'
+  | 'hostCapabilities'
+  | 'activeHandle'
+  | 'nativeChatController'
+  | 'nativeChatTranscriptIsLocalReadable'
+  | 'toggleTabChatView'
+  | 'terminalModes'
+  | 'toggleDisplayMode'
+  | 'setRenameTarget'
+  | 'handleClearTerminal'
+  | 'markdownDocs'
+  | 'copyMarkdownText'
+  | 'discardMarkdownLocalContent'
+  | 'readFileTab'
+  | 'browserHostSupport'
+  | 'handleBrowserHardReload'
+  | 'routeBot'
+  | 'bulkCloseActions'
+  | 'closeWithBulkActions'
+  | 'handleCreateTerminal'
+> &
+  MobileTerminalChatContinuationScope
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
@@ -57,6 +105,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     canSplitTerminals,
     terminalSplitActive,
     setShowTerminalLayout,
+    activeSessionTab,
     activeSessionTabId,
     sessionTabs,
     connState,
@@ -86,10 +135,27 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
-  const workerActions = useMobileAllowAutoCloseActions(
+  const workerActions = useMobileWorkerKeepOpenActions(
     controller.client,
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
   )
+  // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
+  const wantsBrowserProfiles =
+    (activeSessionTab?.type === 'browser' && Boolean(activeSessionTab.browserProfileId)) ||
+    (menu.visible && menuTab?.type === 'browser' && Boolean(menuTab.browserProfileId))
+  const browserProfiles = useMobileBrowserProfiles(controller.client, wantsBrowserProfiles)
+  const browserProfileLabel =
+    menuTab?.type === 'browser' && menuTab.browserProfileId && browserProfiles.length > 0
+      ? browserSessionProfileLabel(
+          browserProfiles.find((profile) => profile.id === menuTab.browserProfileId)?.label,
+          menuTab.browserProfileId,
+          t('session.browserProfile.default', 'Default')
+        )
+      : null
+  const browserProfileFooter =
+    browserProfileLabel !== null
+      ? `${t('session.browserProfile.title', 'Profile')} · ${browserProfileLabel}`
+      : null
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
     ...(showAgentSessionHistoryAction
@@ -138,7 +204,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     if (!tab) {
       return []
     }
-    // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
+    // Open a copy in terminal for a chat, resume in new chat for a terminal: [] for any other tab.
     const continueIn: ActionSheetAction[] = [
       ...getMobileNativeChatCliForkActions({
         controller,
@@ -234,12 +300,12 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             onPress: () =>
               tab.type === 'markdown'
                 ? controller.discardMarkdownLocalContent(tab)
-                : void controller.readFileTab(tab)
+                : void controller.readFileTab(tab, true)
           }
         ]
       }
       case 'browser':
-        // Back, forward, reload, Copy link and the system browser are on the page's own bar.
+        // Back, forward, reload, Copy link and the system browser are on the page's own bar or placeholder.
         return controller.browserHostSupport.hardReload
           ? [
               {
@@ -252,16 +318,22 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           : []
     }
   }
+  // A bot's Home stays open, as desktop's tab menu keeps it; the others still close from it.
+  const closeActions = (tab: MobileSessionTab) =>
+    tab.type === 'agent-session' && isOwnBotHome(controller.routeBot?.bot ?? null, tab.sessionId)
+      ? controller.bulkCloseActions(tab.id)
+      : controller.closeWithBulkActions(tab)
   return (
     <PullDownMenu
       visible={menu.visible}
       anchorRef={anchorRef}
       align={align}
+      footer={browserProfileFooter}
       // A builder, so a closed menu scans no tabs on the header's renders.
       groups={() => [
         [...tabRows(), ...workerActions],
         workspace,
-        menuTab ? controller.closeWithBulkActions(menuTab) : []
+        menuTab ? closeActions(menuTab) : []
       ]}
       onClose={() => setHeaderMoreActionsTarget(null)}
     />

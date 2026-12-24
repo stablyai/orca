@@ -32,15 +32,16 @@ import {
 import {
   launchedSelection,
   withLaunchReply,
-  withoutUnansweredLaunch,
-  withoutPendingHandle
+  withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
+import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 
-export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttachmentsModel) {
+export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const {
     worktreeId,
     client,
@@ -239,7 +240,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           terminalsRef.current = next
           return next
         })
-        subscribeToTerminal(createdHandle)
+        subscribeToTerminal(createdHandle, { intent: 'user' })
         if (options?.initialPrompt?.trim()) {
           void client
             .sendRequest(
@@ -277,7 +278,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
         }
       } else {
         // Clear old pending handles when create returns none so WebView-ready cannot subscribe stale state.
-        pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
+        clearPendingTerminalSelection(scope, created.id)
         activeHandleRef.current = null
         setActiveHandle(null)
       }

@@ -79,6 +79,11 @@ export function GitHubItemDialogPRTabs({
   const canUseFilesRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const checks = details?.checks ?? []
 
+  const hasFiles = canUseFilesRepoContext && files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
   return (
     <Tabs
       value={tab}
@@ -92,6 +97,7 @@ export function GitHubItemDialogPRTabs({
       />
       <TabsList
         variant="line"
+        aria-label={t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')}
         className="mx-4 mt-2 justify-start gap-3 border-b border-border/60 bg-transparent"
       >
         <TabsTrigger value="conversation" className="px-2">
@@ -127,6 +133,7 @@ export function GitHubItemDialogPRTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
             timelineItems={timelineItems}
@@ -222,7 +229,7 @@ export function GitHubItemDialogPRTabs({
                   repoId={effectiveRepoId ?? ''}
                   sourceContext={sourceContext}
                   prNumber={workItem.number}
-                  prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+                  prRepo={prRepo}
                   prUrl={workItem.url}
                   headSha={details?.headSha}
                   baseSha={details?.baseSha}

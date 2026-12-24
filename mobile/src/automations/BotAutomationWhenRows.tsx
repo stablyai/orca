@@ -55,6 +55,8 @@ export function BotAutomationWhenRows(props: {
   draft: Pick<BotAutomationDraft, 'eventsOnly' | 'rrule'>
   /** Its saved events; without them "Only on events" reads "Never". */
   hasEvents: boolean
+  /** A wait: it runs once, and the host refuses it a schedule but takes events. */
+  once?: boolean
   change: (patch: Partial<Pick<BotAutomationDraft, 'eventsOnly' | 'rrule'>>) => void
   /** Null where the agent's chat can't take the draft. */
   onSetUpEvents: (() => void) | null
@@ -86,11 +88,16 @@ export function BotAutomationWhenRows(props: {
       })
     })
 
+  const presets: PickerOption<Cadence>[] = props.once
+    ? []
+    : [
+        { value: 'hourly', label: t('automations.mobile.hourly', 'Hourly') },
+        { value: 'daily', label: t('automations.mobile.daily', 'Daily') },
+        { value: 'weekdays', label: t('automations.mobile.weekdays', 'Weekdays') },
+        { value: 'weekly', label: t('automations.mobile.weekly', 'Weekly') }
+      ]
   const cadences: PickerOption<Cadence>[] = [
-    { value: 'hourly', label: t('automations.mobile.hourly', 'Hourly') },
-    { value: 'daily', label: t('automations.mobile.daily', 'Daily') },
-    { value: 'weekdays', label: t('automations.mobile.weekdays', 'Weekdays') },
-    { value: 'weekly', label: t('automations.mobile.weekly', 'Weekly') },
+    ...presets,
     // A saved rule the presets can't draw is kept as it is; the phone has no rule editor.
     ...(preset === null
       ? [
@@ -105,9 +112,11 @@ export function BotAutomationWhenRows(props: {
       ? [
           {
             value: 'none' as const,
-            label: props.hasEvents
-              ? t('automations.botTarget.noSchedule', 'Only on events')
-              : t('automations.botTarget.never', 'Never')
+            label: props.once
+              ? t('automations.mobile.once', 'Once')
+              : props.hasEvents
+                ? t('automations.botTarget.noSchedule', 'Only on events')
+                : t('automations.botTarget.never', 'Never')
           }
         ]
       : []),

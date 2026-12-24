@@ -2,6 +2,10 @@
 
 <!-- Simple high-level explanation, in plain language. No jargon. -->
 
+## Problem
+
+<!-- What goes wrong, for whom? -->
+
 ## What Changed
 
 <!-- Describe the change clearly and keep scope tight. Cover the before and after as the user experiences it, and the mechanism you changed — not just the symptom. -->
@@ -75,4 +79,5 @@ Ensure no issues in: Security, Cross-platform support (Linux, Windows, Mac), Rem
 - [ ] Screenshots/GIFs/videos use seeded data, fixtures or mockups only
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
+- [ ] `pnpm check:changed` passes (CI runs the full lint, typecheck, test, and build)
+- [ ] (Outside contributors) I've read the [Community PRs](https://github.com/stablyai/orca/blob/main/.github/CONTRIBUTING.md#community-prs) note

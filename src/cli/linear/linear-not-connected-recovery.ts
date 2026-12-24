@@ -12,7 +12,7 @@ export function linearConnectCommand(): string {
 export function linearConnectOnServerSteps(server: RemoteServerSelection): string {
   // No pipeline or binary name: the server's shell and installed CLI name may differ from this one's.
   // `--environment local` keeps a server shell that inherits a pairing selection on that server.
-  return `The paired Orca server selected by ${server.label} keeps its own Linear connection. Connect it on the server itself: run the Orca CLI's \`linear connect --environment local\` there, with the API key on stdin.`
+  return `The paired Orca server selected by ${server.label} keeps its own Linear connection. Add it in Orca under Settings > Integrations > Linear, with that server picked in the Host menu. Or on the server itself, run the Orca CLI's \`linear connect --environment local\` with the API key on stdin.`
 }
 
 /** The runtime cannot know how this shell addressed it, so only the CLI can name the server. */

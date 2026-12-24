@@ -23,7 +23,7 @@ import {
   transcriptPollUpdate
 } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
-import { ClaudeOwedNotificationExpiryTimers } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-notification-expiry-timers'
+import { RelayStatusExpiryTimers } from './agent-hook-expiry-timers'
 import { AgentHookStopTranscriptReads } from './agent-hook-stop-transcript-reads'
 
 const ASSISTANT_MESSAGE_RETRY_ATTEMPTS = 5
@@ -57,7 +57,7 @@ export class AgentHookResultRetryScheduler {
   private transcriptPollScheduler: AgentTranscriptPollScheduler<TranscriptPoll>
   private host: AgentHookResultRetryHost
   private readonly claudeHelperKills: ClaudeHelperKillPoller
-  private claudeOwedNotificationExpiry: ClaudeOwedNotificationExpiryTimers
+  readonly expiryTimers: RelayStatusExpiryTimers
   readonly stopTranscriptReads: AgentHookStopTranscriptReads
 
   constructor(host: AgentHookResultRetryHost) {
@@ -69,11 +69,15 @@ export class AgentHookResultRetryScheduler {
     this.claudeHelperKills = new ClaudeHelperKillPoller(host.state, {
       current: (paneKey) => host.state.lastStatusByPaneKey.get(paneKey),
       publish: (event) => {
-        host.applyEvent(event, 'claude')
+        const stored = host.applyEvent(event, 'claude')
+        if (stored) {
+          // An ended task can owe a notification whose hook never arrives.
+          this.expiryTimers.arm('claude', stored.paneKey)
+        }
       },
       listening: host.isListening
     })
-    this.claudeOwedNotificationExpiry = new ClaudeOwedNotificationExpiryTimers(host.state)
+    this.expiryTimers = new RelayStatusExpiryTimers(host)
     this.transcriptPollScheduler = new AgentTranscriptPollScheduler(
       CODEX_SUBAGENT_POLL_MS,
       (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
@@ -88,21 +92,13 @@ export class AgentHookResultRetryScheduler {
     this.stopTranscriptReads.clearAll()
     this.transcriptPollScheduler.clearAll()
     this.claudeHelperKills.clearAll()
-    this.claudeOwedNotificationExpiry.clearAll()
+    this.expiryTimers.clearAll()
   }
 
-  /** No hook fires when Claude never sends an owed task notification; restate the row ourselves. */
-  armClaudeOwedNotificationExpiry(
-    source: AgentHookSource,
-    paneKey: string,
-    env?: string,
-    version?: string
-  ): void {
-    this.claudeOwedNotificationExpiry.arm(paneKey, (row) => {
-      if (this.host.isListening()) {
-        this.host.applyEvent(row, source, env, version)
-      }
-    })
+  clearPane(paneKey: string): void {
+    this.clearAssistantMessageRetry(paneKey)
+    this.clearTranscriptPoll(paneKey)
+    this.expiryTimers.clear(paneKey)
   }
 
   clearAssistantMessageRetry(paneKey: string): void {

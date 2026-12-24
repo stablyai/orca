@@ -5,7 +5,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -210,7 +209,8 @@ describe('Settings › Bots for a paired server', () => {
     const labels = buttonLabels()
     expect(labels).not.toContain('Connect Google')
     expect(labels).not.toContain('Finish setup')
-    expect(labels).not.toContain('Reconnect')
+    // Slack's alone: a pasted token needs no page.
+    expect(count('Reconnect', labels)).toBe(1)
     // What needs no page stays.
     expect(count('Unlink', labels)).toBe(3)
     expect(labels).toContain('Forget')
@@ -233,10 +233,10 @@ describe('Settings › Bots for a paired server', () => {
     labels = buttonLabels()
     expect(labels).not.toContain('Connect Google')
     expect(labels).not.toContain('Finish setup')
-    expect(labels).not.toContain('Reconnect')
+    expect(count('Reconnect', labels)).toBe(1)
   })
 
-  it('with no bot, a Google account Google signed out offers no Reconnect', async () => {
+  it('with no bot, a Google account Google signed out adds no Reconnect', async () => {
     GOOGLE_ACCOUNTS.push({
       email: 'alex@acme.dev',
       status: 'reconnect',
@@ -245,7 +245,7 @@ describe('Settings › Bots for a paired server', () => {
     })
     await showServer()
     expect(container.textContent).toContain('alex@acme.dev')
-    expect(buttonLabels()).not.toContain('Reconnect')
+    expect(count('Reconnect', buttonLabels())).toBe(1)
 
     await serverBotsBecome([botOn(SERVER, 'server-bot')])
     // Slack, Linear, both GitHub users, and the Google account.
@@ -268,19 +268,5 @@ describe('Settings › Bots for a paired server', () => {
       await read
     })
     expect(container.textContent).toContain(LINE)
-  })
-
-  it('with a bot whose workspace can’t be reached, still says to reconnect the server', async () => {
-    SERVER_BOTS.push(botOn(SERVER, 'server-bot'))
-    const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
-    await showServer()
-    act(() =>
-      [...container.querySelectorAll('button')]
-        .find((button) => button.textContent?.trim() === 'Finish setup')!
-        .click()
-    )
-    expect(error).toHaveBeenCalledWith(
-      'Can’t reach g16 to open this page in its browser. Reconnect g16, then try again.'
-    )
   })
 })

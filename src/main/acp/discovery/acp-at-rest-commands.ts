@@ -22,7 +22,7 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
 import { enterAcpListingAccount } from './acp-listing-account'
 import { acpListingSessionDiscard } from './acp-listing-session-discard'
@@ -210,7 +210,9 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   join(deps.dataDirectory, 'acp-command-sessions', spec.agent),
                   deps.logger
                 ))
-              args = await listing.argsInSessionFolder(folder.path, args, launch.env)
+              args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
+                antigravityChatAuth: auth
+              })
               gated.throwIfAborted()
               check()
             }
@@ -221,7 +223,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   env: { ...launch.env, ...skill?.env },
                   args: [...invocation.prefixArgs, ...args]
                 },
-                { clientInfo: acpClientInfo(launchSpec) }
+                acpConnectionProtocolOptions(launchSpec)
               )
             )
             owned = connection
@@ -244,13 +246,14 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               })
             )
             discovery.answer.then(answer, fail)
-            const evidence = await discovery.completion
-            const close = evidence.result
-            if (evidence.error || close?.root !== 'exited' || close.tree !== 'exited') {
+            const outcome = await discovery.completion
+            const close = outcome.result
+            const unproven = close?.tree ? close.tree !== 'exited' : close?.killDelivered === true
+            if ('error' in outcome || close?.root !== 'exited' || unproven) {
               deps.logger?.warn('ACP command discovery close evidence', {
                 scope: 'acp-command-discovery',
                 result: close,
-                error: evidence.error
+                error: outcome.error
               })
             }
             // Managed root completion ends this disposable owner; tree findings stay diagnostic.

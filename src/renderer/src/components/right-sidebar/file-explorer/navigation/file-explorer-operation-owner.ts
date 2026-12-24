@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import {
@@ -20,7 +20,6 @@ import {
   resolveOwner,
   runtimeEnvironmentIdForWorkspaceOwner
 } from '@/lib/workspace/ownership/resolve-owner'
-import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
@@ -41,7 +40,8 @@ export type FileExplorerOperationRoute = {
 
 export type FileExplorerOperationGuard = {
   route: FileExplorerOperationRoute
-  assertCurrent: () => FileExplorerOperationRoute
+  /** `provenRuntimeId`: the runtime an import's probe proved, which a woken host answers as. */
+  assertCurrent: (provenRuntimeId?: string) => FileExplorerOperationRoute
 }
 
 export type FileExplorerOwnerState = Pick<
@@ -226,8 +226,8 @@ export function captureFileExplorerOperationGuard(
   }
   return {
     route: guardedRoute,
-    assertCurrent: () => {
-      generationGuard.assertCurrent()
+    assertCurrent: (provenRuntimeId) => {
+      generationGuard.assertCurrent(provenRuntimeId)
       if (
         getExpectedSshConnectionGeneration(useAppStore.getState(), operationRoute) !==
         expectedSshConnectionGeneration

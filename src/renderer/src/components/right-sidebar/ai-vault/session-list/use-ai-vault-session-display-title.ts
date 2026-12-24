@@ -1,6 +1,7 @@
 import { structuredChatDisplayName } from '../../../../../../shared/agent-session/view/structured-chat-row-name'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getSavedTerminalSessionName,
   subscribeTerminalSessionNames
@@ -19,13 +20,9 @@ export function useAiVaultSessionDisplayTitle(
   originalPane?: AiVaultOriginalPaneTarget | null
 ): { title: string; forked: boolean } {
   const owner = session.structuredSession
-  const customLabel = useAppStore((state) => {
+  const customLabel = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) => {
     const tab = owner
-      ? structuredChatTabBySessionId(
-          state.unifiedTabsByWorktree,
-          owner.workspaceId,
-          owner.sessionId
-        )
+      ? structuredChatTabBySessionId(unifiedTabsByWorktree, owner.workspaceId, owner.sessionId)
       : undefined
     return tab?.agentSessionAgent === session.agent &&
       (tab.executionHostId ?? 'local') === session.executionHostId
@@ -57,7 +54,12 @@ export function useAiVaultSessionDisplayTitle(
   }
   return owner
     ? {
-        title: structuredChatDisplayName(customLabel, naming.name, session.title),
+        title: structuredChatDisplayName(
+          customLabel,
+          naming.name,
+          session.title,
+          naming.userNamed ? 'user' : undefined
+        ),
         forked: naming.forkSourceId !== null
       }
     : { title: terminalTabTitle || savedTerminalName || session.title, forked: false }

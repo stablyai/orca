@@ -22,7 +22,7 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
 > = {
   '--tab-bar': ['--card'],
   // Why the shallow mixes: the contrast check judges a theme's own active-tab text at these
-  // levels; main.css paints deeper (10% / 14%), and tab-contrast-mix.ts lowers that mix when needed
+  // levels; plugin themes paint deeper (10% / 14%), and tab-contrast-mix.ts lowers that mix when needed
   // so an app theme's active tab never reads worse than here.
   '--tab-active': {
     light: { mixForeground: 4, into: '--tab-bar' },
@@ -65,12 +65,9 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     dark: { tint: '--muted-foreground', percent: 83, into: '--chat-canvas' }
   },
   '--chat-code-foreground': { mixForeground: 85, into: '--chat-canvas' },
-  '--chat-inline-code-foreground': ['--chat-code-foreground'],
+  '--chat-inline-code-foreground': ['--chat-foreground'],
   '--chat-inline-code-border': tint('--foreground', 9, 8),
-  '--chat-inline-code': {
-    light: { mixForeground: 4, into: '--chat-canvas' },
-    dark: { tint: '--foreground', percent: 6 }
-  },
+  '--chat-inline-code': tint('--foreground', 6, 10),
   '--chat-code-block': {
     light: { mixForeground: 2, into: '--chat-canvas' },
     dark: { tint: '--foreground', percent: 3.5 }

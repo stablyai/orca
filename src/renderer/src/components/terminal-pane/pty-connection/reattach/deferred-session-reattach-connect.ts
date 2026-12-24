@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import {
   NOT_REOPENED,
   reopenPaneAfterMissingReattach
@@ -15,9 +16,9 @@ import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distr
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
+import { showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
 import {
   buildDeferredReattachConnectFields,
@@ -32,8 +33,16 @@ import {
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
-/** Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane. */
-type ReattachOptions = { afterMainStart?: true; userAct?: true; wslUserAct?: true }
+/**
+ * `afterMainStart` attaches to the terminal main just started for the pane.
+ * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
+ */
+type ReattachOptions = {
+  afterMainStart?: true
+  startIfGone?: true
+  userAct?: true
+  wslUserAct?: true
+}
 
 export function startDeferredSessionReattach(
   session: ConnectPanePtySession,
@@ -164,6 +173,7 @@ function connectDeferredSessionReattach(
     reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
+  const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -210,22 +220,12 @@ function connectDeferredSessionReattach(
       }
       if (!result && paneOwnerChanged) {
         await abandonPendingSerializer()
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
       if (!result && paneOwnerUnverified) {
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
@@ -237,6 +237,18 @@ function connectDeferredSessionReattach(
         }
         if (!session.deps.isVisibleRef.current) {
           startMainPaneOnFirstView(session, () => void startFreshInstead())
+          return NOT_REOPENED
+        }
+        if (options.startIfGone) {
+          session.mainStartAttach = null
+        } else if (options.afterMainStart) {
+          // Main started this terminal and it already ended; an exited status draws its own overlay.
+          if (
+            useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !==
+            'exited'
+          ) {
+            showPaneTerminalEnded(session)
+          }
           return NOT_REOPENED
         }
         // Why the binding stays: main's start reuses its id, which carries the terminal's history.
@@ -279,12 +291,7 @@ function connectDeferredSessionReattach(
         message.includes(PANE_OWNER_CHANGED_ERROR)
       ) {
         outputCallbacks.callbacks.onError(message)
-        armPaneOwnerRetry(
-          session,
-          outputCallbacks.generation,
-          () => retrySameTarget(),
-          coldRestoreStartup
-        )
+        armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
@@ -306,9 +313,9 @@ function connectDeferredSessionReattach(
       session.mainStartAttach = null
     }
   })
-  // Switch point: main clears the gone terminal's binding before this reattach's fresh start.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
-  }
+  // Main clears the gone terminal's binding before this reattach's fresh start.
+
+  holdInPlaceResumeUntilSettled(session, coldRestoreStartup, outcome)
+
   return outcome
 }

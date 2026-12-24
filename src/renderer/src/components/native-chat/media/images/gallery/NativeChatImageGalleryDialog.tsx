@@ -1,14 +1,24 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { toast } from 'sonner'
+import { MessageSquare } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
+import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
   acquireLocalImageSrcLease,
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { useTranslate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesInput } from '../../../../../../../shared/keybindings/matching-input'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
+import { useNativeChatImageOriginal } from '../native-chat-image-original'
 import { NativeChatImageActionsMenu } from '../NativeChatImageActionsMenu'
+import { NativeChatImageDownloadButton } from '../NativeChatImageDownloadButton'
 import type { NativeChatGalleryEntry } from './native-chat-image-gallery-capture'
 import type { NativeChatGalleryCloseReason } from './NativeChatImageGallery'
 
@@ -42,6 +52,7 @@ export function NativeChatImageGalleryDialog({
   fileLinkContext,
   canStep,
   onStep,
+  onBlocked,
   onClose,
   onCloseAutoFocus
 }: {
@@ -55,6 +66,7 @@ export function NativeChatImageGalleryDialog({
   fileLinkContext: NativeChatFileLinkContext | null
   canStep: Record<StepDirection, boolean>
   onStep: (direction: StepDirection) => void
+  onBlocked: () => void
   onClose: (reason: NativeChatGalleryCloseReason) => void
   onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
@@ -65,27 +77,51 @@ export function NativeChatImageGalleryDialog({
   const stepDirection = useRef<StepDirection | null>(null)
   const menuWasOpen = useRef(false)
   const { image } = entry
-  const local = image.source.kind === 'local' ? image.source : null
+  const local = open && image.source.kind === 'local' ? image.source : null
   const read = useLocalImageSrcResult(
     local?.rawSrc,
     local?.filePath ?? '',
     local?.connectionId,
     local?.runtimeContext,
-    local?.access
+    local?.access,
+    undefined,
+    image.validatedSrc
   )
-  const readable =
-    image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : undefined
+  const [loaded, setLoaded] = useState<{ key: string; cacheKey: string | null; src?: string }>()
+  const hasDecoded = open && loaded?.key === entry.key && loaded.cacheKey === read.cacheKey
+  const decodedSrc = hasDecoded ? loaded.src : undefined
+  const preview = read.status === 'loading' ? decodedSrc : undefined
+  const original = image.source.kind === 'url' ? image.source.url : (preview ?? read.src)
+  const { src: readable, blocked } = useNativeChatImageOriginal(
+    original,
+    decodedSrc ?? image.validatedSrc
+  )
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable
   const src = decoded ? readable : undefined
-  const failed = !decoded || (!readable && read.status === 'failed')
-  // Copy waits for this entry's image to load: a loading or failed image offers none.
-  const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
-  const copySrc =
-    src && loaded?.key === entry.key && loaded.src === src
-      ? copyableNativeChatImageSrc(src)
-      : undefined
+  const readFailed = local !== null && read.status === 'failed'
+  const failed = blocked || !decoded || readFailed
+  const rejected = blocked || (!decoded && image.label !== undefined && !image.validatedSrc)
+  useLayoutEffect(() => {
+    if (open && rejected && !hasDecoded) {
+      onBlocked()
+    }
+  }, [hasDecoded, onBlocked, open, rejected])
+  if (loaded && !hasDecoded) {
+    setLoaded(undefined)
+  } else if (loaded?.src && decodedSrc !== src) {
+    // Release the old URL but remember that this entry already opened.
+    setLoaded({ key: loaded.key, cacheKey: loaded.cacheKey })
+  }
+  // A key lease alone cannot keep the decoded blob alive through a slow reread.
+  useLayoutEffect(() => {
+    if (read.cacheKey && decodedSrc) {
+      return holdLocalImageUrl(decodedSrc)
+    }
+    return undefined
+  }, [decodedSrc, read.cacheKey])
+  const loadedOriginal = src === decodedSrc && (!local || read.status === 'ready') ? src : undefined
 
   // Pin the next image before the previous one lets go: releasing can prune and revoke it.
   const lease = useRef<(() => void) | undefined>(undefined)
@@ -125,8 +161,6 @@ export function NativeChatImageGalleryDialog({
 
   const step = (direction: StepDirection): void => {
     setMenuOpen(false)
-    // Stepping back to an image remounts it: its earlier load says nothing about the new one.
-    setLoaded(null)
     stepDirection.current = direction
     onStep(direction)
   }
@@ -138,17 +172,57 @@ export function NativeChatImageGalleryDialog({
     <span
       role={status ? 'status' : undefined}
       aria-busy={status ? undefined : true}
-      className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
+      className="flex max-w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
     >
-      {text}
+      <span className="truncate">{text}</span>
+      {status && read.cacheKey ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={read.retry}
+        >
+          {t('common.retry', 'Retry')}
+        </Button>
+      ) : null}
     </span>
   )
 
   const loading = chip(t('components.native-chat.imageGallery.loading', 'Loading image…'), false)
+  // Notes need a pointer and a keyboard, so phones view images only, as in the message's own viewer.
+  const annotate =
+    loadedOriginal && entry.annotate && !window.matchMedia('(pointer: coarse)').matches
+      ? entry.annotate
+      : null
+  const startAnnotating = (): void => {
+    if (!annotate) {
+      return
+    }
+    // The image's row takes it first; only then does this viewer close, so the image is never left
+    // with no viewer at all.
+    if (!annotate()) {
+      toast(
+        t(
+          'components.native-chat.imageGallery.annotateUnavailable',
+          'This image is no longer on screen. Close the preview and open it again to annotate.'
+        )
+      )
+      return
+    }
+    // The message's own viewer takes over: this one closes without handing focus back first.
+    handingOff.current = true
+    flushSync(() => {
+      setMenuOpen(false)
+      onClose('handoff')
+    })
+  }
+  const annotateLabel = t('components.native-chat.notes.annotate', 'Annotate')
 
   return (
     <PanZoomImageDialog
       gallery
+      canCopy={Boolean(loadedOriginal)}
       data-native-chat-image-gallery=""
       aria-describedby={descriptionId}
       open={open}
@@ -156,7 +230,9 @@ export function NativeChatImageGalleryDialog({
       src={src}
       imageKey={entry.key}
       onImageError={() => setUndecodable(readable ?? null)}
-      onImageLoad={() => setLoaded(src ? { key: entry.key, src } : null)}
+      onImageLoad={() =>
+        setLoaded(src ? { key: entry.key, cacheKey: read.cacheKey, src } : undefined)
+      }
       title={image.title}
       showTitle
       fallback={
@@ -173,11 +249,20 @@ export function NativeChatImageGalleryDialog({
       }
       // A download takes a while; an in-memory local image shows within a frame, so no chip flashes.
       loadingFallback={src && /^https?:/i.test(src) ? loading : undefined}
-      data-native-chat-copy-image-src={copySrc}
+      data-native-chat-copy-image-src={copyableNativeChatImageSrc(loadedOriginal)}
       onInteractOutside={keepPreviewOpenForChatMenu}
       onPrevious={canStep.previous ? () => step('previous') : null}
       onNext={canStep.next ? () => step('next') : null}
       onKeyDown={(event) => {
+        if (
+          annotate &&
+          keybindingMatchesInput('C', event, getShortcutPlatform()) &&
+          !(event.target instanceof Element && event.target.closest('[role=menu],[role=listbox]'))
+        ) {
+          event.preventDefault()
+          startAnnotating()
+          return
+        }
         // Arrows inside the actions menu move through it, never through the images.
         if (
           (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
@@ -224,24 +309,59 @@ export function NativeChatImageGalleryDialog({
         </>
       }
       toolbarActions={
-        image.actions ? (
-          <NativeChatImageActionsMenu
-            href={image.actions.href}
-            isFile={image.actions.isFile}
-            fileLinkContext={fileLinkContext}
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            restoresFocus={() => !handingOff.current && open}
-            onRun={(action) => {
-              handingOff.current = true
-              flushSync(() => {
-                setMenuOpen(false)
-                onClose('handoff')
-              })
-              void action.run()
-            }}
-          />
-        ) : null
+        <>
+          {loadedOriginal ? (
+            <NativeChatImageDownloadButton
+              src={loadedOriginal}
+              title={image.title}
+              source={
+                image.source.kind === 'local'
+                  ? { path: image.source.filePath }
+                  : { url: image.source.url }
+              }
+            />
+          ) : null}
+          {annotate ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={annotateLabel}
+                  aria-keyshortcuts="C"
+                  onClick={startAnnotating}
+                >
+                  <MessageSquare />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={4}>
+                <span className="flex items-center gap-2">
+                  {annotateLabel}
+                  <ShortcutKeyCombo size="compact" keys={['C']} />
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
+          {image.actions ? (
+            <NativeChatImageActionsMenu
+              href={image.actions.href}
+              isFile={image.actions.isFile}
+              fileLinkContext={fileLinkContext}
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              restoresFocus={() => !handingOff.current && open}
+              onRun={(action) => {
+                handingOff.current = true
+                flushSync(() => {
+                  setMenuOpen(false)
+                  onClose('handoff')
+                })
+                void action.run()
+              }}
+            />
+          ) : null}
+        </>
       }
     />
   )

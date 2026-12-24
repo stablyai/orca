@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   persistWorktreeSortOrderByHost,
   type PersistedSortOrderByHost
 } from '@/lib/workspace/persistence/worktree-sort-order-persistence'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  NO_LIVE_SMART_SORT_SOURCES,
-  rankWorktreesForSort
-} from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import { rankWorktreesForSort } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import {
   ranksFollowPersistedOrder,
   smartSortPhase
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort-phase'
+import { createIncrementalStampSortTracker } from './incremental-stamp-sort'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -24,6 +23,11 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  createSortOrderPersistCoalescer,
+  type SortOrderPersistCoalescer
+} from './sort-order-persist-coalescer'
 
 const EMPTY_REPO_MAP = new Map<string, Repo>()
 
@@ -36,12 +40,23 @@ function useSettledSidebarWorktreeSortOrder(args: {
   // repoMap is only consulted by the 'repo' comparator; gate it so unrelated repo updates do not re-sort.
   const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   // Coalesce sort bumps so bursts cannot make rows jump.
-  const settledSortEpoch = useAppStore((s) => s.settledSortEpoch)
-  const sortOrderEpoch = useAppStore((s) => s.sortOrderEpoch)
+  const settledSortEpoch = useAppStoreKey('settledSortEpoch')
+  const sortOrderEpoch = useAppStoreKey('sortOrderEpoch')
 
   // Why a latching ref: a live signal makes Smart authoritative for the session, even after that activity ends.
   const sessionHasHadLiveSmartSignal = useRef(false)
   const lastPersistedSortOrderByHost = useRef<PersistedSortOrderByHost | null>(null)
+  const coalescerRef = useRef<SortOrderPersistCoalescer | null>(null)
+  coalescerRef.current ??= createSortOrderPersistCoalescer((ids) => {
+    if (isSecondaryAppWindow()) {
+      return
+    }
+    persistWorktreeSortOrderByHost(
+      useAppStore.getState(),
+      ids.map(getWorktreeIdFromHostIdentity),
+      (lastPersistedSortOrderByHost.current ??= new Map())
+    )
+  })
   // Why: cold Smart and Manual fallback rows rank by sortOrder and never persist it, so they can follow another client's save without looping.
   const followsPersistedRanks = ranksFollowPersistedOrder(
     sortBy,
@@ -61,6 +76,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,
       repoMap: sortRepoMap,
+      // oxlint-disable-next-line react/purity -- smart-sort intentionally snapshots wall time on each recompute.
       now: Date.now(),
       sources: {
         tabsByWorktree: state.tabsByWorktree,
@@ -100,23 +116,40 @@ function useSettledSidebarWorktreeSortOrder(args: {
   }, [recomputedSort.detectedLiveSmartSignal])
 
   // Why: only persist during live sessions so cold start reads the persisted order instead of overwriting it.
+  // Secondary pop-out windows skip automatic smart-sort writes so they cannot fight or duplicate the primary window.
   useEffect(() => {
+    const coalescer = coalescerRef.current!
+    if (isSecondaryAppWindow()) {
+      coalescer.cancel()
+      lastPersistedSortOrderByHost.current = null
+      return
+    }
     if (smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live') {
+      // Flush any trailing live smart order before leaving live (e.g. Smart -> Manual) so the on-screen order is not lost.
+      coalescer.flush()
       // Why: clear the dedupe cache outside live Smart so returning after Manual or external saves still writes.
       lastPersistedSortOrderByHost.current = null
       return
     }
     if (sortedIds.length === 0) {
+      coalescer.cancel()
       lastPersistedSortOrderByHost.current = null
       return
     }
-    // Why: sortOrder lives in each host's worktreeMeta, so persist each host's ids on that host.
-    persistWorktreeSortOrderByHost(
-      useAppStore.getState(),
-      sortedIds.map(getWorktreeIdFromHostIdentity),
-      (lastPersistedSortOrderByHost.current ??= new Map())
-    )
+    coalescer.schedule(sortedIds)
   }, [sortedIds, sortBy])
+
+  // Unmount flushes pending writes; close dispatches beforeunload while mounted so IPC precedes main's quit flush.
+  useEffect(() => {
+    const flush = (): void => {
+      coalescerRef.current?.flush()
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
+  }, [])
 
   return sortedIds
 }
@@ -129,22 +162,16 @@ function useStampSidebarWorktreeSortOrder(args: {
   const { repoMap, sortBy } = args
   const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const ranked = useMemo(
-    () =>
-      rankWorktreesForSort({
-        worktrees: getIndexedAllWorktrees(worktreesByRepo).filter(
-          (worktree) => !worktree.isArchived
-        ),
-        sortBy,
-        latched: false,
-        repoMap: sortRepoMap,
-        // Stamps read no clock and no live sources.
-        now: 0,
-        sources: NO_LIVE_SMART_SORT_SOURCES
-      }).sorted.map(getWorktreeHostIdentity),
-    [worktreesByRepo, sortRepoMap, sortBy]
+  const [sortTracker] = useState(createIncrementalStampSortTracker)
+  const sortState = useMemo(
+    () => sortTracker.advance(worktreesByRepo, sortBy, sortRepoMap),
+    [sortTracker, worktreesByRepo, sortRepoMap, sortBy]
   )
-  const sortedIds = useReusedArrayIdentity(ranked)
+  // Why effect: React can replay or discard render, so commit incremental state only after commit.
+  useEffect(() => {
+    sortTracker.commit(sortState)
+  }, [sortTracker, sortState])
+  const sortedIds = useReusedArrayIdentity(sortState.sortedIds)
   // Why: main's sleeping retention lives as long as this list.
   useSidebarListSession()
   return sortedIds

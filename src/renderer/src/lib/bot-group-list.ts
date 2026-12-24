@@ -3,9 +3,10 @@ import { useSyncExternalStore } from 'react'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
-import { botHostTarget, forEachBotHost } from './bot-hosts'
+import { botHostTarget, callBotRpc, forEachBotHost } from './bot-hosts'
 import {
   publishBotGroups,
   readBotGroups,
@@ -22,6 +23,12 @@ type OpenRead = {
   finish: (groups: readonly BotGroup[] | undefined) => void
 }
 const openReads = new Map<ExecutionHostId, OpenRead>()
+type SidebarOrders = Map<string, BotGroup['sidebarOrder']>
+// Per host, the places being saved: as dropped, and as the host last confirmed them.
+const pendingOrders = new Map<
+  ExecutionHostId,
+  { drops: number; shown: SidebarOrders; saved: SidebarOrders }
+>()
 
 /** Re-reads one host's groups; a slower earlier read never undoes a later one. */
 export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSignal): Promise<void> {
@@ -40,7 +47,8 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
         signal
       )
       if (requests.get(hostId) === read) {
-        publishBotGroups(result.groups, hostId)
+        // A list read while a drop is saving may predate it.
+        publishBotGroups(withOrders(result.groups, pendingOrders.get(hostId)?.shown), hostId)
         publishedGroups = readBotGroupsOnHost(hostId)
       }
     })
@@ -52,6 +60,57 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
     })
   requests.set(hostId, read)
   return read
+}
+
+function withOrders(
+  groups: readonly BotGroup[],
+  orders: SidebarOrders | undefined
+): readonly BotGroup[] {
+  return orders
+    ? groups.map((group) =>
+        orders.has(group.id) ? { ...group, sidebarOrder: orders.get(group.id) } : group
+      )
+    : groups
+}
+
+function publishOrders(hostId: ExecutionHostId, orders: SidebarOrders): void {
+  const groups = readBotGroupsOnHost(hostId)
+  if (groups) {
+    publishBotGroups(withOrders(groups, orders), hostId)
+  }
+}
+
+/** Saves dropped groups' places. Shown at once, so a drop made before this one lands builds on it. */
+export async function reorderBotGroups(
+  hostId: ExecutionHostId,
+  dropped: ReadonlyMap<string, number>
+): Promise<void> {
+  const pending = pendingOrders.get(hostId) ?? { drops: 0, shown: new Map(), saved: new Map() }
+  pendingOrders.set(hostId, pending)
+  pending.drops += 1
+  for (const { id, sidebarOrder } of readBotGroupsOnHost(hostId) ?? []) {
+    if (dropped.has(id) && !pending.saved.has(id)) {
+      pending.saved.set(id, sidebarOrder)
+    }
+  }
+  dropped.forEach((sidebarOrder, id) => pending.shown.set(id, sidebarOrder))
+  publishOrders(hostId, pending.shown)
+  try {
+    await settleAllOrThrowFirst(
+      [...dropped].map(async ([groupId, sidebarOrder]) => {
+        await callBotRpc({ hostId }, 'bots.groups.reorder', { groupId, sidebarOrder })
+        pending.saved.set(groupId, sidebarOrder)
+      })
+    )
+  } finally {
+    pending.drops -= 1
+    if (pending.drops === 0) {
+      pendingOrders.delete(hostId)
+      publishOrders(hostId, pending.saved)
+      // Replaces any read sent before the last write landed.
+      void refreshBotHostGroups(hostId).catch(console.error)
+    }
+  }
 }
 
 /** Re-reads every listed host's groups. */
@@ -136,14 +195,5 @@ const subscribeToNothing = (): (() => void) => () => {}
 /** Every listed host's groups; while `enabled` is false, none, and nothing is read. */
 export function useBotGroups(enabled = true): readonly BotGroup[] {
   const read = enabled ? readBotGroups : readNoGroups
-  return useSyncExternalStore(enabled ? watchBotGroups : subscribeToNothing, read, read)
-}
-
-const readHasGroup = (): boolean => readBotGroups().length > 0
-const readNoGroup = (): boolean => false
-
-/** `useBotGroups(enabled).length > 0`, re-rendering only when that flips. */
-export function useHasBotGroup(enabled: boolean): boolean {
-  const read = enabled ? readHasGroup : readNoGroup
   return useSyncExternalStore(enabled ? watchBotGroups : subscribeToNothing, read, read)
 }

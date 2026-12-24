@@ -10,7 +10,9 @@ export const RemoteOwnedPeerRun = lazyZodSchema(() =>
   z.object({
     runId: z.string().min(1).max(256),
     conversationId: z.string().min(1).max(256),
-    label: z.string().min(1).max(256)
+    label: z.string().min(1).max(256),
+    // Sender's coordinator-approvals switch was on; older receivers strip and ignore it.
+    coordinatorApprovalsEnabled: z.boolean().optional()
   })
 )
 export type RemoteOwnedPeerRun = z.infer<typeof RemoteOwnedPeerRun>

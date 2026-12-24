@@ -93,20 +93,23 @@ export function mobileNativeChatHostOutage(
   }
 }
 
+export type MobileNativeChatHostOutageSession = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'nativeChatOverlayInputLockReason'
+  | 'presentedConnState'
+  | 'pairedHostState'
+  | 'connectionVerdict'
+  | 'showConnectionRetry'
+  | 'forceReconnectHost'
+  | 'workspaceServer'
+  | 'lastConnectedAt'
+  | 'nativeChatController'
+>
+
 /** A session chat's outage line, shown only while its composer is locked for a lost link. */
 export function useMobileSessionNativeChatHostOutage(
-  session: Pick<
-    MobileSessionController,
-    | 'hostId'
-    | 'nativeChatOverlayInputLockReason'
-    | 'pairedHostState'
-    | 'connectionVerdict'
-    | 'showConnectionRetry'
-    | 'forceReconnectHost'
-    | 'workspaceServer'
-    | 'lastConnectedAt'
-    | 'nativeChatController'
-  >,
+  session: MobileNativeChatHostOutageSession,
   hostName: string,
   t: Translate
 ): MobileNativeChatHostOutage | null {
@@ -114,6 +117,14 @@ export function useMobileSessionNativeChatHostOutage(
   const { hostId, forceReconnectHost: forceReconnect } = session
   const savedAt = session.nativeChatController.nativeChatSession.savedAt
   if (session.nativeChatOverlayInputLockReason !== 'disconnected') {
+    return null
+  }
+  // Hide transient self-healing drops during the calm window; escalated verdicts and auth failures still show at once.
+  if (
+    session.presentedConnState === 'connected' &&
+    !isConnectionOutage(session.connectionVerdict) &&
+    session.connectionVerdict.kind !== 'auth-failed'
+  ) {
     return null
   }
   return mobileNativeChatHostOutage(
