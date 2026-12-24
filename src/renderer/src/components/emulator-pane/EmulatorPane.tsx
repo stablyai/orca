@@ -55,15 +55,21 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
-  const isAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
-  const { busy, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
+  const streamsFromAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
+  const isAndroid =
+    streamsFromAndroid ||
+    devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
+  const platform = isAndroid ? 'android' : 'ios'
+  const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
-    deviceName: displayName
+    deviceName: displayName,
+    sendButton,
+    sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
   })
   // Physical Android phones have no emulator console to fake the accelerometer with.
   const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
-  const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -95,10 +101,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate(reportedOrientationRef.current)}
+        platform={platform}
         actions={{
           busy,
+          onButton: pressButton,
+          onRotate: rotate,
           onShake: canShake ? shake : undefined,
           onScreenshot: takeScreenshot,
           onOpenUrl: openUrl
@@ -146,7 +153,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={isAndroid ? markStreamLost : undefined}
+            onStreamLost={streamsFromAndroid ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

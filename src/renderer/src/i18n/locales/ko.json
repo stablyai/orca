@@ -30937,7 +30937,15 @@
       "openUrl": "URL 열기…",
       "shakeFailed": "기기를 흔들지 못했습니다.",
       "screenshotFailed": "스크린샷을 찍지 못했습니다.",
-      "openUrlFailed": "링크를 열지 못했습니다."
+      "openUrlFailed": "링크를 열지 못했습니다.",
+      "failed": "기기가 응답하지 않았습니다. 다시 시도하세요.",
+      "back": "뒤로",
+      "recentApps": "최근 앱",
+      "rotateLeft": "왼쪽으로 회전",
+      "rotateRight": "오른쪽으로 회전",
+      "volumeUp": "볼륨 높이기",
+      "volumeDown": "볼륨 낮추기",
+      "power": "전원 버튼(잠금 또는 깨우기)"
     },
     "openUrl": {
       "label": "웹 링크 또는 딥 링크",

@@ -1,4 +1,4 @@
-import type { EmulatorEndedSession } from '../../emulator/emulator-bridge'
+import type { EmulatorEndedSession } from '../../emulator/emulator-bridge-types'
 import type { EmulatorTabRow } from '../../../shared/emulator/emulator-tab-contracts'
 import { closeEmulatorTabs, listEmulatorTabs } from './emulator-tabs'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'

@@ -2,7 +2,7 @@ import { platform } from 'node:os'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
 import type { SimulatorDevice } from './simctl-simulator-devices'
-import type { EmulatorBridgeOptions } from './emulator-bridge-types'
+import type { EmulatorBridgeOptions, EmulatorEndedSession } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
 import {
@@ -20,9 +20,6 @@ import type {
   EmulatorDevice,
   EmulatorTargetOpts
 } from './backends/emulator-backend'
-
-/** The device whose session ended, and the worktrees that had it active. */
-export type EmulatorEndedSession = { deviceUdid: string; worktreeIds: string[] }
 
 export class EmulatorBridge {
   private readonly sessionRegistry = new EmulatorSessionRegistry()
@@ -290,6 +287,9 @@ export class EmulatorBridge {
           .catch(() => {})
       })
     )
+    await Promise.allSettled(
+      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
+    )
     this.sessionRegistry.clear()
   }
 
@@ -313,9 +313,7 @@ export class EmulatorBridge {
     )
   }
 
-  async resolveTargetUdid(
-    opts?: EmulatorTargetOpts
-  ): Promise<{ backend: EmulatorBackend; udid: string }> {
+  async resolveTargetUdid(opts?: EmulatorTargetOpts) {
     const { backend, device } = await this.resolveTarget(opts)
     return { backend, udid: await backend.resolveDeviceId(device) }
   }

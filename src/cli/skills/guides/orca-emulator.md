@@ -60,8 +60,8 @@ device.
 | Screenshot               | `ORCA emulator screenshot --json`                           | Saves a full-resolution PNG where the CLI runs and returns `path`; `--out <path>` picks the file.                                                                     |
 | Accessibility tree       | `ORCA emulator ax --json`                                   | serve-sim node tree, capped at 500 nodes, frames normalized 0..1 with a top-left origin. Needs an active session.                                                     |
 | Raw passthrough          | `ORCA emulator exec --command "ca-debug blended on" --json` | serve-sim subcommand string, without a `serve-sim` prefix.                                                                                                            |
-| Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted.                                                                                                                                             |
-| Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator device down.                                                                                                                 |
+| Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted and drops Orca's session, so nothing shuts it down later. For a device that was already running.                                             |
+| Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator down. For a device `attach` booted for you.                                                                                  |
 | List emulator tabs       | `ORCA emulator tabs --worktree all --json`                  | Every open emulator tab; one without a `deviceUdid` has no session.                                                                                                   |
 | Close the tab            | `ORCA emulator close-tab --json`                            | Closes this worktree's emulator tab as the user would. `kill` and `shutdown` take `--close-tab`.                                                                      |
 | Show it in a split       | `ORCA emulator attach <device> --split --json`              | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                                                                      |
@@ -106,7 +106,11 @@ worktree's emulator pane.
   Mac's current layout and restores it when the helper stops.
 - The pane and the CLI share one stream and one helper, so closing the pane can stop the
   stream.
-- Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Leave each device as you found it. Before `attach`, note the device's `state` in
+  `ORCA emulator devices --json`. When you are done, run `shutdown` if it was `shutdown`, because
+  `attach` booted it for you, and `kill` if it was already `booted`: someone else may be using it.
+- Do not end with `kill` on a device you booted. Orca loses track of it, so closing the pane or
+  quitting Orca no longer shuts it down and it keeps using memory.
 - Do not run `kill` or `shutdown` on a device you attached with `--share`: both stop it for the
   other worktree too. Use `ORCA emulator close-tab`.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
@@ -128,7 +132,7 @@ ORCA emulator type "user@example.com" --json
 ORCA emulator button home --json
 ORCA emulator ax --json
 ORCA emulator exec --command "ca-debug blended on" --json
-ORCA emulator kill --device "iPhone 16 Pro" --json
+ORCA emulator shutdown --device "iPhone 16 Pro" --json
 ```
 
 See also: `orca-emulator-android` for Android devices, `orca-cli` for terminals, worktrees,

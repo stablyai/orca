@@ -194,7 +194,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     valueFlags: ['tab'],
     positionalArgs: ['tab'],
     notes: [
-      'Works like closing the tab in Orca: unless someone else still watches the session, it ends and any Android emulator, or a simulator Orca booted, shuts down.',
+      'Works like closing the tab in Orca: unless someone else still watches the session, it ends and a device Orca booted shuts down.',
       'A pinned tab is refused with tab_pinned.'
     ]
   },
