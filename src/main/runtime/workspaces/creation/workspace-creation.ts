@@ -104,7 +104,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     ])
     const startup = await resolveManagedWorktreeCreateStartup(
       args,
-      createSettings.disabledTuiAgents,
+      createSettings,
       withWorkspaceAgentContext(args, {
         agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
         draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)

@@ -23,21 +23,6 @@ import { MobileBotChatPaging, MobileBotChatRow } from './chat-tree/MobileBotChat
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
 import { MobileOfflineBotHostsSheet, useOfflineBotHostsSheet } from './MobileOfflineBotHostsSheet'
 
-/** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
- *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
-export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
-  return Boolean(
-    view &&
-    (view.botFacts ||
-      view.botGroupFacts ||
-      view.botWorkspace ||
-      view.botChat ||
-      view.botChatPaging ||
-      view.botsShowMore ||
-      view.botsPaused)
-  )
-}
-
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the offline-hosts sheet. */
 export function useMobileBotsListParts(
   controller: HostScreenController,
