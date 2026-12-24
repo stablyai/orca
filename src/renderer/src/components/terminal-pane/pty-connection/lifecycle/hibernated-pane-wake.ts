@@ -90,7 +90,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
       state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
       null
     const tabLivePtyIds = state.ptyIdsByTabId[session.deps.tabId] ?? []
-    // Main may have already woken this pane for mobile; attach only to a proven live PTY instead of resuming a second agent.
+    // Main may have already woken this pane for mobile: attach first, never resume a second agent.
     if (
       !session.transport.isConnected() &&
       layoutPtyId &&
@@ -108,7 +108,11 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
         if (isRemoteRuntimePtyId(layoutPtyId)) {
           attachExistingLivePanePty(session, layoutPtyId, true)
         } else {
-          startDeferredSessionReattach(session, layoutPtyId, { afterMainStart: true })
+          // Launch lists saved ids before their terminals are proven live, so a gone one still starts.
+          startDeferredSessionReattach(session, layoutPtyId, {
+            afterMainStart: true,
+            startIfGone: true
+          })
         }
       }
       return claimKey
