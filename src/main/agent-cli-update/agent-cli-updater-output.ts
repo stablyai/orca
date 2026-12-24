@@ -38,7 +38,8 @@ export async function manualUpdateResult(
   latest: string | null,
   result: UpdaterRun,
   command: string,
-  npm: NpmRunLogs
+  npm: NpmRunLogs,
+  options?: { requireVerifiedVersion?: boolean }
 ): Promise<AgentCliUpdateRunResult> {
   // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
   const output = [result.stdout, result.stderr, result.stoppedBecause ?? '']
@@ -50,7 +51,7 @@ export async function manualUpdateResult(
   const current =
     after && latest
       ? compareAppVersions(after, latest) >= 0
-      : result.code === 0 && result.stoppedBecause === null
+      : !options?.requireVerifiedVersion && result.code === 0 && result.stoppedBecause === null
   if (current) {
     return { ok: true }
   }

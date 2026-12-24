@@ -1,6 +1,8 @@
 // Composes the update plan for the CLI this host found, including an install it cannot replace.
 
+import { posix, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { parseCliVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { OwnAgentCli } from './agent-cli-own-install'
@@ -68,17 +70,61 @@ function managedPackageOf(
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
 
+function detectedPackageManagerPrefix(cli: OwnAgentCli, platform: NodeJS.Platform): string | null {
+  if (cli.packageManager) {
+    const path = platform === 'win32' ? win32 : posix
+    const binDir = cli.packageManager.folder ?? path.dirname(cli.packageManager.link)
+    const prefix = path.dirname(binDir)
+    return prefix && prefix !== '.' && prefix !== binDir ? prefix : null
+  }
+  if (platform === 'win32') {
+    const dir = win32.dirname(cli.program)
+    if (dir && dir !== '.' && isPathInsideOrEqual(win32.join(dir, 'node_modules'), cli.realPath)) {
+      return dir
+    }
+  }
+  return null
+}
+
+function resolvePackageManagerUpdatePlan(
+  cli: OwnAgentCli,
+  plan: AgentCliUpdatePlan,
+  platform: NodeJS.Platform = process.platform
+): AgentCliUpdatePlan {
+  if (!plan.runnable || !plan.runner) {
+    return plan
+  }
+  const prefix = detectedPackageManagerPrefix(cli, platform)
+  if (!prefix) {
+    return { runnable: false, command: [plan.runner, ...plan.args].join(' ') }
+  }
+  if (cli.packageManager?.kind === 'bun' && plan.runner === 'npm' && plan.args[0] === 'install') {
+    return { runnable: true, runner: 'bun', prefix, args: ['add', ...plan.args.slice(1)] }
+  }
+  if (plan.runner === 'npm' && plan.args[0] === 'install' && plan.args[1] === '-g') {
+    return {
+      runnable: true,
+      runner: 'npm',
+      prefix,
+      args: ['install', '-g', '--prefix', prefix, ...plan.args.slice(2)]
+    }
+  }
+  return { ...plan, prefix }
+}
+
 export function updatePlan(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
-  version: string
+  version: string,
+  platform: NodeJS.Platform = process.platform
 ): AgentCliUpdatePlan {
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const rawPlan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
   // A managed package updates through its manager, even for an account that could write the file.
   const managedPackage = managedPackageOf(agent, cli, version)
   if (managedPackage) {
     return { runnable: false, command: managedPackage.upgradeCommand }
   }
+  const plan = resolvePackageManagerUpdatePlan(cli, rawPlan, platform)
   if (!cli.unwritableDirectory || !writesInstall(agent, cli, plan)) {
     return plan
   }

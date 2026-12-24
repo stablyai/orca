@@ -18,9 +18,9 @@ import {
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
-/** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
+/** Runs `args` on the found CLI (or `runner`), or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
-  | { runnable: true; args: readonly string[] }
+  | { runnable: true; args: readonly string[]; runner?: 'npm' | 'bun'; prefix?: string }
   | { runnable: false; command: string; message?: string }
 
 type AgentCliUpdateDefinition = {
@@ -309,7 +309,9 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       if (isDshDesktopAppBinaryPath(normalized)) {
         return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
       }
-      return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
+      return isNpmInstall(normalized)
+        ? { runnable: true, runner: 'npm', args: ['install', '-g', '@deepseek-ai/dsh@latest'] }
+        : { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
     }
   }
 }

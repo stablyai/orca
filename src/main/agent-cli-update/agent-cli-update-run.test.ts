@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { npmProgNodeShim } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
+import {
+  quoteCmdDoubleQuoted,
+  quotePosixShellUnlessPlain
+} from '../../shared/shell/launch/shell-argument-quoting'
 import {
   announceAgentCliUpdatesFinished,
   onAgentCliUpdateFinished
@@ -35,7 +40,10 @@ vi.mock('@orca/process-host', () => ({
   spawnProcess: () => ({ pid: 123, once: vi.fn() })
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath }))
-vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
+vi.mock('./agent-cli-own-install', async (importOriginal) => ({
+  ...(await importOriginal<typeof AgentCliOwnInstall>()),
+  findOwnAgentCli
+}))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.
 vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-input-stamp', () => ({
@@ -53,6 +61,7 @@ vi.mock('./agent-cli-model-requirements', () => ({
   refreshModelRequirementsOnDemand
 }))
 
+import type * as AgentCliOwnInstall from './agent-cli-own-install'
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -476,6 +485,178 @@ describe('runAgentCliUpdate', () => {
     expect(
       (await checkAgentCliUpdates({}, ['claude'])).channelLags?.[0].switchCommand
     ).toBeUndefined()
+  })
+
+  it('runs resolved npm for global dsh updates and returns manual fallback on failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agent-cli-update-dsh-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const npmName = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    const touch = async (file: string, body = '') => {
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(file, body, { mode: 0o755 })
+    }
+    const binDir = join(root, 'bin')
+    const npmBinary = join(binDir, npmName)
+    const dshProgram = join(binDir, 'dsh')
+    await touch(npmBinary)
+    await touch(dshProgram)
+    const dshRel = join('node_modules', '@deepseek-ai', 'dsh', 'bin', 'dsh')
+    const dshRealPath = join(root, 'lib', dshRel)
+    const makeDsh = (
+      program: string,
+      realPath: string,
+      folder: string,
+      packageRoot?: string,
+      link = program
+    ) => ({
+      program,
+      realPath,
+      env: { PATH: folder },
+      command: 'dsh',
+      version: { prefixArgs: [], env: {} },
+      packageManager: {
+        kind: 'npm',
+        link,
+        folder,
+        ...(packageRoot ? { packageRoot } : {}),
+        commandOnPath: true,
+        managerOnPath: true
+      }
+    })
+    const dshCli = makeDsh(dshProgram, dshRealPath, binDir)
+    findOwnAgentCli.mockResolvedValue(dshCli)
+    onDisk = new Map([[dshProgram, '0.2.2']])
+    update = () => onDisk.set(dshProgram, '2.0.0')
+
+    expect(await runAgentCliUpdate('dsh', {})).toEqual({ ok: true })
+    expect(runProcess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        program: npmBinary,
+        args: ['install', '-g', '--prefix', root, '@deepseek-ai/dsh@latest']
+      }),
+      expect.anything()
+    )
+
+    const quotePrefix = (value: string) =>
+      process.platform === 'win32'
+        ? /^[a-zA-Z0-9_./@:\\-]+$/.test(value)
+          ? value
+          : quoteCmdDoubleQuoted(value)
+        : quotePosixShellUnlessPlain(value)
+    const failNpm = { code: 1, stdout: '', stderr: 'npm error E404 Not Found', timedOut: false }
+    onDisk.set(dshProgram, '0.2.2')
+    runProcess.mockResolvedValueOnce(failNpm)
+    const failed = await runAgentCliUpdate('dsh', {})
+    expect(failed).toMatchObject({
+      ok: false,
+      command: `npm install -g --prefix ${quotePrefix(root)} @deepseek-ai/dsh@latest`
+    })
+    expect(failed.ok ? '' : failed.output).toContain('npm error E404 Not Found')
+
+    // Quotes fallback command when the detected prefix contains spaces.
+    const spacedRoot = join(root, 'my tools')
+    const spacedBin = join(spacedRoot, 'bin')
+    await touch(join(spacedBin, npmName))
+    const spacedProgram = join(spacedBin, 'dsh')
+    const spacedCli = makeDsh(spacedProgram, join(spacedRoot, 'lib', dshRel), spacedBin)
+    findOwnAgentCli.mockResolvedValueOnce(spacedCli).mockResolvedValueOnce(spacedCli)
+    onDisk = new Map([[spacedProgram, '0.2.2']])
+    runProcess.mockResolvedValueOnce(failNpm)
+    expect(await runAgentCliUpdate('dsh', {})).toMatchObject({
+      ok: false,
+      command: `npm install -g --prefix ${quotePrefix(spacedRoot)} @deepseek-ai/dsh@latest`
+    })
+
+    // Fails when exit 0 cannot verify the intended install's version.
+    onDisk = new Map([[dshProgram, '0.2.2']])
+    update = () => onDisk.delete(dshProgram)
+    const unverifiable = await runAgentCliUpdate('dsh', {})
+    expect(unverifiable).toMatchObject({ ok: false })
+    expect(unverifiable.ok ? '' : unverifiable.output).toContain(dshProgram)
+
+    // Fails when a different already-current copy appears on PATH while the intended install stayed behind.
+    const otherProgram = join(root, 'other', 'bin', 'dsh')
+    const otherRealPath = join(root, 'other', 'lib', dshRel)
+    onDisk = new Map([
+      [dshProgram, '0.2.2'],
+      [otherProgram, '2.0.0']
+    ])
+    findOwnAgentCli
+      .mockResolvedValueOnce(dshCli)
+      .mockResolvedValueOnce({ ...dshCli, program: otherProgram, realPath: otherRealPath })
+    update = () => {}
+    const shadowed = await runAgentCliUpdate('dsh', {})
+    expect(shadowed).toMatchObject({ ok: false })
+    expect(shadowed.ok ? '' : shadowed.output).toContain(dshProgram)
+
+    const runDsh = (
+      before: ReturnType<typeof makeDsh>,
+      after: ReturnType<typeof makeDsh> | null
+    ) => {
+      onDisk = new Map([
+        [before.program, '0.2.2'],
+        [otherProgram, '2.0.0']
+      ])
+      findOwnAgentCli.mockResolvedValueOnce(before).mockResolvedValueOnce(after)
+      update = () => onDisk.set(before.program, '2.0.0')
+      return runAgentCliUpdate('dsh', {})
+    }
+
+    // Fails when the launcher at cli.program is retargeted to a binary outside plan.prefix.
+    const outsideRealPath = join(dirname(root), 'outside-dsh', 'bin', 'dsh')
+    expect(await runDsh(dshCli, { ...dshCli, realPath: outsideRealPath })).toMatchObject({
+      ok: false
+    })
+
+    // Allows symlinked global node_modules under packageRoot and rejects targets outside both.
+    const realRoot = await realpath(root)
+    const storeModules = join(realRoot, 'external-store', 'node_modules')
+    const storeDsh = join(storeModules, '@deepseek-ai', 'dsh', 'bin', 'dsh')
+    const symBin = join(realRoot, 'sym', 'bin')
+    await touch(join(symBin, npmName))
+    await touch(storeDsh)
+    await mkdir(join(realRoot, 'sym', 'lib'), { recursive: true })
+    await symlink(
+      storeModules,
+      join(realRoot, 'sym', 'lib', 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    const symCli = makeDsh(join(symBin, 'dsh'), storeDsh, symBin, storeModules)
+    expect(await runDsh(symCli, symCli)).toEqual({ ok: true })
+    expect(await runDsh(symCli, { ...symCli, realPath: outsideRealPath })).toMatchObject({
+      ok: false
+    })
+
+    // Re-resolves cli.program live when post-update discovery returns null instead of trusting stale realPath.
+    if (process.platform !== 'win32') {
+      const liveBin = join(realRoot, 'null-disc', 'bin')
+      const insideFile = join(realRoot, 'null-disc', 'lib', dshRel)
+      const runtimeFile = join(realRoot, 'agent-runtimes', 'dsh', 'bin', 'dsh')
+      await touch(join(liveBin, 'npm'))
+      await touch(insideFile)
+      await touch(runtimeFile)
+      const liveProgram = join(liveBin, 'dsh')
+      const liveCli = makeDsh(liveProgram, insideFile, liveBin)
+      await symlink(runtimeFile, liveProgram)
+      expect(await runDsh(liveCli, null)).toMatchObject({ ok: false })
+      await rm(liveProgram)
+      await symlink(insideFile, liveProgram)
+      expect(await runDsh(liveCli, null)).toEqual({ ok: true })
+    }
+
+    // Parses Windows .cmd shim script targets when another PATH entry shadows the updated prefix.
+    const cmdPrefix = join(realRoot, 'win-prefix')
+    const cmdBin = join(cmdPrefix, 'bin')
+    const cmdInside = join(cmdPrefix, `${dshRel}.js`)
+    await touch(join(cmdBin, npmName))
+    await touch(cmdInside)
+    const cmdProgram = join(cmdPrefix, 'dsh.cmd')
+    const cmdCli = makeDsh(cmdProgram, cmdInside, cmdBin, undefined, join(cmdBin, 'dsh'))
+    const cmdShadowed = { ...cmdCli, program: otherProgram, realPath: otherRealPath }
+    await writeFile(cmdProgram, npmProgNodeShim('..\\elsewhere\\dsh.js'))
+    expect(await runDsh(cmdCli, cmdShadowed)).toMatchObject({ ok: false })
+    await writeFile(cmdProgram, npmProgNodeShim('.\\node_modules\\@deepseek-ai\\dsh\\bin\\dsh.js'))
+    expect(await runDsh(cmdCli, cmdShadowed)).toEqual({ ok: true })
   })
 })
 

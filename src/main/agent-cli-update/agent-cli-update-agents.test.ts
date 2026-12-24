@@ -99,6 +99,30 @@ describe('dsh release source', () => {
   })
 })
 
+describe('dsh update plan', () => {
+  it.each([
+    [
+      '/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh',
+      { runnable: true, runner: 'npm', args: ['install', '-g', '@deepseek-ai/dsh@latest'] }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@deepseek-ai\\dsh\\bin\\dsh.js',
+      { runnable: true, runner: 'npm', args: ['install', '-g', '@deepseek-ai/dsh@latest'] }
+    ],
+    [
+      '/opt/homebrew/Cellar/deepseek-harness/0.2.2/bin/dsh',
+      { runnable: false, command: 'brew upgrade deepseek-harness' }
+    ],
+    [
+      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/dsh',
+      { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
+    ],
+    ['/usr/local/bin/dsh', { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }]
+  ])('%s', (realPath, plan) => {
+    expect(agentCliUpdateDefinition('dsh').plan('0.2.2', realPath)).toEqual(plan)
+  })
+})
+
 // An install in the agent's own keg is compared with Homebrew; its own update runs only where it drives brew.
 describe('Homebrew-owned installs', () => {
   const BREW = '/home/linuxbrew/.linuxbrew'
@@ -178,9 +202,10 @@ describe('manual updates clients read from host plans', () => {
     ['/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/dsh', DSH_PAGE],
     ['C:\\Program Files\\DeepSeek Harness\\Resources\\runtime\\cli\\dsh.exe', DSH_PAGE],
     [
-      '/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh',
-      { command: 'npm install -g @deepseek-ai/dsh@latest' }
-    ]
+      '/opt/homebrew/Cellar/deepseek-harness/0.2.2/bin/dsh',
+      { command: 'brew upgrade deepseek-harness' }
+    ],
+    ['/usr/local/bin/dsh', { command: 'npm install -g @deepseek-ai/dsh@latest' }]
   ])('dsh at %s', (realPath, expected) => {
     expect(manual('dsh', '0.2.2-rc.1', realPath)).toEqual(expected)
   })
@@ -339,5 +364,59 @@ describe('installs this account cannot write', () => {
     }
     const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
     expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
+  })
+})
+
+describe('dsh updatePlan platform and package-manager gating', () => {
+  const baseDsh = (overrides: Partial<OwnAgentCli> = {}): OwnAgentCli => ({
+    program: '/usr/local/bin/dsh',
+    realPath: '/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh',
+    env: {},
+    command: 'dsh',
+    version: { prefixArgs: [], env: {} },
+    ...overrides
+  })
+
+  it('allows global Windows npm .cmd shims and rejects project-local Windows .bin shims', () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const globalWin = baseDsh({
+      program: 'C:\\Users\\a\\AppData\\Roaming\\npm\\dsh.cmd',
+      realPath: 'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@deepseek-ai\\dsh\\bin\\dsh.js'
+    })
+    const localWin = baseDsh({
+      program: 'C:\\repo\\node_modules\\.bin\\dsh.cmd',
+      realPath: 'C:\\repo\\node_modules\\@deepseek-ai\\dsh\\bin\\dsh.js'
+    })
+    expect(updatePlan('dsh', globalWin, '0.2.2')).toEqual({
+      runnable: true,
+      runner: 'npm',
+      prefix: 'C:\\Users\\a\\AppData\\Roaming\\npm',
+      args: [
+        'install',
+        '-g',
+        '--prefix',
+        'C:\\Users\\a\\AppData\\Roaming\\npm',
+        '@deepseek-ai/dsh@latest'
+      ]
+    })
+    expect(updatePlan('dsh', localWin, '0.2.2')).toEqual({
+      runnable: false,
+      command: 'npm install -g @deepseek-ai/dsh@latest'
+    })
+  })
+
+  it('downgrades POSIX Cellar and Nix node_modules paths without packageManager to manual', () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    const cellar = baseDsh({
+      program: '/opt/homebrew/bin/dsh',
+      realPath: '/opt/homebrew/Cellar/node/24.0.0/libexec/lib/node_modules/@deepseek-ai/dsh/bin/dsh'
+    })
+    const nix = baseDsh({
+      program: '/Users/a/.nix-profile/bin/dsh',
+      realPath: '/nix/store/abc-dsh/lib/node_modules/@deepseek-ai/dsh/bin/dsh'
+    })
+    const manual = { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
+    expect(updatePlan('dsh', cellar, '0.2.2')).toEqual(manual)
+    expect(updatePlan('dsh', nix, '0.2.2')).toEqual(manual)
   })
 })

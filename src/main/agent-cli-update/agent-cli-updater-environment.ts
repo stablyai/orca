@@ -1,13 +1,17 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, posix, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, posix, resolve, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
-import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+import {
+  quoteCmdDoubleQuoted,
+  quotePosixShellUnlessPlain
+} from '../../shared/shell/launch/shell-argument-quoting'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { windowsPathSegmentKey } from '../startup/shell-environment/windows-shell-path-ownership'
 import { getSystem32Dir } from '../windows/windows-command-paths'
@@ -17,6 +21,7 @@ import type { AgentCliUpdatePlan } from './agent-cli-update-agents'
 // Codex takes a binary for a standalone install, which `codex update` reinstalls, only under this folder of `$CODEX_HOME`.
 const CODEX_STANDALONE_RELEASES = /^(.*)\/packages\/standalone\/releases\//
 const CODEX_STANDALONE_RELEASES_WINDOWS = /^(.*)[\\/]packages[\\/]standalone[\\/]releases[\\/]/i
+const PLAIN_WIN_CMD_ARG = /^[a-zA-Z0-9_./@:\\-]+$/
 
 /** The home a standalone Codex at `realPath` was installed into, unless its updater already sees that one. */
 async function codexUpdaterHome(
@@ -73,25 +78,63 @@ export async function agentCliUpdaterEnvironment(
   return { ...env, [key]: [system32, ...rest].join(';') }
 }
 
+function bunInstallOverrides(prefix: string, platform: NodeJS.Platform): Record<string, string> {
+  const path = platform === 'win32' ? win32 : posix
+  return {
+    BUN_INSTALL: prefix,
+    BUN_INSTALL_GLOBAL_DIR: path.join(prefix, 'install', 'global'),
+    BUN_INSTALL_BIN: path.join(prefix, 'bin')
+  }
+}
+
 /**
  * A CLI's updater picks the install to update, and the npm that owns it, from where PATH finds them.
  * When that is the user's own link or another Node, it refuses, waits on a prompt or installs a second copy.
  */
 export async function agentCliUpdaterLaunch(
   agent: AgentCliUpdateAgent,
-  cli: Pick<OwnAgentCli, 'program' | 'realPath' | 'env' | 'packageManager'>
+  cli: Pick<OwnAgentCli, 'command' | 'program' | 'realPath' | 'env' | 'packageManager'>,
+  plan?: AgentCliUpdatePlan
 ): Promise<{ program: string; env: Record<string, string> }> {
   const env = await agentCliUpdaterEnvironment(agent, cli)
   const manager = cli.packageManager
   const program = manager?.link ?? cli.program
-  if (!manager || (manager.commandOnPath && manager.managerOnPath)) {
-    return { program, env }
+  const pathKey = resolvePathEnvKey(env, process.platform)
+  const pathEnv =
+    !manager || (manager.commandOnPath && manager.managerOnPath)
+      ? env
+      : {
+          ...env,
+          [pathKey]: [manager.folder ?? dirname(manager.link), env[pathKey]]
+            .filter(Boolean)
+            .join(delimiter)
+        }
+  if (!plan?.runnable || !plan.runner) {
+    return { program, env: pathEnv }
   }
-  const key = resolvePathEnvKey(env, process.platform)
-  return {
-    program,
-    env: { ...env, [key]: [dirname(program), env[key]].filter(Boolean).join(delimiter) }
+  const launchEnv =
+    plan.runner === 'bun' && plan.prefix
+      ? overlayEnvironmentVariables(
+          pathEnv,
+          bunInstallOverrides(plan.prefix, process.platform),
+          process.platform
+        )
+      : pathEnv
+  const runnerPath = await resolveCliCommandAsync(plan.runner, {
+    pathEnv: launchEnv[pathKey] ?? null,
+    installDirAllowed: () => false
+  })
+  if (!isAbsolute(runnerPath)) {
+    throw new Error(`Could not find ${plan.runner} on PATH to update ${cli.command}.`)
   }
+  return { program: runnerPath, env: launchEnv }
+}
+
+function quoteRunnerArg(arg: string): string {
+  if (process.platform === 'win32') {
+    return PLAIN_WIN_CMD_ARG.test(arg) ? arg : quoteCmdDoubleQuoted(arg)
+  }
+  return quotePosixShellUnlessPlain(arg)
 }
 
 /** The update as the user types it, led by the owning folder only where their PATH leads elsewhere. */
@@ -100,7 +143,23 @@ export function agentCliUpdateCommand(
   plan: AgentCliUpdatePlan
 ): string {
   const manager = cli.packageManager
-  if (!manager) {
+  const managerFolder = manager && (manager.folder ?? dirname(manager.link))
+  if (plan.runnable && plan.runner) {
+    const command = [plan.runner, ...plan.args.map(quoteRunnerArg)].join(' ')
+    const prefixes: string[] = []
+    if (manager && !manager.managerOnPath && managerFolder) {
+      prefixes.push(`PATH=${quotePosixShellUnlessPlain(managerFolder)}:"$PATH"`)
+    }
+    if (plan.runner === 'bun' && plan.prefix) {
+      for (const [key, value] of Object.entries(
+        bunInstallOverrides(plan.prefix, process.platform)
+      )) {
+        prefixes.push(`${key}=${quotePosixShellUnlessPlain(value)}`)
+      }
+    }
+    return prefixes.length > 0 ? `${prefixes.join(' ')} ${command}` : command
+  }
+  if (!manager || !managerFolder) {
     return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
   }
   const command = plan.runnable
@@ -111,7 +170,5 @@ export function agentCliUpdateCommand(
   const found = plan.runnable
     ? manager.commandOnPath && manager.managerOnPath
     : manager.managerOnPath || !command.startsWith(`${manager.kind} `)
-  return found
-    ? command
-    : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
+  return found ? command : `PATH=${quotePosixShellUnlessPlain(managerFolder)}:"$PATH" ${command}`
 }

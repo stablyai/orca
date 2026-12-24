@@ -9,6 +9,10 @@ export type AgentCliPackageManager = {
   kind: 'npm' | 'bun'
   /** The link it made for the command, in its bin folder. */
   link: string
+  /** The realpath-resolved owning bin folder containing the manager's link. */
+  folder?: string
+  /** The realpath-resolved global node_modules directory that owns the installed package. */
+  packageRoot?: string
   /** PATH finds the command through that link. */
   commandOnPath: boolean
   /** The manager PATH finds installs into that folder; assumed of a folder without npm (a custom prefix). */
@@ -31,11 +35,14 @@ async function linkTarget(link: string): Promise<string> {
   return join(await realpath(dirname(target)), basename(target))
 }
 
-async function owningManager(folder: string, realPath: string): Promise<'npm' | 'bun' | null> {
+async function owningManager(
+  folder: string,
+  realPath: string
+): Promise<{ kind: 'npm' | 'bun'; packageRoot: string } | null> {
   for (const [kind, packages] of GLOBAL_PACKAGES) {
-    const root = await realpath(join(folder, packages)).catch(() => null)
-    if (root && isPathInsideOrEqual(root, realPath)) {
-      return kind
+    const packageRoot = await realpath(join(folder, packages)).catch(() => null)
+    if (packageRoot && isPathInsideOrEqual(packageRoot, realPath)) {
+      return { kind, packageRoot }
     }
   }
   return null
@@ -48,13 +55,13 @@ async function owningManager(folder: string, realPath: string): Promise<'npm' | 
 async function managerLink(
   program: string,
   realPath: string
-): Promise<{ kind: 'npm' | 'bun'; link: string; folder: string } | null> {
+): Promise<{ kind: 'npm' | 'bun'; link: string; folder: string; packageRoot: string } | null> {
   let found: Awaited<ReturnType<typeof managerLink>> = null
   let link = program
   for (let hops = 0; hops < 8; hops++) {
     const folder = await realpath(dirname(link))
-    const kind = await owningManager(folder, realPath)
-    found = kind ? { kind, link, folder } : found
+    const owner = await owningManager(folder, realPath)
+    found = owner ? { ...owner, link, folder } : found
     const target = await linkTarget(link)
     if (target === realPath) {
       return found
@@ -97,12 +104,14 @@ export async function agentCliPackageManager(
     if (!owner || PACKAGED_PREFIX.test(`${owner.folder}/`)) {
       return null
     }
-    const { kind, link, folder } = owner
+    const { kind, link, folder, packageRoot } = owner
     const pathEnv = env.PATH ?? ''
     const command = await onPath(basename(link), pathEnv)
     return {
       kind,
       link,
+      folder,
+      packageRoot,
       commandOnPath: command !== null && (await realpath(dirname(command))) === folder,
       managerOnPath: await leadsToManager(kind, folder, pathEnv)
     }

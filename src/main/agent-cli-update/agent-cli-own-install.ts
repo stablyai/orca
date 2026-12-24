@@ -84,6 +84,16 @@ async function packagedFile(
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
 }
 
+export async function resolvePackagedCliTarget(program: string): Promise<string | null> {
+  const raw = await packagedFile(program)
+  if (!raw) {
+    return null
+  }
+  // win32.resolve on a POSIX path yields a single-leading-backslash path; restore POSIX slashes for realpath and containment checks.
+  const target = /^\\(?!\\)/.test(raw) ? raw.replaceAll('\\', '/') : raw
+  return realpath(target).catch(() => target)
+}
+
 async function installedFile(
   program: string,
   programRealPath: string | null,

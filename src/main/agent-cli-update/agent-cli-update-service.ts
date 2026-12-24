@@ -43,6 +43,7 @@ import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
+import { resolveVerifiedRunnerTarget } from './agent-cli-runner-verification'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -67,24 +68,17 @@ type AutoUpdate = {
 }
 type Run = { manual?: AgentCliUpdateSettings; auto?: AutoUpdate; started: boolean }
 const runs = new Map<AgentCliUpdateAgent, { run: Run; result: Promise<AgentCliUpdateRunResult> }>()
+type Answering = { agents: readonly AgentCliUpdateAgent[]; updated: Set<AgentCliUpdateAgent> }
 // Calls of checkAgentCliUpdates not yet answered, with the agents whose update ended while they were out.
-const answering = new Set<{
-  agents: readonly AgentCliUpdateAgent[]
-  updated: Set<AgentCliUpdateAgent>
-}>()
+const answering = new Set<Answering>()
 
-async function readReleaseState(
-  agent: AgentCliUpdateAgent,
-  cli: OwnAgentCli,
-  recheck: boolean
-): Promise<{ version: string; latest: string; behind: boolean } | null> {
+async function readReleaseState(agent: AgentCliUpdateAgent, cli: OwnAgentCli, recheck: boolean) {
   const version = await installedVersion(agent, cli, recheck)
   // Which release line is latest can depend on the installed major and installation channel.
   const latest = version ? await latestReleaseFor(agent, cli, version) : null
-  if (!version || !latest) {
-    return null
-  }
-  return { version, latest, behind: compareAppVersions(version, latest) < 0 }
+  return version && latest
+    ? { version, latest, behind: compareAppVersions(version, latest) < 0 }
+    : null
 }
 
 async function readAgentCliUpdate(
@@ -137,13 +131,12 @@ export async function checkAgentCliUpdates(
     options?.signal?.aborted === true ||
     fence !== captureAgentCliPolicy() ||
     effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off'
-  if (stopped()) {
-    return { updates: [], current: [] }
-  }
-  const agents = [...new Set(requested)].filter(
-    (agent): agent is AgentCliUpdateAgent =>
-      isAgentCliUpdateAgent(agent) && isTuiAgentEnabled(agent, settings.disabledTuiAgents)
-  )
+  const agents = stopped()
+    ? []
+    : [...new Set(requested)].filter(
+        (agent): agent is AgentCliUpdateAgent =>
+          isAgentCliUpdateAgent(agent) && isTuiAgentEnabled(agent, settings.disabledTuiAgents)
+      )
   if (agents.length === 0) {
     return { updates: [], current: [] }
   }
@@ -239,7 +232,7 @@ async function updateAgentCli(
       if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
         return { ok: false, output: 'Update deferred' }
       }
-      const launch = await agentCliUpdaterLaunch(agent, cli)
+      const launch = await agentCliUpdaterLaunch(agent, cli, plan)
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
@@ -260,18 +253,20 @@ async function updateAgentCli(
       }
     }
     // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
-    const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
+    const discovered = await findOwnAgentCli(agent, settings).catch(() => null)
+    const { verified, allowed } = await resolveVerifiedRunnerTarget(cli, discovered, plan)
     forgetInstalledVersion(cli)
-    const after = await installedVersion(agent, updated, 'fresh')
+    const after = allowed ? await installedVersion(agent, verified, 'fresh') : null
     const target = run.auto?.targetVersion
     if (target) {
-      if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
-        return { ok: false, output: "Couldn't verify update", command }
-      }
-      return { ok: true }
+      return !after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0
+        ? { ok: false, output: "Couldn't verify update", command }
+        : { ok: true }
     }
-    const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    const latest = after ? await latestReleaseFor(agent, verified, after, true) : null
+    return await manualUpdateResult(agent, verified, after, latest, result, command, npm, {
+      requireVerifiedVersion: Boolean(plan.runner)
+    })
   } finally {
     await cleanupNpmRunLogs(npm)
   }
