@@ -3,7 +3,10 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
+import {
+  useNativeChatRailJumpLanding,
+  type NativeChatRailJump
+} from './use-native-chat-rail-jump-landing'
 
 function slotsOf(ids: readonly string[]): NativeChatTranscriptSlot[] {
   return ids.map(
@@ -41,28 +44,41 @@ function land(
   slots: NativeChatTranscriptSlot[],
   messageId: string,
   root: HTMLDivElement,
-  align?: (element: HTMLElement, edge?: 'start', inset?: number) => void
+  align?: (element: HTMLElement, edge?: 'start', inset?: number) => void,
+  options?: Pick<NativeChatRailJump, 'highlight' | 'requireDrawnMessage' | 'onSettled'>
 ) {
   const scrollMessageToTop = vi.fn(align)
   const onActivate = vi.fn<(id: string) => void>()
   const release = vi.fn<(request: null) => void>()
   const controller = new AbortController()
-  const railJump = { messageId, requestId: 1, signal: controller.signal }
+  const railJump: NativeChatRailJump = {
+    messageId,
+    requestId: 1,
+    signal: controller.signal,
+    ...options
+  }
   const scrollRef = { current: root }
-  const { rerender } = renderHook(
-    (rows) =>
+  const { rerender, unmount } = renderHook(
+    ({ rows, isVisible }: { rows: NativeChatTranscriptSlot[]; isVisible: boolean }) =>
       useNativeChatRailJumpLanding({
         railJump,
         slots: rows,
         scrollRef,
-        isVisible: true,
+        isVisible,
         scrollMessageToTop,
         onActivate,
         release
       }),
-    { initialProps: slots }
+    { initialProps: { rows: slots, isVisible: true } }
   )
-  return { scrollMessageToTop, onActivate, release, rerender, controller }
+  return {
+    scrollMessageToTop,
+    onActivate,
+    release,
+    rerender: (rows: NativeChatTranscriptSlot[], isVisible = true) => rerender({ rows, isVisible }),
+    unmount,
+    controller
+  }
 }
 
 afterEach(() => {
@@ -195,5 +211,79 @@ describe('useNativeChatRailJumpLanding', () => {
       expect(onActivate).toHaveBeenCalledExactlyOnceWith(target.id)
       expect(release).toHaveBeenCalledExactlyOnceWith(null)
     }
+  })
+
+  it('rejects folded status-only slots when requireDrawnMessage is true', () => {
+    const { root } = transcript()
+    const slots = slotsOf(['folded-row'])
+    const first = slots[0]
+    if (first?.kind !== 'message') {
+      throw new Error('Expected message slot')
+    }
+    slots[0] = { ...first, drawsMessage: false }
+    const onSettled = vi.fn()
+    const { scrollMessageToTop, onActivate, release } = land(slots, 'folded-row', root, undefined, {
+      requireDrawnMessage: true,
+      onSettled
+    })
+    expect(scrollMessageToTop).not.toHaveBeenCalled()
+    expect(onActivate).not.toHaveBeenCalled()
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith(false)
+    expect(release).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
+  it('settles highlight jumps once on the matching animation frame or false on cancel/exhaustion', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    const { root, outer } = transcript()
+    const row = outer.get(0)!
+    row.dataset.nativeChatMessageId = 'drawn'
+    const animate = vi.fn((_keyframes?: unknown, _options?: unknown) => ({
+      onfinish: null,
+      cancel: vi.fn()
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: happy-dom does not implement Web Animations API on Element.
+    row.animate = animate as unknown as HTMLElement['animate']
+
+    const onMatched = vi.fn()
+    const matched = land(slotsOf(['drawn']), 'drawn', root, undefined, {
+      highlight: true,
+      onSettled: onMatched
+    })
+    expect(onMatched).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+    expect(animate).toHaveBeenCalledOnce()
+    expect(onMatched).toHaveBeenCalledExactlyOnceWith(true)
+    expect(matched.release).toHaveBeenCalledExactlyOnceWith(null)
+    matched.unmount()
+    expect(onMatched).toHaveBeenCalledTimes(1)
+
+    const onCanceled = vi.fn()
+    const canceled = land(slotsOf(['missing-id']), 'missing-id', root, undefined, {
+      highlight: true,
+      onSettled: onCanceled
+    })
+    expect(onCanceled).not.toHaveBeenCalled()
+    act(() => {
+      canceled.rerender(slotsOf(['missing-id']), false)
+    })
+    expect(onCanceled).toHaveBeenCalledExactlyOnceWith(false)
+    canceled.controller.abort()
+    expect(onCanceled).toHaveBeenCalledTimes(1)
+
+    const onExhausted = vi.fn()
+    const exhausted = land(slotsOf(['never-drawn']), 'never-drawn', root, undefined, {
+      highlight: true,
+      onSettled: onExhausted
+    })
+    for (let frame = 0; frame < 12; frame++) {
+      act(() => {
+        vi.advanceTimersToNextFrame()
+      })
+    }
+    expect(onExhausted).toHaveBeenCalledExactlyOnceWith(false)
+    expect(exhausted.onActivate).not.toHaveBeenCalled()
+    expect(exhausted.release).toHaveBeenCalledExactlyOnceWith(null)
   })
 })

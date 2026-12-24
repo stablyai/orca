@@ -19,6 +19,7 @@ export type NativeChatHistoryJumpTarget =
       sequence?: number
       budget?: { pages: number }
       highlight?: true
+      requireDrawnMessage?: boolean
       /** Confirmed once the viewport actually scrolls to (or abandons) this item. */
       onLanding?: (landed: boolean, reason?: NativeChatRailJumpSettleReason) => void
       /** Receives a scoped canceller for the rail jump queued for this item. */

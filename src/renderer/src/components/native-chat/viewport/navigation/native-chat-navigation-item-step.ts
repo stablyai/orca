@@ -15,10 +15,13 @@ type ItemJumpTarget = Extract<NativeChatHistoryJumpTarget, { kind: 'item' }>
 function waitingRowOf(
   container: HTMLElement | null,
   waitingSlots: readonly NativeChatTranscriptSlot[],
-  messageId: string
+  messageId: string,
+  requireDrawnMessage?: boolean
 ): HTMLElement | null {
   const index = waitingSlots.findIndex(
-    (_, at) => nativeChatSlotKeyAt(waitingSlots, at) === messageId
+    (slot, at) =>
+      nativeChatSlotKeyAt(waitingSlots, at) === messageId &&
+      !(requireDrawnMessage && slot.kind === 'message' && slot.drawsMessage === false)
   )
   return index === -1
     ? null
@@ -57,7 +60,7 @@ export function stepNativeChatItemJump(
   }
   const waiting =
     index < 0 && (target.offset !== undefined || target.highlight)
-      ? waitingRowOf(deps.scrollRoot, deps.waitingSlots, target.id)
+      ? waitingRowOf(deps.scrollRoot, deps.waitingSlots, target.id, target.requireDrawnMessage)
       : null
   if (waiting) {
     deps.readerLeavesEnd()

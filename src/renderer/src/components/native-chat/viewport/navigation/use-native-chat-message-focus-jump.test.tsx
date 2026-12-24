@@ -17,8 +17,8 @@ import {
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => ({ unifiedTabsByWorktree: {} }) } }))
 
-const makeSlot = (id: string) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: navigation reads only kind, message, turnKey and updates.
+const makeSlot = (id: string, extra?: Partial<NativeChatMessageSlot>) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: navigation reads only kind, message, turnKey, drawsMessage and updates.
   ({
     kind: 'message',
     message: {
@@ -28,13 +28,20 @@ const makeSlot = (id: string) =>
       timestamp: null,
       blocks: []
     } satisfies NativeChatMessage,
-    turnKey: id
+    turnKey: id,
+    ...extra
   }) as unknown as NativeChatMessageSlot
 
 const initialSlots = [makeSlot('msg-recent')]
 const pagedSlots = [makeSlot('msg-older'), initialSlots[0]!]
 
-type ChatProps = { historyLoaded: boolean; isVisible: boolean; renderRows: boolean }
+type ChatProps = {
+  sessionId: string
+  historyLoaded: boolean
+  isVisible: boolean
+  renderRows: boolean
+  slots?: NativeChatMessageSlot[]
+}
 
 function focusMessage(messageId: string, timeoutMs = 5_000) {
   let pending!: ReturnType<typeof requestAgentChatMessageFocus>
@@ -51,22 +58,29 @@ function mountChat(
     loadEarlierResult?: NativeChatOlderPageResult
     journalItems?: readonly AgentJournalRenderItem[]
     renderRows?: boolean
+    slots?: NativeChatMessageSlot[]
   } = {}
 ) {
-  const sessionId = options.sessionId ?? 'chat-1'
+  const initialSessionId = options.sessionId ?? 'chat-1'
   const subagentId = options.subagentId ?? null
   const page = Promise.withResolvers<NativeChatOlderPageResult>()
   const loadEarlier = vi.fn(() =>
     options.loadEarlierResult ? Promise.resolve(options.loadEarlierResult) : page.promise
   )
   const scrollMessageToTop = vi.fn()
-  const releaseHistory = vi.fn()
+  const releaseHistory = vi.fn<(sessionId: string) => void>()
   const noop = () => {}
   let latestNavigation: ReturnType<typeof useNativeChatNavigation> | null = null
 
-  function Chat({ historyLoaded, isVisible, renderRows }: ChatProps) {
+  function Chat({
+    sessionId,
+    historyLoaded,
+    isVisible,
+    renderRows,
+    slots: customSlots
+  }: ChatProps) {
     const scrollRef = useRef<HTMLDivElement>(null)
-    const slots = historyLoaded ? pagedSlots : initialSlots
+    const slots = customSlots ?? (historyLoaded ? pagedSlots : initialSlots)
     const request = useNativeChatNavigationRequest(slots, sessionId, isVisible)
     const railItem = {
       id: 'msg-recent',
@@ -90,7 +104,7 @@ function mountChat(
       isVisible,
       loadEarlier,
       holdHistory: noop,
-      releaseHistory,
+      releaseHistory: () => releaseHistory(sessionId),
       scrollRef,
       scrollMessageToTop,
       readerLeavesEnd: noop,
@@ -116,9 +130,11 @@ function mountChat(
   }
 
   let state: ChatProps = {
+    sessionId: initialSessionId,
     historyLoaded: false,
     isVisible: true,
-    renderRows: options.renderRows ?? true
+    renderRows: options.renderRows ?? true,
+    slots: options.slots
   }
   const view = render(<Chat {...state} />)
   const update = (patch: Partial<ChatProps>) => {
@@ -282,6 +298,32 @@ describe('useNativeChatMessageFocusJump', () => {
       vi.advanceTimersByTime(5_000)
     })
     await expect(stale.promise).resolves.toBe(false)
+    expect(chat.releaseHistory).toHaveBeenCalledOnce()
+  })
+
+  it('does not release the new session history hold when switching sessions mid-jump', async () => {
+    const pagingChat = mountChat()
+    const paging = focusMessage('msg-older')
+    await waitFor(() => expect(pagingChat.loadEarlier).toHaveBeenCalledOnce())
+    act(() => pagingChat.update({ sessionId: 'chat-2' }))
+    await expect(paging.promise).resolves.toBe(false)
+    expect(pagingChat.releaseHistory).not.toHaveBeenCalled()
+    cleanup()
+
+    const railChat = mountChat({ renderRows: false })
+    const queued = focusMessage('msg-recent')
+    act(() => railChat.update({ sessionId: 'chat-2' }))
+    await expect(queued.promise).resolves.toBe(false)
+    expect(railChat.releaseHistory).not.toHaveBeenCalled()
+  })
+
+  it('resolves false for a folded status-only row with drawsMessage: false', async () => {
+    const chat = mountChat({
+      slots: [makeSlot('msg-folded', { drawsMessage: false })]
+    })
+    const pending = focusMessage('msg-folded')
+    await expect(pending.promise).resolves.toBe(false)
+    expect(chat.scrollMessageToTop).not.toHaveBeenCalled()
     expect(chat.releaseHistory).toHaveBeenCalledOnce()
   })
 })

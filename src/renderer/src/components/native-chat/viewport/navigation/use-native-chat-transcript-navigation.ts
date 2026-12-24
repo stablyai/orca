@@ -105,6 +105,7 @@ export function useNativeChatNavigation({
               fromLink: true,
               offset: itemTarget.offset,
               ...(itemTarget.highlight ? { highlight: true } : {}),
+              ...(itemTarget.requireDrawnMessage ? { requireDrawnMessage: true } : {}),
               ...(itemTarget.onLanding ? { onSettled: itemTarget.onLanding } : {})
             })
             itemTarget.onRailJump?.(cancelRail)

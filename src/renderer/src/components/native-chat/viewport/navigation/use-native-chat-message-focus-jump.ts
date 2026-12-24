@@ -42,7 +42,11 @@ export function useNativeChatMessageFocusJump({
       settled?: (result: HistoryJumpResult) => void
     ): (() => boolean) => startHistoryJump(target, settled)
   )
-  const releaseHistoryHold = useEffectEvent(() => releaseHistory())
+  const releaseHistoryHold = useEffectEvent((ownerSessionId: string) => {
+    if (sessionId === ownerSessionId) {
+      releaseHistory()
+    }
+  })
 
   useLayoutEffect(() => {
     if (focusTarget) {
@@ -54,6 +58,7 @@ export function useNativeChatMessageFocusJump({
     if (!focusTarget || focusTarget.signal.aborted) {
       return
     }
+    const ownerSessionId = focusTarget.sessionId
     let finished = false
     let cancelHistory: () => boolean = () => false
     let cancelRail: (() => boolean) | null = null
@@ -65,7 +70,7 @@ export function useNativeChatMessageFocusJump({
       finished = true
       focusTarget.signal.removeEventListener('abort', onExpiredOrCancelled)
       if (!landed && shouldReleaseHistory) {
-        releaseHistoryHold()
+        releaseHistoryHold(ownerSessionId)
       }
       settleAgentChatMessageFocus(focusTarget, landed)
     }
@@ -82,7 +87,7 @@ export function useNativeChatMessageFocusJump({
       }
       finished = true
       if (cancelOwnedNavigation()) {
-        releaseHistoryHold()
+        releaseHistoryHold(ownerSessionId)
       }
     }
 
@@ -93,6 +98,7 @@ export function useNativeChatMessageFocusJump({
         kind: 'item',
         id: focusTarget.messageId,
         highlight: true,
+        requireDrawnMessage: true,
         onLanding: (landed, reason) => complete(landed, reason !== 'superseded'),
         onRailJump: (cancel) => {
           cancelRail = cancel
@@ -110,7 +116,7 @@ export function useNativeChatMessageFocusJump({
       if (!finished) {
         finished = true
         cancelOwnedNavigation()
-        releaseHistoryHold()
+        releaseHistoryHold(ownerSessionId)
         settleAgentChatMessageFocus(focusTarget, false)
       }
     }

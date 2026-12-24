@@ -44,7 +44,9 @@ const mocks = vi.hoisted(() => {
   return {
     activateAndRevealWorkspace: vi.fn(() => true),
     activateStructuredAgentSessionTab: vi.fn(() => true),
-    activateAiVaultStructuredSession: vi.fn(async () => true),
+    activateAiVaultStructuredSession: vi.fn<
+      (_session: unknown, options?: { deps?: { signal?: AbortSignal } }) => Promise<boolean>
+    >(async () => true),
     state
   }
 })
@@ -65,6 +67,10 @@ vi.mock('@/lib/agent-session/structured-agent-session-tab-activation', () => ({
 vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => ({
   activateAiVaultStructuredSession: mocks.activateAiVaultStructuredSession
 }))
+vi.mock('@/lib/agent-session/open/session-open-deps', () => ({
+  sessionOpenDeps: (signal?: AbortSignal) =>
+    signal ? { signal, current: () => !signal.aborted } : undefined
+}))
 vi.mock('@/runtime/native-chat/session-ownership/structured-agent-session-owner', () => ({
   structuredAgentSessionOwnerForTab: () => LOCAL_EXECUTION_HOST_ID
 }))
@@ -78,16 +84,20 @@ vi.mock('@/store/index', () => ({
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { focusAgentChat } from './focus-agent-chat'
 
-function setActiveChatTab(worktreeId: string, tabId: string, sessionId: string, view = 'terminal') {
+function setActiveChatTab(
+  worktreeId: string,
+  tabId: string,
+  entityId: string,
+  view = 'terminal',
+  contentType = 'agent-session'
+) {
   mocks.state.activeView = view
   mocks.state.activeWorkspaceKey = worktreeWorkspaceKey(worktreeId)
   mocks.state.activeWorktreeId = worktreeId
   mocks.state.activeGroupIdByWorktree = { [worktreeId]: 'g1' }
   mocks.state.groupsByWorktree = { [worktreeId]: [{ id: 'g1', worktreeId, activeTabId: tabId }] }
   mocks.state.unifiedTabsByWorktree = {
-    [worktreeId]: [
-      { id: tabId, worktreeId, groupId: 'g1', contentType: 'agent-session', entityId: sessionId }
-    ]
+    [worktreeId]: [{ id: tabId, worktreeId, groupId: 'g1', contentType, entityId }]
   }
 }
 
@@ -226,6 +236,8 @@ describe('focusAgentChat', () => {
     await expect(viewSwitch).resolves.toEqual({ focused: false, scrolledToMessage: false })
 
     // Still returns focused: true, scrolledToMessage: true when the target chat remains active.
+    mocks.activateAndRevealWorkspace.mockClear()
+    mocks.activateStructuredAgentSessionTab.mockClear()
     setActiveChatTab('wt-1', 'tab-1', 'sess-1')
     const stayed = focusAgentChat({
       worktreeId: 'wt-1',
@@ -233,7 +245,92 @@ describe('focusAgentChat', () => {
       tabId: 'tab-1',
       messageId: 'msg-44'
     })
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('wt-1', {
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    expect(mocks.activateStructuredAgentSessionTab).toHaveBeenCalledWith({
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      sessionId: 'sess-1',
+      flashPane: true
+    })
     settleAgentChatMessageFocus(useAgentChatMessageFocusTarget.getState().target!, true)
     await expect(stayed).resolves.toEqual({ focused: true, scrolledToMessage: true })
+  })
+
+  it('accepts twin-row workspace and bot-group room activations when focus stays on the opened tab', async () => {
+    mocks.activateAiVaultStructuredSession.mockImplementationOnce(async () => {
+      setActiveChatTab('folder:twin-shared', 'tab-twin', 'sess-twin')
+      return true
+    })
+    const twinPending = focusAgentChat({
+      worktreeId: 'folder:primary',
+      sessionId: 'sess-twin',
+      tabId: 'agent-session:sess-twin',
+      messageId: 'msg-twin'
+    })
+    await vi.waitFor(() =>
+      expect(useAgentChatMessageFocusTarget.getState().target?.messageId).toBe('msg-twin')
+    )
+    settleAgentChatMessageFocus(useAgentChatMessageFocusTarget.getState().target!, true)
+    await expect(twinPending).resolves.toEqual({ focused: true, scrolledToMessage: true })
+
+    mocks.activateAiVaultStructuredSession.mockImplementationOnce(async () => {
+      setActiveChatTab('folder:bot-group-ws', 'room-tab-1', 'room-42', 'terminal', 'room')
+      return true
+    })
+    const roomPending = focusAgentChat({
+      worktreeId: 'folder:member-ws',
+      sessionId: 'bot-group-member:sess-room',
+      tabId: 'agent-session:bot-group-member:sess-room',
+      messageId: 'msg-room'
+    })
+    await vi.waitFor(() =>
+      expect(useAgentChatMessageFocusTarget.getState().target?.messageId).toBe('msg-room')
+    )
+    settleAgentChatMessageFocus(useAgentChatMessageFocusTarget.getState().target!, true)
+    await expect(roomPending).resolves.toEqual({ focused: true, scrolledToMessage: true })
+  })
+
+  it('aborts a slow closed-session open on timeoutMs and bounds message scroll to remaining budget', async () => {
+    vi.useFakeTimers()
+    let capturedSignal: AbortSignal | undefined
+    mocks.activateAiVaultStructuredSession.mockImplementationOnce(
+      (_session: unknown, options?: { deps?: { signal?: AbortSignal } }) => {
+        capturedSignal = options?.deps?.signal
+        return new Promise<boolean>(() => {})
+      }
+    )
+
+    const timedOut = focusAgentChat({
+      worktreeId: 'wt-closed',
+      sessionId: 'sess-closed',
+      tabId: 'agent-session:sess-closed',
+      messageId: 'msg-1',
+      timeoutMs: 1_500
+    })
+    expect(capturedSignal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(capturedSignal?.aborted).toBe(true)
+    await expect(timedOut).resolves.toEqual({ focused: false, scrolledToMessage: false })
+    expect(useAgentChatMessageFocusTarget.getState().target).toBeNull()
+
+    const delayedOpen = Promise.withResolvers<boolean>()
+    mocks.activateAiVaultStructuredSession.mockImplementationOnce(() => delayedOpen.promise)
+    const remainingBudget = focusAgentChat({
+      worktreeId: 'wt-closed',
+      sessionId: 'sess-closed-2',
+      tabId: 'agent-session:sess-closed-2',
+      messageId: 'msg-2',
+      timeoutMs: 1_500
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    setActiveChatTab('wt-closed', 'tab-restored', 'sess-closed-2')
+    delayedOpen.resolve(true)
+    await vi.waitFor(() =>
+      expect(useAgentChatMessageFocusTarget.getState().target?.messageId).toBe('msg-2')
+    )
+    await vi.advanceTimersByTimeAsync(500)
+    await expect(remainingBudget).resolves.toEqual({ focused: true, scrolledToMessage: false })
   })
 })

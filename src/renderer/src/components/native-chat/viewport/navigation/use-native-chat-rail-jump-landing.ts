@@ -12,6 +12,7 @@ export type NativeChatRailJump = {
   requestId: number
   offset?: number
   highlight?: true
+  requireDrawnMessage?: boolean
   onSettled?: (landed: boolean, reason?: NativeChatRailJumpSettleReason) => void
   signal: AbortSignal
 }
@@ -31,8 +32,21 @@ export function highlightNativeChatMessageElement(row: HTMLElement): Animation |
 }
 
 // Releasing the virtualizer pin can remount a distant row before the first paint.
-function highlightRailMessage(root: HTMLElement, selector: string): () => void {
+function highlightRailMessage(
+  root: HTMLElement,
+  selector: string,
+  options?: { signal: AbortSignal; onSettled: (landed: boolean) => void }
+): () => void {
   let animation: Animation | undefined
+  let settled = false
+  const settle = (landed: boolean): void => {
+    if (settled) {
+      return
+    }
+    settled = true
+    options?.signal.removeEventListener('abort', onAbort)
+    options?.onSettled(landed && !options.signal.aborted)
+  }
   let remaining = MAX_LANDING_FRAMES
   let frame = requestAnimationFrame(paint)
   function paint(): void {
@@ -40,6 +54,8 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
     if (!row) {
       if (--remaining > 0) {
         frame = requestAnimationFrame(paint)
+      } else {
+        settle(false)
       }
       return
     }
@@ -49,11 +65,20 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
         animation = undefined
       }
     }
+    settle(true)
   }
-  return () => {
+  const stop = (): void => {
     cancelAnimationFrame(frame)
     animation?.cancel()
+    settle(false)
   }
+  function onAbort(): void {
+    if (!settled) {
+      stop()
+    }
+  }
+  options?.signal.addEventListener('abort', onAbort, { once: true })
+  return stop
 }
 
 /** Keep the target pinned through both the transcript and the expanded fold's measurements. */
@@ -125,9 +150,16 @@ export function useNativeChatRailJumpLanding({
 }): void {
   const servicedRef = useRef(0)
   const cancelHighlight = useRef<(() => void) | undefined>(undefined)
-  useLayoutEffect(() => () => cancelHighlight.current?.(), [isVisible, scrollRef])
+  useLayoutEffect(
+    () => () => {
+      cancelHighlight.current?.()
+      cancelHighlight.current = undefined
+    },
+    [isVisible, scrollRef]
+  )
   const index = nativeChatSlotIndexOf(slots, railJump?.messageId)
   const slot = slots[index]
+  const slotUndrawn = slot?.kind === 'message' && slot.drawsMessage === false
   const updates =
     railJump?.offset === undefined && slot?.kind === 'message' ? slot.updates : undefined
   const messageId = railJump?.messageId
@@ -161,8 +193,8 @@ export function useNativeChatRailJumpLanding({
     ) {
       return
     }
-    // The message left the transcript: nothing to scroll to or light.
-    if (index < 0) {
+    // The message left the transcript, or renders only turn chrome when a drawn message is required.
+    if (index < 0 || (railJump.requireDrawnMessage && slotUndrawn)) {
       complete(railJump, false)
       return
     }
@@ -179,10 +211,17 @@ export function useNativeChatRailJumpLanding({
       }
       if (target && railJump.highlight) {
         cancelHighlight.current?.()
-        cancelHighlight.current = highlightRailMessage(
-          root,
+        const selector =
           memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
-        )
+        if (railJump.onSettled) {
+          servicedRef.current = railJump.requestId
+          cancelHighlight.current = highlightRailMessage(root, selector, {
+            signal: railJump.signal,
+            onSettled: (highlighted) => complete(railJump, highlighted)
+          })
+          return
+        }
+        cancelHighlight.current = highlightRailMessage(root, selector)
       }
       complete(railJump, target !== null)
     }
@@ -221,5 +260,5 @@ export function useNativeChatRailJumpLanding({
       railJump.signal.removeEventListener('abort', cancel)
       cancel()
     }
-  }, [index, isVisible, memberId, railJump, scrollRef])
+  }, [index, isVisible, memberId, railJump, scrollRef, slotUndrawn])
 }

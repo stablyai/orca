@@ -16,6 +16,7 @@ import {
   DEFAULT_MESSAGE_FOCUS_TIMEOUT_MS,
   requestAgentChatMessageFocus
 } from '@/lib/agent-session/open/agent-chat-message-focus-target'
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -28,6 +29,16 @@ export type FocusAgentChatResult = {
   delegateTabId?: string
 }
 
+type ForegroundFocusSnapshot = {
+  activeView: string
+  creationSurfaceShown: boolean
+  tabId: string
+  worktreeId: string
+  contentType: string
+  entityId: string
+  hostId: string | null
+}
+
 function resolveMessageScrollTimeoutMs(timeoutMs: number | undefined): number {
   if (timeoutMs === undefined) {
     return DEFAULT_MESSAGE_FOCUS_TIMEOUT_MS
@@ -35,24 +46,78 @@ function resolveMessageScrollTimeoutMs(timeoutMs: number | undefined): number {
   return Math.min(DEFAULT_MESSAGE_FOCUS_TIMEOUT_MS, Math.max(0, timeoutMs))
 }
 
-function isTargetAgentChatFocused(
-  target: AgentChatFocusTarget,
-  hostId: string | undefined
-): boolean {
+function captureForegroundFocusSnapshot(): ForegroundFocusSnapshot | null {
   const state = useAppStore.getState()
-  if (selectWorktreeCreationSurfaceShown(state)) {
-    return false
+  const creationSurfaceShown = selectWorktreeCreationSurfaceShown(state)
+  if (creationSurfaceShown) {
+    return null
   }
   const frontTab = selectFrontTab(state)
-  if (
-    !frontTab ||
-    frontTab.worktreeId !== target.worktreeId ||
-    frontTab.contentType !== 'agent-session' ||
-    frontTab.entityId !== target.sessionId
-  ) {
+  if (!frontTab) {
+    return null
+  }
+  return {
+    activeView: state.activeView,
+    creationSurfaceShown,
+    tabId: frontTab.id,
+    worktreeId: frontTab.worktreeId,
+    contentType: frontTab.contentType,
+    entityId: frontTab.entityId,
+    hostId: structuredAgentSessionOwnerForTab(state, frontTab)
+  }
+}
+
+function isSameForegroundFocusSnapshot(
+  expected: ForegroundFocusSnapshot | null,
+  current: ForegroundFocusSnapshot | null
+): boolean {
+  return (
+    expected !== null &&
+    current !== null &&
+    expected.activeView === current.activeView &&
+    expected.creationSurfaceShown === current.creationSurfaceShown &&
+    expected.tabId === current.tabId &&
+    expected.worktreeId === current.worktreeId &&
+    expected.contentType === current.contentType &&
+    expected.entityId === current.entityId &&
+    expected.hostId === current.hostId
+  )
+}
+
+async function openClosedAgentChat(
+  target: AgentChatFocusTarget,
+  deadlineAt: number | undefined
+): Promise<boolean> {
+  const session = {
+    structuredSession: { workspaceId: target.worktreeId, sessionId: target.sessionId }
+  }
+  if (deadlineAt === undefined) {
+    return activateAiVaultStructuredSession(session)
+  }
+  const remainingMs = Math.max(0, deadlineAt - Date.now())
+  if (remainingMs === 0) {
     return false
   }
-  return !hostId || structuredAgentSessionOwnerForTab(state, frontTab) === hostId
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const openPromise = activateAiVaultStructuredSession(session, {
+      deps: sessionOpenDeps(controller.signal),
+      current: () => !controller.signal.aborted,
+      retry: () => activateAiVaultStructuredSession(session)
+    })
+    const aborted = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        void openPromise.catch(() => false)
+        resolve(false)
+      }, remainingMs)
+    })
+    const opened = await Promise.race([openPromise, aborted])
+    return opened && !controller.signal.aborted
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Switches to the chat's workspace, focuses its native chat tab (opening it if closed), and
@@ -82,11 +147,8 @@ export async function focusAgentChat(target: AgentChatFocusTarget): Promise<Focu
     }
   }
 
-  const scrollTimeoutMs = resolveMessageScrollTimeoutMs(target.timeoutMs)
-  const pendingScroll =
-    target.messageId && scrollTimeoutMs > 0
-      ? requestAgentChatMessageFocus(target.sessionId, target.messageId, scrollTimeoutMs)
-      : null
+  const deadlineAt =
+    target.timeoutMs === undefined ? undefined : Date.now() + Math.max(0, target.timeoutMs)
 
   let focused = false
   if (openChatTab) {
@@ -103,20 +165,26 @@ export async function focusAgentChat(target: AgentChatFocusTarget): Promise<Focu
       })
     }
   } else {
-    focused = await activateAiVaultStructuredSession({
-      structuredSession: { workspaceId: target.worktreeId, sessionId: target.sessionId }
-    })
+    focused = await openClosedAgentChat(target, deadlineAt)
   }
 
   if (!focused) {
-    pendingScroll?.cancel()
     return { focused: false, scrolledToMessage: false }
   }
-  if (!pendingScroll) {
+  const activatedSnapshot = captureForegroundFocusSnapshot()
+  const remainingTimeoutMs =
+    deadlineAt === undefined ? undefined : Math.max(0, deadlineAt - Date.now())
+  const scrollTimeoutMs = resolveMessageScrollTimeoutMs(remainingTimeoutMs)
+  if (!target.messageId || scrollTimeoutMs <= 0) {
     return { focused: true, scrolledToMessage: false }
   }
+  const pendingScroll = requestAgentChatMessageFocus(
+    target.sessionId,
+    target.messageId,
+    scrollTimeoutMs
+  )
   const scrolledToMessage = await pendingScroll.promise
-  if (!isTargetAgentChatFocused(target, hostId)) {
+  if (!isSameForegroundFocusSnapshot(activatedSnapshot, captureForegroundFocusSnapshot())) {
     return { focused: false, scrolledToMessage: false }
   }
   return { focused: true, scrolledToMessage }
