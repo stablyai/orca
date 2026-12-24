@@ -22,7 +22,7 @@ import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/bot-i
 import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import {
   assertBotItemLinkRoom,
-  linkWords,
+  uniqueBotItemLinks,
   type BotItemLinkInput
 } from '../../../bots/bot-items-input'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -263,8 +263,7 @@ const LINK = defineMethod({
     const links = linksOutsideLinkedChains(db, held, requested)
     if (params.check) {
       // The write's own bound, so nothing is created that can't link.
-      const fresh = links.filter((l) => !held.some((h) => h.kind === l.kind && h.ref === l.ref))
-      assertBotItemLinkRoom(held.length, new Set(fresh.map(linkWords)).size)
+      assertBotItemLinkRoom(held.length, uniqueBotItemLinks(links, held).length)
       return null
     }
     const outcome = await store.link(
