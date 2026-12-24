@@ -14,3 +14,12 @@ it("reopens a page from the phone's network there, and never through the host", 
     network: 'host'
   })
 })
+
+it("keeps a page browsed through the host off the phone's network until the user picks it", () => {
+  const hostTab = { ...tab, tabId: 'host tab' }
+  keepPlacedTabUrl('host', hostTab, 'hidden', { url: 'https://internal.test/', network: 'host' })
+  expect(placedTabStart('host', hostTab, undefined, 'phone')).toEqual({
+    url: 'https://internal.test/',
+    network: 'host'
+  })
+})

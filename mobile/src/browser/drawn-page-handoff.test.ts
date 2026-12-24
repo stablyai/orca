@@ -204,6 +204,43 @@ it('reopens a drawn tab on its page until the host moves the tab, even while it 
   expect(opened).toBe('https://b.test/')
 })
 
+it("drops the phone network with the page when the host's page replaces it on the relay", () => {
+  const seen: { url: string; network: string | null }[] = []
+  rememberDrawnBrowserUrl('host', 'worktree', 'kept', {
+    url: 'https://home.test/',
+    hostUrl: 'https://a.test/',
+    network: 'phone'
+  })
+  function Tab({ hostUrl, localPossible }: { hostUrl: string; localPossible: boolean }) {
+    const { page } = useDrawnTabPage({
+      hostId: 'host',
+      worktreeId: 'worktree',
+      tabId: 'kept',
+      hostUrl,
+      localPossible,
+      placesViews: false
+    })
+    seen.push({ url: page.url, network: page.network })
+    return null
+  }
+  let root: ReturnType<typeof create> | undefined
+  const show = (hostUrl: string, localPossible: boolean) =>
+    act(() => {
+      const tab = createElement(Tab, { hostUrl, localPossible })
+      if (root) {
+        root.update(tab)
+      } else {
+        root = create(tab)
+      }
+    })
+  show('https://a.test/', true)
+  show('https://a.test/', false)
+  expect(seen.at(-1)).toEqual({ url: 'https://home.test/', network: 'phone' })
+  show('https://internal.test/', false)
+  show('https://internal.test/', true)
+  expect(seen.at(-1)).toEqual({ url: 'https://internal.test/', network: null })
+})
+
 it('forgets a handed-over page only while the tab still remembers that one', () => {
   const remember = (url: string) =>
     rememberDrawnBrowserUrl('host', 'worktree', 'late', {

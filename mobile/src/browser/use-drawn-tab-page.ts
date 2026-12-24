@@ -11,7 +11,13 @@ import {
 const FIRST_ADDRESS_WAIT_MS = 10_000
 
 // The generation is bumped when the drawn tab must reopen: full screen came or went, or the tab came back from streaming.
-export type DrawnTabPage = { url: string; generation: number }
+export type DrawnTabPage = {
+  url: string
+  generation: number
+  // The network a reopened page was last drawn on. It stays there unless the user picks another one, so neither side
+  // learns an address meant for the other. Null for the host's own page, which follows the browser settings.
+  network: MobileLocalBrowserNetwork | null
+}
 
 type Args = {
   hostId: string
@@ -29,13 +35,15 @@ export function useDrawnTabPage(args: Args): {
   page: DrawnTabPage
   setPage: Dispatch<SetStateAction<DrawnTabPage>>
   forget: (url?: string) => void
-  // The tab reopened a page from the phone's own network, so it must not go through the host unless the user picks that.
-  keptOnPhone: boolean
 } {
   const { hostId, worktreeId, tabId, hostUrl, localPossible, placesViews } = args
   // A tab switch remounts the surface; the drawn tab reopens on the page it had reached, not the host's address.
   const [kept] = useState(() => rememberedDrawnBrowserPage(hostId, worktreeId, tabId, hostUrl))
-  const [page, setPage] = useState<DrawnTabPage>({ url: kept?.url ?? hostUrl, generation: 0 })
+  const [page, setPage] = useState<DrawnTabPage>({
+    url: kept?.url ?? hostUrl,
+    generation: 0,
+    network: kept?.network ?? null
+  })
   const forget = useCallback(
     (url?: string) => forgetDrawnBrowserUrl(hostId, worktreeId, tabId, url),
     [hostId, tabId, worktreeId]
@@ -52,7 +60,11 @@ export function useDrawnTabPage(args: Args): {
     // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: the host reports a new tab's first address asynchronously, and whether it still counts as the tab's first page depends on the clock, so this cannot be derived during render. The one stale frame shows the blank page the user is already looking at.
     setPage((current) =>
       isBlankBrowserUrl(current.url)
-        ? { url: hostUrl, generation: current.generation + (placesViews ? 0 : 1) }
+        ? {
+            url: hostUrl,
+            generation: current.generation + (placesViews ? 0 : 1),
+            network: null
+          }
         : current
     )
   }, [hostUrl, openedAt, placesViews])
@@ -71,10 +83,10 @@ export function useDrawnTabPage(args: Args): {
     hostUrlWhenDrawable.current = hostUrl
     forget()
     // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: whether the host's page moved while it was the one on screen depends on the connection at that moment, which a later render cannot tell.
-    setPage((current) => ({ url: hostUrl, generation: current.generation + 1 }))
+    setPage((current) => ({ url: hostUrl, generation: current.generation + 1, network: null }))
   }, [forget, hostUrl, localPossible, placesViews])
 
-  return { page, setPage, forget, keptOnPhone: kept?.network === 'phone' }
+  return { page, setPage, forget }
 }
 
 /** Remembers the page while the phone draws the tab itself. */

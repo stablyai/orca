@@ -55,12 +55,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     localPossible,
     placesViews: shell.placed !== null
   }
-  const {
-    page: resume,
-    setPage: setResume,
-    forget: forgetDrawnPage,
-    keptOnPhone
-  } = useDrawnTabPage(drawnTab)
+  const { page: resume, setPage: setResume, forget: forgetDrawnPage } = useDrawnTabPage(drawnTab)
   // The drawn tab's page when the tab switched to streaming; the streamed pane sends the host page there.
   // Until the host is there, the tab keeps its drawn page, so a tab switch in between does not lose it.
   const { handoff, handOver, endHandoff } = useDrawnPageHandoff(forgetDrawnPage)
@@ -73,7 +68,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       setFullScreen(false)
     }
   }, [drawable])
-  const preferred = keptOnPhone && drawing === 'host' ? 'phone' : drawing
+  const preferred = drawing === 'stream' ? drawing : drawing && (resume.network ?? drawing)
   const mode = drawable ? (picked ?? (localPossible ? preferred : null)) : 'stream'
   const drawnOn = localPossible && mode !== 'stream' ? mode : null
   useRememberDrawnTabPage(drawnOn, drawnTab, resume.url)
@@ -93,7 +88,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       handOver(null)
       setResume((current) => ({
         url: isBlankBrowserUrl(tab.url) ? current.url : tab.url,
-        generation: current.generation + 1
+        generation: current.generation + 1,
+        network: null
       }))
     }
     setPicked(next)

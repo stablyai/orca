@@ -32,8 +32,8 @@ export type PlacedTab = {
 }
 
 /**
- * Where a placed tab opens: the page the user left it on, or the host's address. A page from the phone's own network
- * reopens there, and never through the host when the user picked that.
+ * Where a placed tab opens: the page the user left it on, or the host's address. The page reopens on the network
+ * it was drawn on unless the user picked another. One from the phone's own network never goes through the host.
  */
 export function placedTabStart(
   hostId: string,
@@ -45,7 +45,7 @@ export function placedTabStart(
   if (!kept || (kept.network === 'phone' && picked === 'host')) {
     return { url: hostUrl, network: picked ?? setting }
   }
-  return { url: kept.url, network: picked ?? (kept.network === 'phone' ? 'phone' : setting) }
+  return { url: kept.url, network: picked ?? kept.network }
 }
 
 /** Keeps the page of a placed tab whose view ended, unless the tab goes on in the host's browser. */
