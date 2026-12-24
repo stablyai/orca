@@ -11,6 +11,7 @@ import type {
   AvatarImageAgent,
   GeneratedAvatarImage
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 import { avatarPngFromBlob } from './bot-avatar-intake'
 import { avatarGenerationApi, setAvatarAgentStatus } from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'
@@ -29,14 +30,8 @@ export type { AvatarRequestHost, AvatarRequestOwner, GeneratedAvatar }
 const requests = new Map<string, Request>()
 /** The latest picture made for each owner, until it is saved or discarded. */
 const waiting = new Map<string, GeneratedAvatar>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let signedOutEpoch = 0
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 function ownerKey(owner: Owner): string {
   return owner.kind === 'bot' ? botRefKey(owner.ref) : owner.key
@@ -45,7 +40,7 @@ function ownerKey(owner: Owner): string {
 function finish(request: Request): void {
   if (requests.get(request.id) === request) {
     requests.delete(request.id)
-    notify()
+    listeners.notify()
   }
 }
 
@@ -65,7 +60,7 @@ export function setWaitingPicture(key: string, made: GeneratedAvatar | null): vo
   } else if (!waiting.delete(key)) {
     return
   }
-  notify()
+  listeners.notify()
 }
 
 /** `png` is saved, so it no longer waits; a newer picture still does. */
@@ -143,7 +138,7 @@ export function startAvatarRequest({
     host
   }
   requests.set(id, request)
-  notify()
+  listeners.notify()
   const startedRemembered = useAppStore.getState().settings?.avatarGenerationAgent
   const startedEpoch = signedOutEpoch
   void api.generate({ requestId: id, description, agent }).then(
@@ -237,7 +232,7 @@ export function handOffAvatarRequest(
       settled = true
       request.owner = { kind: 'bot', ref: { hostId: bot.hostId, id: bot.id }, name: bot.name }
       request.host = null
-      notify()
+      listeners.notify()
       if (request.status === 'failed') {
         finish(request)
         failedForToast(bot.name)
@@ -273,32 +268,25 @@ function botRequest(key: string): Request | null {
   return null
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 /** Whether a picture is being made for the bot, from any picker in this window, open or closed. */
 export function useBotPictureGenerating(bot: BotRef): boolean {
   const key = botRefKey(bot)
-  return useSyncExternalStore(subscribe, () => botRequest(key) !== null)
+  return useSyncExternalStore(listeners.subscribe, () => botRequest(key) !== null)
 }
 
 /** The bot's run, whichever picker started it; one for a bot not yet made is its dialog's own. */
 export function useBotRequest(key: string): Pick<Request, 'id' | 'agent' | 'description'> | null {
-  return useSyncExternalStore(subscribe, () => botRequest(key))
+  return useSyncExternalStore(listeners.subscribe, () => botRequest(key))
 }
 
 /** The picture waiting for the owner, shown by every picker for it in this window. */
 export function useWaitingPicture(key: string): GeneratedAvatar | null {
-  return useSyncExternalStore(subscribe, () => waiting.get(key) ?? null)
+  return useSyncExternalStore(listeners.subscribe, () => waiting.get(key) ?? null)
 }
 
 /** For tests: forget every run. */
 export function resetAvatarRequestsForTests(): void {
   requests.clear()
   waiting.clear()
-  notify()
+  listeners.notify()
 }

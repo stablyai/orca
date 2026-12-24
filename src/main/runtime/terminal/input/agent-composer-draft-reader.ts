@@ -6,6 +6,7 @@ import {
   isAntigravityComposerRule
 } from '../../../../shared/terminal/input/antigravity-composer'
 import {
+  projectedComposerDraft,
   projectTerminalRows,
   restoreProjectedComposerDraft
 } from '../../../daemon/emulation/terminal-screen-projection'
@@ -161,9 +162,20 @@ export function readRecognizedAgentComposerDraftFromContext(
   return agent === 'copilot' ? readCopilotBarPasteDraft(context) : null
 }
 
+/** Whether a caught-up cursor rests in a composer of the shape this agent draws, drafted or empty.
+ *  Several agents share one shape, so it does not prove which of them drew it. */
+export function isCursorInAgentComposer(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent
+): boolean {
+  return (
+    readRecognizedAgentComposerDraftFromContext(context, agent, agent === 'antigravity') !== null
+  )
+}
+
 /** Reads the composer's current draft from a projected screen, preferring cursor context when available. */
 export function readAgentComposerDraftFromScreen(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'>,
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'>,
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean
@@ -182,8 +194,9 @@ export function readAgentComposerDraftFromScreen(
   if (agentDraft !== null) {
     return agentDraft || undefined
   }
-  if (screen.draft !== undefined) {
-    return screen.draft
+  const composerDraft = projectedComposerDraft(screen)
+  if (composerDraft !== undefined) {
+    return composerDraft
   }
   if (agent === 'cursor') {
     return readCursorAgentPasteDraft(screen.lines) ?? undefined
@@ -193,7 +206,7 @@ export function readAgentComposerDraftFromScreen(
 
 /** Classifies a deferred pointer on a provider-preferred snapshot (no live cursor context). */
 export function verifyDeferredPointerOnProviderScreen(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'> | null,
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
   pointer: string,
   agent: TerminalAgent | null,
   isAntigravity: boolean
@@ -208,6 +221,7 @@ export function verifyDeferredPointerOnProviderScreen(
     }
     return isHeldAgentPromptDraft(agyDraft || undefined, pointer, 0) ? 'matched' : 'missing'
   }
+  const composerDraft = projectedComposerDraft(screen)
   if (
     agent === 'opencode' ||
     agent === 'opencode2' ||
@@ -215,19 +229,19 @@ export function verifyDeferredPointerOnProviderScreen(
     agent === 'omp' ||
     agent === 'copilot'
   ) {
-    return screen.draft && isHeldAgentPromptDraft(screen.draft, pointer, 0)
+    return composerDraft && isHeldAgentPromptDraft(composerDraft, pointer, 0)
       ? 'matched'
       : 'unreadable'
   }
   if (agent === 'claude' || agent === 'codex' || agent === 'dsh') {
-    return isHeldAgentPromptDraft(screen.draft, pointer, 0) ? 'matched' : 'missing'
+    return isHeldAgentPromptDraft(composerDraft, pointer, 0) ? 'matched' : 'missing'
   }
   return 'matched'
 }
 
 /** True when a provider snapshot (without a live whole-screen model) shows a user draft in the composer. */
 export function providerVisibleScreenHasComposerDraft(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft'> | null,
+  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
   isAntigravity: boolean,
   allowProjectedDraft: boolean
 ): boolean {
@@ -240,9 +254,9 @@ export function providerVisibleScreenHasComposerDraft(
       !hasAntigravityIdleComposerBody(screen.lines)
     )
   }
-  // Why gate projected draft on driving input: screen.draft is non-typed-only and can include a
-  // Claude dim suggestion on an untouched reattached pane (#38015).
-  return allowProjectedDraft && Boolean(screen.draft)
+  // Why gate projected draft on driving input: the painted composer can hold a Claude dim
+  // suggestion on an untouched reattached pane (#38015).
+  return allowProjectedDraft && Boolean(projectedComposerDraft(screen))
 }
 
 function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {
@@ -264,13 +278,16 @@ function isAntigravityVisibleComposerEmpty(lines: readonly string[]): boolean {
 
 /** True only when a provider snapshot proves Antigravity's idle composer is mounted and empty. */
 export function isAntigravityProviderComposerEmpty(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'isAlternateScreen'> | null
+  screen: Pick<
+    RuntimeVisibleTerminalState,
+    'lines' | 'draft' | 'composerDraft' | 'isAlternateScreen'
+  > | null
 ): boolean {
   if (!screen || screen.isAlternateScreen || !screen.lines.some((line) => line.trim() !== '')) {
     return false
   }
   return isAntigravityVisibleComposerEmpty(
-    restoreProjectedComposerDraft(screen.lines, screen.draft)
+    restoreProjectedComposerDraft(screen.lines, projectedComposerDraft(screen))
   )
 }
 

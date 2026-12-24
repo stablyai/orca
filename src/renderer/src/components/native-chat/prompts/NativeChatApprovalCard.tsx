@@ -4,7 +4,7 @@ import { ShieldQuestion, X } from 'lucide-react'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { cn } from '@/lib/class-names'
-import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { getNativeChatSendModifierLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
@@ -60,8 +60,6 @@ export type NativeChatApprovalCardProps = {
   placement?: 'composer' | 'stacked' | 'dock'
   /** Read off a terminal screen (folder trust, startup menus): keeps the full card. */
   parsedFromTerminal?: boolean
-  /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
-  titleContent?: React.ReactNode
   wrapOptions?: boolean
   /** A reply line in the card's footer beside the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
@@ -82,7 +80,6 @@ export function NativeChatApprovalCard({
   countdown,
   placement = 'composer',
   parsedFromTerminal = false,
-  titleContent,
   wrapOptions = false,
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
@@ -151,9 +148,7 @@ export function NativeChatApprovalCard({
         primary={look.primary}
         ghost={look.ghost}
         enterHint={declineWords !== undefined && look.primary}
-        enterModifier={
-          sendsWords && sendShortcut === 'mod-enter' ? getScreenSubmitModifierLabel() : undefined
-        }
+        enterModifier={sendsWords ? getNativeChatSendModifierLabel(sendShortcut) : undefined}
         describedBy={hasContext ? contentId : undefined}
         quiet={quiet}
         disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}
@@ -228,7 +223,7 @@ export function NativeChatApprovalCard({
                         : 'font-semibold text-foreground'
                     )}
                   >
-                    {titleContent ?? title}
+                    {title}
                   </p>
                   {worker ? (
                     <p

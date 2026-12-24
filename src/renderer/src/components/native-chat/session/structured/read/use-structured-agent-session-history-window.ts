@@ -24,38 +24,43 @@ export function useStructuredAgentSessionHistoryWindow(
 ) {
   const [shown, setShown] = useState<HistoryWindow | null>(null)
   const [pending, setPending] = useState<number | null>(null)
-  const generation = useRef(0)
+  const latestJump = useRef(0)
+  const shownGeneration = useRef(0)
   const host = target.kind === 'local' ? 'local' : target.environmentId
   useLayoutEffect(
     () => () => {
-      generation.current++
+      shownGeneration.current = ++latestJump.current
     },
     [host, sessionId, epoch]
   )
 
   const returnToLive = useCallback(() => {
-    generation.current++
+    shownGeneration.current = ++latestJump.current
     setShown(null)
     setPending(null)
   }, [])
   const beginQuestionLive = useCallback(() => {
-    if (!shown || shown.generation !== generation.current) {
+    if (!shown || shown.generation !== shownGeneration.current) {
       return null
     }
     const saved = shown.state
-    const at = ++generation.current
+    const at = ++latestJump.current
+    shownGeneration.current = at
     setShown(null)
     setPending(null)
     let active = true
     return {
       restore: (isCurrent: () => boolean = () => true): number | null => {
-        if (!active || generation.current !== at) {
+        if (!active || latestJump.current !== at || shownGeneration.current !== at) {
           return null
         }
         active = false
-        const next = ++generation.current
+        const next = ++latestJump.current
+        shownGeneration.current = next
         setShown((current) =>
-          generation.current === next && isCurrent() ? { generation: next, state: saved } : current
+          latestJump.current === next && shownGeneration.current === next && isCurrent()
+            ? { generation: next, state: saved }
+            : current
         )
         setPending(null)
         return next
@@ -90,12 +95,12 @@ export function useStructuredAgentSessionHistoryWindow(
       if (!epoch || signal?.aborted) {
         return false
       }
-      const at = ++generation.current
-      setPending(null)
+      const at = ++latestJump.current
       const result = await read({ epoch, sequence: sequence + 1 }, signal).catch(() => null)
-      if (signal?.aborted || at !== generation.current || !result?.ok) {
+      if (signal?.aborted || at !== latestJump.current || !result?.ok) {
         return false
       }
+      shownGeneration.current = at
       setShown({
         generation: at,
         state: reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
@@ -115,7 +120,7 @@ export function useStructuredAgentSessionHistoryWindow(
     }
     setPending(shown.generation)
     const result = await read(cursor).catch(() => null)
-    if (generation.current !== shown.generation) {
+    if (shownGeneration.current !== shown.generation) {
       return 'superseded'
     }
     setPending(null)

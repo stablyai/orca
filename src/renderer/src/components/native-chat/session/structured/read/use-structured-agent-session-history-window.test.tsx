@@ -152,3 +152,118 @@ it('invalidates a checkpoint when another history open starts or the epoch chang
   expect(second.restore()).toBeNull()
   expect(current().state).toBeNull()
 })
+
+const older = (sequence: number, hasOlder: boolean): AgentSessionHistoryResult => {
+  if (!PAGE.ok) {
+    throw new Error('page expected')
+  }
+  const cursor = { epoch: 'e1', sequence }
+  return {
+    ok: true,
+    page: {
+      ...PAGE.page,
+      items: PAGE.page.items.map((item) => ({ ...item, itemId: `m${sequence}`, sequence })),
+      window: { oldest: cursor, newest: cursor, nextCursor: cursor },
+      hasOlder
+    }
+  }
+}
+
+it.each(['fails', 'is aborted'])(
+  'keeps the shown window paging after a jump that %s',
+  async (how) => {
+    callMock.mockResolvedValueOnce(older(5, true))
+    const current = mount()
+    await act(async () => {
+      expect(await current().open(5)).toBe(true)
+    })
+
+    const page = Promise.withResolvers<AgentSessionHistoryResult>()
+    const jump = Promise.withResolvers<AgentSessionHistoryResult>()
+    callMock.mockReturnValueOnce(page.promise).mockReturnValueOnce(jump.promise)
+    const controller = new AbortController()
+    let loading!: ReturnType<ReturnType<typeof current>['loadOlder']>
+    let jumping!: Promise<boolean>
+    act(() => {
+      loading = current().loadOlder()
+    })
+    act(() => {
+      jumping = current().open(2, controller.signal)
+    })
+    await act(async () => {
+      if (how === 'is aborted') {
+        controller.abort()
+        jump.resolve(older(2, true))
+      } else {
+        jump.reject(new Error('offline'))
+      }
+      expect(await jumping).toBe(false)
+    })
+    expect(current().loadingOlder).toBe(true)
+    await act(async () => {
+      page.resolve(older(4, true))
+      expect(await loading).toBe('applied')
+    })
+    expect(current().loadingOlder).toBe(false)
+
+    callMock.mockResolvedValueOnce(older(3, false))
+    await act(async () => {
+      expect(await current().loadOlder()).toBe('applied')
+    })
+    expect(current().loadingOlder).toBe(false)
+    expect(current().state?.items.map((item) => item.itemId)).toEqual(['m3', 'm4', 'm5'])
+  }
+)
+
+it('drops an older page read for a window that a jump replaced', async () => {
+  callMock.mockResolvedValueOnce(older(9, true))
+  const current = mount()
+  await act(async () => {
+    await current().open(9)
+  })
+  const page = Promise.withResolvers<AgentSessionHistoryResult>()
+  callMock.mockReturnValueOnce(page.promise).mockResolvedValueOnce(older(2, true))
+  let loading!: ReturnType<ReturnType<typeof current>['loadOlder']>
+  act(() => {
+    loading = current().loadOlder()
+  })
+  await act(async () => {
+    expect(await current().open(2)).toBe(true)
+  })
+  expect(current().loadingOlder).toBe(false)
+  await act(async () => {
+    page.resolve(older(8, true))
+    expect(await loading).toBe('superseded')
+  })
+  expect(current().state?.items.map((item) => item.itemId)).toEqual(['m2'])
+  expect(current().loadingOlder).toBe(false)
+})
+
+it('restores a question checkpoint without accepting a pending jump or old page', async () => {
+  callMock.mockResolvedValueOnce(older(9, true))
+  const current = mount()
+  await act(async () => {
+    expect(await current().open(9)).toBe(true)
+  })
+  const page = Promise.withResolvers<AgentSessionHistoryResult>()
+  const jump = Promise.withResolvers<AgentSessionHistoryResult>()
+  callMock.mockReturnValueOnce(page.promise).mockReturnValueOnce(jump.promise)
+  let loading!: ReturnType<ReturnType<typeof current>['loadOlder']>
+  let jumping!: Promise<boolean>
+  act(() => {
+    loading = current().loadOlder()
+    jumping = current().open(2)
+  })
+  const saved = beginCheckpoint(current)
+  await act(async () => {
+    page.resolve(older(8, true))
+    jump.resolve(older(2, true))
+    expect(await loading).toBe('superseded')
+    expect(await jumping).toBe(false)
+  })
+  act(() => {
+    expect(saved.restore()).not.toBeNull()
+  })
+  expect(current().state?.items.map((item) => item.itemId)).toEqual(['m9'])
+  expect(current().loadingOlder).toBe(false)
+})

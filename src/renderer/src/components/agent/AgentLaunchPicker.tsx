@@ -225,6 +225,7 @@ export const AgentLaunchPicker = memo(
       },
       [onPick]
     )
+    const listsOnlyWhileOpen = !LaunchDefaultsFields && !suppliedEntries
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
@@ -247,8 +248,14 @@ export const AgentLaunchPicker = memo(
         return ''
       }
       const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
-      return agentLaunchSetupSummary(entry, parsed, pickedModel, defaultModelLabel).join(' · ')
-    }, [entry, summaryKey, pickedModel, defaultModelLabel])
+      return agentLaunchSetupSummary(
+        entry,
+        parsed,
+        pickedModel,
+        defaultModelLabel,
+        listsOnlyWhileOpen
+      ).join(' · ')
+    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
         ? cli

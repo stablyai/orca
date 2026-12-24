@@ -29,6 +29,7 @@ export type RuntimeDesktopSurface = {
   /** Show a native notification. Returns false when the host cannot, so callers can say so.
    *  `sound` is the one chosen in Settings; a host that can play it mutes the banner's OS tone. */
   showNotification(input: {
+    id?: string
     title: string
     body: string
     sound?: DesktopNotificationSound
@@ -37,6 +38,8 @@ export type RuntimeDesktopSurface = {
     paneKey?: string
     botId?: string
   }): boolean
+  /** Takes down a bot item's banners; on macOS also those from before a restart, only `ids` when given. */
+  removeNotifications?(paneKey: string, ids?: readonly string[]): void
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
   /** Whether this window is open; its renderer may already be gone during teardown. */
