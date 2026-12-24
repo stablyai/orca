@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { crossKindNextSteps, resolveSshHostTargetId } from './host-selector-alternatives'
+import {
+  formatSavedEnvironmentSelector,
+  resolveSshHostTargetId
+} from './host-selector-alternatives'
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 describe('resolveSshHostTargetId', () => {
@@ -20,11 +24,17 @@ describe('resolveSshHostTargetId', () => {
   })
 })
 
-it('gives both Windows shells a copyable selector for a saved name containing shell syntax', () => {
+it.each([
+  ["Bob's$lab", 'paired-id'],
+  ['100% lab', 'paired-id'],
+  ['t14s (Win11)', '"t14s (Win11)"'],
+  ['lab', 'lab'],
+  ['LOCAL', 'paired-id']
+])('gives every Windows shell a copyable selector for the saved name %s', (name, selector) => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  const name = "Bob's$lab"
-  const hosts = { sshTargets: [], environments: [{ name, id: 'paired-id' }] }
-  expect(crossKindNextSteps(name, hosts, 'ssh')).toEqual([
-    `"${name}" is a paired Orca server, not an SSH target. Use --environment paired-id.`
-  ])
+  // cmd started from Git Bash inherits this, so it must not decide the quotes.
+  vi.stubEnv('MSYSTEM', 'MINGW64')
+  expect(formatSavedEnvironmentSelector({ name, id: 'paired-id' })).toBe(
+    `--environment ${selector}`
+  )
 })
