@@ -76,42 +76,44 @@ it("saves where the letter led in a released build's table, and keeps that build
   await expect(lookup('new')).resolves.toMatchObject({ folderTarget: '\\\\nas\\two' })
 })
 
-it('takes a new snapshot when the letter leads to a look-alike copy, instead of reusing the last', async () => {
+it('takes a new snapshot when the letter leads to a copy of the folder, instead of reusing the last', async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-letter-capture-')))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const [letter, copy] = [path.join(root, 'letter'), path.join(root, 'copy')]
-  // Same size and time in both folders: only where the letter leads tells them apart.
-  const writeOld = async (folder: string, text: string) => {
-    await writeFile(path.join(folder, 'file.txt'), text)
-    await utimes(path.join(folder, 'file.txt'), 1_700_000_000, 1_700_000_000)
-  }
+  const file = path.join(letter, 'file.txt')
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
       cwd: letter,
       encoding: 'utf8'
     })
   await mkdir(letter)
-  await writeOld(letter, 'first\n')
-  git('init', '-q')
+  await writeFile(file, 'committed\n')
+  // No template: its info/exclude would differ by inode between the folders.
+  git('init', '-q', '--template=')
+  // Lets Git take the copied file for the same one, as reuse would.
+  git('config', 'core.checkStat', 'minimal')
+  git('config', 'core.trustctime', 'false')
   git('add', '.')
   git('commit', '-qm', 'initial')
+  // Edited and old, so the capture keeps the index that reuse goes by.
+  await writeFile(file, 'edited\n')
+  await utimes(file, 1_700_000_000, 1_700_000_000)
   const service = new RewindCheckpointService(openStorage().storage, {
     warn: () => {},
     error: () => {}
   })
-  const capture = (itemId: string) =>
-    service.captureTurnBaseline({ sessionId: 'chat', itemId, cwd: letter, wslDistro: null })
-  const snapshot = (itemId: string) => git('show', `${turnCheckpointRef('chat', itemId)}:file.txt`)
+  const captured = async (itemId: string) => {
+    await service.captureTurnBaseline({ sessionId: 'chat', itemId, cwd: letter, wslDistro: null })
+    return git('rev-parse', turnCheckpointRef('chat', itemId))
+  }
 
   target.read = async () => '//nas/one'
-  await capture('one')
+  const first = await captured('one')
+  expect(await captured('same-folder')).toBe(first)
   await cp(letter, copy, { recursive: true, preserveTimestamps: true })
-  await writeOld(copy, 'other\n')
   await rename(letter, path.join(root, 'first'))
   await rename(copy, letter)
   target.read = async () => '//nas/two'
-  await capture('two')
 
-  expect(snapshot('one')).toBe('first\n')
-  expect(snapshot('two')).toBe('other\n')
+  expect(await captured('two')).not.toBe(first)
 })
