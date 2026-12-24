@@ -9,6 +9,7 @@ import {
 } from './journal-domain-item-normalization'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
 import { assertJournalDomainItemAuthority } from './journal-domain-item'
+import { journalStoredTextJsonBytes } from './journal-stored-output'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 
 /** Typed named selections used only during the owning synchronous writer command. */
@@ -79,6 +80,7 @@ export function journalDomainTimelineReads(
   }
   return {
     item,
+    storedTextJsonBytes: journalStoredTextJsonBytes,
     itemBody: (key) => item(key)?.body ?? null,
     settlementValue: (key) => {
       const row = db

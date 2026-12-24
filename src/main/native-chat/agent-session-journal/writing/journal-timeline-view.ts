@@ -18,6 +18,7 @@ import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session
 export type JournalTimelineView = {
   /** Stored form includes the output marker without loading blobs or text tails. */
   item(itemId: string, output?: 'stored'): AgentJournalRenderItem | null
+  storedTextJsonBytes?(row: AgentJournalRenderItem): number
   itemBody(itemId: string): AgentJournalItemBody | null
   /** The suffix recorded under an immutable, single-value settlement key. */
   settlementValue?(key: string): string | undefined
