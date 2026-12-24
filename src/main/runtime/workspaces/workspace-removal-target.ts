@@ -44,6 +44,7 @@ import {
   readWorktreeMetaForHost,
   removeWorktreeMetaRow
 } from '../../persistence/host-qualified-worktree-meta'
+import { maybePruneReviewHeadRefsAfterWorktreeDelete } from '../../workspaces/removal/worktree-review-head-prune'
 import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-launch-preparation'
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
 
@@ -182,12 +183,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     removalHostId?: ExecutionHostId
   ): Promise<void> {
     this.clearOptimisticReconcileToken(worktreeId)
-    const archived = Boolean(
-      (removalHostId
-        ? readWorktreeMetaForHost(store, worktreeId, removalHostId)
-        : store.getWorktreeMeta(worktreeId)
-      )?.archivedCheckout
-    )
+    const meta = removalHostId
+      ? readWorktreeMetaForHost(store, worktreeId, removalHostId)
+      : store.getWorktreeMeta(worktreeId)
+    const archived = Boolean(meta?.archivedCheckout)
     // Only checkout-deleting paths purge here, so the directory itself is gone.
     const metadataAndHistory = this.removeWorktreeMetadataAndHistory(
       store,
@@ -199,6 +198,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     this.invalidateWorktreeScanCacheForRepo(repoId)
     invalidateAuthorizedRootsCacheForRepo(store, repoId)
     await metadataAndHistory
+    if (!archived) {
+      await maybePruneReviewHeadRefsAfterWorktreeDelete(store, worktreeId, meta, removalHostId)
+    }
   }
 
   async removeWorktreeMetadataAndHistory(
