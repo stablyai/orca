@@ -20006,7 +20006,14 @@
           "f0fd4174b5": "Open file tab to use rich markdown editing",
           "a10d9b8337": "Open file",
           "2076ecfc9c": "Previous change",
-          "631dab0df3": "Next change"
+          "631dab0df3": "Next change",
+          "viewWithEncoding": "View with Encoding…"
+        },
+        "EditorEncodingPreviewDialog": {
+          "title": "View with Encoding",
+          "description": "Saved file on disk, read-only, without unsaved edits.",
+          "invalid": "This file is not valid {{encoding}}.",
+          "tooLarge": "File is larger than {{limit}}."
         },
         "EditorPanelActionsMenu": {
           "fileActions": "File actions"
