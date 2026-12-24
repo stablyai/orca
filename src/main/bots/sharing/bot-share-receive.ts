@@ -172,6 +172,13 @@ export async function fetchSharedBot(
     allowedOrigins: policy.allowedOrigins,
     requireHttps: policy.requireHttps,
     fetcher: policy.fetcher
+  }).catch((error: unknown) => {
+    // Map storage exhaustion before RPC drops the filesystem code.
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (code === 'ENOSPC' || code === 'EDQUOT') {
+      throw new Error('skill-download-write-failed', { cause: error })
+    }
+    throw error
   })
   onStep?.('unpack')
   const directory = await mkdtemp(join(policy.temporaryRoot, 'bot-share-'))
