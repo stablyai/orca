@@ -1,7 +1,7 @@
 // Records a worker a bot started, under the conversation or chat its turn came from.
 import type { Bot } from '../../shared/bot-types'
 import { botOfHome } from './bot-home-membership'
-import type { BotTurnAddress, BotWorkRecord } from './bot-work-record'
+import type { BotWorkRecord } from './bot-work-record'
 import type { BotWorkHost } from './bot-work-store'
 
 /** Reads which conversation a bot's turn is when a worker start begins, so a message arriving while
@@ -12,35 +12,27 @@ import type { BotWorkHost } from './bot-work-store'
 export function prepareBotWorkerStart(
   runtime: {
     bots: { list: () => readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] }
-    botWork: Pick<BotWorkRecord, 'turnOf' | 'started'>
+    botWork: Pick<BotWorkRecord, 'prepareStart'>
     /** 'local', or the paired server a Dispatch runs on. */
     hostOf: (dispatchId: string) => BotWorkHost
   },
   callerSession: { sessionId: string; workspaceId: string } | undefined
 ): (start: { taskId: string; dispatchId: string }) => Promise<void> {
-  const turn = Promise.resolve()
-    .then(async (): Promise<BotTurnAddress | null> => {
-      const bot = botOfHome(runtime.bots, callerSession)
-      if (!bot || !callerSession) {
-        return null
-      }
-      return (
-        (await runtime.botWork.turnOf(callerSession.sessionId)) ?? {
-          botId: bot.id,
-          address: { source: 'chat', externalId: callerSession.sessionId },
-          askedInApp: true
-        }
-      )
+  async function capture() {
+    const bot = botOfHome(runtime.bots, callerSession)
+    if (!bot || !callerSession) {
+      return null
+    }
+    return runtime.botWork.prepareStart(callerSession.sessionId, {
+      botId: bot.id,
+      address: { source: 'chat', externalId: callerSession.sessionId },
+      askedInApp: true
     })
-    .catch(warnUnrecorded)
+  }
+  const registration = capture().catch(warnUnrecorded)
   return ({ taskId, dispatchId }) =>
-    turn
-      .then(async (address) => {
-        if (address) {
-          const host = runtime.hostOf(dispatchId)
-          await runtime.botWork.started(address, { taskId, dispatchId, host })
-        }
-      })
+    registration
+      .then((record) => record?.({ taskId, dispatchId, host: runtime.hostOf(dispatchId) }))
       .catch((error: unknown) => {
         warnUnrecorded(error)
       })

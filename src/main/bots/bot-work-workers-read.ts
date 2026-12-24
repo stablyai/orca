@@ -6,13 +6,14 @@ import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
-/** Each Dispatch's worker as its lineage's newest Dispatch, read in one batch; a server-owned one from
+/** Each Dispatch's worker (newest by default, exact for history), read in one batch; a server-owned one from
  *  this Orca's record of it. Null when its records are gone; left out when it can't be read. */
 export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>
+  lineageOf?: Map<string, WorkerLineage>,
+  selection?: 'exact'
 ): Promise<Map<string, BotWorkWorker | null>> {
   if (dispatchIds.length === 0) {
     return new Map()
@@ -20,15 +21,19 @@ export async function readWorkers(
   const db = runtime.getOrchestrationDb()
   // Every lineage and its Tasks/WorkerDispatches/FederatedDispatches in one batch on the reader thread:
   // no per-dispatch N+1 queries, and none of them on the runtime's thread.
-  const { lineages, rows: prefetched } = await orchestrationReader().read(db, 'workerLineageRows', {
-    dispatchIds
-  })
-  for (const [id, lineage] of lineages) {
-    lineageOf?.set(id, lineage)
+  const reader = orchestrationReader()
+  const { lineages, rows: prefetched } =
+    selection === 'exact'
+      ? { lineages: null, rows: await reader.read(db, 'dispatchWorkerRows', { dispatchIds }) }
+      : await reader.read(db, 'workerLineageRows', { dispatchIds })
+  if (lineages && lineageOf) {
+    for (const [id, lineage] of lineages) {
+      lineageOf.set(id, lineage)
+    }
   }
   const latestOf = new Map(
     dispatchIds.map((id) => {
-      const latest = lineages.get(id)?.latest
+      const latest = lineages ? lineages.get(id)?.latest : prefetched.dispatches.get(id)
       return [id, latest && (prefetched.tasks.has(latest.task_id) ? latest : null)] as const
     })
   )
