@@ -2,15 +2,14 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatEditPatch,
-  type NativeChatEditPatchHunk,
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
-import { MAX_EDIT_LINES } from '../../../shared/native-chat/tools/native-chat-edit-model'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { imageSourcePathFromText } from '../../../shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { claudeEditPatch } from './claude-edit-patch'
 import { claudeContentBlocks } from './transcript-record-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isKnownRasterImageMimeType } from '../../../shared/file-preview/raster-image-preview-limits'
@@ -28,52 +27,6 @@ import {
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
-
-// One row over the card's own cap, so the card itself cuts a longer edit and says so.
-const MAX_EDIT_PATCH_ROWS = MAX_EDIT_LINES + 1
-
-/** Render resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
-export function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch | null {
-  const result = asRecord(record.toolUseResult)
-  const raw = result?.structuredPatch
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return null
-  }
-  const hunks: NativeChatEditPatchHunk[] = []
-  let rowsLeft = MAX_EDIT_PATCH_ROWS
-  for (const entry of raw) {
-    const hunk = asRecord(entry)
-    const lines = hunk?.lines
-    if (
-      rowsLeft === 0 ||
-      typeof hunk?.oldStart !== 'number' ||
-      typeof hunk.newStart !== 'number' ||
-      !Array.isArray(lines)
-    ) {
-      continue
-    }
-    const rows: string[] = []
-    for (const line of lines) {
-      if (rowsLeft > 0 && typeof line === 'string') {
-        rows.push(line)
-        // The card skips `\ No newline at end of file`, so that must not use up a row.
-        rowsLeft -= line.startsWith('\\') ? 0 : 1
-      }
-    }
-    hunks.push({
-      oldStart: hunk.oldStart,
-      oldLines: typeof hunk.oldLines === 'number' ? hunk.oldLines : 0,
-      newStart: hunk.newStart,
-      newLines: typeof hunk.newLines === 'number' ? hunk.newLines : 0,
-      lines: rows
-    })
-  }
-  if (hunks.length === 0) {
-    return null
-  }
-  const filePath = extractString(result?.filePath)
-  return { ...(filePath ? { filePath } : {}), hunks }
-}
 
 function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): NativeChatBlock[] {
   let attached = false
@@ -146,7 +99,7 @@ function decodeClaudeTranscriptRecord(
     }
   }
   const message = asRecord(record.message)
-  const editPatch = claudeEditPatch(record)
+  const editPatch = claudeEditPatch(record.toolUseResult)
   const contentBlocks = claudeContentBlocks(message?.content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
   if (decodedBlocks.length === 0) {

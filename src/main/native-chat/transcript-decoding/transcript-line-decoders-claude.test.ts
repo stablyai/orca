@@ -65,14 +65,18 @@ function rewriteRows(count: number): string[] {
   ]
 }
 
-it('counts every changed row of a large edit, or marks its card truncated', () => {
+it('counts every changed row of a large edit, and marks a card it cuts', () => {
   expect(editCard([rewriteRows(250)])).toMatchObject({ added: 250, removed: 250, truncated: false })
   expect(editCard(Array.from({ length: 41 }, () => ['-a', '+b']))).toMatchObject({
     added: 41,
     removed: 41,
     truncated: false
   })
-  expect(editCard([rewriteRows(1_200)])).toMatchObject({ removed: 1_200, truncated: true })
+  expect(editCard([rewriteRows(1_200)])).toMatchObject({
+    added: 1_200,
+    removed: 1_200,
+    truncated: true
+  })
 })
 
 describe('decodeClaudeTranscriptLine leading system reminders', () => {

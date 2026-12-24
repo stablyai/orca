@@ -242,15 +242,15 @@ export function editFilesFromToolPair(pair: {
   const input = record(pair.input)
   const patch = pair.result?.editPatch
   if (patch && patch.hunks.length > 0) {
-    return [
-      finalizeEditFile({
-        path: patch.filePath ?? text(input?.file_path) ?? 'file',
-        oldPath: null,
-        changeKind: 'edited',
-        lines: linesFromEditPatch(patch),
-        lineNumbersKnown: true
-      })
-    ]
+    const file = finalizeEditFile({
+      path: patch.filePath ?? text(input?.file_path) ?? 'file',
+      oldPath: null,
+      changeKind: 'edited',
+      lines: linesFromEditPatch(patch),
+      lineNumbersKnown: true,
+      truncated: patch.cut !== undefined
+    })
+    return [{ ...file, ...patch.cut }]
   }
 
   // Search envelopes only in eligible patch tools; Write payloads can quote unrelated patches and would hide the file actually written.

@@ -22,6 +22,7 @@ export const EditPatch = lazyZodSchema(() =>
         newLines: z.number(),
         lines: z.array(z.string())
       })
-    )
+    ),
+    cut: z.object({ added: z.number(), removed: z.number() }).optional()
   })
 )

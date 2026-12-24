@@ -58,13 +58,17 @@ export function shortenedAgentJournalItem(
   if (bytes <= maxBytes) {
     return item
   }
+  if (item.body.kind === 'tool-call' && item.body.editPatch) {
+    // Shorten the rest around it: a clipped row would show as the file's own text.
+    const { editPatch, ...rest } = item.body
+    const bare = { ...item, body: rest }
+    const fitted = shortenedAgentJournalItem(bare, maxBytes - (bytes - jsonBytes(bare)))
+    return fitted?.body.kind === 'tool-call'
+      ? { ...fitted, body: { ...fitted.body, editPatch } }
+      : null
+  }
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
   let body = shortenJsonStringsToFit(item.body, budget)
-  if (body === null && item.body.kind === 'tool-call' && item.body.editPatch) {
-    // Its many short rows cannot shrink; the call's own text still draws the edit.
-    const withoutPatch = { ...item, body: { ...item.body, editPatch: undefined } }
-    return shortenedAgentJournalItem(withoutPatch, maxBytes)
-  }
   if (body === null && item.body.kind === 'tool-call') {
     body = shortenJsonStringsToFit(
       { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
