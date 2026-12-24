@@ -25,9 +25,12 @@ export function isDirectTrustPath(path: string): boolean {
     return true
   }
   const absolute = resolve(path)
-  let current = parse(absolute).root
+  // Parse the full UNC share, keeping the original namespace for filesystem calls.
+  const plain = stripWin32LongPathPrefix(absolute)
+  const suffix = plain.slice(parse(plain).root.length)
+  let current = absolute.slice(0, absolute.length - suffix.length)
   try {
-    for (const part of absolute.slice(current.length).split(sep)) {
+    for (const part of suffix.split(sep)) {
       current = join(current, part)
       if (lstatSync(current).isSymbolicLink()) {
         return false

@@ -219,7 +219,13 @@ export function removeOrcaCreatedProjectTrust(
     ) {
       // Why: the bytes at the path are no longer what Orca wrote, so the record no longer vouches
       // for the table — dropping it keeps a later pass from deleting someone else's replacement.
-      if (!stillRemoved || stillRemoved()) {
+      if (
+        !stillRemoved ||
+        (stillRemoved() &&
+          isDirectTrustPath(configPath) &&
+          readRawConfig(configPath) === raw &&
+          stillRemoved())
+      ) {
         ledger.forget(configPath, projectPath)
       }
       return

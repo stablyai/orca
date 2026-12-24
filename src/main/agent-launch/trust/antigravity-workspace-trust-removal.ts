@@ -45,6 +45,14 @@ export function removeOrcaCreatedAntigravityTrust(
     }
     const updated = removeEntry(entry, content)
     if (updated === undefined) {
+      if (
+        stillRemoved &&
+        (!stillRemoved() ||
+          !isDirectTrustPath(settingsPath) ||
+          readFileSync(settingsPath, 'utf-8') !== content)
+      ) {
+        return
+      }
       break
     }
     try {
