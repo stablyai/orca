@@ -52,6 +52,7 @@ import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/u
 import { ProjectsCollapseAllButton } from '../controls/ProjectsCollapseAllButton'
 import { useProjectsCollapseShortcut } from '../controls/use-projects-collapse-shortcut'
 import { useProjectsCollapseAllAnnouncement } from '../controls/use-projects-collapse-all-announcement'
+import { resolveSidebarFolderHosts } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
 import { useToggleAllProjects } from './use-toggle-all-projects'
 import {
   selectDetectedWorktreesByRepo,
@@ -139,7 +140,11 @@ const WorktreeList = React.memo(function WorktreeList({
   const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const collapsedGroups = useAppStoreKey('collapsedGroups')
-  const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
+  const folders = useAppStore((s) => selectFolderWorkspaces(s))
+  const folderWorkspaces = useMemo(
+    () => resolveSidebarFolderHosts(folders, projectGroups),
+    [folders, projectGroups]
+  )
   const settings = useAppStoreKey('settings')
   const cardProps = useAppStoreKey('worktreeCardProperties')
   const { prCache, hostedReviewCache } = useAppStore(

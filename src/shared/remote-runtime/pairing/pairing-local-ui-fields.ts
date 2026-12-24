@@ -7,6 +7,9 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'automationHostFilter',
   // Except for the host's own phone, which shows the host's view (isHostOwnPhone, client-ui.ts).
   'hideWorkspacesFromOtherDevices',
+  // Archived workspace identities belong to this client’s sidebar.
+  'sidebarArchivedWorkspaceKeys',
+  'showArchivedWorkspaces',
   // Multi-window pop-out is desktop-local; older hosts reject the unknown key.
   'hidePoppedOutWorkspaces',
   'manualRepoOrder',

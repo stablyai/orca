@@ -13,6 +13,7 @@ import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-cr
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { withoutRelayedWslCopies } from '../../remote-runtime/relay/relayed-wsl-listed-copies'
+import { withoutArchivedSidebarRows } from '../selection/sidebar-archive'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import {
@@ -200,8 +201,9 @@ export function planSidebarFeedRows(
     preserveLineageParentOrder: view.sortBy === 'manual',
     forcedVisibleWorktreeIds
   })
+  const archive = extras.hiddenSidebarArchive
   const visibleWorktrees = withoutRelayedWslCopies(
-    everyVisibleWorktree,
+    withoutArchivedSidebarRows(everyVisibleWorktree, archive, forcedVisibleWorktreeIds),
     getWorktreeHostIdentity,
     relayedWslCopies
   )
@@ -235,8 +237,9 @@ export function planSidebarFeedRows(
     pairedDeviceIdsByEnvironment
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
+  const listedFolders = withoutArchivedSidebarRows(foldersHere, archive, forcedVisibleWorktreeIds)
   const visibleFolderWorkspaces = orderFolderWorkspaces(
-    withoutRelayedWslCopies(foldersHere, getFolderWorkspaceHostIdentity, relayedWslCopies),
+    withoutRelayedWslCopies(listedFolders, getFolderWorkspaceHostIdentity, relayedWslCopies),
     rankedIdentities
   )
   const visibleProjectGroups = withoutPoppedOutProjectGroups(

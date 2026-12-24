@@ -25,6 +25,7 @@ import {
   WslMoveFolderWorkspaceMenuItem,
   WslMoveProjectMenuItem
 } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import { WorktreeArchiveMenuItem } from './WorktreeArchiveMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import {
   WorktreeCopySubMenu,
@@ -195,6 +196,12 @@ export function WorktreeContextMenuPopup({
               )}
               {!openedFromAgentRow && (
                 <>
+                  {menuPoint.orderHoldList === 'projects' && (
+                    <WorktreeArchiveMenuItem
+                      worktrees={isMultiContext ? activeContextWorktrees : [worktree]}
+                      disabled={deletingContext || isDeleting}
+                    />
+                  )}
                   <WorktreeContextMenuDeleteItems model={model} />
                   <DropdownMenuSeparator />
                 </>

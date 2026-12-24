@@ -42,6 +42,7 @@ import {
   WORKSPACE_BOARD_COLUMN_WIDTH_DEFAULT
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
+import { createSidebarArchiveActions } from './ui-slice-sidebar-archive-actions'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
@@ -121,6 +122,7 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     setHidePoppedOutWorkspaces: (v) => set({ hidePoppedOutWorkspaces: v }),
     alwaysShowDefaultBranchWorkspace: true,
     setAlwaysShowDefaultBranchWorkspace: (v) => set({ alwaysShowDefaultBranchWorkspace: v }),
+    ...createSidebarArchiveActions(set),
     ...createUiBotPreferenceActions(set, get),
 
     explorerDisplayRootByWorktree: {},
