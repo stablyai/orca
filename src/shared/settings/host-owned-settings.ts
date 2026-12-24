@@ -144,6 +144,7 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
+  experimentalJujutsu: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
@@ -193,6 +194,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
+  experimentalJujutsu: false,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
@@ -240,17 +242,7 @@ export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHost
     hostSettingWrites: HostWriteKey[]
   }
 
-/** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
-export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey[] = [
-  // Sharing shell history can expose commands from other workspaces.
-  'terminalScopeHistoryByWorktree',
-  'artifactSharingEnabled',
-  'agentSkillSharingEnabled',
-  'nestedWorkerMaxDepth',
-  'orchestrationWorkerAutoReleaseEnabled',
-  // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
-  'orchestrationCoordinatorApprovalsEnabled'
-]
+export { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from './paired-desktop-only-host-settings'
 
 // COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.
 const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOwnedSettingKey>([

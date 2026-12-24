@@ -51,6 +51,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
     getFolderDiffCatalog: () => this.requireStore(),
     getRuntimeSettings: () => this.requireStore().getSettings(),
+    getJjSettings: () => this.store?.getSettings() ?? null,
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => this.structuredAgentModelCatalog(),
     // Override the resolver's one-second linked-issue cache so template generation sees link/unlink immediately.
