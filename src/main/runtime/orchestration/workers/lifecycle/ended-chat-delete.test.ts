@@ -1,4 +1,4 @@
-// Delete and the deleted-workspace sweep settle a chat's work only once their store commit lands.
+// Delete settles a chat's work only once its store commit lands.
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -16,8 +16,6 @@ import { createRun, openHideRig, type HideRig } from './ended-chat-hide.test-fix
 const id = (n: number) => testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b${10 + n}`)
 const [chat, parentChat, clearedTo] = [1, 2, 3].map(id)
 const location = { workspaceId: 'repo::/a' }
-// Later than any sweep's idle cutoff.
-const USED_LATER = 8_000_000_000_000
 
 let rig: HideRig | undefined
 afterEach(async () => {
@@ -67,10 +65,8 @@ function runtimeFor(r: HideRig): OrcaRuntimeService {
   } as never as OrcaRuntimeService
 }
 
-const sweep = (r: HideRig) => forgetHostNativeChats([r.store.getRecord(chat)!], async () => true)
-
-it('a delete or sweep the store refuses leaves the chat and its work; one that lands settles it', async () => {
-  let opened = await open()
+it('a delete the store refuses leaves the chat and its work; one that lands settles it', async () => {
+  const opened = await open()
   rig = opened.r
   // The writer refuses the delete: its tombstone write aborts.
   const journal = new DatabaseSync(journalDomainDatabasePath(rig.dir))
@@ -85,63 +81,39 @@ it('a delete or sweep the store refuses leaves the chat and its work; one that l
   expect(await deleteOrcaChat(runtimeFor(rig), chat)).toEqual({ outcome: 'deleted' })
   expect([rig.store.getRecord(chat), ...opened.work()]).toEqual([null, null, 'failed'])
   journal.close()
-  await rig.close()
-
-  opened = await open()
-  rig = opened.r
-  // The writer refuses the sweep: the journal shows the chat used just now.
-  const recent = new DatabaseSync(journalDomainDatabasePath(rig.dir))
-  const use = recent.prepare(`INSERT OR REPLACE INTO journal_chat_state
-    (session_id, workspace_id, epoch, last_activity_at) VALUES (?, ?, 'current', ?)`)
-  use.run(chat, location.workspaceId, USED_LATER)
-  expect(await sweep(rig)).toMatchObject({ deleted: 0, failed: 0 })
-  expect([!!rig.store.getRecord(chat), ...opened.work()]).toEqual([true, chat, 'dispatched'])
-  use.run(chat, location.workspaceId, 0)
-  recent.close()
-  expect(await sweep(rig)).toMatchObject({ deleted: 1 })
-  // A sweep reports no Dispatch; it only releases the chat's Runs.
-  expect([rig.store.getRecord(chat), ...opened.work()]).toEqual([null, null, 'dispatched'])
 })
 
-it('releases a Run bound while a delete or sweep is written, in a database that first opens then', async () => {
-  for (const end of [
-    (r: HideRig) => deleteOrcaChat(runtimeFor(r), chat),
-    (r: HideRig) => sweep(r)
-  ]) {
-    const r = (await open()).r
-    rig = r
-    let created = false
-    r.openDb = () => (created ? r.db : null)
-    const journal = await openTestAgentSessionDatabase(r.dir)
-    const write = journal.effects.bind(journal)
-    let commit!: () => void
-    vi.spyOn(journal, 'effects').mockImplementationOnce(
-      (effects) => new Promise((resolve) => (commit = () => resolve(write(effects))))
-    )
-    const ending = end(r)
-    await vi.waitFor(() => expect(commit).toBeDefined())
-    created = true
-    const run = createBoundRun(
-      runtimeFor(r),
-      {
-        address: formatOrcaSessionAddress(chat),
-        terminalHandle: null,
-        paneKey: null,
-        orcaSessionId: chat
-      },
-      'from',
-      'late'
-    )
-    commit()
-    await ending
-    expect([r.store.getRecord(chat), r.db.getRun(run.id)?.coordinator_orca_session_id]).toEqual([
-      null,
-      null
-    ])
-    vi.restoreAllMocks()
-    await r.close()
-    rig = undefined
-  }
+it('releases a Run bound while a delete is written, in a database that first opens then', async () => {
+  const r = (await open()).r
+  rig = r
+  let created = false
+  r.openDb = () => (created ? r.db : null)
+  const journal = await openTestAgentSessionDatabase(r.dir)
+  const write = journal.effects.bind(journal)
+  let commit!: () => void
+  vi.spyOn(journal, 'effects').mockImplementationOnce(
+    (effects) => new Promise((resolve) => (commit = () => resolve(write(effects))))
+  )
+  const ending = deleteOrcaChat(runtimeFor(r), chat)
+  await vi.waitFor(() => expect(commit).toBeDefined())
+  created = true
+  const run = createBoundRun(
+    runtimeFor(r),
+    {
+      address: formatOrcaSessionAddress(chat),
+      terminalHandle: null,
+      paneKey: null,
+      orcaSessionId: chat
+    },
+    'from',
+    'late'
+  )
+  commit()
+  await ending
+  expect([r.store.getRecord(chat), r.db.getRun(run.id)?.coordinator_orca_session_id]).toEqual([
+    null,
+    null
+  ])
 })
 
 it("deleting a /clear successor settles the Dispatch addressed to its lineage's root", async () => {
@@ -183,19 +155,22 @@ it("deleting a /clear successor settles the Dispatch addressed to its lineage's 
   ]).toEqual([null, null, null, 'failed'])
 })
 
-it('a sweep whose cleanup throws after its commit still counts and settles the removed chat', async () => {
+it('a sweep whose cleanup throws after its commit still counts the removed chat without touching orchestration', async () => {
   const { r, work } = await open()
   rig = r
+  const openDb = vi.fn(() => r.db)
+  r.openDb = openDb
   const result = await forgetHostNativeChats([r.store.getRecord(chat)!], async () => true, {
     started: () => {},
     settled: () => {
       throw new Error('observer')
     }
   })
-  expect([result.deleted, result.failed, r.store.getRecord(chat), work()[0]]).toEqual([
-    1,
-    0,
-    null,
-    null
-  ])
+  expect([
+    result.deleted,
+    result.failed,
+    r.store.getRecord(chat),
+    openDb.mock.calls.length,
+    ...work()
+  ]).toEqual([1, 0, null, 0, chat, 'dispatched'])
 })

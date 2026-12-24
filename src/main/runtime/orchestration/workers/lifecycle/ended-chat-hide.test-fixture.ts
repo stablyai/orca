@@ -1,5 +1,4 @@
-// A real chat store and orchestration database behind the production chat-end seams: tab hides, delete
-// and the deleted-workspace sweep.
+// A real chat store and orchestration database behind the production chat-end seams: tab hides and delete.
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +8,6 @@ import { setStructuredAgentSessionTabVisibility } from '../../../../native-chat/
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { AgentSessionTabVisibilityOptions } from '../../../agent-session/records/agent-session-tab-table'
 import { AgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store'
-import type { TeammateHomeBots } from '../../../agent-session/records/agent-session-record-home-names'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase,
@@ -47,7 +45,6 @@ export async function openHideRig(seed: {
   records: AgentSessionRecord[]
   sessionTabs: { tabId: string; sessionId: string }[]
   bots?: ChatWorkDeps['bots']
-  teammateHomeBots?: TeammateHomeBots
   /** Saved by a newer Orca, so this one opens it read-only. */
   readOnly?: boolean
 }): Promise<HideRig> {
@@ -68,7 +65,7 @@ export async function openHideRig(seed: {
   const install = async () => {
     rig.store = seed.readOnly
       ? await openReadOnlyStore(dir)
-      : await openTestAgentSessionRecordStore(dir, { teammateHomeBots: seed.teammateHomeBots })
+      : await openTestAgentSessionRecordStore(dir)
     if (!rig.store.readOnly) {
       await rig.store.backfillBackgroundSessions(() => false)
     }

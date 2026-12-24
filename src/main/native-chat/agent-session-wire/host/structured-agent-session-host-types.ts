@@ -273,8 +273,8 @@ export type StructuredAgentSessionHostDeps = {
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
-  /** Chats are about to end (tabs hidden for good, deleted or forgotten), before the store commits it.
-   *  Returns what to run once it commits, with the chats a delete or sweep removed. Neither may throw. */
+  /** Chats are about to end (tabs hidden for good or deleted), before the store commits it.
+   *  Returns what to run once it commits. Neither may throw. */
   onChatsEnding?: ChatsEnding
   /** A permission pick committed, by `callerKey`; must not throw. */
   onPermissionPicked?: (sessionId: string, callerKey: string) => void

@@ -232,11 +232,8 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** Chats that end hold no more work; /clear predecessors and bot chats keep theirs. A close settles now
-   *  and again once its hide commits; a delete or sweep only once its commit lands. */
-  onStructuredChatsEnding(
-    sessionIds: readonly string[],
-    end: ChatEnd
-  ): ((removed?: readonly string[]) => void) | undefined {
+   *  and again once its hide commits; a delete only once its commit lands. */
+  onStructuredChatsEnding(sessionIds: readonly string[], end: ChatEnd): (() => void) | undefined {
     try {
       const openDb = () => this.getExistingOrchestrationDb()
       const store = this.store

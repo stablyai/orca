@@ -114,34 +114,13 @@ export async function forgetHostNativeChats(
   observer?: OrcaChatDeletionObserver
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
-  // Read while every record exists; the chats' work settles once, after their commits land.
-  const settle = getStructuredAgentSessionHost()?.deps.onChatsEnding?.(
-    chats.map((chat) => chat.sessionId),
-    'forgotten'
-  )
-  const removed: string[] = []
-  try {
-    await forgetEach(chats, shouldForget, result, removed, observer)
-  } finally {
-    settle?.(removed)
-  }
-  return result
-}
-
-async function forgetEach(
-  chats: readonly AgentSessionRecord[],
-  shouldForget: (chat: AgentSessionRecord) => Promise<boolean>,
-  result: ChatHistorySweepResult,
-  removed: string[],
-  observer?: OrcaChatDeletionObserver
-): Promise<void> {
   for (const chat of [...chats].sort((left, right) => right.createdAt - left.createdAt)) {
     if (!(await shouldForget(chat))) {
       continue
     }
     const host = getStructuredAgentSessionHost()
     if (!host || host.deps.store.readOnly) {
-      return
+      return result
     }
     const { sessionId, location, provider } = chat
     let forgotten: boolean | 'uncopied' = false
@@ -172,7 +151,6 @@ async function forgetEach(
           // Landed: the chat counts as removed even if the cleanup below throws.
           committed = true
           result.deleted += 1
-          removed.push(sessionId)
         }
         observer?.settled(sessionId, deleted === true)
         if (deleted === true && tabShown) {
@@ -197,6 +175,7 @@ async function forgetEach(
       ;(result.skipped ??= []).push(sessionId)
     }
   }
+  return result
 }
 
 /** A shown tab was seeded into status lists: close it the usual way so its sink rows go too. */

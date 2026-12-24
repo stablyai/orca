@@ -1,7 +1,7 @@
 // The one place a chat's work is settled as the chat ends: its open Dispatches end through its worker's
 // exit and its Runs lose their coordinator. A close settles before the chat store records it, so a crash
-// between the two leaves the work settled; a delete or sweep, which the store can refuse, settles once it
-// lands, as delete always released its Runs.
+// between the two leaves the work settled; a delete, which the store can refuse, settles once it lands,
+// as delete always released its Runs.
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress,
@@ -23,14 +23,10 @@ import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
 import { observeWorkerEnd, type WorkerEnd } from './worker-exit-observation'
 
-/** `forgotten`: the chat holds no Dispatch Orca would report, so only its Runs are unbound. */
-export type ChatEnd = 'closed' | 'deleted' | 'forgotten'
+export type ChatEnd = 'closed' | 'deleted'
 
-/** Reads the chats as they end; returns what to run once the end commits, with the chats it removed. */
-export type ChatsEnding = (
-  sessionIds: readonly string[],
-  end: ChatEnd
-) => ((removed?: readonly string[]) => void) | undefined
+/** Reads the chats as they end; returns what to run once the end commits. */
+export type ChatsEnding = (sessionIds: readonly string[], end: ChatEnd) => (() => void) | undefined
 
 const ENDED = {
   closed: { error: "The worker's chat was closed in Orca", cause: 'it was closed in Orca' },
@@ -39,7 +35,7 @@ const ENDED = {
 
 /** How a chat worker's Dispatch ends with its chat; `processExited` only once its agent's exit is proven. */
 export function endedChatWorkerEnd(
-  end: 'closed' | 'deleted',
+  end: ChatEnd,
   fence: string,
   from: string,
   processExited = false
@@ -78,7 +74,7 @@ type EndingChat = {
 type RecordStore = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store']
 
 /** The chats that run their lineage now; a chat already closed counts only if `hidden`: this end just
- *  closed it. A delete or sweep reads untitled records: it never shows them. */
+ *  closed it. A delete reads untitled records: it never shows them. */
 function endingChats(
   records: RecordStore,
   sessionIds: readonly string[],
@@ -171,8 +167,7 @@ function settleEndingChats(
   }
   for (const chat of chats) {
     try {
-      const dispatches =
-        end === 'forgotten' ? [] : chatWorkerDispatches(chat.sessionId, db, chat.root ?? undefined)
+      const dispatches = chatWorkerDispatches(chat.sessionId, db, chat.root ?? undefined)
       const runRoot = chat.root && coordinating.has(chat.root) ? chat.root : null
       if ((dispatches.length === 0 && !runRoot) || isBotHome(chat.workspaceId)) {
         continue
@@ -198,28 +193,26 @@ export function settleClosingChats(
     : undefined
 }
 
-/** A delete or sweep settles only once its commit lands: the writer can still refuse it until then.
- *  Reads each chat's identity now, while its record exists, and returns the settle for the chats the
- *  commit removed (all of them when not named), including work admitted while it was written. */
+/** A delete settles only once its commit lands: the writer can still refuse it until then. Reads each
+ *  chat's identity now, while its record exists, and returns the settle to run once it commits,
+ *  including work admitted while it was written. */
 export function settleChatsOnCommit(
   openDb: () => OrchestrationDb | null,
   runtimeId: string,
   sessionIds: readonly string[],
   end: Exclude<ChatEnd, 'closed'>,
   deps: ChatWorkDeps
-): ((removed?: readonly string[]) => void) | undefined {
+): (() => void) | undefined {
   const records = getStructuredAgentSessionHost()?.deps.store
   const chats = records && !records.readOnly ? endingChats(records, sessionIds, end, false) : []
   if (chats.length === 0) {
     return undefined
   }
-  return (removed) => {
+  return () => {
     try {
-      const named = removed && new Set(removed)
-      const ended = named ? chats.filter(({ sessionId }) => named.has(sessionId)) : chats
-      const db = ended.length ? openDb() : null
+      const db = openDb()
       if (db) {
-        settleEndingChats(db, runtimeId, ended, end, deps)
+        settleEndingChats(db, runtimeId, chats, end, deps)
       }
     } catch (error) {
       console.warn('[orchestration] a chat was not settled as it ended', chats[0].sessionId, error)
@@ -246,17 +239,16 @@ function settleOneChat(
     if (db.getFederatedDispatch(dispatch.id) || (deciding && !parseOrcaSessionAddress(from))) {
       continue
     }
-    const kind = end === 'deleted' ? 'deleted' : 'closed'
     observeWorkerEnd(
       db,
       runtimeId,
       dispatch,
-      endedChatWorkerEnd(kind, `ended:${sessionId}`, from, processExited),
+      endedChatWorkerEnd(end, `ended:${sessionId}`, from, processExited),
       deps
     )
   }
   if (root) {
-    // A closed chat may be reopened, so its peer Runs stay; a deleted or forgotten one never reads again.
+    // A closed chat may be reopened, so its peer Runs stay; a deleted one never reads again.
     retireCoordinatorChatRuns(
       db,
       root,
