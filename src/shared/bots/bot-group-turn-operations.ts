@@ -66,16 +66,22 @@ export function botGroupAnsweredOperation(
     : botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
 }
 
-/** The turn whose operation each turn answers, by `botGroupAnsweredOperation`'s rule, in one pass. */
+/** The turn whose operation each turn answers, by `botGroupAnsweredOperation`'s rule, in one pass.
+ *  `takenOver`: whether a person's post steered into the turn takes its reply. */
 export function indexAnsweredTurns(
   anchors: ReadonlyMap<string, string>,
-  openers: ReadonlyMap<string, AgentJournalSubmission>
+  openers: ReadonlyMap<string, AgentJournalSubmission>,
+  takenOver: (turnItemId: string) => boolean
 ): ReadonlyMap<string, string> {
   const answeredTurns = new Map<string, string>()
   let answered: string | undefined
   for (const turnId of anchors.keys()) {
     const opener = openers.get(turnId)
     if (!opener) {
+      if (takenOver(turnId)) {
+        answered = turnId
+        answeredTurns.set(turnId, turnId)
+      }
       continue
     }
     const command = isCommandTurn(opener, turnId)
@@ -124,7 +130,9 @@ const isCommandTurn = (send: AgentJournalSubmission, turnItemId: string): boolea
 
 /** The group operation of the newest turn through this one that a message opened: a turn the agent
  *  opened on its own, as a background task's end wakes it, or Orca's continue opened, continues
- *  the one before it, past any compaction. */
+ *  the one before it, past any compaction. With `takesOver`, an earlier turn the agent opened
+ *  answers the newest person post steered into it; this turn itself still continues the one
+ *  before. */
 export function botGroupLatestOperation(
   snapshot: GroupJournal,
   turnItemId: string,
@@ -135,8 +143,15 @@ export function botGroupLatestOperation(
   )
 ): string | null {
   const turns = [...anchors.keys()]
-  for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
+  const from = turns.lastIndexOf(turnItemId)
+  for (let at = from; at >= 0; at--) {
     const submission = turnSubmission(snapshot, turns[at], anchors)
+    if (!submission && at < from) {
+      const taken = botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)
+      if (taken) {
+        return taken
+      }
+    }
     if (submission && !botGroupOrcaContinue(submission) && !isCommandTurn(submission, turns[at])) {
       return takesOver
         ? botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)

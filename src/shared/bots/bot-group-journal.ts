@@ -107,14 +107,20 @@ function buildBotGroupJournalIndex(
   )
   const carriedOn = new Map<string, string[]>()
   const continuationOwners = new Map<string, string>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  const lastTakeover = (turnId: string) => takeoversOf(turnId, byTurn.get(turnId) ?? []).at(-1)
+  const answeredTurns = continues.length
+    ? indexAnsweredTurns(turnAnchors, openers, (turnId) => lastTakeover(turnId) !== undefined)
+    : undefined
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)
     const answered = turnId && answeredTurns?.get(turnId)
-    const opener = answered && openers.get(answered)
-    if (opener) {
-      const takeover = takeoversOf(answered, byTurn.get(answered) ?? []).at(-1)
-      const operation = takeover?.operationId ?? botGroupSendOperation(opener)
+    if (!answered) {
+      continue
+    }
+    const opener = openers.get(answered)
+    const operation =
+      lastTakeover(answered)?.operationId ?? (opener && botGroupSendOperation(opener))
+    if (operation) {
       carriedOn.set(operation, [...(carriedOn.get(operation) ?? []), turnId])
       continuationOwners.set(turnId, operation)
     }

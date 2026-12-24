@@ -1,4 +1,7 @@
-import type { BotGroupJournalLookup } from '../../../../shared/bots/bot-group'
+import {
+  BOT_GROUP_WOKEN_OPERATION_PREFIX,
+  type BotGroupJournalLookup
+} from '../../../../shared/bots/bot-group'
 import {
   MAX_EARLIER_OPERATIONS_QUERY,
   type EarlierOperationsResult
@@ -88,6 +91,10 @@ export function classifyMissingBotGroupOperations(
   const seen = new Set<string>()
   let admittedOnPage = false
   for (const id of operationIds) {
+    // A woken turn's line keeps its own rows; no send of this id is in any chat to page to.
+    if (id.startsWith(BOT_GROUP_WOKEN_OPERATION_PREFIX)) {
+      continue
+    }
     const { submission, prompt, turnId } = journal.readOperation(id)
     if (turnId !== undefined && journal.hasTurnRecord(turnId)) {
       continue

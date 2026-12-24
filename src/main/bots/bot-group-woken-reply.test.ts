@@ -732,3 +732,49 @@ it('posts nothing for a turn Orca’s own continue opened', async () => {
   )
   expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original'])
 })
+
+it('posts nothing for a turn whose record names a message this read lacks', async () => {
+  const { store, groupId, woke } = room()
+  const chat = memberChat([say('Build green.')], { opener: 'unread' })
+  chat.snapshot.submissions = chat.snapshot.submissions.filter(
+    ({ clientMessageId }) => clientMessageId !== 'unread'
+  )
+  await woke(chat)
+  expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original'])
+})
+
+it('gives an answer Orca carries on after a cut woken turn to the person’s post steered into it', async () => {
+  const { groups, store, groupId, original, woke } = room()
+  store.update({ ...original, turns: [{ ...original.turns[0], reply: 'Build started.' }] })
+  postFor(store, groupId, 'steer-post')
+  const chat = steeredChat([tool], [{ post: 'steer-post', after: [tool] }], { outcome: 'failure' })
+  await woke(chat)
+  const { items, submissions } = chat.snapshot
+  const prompt = agentJournalSubmissionKey('continue')
+  const bodies: [itemId: string, body: AgentJournalItemBody][] = [
+    [prompt, { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Continue' }] }],
+    ['turn-2', { kind: 'turn', turnId: '2', state: 'completed', userItemId: prompt }],
+    ['turn-2-reply', say('Linter clean.')]
+  ]
+  bodies.forEach(([itemId, body]) =>
+    items.push({
+      itemId,
+      sequence: items.length + 1,
+      revision: 1,
+      observedAt: 40,
+      turnScope: { kind: 'turn', turnItemId: 'turn-2' },
+      body
+    })
+  )
+  submissions.push(
+    journalSubmission({
+      clientMessageId: 'continue',
+      ...ORCA_SEND,
+      answeredInTurn: { turnItemId: 'turn-2', via: 'start' }
+    })
+  )
+  await noteBotGroupMemberReply(groups.runtime, SESSION, '2')
+  expect(store.message('original')!.turns[0].reply).toBe('Build started.')
+  expect(store.message('steer-post')!.turns[0].reply).toBe('Linter clean.')
+  expect(store.messages(groupId).map(({ id }) => id)).toEqual(['original', 'steer-post'])
+})

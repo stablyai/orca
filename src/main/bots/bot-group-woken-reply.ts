@@ -4,6 +4,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
   botGroupCompletedReply,
@@ -11,6 +12,7 @@ import {
   type BotGroupMessage
 } from '../../shared/bots/bot-group'
 import { ownerPostAfterWokenTurn } from '../../shared/bots/bot-group-room-order'
+import { botGroupAnsweredOperation } from '../../shared/bots/bot-group-turn-operations'
 import {
   rowsOfTurn,
   takeoverStretch,
@@ -50,6 +52,22 @@ export function readAgainIfCurrent<T>(
     }
     return read()
   })
+}
+
+/** Whether the member opened this turn on its own. A record naming another of Orca's sends had an
+ *  opener this read lacks; one naming none is an older host's. */
+export function isWokenGroupTurn(
+  snapshot: Parameters<typeof botGroupAnsweredOperation>[0],
+  turnItemId: string
+): boolean {
+  const turn = snapshot.items.find((item) => item.itemId === turnItemId)?.body
+  const opener = turn?.kind === 'turn' ? turn.userItemId : undefined
+  return (
+    (opener === undefined ||
+      opener === turnItemId ||
+      parseAgentJournalItemKey(opener)?.provider !== 'orca') &&
+    !botGroupAnsweredOperation(snapshot, turnItemId)
+  )
 }
 
 /** The owner's posts stored between the line's request and the line, newest first, in every room of
