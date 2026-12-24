@@ -16,6 +16,9 @@ export type ActivityInboxGroup = {
   entries: ActivityInboxEntry[]
 }
 
+/** A row of the inbox list: an entry, or with Show all chats a state heading. */
+export type ActivityInboxListRow = ActivityInboxEntry | ActivityInboxGroup
+
 /** The entries by state; each group keeps the order given. */
 export function groupActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],

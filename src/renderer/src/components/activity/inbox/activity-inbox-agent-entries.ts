@@ -13,8 +13,9 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
 /** `null`: a thread that is not listed, or a bot's own finished turn (`hidden`). */
 type CachedAgentEntry = { entry: AgentEntry | null; hidden: boolean }
-/** Rebuilt whenever bots, workspace lineage or Show all chats change, since those decide a row and its bot. */
-export type AgentEntryCache = WeakMap<AgentPaneThread, CachedAgentEntry>
+/** Rebuilt whenever bots or workspace lineage change, since those decide a row's bot. Show all chats decides a row
+ *  too, so a cached entry is rebuilt once the option it was built under flips. */
+export type AgentEntryCache = WeakMap<AgentPaneThread, CachedAgentEntry & { showAllChats: boolean }>
 
 function agentEntryOf(
   thread: AgentPaneThread,
@@ -75,8 +76,8 @@ export function agentEntriesOf(
   const hiddenUnread: AgentPaneThread[] = []
   for (const thread of threads) {
     let cached = cache.get(thread)
-    if (!cached) {
-      cached = agentEntryOf(thread, bots, showAllChats)
+    if (!cached || cached.showAllChats !== showAllChats) {
+      cached = { ...agentEntryOf(thread, bots, showAllChats), showAllChats }
       cache.set(thread, cached)
     }
     if (cached.entry) {
