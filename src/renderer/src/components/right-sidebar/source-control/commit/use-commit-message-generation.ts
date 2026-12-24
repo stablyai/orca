@@ -13,6 +13,7 @@ import {
 import { textGenerationCopyText } from '@/lib/text-generation/text-generation-error-copy'
 import { useCallback, useEffect } from 'react'
 import { useStore } from 'zustand'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGenerateCommitMessage,
   generateRuntimeCommitMessage
@@ -199,12 +200,11 @@ export function useSourceControlCommitMessageGeneration({
             operationStore.setState({ generateError: null })
           } catch (error) {
             const message =
-              error instanceof Error
-                ? error.message
-                : translate(
-                    'auto.components.right.sidebar.SourceControl.generateCommitFailed',
-                    'Failed to generate commit message'
-                  )
+              readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.right.sidebar.SourceControl.generateCommitFailed',
+                'Failed to generate commit message'
+              )
             operationStore.setState({ generateError: message })
             updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
               resolveCommitMessageGenerationFailure({ record, requestId, error: message })
@@ -312,7 +312,3 @@ export function useSourceControlCommitMessageGeneration({
     isGenerating
   }
 }
-
-export type SourceControlCommitMessageGeneration = ReturnType<
-  typeof useSourceControlCommitMessageGeneration
->

@@ -1,4 +1,4 @@
-// Layout-owner build: the startup a window tab's `terminal.create` hands main, and its pane-side fences.
+// The startup a window tab's `terminal.create` hands main, and its pane-side fences.
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { agentDeliversDraftViaNativePrefill } from '@/lib/agent-session/messaging/paste/agent-native-draft-prefill'
 import {

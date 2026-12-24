@@ -1,6 +1,6 @@
 import type { AgentRowState } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import type { AgentChildRowModel } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import {
   buildAgentRowLineageTree,
   type AgentRowLineageTree

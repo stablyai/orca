@@ -2,8 +2,6 @@ import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
 } from '@/attention/agent-subject-read-actions'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
@@ -40,6 +38,7 @@ export type PendingSidebarWorktreeReveal = {
   behavior: 'auto' | 'smooth'
   highlight?: boolean
   beginRename?: boolean
+  keepFolds?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -227,6 +226,9 @@ export type UISliceCore = {
     source?: TaskProvider,
     shownProviders?: readonly TaskProvider[]
   ) => TaskProvider | null
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  taskRepoPickNonce: number
+  recordTaskRepoPick: () => void
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void
@@ -284,6 +286,7 @@ export type UISliceCore = {
       behavior?: PendingSidebarWorktreeReveal['behavior']
       highlight?: boolean
       beginRename?: boolean
+      keepFolds?: boolean
       executionHostId?: ExecutionHostId
     }
   ) => void
@@ -295,6 +298,3 @@ export type UISliceCore = {
     }
   ) => void
 }
-
-export type UISliceSet = Parameters<StateCreator<AppState, [], [], UISliceCore>>[0]
-export type UISliceGet = Parameters<StateCreator<AppState, [], [], UISliceCore>>[1]

@@ -12,31 +12,22 @@ import {
   type PairedServerListItem
 } from '../../../../shared/rpc-contract/paired-server-asks-params'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { createPairedServerHostStore } from '../../../../shared/bots/paired-server-host-store'
 import { botMentionServer } from './bot-mention-server'
-import {
-  hostsPairedToServer,
-  pairedServerKeyOf,
-  type PairedServerHostRead
-} from './paired-server-host-match'
+import { resolvePairedServerClients, type PairedServerHostRead } from './paired-server-host-match'
 import { readsPairedServerAsks } from './paired-server-read-hosts'
 
 const HostStatus = z.object({
   hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
 })
 
-// Pairings change rarely; a read older than this is redone when next wanted.
-const STALE_MS = 60_000
-
-type Entry = { read: PairedServerHostRead; at: number }
-
-const entries = new Map<ExecutionHostId, Entry>()
-const reading = new Set<ExecutionHostId>()
-const readAgain = new Set<ExecutionHostId>()
-const listeners = new Set<() => void>()
-let snapshot: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
+const store = createPairedServerHostStore<ExecutionHostId>({
+  canRead: readsPairedServerAsks,
+  onError: (_hostId, error) => console.error('Failed to read an agent host’s pairings:', error)
+})
 
 // Each half is read on its own, so a failing one keeps its last value and never hides the other.
 async function readHost(
@@ -73,11 +64,6 @@ async function readHost(
   }
 }
 
-function publish(): void {
-  snapshot = new Map([...entries].map(([id, kept]) => [id, kept.read]))
-  listeners.forEach((listener) => listener())
-}
-
 /** Shows a server's switch as just set on `hostId` until the host's next read answers, or as it
  *  was when the host refused the change. */
 export function showPairedServerAccess(
@@ -85,72 +71,27 @@ export function showPairedServerAccess(
   environmentId: string,
   access: PairedServerListItem['access']
 ): void {
-  const entry = entries.get(hostId)
-  if (!entry) {
-    return
-  }
-  const servers = entry.read.servers.map((server) =>
-    server.environmentId === environmentId ? { ...server, access } : server
-  )
-  entries.set(hostId, { ...entry, read: { ...entry.read, servers } })
-  publish()
+  store.updateServerAccess(hostId, environmentId, access)
 }
 
 /** Reads `hostId`'s pairings unless a recent read stands; `fresh` re-reads after a change made here. */
 export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false): void {
-  if (!readsPairedServerAsks(hostId)) {
-    return
-  }
-  if (reading.has(hostId)) {
-    if (fresh) {
-      readAgain.add(hostId)
-    }
-    return
-  }
-  const entry = entries.get(hostId)
-  if (!fresh && entry && Date.now() - entry.at < STALE_MS) {
-    return
-  }
-  reading.add(hostId)
-  readHost(hostId, entry?.read)
-    .then((read) => {
-      entries.set(hostId, { read, at: Date.now() })
-      publish()
-    })
-    .catch((error: unknown) => {
-      console.error('Failed to read an agent host’s pairings:', error)
-    })
-    .finally(() => {
-      reading.delete(hostId)
-      if (readAgain.delete(hostId)) {
-        requestPairedServerHost(hostId, true)
-      }
-    })
+  void store.request(hostId, (kept) => readHost(hostId, kept?.read).then((read) => ({ read })), {
+    fresh
+  })
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-const readSnapshot = (): ReadonlyMap<ExecutionHostId, PairedServerHostRead> => snapshot
-const NO_HOSTS: readonly ExecutionHostId[] = []
 const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
-const readNoHosts = (): readonly ExecutionHostId[] => NO_HOSTS
+const readNoPairings = () => NO_READS
 const subscribeToNothing = (): (() => void) => () => {}
 
 /** Each connected agent host's pairings, read when `wanted`; a host not read yet is absent. */
 export function usePairedServerHosts(
   wanted: boolean
 ): ReadonlyMap<ExecutionHostId, PairedServerHostRead> {
-  const live = useSyncExternalStore(
-    wanted ? subscribeToBotChanges : subscribeToNothing,
-    wanted ? readLiveBotHostIds : readNoHosts,
-    wanted ? readLiveBotHostIds : readNoHosts
-  )
-  const reads = useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
+  const live = useLiveBotHostIds(wanted)
+  const read = wanted ? store.getSnapshot : readNoPairings
+  const reads = useSyncExternalStore(wanted ? store.subscribe : subscribeToNothing, read, read)
   useEffect(() => {
     live.forEach((hostId) => requestPairedServerHost(hostId))
   }, [live])
@@ -188,7 +129,11 @@ export function usePairedServerClientHosts(
       return NO_CLIENTS
     }
     // This app reaches the chat's server under its own pairing, which names the server's host key.
-    const serverKey = pairedServerKeyOf(reads.get(LOCAL_EXECUTION_HOST_ID), environmentId)
-    return serverKey ? hostsPairedToServer(reads, serverKey, hostId) : NO_CLIENTS
+    return resolvePairedServerClients({
+      reads,
+      serverHostId: hostId,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      environmentId
+    })
   }, [reads, hostId, environmentId])
 }
