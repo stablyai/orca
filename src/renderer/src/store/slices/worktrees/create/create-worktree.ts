@@ -8,8 +8,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { AppState } from '../../../types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
@@ -46,8 +45,8 @@ export type CreateWorktreeBody = (
 ) => ReturnType<WorktreeSlice['createWorktree']>
 
 export function createCreateWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   readStatuses: () => RuntimeStatuses
 ): CreateWorktreeBody {
   return async (

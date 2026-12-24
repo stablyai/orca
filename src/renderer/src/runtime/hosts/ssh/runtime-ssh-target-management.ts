@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
@@ -27,7 +28,7 @@ export function runtimeSupportsSshTargetManagement(environmentId: string): Promi
 // Check every call; old-server refusal never permits local fallback because client SSH hosts are another machine’s.
 async function callSshTargetManagement<T>(
   environmentId: string,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   timeoutMs?: number
 ): Promise<T> {
@@ -57,26 +58,6 @@ export function addRuntimeSshTarget(
   target: SshEditableTargetInput
 ): Promise<SshEditableTargetAddResult> {
   return callSshTargetManagement(environmentId, 'ssh.addTarget', { target })
-}
-
-export async function updateRuntimeSshTarget(
-  environmentId: string,
-  targetId: string,
-  target: SshEditableTargetInput
-): Promise<SshEditableTarget> {
-  const result = await callSshTargetManagement<{ target: SshEditableTarget }>(
-    environmentId,
-    'ssh.updateTarget',
-    { targetId, target }
-  )
-  return result.target
-}
-
-export async function removeRuntimeSshTarget(
-  environmentId: string,
-  targetId: string
-): Promise<void> {
-  await callSshTargetManagement(environmentId, 'ssh.removeTarget', { targetId })
 }
 
 export type RuntimeSshDirectoryListing = {

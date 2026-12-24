@@ -5,8 +5,11 @@ export const EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY =
 /** A shared workspace's collaborators may attach to its simulator and forward its stream's ports. */
 export const EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY =
   'emulator.shared-workspace-stream.v1' as const
+/** emulator.openUrl, emulator.screenshot, and the `shake` button. */
+export const EMULATOR_DEVICE_ACTIONS_CAPABILITY = 'emulator.device-actions.v1' as const
 export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
-  EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY
+  EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
+  EMULATOR_DEVICE_ACTIONS_CAPABILITY
 ] as const

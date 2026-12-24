@@ -11,6 +11,8 @@ import type {
 } from './journal-sql-protocol'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
+import { isSqliteStorageFailure } from '../../sqlite/sqlite-read-failure'
 import {
   journalStoredOutputWritesForLaunch,
   watchJournalStoredOutputRollout
@@ -210,6 +212,17 @@ export function rejectPendingJournalSqlRequests(
     )
   }
   pending.clear()
+}
+
+/** A failed open that can succeed later, such as one on a disk that was full. */
+export function retryableJournalSqlOpenFailure(response: JournalSqlResponse): Error | undefined {
+  if (response.type !== 'failed' || response.id !== undefined) {
+    return undefined
+  }
+  const cause = restoreJournalSqlFailure(response.error)
+  return storageCapacityErrorCode(cause) !== null || isSqliteStorageFailure(cause)
+    ? cause
+    : undefined
 }
 
 export function settleJournalSqlResponse(
