@@ -8,7 +8,7 @@ import {
 import { LineageGuides } from '@/components/sidebar/worktree-list/rows/lineage-guides'
 import { buildLineageRowProjection } from '@/components/sidebar/worktree-list/listing/lineage-row-projection'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import {
   getSidebarWorkspaceMarkerWindowKey,
@@ -31,6 +31,7 @@ import {
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
+import { hasLineLogo } from './workspace-card/surface/WorktreeCardLineAgent'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
 import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
@@ -80,13 +81,15 @@ export function AttachedWorktreeCards({
   const collapsedGroups = useAppStoreKey('collapsedGroups')
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
-  const { lanes, childLaneIds, byId } = useMemo(() => {
+  const { lanes, childLaneIds, byId, agentlessGroups } = useMemo(() => {
     const found: Worktree[] = []
     const byId = new Map<string, Worktree[]>()
     // Lines listed as some line's child: only their waiting state reorders siblings.
     const childIds: string[] = []
+    // Siblings none of which was created with an agent, by parent: only these wait for one to show up.
+    const agentlessGroups = new Map<string, readonly Worktree[]>()
     if (!compactLine) {
-      return { lanes: found, childLaneIds: childIds, byId }
+      return { lanes: found, childLaneIds: childIds, byId, agentlessGroups }
     }
     const seen = new Set<string>()
     const visit = (line: Worktree) => {
@@ -99,7 +102,11 @@ export function AttachedWorktreeCards({
       const copies = byId.get(line.id) ?? []
       copies.push(line)
       byId.set(line.id, copies)
-      for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
+      const children = lineageChildrenByParentIdentity.get(identity) ?? []
+      if (children.length > 0 && !children.some((child) => child.createdWithAgent)) {
+        agentlessGroups.set(identity, children)
+      }
+      for (const child of children) {
         childIds.push(child.id)
         visit(child)
       }
@@ -107,7 +114,7 @@ export function AttachedWorktreeCards({
     for (const root of stableRoots) {
       visit(root)
     }
-    return { lanes: found, childLaneIds: childIds, byId }
+    return { lanes: found, childLaneIds: childIds, byId, agentlessGroups }
   }, [compactLine, stableRoots, lineageChildrenByParentIdentity])
   const preview = useRowKeyboardPreview(
     compactLine
@@ -139,6 +146,18 @@ export function AttachedWorktreeCards({
     () => childLaneIds.filter((id) => laneStatuses.get(id) === 'permission').join('\0'),
     [childLaneIds, laneStatuses]
   )
+  const agentlessKey = useAppStoreKeyWhen(
+    agentlessGroups.size > 0,
+    'agentStatusByPaneKey',
+    ({ projection }) =>
+      [...agentlessGroups.keys()]
+        .filter((parent) =>
+          agentlessGroups.get(parent)!.every(({ id }) => !projection.list(id).some(hasLineLogo))
+        )
+        .join('\0'),
+    ''
+  )
+  const agentlessParents = useMemo(() => new Set(agentlessKey.split('\0')), [agentlessKey])
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, getIndexedRepoMap(repos)), [repos])
   const families = useMemo(() => {
     if (!compactLine) {
@@ -186,6 +205,11 @@ export function AttachedWorktreeCards({
                   data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
                   data-worktree-lineage-row={frame.guides ? '' : undefined}
                   data-worktree-lineage-compact={frame.guides ? '' : undefined}
+                  data-line-group-agentless={
+                    frame.parent !== null && agentlessParents.has(rows[frame.parent].rowKey)
+                      ? ''
+                      : undefined
+                  }
                   className="relative"
                   style={{
                     paddingLeft: frame.left || undefined,
