@@ -28813,8 +28813,8 @@
   "projectViews": {
     "hiddenByRepoScope": "因仓库范围限制隐藏了 {{count}} 项",
     "empty": {
-      "unmatchedRepos_other": "有 {{count}} 个条目被隐藏，因为对应的仓库尚未添加到 Orca，或无法与 GitHub 远程仓库匹配。",
-      "unselectedRepos_other": "有 {{count}} 个条目被隐藏，因为未在 Orca 中选中对应的仓库。"
+      "unmatchedRepos_other": "有 {{count}} 个事项被隐藏，因为对应的仓库尚未添加到 Orca，或无法与 GitHub 远程仓库匹配。",
+      "unselectedRepos_other": "有 {{count}} 个事项被隐藏，因为未在 Orca 中选中对应的仓库。"
     },
     "layout": {
       "board": "看板",
