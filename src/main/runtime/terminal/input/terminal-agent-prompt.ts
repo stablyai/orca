@@ -27,7 +27,7 @@ import {
   settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
+import { OrcaRuntimeWithTerminalPersonHold } from './terminal-person-hold'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import {
   prepareWindowsAntigravityPromptWrite,
@@ -35,7 +35,7 @@ import {
 } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
 
-export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithAgentPromptWriteGuards {
+export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithTerminalPersonHold {
   protected abstract createAgentPromptRenderGate(
     ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
   ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>

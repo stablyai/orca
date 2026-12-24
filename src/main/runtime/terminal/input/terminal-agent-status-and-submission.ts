@@ -227,14 +227,15 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
 
   protected getFreshExplicitAgentStatusForHandle(
     handle: string,
-    ptyId: string
+    ptyId: string,
+    options?: { ignoreStaleness?: boolean }
   ): ReturnType<typeof selectFreshExplicitAgentStatus> {
     const join = this.readHookRowJoinForPty(ptyId, handle)
     return join
-      ? selectFreshExplicitAgentStatus({
-          ...join,
-          screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId)
-        })
+      ? selectFreshExplicitAgentStatus(
+          { ...join, screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId) },
+          options
+        )
       : null
   }
 
@@ -301,8 +302,12 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
     )
   }
 
-  protected getFreshExplicitAgentStatusForPty(handle: string, ptyId: string) {
-    const explicit = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
+  protected getFreshExplicitAgentStatusForPty(
+    handle: string,
+    ptyId: string,
+    options?: { ignoreStaleness?: boolean }
+  ) {
+    const explicit = this.getFreshExplicitAgentStatusForHandle(handle, ptyId, options)
     const floor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
     return explicit && (floor === undefined || explicit.updatedAt > floor) ? explicit : null
   }

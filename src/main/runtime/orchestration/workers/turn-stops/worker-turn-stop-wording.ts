@@ -268,7 +268,7 @@ function describeNextStep(
     const readyBy = stop.blockedStart?.readyBy
     const limit =
       readyBy === undefined
-        ? 'Orca keeps waiting until then.'
+        ? "Orca keeps waiting however long they take; the start fails, and you're told then, only if that agent exits, Orca restarts, or the agent still isn't ready soon after they do."
         : `If it isn't ready by ${new Date(readyBy).toISOString()}, the start fails and you're told then.`
     return [
       `Tell the user what it shows and ask them to answer or clear it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports. ${limit} Meanwhile, carry on with other work or end your turn.`,

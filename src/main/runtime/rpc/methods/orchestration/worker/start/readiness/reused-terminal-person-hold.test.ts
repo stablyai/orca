@@ -3,11 +3,15 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   createDatabase,
   createRuntime,
+  PANE_KEY,
   PTY_ID,
   temporaryDirectories,
   TERMINAL_HANDLE
 } from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
+import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 
@@ -29,12 +33,19 @@ afterEach(() => {
 })
 
 /** A follow-up waiting on a live OMP pane, with its Dispatch and coordinator mail in a real database. */
-async function followUp(screen: string, reusesTerminal = true) {
+async function followUp(
+  screen: string,
+  reusesTerminal = true,
+  agent: TuiAgent = 'omp',
+  hookState?: AgentStatusIpcPayload['state']
+) {
+  const hookRows: AgentStatusIpcPayload[] = []
   const db = createDatabase('orca-person-hold-')
-  const { runtime } = await createRuntime(db, {
-    launchAgent: 'omp',
-    foregroundProcess: 'omp',
-    size: { cols: 100, rows: 30 }
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: agent,
+    foregroundProcess: agent,
+    size: { cols: 100, rows: 30 },
+    getAgentStatusSnapshotForPane: () => hookRows
   })
   let sequence = 0
   const paint = async (data: string) => {
@@ -49,29 +60,60 @@ async function followUp(screen: string, reusesTerminal = true) {
   await runtime.isTerminalRunningAgent(TERMINAL_HANDLE)
   await paint(screen)
   vi.useFakeTimers()
+  const postHook = (state: AgentStatusIpcPayload['state']) => {
+    hookRows[0] = {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: agent,
+      state,
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: Date.now()
+    }
+  }
+  if (hookState) {
+    postHook(hookState)
+  }
   const runId = db.createRun({
     objective: 'follow up',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   }).id
+  const taskId = db.createTask({ runId, spec: 'next work' }).id
   const { dispatch } = db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 3,
-    taskId: db.createTask({ runId, spec: 'next work' }).id,
+    taskId,
     startOptions: {}
   })
   cleanups.push(() => {
     cancelWorkerStartWait(dispatch.id)
     db.close()
   })
-  const handOver = vi.fn(async () => {})
+  const handOver = vi.fn(async () => {
+    await deliverWorkerDispatchPreamble({
+      runtime,
+      db,
+      structuredSession: null,
+      terminalHandle: TERMINAL_HANDLE,
+      dispatchId: dispatch.id,
+      dispatchDepth: 1,
+      runId,
+      taskId,
+      taskSpec: 'next work',
+      coordinatorHandle: 'term_coordinator',
+      devMode: false,
+      requestId: dispatch.id
+    })
+  })
   const fail = vi.fn(async (_error: unknown, _stage: string) => {})
   awaitWorkerAgentInBackground({
     runtime,
     db,
     dispatchId: dispatch.id,
     terminalHandle: TERMINAL_HANDLE,
-    readiness: { agent: 'omp', reusesTerminal },
+    readiness: { agent, reusesTerminal },
     setup: {
       requested: 'not_applicable',
       effective: 'not_applicable',
@@ -88,8 +130,10 @@ async function followUp(screen: string, reusesTerminal = true) {
   return {
     runtime,
     paint,
+    postHook,
     exit: () => runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true }),
     handOver,
+    write,
     fail,
     dispatchId: dispatch.id,
     state: () => db.getWorkerDispatch(dispatch.id)?.state,
@@ -105,7 +149,7 @@ it('holds a follow-up behind an open question past the deadline, says so once, t
     {
       subject: 'Worker needs a person before it can start',
       body: expect.stringMatching(
-        /is showing a prompt\.[^]*Orca keeps waiting until then\.[^]*worker-stop --dispatch/
+        /is showing a prompt\.[^]*Orca keeps waiting however long they take;[^]*worker-stop --dispatch/
       )
     }
   ])
@@ -172,4 +216,56 @@ it('still fails a fresh launch at its deadline', async () => {
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.state()).toBe('failed')
   expect(worker.handOver).not.toHaveBeenCalled()
+})
+
+it('never types into a question that only an aged hook row still reports', async () => {
+  const worker = await followUp(
+    '\x1b]0;OC | session\x07Which database?',
+    true,
+    'opencode',
+    'waiting'
+  )
+  await vi.advanceTimersByTimeAsync(40 * 60_000)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  worker.postHook('done')
+  await worker.paint('\x1b[H\x1b[2JDone')
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).toHaveBeenCalled()
+})
+
+it('waits out a draft left longer than the mail hold, then types the brief once', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS - 60_000)
+  worker.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
+  await worker.paint(composer('half a thought') + report('working'))
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.mail()).toHaveLength(1)
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(
+    worker.write.mock.calls.filter(([, data]) => String(data).includes('next work'))
+  ).toHaveLength(1)
+})
+
+it('goes back to waiting when a draft appears as the brief is handed over', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(5_000)
+  const deliver = worker.handOver.getMockImplementation()
+  worker.handOver.mockImplementationOnce(async () => {
+    await worker.paint(composer('half a thought') + report('working'))
+    await deliver?.()
+  })
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(2)
+  expect(worker.write).toHaveBeenCalled()
 })

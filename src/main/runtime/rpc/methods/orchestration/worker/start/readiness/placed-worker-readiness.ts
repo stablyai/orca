@@ -8,6 +8,7 @@ import type { createStructuredWorkerSessionForWorktree } from '../placement/work
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
+import { isRefusedOverDraft } from './reused-terminal-person-hold'
 import {
   readinessStillPending,
   workerPanePtyId,
@@ -90,7 +91,14 @@ export async function handOverWhenReady(
         // A fresh budget; a structured agent only starts now, under its host's own startup ceiling.
         return args.handOver(Date.now() + args.timeoutMs)
       })()
-      args.onHandedOver(await handedOver.catch((error: unknown) => args.fail(error)))
+      args.onHandedOver(
+        await handedOver.catch((error: unknown) => {
+          if (isRefusedOverDraft(args.readiness, error)) {
+            throw error
+          }
+          return args.fail(error)
+        })
+      )
     },
     bindTerminal: args.bindTerminal,
     fail: async (error, failedStage) => {

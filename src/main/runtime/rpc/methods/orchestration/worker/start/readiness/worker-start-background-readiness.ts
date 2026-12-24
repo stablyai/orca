@@ -28,7 +28,11 @@ import {
 } from './worker-start-ready-clock'
 import { watchStructuredSetup, type StructuredSetupWait } from './structured-setup-background-wait'
 import { registerWorkerStartWait } from './worker-start-waits'
-import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
+import {
+  handOverUnlessHeld,
+  readLeftOpenHold,
+  readReusedTerminalPersonHold
+} from './reused-terminal-person-hold'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
@@ -82,7 +86,8 @@ export type AwaitingWorkerStart = {
   /** A structured worker has no agent screen to wait on: only its wait-for-setup Setup holds the brief. */
   waitForStructuredSetup?: StructuredSetupWait
   /** Settles the start from the wait's verdict as a start ready in time does: types the brief, or
-   *  fails on a Setup that did not succeed or could not be watched. */
+   *  fails on a Setup that did not succeed or could not be watched. Throws, with nothing typed, when
+   *  a reused terminal's composer turns out to hold a draft. */
   handOver: (ready: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>) => Promise<void>
   /** Records the terminal as this worker's own, as a hand-over does first. */
   bindTerminal: () => void
@@ -142,22 +147,24 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       start.readiness.reusesTerminal ? undefined : clock.readyBy()
     )
   // The clock ran out, or Setup failed and no agent will start: the start ends here, unless only a
-  // person's question or draft holds the reused terminal's running agent. False: it waits on.
-  const expire = async (shown?: RuntimeTerminalWaitBlockedReason): Promise<boolean> => {
+  // person's question or draft holds the reused terminal's running agent, which it then waits on.
+  const expire = async (
+    shown?: RuntimeTerminalWaitBlockedReason
+  ): Promise<RuntimeTerminalWaitBlockedReason | undefined> => {
     if (clock.setupFailed()) {
       await start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
-      return true
+      return undefined
     }
     const hold = await readReusedTerminalPersonHold(runtime, terminalHandle, start.readiness, shown)
     if (!hold) {
       await failNeverReady(start)
-      return true
+      return undefined
     }
     clock.restart()
     if (awaiting()) {
       await reportBlocked(hold)
     }
-    return false
+    return hold
   }
   try {
     let blocked = start.blockedReason
@@ -200,7 +207,8 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         return
       }
       if (clock.expired.aborted) {
-        if (await expire(blocked)) {
+        blocked = await expire(blocked)
+        if (!blocked) {
           return
         }
         continue
@@ -221,7 +229,8 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
           await start.fail(error, 'agent_readiness')
           return
         }
-        if (await expire()) {
+        blocked = await expire()
+        if (!blocked) {
           return
         }
         continue
@@ -229,12 +238,13 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       if (!awaiting()) {
         return
       }
-      if (wait.satisfied) {
-        db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
-        await start.handOver(wait)
+      const held = wait.satisfied
+        ? await handOverUnlessHeld(start, wait, awaiting)
+        : wait.blockedReason
+      if (!awaiting() || (wait.satisfied && !held)) {
         return
       }
-      if (!wait.blockedReason) {
+      if (!held) {
         await start.fail(
           terminalExitError(`Agent did not become ready (${wait.status}).`, wait.exitCause),
           'agent_readiness'
@@ -242,9 +252,9 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         return
       }
       if (!blocked) {
-        await reportBlocked(wait.blockedReason)
+        await reportBlocked(held)
       }
-      blocked = wait.blockedReason
+      blocked = held
     }
   } finally {
     clock.dispose()
@@ -276,7 +286,11 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
 }
 
 /** Whether the pane still shows a screen only a person can answer: one tail read, no waiter kept. */
-async function stillBlocked({ runtime, terminalHandle }: AwaitingWorkerStart): Promise<boolean> {
+async function stillBlocked(start: AwaitingWorkerStart): Promise<boolean> {
+  const { runtime, terminalHandle } = start
+  if (await readLeftOpenHold(runtime, terminalHandle, start.readiness)) {
+    return true
+  }
   const probe = await runtime
     .waitForTerminal(terminalHandle, { condition: 'tui-idle', launchReadiness: true, timeoutMs: 1 })
     .catch(() => null)

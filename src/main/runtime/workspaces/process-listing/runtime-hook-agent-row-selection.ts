@@ -126,14 +126,17 @@ export function selectLatestAgentStatusRow(args: {
 }
 
 /** The freshest explicit state for a terminal, joined on any of its handles or pane keys. */
-export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
+export function selectFreshExplicitAgentStatus(
+  args: HookRowJoin,
+  options?: { ignoreStaleness?: boolean }
+): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
 } | null {
-  const row = selectFreshExplicitAgentStatusRow(args)
+  const row = selectFreshExplicitAgentStatusRow(args, options)
   if (!row) {
     return null
   }
