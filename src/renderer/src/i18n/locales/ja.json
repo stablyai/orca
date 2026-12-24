@@ -1282,6 +1282,10 @@
           "memory": "メモリ"
         }
       },
+      "showSessionName": {
+        "label": "通知にセッション名を表示",
+        "description": "タブ、ペイン、チャットに自分で付けた名前をデスクトップ通知に表示します。ロック画面にも表示されることがあります。"
+      },
       "dockUnreadBadge": {
         "label": "Dock アイコンの未読数",
         "taskbarLabel": "タスクバーアイコンの未読数",

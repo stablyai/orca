@@ -3412,6 +3412,10 @@
           "memory": "memória"
         }
       },
+      "showSessionName": {
+        "label": "Mostrar o nome da sessão nas notificações",
+        "description": "Inclua os nomes que você deu a abas, painéis e conversas nas notificações da área de trabalho. Eles podem aparecer na tela de bloqueio."
+      },
       "dockUnreadBadge": {
         "label": "Contagem de não lidos no ícone do Dock",
         "taskbarLabel": "Contagem de não lidos no ícone da barra de tarefas",

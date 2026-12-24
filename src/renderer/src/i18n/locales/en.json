@@ -2726,6 +2726,10 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "showSessionName": {
+        "label": "Show session name in notifications",
+        "description": "Include names you set for tabs, panes, and chats in desktop alerts. Names may appear on the lock screen."
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",

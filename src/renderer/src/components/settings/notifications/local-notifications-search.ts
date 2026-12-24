@@ -25,6 +25,16 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
     ]
   },
+  {
+    title: translate(
+      'settings.notifications.showSessionName.label',
+      'Show session name in notifications'
+    ),
+    description: translate(
+      'settings.notifications.showSessionName.description',
+      'Include names you set for tabs, panes, and chats in desktop alerts. Names may appear on the lock screen.'
+    )
+  },
   createHiddenWorkspacesSearchEntry(),
   {
     title: translate(

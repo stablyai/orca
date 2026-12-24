@@ -1761,6 +1761,10 @@
           "memory": "mémoire"
         }
       },
+      "showSessionName": {
+        "label": "Afficher le nom de la session dans les notifications",
+        "description": "Inclure les noms que vous donnez aux onglets, volets et discussions dans les notifications du bureau. Ils peuvent apparaître sur l’écran verrouillé."
+      },
       "dockUnreadBadge": {
         "label": "Nombre de non-lus sur l’icône du Dock",
         "taskbarLabel": "Nombre de non-lus sur l’icône de la barre des tâches",

@@ -1105,6 +1105,10 @@
           "memory": "memoria"
         }
       },
+      "showSessionName": {
+        "label": "Mostrar el nombre de la sesión en las notificaciones",
+        "description": "Incluye los nombres que das a pestañas, paneles y chats en las notificaciones de escritorio. Pueden aparecer en la pantalla de bloqueo."
+      },
       "dockUnreadBadge": {
         "label": "Recuento de no leídos en el icono del Dock",
         "taskbarLabel": "Recuento de no leídos en el icono de la barra de tareas",

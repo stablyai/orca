@@ -2357,6 +2357,10 @@
           "memory": "Arbeitsspeicher"
         }
       },
+      "showSessionName": {
+        "label": "Sitzungsnamen in Benachrichtigungen anzeigen",
+        "description": "Selbst vergebene Namen für Tabs, Bereiche und Chats in Desktop-Benachrichtigungen anzeigen. Sie können auf dem Sperrbildschirm erscheinen."
+      },
       "dockUnreadBadge": {
         "label": "Zähler für Ungelesenes auf dem Dock-Symbol",
         "taskbarLabel": "Zähler für Ungelesenes auf dem Taskleistensymbol",

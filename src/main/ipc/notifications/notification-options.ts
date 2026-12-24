@@ -7,6 +7,7 @@ import {
 import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
 import { quietBotResultText } from '../../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { notificationSessionSuffix } from './notification-session-suffix'
 import {
   buildAgentFailureNotificationText,
   type NotificationTranslator
@@ -101,15 +102,10 @@ function buildAgentTaskCompleteNotificationOptions(
     return null
   }
 
-  const agentLabel = formatAgentTypeLabel(
-    normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH),
-    translate('notifications.agentFallback', 'Agent')
-  )
-  const worktreeContext = formatNotificationWorktreeContext(args, translate)
-  const statusText = formatAgentNotificationStatusText(args, translate)
+  const { agentLabel, statusText } = agentNotificationStatus(args, translate)
 
   return {
-    title: `${worktreeContext} - ${agentLabel} ${statusText}`,
+    title: `${formatNotificationWorktreeContext(args, translate)} - ${agentLabel} ${statusText}`,
     body:
       buildAgentTaskCompleteRichBody(args, translate) ??
       fillNotificationPlaceholders(
@@ -117,6 +113,17 @@ function buildAgentTaskCompleteNotificationOptions(
         { agentLabel, statusText }
       )
   }
+}
+
+function agentNotificationStatus(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator
+) {
+  const agentLabel = formatAgentTypeLabel(
+    normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH),
+    translate('notifications.agentFallback', 'Agent')
+  )
+  return { agentLabel, statusText: formatAgentNotificationStatusText(args, translate) }
 }
 
 // Announce finished only for proved terminal state or an expired snapshot's completion signal (#4375).
@@ -147,6 +154,31 @@ function formatAgentNotificationStatusText(
     case undefined:
       return translate('notifications.agentStatus.finished', 'finished')
   }
+}
+
+export function desktopAgentTitle(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator
+): string | undefined {
+  if (args.source !== 'agent-task-complete' || !args.desktopSessionName) {
+    return undefined
+  }
+  const workspace = formatNotificationWorktreeContext(args, translate)
+  const suffix = notificationSessionSuffix(args, workspace)
+  if (!suffix) {
+    return undefined
+  }
+  const context =
+    normalizeNotificationText(workspace, NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH - suffix.length) +
+    suffix
+  if (!hasAgentNotificationSnapshot(args)) {
+    return fillNotificationPlaceholders(
+      translate('notifications.taskComplete.title', 'Task complete in {{worktree}}'),
+      { worktree: context }
+    )
+  }
+  const { agentLabel, statusText } = agentNotificationStatus(args, translate)
+  return `${context} - ${agentLabel} ${statusText}`
 }
 
 function formatNotificationWorktreeContext(

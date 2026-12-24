@@ -2138,6 +2138,10 @@
           "memory": "bellek"
         }
       },
+      "showSessionName": {
+        "label": "Bildirimlerde oturum adını göster",
+        "description": "Sekmelere, bölmelere ve sohbetlere verdiğiniz adları masaüstü bildirimlerine ekleyin. Bu adlar kilit ekranında görünebilir."
+      },
       "dockUnreadBadge": {
         "label": "Dock simgesinde okunmamış sayısı",
         "taskbarLabel": "Görev çubuğu simgesinde okunmamış sayısı",

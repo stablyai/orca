@@ -1064,6 +1064,10 @@
           "memory": "메모리"
         }
       },
+      "showSessionName": {
+        "label": "알림에 세션 이름 표시",
+        "description": "탭, 분할 창, 채팅에 직접 지정한 이름을 데스크톱 알림에 표시합니다. 잠금 화면에도 표시될 수 있습니다."
+      },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
         "taskbarLabel": "작업 표시줄 아이콘에 읽지 않은 항목 수 표시",

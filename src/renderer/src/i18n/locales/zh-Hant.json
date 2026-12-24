@@ -2558,6 +2558,10 @@
           "memory": "記憶體"
         }
       },
+      "showSessionName": {
+        "label": "在通知中顯示工作階段名稱",
+        "description": "在桌面通知中顯示你為分頁、窗格和聊天設定的名稱。這些名稱可能會出現在鎖定畫面上。"
+      },
       "dockUnreadBadge": {
         "label": "Dock 圖示上的未讀數量",
         "taskbarLabel": "工作列圖示上的未讀數量",

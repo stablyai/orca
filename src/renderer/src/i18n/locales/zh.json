@@ -1075,6 +1075,10 @@
           "memory": "内存"
         }
       },
+      "showSessionName": {
+        "label": "在通知中显示会话名称",
+        "description": "在桌面通知中显示你为标签页、窗格和聊天设置的名称。这些名称可能会出现在锁屏上。"
+      },
       "dockUnreadBadge": {
         "label": "程序坞图标上的未读数",
         "taskbarLabel": "任务栏图标上的未读数",
