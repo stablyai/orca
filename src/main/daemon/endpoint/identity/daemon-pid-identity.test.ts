@@ -182,6 +182,8 @@ it.skipIf(process.platform === 'win32')(
     const trailing = 1_798_104_595_891
     expect(await verifiedPid(trailing)).toBe(pid)
     expect(await verifiedPid(1_798_104_597_500)).toBeUndefined()
+    // A process started after the recorded host is not that host.
+    expect(await verifiedPid(1_798_104_592_000)).toBeUndefined()
     expect(
       await inspectDaemonProcessIdentity(pid, {
         socketPath,

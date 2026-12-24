@@ -185,7 +185,7 @@ type ExpectedDaemonProcess = {
   launchTokenPath?: string | null
   requiredLaunchNonce?: string
   expectedLaunchNonce?: string
-  /** Only for callers that never signal the pid. */
+  /** How far the report may trail `ps`. Only for callers that never signal the pid. */
   psToleranceMs?: number
 }
 
@@ -261,7 +261,9 @@ export async function inspectDaemonProcessIdentity(
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, psToleranceMs)
+    const trailsPs = Number(recorded.startedAtMs) > Number(identity.startedAtMs)
+    const toleranceMs = trailsPs ? psToleranceMs : START_TIME_TOLERANCE_MS
+    return verdict(matches(identity.commandLine), identity.startedAtMs, toleranceMs)
   }
 }
 
