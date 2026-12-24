@@ -70,9 +70,8 @@ describe('relayedWslHostsFrom', () => {
           label: 'orca-ha',
           detail: 'Host',
           kind: 'runtime',
-          health: 'available',
-          environmentId: 'env-ha'
-        } as ExecutionHostRegistryEntry
+          health: 'available'
+        }
       ],
       [
         macHostId,
@@ -81,9 +80,8 @@ describe('relayedWslHostsFrom', () => {
           label: macHostId,
           detail: 'Host',
           kind: 'runtime',
-          health: 'connecting',
-          environmentId: 'relayed-wsl:env-ha:env-mac'
-        } as ExecutionHostRegistryEntry
+          health: 'connecting'
+        }
       ]
     ])
     annotateRelayedWslHosts(hosts)

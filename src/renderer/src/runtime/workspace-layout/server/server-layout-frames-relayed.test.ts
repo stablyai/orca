@@ -100,11 +100,10 @@ function layoutFor(worktreeId: string, tabs: PublishedTab[]): PublishedWorkspace
 }
 
 function setWebClientFlag(value: boolean | undefined): void {
-  const globalObj = globalThis as { __ORCA_WEB_CLIENT__?: boolean }
   if (value === undefined) {
-    delete globalObj.__ORCA_WEB_CLIENT__
+    Reflect.deleteProperty(globalThis, '__ORCA_WEB_CLIENT__')
   } else {
-    globalObj.__ORCA_WEB_CLIENT__ = value
+    Reflect.set(globalThis, '__ORCA_WEB_CLIENT__', value)
   }
 }
 
