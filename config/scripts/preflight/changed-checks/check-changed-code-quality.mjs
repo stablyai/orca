@@ -9,11 +9,13 @@ import {
   listChangedFiles,
   readChangedSources,
   resolveComparisonBase,
-  runGit
+  runGit,
+  wasInFileBefore
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanFunctionGrowth } from './function-length-growth.mjs'
+import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
 import {
   JS_PLUGINS_CONFIG,
   JS_PLUGIN_DISABLE_PATTERN,
@@ -293,7 +295,7 @@ function annotationValue(value) {
   return String(value).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
 }
 
-function printDiagnostic(diagnostic, root) {
+function printDiagnostic(diagnostic, root, level = 'error') {
   const file = normalizedDiagnosticPath(root, diagnostic.filename)
   const line = diagnostic.labels?.[0]?.span?.line ?? 1
   const code = diagnostic.code ?? 'oxlint'
@@ -302,9 +304,9 @@ function printDiagnostic(diagnostic, root) {
       ? `${diagnostic.message} ${CASTING_HINT}`
       : diagnostic.message
   console.error(
-    `::error file=${annotationValue(file)},line=${line},title=${annotationValue(code)}::${annotationValue(message)}`
+    `::${level} file=${annotationValue(file)},line=${line},title=${annotationValue(code)}::${annotationValue(message)}`
   )
-  console.error(`${file}:${line} ${code}: ${message}`)
+  console.error(`${level === 'error' ? '' : `${level}: `}${file}:${line} ${code}: ${message}`)
 }
 
 // Why: only the casting scan enforces `assertionStyle: never`, so under the root config an
@@ -482,15 +484,6 @@ export function main(
       runAstGrepScan(root, files).filter((diagnostic) =>
         diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
       ),
-    'function length': () =>
-      scanFunctionGrowth({
-        root,
-        comparisonBase,
-        // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
-        files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
-        baseSources,
-        runOxlintScan
-      }),
     'casting SAFETY: rationale': () => findCastingDirectivesMissingSafety(root, rangesByFile)
   }
   for (const [label, scan] of Object.entries(otherScans)) {
@@ -501,6 +494,40 @@ export function main(
     failures += diagnostics.length
     console.log(
       `${label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
+    )
+  }
+
+  const growthScans = {
+    'function length': () =>
+      scanFunctionGrowth({
+        root,
+        // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
+        files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
+        baseSources,
+        runOxlintScan
+      })
+  }
+  const enforced = isGrowthEnforced()
+  const isRevert = ({ restores }) =>
+    restores.every(({ file, text }) =>
+      wasInFileBefore(root, comparisonBase, file, text, { fetchHistory: enforced })
+    )
+  let grown = 0
+  for (const [label, scan] of Object.entries(growthScans)) {
+    const diagnostics = scan().filter((diagnostic) => !isRevert(diagnostic))
+    for (const diagnostic of diagnostics) {
+      printDiagnostic(diagnostic, root, enforced ? 'error' : 'warning')
+    }
+    grown += diagnostics.length
+    console.log(
+      `${label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
+    )
+  }
+  if (enforced) {
+    failures += grown
+  } else if (grown > 0) {
+    console.error(
+      `warning: The ${grown} warning(s) above do not fail this run. In CI they fail pull requests opened from ${ENFORCED_FROM} on.`
     )
   }
 

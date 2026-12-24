@@ -1,17 +1,15 @@
-import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
+import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-length.json'
 const CAP = 200
 // Room for a small fix, counted from the function's own length so none sits one line from failing.
 const ALLOWANCE = 25
-// The config's max is 0 so oxlint reports every length; batches bound that output.
-const FILES_PER_SCAN = 500
-const TEST_OR_GENERATED =
-  /(?:^|\/)(?:tests|__tests__|__fixtures__|test-support)\/|\.(?:test|spec|generated)\.|[.-](?:fixtures?|test-support|test-harness)\./
+// Batches fit Windows' 32,767-character command line and bound the output: max 0 reports every length.
+const FILES_PER_SCAN = 200
 const WAY_OUT = '// oxlint-disable-next-line max-lines-per-function -- <reason>'
 
 /** Name of a function oxlint left unnamed: `const Name: Type = memo(`, `name = ` or `name: ` before it. */
@@ -108,16 +106,8 @@ export function findGrownFunctions(before, now) {
   })
 }
 
-/** Whether this file held exactly this function before, as after a revert. */
-function isRestored(root, comparisonBase, { filename, text }) {
-  const args = ['log', '-1', '--format=%h', `-S${text}`, comparisonBase, '--', filename]
-  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
-  // A shallow clone, or a function too long for the command line, finds nothing.
-  return result.status === 0 && result.stdout.trim() !== ''
-}
-
 /** Lengths at the change's base come from linting a scratch copy of its base sources. */
-export function scanFunctionGrowth({ root, comparisonBase, files, baseSources, runOxlintScan }) {
+export function scanFunctionGrowth({ root, files, baseSources, runOxlintScan }) {
   const scan = (paths, directory) =>
     runOxlintScan(
       root,
@@ -130,7 +120,7 @@ export function scanFunctionGrowth({ root, comparisonBase, files, baseSources, r
     )
   const now = readFunctions(
     root,
-    files.filter((file) => !TEST_OR_GENERATED.test(file) && isRegularFile(path.join(root, file))),
+    files.filter((file) => !isGrowthExempt(file) && isRegularFile(path.join(root, file))),
     scan
   )
   if (!now.some(({ lines }) => lines > CAP)) {
@@ -147,14 +137,13 @@ export function scanFunctionGrowth({ root, comparisonBase, files, baseSources, r
       baseSources.map(({ file }) => file),
       scan
     )
-    return findGrownFunctions(before, now)
-      .filter((fn) => !isRestored(root, comparisonBase, fn))
-      .map(({ filename, line, name, lines, was }) => ({
-        filename,
-        code: 'function-length',
-        message: `${name ? `\`${name}\`` : 'This unnamed function'} is ${lines} code lines, ${was ? `was ${was}` : 'new in this change'}. A function may grow to ${CAP}, or by ${ALLOWANCE} if already near or over that. Extract a hook, section component or helper. If it must stay whole, put \`${WAY_OUT}\` on the line above it.`,
-        labels: [{ span: { line } }]
-      }))
+    return findGrownFunctions(before, now).map(({ filename, line, name, lines, was, text }) => ({
+      filename,
+      code: 'function-length',
+      message: `${name ? `\`${name}\`` : 'This unnamed function'} is ${lines} code lines, ${was ? `was ${was}` : 'new or renamed in this change'}. A function may grow to ${CAP}, or by ${ALLOWANCE} if already near or over that. Extract a hook, section component or helper. If it must stay whole, put \`${WAY_OUT}\` on the line above it.`,
+      labels: [{ span: { line } }],
+      restores: [{ file: filename, text }]
+    }))
   } finally {
     rmSync(baseRoot, { recursive: true, force: true })
   }
