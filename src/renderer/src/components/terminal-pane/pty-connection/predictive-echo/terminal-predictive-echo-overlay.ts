@@ -24,6 +24,13 @@ type CellMetrics = {
   cellHeight: number
 }
 
+const MASK_UNDERLINE_STYLES: Record<number, string> = {
+  2: 'double',
+  3: 'wavy',
+  4: 'dotted',
+  5: 'dashed'
+}
+
 export type TerminalPredictiveEchoOverlay = {
   render: (state: PredictiveEchoOverlayState) => void
   invalidateMetrics: () => void
@@ -81,16 +88,17 @@ export function createTerminalPredictiveEchoOverlay(
     if (cols <= 0 || rows <= 0) {
       return null
     }
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
-    const key = `${cols}|${rows}|${terminal.options.fontFamily ?? ''}|${terminal.options.fontSize ?? 14}|${String(terminal.options.fontWeight ?? 'normal')}|${terminal.options.lineHeight ?? 1}|${terminal.options.letterSpacing ?? 0}|${dpr}`
-    if (metrics && metrics.key === key) {
-      return metrics
-    }
     const screen = root.parentElement
     if (!screen) {
       return null
     }
     const rect = screen.getBoundingClientRect()
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
+    // Why: cell size follows the screen box, so a width-only resize must bust the cache too.
+    const key = `${cols}|${rows}|${rect.width}|${rect.height}|${terminal.options.fontFamily ?? ''}|${terminal.options.fontSize ?? 14}|${String(terminal.options.fontWeight ?? 'normal')}|${terminal.options.lineHeight ?? 1}|${terminal.options.letterSpacing ?? 0}|${dpr}`
+    if (metrics && metrics.key === key) {
+      return metrics
+    }
     const cellWidth = rect.width / cols
     const cellHeight = rect.height / rows
     if (!(cellWidth > 0) || !(cellHeight > 0)) {
@@ -176,6 +184,13 @@ export function createTerminalPredictiveEchoOverlay(
     }
     const width = Math.max(1, cell?.getWidth() ?? 1)
     cursorMaskEl.textContent = cell?.isInvisible() ? ' ' : cell?.getChars() || ' '
+    const decoration = [
+      cell?.isUnderline() ? 'underline' : '',
+      cell?.isStrikethrough() ? 'line-through' : '',
+      cell?.isOverline() ? 'overline' : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
     Object.assign(cursorMaskEl.style, {
       display: 'block',
       width: `${m.cellWidth * width + 0.75}px`,
@@ -183,7 +198,14 @@ export function createTerminalPredictiveEchoOverlay(
       transform: `translate3d(${maskCol * m.cellWidth}px, ${liveRow * m.cellHeight}px, 0)`,
       backgroundColor: colors.bg,
       boxShadow: `-0.75px 0 0 0 ${colors.bg}`,
-      color: colors.fg
+      // Why: the mask repaints the live glyph, so keep its dim/bold/italic/decoration styling.
+      color: cell?.isDim() ? `color-mix(in srgb, ${colors.fg} 55%, transparent)` : colors.fg,
+      fontWeight: cell?.isBold() ? String(terminal.options.fontWeightBold ?? 'bold') : '',
+      fontStyle: cell?.isItalic() ? 'italic' : '',
+      textDecoration: decoration || 'none',
+      textDecorationStyle: cell?.isUnderline()
+        ? (MASK_UNDERLINE_STYLES[cell.getUnderlineStyle()] ?? '')
+        : ''
     })
   }
 
@@ -222,13 +244,6 @@ export function createTerminalPredictiveEchoOverlay(
       const blockGlyphKey = isBlock
         ? `${cursorCell.char}|${cursorCell.bold ? 1 : 0}|${cursorCell.italic ? 1 : 0}|${cursorCell.decoration}|${cursorCell.decorationStyle}|${cursorCell.underlineOffset ? 1 : 0}`
         : ''
-      const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}`
-      if (visible && metrics !== null && renderKey === lastRenderKey) {
-        return
-      }
-      lastRevision = state.revision
-      lastRenderKey = renderKey
-      lastState = state
       const root = ensureLayer()
       if (!root) {
         hide()
@@ -239,6 +254,14 @@ export function createTerminalPredictiveEchoOverlay(
         hide()
         return
       }
+      // Why: metrics in the key so a font/screen resize repaints even at the same revision.
+      const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}|${m.cellWidth}|${m.cellHeight}|${terminal.options.fontFamily ?? ''}|${terminal.options.fontSize ?? 14}|${String(terminal.options.fontWeight ?? 'normal')}|${terminal.options.letterSpacing ?? 0}`
+      if (visible && renderKey === lastRenderKey) {
+        return
+      }
+      lastRevision = state.revision
+      lastRenderKey = renderKey
+      lastState = state
       syncTypography(root, m.cellHeight)
       const count = state.cells.length
       for (let i = 0; i < count; i += 1) {
