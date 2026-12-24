@@ -115,7 +115,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'out', 'device', 'emulator', 'worktree'],
     notes: [
       'The file is saved on the computer running this command, also when the device is on a paired server.',
-      'Without --out it goes to a temporary folder and is removed after about a day.'
+      'Without --out it goes to a temporary folder, where later screenshots remove files over a day old.'
     ]
   },
   {

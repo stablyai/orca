@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useFieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
@@ -25,6 +25,13 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
   const [opening, setOpening] = useState(false)
   const [recent, setRecent] = useState(readRecentEmulatorUrls)
   const field = useFieldError(error)
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const open = (raw: string): void => {
     const url = parseEmulatorUrl(raw)
@@ -46,7 +53,10 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
         return
       }
       rememberEmulatorUrl(url)
-      onOpened()
+      // A dismissed form must not close one opened since.
+      if (mountedRef.current) {
+        onOpened()
+      }
     })
   }
 

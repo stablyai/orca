@@ -3103,6 +3103,9 @@
         "remoteHostUnsupported": "Gitea sunucu URL’sini yapılandırmak için bu ana bilgisayarda Orca’yı güncelleyin veya <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> değişkenini ayarlayın.",
         "loadFailed": "Bu ana bilgisayar için kayıtlı Gitea sunucu URL’si yüklenemedi.",
         "retryLoad": "Yeniden dene"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Azure DevOps Server'ı kendiniz barındırıyorsanız ORCA_AZURE_DEVOPS_API_BASE_URL değişkenini de ayarlayın."
       }
     },
     "shareSkills": {
@@ -27481,7 +27484,9 @@
         "stackRegistrationFailed": "Pull request oluşturuldu, ancak GitHub bunu yığına ekleyemedi. Yığın kaydını tamamlamak için yeniden deneyin."
       },
       "baseHeadTitleRequired": "temel branch, head branch ve başlık gereklidir.",
-      "baseAndTitleRequired": "temel dal ve başlık gereklidir."
+      "baseAndTitleRequired": "temel dal ve başlık gereklidir.",
+      "authRequiredAzureDevOps": "Azure DevOps için kimlik doğrulaması yapılmamış. Sonraki adım: bu ortamda ORCA_AZURE_DEVOPS_TOKEN değişkenini ayarlayın (kendi barındırdığınız sunucular için ORCA_AZURE_DEVOPS_API_BASE_URL değişkenini de ayarlayın).",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN değişkenini ayarlayın (kendi barındırdığınız sunucular için ORCA_AZURE_DEVOPS_API_BASE_URL değişkenini de)"
     },
     "model": {
       "auto": "Otomatik",

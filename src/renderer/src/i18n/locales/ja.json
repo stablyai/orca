@@ -2011,6 +2011,9 @@
         "remoteHostUnsupported": "このホストの Orca を更新するか、<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定して Gitea サーバー URL を構成してください。",
         "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
         "retryLoad": "再試行"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "セルフホスト版の Azure DevOps Server を使用する場合は、ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください。"
       }
     },
     "shareSkills": {
@@ -27449,7 +27452,9 @@
         "stackRegistrationFailed": "PR は作成されましたが、GitHub がスタックに追加できませんでした。再試行してスタックへの登録を完了してください。"
       },
       "baseHeadTitleRequired": "ベースブランチ、ヘッドブランチ、タイトルは必須です。",
-      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。"
+      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。",
+      "authRequiredAzureDevOps": "Azure DevOps が認証されていません。次の手順: この環境で ORCA_AZURE_DEVOPS_TOKEN を設定してください（セルフホストのサーバーでは ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください）。",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN を設定してください（セルフホストのサーバーでは ORCA_AZURE_DEVOPS_API_BASE_URL も設定）"
     },
     "model": {
       "auto": "自動",
