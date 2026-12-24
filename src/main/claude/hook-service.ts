@@ -18,7 +18,7 @@ import {
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
-  readHooksJsonRemote,
+  readHooksJsonRemoteWithRaw,
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
@@ -90,6 +90,8 @@ const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
   displayName: 'Claude',
   settings: CLAUDE_HOOK_SETTINGS
 }
+
+const MAX_REMOTE_INSTALL_CAS_ATTEMPTS = 3
 
 export class ClaudeHookService {
   private readonly options: ClaudeHookServiceOptions
@@ -241,56 +243,48 @@ export class ClaudeHookService {
     options: ClaudeHookInstallOptions = {}
   ): Promise<AgentHookInstallStatus> {
     // Remote hook installation targets POSIX hosts regardless of the client platform.
-    const remoteConfigPath = getRemoteConfigPath(remoteHome, this.options.settings)
-    const remoteScriptFileName = getPosixManagedScriptFileName(this.options.settings)
-    const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
+    const { agent, displayName, settings } = this.options
+    const configPath = getRemoteConfigPath(remoteHome, settings)
+    const scriptName = getPosixManagedScriptFileName(settings)
+    const scriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${scriptName}`
+    const plan = this.managedHookPlan(options)
+    const remoteError = (detail: string) => hooksJsonErrorStatus(agent, configPath, detail)
     try {
-      const config = await readHooksJsonRemote(sftp, remoteConfigPath)
-      if (!config) {
-        return {
-          agent: this.options.agent,
-          state: 'error',
-          configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: `Could not parse remote ${this.options.displayName} settings.json`
+      for (let attempt = 0; attempt < MAX_REMOTE_INSTALL_CAS_ATTEMPTS; attempt++) {
+        const snapshot = await readHooksJsonRemoteWithRaw(sftp, configPath)
+        if (!snapshot.config) {
+          return remoteError(`Could not parse remote ${displayName} settings.json`)
         }
-      }
-
-      // Settings resolve HOME at runtime; SFTP writes to the discovered remote home.
-      const nextConfig = applyManagedHooks(
-        config,
-        (eventName) => getPosixManagedEventHook(eventName, remoteScriptPath),
-        remoteScriptFileName,
-        this.managedHookPlan(options),
-        true
-      )
-
-      // Publish scripts before settings can reference them.
-      const script = this.managedScript('posix', options.spoolClaudeToolEvents)
-      await writeManagedScriptRemote(sftp, remoteScriptPath, script)
-      // Remote relays lack the statusline route, and remote account usage cannot be attributed locally.
-      await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig)
-      if (this.options.agent === 'claude') {
-        await removeClaudeAgentViewRemote(sftp, remoteConfigPath).catch((error: unknown) => {
-          console.warn('[agent-hooks] Remote Claude agent view migration failed', error)
+        if (attempt === 0) {
+          // Publish scripts before settings can reference them.
+          const script = this.managedScript('posix', options.spoolClaudeToolEvents)
+          await writeManagedScriptRemote(sftp, scriptPath, script)
+        }
+        // Settings resolve HOME at runtime; SFTP writes to the discovered remote home.
+        const nextConfig = applyManagedHooks(
+          snapshot.config,
+          (eventName) => getPosixManagedEventHook(eventName, scriptPath),
+          scriptName,
+          plan,
+          true
+        )
+        // Remote relays lack the statusline route, and remote account usage cannot be attributed locally.
+        const wrote = await writeHooksJsonRemote(sftp, configPath, nextConfig, {
+          computedFrom: snapshot.raw
         })
+        if (!wrote) {
+          continue
+        }
+        if (agent === 'claude') {
+          await removeClaudeAgentViewRemote(sftp, configPath).catch((error: unknown) => {
+            console.warn('[agent-hooks] Remote Claude agent view migration failed', error)
+          })
+        }
+        return { agent, state: 'installed', configPath, managedHooksPresent: true, detail: null }
       }
-
-      return {
-        agent: this.options.agent,
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
-      }
+      return remoteError(`${configPath} kept changing while Orca updated it`)
     } catch (err) {
-      return {
-        agent: this.options.agent,
-        state: 'error',
-        configPath: remoteConfigPath,
-        managedHooksPresent: false,
-        detail: errorMessage(err)
-      }
+      return remoteError(errorMessage(err))
     }
   }
 
