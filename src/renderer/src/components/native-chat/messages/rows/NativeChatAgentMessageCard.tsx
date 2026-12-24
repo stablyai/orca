@@ -188,6 +188,7 @@ function SingleAgentMessageCard({
             agentType={worker?.agent ?? view.agentType}
             worktreeId={worktreeId}
             target={target}
+            enlargeKey={message.mergedEvents?.at(-1)?.id ?? message.id}
           />
         )
       }
@@ -281,11 +282,7 @@ function SingleAgentMessageCard({
         waitingId ? <NativeChatWaitingAgentMailActions queuedMessageId={waitingId} /> : undefined
       }
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
-      onOpenChange={(open) => {
-        if (!open) {
-          requestAnimationFrame(onRefolded)
-        }
-      }}
+      onOpenChange={(open) => !open && requestAnimationFrame(onRefolded)}
       details={
         expandable ? (
           <>
@@ -368,10 +365,12 @@ const BOT_TILE = 'size-3.5 rounded-sm border-0 text-3xs'
 /** The mark an agent's message row draws for its sender, on its own: a bot fold row's newest sender. */
 export function NativeChatAgentMessageMark({
   message,
-  from
+  from,
+  enlargeKey
 }: {
   message: NativeChatMessage
   from: AgentMessageSource
+  enlargeKey?: string
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? null
@@ -386,6 +385,7 @@ export function NativeChatAgentMessageMark({
       agentType={worker?.agent ?? view.agentType}
       worktreeId={worktreeId}
       target={owner?.target}
+      enlargeKey={enlargeKey}
     />
   )
 }
@@ -395,16 +395,18 @@ function AgentMessageAvatar({
   sender,
   agentType,
   worktreeId,
-  target
+  target,
+  enlargeKey
 }: {
   dispatchId?: string
   sender: AgentMessageSource['senders'][number] | undefined
   agentType: ReturnType<typeof useAgentMessageSenderView>['agentType']
   worktreeId: string | null
   target?: RuntimeClientTarget
+  enlargeKey?: string
 }): React.JSX.Element {
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
-  const mark = senderBotAvatar(sender, bot, BOT_TILE)
+  const mark = senderBotAvatar(sender, bot, BOT_TILE, enlargeKey)
   if (mark) {
     return mark
   }

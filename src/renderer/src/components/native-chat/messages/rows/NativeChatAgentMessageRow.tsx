@@ -231,7 +231,7 @@ export function NativeChatAgentMessageRow({
             content,
             iconStack ? 'flex min-h-lh shrink-0 items-center' : NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS
           )}
-          aria-hidden={toggles || undefined}
+          aria-hidden={toggles && iconStack ? true : undefined}
         >
           {iconStack ? icon : <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>}
         </span>

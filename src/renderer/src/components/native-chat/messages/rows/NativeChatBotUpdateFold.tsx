@@ -30,6 +30,8 @@ import {
   useNativeChatCalmFoldHead,
   type NativeChatBotFoldMark
 } from './use-native-chat-calm-fold-head'
+import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessageSenderKey } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 
 type FoldMember = { key: string; message: NativeChatMessage; focusable: true }
 const membersByMessage = new WeakMap<NativeChatMessage, FoldMember>()
@@ -62,6 +64,67 @@ function foldMarks(updates: readonly NativeChatMessage[], t: Translate): NativeC
     }
   }
   return picked.toReversed()
+}
+
+type FoldSenderDialog = { key: string; message: NativeChatMessage }
+
+/** Newest agent message per distinct sender: the closed fold's dialog hosts, kept apart from the
+ *  representative marks so a newer sender replacing a mark cannot orphan an open dialog. */
+function foldSenderDialogs(
+  updates: readonly NativeChatMessage[],
+  t: Translate
+): FoldSenderDialog[] {
+  const bySender = new Map<string, NativeChatMessage>()
+  for (const message of updates) {
+    if (!message.from || nativeChatBotUpdateLine(message, t).mark !== 'agent') {
+      continue
+    }
+    const sender = agentMessagePrimarySender(message.from)
+    if (!sender) {
+      continue
+    }
+    const key = agentMessageSenderKey(sender)
+    if (key) {
+      bySender.set(key, message)
+    }
+  }
+  return [...bySender].map(([key, message]) => ({ key, message }))
+}
+
+/** One closed-fold dialog host, kept mounted across the fold opening so opening can clear the
+ *  dialog it hosted (its mark unmounts then, but this wrapper stays): an open dialog must not
+ *  still be stored open when the fold closes again. Virtualization unmounts the whole fold,
+ *  wrapper included, and clears nothing, so an open dialog survives scrolling as before. */
+function FoldSenderDialogHost({
+  message,
+  hostKey,
+  senderKey,
+  enlargeKey,
+  open
+}: {
+  message: NativeChatMessage
+  hostKey: string
+  senderKey: string
+  enlargeKey: string | undefined
+  open: boolean
+}): React.JSX.Element | null {
+  const { setOpen: clearAvatar } = useNativeChatDisclosure(
+    `bot-avatar:${hostKey}:${senderKey}`,
+    false
+  )
+  useLayoutEffect(() => {
+    if (open) {
+      clearAvatar(false)
+    }
+  }, [clearAvatar, open])
+  if (!enlargeKey) {
+    return null
+  }
+  return (
+    <span hidden>
+      <NativeChatAgentMessageMark message={message} from={message.from!} enlargeKey={enlargeKey} />
+    </span>
+  )
 }
 
 function UpdateMark({
@@ -111,6 +174,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
   const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
+  const senderDialogs = useMemo(() => foldSenderDialogs(updates, t), [updates, t])
   const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
@@ -148,6 +212,11 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
+  // Closed-fold hosts (below, outside the inert stack) keep a dialog opened on the lone row;
+  // open-fold members host their own. The host key stays put while open so each host wrapper
+  // can clear the dialog it unmounts.
+  const markHostKey = foldKey ?? updates[0]!.id
+  const markEnlargeKey = open ? undefined : markHostKey
   const stackItems = useMemo(
     () =>
       head.marks.map((entry) => ({
@@ -182,6 +251,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </button>
         <span
           aria-hidden
+          inert
           className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
         >
           <FoldedIconStack items={stackItems} unit="var(--spacing)" />
@@ -213,6 +283,16 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </span>
         <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
       </div>
+      {senderDialogs.map(({ key, message }) => (
+        <FoldSenderDialogHost
+          key={key}
+          message={message}
+          hostKey={markHostKey}
+          senderKey={key}
+          enlargeKey={markEnlargeKey}
+          open={open}
+        />
+      ))}
       {open ? (
         <div id={detailsId}>
           <NativeChatToolRunMembers

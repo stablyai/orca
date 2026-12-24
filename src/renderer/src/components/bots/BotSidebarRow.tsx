@@ -212,8 +212,12 @@ export function BotSidebarRow({
             }
             onOpen(event)
           }}
-          onContextMenuCapture={() => {
-            if (!selection) {
+          onContextMenuCapture={(event) => {
+            if (
+              !selection ||
+              !(event.target instanceof Node) ||
+              !event.currentTarget.contains(event.target)
+            ) {
               return
             }
             const next = selection.onContextMenuSelect()

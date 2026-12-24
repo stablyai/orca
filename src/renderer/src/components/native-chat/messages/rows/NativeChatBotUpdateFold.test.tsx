@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useMemo, type ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -7,10 +8,43 @@ import { FoldedIconStack, FoldedMailIconStack } from './NativeChatFoldedMailIcon
 import { nativeChatBotUpdateLine } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
+import { NativeChatDisclosureContext } from '../disclosure/native-chat-disclosure-store'
 
-vi.mock('./NativeChatAgentMessageCard', () => ({
-  NativeChatAgentMessageMark: () => <span data-mark="" />
-}))
+vi.mock('./NativeChatAgentMessageCard', async () => {
+  const { useNativeChatDisclosure } = await import('../disclosure/native-chat-disclosure-store')
+  const { agentMessageSenderKey } =
+    await import('../../../../../../shared/agent-session/view/messages/agent-message-sender-bot')
+  type MockSender = Parameters<typeof agentMessageSenderKey>[0]
+  return {
+    NativeChatAgentMessageMark: function MockMark({
+      from,
+      enlargeKey
+    }: {
+      from: { senders: readonly MockSender[] }
+      enlargeKey?: string
+    }) {
+      const sender = from.senders[0]
+      const name = sender?.name ?? ''
+      const { open, setOpen } = useNativeChatDisclosure(
+        enlargeKey
+          ? `bot-avatar:${enlargeKey}:${agentMessageSenderKey(sender) || name}`
+          : undefined,
+        false
+      )
+      if (!enlargeKey) {
+        return <span data-mark={name} />
+      }
+      return (
+        <span>
+          <button type="button" data-avatar={name} onClick={() => setOpen(true)}>
+            {name}
+          </button>
+          {open ? <span data-open-avatar={name} /> : null}
+        </span>
+      )
+    }
+  }
+})
 
 afterEach(cleanup)
 beforeEach(() => vi.useRealTimers())
@@ -33,6 +67,15 @@ const mail = (id: string, sender = 'Quill'): NativeChatMessage => ({
   }
 })
 
+const addressedMail = (id: string, name: string, address: string): NativeChatMessage => ({
+  ...mail(id, name),
+  from: {
+    kind: 'agent',
+    senders: [{ party: { address, terminalHandle: null, orcaSessionId: null }, name }],
+    orchestration: null
+  }
+})
+
 const runOf = (count: number) => Array.from({ length: count }, (_, index) => mail(`m${index}`))
 
 let readerLeft = vi.fn()
@@ -51,6 +94,49 @@ function renderFold(updates: readonly NativeChatMessage[], readerLeavesEnd = vi.
         renderUpdate={(message) => <span data-child={message.id}>{message.id}</span>}
       />
     </NativeChatTranscriptScrollContext.Provider>
+  )
+  const result = render(view(updates))
+  return { ...result, update: (next: readonly NativeChatMessage[]) => result.rerender(view(next)) }
+}
+
+/** A shared disclosure store, as a transcript runs: an avatar dialog's open state outlives its
+ *  host row, so clearing it on fold-open (and only then) is observable here, not with local state. */
+function DisclosureStoreProvider({ children }: { children: ReactNode }) {
+  const store = useMemo(() => {
+    const values = new Map<string, boolean>()
+    const listeners = new Set<() => void>()
+    return {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      read: (key: string) => values.get(key),
+      write: (key: string, open: boolean) => {
+        values.set(key, open)
+        listeners.forEach((notify) => notify())
+      },
+      toolRunMeasurements: new Map()
+    }
+  }, [])
+  return (
+    <NativeChatDisclosureContext.Provider value={store}>
+      {children}
+    </NativeChatDisclosureContext.Provider>
+  )
+}
+
+function renderFoldWithDisclosure(updates: readonly NativeChatMessage[]) {
+  const view = (next: readonly NativeChatMessage[]) => (
+    <DisclosureStoreProvider>
+      <NativeChatTranscriptScrollContext.Provider value={SCROLL}>
+        <NativeChatBotUpdateFold
+          updates={next}
+          renderUpdate={(message) => <span data-child={message.id}>{message.id}</span>}
+        />
+      </NativeChatTranscriptScrollContext.Provider>
+    </DisclosureStoreProvider>
   )
   const result = render(view(updates))
   return { ...result, update: (next: readonly NativeChatMessage[]) => result.rerender(view(next)) }
@@ -335,4 +421,67 @@ it('formats botContext, tidyUp, and agent item status fold previews with matchin
   expect(chevronSlot?.getAttribute('data-reveal-on-hover')).toBe('true')
   expect(chevronSlot?.className).toContain('can-hover:opacity-0')
   expect(chevronSlot?.className).not.toContain('translate-x')
+})
+
+it('keeps an open avatar dialog when a newer sender replaces the fold mark', () => {
+  vi.useFakeTimers()
+  const senderMail = (id: string, name: string): NativeChatMessage => ({
+    ...mail(id, name),
+    from: {
+      kind: 'agent',
+      senders: [
+        {
+          party: {
+            address: `term_${name}`,
+            terminalHandle: null,
+            orcaSessionId: null
+          },
+          name
+        }
+      ],
+      orchestration: null
+    }
+  })
+  const alice1 = senderMail('a1', 'Alice')
+  const alice2 = senderMail('a2', 'Alice')
+  const bob = senderMail('b1', 'Bob')
+  const { container, update } = renderFold([alice1, alice2])
+  // Alice's avatar dialog opens on the lone-row-turned-fold host.
+  fireEvent.click(container.querySelector('[data-avatar="Alice"]')!)
+  expect(container.querySelector('[data-open-avatar="Alice"]')).not.toBeNull()
+
+  // Bob's update replaces Alice as the representative agent mark after the calm deadline.
+  update([alice1, alice2, bob])
+  act(() => vi.advanceTimersByTime(1500))
+  expect(container.querySelector('[data-mark="Bob"]')).not.toBeNull()
+  expect(container.querySelector('[data-open-avatar="Alice"]')).not.toBeNull()
+})
+
+it('clears a closed-fold avatar dialog when the fold opens, so closing the fold does not reopen it', () => {
+  const alice1 = addressedMail('a1', 'Alice', 'term_alice')
+  const alice2 = addressedMail('a2', 'Alice', 'term_alice')
+  const { container, getByRole } = renderFoldWithDisclosure([alice1, alice2])
+  fireEvent.click(container.querySelector('[data-avatar="Alice"]')!)
+  expect(container.querySelector('[data-open-avatar="Alice"]')).not.toBeNull()
+
+  // The fold opens under the dialog (a history jump paging in, or the toggle): its hosts go.
+  fireEvent.click(getByRole('button', { expanded: false }))
+  expect(container.querySelector('[data-child="a1"]')).not.toBeNull()
+  expect(container.querySelector('[data-open-avatar="Alice"]')).toBeNull()
+
+  fireEvent.click(getByRole('button', { expanded: true }))
+  expect(container.querySelector('[data-open-avatar="Alice"]')).toBeNull()
+})
+
+it('keys same-name senders by address, so one open dialog does not open the second sender', () => {
+  const ada1 = addressedMail('a1', 'Ada', 'term_ada1')
+  const ada1again = addressedMail('a1b', 'Ada', 'term_ada1')
+  const ada2 = addressedMail('a2', 'Ada', 'term_ada2')
+  const { container, update } = renderFoldWithDisclosure([ada1, ada1again])
+  fireEvent.click(container.querySelector('[data-avatar="Ada"]')!)
+  expect(container.querySelectorAll('[data-open-avatar="Ada"]')).toHaveLength(1)
+
+  // A second Ada at a different address joins the fold: her host must stay closed.
+  update([ada1, ada1again, ada2])
+  expect(container.querySelectorAll('[data-open-avatar="Ada"]')).toHaveLength(1)
 })

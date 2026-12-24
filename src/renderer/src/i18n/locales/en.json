@@ -31798,7 +31798,10 @@
         "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures.",
         "signInForPicture": "Sign in to generate a picture",
         "checking": "Checking…"
-      }
+      },
+      "enlarge": "{{name}}'s avatar, click to enlarge",
+      "noPicture": "No picture available",
+      "originalUnavailable": "Original picture unavailable"
     },
     "linear": {
       "connection": {
