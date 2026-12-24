@@ -31,13 +31,9 @@ function update(set: Set<string>, rootPath: string, on: boolean): void {
   subscribers.notify()
 }
 
-export const disarmLocalWatchLossEligibility = (p: string): void => {
-  watchingLossEligibleRoots.delete(rootKey(p))
-}
-export function armLocalWatchLossEligibility(
-  p: string,
-  t: wo.WorkflowTelemetryInput = useAppStore.getState().settings?.telemetry
-): void {
+export const disarmLocalWatchLossEligibility = (p: string) =>
+  void watchingLossEligibleRoots.delete(rootKey(p))
+export const armLocalWatchLossEligibility = (p: string, t: wo.WorkflowTelemetryInput) => {
   if (wo.isWorkflowOutcomeCohortSelected(t) && heldRoots.has(rootKey(p))) {
     watchingLossEligibleRoots.add(rootKey(p))
   }

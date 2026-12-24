@@ -3,8 +3,11 @@ import * as gitErr from '../../../../shared/git/remotes/git-remote-error'
 import { isPushHookFailure } from '../../../../shared/source-control/recovery/source-control-push-failure'
 import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import * as rpcErr from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import * as rm from '../../../../shared/worktree/removal/removal'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TelemetrySettings } from '../../../../shared/telemetry/telemetry-settings-types'
-import * as s from '../../../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+import * as sc from '../../../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import { track } from './telemetry'
 
 const emitted = new Set<number>()
@@ -20,180 +23,261 @@ const PERM_RE =
 const TIMEOUT_RE = /\b(?:etimedout|timed out|timeout)\b/i
 const NET_RE =
   /could not resolve host|network is unreachable|failed to connect|connection refused|connection reset|remote end hung up|unable to access|network error|could not read from remote repository|\b(?:econnrefused|econnreset|enotfound|eai_again|enetunreach|ehostunreach)\b/i
-const stageFail = (st: GitStage): s.GitRemoteFailedReason =>
-  st === 'verify'
-    ? 'member_verification'
-    : st === 'upstream'
-      ? 'upstream_read_failed'
-      : `${st}_failed`
+const REPLACED_RE =
+  /^A different checkout is now at [\s\S]+; Orca left it in place\. Delete it again to remove it\.$/
+const UNCONFIRMED_RE =
+  /^Orca cannot confirm the checkout at [\s\S]+, so it left the folder in place\. Inspect the folder before removing it\.$/
 
-export type WorkspaceDeleteErrorPhase = 'archive_preparation' | 'removal_dispatch' | 'local_cleanup'
+type GitP = Parameters<typeof track<'git_remote_outcome'>>[1]
+type DelP = Parameters<typeof track<'workspace_delete_outcome'>>[1]
+type EdP = Parameters<typeof track<'editor_external_refresh_outcome'>>[1]
+type GitOp = GitP['operation']
+type GitSt = GitP['stage']
+type GitFail = Extract<GitP, { result: 'failed' }>['reason']
+type Ev = sc.WorkflowOutcomeEventName
+type Cls = sc.WorkflowOutcomeResultClass
+type DelOpts = { allowUnverifiedPtyStop?: boolean; allowFailedArchiveHook?: boolean } | undefined
+type Guard = { assertCurrent: (id?: string) => void } | null | undefined
+type Kept = { replacementCheckoutAtPath?: boolean; replacementCheckoutUnconfirmed?: boolean }
+type DelCtx = {
+  err: unknown
+  error: string
+  v: rm.WorktreeRemovalFailureVerdict
+  wslOff: boolean
+  out: RemovalOutcome
+}
+export type RemovalOutcome = {
+  archive: DelP['archive']
+  mirrorOnly?: boolean
+  hostSelection?: boolean
+  replyLost?: boolean
+  phase: 'archive_preparation' | 'removal_dispatch' | 'local_cleanup'
+}
 export type WorkflowTelemetryInput = Pick<TelemetrySettings, 'optedIn' | 'installId'> | undefined
 type Tel = WorkflowTelemetryInput
-type Ev = s.WorkflowOutcomeEventName
-type Cls = s.WorkflowOutcomeResultClass
-type GitOp = s.GitRemoteOutcomeOperation
-type GitStage = s.GitRemoteOutcomeStage
+type Out = RemovalOutcome | undefined
 
 export const isWorkflowOutcomeCohortSelected = (t: Tel): boolean =>
-  t?.optedIn === true && s.isWorkflowOutcomeSampledInstallId(t.installId)
-
-const openSlot = (t: Tel, e: Ev, k: string, c: Cls) => {
-  const i = isWorkflowOutcomeCohortSelected(t) ? s.workflowOutcomeSlotForParts(e, k, c) : null
+  t?.optedIn === true && sc.isWorkflowOutcomeSampledInstallId(t.installId)
+const openSlot = (t: Tel, ev: Ev, key: string, cls: Cls) => {
+  const i = isWorkflowOutcomeCohortSelected(t) ? sc.workflowOutcomeSlotForParts(ev, key, cls) : null
   return i === null || emitted.has(i) ? null : i
 }
-const claim = (t: Tel, e: Ev, k: string, c: Cls) => {
-  const i = openSlot(t, e, k, c)
+const claim = (t: Tel, ev: Ev, key: string, cls: Cls) => {
+  const i = openSlot(t, ev, key, cls)
   return i !== null && (emitted.add(i), true)
 }
-
-export const hasWorkspaceDeleteFailureSlot = (t: Tel, m: s.WorkspaceDeleteOutcomeMode) =>
-  openSlot(t, 'workspace_delete_outcome', m, 'blocked') !== null ||
-  openSlot(t, 'workspace_delete_outcome', m, 'failed') !== null
-export const hasEditorExternalRefreshFailureSlot = (t: Tel, op: 'content' | 'diff') =>
-  openSlot(t, 'editor_external_refresh_outcome', op, 'failed') !== null
-
+const hasStop = (t: Tel, ev: Ev, k: string) =>
+  openSlot(t, ev, k, 'blocked') !== null || openSlot(t, ev, k, 'failed') !== null
+export const hasEditorExternalRefreshSlot = (
+  t: Tel,
+  op: 'content' | 'diff',
+  c: 'success' | 'failed'
+) => openSlot(t, 'editor_external_refresh_outcome', op, c) !== null
+const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
+  (o?.allowUnverifiedPtyStop && 'force_override') ||
+  (o?.allowFailedArchiveHook && 'archive_override') ||
+  (p?.allowUnverifiedPtyStop && 'always_force') ||
+  'confirmed'
 export function classifyTransportError(err: unknown, raw: string, code = '') {
   const rep = rpcErr.toRemoteRuntimeClientErrorLike(err)
   const c = (code || rep.code || '').toLowerCase()
-  return gitErr.isExecKilledError(err) ||
+  const isTime =
+    gitErr.isExecKilledError(err) ||
     /^(?:timeout|runtime_timeout|etimedout)$/.test(c) ||
     TIMEOUT_RE.test(raw)
+  const isNet =
+    isWslDistroNotRunningRefusal(err) ||
+    rpcErr.isRuntimeRpcQueueOverloadError(rep) ||
+    rpcErr.isRecoverableRemoteRuntimeConnectionError(rep) ||
+    /^(?:econnrefused|econnreset|enotfound|enetunreach|ehostunreach)$/.test(c) ||
+    NET_RE.test(raw)
+  const isPerm = /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(raw)
+  return isTime
     ? ('timeout' as const)
-    : isWslDistroNotRunningRefusal(err) ||
-        rpcErr.isRuntimeRpcQueueOverloadError(rep) ||
-        rpcErr.isRecoverableRemoteRuntimeConnectionError(rep) ||
-        /^(?:econnrefused|econnreset|enotfound|enetunreach|ehostunreach)$/.test(c) ||
-        NET_RE.test(raw)
+    : isNet
       ? ('offline' as const)
-      : /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(raw)
+      : isPerm
         ? ('permission' as const)
         : null
 }
-
-export function classifyGitRemoteOutcomeError(op: GitOp, stage: GitStage, err: unknown) {
+export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown) {
   const raw = re.unwrapRemoteOperationRawError(err) ?? ''
   const tr = classifyTransportError(err, raw)
-  if (stage === 'verify') {
-    const reason: s.GitRemoteFailedReason =
+  if (st === 'verify') {
+    const r: GitFail =
       tr === 'timeout' ? 'timeout' : tr === 'offline' ? 'network' : 'member_verification'
-    return { result: 'failed' as const, reason }
+    return { result: 'failed' as const, reason: r }
   }
+  const failSt: GitFail = st === 'upstream' ? 'upstream_read_failed' : `${st}_failed`
   if (!raw || raw.startsWith(gitErr.PUSH_TRACKING_FAILURE_PREFIX)) {
-    return {
-      result: 'failed' as const,
-      reason: raw ? ('tracking_setup' as const) : stageFail(stage)
-    }
-  }
-  const merge =
-    (re.UNCONCLUDED_MERGE_ERROR_PATTERN.test(raw) && ('unresolved_merge' as const)) ||
-    (re.FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(raw) && ('merge_conflict' as const)) ||
-    null
-  if (merge) {
-    return { result: 'blocked' as const, reason: merge }
-  }
-  if (stage === 'push' && gitErr.classifySubmodulePushFailure(raw) !== null) {
-    return { result: 'failed' as const, reason: 'submodule_push' as const }
+    return { result: 'failed' as const, reason: raw ? ('tracking_setup' as const) : failSt }
   }
   const fp = op === 'force_push'
-  const blocked: s.GitRemoteBlockedReason | null =
+  const blocked: Extract<GitP, { result: 'blocked' }>['reason'] | null =
+    (re.UNCONCLUDED_MERGE_ERROR_PATTERN.test(raw) && 'unresolved_merge') ||
+    (re.FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(raw) && 'merge_conflict') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_UNVERIFIED_MESSAGE && 'no_upstream') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_CHANGED_MESSAGE && 'lease_rejected') ||
-    (stage === 'push' && isPushHookFailure(raw) && 'push_hook') ||
-    (stage === 'push' && fp && re.FORCE_PUSH_REJECTED_PATTERN.test(raw) && 'lease_rejected') ||
-    (stage === 'push' && re.PUSH_REJECTED_PATTERN.test(raw) && 'non_fast_forward') ||
+    (st === 'push' && isPushHookFailure(raw) && 'push_hook') ||
+    (st === 'push' && fp && re.FORCE_PUSH_REJECTED_PATTERN.test(raw) && 'lease_rejected') ||
+    (st === 'push' && re.PUSH_REJECTED_PATTERN.test(raw) && 'non_fast_forward') ||
     (re.LOCAL_CHANGES_BLOCKED_PATTERN.test(raw) && 'local_changes') ||
     (re.UNTRACKED_FILES_BLOCKED_PATTERN.test(raw) && 'untracked_files') ||
-    (stage === 'pull' && FF_ONLY_RE.test(raw) && 'ff_only') ||
+    (st === 'pull' && FF_ONLY_RE.test(raw) && 'ff_only') ||
     ((gitErr.isNoUpstreamError(err) || NO_UPSTREAM_RE.test(raw)) && 'no_upstream') ||
     null
   if (blocked) {
     return { result: 'blocked' as const, reason: blocked }
   }
-  const failed: s.GitRemoteFailedReason =
-    ((err instanceof re.SyncRequiresReviewError || VERIFY_RE.test(raw)) && 'member_verification') ||
-    ((raw.includes(gitErr.GIT_AUTHENTICATION_FAILED_MESSAGE) || AUTH_RE.test(raw)) &&
-      'authentication') ||
+  const sub = st === 'push' && gitErr.classifySubmodulePushFailure(raw) !== null
+  const auth = raw.includes(gitErr.GIT_AUTHENTICATION_FAILED_MESSAGE) || AUTH_RE.test(raw)
+  const verify = err instanceof re.SyncRequiresReviewError || VERIFY_RE.test(raw)
+  const reason: GitFail =
+    (sub && 'submodule_push') ||
+    (verify && 'member_verification') ||
+    (auth && 'authentication') ||
     (tr === 'offline' ? 'network' : tr) ||
-    stageFail(stage)
-  return { result: 'failed' as const, reason: failed }
+    failSt
+  return { result: 'failed' as const, reason }
 }
-
-type GitArgs = ['success', boolean?] | ['blocked', s.GitRemoteBlockedReason]
-export function recordGitRemote(t: Tel, operation: GitOp, stage: GitStage, ...a: GitArgs) {
-  if (!claim(t, 'git_remote_outcome', operation, a[0])) {
+type GitArgs = ['success', boolean?] | ['blocked', Extract<GitP, { result: 'blocked' }>['reason']]
+export function recordGitRemote(t: Tel, op: GitOp, stage: GitSt, ...a: GitArgs) {
+  if (!claim(t, 'git_remote_outcome', op, a[0])) {
     return
   }
-  if (a[0] === 'blocked') {
-    track('git_remote_outcome', { operation, stage, result: 'blocked', reason: a[1] })
-  } else if (
-    a[1] === true &&
-    (operation === 'sync' || operation === 'pull' || operation === 'fast_forward')
-  ) {
-    track('git_remote_outcome', { operation, stage, result: 'success_with_stash_conflict' })
-  } else {
-    track('git_remote_outcome', { operation, stage, result: 'success' })
-  }
+  const p: GitP =
+    a[0] === 'blocked'
+      ? { operation: op, stage, result: 'blocked', reason: a[1] }
+      : a[1] === true && (op === 'sync' || op === 'pull' || op === 'fast_forward')
+        ? { operation: op, stage, result: 'success_with_stash_conflict' }
+        : { operation: op, stage, result: 'success' }
+  track('git_remote_outcome', p)
 }
-
-export function recordGitRemoteError(t: Tel, operation: GitOp, stage: GitStage, error: unknown) {
+export function recordGitRemoteError(t: Tel, op: GitOp, stage: GitSt, err: unknown) {
   try {
-    if (
-      openSlot(t, 'git_remote_outcome', operation, 'blocked') !== null ||
-      openSlot(t, 'git_remote_outcome', operation, 'failed') !== null
-    ) {
-      const v = classifyGitRemoteOutcomeError(operation, stage, error)
-      if (claim(t, 'git_remote_outcome', operation, v.result)) {
-        track('git_remote_outcome', { operation, stage, ...v })
+    if (hasStop(t, 'git_remote_outcome', op)) {
+      const v = classifyGitRemoteOutcomeError(op, stage, err)
+      if (claim(t, 'git_remote_outcome', op, v.result)) {
+        track('git_remote_outcome', { operation: op, stage, ...v })
       }
     }
   } catch {}
 }
-
-type DelArgs =
-  | ['success', boolean?]
-  | ['blocked', s.WorkspaceDeleteBlockedReason]
-  | ['failed', s.WorkspaceDeleteFailedReason]
-export function recordWorkspaceDelete(
-  t: Tel,
-  mode: s.WorkspaceDeleteOutcomeMode,
-  archive: s.WorkspaceDeleteArchive,
-  ...a: DelArgs
+export async function runGitRemoteOutcome(
+  getTel: () => Tel,
+  op: 'push' | 'force_push',
+  run: (markPush: () => void) => Promise<void>
 ) {
-  if (claim(t, 'workspace_delete_outcome', mode, a[0])) {
-    track(
-      'workspace_delete_outcome',
-      a[0] === 'success'
-        ? { mode, archive, result: a[1] ? 'mirror_only' : 'success' }
-        : a[0] === 'blocked'
-          ? { mode, archive, result: 'blocked', reason: a[1] }
-          : { mode, archive, result: 'failed', reason: a[1] }
-    )
+  let st: 'verify' | 'push' = 'verify'
+  try {
+    await run(() => (st = 'push'))
+    recordGitRemote(getTel(), op, 'push', 'success')
+  } catch (err) {
+    recordGitRemoteError(getTel(), op, st, err)
+    throw err
   }
 }
-
-type EdArgs =
+const emitDel = (t: Tel, p: DelP) => {
+  const c = p.result === 'blocked' ? 'blocked' : p.result === 'failed' ? 'failed' : 'success'
+  if (claim(t, 'workspace_delete_outcome', p.mode, c)) {
+    track('workspace_delete_outcome', p)
+  }
+}
+export function resolveArchiveDisposition(
+  r: RemoveWorktreeResult | undefined,
+  w: boolean,
+  out?: Out
+) {
+  const skip =
+    r?.archiveHookSkipped !== undefined || w || r?.warning?.includes('archive hook skipped')
+  const v: DelP['archive'] =
+    (r?.archiveHookOverride && 'waived') ||
+    (r?.archiveHookRan === true && 'ran') ||
+    (skip && 'skipped') ||
+    'none_reported'
+  if (out) {
+    out.archive = v
+  }
+  return v
+}
+export function markHostError<T>(out: Out, err: T, make?: () => Error): T {
+  const upd = err instanceof rm.PairedServerUpdateRequiredRemovalError
+  if (out && (!make || (!upd && errorMessage(err) === make().message))) {
+    out.hostSelection = true
+  }
+  return err
+}
+export function assertDeleteGuard(g: Guard, out: Out, id?: string) {
+  try {
+    g?.assertCurrent(id)
+  } catch (err) {
+    throw markHostError(out, err)
+  }
+}
+export function recordDeleteResult(t: Tel, o: DelOpts, p: DelOpts, out?: Out, res?: Kept) {
+  const mode = delMode(o, p)
+  const r = res?.replacementCheckoutUnconfirmed ? 'checkout_unconfirmed' : 'checkout_replaced'
+  emitDel(
+    t,
+    !out || !res
+      ? { mode, archive: 'none_reported', result: 'failed', reason: 'host_selection' }
+      : res.replacementCheckoutAtPath === true
+        ? { mode, archive: out.archive, result: 'blocked', reason: r }
+        : { mode, archive: out.archive, result: out.mirrorOnly ? 'mirror_only' : 'success' }
+  )
+}
+export function recordDeleteCatch(t: Tel, o: DelOpts, p: DelOpts, c: DelCtx) {
+  const mode = delMode(o, p)
+  if (!hasStop(t, 'workspace_delete_outcome', mode)) {
+    return
+  }
+  const { err, error, v, out } = c
+  if (v.canWaiveArchiveHook) {
+    return emitDel(t, { mode, archive: 'failed', result: 'blocked', reason: 'archive_failed' })
+  }
+  const isId = err instanceof rm.CheckoutIdentityRefusal
+  const unconf =
+    (isId && error.includes('cannot confirm the checkout')) || UNCONFIRMED_RE.test(error)
+  const blocked: Extract<DelP, { result: 'blocked' }>['reason'] | null =
+    (err instanceof rm.PairedServerUpdateRequiredRemovalError && 'host_update_required') ||
+    (isId && (unconf ? 'checkout_unconfirmed' : 'checkout_replaced')) ||
+    (v.locked && 'locked') ||
+    (error.includes(rm.SUBMODULE_REMOVAL_REFUSAL) && 'submodule_guard') ||
+    v.forceDeleteReason ||
+    (error.includes(rm.UNSAVED_DRAFTS_REMOVAL_REFUSAL) && 'unsaved_drafts') ||
+    (unconf && 'checkout_unconfirmed') ||
+    (REPLACED_RE.test(error) && 'checkout_replaced') ||
+    null
+  const failReason =
+    (out.hostSelection && 'host_selection') ||
+    (c.wslOff && 'offline') ||
+    (out.phase === 'removal_dispatch' && out.replyLost && 'reply_lost') ||
+    classifyTransportError(err, error) ||
+    out.phase
+  emitDel(
+    t,
+    blocked
+      ? { mode, archive: 'none_reported', result: 'blocked', reason: blocked }
+      : { mode, archive: 'none_reported', result: 'failed', reason: failReason }
+  )
+}
+type RefreshArgs =
   | ['content' | 'diff' | 'watch_install', 'success']
+  | ['content' | 'diff', 'unsupported']
   | ['watch_lost', 'failed', 'watch_lost']
   | ['watch_install', 'failed', 'watch_unavailable' | 'watch_rejected']
-  | ['content', 'failed', 'missing' | 'permission' | 'offline' | 'timeout' | 'read_failed']
-  | ['diff', 'failed', 'missing' | 'permission' | 'offline' | 'timeout' | 'diff_failed']
-
-export function recordEditorRefresh(t: Tel, ...a: EdArgs) {
-  if (claim(t, 'editor_external_refresh_outcome', a[0], a[1])) {
-    track(
-      'editor_external_refresh_outcome',
-      a[1] === 'success'
-        ? { operation: a[0], result: 'success' }
-        : a[0] === 'watch_lost'
-          ? { operation: 'watch_lost', result: 'failed', reason: 'watch_lost' }
-          : a[0] === 'watch_install'
-            ? { operation: 'watch_install', result: 'failed', reason: a[2] }
-            : a[0] === 'content'
-              ? { operation: 'content', result: 'failed', reason: a[2] }
-              : { operation: 'diff', result: 'failed', reason: a[2] }
-    )
+  | ['content' | 'diff', 'failed', 'missing' | 'permission' | 'offline' | 'timeout']
+  | ['content', 'failed', 'read_failed']
+  | ['diff', 'failed', 'diff_failed']
+export function recordEditorRefresh(t: Tel, ...a: RefreshArgs) {
+  if (
+    !claim(t, 'editor_external_refresh_outcome', a[0], a[1] === 'failed' ? 'failed' : 'success')
+  ) {
+    return
   }
+  const p = { operation: a[0], result: a[1], ...(a[1] === 'failed' ? { reason: a[2] } : {}) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RefreshArgs matches schema variants.
+  track('editor_external_refresh_outcome', p as EdP)
 }
-
 export const __resetWorkflowOutcomeTelemetryForTests = () => emitted.clear()

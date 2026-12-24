@@ -20,7 +20,6 @@ import {
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
 import { recordGitRemote, recordGitRemoteError } from '@/diagnostics/telemetry/workflow-outcomes'
-import type { GitRemoteOutcomeStage } from '../../../../../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import {
   hasUpstreamPatchIdCollision,
   shouldForcePushWithLeaseForUpstream
@@ -35,7 +34,7 @@ export function createGitRemoteSync(
     syncBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       const endRemoteOperation = get().beginRemoteOperation('sync', worktreeId)
-      let stage: GitRemoteOutcomeStage = 'fetch'
+      let stage: Parameters<typeof recordGitRemote>[2] = 'fetch'
       let inPushStage = false
       let autostashConflict = false
       let recordedOutcome = false

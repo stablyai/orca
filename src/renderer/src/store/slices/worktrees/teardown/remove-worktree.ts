@@ -4,13 +4,9 @@ import {
   type HostQualifiedRemovalStart
 } from './host-qualified-worktree-removal'
 import {
-  CheckoutIdentityRefusal,
   classifyWorktreeRemovalFailure,
   getLockedWorktreeRemovalReason,
-  PairedServerUpdateRequiredRemovalError,
-  SUBMODULE_REMOVAL_REFUSAL,
-  UNSAVED_DRAFTS_REMOVAL_REFUSAL,
-  type WorktreeRemovalFailureVerdict
+  PairedServerUpdateRequiredRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
@@ -18,34 +14,11 @@ import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/bra
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
-import {
-  getWorktreeRemovalAmbiguousError,
-  getWorktreeRemovalHostChangedError
-} from '../listing/worktree-slice-constants'
-import { remoteHostCollisionError } from './host-qualified-worktree-removal-completion'
-import { isWorktreeRemovalReplyLost } from './host-worktree-removal-state'
-import * as wo from '@/diagnostics/telemetry/workflow-outcomes'
-import type * as ws from '../../../../../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+import type * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 import type * as branches from './preserved-branch-cleanup-target'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
-
-export type RemovalOutcome = {
-  archive: ws.WorkspaceDeleteArchive
-  mirrorOnly?: boolean
-  phase: wo.WorkspaceDeleteErrorPhase
-}
-export const resolveArchiveDisposition = (
-  r: RemoveWorktreeResult | undefined,
-  w: boolean
-): ws.WorkspaceDeleteArchive =>
-  (r?.archiveHookOverride && 'waived') ||
-  (r?.archiveHookRan === true && 'ran') ||
-  ((r?.archiveHookSkipped !== undefined || w || r?.warning?.includes('archive hook skipped')) &&
-    'skipped') ||
-  'none_reported'
 
 export type AdmittedWorktreeRemoval = Pick<
   Extract<HostQualifiedRemovalStart, { ok: true }>,
@@ -62,60 +35,22 @@ export type AdmittedWorktreeRemoval = Pick<
     current: () => boolean
     claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
   }
-  outcome?: RemovalOutcome
+  outcome?: wo.RemovalOutcome
 }
 export type CompleteWorktreeRemoval = (
   removal: AdmittedWorktreeRemoval
 ) => ReturnType<WorktreeSlice['removeWorktree']>
 
-const resolveMode = (
-  o: Parameters<WorktreeSlice['removeWorktree']>[2],
-  p: ReturnType<typeof resolveWorktreeRemovalPreference>
-): ws.WorkspaceDeleteOutcomeMode =>
-  (o?.allowUnverifiedPtyStop && 'force_override') ||
-  (o?.allowFailedArchiveHook && 'archive_override') ||
-  (p.options?.allowUnverifiedPtyStop && 'always_force') ||
-  'confirmed'
-
-function recordDeleteCatch(
-  tel: wo.WorkflowTelemetryInput,
-  mode: ws.WorkspaceDeleteOutcomeMode,
-  err: unknown,
-  error: string,
-  v: WorktreeRemovalFailureVerdict,
-  wslOff: boolean,
-  phase: wo.WorkspaceDeleteErrorPhase
-): void {
-  if (!wo.hasWorkspaceDeleteFailureSlot(tel, mode)) {
-    return
+type DeleteEmit = (m: typeof wo, t: wo.WorkflowTelemetryInput) => void
+const emitDelete = (on: boolean, get: AppStoreGet, run: DeleteEmit): void => {
+  const t = on ? get().settings?.telemetry : undefined
+  if (t?.optedIn === true && typeof t.installId === 'string' && t.installId.startsWith('00')) {
+    // Keep telemetry schemas and classifiers off the renderer boot graph (#71524).
+    void import('@/diagnostics/telemetry/workflow-outcomes').then(
+      (m) => run(m, t),
+      () => undefined
+    )
   }
-  if (v.canWaiveArchiveHook) {
-    return wo.recordWorkspaceDelete(tel, mode, 'failed', 'blocked', 'archive_failed')
-  }
-  const blocked: ws.WorkspaceDeleteBlockedReason | null =
-    (err instanceof PairedServerUpdateRequiredRemovalError && 'host_update_required') ||
-    (err instanceof CheckoutIdentityRefusal &&
-      (error.includes('cannot confirm the checkout')
-        ? 'checkout_unconfirmed'
-        : 'checkout_replaced')) ||
-    (v.locked && 'locked') ||
-    (error.includes(SUBMODULE_REMOVAL_REFUSAL) && 'submodule_guard') ||
-    v.forceDeleteReason ||
-    (error.includes(UNSAVED_DRAFTS_REMOVAL_REFUSAL) && 'unsaved_drafts') ||
-    null
-  if (blocked) {
-    return wo.recordWorkspaceDelete(tel, mode, 'none_reported', 'blocked', blocked)
-  }
-  const failed: ws.WorkspaceDeleteFailedReason =
-    ((error === getWorktreeRemovalHostChangedError() ||
-      error === getWorktreeRemovalAmbiguousError() ||
-      error === remoteHostCollisionError().message) &&
-      'host_selection') ||
-    (wslOff && 'offline') ||
-    (phase === 'removal_dispatch' && isWorktreeRemovalReplyLost(err) && 'reply_lost') ||
-    wo.classifyTransportError(err, error) ||
-    phase
-  wo.recordWorkspaceDelete(tel, mode, 'none_reported', 'failed', failed)
 }
 
 /** The delete mark lands synchronously (callers leave the row right after); the heavy removal body loads on first use. */
@@ -129,7 +64,6 @@ export function createRemoveWorktree(
     const worktreeId = removalTarget.id
     const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
     const trackOutcome = !policy.forgetLocalOnly && options?.requireMissingCheckout !== true
-    const mode = resolveMode(options, policy)
     // Enforce confirmed-host routing at this shared delete boundary so sidebar and cleanup cannot diverge onto same-ID twins (STA-4343).
     const requiredExecutionHostId = removalTarget.executionHostId
     const start = beginHostQualifiedRemoval(
@@ -140,10 +74,7 @@ export function createRemoveWorktree(
       options?.ignoreWorkspaceCleanupScanSurvivors === true
     )
     if (!start.ok) {
-      if (trackOutcome) {
-        const t = get().settings?.telemetry
-        wo.recordWorkspaceDelete(t, mode, 'none_reported', 'failed', 'host_selection')
-      }
+      emitDelete(trackOutcome, get, (m, t) => m.recordDeleteResult(t, options, policy.options))
       return { ok: false, error: start.error }
     }
     const {
@@ -175,7 +106,7 @@ export function createRemoveWorktree(
     set((s) => ({
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
-    const outcome: RemovalOutcome = { archive: 'none_reported', phase: 'archive_preparation' }
+    const outcome: wo.RemovalOutcome = { archive: 'none_reported', phase: 'archive_preparation' }
 
     try {
       const result = await completeRemoval({
@@ -193,15 +124,9 @@ export function createRemoveWorktree(
         outcome
       })
       if (trackOutcome && result.ok) {
-        const t = get().settings?.telemetry
-        if ('replacementCheckoutAtPath' in result && result.replacementCheckoutAtPath === true) {
-          const r = result.replacementCheckoutUnconfirmed
-            ? 'checkout_unconfirmed'
-            : 'checkout_replaced'
-          wo.recordWorkspaceDelete(t, mode, outcome.archive, 'blocked', r)
-        } else {
-          wo.recordWorkspaceDelete(t, mode, outcome.archive, 'success', outcome.mirrorOnly === true)
-        }
+        emitDelete(true, get, (m, t) =>
+          m.recordDeleteResult(t, options, policy.options, outcome, result)
+        )
       }
       return result
     } catch (err) {
@@ -229,10 +154,15 @@ export function createRemoveWorktree(
       if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
         return { ok: false, error, ...failureReason, superseded: true }
       }
-      if (trackOutcome) {
-        const t = get().settings?.telemetry
-        recordDeleteCatch(t, mode, err, error, verdict, wslOfflineDistro !== null, outcome.phase)
-      }
+      emitDelete(trackOutcome, get, (m, t) =>
+        m.recordDeleteCatch(t, options, policy.options, {
+          err,
+          error,
+          v: verdict,
+          wslOff: wslOfflineDistro !== null,
+          out: outcome
+        })
+      )
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,

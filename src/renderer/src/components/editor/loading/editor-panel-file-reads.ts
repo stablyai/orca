@@ -1,8 +1,11 @@
 import type { AppState } from '@/store/types'
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE } from '@/runtime/files/reads/runtime-paged-file-read'
 import {
   WORKTREE_OWNER_NOT_READY_ERROR,
   WORKTREE_OWNER_UNREACHABLE_ERROR,
+  type DiffContent,
   type FileContent,
   type InFlightContentRead
 } from './editor-panel-content-types'
@@ -12,6 +15,8 @@ import * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 
 const inFlightFileReads = new Map<string, InFlightContentRead<FileContent>>()
 const MISSING_RE = /\b(?:enoent|no such file or directory|file not found|does not exist)\b/i
+const UNSUP_RE =
+  /^(?:file_too_large|File too large: .* exceeds .* limit|Remote file is too large to open in the editor \(\d+ bytes\)|This diff is too large to open over a remote connection\.)$/
 
 export function readEditorPanelFileContent(
   key: string,
@@ -54,53 +59,79 @@ export function renewServedTerminalArtifactGrant(
   }
 }
 
-type ReadState = Pick<AppState, 'openFiles' | 'settings'> & Partial<Pick<AppState, 'editorDrafts'>>
-const isCleanExt = (o: EditorPanelContentLoadOptions | undefined, s: ReadState, id: string) =>
-  o?.externalEventGeneration !== undefined &&
-  !s.openFiles.find((f) => f.id === id)?.isDirty &&
-  s.editorDrafts?.[id] === undefined
+type Ext = EditorPanelContentLoadOptions | undefined
+type Op = 'content' | 'diff'
+type ReadState = Pick<AppState, 'openFiles' | 'settings'> &
+  Partial<Pick<AppState, 'editorDrafts' | 'editorBufferIdOf' | 'editorBufferViews'>>
 
+function isCleanLiveTab(s: ReadState, id: string): boolean {
+  const { editorBufferIdOf, editorBufferViews, editorDrafts, openFiles } = s
+  if (!openFiles.some((f) => f.id === id)) {
+    return false
+  }
+  const idx = editorBufferIdOf && editorBufferViews ? { editorBufferIdOf, editorBufferViews } : null
+  const sibs = idx ? editorBufferSiblingViewIds(idx, id) : [id]
+  return !openFiles.some(
+    (f) => sibs.includes(f.id) && (f.isDirty || editorDrafts?.[f.id] !== undefined)
+  )
+}
 export function observeExternalReadError(
-  op: 'content' | 'diff',
-  opts: EditorPanelContentLoadOptions | undefined,
-  state: ReadState,
+  op: Op,
+  opts: Ext,
+  s: ReadState,
   id: string,
   err: unknown,
   loadCode?: string
-): void {
+) {
   try {
-    const t = state.settings?.telemetry
-    if (!isCleanExt(opts, state, id) || !wo.hasEditorExternalRefreshFailureSlot(t, op)) {
+    const t = opts?.externalEventGeneration !== undefined ? s.settings?.telemetry : undefined
+    const ok = wo.hasEditorExternalRefreshSlot(t, op, 'success')
+    const fail = wo.hasEditorExternalRefreshSlot(t, op, 'failed')
+    if ((!ok && !fail) || !isCleanLiveTab(s, id)) {
       return
     }
     const rep = toRemoteRuntimeClientErrorLike(err)
     const code = (loadCode ?? rep.code ?? '').toLowerCase()
     const raw = unwrapIpcErrorMessage(rep.message) ?? rep.message
-    const r =
-      wo.classifyTransportError(err, raw, code) ||
-      ((raw === WORKTREE_OWNER_NOT_READY_ERROR || raw === WORKTREE_OWNER_UNREACHABLE_ERROR) &&
-        'offline') ||
-      ((/^(?:enoent|not_found|selector_not_found)$/.test(code) || MISSING_RE.test(raw)) &&
-        'missing') ||
-      null
-    if (op === 'content') {
-      wo.recordEditorRefresh(t, 'content', 'failed', r ?? 'read_failed')
-    } else {
-      wo.recordEditorRefresh(t, 'diff', 'failed', r ?? 'diff_failed')
+    const isSize = /^(?:diff|file)_too_large$/.test(code) || UNSUP_RE.test(raw)
+    if (isSize || raw === REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE) {
+      return ok ? wo.recordEditorRefresh(t, op, 'unsupported') : undefined
+    }
+    if (fail) {
+      const off = raw === WORKTREE_OWNER_NOT_READY_ERROR || raw === WORKTREE_OWNER_UNREACHABLE_ERROR
+      const miss = /^(?:enoent|not_found|selector_not_found)$/.test(code) || MISSING_RE.test(raw)
+      const r =
+        wo.classifyTransportError(err, raw, code) || (off && 'offline') || (miss && 'missing')
+      wo.recordEditorRefresh(
+        t,
+        ...(op === 'content'
+          ? (['content', 'failed', r || 'read_failed'] as const)
+          : (['diff', 'failed', r || 'diff_failed'] as const))
+      )
     }
   } catch {}
 }
-
 export function observeExternalReadSuccess(
-  op: 'content' | 'diff',
-  opts: EditorPanelContentLoadOptions | undefined,
-  state: ReadState,
+  op: Op,
+  opts: Ext,
+  s: ReadState,
   id: string,
-  res: { loadError?: string; loadErrorCode?: string }
-): void {
+  res: FileContent | DiffContent
+) {
+  if (opts?.externalEventGeneration === undefined) {
+    return
+  }
   if (res.loadError !== undefined) {
-    observeExternalReadError(op, opts, state, id, res.loadError, res.loadErrorCode)
-  } else if (isCleanExt(opts, state, id)) {
-    wo.recordEditorRefresh(state.settings?.telemetry, op, 'success')
+    const code = 'loadErrorCode' in res ? res.loadErrorCode : undefined
+    return observeExternalReadError(op, opts, s, id, res.loadError, code)
+  }
+  const t = s.settings?.telemetry
+  if (wo.hasEditorExternalRefreshSlot(t, op, 'success') && isCleanLiveTab(s, id)) {
+    const unsup =
+      op === 'diff' &&
+      (('tooLarge' in res && res.tooLarge === true) ||
+        ('tooLargeForConnection' in res && res.tooLargeForConnection === true) ||
+        ('largeDiffRenderLimit' in res && res.largeDiffRenderLimit?.limited === true))
+    wo.recordEditorRefresh(t, op, unsup ? 'unsupported' : 'success')
   }
 }

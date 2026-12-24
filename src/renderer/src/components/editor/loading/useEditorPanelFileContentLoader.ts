@@ -267,7 +267,7 @@ export function useEditorPanelFileContentLoader({
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
         stampCleanTabDiskBaseline(id, result)
-        observeExternalReadSuccess('content', options, state, id, result)
+        observeExternalReadSuccess('content', options, useAppStore.getState(), id, result)
       } catch (err) {
         if (!requestCurrent()) {
           return

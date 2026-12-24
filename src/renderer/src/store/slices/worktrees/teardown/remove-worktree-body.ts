@@ -36,7 +36,13 @@ import {
 } from './worktree-state-before-removal'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
-import { resolveArchiveDisposition, type CompleteWorktreeRemoval } from './remove-worktree'
+import { isWorktreeRemovalReplyLost } from './host-worktree-removal-state'
+import {
+  assertDeleteGuard,
+  markHostError,
+  resolveArchiveDisposition
+} from '@/diagnostics/telemetry/workflow-outcomes'
+import type { CompleteWorktreeRemoval } from './remove-worktree'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -61,6 +67,8 @@ export function createCompleteWorktreeRemoval(
     deleteStateKey,
     outcome
   }) => {
+    const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
+      outcome && Object.assign(outcome, patch)
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
@@ -70,9 +78,7 @@ export function createCompleteWorktreeRemoval(
       policy.forgetLocalOnly,
       removalRoute?.runtimeEnvironmentId
     )
-    if (outcome) {
-      outcome.phase = 'removal_dispatch'
-    }
+    setOut({ phase: 'removal_dispatch' })
 
     const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
       get,
@@ -89,12 +95,16 @@ export function createCompleteWorktreeRemoval(
       resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null) !== null
     const original =
       paired && hasTwin()
-        ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId, get)
+        ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId, get).catch(
+            (err) => {
+              throw markHostError(outcome, err, remoteHostCollisionError)
+            }
+          )
         : undefined
     const { proof, samePairing = () => true } = original ?? {}
     const branch = branches.captureBranchOwner(target, proof?.runtimeId)
     if (!policy.forgetLocalOnly) {
-      removalGenerationGuard?.assertCurrent(proof?.runtimeId)
+      assertDeleteGuard(removalGenerationGuard, outcome, proof?.runtimeId)
     }
     const ownsBranchCleanup = () => branchCleanup.claim?.owns() === true
     let removalResult: RemoveWorktreeResult
@@ -112,9 +122,9 @@ export function createCompleteWorktreeRemoval(
         recordRuntime: branch?.recordRuntime,
         onRefused: () => branchCleanup.claim?.refuse(),
         assertCurrent: () => {
-          removalGenerationGuard?.assertCurrent(proof?.runtimeId)
+          assertDeleteGuard(removalGenerationGuard, outcome, proof?.runtimeId)
           if (!samePairing() || (paired && !proof && hasTwin()) || !branchCleanup.current()) {
-            throw remoteHostCollisionError()
+            throw markHostError(outcome, remoteHostCollisionError())
           }
           branchCleanup.claim ??= branches.suspendPreservedBranchCleanup(branchCleanup.scope)
         }
@@ -133,10 +143,10 @@ export function createCompleteWorktreeRemoval(
           ? resolveWorktreeOperationRouteResultForHost(get(), worktreeId, requiredExecutionHostId)
           : resolveWorktreeOperationRouteResult(get(), worktreeId)
         if (currentResolution.kind === 'ambiguous') {
-          throw error
+          throw markHostError(outcome, error)
         }
         if (currentResolution.kind === 'resolved') {
-          removalGenerationGuard?.assertCurrent()
+          assertDeleteGuard(removalGenerationGuard, outcome)
         }
         try {
           removalResult = await window.api.worktrees.forgetLocal({
@@ -147,14 +157,15 @@ export function createCompleteWorktreeRemoval(
               : {})
           })
           snapshotPruneHandledByLocalMain = true
-          if (outcome) {
-            outcome.mirrorOnly = true
-          }
+          setOut({ mirrorOnly: true })
         } catch (fallbackError) {
           // Preserve the remote verdict as fallback failure context.
           throw new Error(errorMessage(fallbackError), { cause: error })
         }
       } else {
+        if (!outcome?.hostSelection && isWorktreeRemovalReplyLost(error)) {
+          setOut({ replyLost: true })
+        }
         throw error
       }
     } finally {
@@ -164,9 +175,7 @@ export function createCompleteWorktreeRemoval(
     if (removalResult?.replacementCheckoutAtPath) {
       return keepReplaced(set, deleteStateKey, removalResult)
     }
-    if (outcome) {
-      outcome.phase = 'local_cleanup'
-    }
+    setOut({ phase: 'local_cleanup' })
 
     if (samePairing()) {
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
@@ -222,10 +231,7 @@ export function createCompleteWorktreeRemoval(
           samePairing,
           ownsBranchCleanup
         })
-        const warned = archiveHook.warn(removalResult)
-        if (outcome) {
-          outcome.archive = resolveArchiveDisposition(removalResult, warned)
-        }
+        resolveArchiveDisposition(removalResult, archiveHook.warn(removalResult), outcome)
         return canPruneScan ? { ...scopedResult, canPruneScan } : scopedResult
       }
     }
@@ -298,10 +304,7 @@ export function createCompleteWorktreeRemoval(
     if (samePairing()) {
       pruneHostedReviewLinkMutationGenerations([worktreeId])
     }
-    const warned = archiveHook.warn(removalResult)
-    if (outcome) {
-      outcome.archive = resolveArchiveDisposition(removalResult, warned)
-    }
+    resolveArchiveDisposition(removalResult, archiveHook.warn(removalResult), outcome)
     const success = { ok: true as const, ...(canPruneScan ? { canPruneScan } : {}) }
     return preservedBranch && cleanup && !autoDeletedBranch
       ? { ...success, preservedBranch: { ...preservedBranch, cleanup } }
