@@ -82,6 +82,30 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
   })
 })
 
+it('reads auth.json and cli-config.json saved with a UTF-8 BOM', async () => {
+  writeFileSync(join(dir, 'auth.json'), `\uFEFF${JSON.stringify({ accessToken: jwt })}`)
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    `\uFEFF${JSON.stringify({ authInfo: { email: 'bom@example.com', displayName: 'BOM User' } })}`
+  )
+
+  const result = await readCursorAuthSession({
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'state.vscdb')
+  })
+
+  expect(result).toMatchObject({
+    status: 'ok',
+    session: {
+      source: 'cli',
+      token: { raw: jwt, subject: 'auth0|user_1' },
+      email: 'bom@example.com',
+      displayName: 'BOM User'
+    }
+  })
+})
+
 // Cursor 3.x encrypts the IDE token at rest: `cursor-safe-storage:v1:` + v10 + AES-256-GCM under the
 // DPAPI-wrapped os_crypt key in the profile's Local State.
 function safeStorageEncrypt(token: string, key: Buffer): string {

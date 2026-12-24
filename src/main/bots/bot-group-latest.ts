@@ -12,6 +12,7 @@ import { botWorkAllowed, botWorkAttempt } from '../runtime/construction/bot-work
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { botGroupAnsweredOperation } from '../../shared/bots/bot-group-turn-operations'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import {
@@ -169,6 +170,8 @@ async function settleReply(
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     return (await host.journalReads(sessionId)).operationWindow({
       ...(wakeOperation ? { operationIds: [wakeOperation] } : { turnIds: [turnId] }),
+      // The post a cut answer belongs to can be a few of Orca's own turns back.
+      latestTurns: 6,
       withoutToolOutput: true
     })
   }
@@ -199,9 +202,7 @@ async function settleReply(
       : null
   // A person post that joined a turn a person's post opened takes its reply from there on.
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
-  const operationId = ended
-    ? botGroupTurnOperation(snapshot, ended.itemId, undefined, takesOver)
-    : null
+  const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
@@ -220,11 +221,10 @@ async function settleReply(
   ) {
     return
   }
-  const rawFinished = ended.completed
-    ? botGroupCompletedReply(
-        botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds, takesOver)
-      )
-    : null
+  const answer = botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds, takesOver)
+  // Orca may have carried this answer on in a later turn, whose own end saves it.
+  const endsHere = answer.find((item) => item.body.kind === 'turn')?.itemId === ended.itemId
+  const rawFinished = ended.completed && endsHere ? botGroupCompletedReply(answer) : null
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
@@ -247,6 +247,9 @@ async function settleReply(
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
     if (!source || !currentTurn) {
+      return
+    }
+    if (!endsHere) {
       return
     }
     if (place && wakeOperation) {

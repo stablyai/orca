@@ -221,7 +221,8 @@ export type TerminalFileLinkReadings = {
 
 export function extractTerminalFileLinkReadings(
   lineText: string,
-  windowsHost = false
+  windowsHost = false,
+  options?: { trimmedLineStart?: boolean }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
@@ -233,7 +234,12 @@ export function extractTerminalFileLinkReadings(
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
-  const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const bare = detectBareFilenameLinks(
+    markdown.remainingText,
+    claimed,
+    lineText,
+    options?.trimmedLineStart !== true
+  )
   const withLine = createTerminalLineSuffixReader(markdown.remainingText)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))

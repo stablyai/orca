@@ -1,5 +1,6 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtySpawnSizeSeed } from './spawn-options-assembly'
+import type { PtySpawnSizeSeed } from './spawn-size-seed'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -268,6 +269,9 @@ async function commitAdoptedAgentSession(
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
+    runtime?.reconcileHydratedTerminalLimit?.(makePaneKey(surface.tabId, surface.leafId))
+  }
   return {
     kind: 'adopted',
     result: { ...input.response, isReattach: true, agentSessionEnsure: adopted }

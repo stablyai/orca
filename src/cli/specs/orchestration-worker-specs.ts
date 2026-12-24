@@ -153,6 +153,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       "worker-read afterwards reads the worker's own transcript or chat history while it still exists; a worker with none, or whose original is gone, reads as no longer available.",
       "Also closes the startup tabs the worker's start opened, the setup terminal once setup has finished (a failed setup stays open), and terminals its agent created without --keep-open; a setup still running keeps running.",
       'Never closes reused or pre-existing terminals, terminals the user kept open, or unproven identities.',
+      "Clears a Keep open the user chose in the app only when Orca confirms that the worker's process exited and its worktree was deleted; otherwise the worker stays kept.",
       'Idempotent: repeating the call reports already_released. Only release_unknown exits 1; retained, release_pending, and already_released exit 0.',
       'On a runtime that advertises orchestration.worker-auto-release.v1, an accepted worker_done already schedules this release about 2 minutes later (autoReleaseAt in worker-show and worker-list); call it only to release sooner or to clear a worker-keep-open. Chat workers follow autoReleaseAt too. autoReleaseAt is absent while its agent works again, and set afresh when it next goes idle.'
     ]
@@ -164,7 +165,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'orca orchestration worker-keep-open --dispatch <dispatch_id> [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],
     notes: [
-      'Records a durable user-requested exception; a later explicit worker-release clears it and releases the terminal.',
+      "Records a durable exception that a later explicit worker-release clears; a Keep open the user chose in the app clears only once the worker's process exited and its worktree was deleted.",
       'Cancels the automatic release an accepted worker_done schedules; it also works on an active worker, before it reports.',
       'For a worker on a connected server, the retain is recorded on that server when it supports automatic release.',
       'A settled Dispatch created by orchestration dispatch has no owned terminal resource and is reported retained without process action.',

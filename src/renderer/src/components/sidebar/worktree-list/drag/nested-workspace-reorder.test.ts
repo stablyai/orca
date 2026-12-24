@@ -306,7 +306,6 @@ describe('getReorderUnnestRows', () => {
       [getWorktreeHostIdentity(left), 'parent-b']
     ])
     const rows = getReorderUnnestRows({
-      legacyIds: ['C'],
       pickedCopies: [kept, left],
       sourceGroupIdentities: [...parentOf.keys()],
       folderParentOf: () => undefined,

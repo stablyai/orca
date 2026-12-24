@@ -48,7 +48,8 @@ const mkSum = (worktreeId: string, branch: string) =>
     path: worktreeId.slice(4),
     branch,
     createdAt: OLD,
-    lastActivityAt: OLD
+    lastActivityAt: OLD,
+    agents: []
   }) as never
 
 afterEach(() => {

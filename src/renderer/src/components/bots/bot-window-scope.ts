@@ -117,7 +117,7 @@ export function useBotWindowScopedLists(
 ) {
   const currentBotClaims = useCurrentWindowBotClaims()
   const windowClaims = scopedClaimsOverride ?? currentBotClaims
-  const allBots = useBots()
+  const allBots = useBots(true, 'roster')
   const needGroups = useMemo(
     () => !windowScoped || hasUnmatchedBotClaim(windowClaims, allBots),
     [windowScoped, windowClaims, allBots]

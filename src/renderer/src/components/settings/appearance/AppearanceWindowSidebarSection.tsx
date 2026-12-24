@@ -36,6 +36,8 @@ import {
   normalizeSettingsSearchQuery,
   type SettingsSearchEntry
 } from '../search/settings-search'
+import { SidebarSectionsSetting } from './SidebarSectionsSetting'
+import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { appStoreActions } from '@/store/actions'
 
 type AppearanceWindowSidebarSectionProps = {
@@ -138,6 +140,18 @@ export function AppearanceWindowSidebarSection({
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
+
+      <SidebarSectionsSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
+
+      <AppRailExperimentalSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
 
       {worktreeCardStyleEntry ? (
         <WorktreeCardStyleSetting

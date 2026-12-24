@@ -35,11 +35,15 @@ describe('extractLarkMessageText', () => {
   })
 
   it.each([
-    ['interactive', '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'],
     ['share_chat', '{"chat_id":"oc_fixture"}'],
     ['location', '{"name":"Office","longitude":"0","latitude":"0"}']
   ])('keeps readable %s content for the agent', (type, content) => {
     expect(extractLarkMessageText(type, content, [])).toBe(content)
+  })
+
+  it('reads a card as its words, not its JSON', () => {
+    const card = '{"title":"Deploy","elements":[[{"tag":"text","text":"ship it"}]]}'
+    expect(extractLarkMessageText('interactive', card, [])).toBe('Deploy\nship it')
   })
 
   it('removes only the complete bot mention key, replaces other placeholders with names, and keeps line breaks', () => {

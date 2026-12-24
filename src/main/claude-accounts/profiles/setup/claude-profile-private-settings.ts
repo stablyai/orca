@@ -82,11 +82,11 @@ const SHARED_HEADERS = new Set([
   'pragma'
 ])
 
-function isPrivateHeader(name: string): boolean {
+export function isPrivateHeader(name: string): boolean {
   return !SHARED_HEADERS.has(name.toLowerCase())
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 

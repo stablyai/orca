@@ -9,6 +9,7 @@ import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-wo
 import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import type {
   DispatchWorkerListing,
+  DispatchWorkerSelector,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
@@ -19,9 +20,21 @@ import type {
   PrintedRows
 } from '../../../../bots/bot-items-linked-worker-print-reads'
 import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+import type {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
+  peerWorkerReportPage: {
+    args: Parameters<typeof readPeerWorkerReportPage>[1]
+    value: ReturnType<typeof readPeerWorkerReportPage>
+  }
+  consumedWorkerReports: {
+    args: Parameters<typeof readConsumedWorkerReports>[1]
+    value: ReturnType<typeof readConsumedWorkerReports>
+  }
   connectorWorkerCandidates: {
     args: { sessionIds: readonly string[]; now: number }
     value: ConnectorWorkerCandidates
@@ -50,7 +63,7 @@ export type OrchestrationReads = {
     value: CreatedDispatch[]
   }
   dispatchWorkerListing: {
-    args: { dispatchIds: readonly string[]; now: number }
+    args: DispatchWorkerSelector & { now: number }
     value: DispatchWorkerListing
   }
   dispatchWorkerRows: {

@@ -7,8 +7,9 @@ import { hostFilterMatchesHostId, resolveHostFlagTarget } from '../hosts/executi
 import { findProjectSetups, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getPresentStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
+import { resolveSelectedProjectGitMemberIds } from './worktree-project-members'
 
 export type ProjectCreateTarget = {
   repoSelector: string
@@ -34,6 +35,15 @@ export function assertWorkspaceTargetFlagsCompatible(flags: Map<string, string |
       'invalid_argument',
       '--host requires --project unless --project-host-setup is provided.'
     )
+  }
+  if (flags.has('member')) {
+    getPresentNonBlankRepeatedStringFlag(flags, 'member')
+    if (!flags.has('project') && !flags.has('project-host-setup')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--member requires --project or --project-host-setup.'
+      )
+    }
   }
 }
 
@@ -168,10 +178,19 @@ export async function getCreateRepoTarget(
   cwdParentWorktree: { worktreeId: string } | undefined,
   client: RuntimeClient,
   resolvedParentWorkspace?: string
-): Promise<CliRepoTarget> {
+): Promise<CliRepoTarget & { selectedGitMemberIds?: string[] }> {
   const projectTarget = await resolveProjectCreateTarget(flags, client)
   if (projectTarget) {
-    return { repo: projectTarget.repoSelector, repoHostId: projectTarget.repoHostId }
+    const selectedGitMemberIds = await resolveSelectedProjectGitMemberIds(
+      flags,
+      client,
+      projectTarget.setup
+    )
+    return {
+      repo: projectTarget.repoSelector,
+      repoHostId: projectTarget.repoHostId,
+      ...(selectedGitMemberIds ? { selectedGitMemberIds } : {})
+    }
   }
   const explicitRepo = getPresentStringFlag(flags, 'repo')
   if (explicitRepo) {

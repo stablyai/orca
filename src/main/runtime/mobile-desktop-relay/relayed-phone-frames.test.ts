@@ -66,6 +66,7 @@ describe('rewriteRelayedPhoneRequest', () => {
       id: 'r1',
       deviceToken: DESKTOP_TOKEN,
       executionHost: 'runtime:env-1',
+      personAsked: true,
       method: 'terminal.unsubscribe',
       params: {
         subscriptionId: `terminal-1:${DESKTOP_TOKEN}`,

@@ -4,6 +4,9 @@ import { ShieldQuestion, X } from 'lucide-react'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { cn } from '@/lib/class-names'
+import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { approvalBlockedPathToShow } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
@@ -84,6 +87,7 @@ export function NativeChatApprovalCard({
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -147,6 +151,9 @@ export function NativeChatApprovalCard({
         primary={look.primary}
         ghost={look.ghost}
         enterHint={declineWords !== undefined && look.primary}
+        enterModifier={
+          sendsWords && sendShortcut === 'mod-enter' ? getScreenSubmitModifierLabel() : undefined
+        }
         describedBy={hasContext ? contentId : undefined}
         quiet={quiet}
         disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}

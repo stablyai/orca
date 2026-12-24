@@ -1,3 +1,4 @@
+import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-shortcut'
 import type { NativeChatProviderChoices } from './native-chat-providers'
 
 export type NativeChatAppearanceSettings = {
@@ -33,6 +34,8 @@ export type NativeChatGlobalSettings = {
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
+  /** With `mod-enter`, Cmd/Ctrl+Enter sends and Enter adds a line. Absent means `enter`. */
+  nativeChatSendShortcut?: NativeChatSendShortcut
   /** The changed-files card under each turn that edited files. Absent means on. */
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */

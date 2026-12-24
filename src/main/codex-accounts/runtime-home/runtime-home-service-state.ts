@@ -39,7 +39,7 @@ export abstract class CodexRuntimeHomeState {
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
-  ): string | null
+  ): Promise<string | null>
   abstract prepareForCodexLaunchAsync(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
@@ -62,7 +62,7 @@ export abstract class CodexRuntimeHomeState {
   protected abstract prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string
-  ): string | null
+  ): Promise<string | null>
   protected abstract syncSelfContainedManagedSelection(account: CodexManagedAccount): void
   protected abstract resolveSelfContainedManagedHome(
     account: CodexManagedAccount

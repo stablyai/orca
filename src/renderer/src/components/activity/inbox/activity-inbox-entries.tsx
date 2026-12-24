@@ -5,7 +5,6 @@ import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
@@ -33,12 +32,14 @@ import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   activityThreadRowCopy,
+  activityThreadRowIdentity,
   activityThreadStatusId,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
@@ -253,21 +254,24 @@ function AgentEntryRow({
   const { thread, bot } = entry
   const t = useTranslate()
   const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
-  const where = bot ? taskTitle : workspaceLabel
+  const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
+  const where = bot ? taskTitle : showWorkspace ? workspaceLabel : null
   const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
       rowKey={entry.key}
       isFirst={isFirst}
       {...controls}
-      avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
+      avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
+      eyebrow={bot ? undefined : thread.repo?.displayName.trim()}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
       contextIcon={
         <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
       }
-      context={`${threadAgentStateLabel(thread, t)} · ${where}`}
+      context={[threadAgentStateLabel(thread, t), where].filter(Boolean).join(' · ')}
+      contextEnd={bot ? undefined : <ThreadAgentMark thread={thread} />}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
       onOpen={() => {

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { keybindingFromInput, keybindingFromInputForAction, keyTokenFromInput } from './input'
 import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
+import { resolveWindowShortcutAction } from './window-shortcut-policy'
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
   const input = { key: 'k', code: 'KeyK', meta: true, control: true, alt: false, shift: false }
@@ -35,6 +36,19 @@ it('records and matches a non-Latin Alt+letter by its physical key', () => {
   expect(keybindingMatchesInput('Alt+1', { key: '&', code: 'Digit1', altKey: true }, 'win32')).toBe(
     true
   )
+})
+
+it('selects tabs from AZERTY number-row keys that type punctuation', () => {
+  const resolve = (key: string, code: string, keybindings?: Record<string, string[]>) =>
+    resolveWindowShortcutAction({ type: 'keyDown', key, code, alt: true }, 'win32', keybindings, {
+      context: 'app'
+    })
+  expect(resolve("'", 'Digit4')).toEqual({ type: 'jumpToTabIndex', index: 3 })
+  expect(resolve('_', 'Digit8')).toEqual({ type: 'jumpToTabIndex', index: 7 })
+  // Linux Alt+AltGr on a German layout: Electron input carries no AltGr flag.
+  expect(resolve('[', 'Digit8')).toBeNull()
+  // A chord bound to the punctuation itself keeps it.
+  expect(resolve("'", 'Digit4', { 'tab.close': ['Alt+Quote'] })).toBeNull()
 })
 
 it('records and matches macOS Shift+digit chords whose key is the shifted symbol', () => {

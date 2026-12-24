@@ -38,24 +38,28 @@ type TranscriptPoll = {
 }
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
+  protected abstract acceptsHook(source: AgentHookSource, body: unknown, paneKey?: string): boolean
+
   private observedLocalHook?: { accepted: boolean; receivedAt?: number }
-  private readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
-    current: (paneKey) => this.state.lastStatusByPaneKey.get(paneKey),
-    publish: (event) => {
-      this.applyRestatedStatus(event)
+  protected readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
+    current: (paneKey) => {
+      const row = this.state.lastStatusByPaneKey.get(paneKey)
+      const body = { payload: { transcript_path: row?.providerSession?.transcriptPath } }
+      return this.acceptsHook('claude', body, paneKey) ? row : undefined
     },
+    publish: (event) => this.applyRestatedStatus(event),
     listening: () =>
       this.server?.listening === true && this.statusHooksEnabled && this.ownerStateInitialized
   })
 
-  private readonly transcriptPollScheduler = new AgentTranscriptPollScheduler<TranscriptPoll>(
+  protected readonly transcriptPollScheduler = new AgentTranscriptPollScheduler<TranscriptPoll>(
     CODEX_SUBAGENT_POLL_MS,
-    (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
+    (_key, poll, owner) => this.runTranscriptPoll(owner, poll)
   )
 
   protected readonly replayTranscriptPolls = new Map<
     string,
-    { body: unknown; original: EnrichedAgentHookEventPayload }
+    Pick<TranscriptPoll, 'body' | 'original'>
   >()
 
   protected applyObservedLocalHook(
@@ -122,8 +126,11 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       this.transcriptPollScheduler.peek(previous.paneKey),
       this.replayTranscriptPolls.get(previous.paneKey)
     ]) {
-      if (poll?.original === previous && next.paneKey === previous.paneKey) {
+      if (poll?.original === previous) {
         poll.original = next
+        if (previous.paneKey !== next.paneKey && poll.body && typeof poll.body === 'object') {
+          poll.body = { ...poll.body, paneKey: next.paneKey, tabId: next.tabId }
+        }
       }
     }
   }
@@ -156,9 +163,6 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     original: EnrichedAgentHookEventPayload,
     delayMs?: number
   ): void {
-    if (source === 'claude') {
-      return
-    }
     // Nested CLIs inherit pane keys; another provider must not clear this transcript poll.
     if (source !== 'codex' && source !== 'muse') {
       return
@@ -188,7 +192,11 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     }
   }
 
-  private runTranscriptPoll(paneKey: string, poll: TranscriptPoll): void | Promise<void> {
+  private runTranscriptPoll(
+    owner: { readonly key: string },
+    poll: TranscriptPoll
+  ): void | Promise<void> {
+    const paneKey = owner.key
     if (!this.ownsTranscriptPoll(paneKey, poll)) {
       return
     }
@@ -199,15 +207,10 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     // Why: rollout reads stay off the main thread (#43539); the next tick waits for this one.
     return readCodexTranscriptPoll(this.state, paneKey).then((reads) => {
       // A hook that replaced the row mid-read owns the pane's poll now; its reads still apply.
-      const current = this.transcriptPollScheduler.peek(paneKey)
-      const owner = this.ownsTranscriptPoll(paneKey, poll)
-        ? poll
-        : current?.source === 'codex' && this.ownsTranscriptPoll(paneKey, current)
-          ? current
-          : undefined
+      const current = this.transcriptPollScheduler.peek(owner.key)
       try {
-        if (owner) {
-          this.applyTranscriptPoll(paneKey, owner, reads)
+        if (current?.source === 'codex' && this.ownsTranscriptPoll(owner.key, current)) {
+          this.applyTranscriptPoll(owner.key, current, reads)
         }
       } finally {
         reads.batch.release()
@@ -216,10 +219,12 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   }
 
   // Recheck ownership at callback time; newer events supersede this payload even if children remain.
-  private ownsTranscriptPoll(paneKey: string, { original }: TranscriptPoll): boolean {
+  private ownsTranscriptPoll(paneKey: string, { original, source, body }: TranscriptPoll): boolean {
     return (
       paneKey === original.paneKey &&
       Boolean(this.server) &&
+      this.statusHooksEnabled &&
+      this.acceptsHook(source, body, paneKey) &&
       this.state.lastStatusByPaneKey.get(original.paneKey) === original
     )
   }
@@ -288,9 +293,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       }
     }, ASSISTANT_MESSAGE_RETRY_MS)
     this.assistantMessageRetryTimers.set(original.paneKey, timer)
-    if (typeof timer.unref === 'function') {
-      timer.unref()
-    }
+    timer.unref?.()
   }
 
   protected applyAssistantMessageRetry(
@@ -304,6 +307,8 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       | EnrichedAgentHookEventPayload
       | undefined
     if (
+      !this.statusHooksEnabled ||
+      !this.acceptsHook(source, body, original.paneKey) ||
       !current ||
       (requireExactOriginal && current !== original) ||
       current.payload.agentType !== original.payload.agentType ||

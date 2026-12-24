@@ -37,11 +37,13 @@ export function ActivityInboxRow({
   ref,
   rowKey,
   avatar,
+  eyebrow,
   title,
   timestamp,
   line,
   contextIcon,
   context,
+  contextEnd,
   badge,
   readState,
   readLabel,
@@ -57,11 +59,15 @@ export function ActivityInboxRow({
   /** The entry key; keyboard navigation finds rows by it. */
   rowKey: string
   avatar: React.ReactNode
+  /** The project's name, on its own line above the title. */
+  eyebrow?: string
   title: string
   timestamp?: number
   line: string | null
   contextIcon: React.ReactNode
   context: React.ReactNode
+  /** Sits at the right edge of the context line and never truncates. */
+  contextEnd?: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
   /** Unread draws a bold title and full-colour text; read draws title, line and time in one grey, even when
@@ -227,6 +233,11 @@ export function ActivityInboxRow({
             {avatar}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {eyebrow ? (
+              <span className="block truncate text-[11px] leading-5 text-muted-foreground">
+                {eyebrow}
+              </span>
+            ) : null}
             <span className="flex min-w-0 items-start gap-2">
               <span
                 className={cn(
@@ -246,7 +257,8 @@ export function ActivityInboxRow({
                 <RowTime
                   timestamp={timestamp}
                   read={read}
-                  coveredOnHover={actions !== undefined && insetActions}
+                  // With an eyebrow, the inset pill sits over that line and leaves the time clear.
+                  coveredOnHover={actions !== undefined && insetActions && !eyebrow}
                 />
               )}
             </span>
@@ -262,7 +274,10 @@ export function ActivityInboxRow({
             ) : null}
             <span className="flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0 items-center">{contextIcon}</span>
-              <span className="truncate">{context}</span>
+              <span className="min-w-0 flex-1 truncate">{context}</span>
+              {contextEnd ? (
+                <span className="inline-flex shrink-0 items-center">{contextEnd}</span>
+              ) : null}
             </span>
           </span>
         </span>

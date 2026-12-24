@@ -34,7 +34,11 @@ export type BridgeRpcClient = RpcClient &
     // False means missing externalLink grant or refused URL; callers must offer another outcome for the tap.
     notifyExternalLink: (url: string) => boolean
     // Use the existing request/id/cap lane but keep native methods inside the bridge’s typed surface; they are device verbs, not catalogued desktop RPCs.
-    callNativeVerb: (verb: BridgeNativeVerb, params: unknown) => Promise<RpcSuccess>
+    callNativeVerb: (
+      verb: BridgeNativeVerb,
+      params: unknown,
+      signal?: AbortSignal
+    ) => Promise<RpcSuccess>
     // How many more native calls the page-side cap admits now; a caller that must keep call order checks it
     // before posting, since a refusal arrives only as a rejected promise.
     nativeRequestRoom: () => number

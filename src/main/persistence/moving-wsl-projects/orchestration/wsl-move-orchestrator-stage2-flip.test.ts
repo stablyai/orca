@@ -19,6 +19,12 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
 } from './wsl-move-orchestrator-transitions'
 
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
 const DAY = 24 * 60 * 60_000
 
 const wakeAllOf = async (h: Stage2Harness): Promise<void> => {

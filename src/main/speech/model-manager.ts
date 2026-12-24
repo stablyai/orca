@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { join } from 'node:path'
+import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import type { SpeechModelState, SpeechModelStatus } from '../../shared/speech/speech-types'
 import { SPEECH_MODEL_CATALOG, getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import type { SpeechModelDownload } from './model-download-catalog'
@@ -9,6 +10,7 @@ import { hasCloudSpeechCredentials } from './cloud-transcription-target'
 import { getSupportedSpeechModels } from './speech-platform-support'
 import {
   getSpeechModelCacheDirCandidates,
+  speechModelCachePath,
   migrateSpeechModelCacheIfNeeded,
   type SpeechModelCacheDir
 } from './model-cache-path'
@@ -17,10 +19,10 @@ import { hasSpeechModelFiles } from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { removeModelDownloadStaging } from './speech-model-download-cleanup'
-import { previousSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
+import { removeSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
 
 type DownloadHandle = {
-  abort: () => void
+  controller: AbortController
   settled: Promise<void>
 }
 
@@ -31,6 +33,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
   private migrationSourceDir: string | null
   private migrationReady: Promise<void>
   private activeDownloads = new Map<string, DownloadHandle>()
+  private deletions = new Map<string, Promise<void>>()
   private modelStates = new Map<string, SpeechModelState>()
   private progressCallbacks = new Set<ProgressCallback>()
 
@@ -121,24 +124,20 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   getModelDir(modelId: string): string {
-    return this.getSafeModelDir(modelId)
+    return speechModelCachePath(this.modelsDir, modelId)
   }
 
-  private getSafeModelDir(modelId: string, root: string = this.modelsDir): string {
-    const manifest = speechModelDownload(modelId)
-    if (!manifest) {
-      throw new Error(`Unknown model: ${modelId}`)
-    }
-    const modelsRoot = resolve(root)
-    const modelDir = resolve(modelsRoot, modelId)
-    const rel = relative(modelsRoot, modelDir)
-    if (rel.startsWith('..') || rel === '' || rel.includes('..') || resolve(rel) === rel) {
-      throw new Error(`Invalid model id: ${modelId}`)
-    }
-    return modelDir
+  isModelDownloadBlocked(modelId: string): boolean {
+    return (
+      this.deletions.has(modelId) ||
+      this.activeDownloads.get(modelId)?.controller.signal.aborted === true
+    )
   }
 
   async downloadModel(modelId: string): Promise<void> {
+    if (this.isModelDownloadBlocked(modelId)) {
+      throw new Error(`Model cleanup in progress: ${modelId}`)
+    }
     // Do not await migration: downloads cannot race it, and cancellation needs synchronous setup.
     if (this.activeDownloads.has(modelId)) {
       return
@@ -161,8 +160,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
       return
     }
 
-    this.updateState(modelId, 'downloading', 0)
-
     const stagingDir = `${modelDir}.partial`
     const legacyArchivePath = join(this.modelsDir, `${modelId}.tar.bz2`)
     // Crash leftovers are unverified; resuming could retain corrupt bytes.
@@ -173,30 +170,25 @@ export class ModelManager extends SpeechModelDownloadTransport {
       // best-effort legacy cleanup
     }
     mkdirSync(stagingDir, { recursive: true })
-    let aborted = false
     const abortController = new AbortController()
     const settled = Promise.withResolvers<void>()
 
-    const handle: DownloadHandle = {
-      abort: () => {
-        aborted = true
-        // Abort immediately: stalled HTTPS may never deliver another chunk.
-        abortController.abort()
-      },
-      settled: settled.promise
-    }
+    const handle: DownloadHandle = { controller: abortController, settled: settled.promise }
     this.activeDownloads.set(modelId, handle)
 
     try {
+      // A zero-percent retry must not reuse the canceled attempt's progress object.
+      this.modelStates.delete(modelId)
+      this.updateState(modelId, 'downloading', 0)
       await this.downloadModelFiles(
         manifest,
         stagingDir,
         modelId,
-        () => aborted,
+        () => abortController.signal.aborted,
         abortController.signal
       )
 
-      if (aborted) {
+      if (abortController.signal.aborted) {
         return
       }
 
@@ -206,7 +198,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
         downloadSileroVadInBackground(this)
       }
     } catch (err) {
-      if (!aborted) {
+      if (!abortController.signal.aborted) {
         console.error('[speech] Model download failed:', modelId, err)
         this.updateState(modelId, 'error', undefined, String(err))
         // Settings awaits real failures; cancellation stays quiet.
@@ -219,36 +211,54 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
   }
 
-  cancelDownload(modelId: string): void {
-    const handle = this.activeDownloads.get(modelId)
-    if (handle) {
-      handle.abort()
-      this.updateState(modelId, 'not-downloaded')
+  async cancelDownload(modelId: string, timeoutMs = 5_000): Promise<void> {
+    const download = this.activeDownloads.get(modelId)
+    if (download) {
+      const previous = this.modelStates.get(modelId)
+      download.controller.abort()
+      // The caller may leave, but the file remains reserved until the writer closes.
+      await sharedPromiseSettlementWaiters(download.settled)
+        .wait({ timeoutMs })
+        .catch(() => {})
+      if (previous?.status === 'downloading' && this.modelStates.get(modelId) === previous) {
+        this.updateState(modelId, 'not-downloaded')
+      }
     }
   }
 
-  async deleteModel(modelId: string): Promise<void> {
-    await this.migrationReady
-    if (!getCatalogModel(modelId)) {
+  deleteModel(modelId: string): Promise<void> {
+    const pending = this.deletions.get(modelId)
+    if (pending) {
+      return pending
+    }
+    const deletion = this.removeFiles(modelId).finally(() => this.deletions.delete(modelId))
+    this.deletions.set(modelId, deletion)
+    return deletion
+  }
+
+  private async removeFiles(modelId: string): Promise<void> {
+    const manifest = getCatalogModel(modelId)
+    if (!manifest) {
       throw new Error(`Unknown model: ${modelId}`)
     }
-    const manifest = getCatalogModel(modelId)
-    if (!manifest || !isLocalSpeechModel(manifest)) {
+    if (!isLocalSpeechModel(manifest)) {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
-    const download = this.activeDownloads.get(modelId)
-    this.cancelDownload(modelId)
-    // A swap already under way ignores cancel; deleting mid-swap could race its restore.
-    await download?.settled
-    // Remove the migration source too or next launch resurrects the model.
-    const modelDirs = [this.getModelDir(modelId)]
-    if (this.migrationSourceDir) {
-      modelDirs.push(this.getSafeModelDir(modelId, this.migrationSourceDir))
+    // Migration and transfer cleanup share half of the phone's 30s request budget.
+    const timeoutMs = 15_000
+    const deadline = performance.now() + timeoutMs
+    await sharedPromiseSettlementWaiters(this.migrationReady).wait({
+      timeoutMs,
+      createTimeoutError: () => new Error('voice_model_in_use')
+    })
+    await this.cancelDownload(modelId, deadline - performance.now())
+    if (this.activeDownloads.has(modelId) || performance.now() >= deadline) {
+      throw new Error('voice_model_in_use')
     }
-    for (const modelDir of modelDirs) {
-      for (const path of [modelDir, `${modelDir}.partial`, previousSpeechModelDir(modelDir)]) {
-        await rm(path, { recursive: true, force: true })
-      }
+    await removeSpeechModelDir(this.getModelDir(modelId))
+    // Remove the migration source too or next launch resurrects the model.
+    if (this.migrationSourceDir) {
+      await removeSpeechModelDir(speechModelCachePath(this.migrationSourceDir, modelId))
     }
     await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true })
     this.modelStates.delete(modelId)
@@ -319,7 +329,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
       if (isAborted()) {
         return
       }
-      await this.verifyFileSha256(filePath, file.sha256)
+      await this.verifyFileSha256(filePath, file.sha256, signal)
       completedBytes += file.sizeBytes
     }
 

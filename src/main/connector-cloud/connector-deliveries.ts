@@ -20,6 +20,7 @@ import type { ConnectorMachine } from './connector-machine'
 import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { connectorDeliveryReply } from '../external-conversations/connector-acknowledgement'
+import { resultOfError } from './connector-deliver-again'
 import { deliveryNote } from './connector-delivery-notes'
 import { recordedInTurn } from './connector-delivery-automations'
 
@@ -40,10 +41,7 @@ function settle(call: () => Promise<ConnectorDeliveryResult>): Promise<Connector
   } catch (error) {
     running = Promise.reject(error)
   }
-  return running.catch((error: unknown): ConnectorDeliveryResult => ({
-    outcome: 'refused',
-    reason: error instanceof Error && error.message ? error.message : 'failed'
-  }))
+  return running.catch(resultOfError)
 }
 
 /** The receipt of a delivery an earlier process received; one still running can fail, and is then unknown. */

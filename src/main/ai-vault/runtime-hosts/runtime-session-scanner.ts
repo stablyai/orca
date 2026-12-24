@@ -188,7 +188,7 @@ export async function prepareRuntimeAiVaultSessionResume(
     undefined,
     undefined,
     // Only a person resumes a session: it may start a host Orca stopped idle.
-    { wake: true }
+    { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
     if (
@@ -224,7 +224,7 @@ export async function deleteRuntimeAiVaultSession(
     args.expectedEnvironmentPairingRevision,
     undefined,
     // Only a person deletes a session, after confirming: it may start a host Orca stopped idle.
-    { wake: true }
+    { wake: true, personAsked: true }
   )
   return readRuntimeAiVaultDeleteSessionResponse(response, args.agent)
 }

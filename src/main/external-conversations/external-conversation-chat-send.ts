@@ -170,6 +170,7 @@ async function sendConnectorTurn(
                 account: delivery.reply.account,
                 conversation: { source: link.source, externalId: link.externalId },
                 deliveryId: delivery.deliveryId,
+                ...(delivery.reply.bindingId ? { bindingId: delivery.reply.bindingId } : {}),
                 ...(carriedIds.length ? { carried: carriedIds } : {}),
                 ...(link.bot && directedSlack.length ? { directedSlack } : {})
               }

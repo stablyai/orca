@@ -13,7 +13,7 @@ import {
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 
-function isIdleStopRefusal(error: unknown): boolean {
+export function isIdleStopRefusal(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
@@ -31,6 +31,8 @@ export async function ensureRuntimeEnvironmentCompatible(
     admissionSignal?: AbortSignal
     /** The caller's own wake intent: the probe is what reaches an idle-stopped WSL host first. */
     wake?: boolean
+    /** The caller's own explicit act: the probe is also what first meets a host that is down. */
+    personAsked?: boolean
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
     background?: boolean
@@ -62,6 +64,7 @@ export async function ensureRuntimeEnvironmentCompatible(
       timeoutMs: options.timeoutMs,
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
       wake: options.wake,
+      personAsked: options.personAsked,
       ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
@@ -97,7 +100,8 @@ export async function ensureRuntimeEnvironmentCompatible(
 
 export async function getRuntimeEnvironmentStatus(
   environmentId: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  wake?: boolean
 ): Promise<RuntimeStatus> {
   const trimmed = environmentId.trim()
   const entry = compatibilityEntry()
@@ -106,7 +110,9 @@ export async function getRuntimeEnvironmentStatus(
     const response = await window.api.runtimeEnvironments.call({
       selector: trimmed,
       method: 'status.get',
-      timeoutMs
+      timeoutMs,
+      // Only an explicit act passes `wake` here.
+      ...(wake ? { wake, personAsked: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>

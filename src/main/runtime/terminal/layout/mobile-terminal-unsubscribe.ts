@@ -78,7 +78,9 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
         if (this.remoteDesktopFloor.hasViewers(ptyId)) {
           // A held phone fit waits for its restore timer, or for Restore when held indefinitely.
           const takeBack =
-            this.getAutoRestoreFitMs() != null && !this.pendingRestoreTimers.has(ptyId)
+            this.getAutoRestoreFitMs() != null &&
+            !this.pendingRestoreTimers.has(ptyId) &&
+            !this.terminalFitOverrides.has(ptyId)
           void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
@@ -107,7 +109,15 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       }
     })
 
-    if (mode === 'auto' && wasResizedToPhone) {
+    const pendingDesktopRestore = mode === 'desktop' && this.terminalFitOverrides.has(ptyId)
+    const pendingPhoneFit = this.layoutQueues
+      .get(ptyId)
+      ?.pending.some(({ target }) => target.kind === 'phone')
+    if (
+      (mode === 'auto' &&
+        (wasResizedToPhone || this.terminalFitOverrides.has(ptyId) || pendingPhoneFit)) ||
+      pendingDesktopRestore
+    ) {
       const existingTimer = this.pendingRestoreTimers.get(ptyId)
       if (existingTimer) {
         clearTimeout(existingTimer.timer)
@@ -119,24 +129,30 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
         // Indefinite hold retains the fit override while soft-leave grace releases input ownership.
       } else {
         // Snapshot the baseline before subscriber deletion; timer-time fallback could read current phone dimensions.
-        const fallback = this.lastRendererSizes.get(ptyId)
+        const fallback = pendingDesktopRestore
+          ? this.resolveDesktopRestoreTarget(ptyId)
+          : this.lastRendererSizes.get(ptyId)
         const restoreCols =
           subscriber.previousCols ?? fallback?.cols ?? this.getTerminalSize(ptyId)?.cols ?? 80
         const restoreRows =
           subscriber.previousRows ?? fallback?.rows ?? this.getTerminalSize(ptyId)?.rows ?? 24
         const timer = setTimeout(() => {
+          if (this.pendingRestoreTimers.get(ptyId)?.timer !== timer) {
+            return
+          }
           this.pendingRestoreTimers.delete(ptyId)
-          if (this.isMobileSubscriberActive(ptyId)) {
+          if (this.isMobileSubscriberActive(ptyId) || !this.terminalFitOverrides.has(ptyId)) {
             return
           }
           if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
             void this.applyRemoteDesktopLayout(ptyId)
             return
           }
+          const latestRendererSize = this.lastRendererSizes.get(ptyId)
           void this.enqueueLayout(ptyId, {
             kind: 'desktop',
-            cols: restoreCols,
-            rows: restoreRows
+            cols: latestRendererSize?.cols ?? restoreCols,
+            rows: latestRendererSize?.rows ?? restoreRows
           })
         }, autoRestoreMs)
         // Pending mobile restores must not keep Electron alive after its windows/transports stop.

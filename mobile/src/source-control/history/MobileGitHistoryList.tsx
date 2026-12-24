@@ -187,28 +187,38 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       }
       const current = generation.current
       setMoreState('loading')
-      // The footer's Retry is a tap, so it may start a stopped distro; scrolling stays passive.
-      fetchMobileGitHistory(
-        client,
-        worktreeId,
-        { baseRef: loaded.baseRef, skip: loaded.pages.nextSkip },
-        retry
-      ).then(
-        (result) => {
+      const { baseRef, pages } = loaded
+      void (async () => {
+        try {
+          // The footer's Retry may start a stopped WSL distro; automatic reads stay passive.
+          let result = await fetchMobileGitHistory(
+            client,
+            worktreeId,
+            { baseRef, skip: pages.nextSkip },
+            retry
+          )
           if (generation.current !== current) {
             return
           }
-          setMoreState('idle')
-          setLoaded((prev) =>
-            prev ? { ...prev, pages: appendMobileGitHistoryPage(prev.pages, result) } : prev
-          )
-        },
-        () => {
+          // The old offset describes a different range after the base moves.
+          const baseMoved = pages.branch?.baseRef.revision !== result.branch?.baseRef.revision
+          if (baseMoved) {
+            result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+          }
+          if (generation.current === current) {
+            setMoreState('idle')
+            setLoaded((prev) =>
+              prev?.pages === pages
+                ? { ...prev, pages: appendMobileGitHistoryPage(baseMoved ? null : pages, result) }
+                : prev
+            )
+          }
+        } catch {
           if (generation.current === current) {
             setMoreState('error')
           }
         }
-      )
+      })()
     },
     [client, connState, loaded, moreState, worktreeId]
   )

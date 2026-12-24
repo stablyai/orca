@@ -108,6 +108,7 @@ function scan(
       branch,
       baseRef: opts.baseRef ?? 'origin/main'
     },
+    lockedByGit: false,
     scannedAt: NOW,
     route: { kind: 'local', hostId: LOCAL_EXECUTION_HOST_ID },
     prCache: {},

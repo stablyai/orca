@@ -3078,7 +3078,7 @@
     "ko": "환경 변수를 설정하세요."
   },
   "auto.components.settings.token.source.control.integration.cards.b8a10b07c1": {
-    "ko": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만"
+    "ko": ". Azure DevOps Server를 직접 호스팅하거나 Orca가 Git 원격 저장소에서 API 기본 URL을 알아낼 수 없는 경우"
   },
   "auto.components.settings.token.source.control.integration.cards.ea204f5e03": {
     "ko": "{{value0}} · PR 및 빌드 상태"
@@ -4330,12 +4330,6 @@
   },
   "auto.components.settings.AccountsPane.codexConfigSyncUnreadableSource": {
     "ko": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요."
-  },
-  "auto.components.settings.AccountsPane.d5267cce63": {
-    "ko": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다."
-  },
-  "auto.components.settings.AccountsPane.37b4b4a3f7": {
-    "ko": "auth=…; __Host-console_session=…"
   },
   "auto.components.settings.AccountsPane.codexLoginLinkOpen": {
     "ko": "열기"

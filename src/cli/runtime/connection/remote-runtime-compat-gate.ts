@@ -241,7 +241,12 @@ export class RemoteRuntimeCompatGate {
         machineRuntimeId = status._meta.runtimeId
         this.recordUsage(connection, machineRuntimeId, status.result)
       },
-      { ...call.envelope, executionHost: route.executionHost },
+      {
+        ...call.envelope,
+        executionHost: route.executionHost,
+        // Not a status read: it is refused first, so one command makes one reconnect attempt.
+        ...(call.method === 'status.get' ? {} : { personAsked: true as const })
+      },
       call.selection,
       args.signal
     )

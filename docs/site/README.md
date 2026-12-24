@@ -164,6 +164,12 @@ prerelease, draft, and human-authored releases are skipped. Fork pull requests
 remain build-only because GitHub does not expose deployment secrets to fork
 jobs.
 
+Before redeploying an older tag, or cutting a stable release from an older
+branch, check that it contains `public/docs/oauth/client-metadata.json`. Orca signs in to some MCP servers with
+that address as its identity. A deploy from a tag without the file removes it:
+new sign-ins at those servers fail, and existing ones stop renewing until a
+deploy brings it back.
+
 ## Versioning
 
 `versioning.config.ts` keeps the current unversioned `/docs` URLs stable while

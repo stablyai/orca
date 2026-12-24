@@ -23,6 +23,7 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  pluginHostStaticIds: Set<string>
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
@@ -171,6 +172,14 @@ export function classifyMainBuildModule(
     return sets.nonDaemonIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
+  }
+  if (sets.pluginHostStaticIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}plugin-host-zod`
+  }
+  if (sets.pluginHostStaticIds.has(id)) {
+    return isMainStatic
+      ? `${UNPACKED_CHUNK_PREFIX}plugin-host-startup`
+      : `${UNPACKED_CHUNK_PREFIX}plugin-host`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`

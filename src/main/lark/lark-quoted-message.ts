@@ -1,35 +1,25 @@
 // Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and admitted attachments.
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
-import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
-import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
+import { quotedAuthorAccess } from '../local-connectors/sender-role'
+import { isOwnLarkMessage } from './lark-action-context'
+import {
+  canIncludeLarkMessageAttachments,
+  hasLarkMessageAttachments,
+  prepareLarkInboundMessage
+} from './lark-attachments'
 import {
   expandLarkMergeForward,
-  extractLarkFetchedMessage,
+  readLarkFetchedMessage,
   type LarkInboundExpandInput,
   type LarkPreparedInbound
 } from './lark-merge-forward'
 import type { LarkListedMessage } from './lark-rest-client'
-import type { LarkRoutedMessage } from './lark-router-types'
 
 const QUOTED_PARENT_TIMEOUT_MS = 5_000
 const UNREADABLE_NOTE = "Couldn't read the quoted message."
 const SKIPPED_ATTACHMENTS_NOTE =
   'Skipped attachments from the quoted message (only attachments from allowed senders are included).'
-
-function canIncludeQuotedAttachments(
-  parent: LarkListedMessage,
-  routed: LarkRoutedMessage
-): boolean {
-  const { app, bot, event, isGroup } = routed
-  if (parent.senderType !== 'user' || !parent.senderId) {
-    return false
-  }
-  return isGroup
-    ? localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, parent.senderId) !== null ||
-        localGroupAllowed(bot, 'lark', app.appId, event.chatId)
-    : parent.senderId === event.senderOpenId
-}
 
 async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: string) {
   const { client, routed } = input
@@ -49,11 +39,28 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
     return { note: UNREADABLE_NOTE, attachments: [] }
   }
 
-  const { senderName, text, attachments } = extractLarkFetchedMessage(input, items, parent)
+  const { senderName, text, attachments } = await readLarkFetchedMessage(input, items, parent)
+  const { app, bot, event } = routed
+  const access = isOwnLarkMessage(parent, app.appId, app.botOpenId)
+    ? {}
+    : quotedAuthorAccess(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, {
+        id: parent.senderId,
+        fromBot: parent.senderType !== 'user'
+      })
   const extraContext: ConnectorContextItem[] = [
-    { kind: 'quoted', ...(senderName ? { name: senderName } : {}), text }
+    { kind: 'quoted', ...(senderName ? { name: senderName } : {}), ...access, text }
   ]
-  if (attachments.length > 0 && !canIncludeQuotedAttachments(parent, routed)) {
+  if (
+    attachments.length > 0 &&
+    !canIncludeLarkMessageAttachments(parent, {
+      bot: routed.bot,
+      appId: routed.app.appId,
+      ownerOpenId: routed.app.ownerOpenId,
+      chatId: routed.event.chatId,
+      isGroup: routed.isGroup,
+      requesterOpenId: routed.event.senderOpenId
+    })
+  ) {
     return { extraContext, note: SKIPPED_ATTACHMENTS_NOTE, attachments: [] }
   }
   return { extraContext, attachments }

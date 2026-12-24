@@ -42,6 +42,14 @@ const NON_HOST_SCHEME_LABELS = new Set([
   'wss'
 ])
 
+// Times, ratios and port mappings (10:30, 16:9, 8080:80) are queries, not IPv4 shorthand (0.0.0.10:30): up to seven digits
+// always expand into the unusable 0.0.0.0/8. 0:3000 still opens 0.0.0.0.
+const NUMBER_PAIR_PATTERN = /^(?!0:)\d{1,7}:\d+$/
+
+export function isTypedNumberPair(input: string): boolean {
+  return NUMBER_PAIR_PATTERN.test(input)
+}
+
 /**
  * Avoids parsing a host and port as a scheme (`devbox:3000` would otherwise read as scheme
  * `devbox:`). Local names and private IPv4 default to HTTP; typed single-label hosts do too.
@@ -61,6 +69,7 @@ export function classifySchemeLessDomainPortAddress(
     !label.includes('.') &&
     (!options.allowSingleLabelHost ||
       label.length < 2 ||
+      isTypedNumberPair(input) ||
       NON_HOST_SCHEME_LABELS.has(label.toLowerCase()))
   ) {
     return null

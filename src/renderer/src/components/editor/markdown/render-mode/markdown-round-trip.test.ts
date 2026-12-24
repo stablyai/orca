@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { commitRichMarkdownSerialization } from '../../rich-markdown/document/rich-markdown-serialization-commit'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
@@ -410,6 +411,41 @@ describe('rich markdown ordered list start numbers', () => {
     const once = roundTripMarkdown(markdown)
     expect(once).toBe(expected)
     expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it.each([
+    [' 9. Run tests\n10. Publish\n11. Verify', '9. Run tests\n10. Publish\n11. Verify'],
+    [
+      '1. Release\n\n    9. Run tests\n   10. Publish\n   11. Verify\n2. Done',
+      '1. Release\n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
+    ],
+    ['  1. a\n1. b\n2. c', '1. a\n2. b\n3. c'],
+    [' 1. a\n2. b\n 3. c', '1. a\n2. b\n3. c']
+  ])('keeps every ordered item in %j through a round trip', (markdown, expected) => {
+    const saved = roundTripMarkdown(markdown)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
+  })
+
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n']
+  ])('keeps every step when converting and saving a right-aligned %s list', (_, eol) => {
+    const source = [' 9. Run tests', '10. Publish', '11. Verify'].join(eol)
+    const editor = createTestEditor(source)
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      editor.commands.toggleBulletList()
+      const { markdown } = commitRichMarkdownSerialization(editor, refs, roundTripMarkdown)
+      expect(markdown).toBe([' - Run tests', '- Publish', '- Verify'].join(eol))
+      expect(roundTripMarkdown(markdown)).toBe('- Run tests\n- Publish\n- Verify')
+    } finally {
+      editor.destroy()
+    }
   })
 
   it('falls back to 1 when the start is not a number', () => {

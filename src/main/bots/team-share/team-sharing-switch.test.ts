@@ -186,7 +186,7 @@ describe('the agents shared with this account', () => {
       call: async () => ({ ok: false, status: null, error: null, retryAfterMs: null }),
       signedInAccount: () => (fenced ? null : 'acct-ada'),
       origin: () => null,
-      invites: { up: false, listen: () => {}, stop: invitesStop }
+      invites: { up: false, listen: () => {}, releaseShares: invitesStop }
     } as unknown as ConnectorCloud
     const { registerSharedBotHostsHandlers } = await import('../../ipc/shared-bot-hosts')
     const hosts = registerSharedBotHostsHandlers({
