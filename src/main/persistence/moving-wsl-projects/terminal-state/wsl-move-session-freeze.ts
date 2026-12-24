@@ -22,10 +22,12 @@ import {
   isWslMoveFenceLoaded,
   isWslMoveFenceReadable,
   hasWslMoveFrozenSessions,
+  isLocalWslMoveRow,
   isWslMoveWorkspaceHostOwned,
   isWslMoveWorkspaceSessionFrozen,
   isWslMoveWorkspaceStillKnownMoved
 } from '../quiescence/wsl-move-scope-guard'
+import type { WslMoveRepoRow } from '../orchestration/wsl-move-background-backoff'
 import { hostOwnedChatTabRows } from '../desktop-state/wsl-move-host-owned-chat-tabs'
 import { canProveRepoIdsNotWslMoved } from '../desktop-state/wsl-moved-chat-record-lookup'
 
@@ -91,21 +93,41 @@ function isSessionField(field: string): field is keyof WorkspaceSessionState {
   return Object.hasOwn(WORKSPACE_SESSION_FIELD_OWNERSHIP, field)
 }
 
+/** For main's own writes: a workspace they leave out was closed, so only known moves are kept. */
 export function keepWslMoveFrozenSessionsForStore(
   next: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined
 ): WorkspaceSessionState {
+  return keepFrozenOr(next, prior, () => false)
+}
+
+/**
+ * For a window's save. While a move record can't be read, that move may name any WSL project, and
+ * the moved-chat record lists no move still under way: a workspace whose tabs the save omits and
+ * that may be in WSL is kept, not closed.
+ */
+export function keepWslMoveFrozenSessionsForWindowSave(
+  next: WorkspaceSessionState,
+  prior: WorkspaceSessionState | undefined,
+  repos: readonly WslMoveRepoRow[]
+): WorkspaceSessionState {
+  return keepFrozenOr(next, prior, (workspaceId) => mayBeWslWorkspace(workspaceId, repos))
+}
+
+function keepFrozenOr(
+  next: WorkspaceSessionState,
+  prior: WorkspaceSessionState | undefined,
+  mayBeUnreadMove: (workspaceId: string) => boolean
+): WorkspaceSessionState {
   const listed = (workspaceId: string): boolean =>
     Object.hasOwn(next.unifiedTabs ?? {}, workspaceId)
   if (isWslMoveFenceLoaded() && !isWslMoveFenceReadable()) {
-    // The unread move may name any WSL project, and the record lists no move still under way: a
-    // workspace whose tabs the write omits and that may be in WSL is kept, not closed.
     return keepWslMoveFrozenSessions(
       next,
       prior,
       (workspaceId) =>
         isWslMoveWorkspaceSessionFrozen(workspaceId) ||
-        (!listed(workspaceId) && mayBeWslWorkspace(workspaceId)),
+        (!listed(workspaceId) && mayBeUnreadMove(workspaceId)),
       (workspaceId) => listed(workspaceId) && isWslMoveWorkspaceStillKnownMoved(workspaceId)
     )
   }
@@ -122,13 +144,24 @@ export function keepWslMoveFrozenSessionsForStore(
   )
 }
 
-/** A folder key names no path, so any folder may be in WSL. */
-function mayBeWslWorkspace(workspaceId: string): boolean {
+/**
+ * A folder key names no path, so any folder may be in WSL. A WSL project's worktree may sit on a
+ * Windows drive, so its project's path counts too.
+ */
+function mayBeWslWorkspace(workspaceId: string, repos: readonly WslMoveRepoRow[]): boolean {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     return true
   }
-  const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
-  const path = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  return path !== undefined && mayBeInWslWithoutLookup(path)
+  const parsed = splitWorktreeIdForFilesystem(
+    scope?.type === 'worktree' ? scope.worktreeId : workspaceId
+  )
+  return (
+    parsed !== null &&
+    (mayBeInWslWithoutLookup(parsed.worktreePath) ||
+      repos.some(
+        (repo) =>
+          repo.id === parsed.repoId && isLocalWslMoveRow(repo) && mayBeInWslWithoutLookup(repo.path)
+      ))
+  )
 }

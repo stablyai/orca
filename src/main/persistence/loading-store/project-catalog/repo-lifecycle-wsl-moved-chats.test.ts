@@ -223,6 +223,111 @@ it("keeps tabs that may be a moved project's, and drops ordinary ones, when one 
   })
 })
 
+describe('with one move record unreadable and the move not in the moved-chat record', () => {
+  const REPO_PATH = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\unproven'
+  const MAIN = `unproven::${REPO_PATH}`
+  const ON_DRIVE = 'unproven::C:\\trees\\wt'
+  const WINDOWS = 'windows::C:\\dev\\windows'
+  const workspaces = [MAIN, ON_DRIVE, WINDOWS]
+  const byWorkspace = <T>(value: (workspace: string, index: number) => T): Record<string, T> =>
+    Object.fromEntries(workspaces.map((id, index) => [id, value(id, index)]))
+
+  async function openStore(contentType: 'terminal' | 'editor' = 'terminal') {
+    const state = JSON.parse(profile(true, false))
+    return openTopologyStore(
+      await setUp({ unreadableJournal: true }),
+      JSON.stringify({
+        ...state,
+        repos: [...state.repos, repo('unproven', REPO_PATH), repo('windows', 'C:\\dev\\windows')],
+        workspaceSession: {
+          ...state.workspaceSession,
+          tabsByWorktree: byWorkspace((worktreeId, index) =>
+            contentType === 'editor'
+              ? []
+              : [
+                  {
+                    id: `t${index}`,
+                    ptyId: null,
+                    worktreeId,
+                    title: 'Terminal',
+                    customTitle: null,
+                    color: null,
+                    sortOrder: 0,
+                    createdAt: 0
+                  }
+                ]
+          ),
+          unifiedTabs: byWorkspace((worktreeId, index) => [
+            {
+              ...chatTab(worktreeId),
+              id: `t${index}`,
+              entityId: `t${index}`,
+              groupId: `g${index}`,
+              contentType
+            }
+          ]),
+          tabGroups: byWorkspace((worktreeId, index) => [
+            { id: `g${index}`, worktreeId, activeTabId: `t${index}`, tabOrder: [`t${index}`] }
+          ])
+        }
+      })
+    )
+  }
+  type Store = Awaited<ReturnType<typeof openStore>>
+  const savedTabs = (store: Store, workspace: string): string[] => {
+    const session = store.getWorkspaceSession()
+    return [
+      ...(session.unifiedTabs?.[workspace] ?? []).map((tab) => tab.id),
+      ...(session.tabsByWorktree[workspace] ?? []).map((tab) => tab.id)
+    ]
+  }
+
+  it("keeps a WSL project's workspace on a Windows drive when a window save omits it", async () => {
+    const store = await openStore()
+
+    store.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      tabsByWorktree: {},
+      unifiedTabs: {},
+      tabGroups: {}
+    })
+
+    expect(savedTabs(store, ON_DRIVE)).toEqual(['t1', 't1'])
+    expect(savedTabs(store, WINDOWS)).toEqual([])
+  })
+
+  it('closes the last tab of a workspace for good', async () => {
+    const store = await openStore()
+
+    const reply = await store.applyLayoutCommand(
+      { type: 'closeTabs', workspace: MAIN, tabIds: ['t0'], force: true },
+      ['local']
+    )
+
+    expect(reply.ok).toBe(true)
+    expect(savedTabs(store, MAIN)).toEqual([])
+  })
+
+  it('leaves no copy behind when the last tab moves to another workspace', async () => {
+    const store = await openStore('editor')
+
+    const reply = await store.applyLayoutCommand(
+      {
+        type: 'moveTabToWorkspace',
+        workspace: MAIN,
+        toWorkspace: WINDOWS,
+        groupId: 'g2',
+        tabs: [{ tabId: 't0', newTabId: 't0', newEntityId: '/notes.md' }]
+      },
+      ['local']
+    )
+
+    expect(reply).toMatchObject({ ok: true })
+    expect(savedTabs(store, MAIN)).toEqual([])
+    expect(savedTabs(store, WINDOWS)).toContain('t0')
+  })
+})
+
 describe('with neither the journal nor the record readable', () => {
   async function unreadableStore(state: string) {
     const dir = await setUp({ unreadableJournal: true })
