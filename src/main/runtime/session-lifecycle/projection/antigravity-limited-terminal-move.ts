@@ -5,8 +5,9 @@ import type { AgyTerminal, LimitedAgyRecovery } from './antigravity-running-pane
 type Deps = {
   canRestart: (terminal: AgyTerminal, pane: AutomaticSwitchTerminalPane) => boolean
   isStillRunning: (ptyId: string) => boolean
-  /** Picks `terminals` once earlier switches are planned, then restarts them without Continue. */
-  restart: (terminals: () => readonly AgyTerminal[]) => Promise<unknown>
+  /** Picks `terminals` once earlier switches are planned, then restarts them without Continue
+   *  while `wanted`. */
+  restart: (terminals: () => readonly AgyTerminal[], wanted: () => boolean) => Promise<unknown>
 }
 
 const toPane = ({ limitedPaneKey: paneKey, pty, session }: AgyTerminal) =>
@@ -52,14 +53,10 @@ export class LimitedAgyTerminalMove {
     }
     const owed = new Set(terminals.map(({ pty }) => pty.ptyId))
     this.owed = owed
+    const wanted = () => this.owed === owed
+    const left = (t: AgyTerminal) => this.deps.isStillRunning(t.pty.ptyId) && this.canRestart(t)
     const restartLeftBehind = () =>
-      this.deps.restart(() => {
-        if (this.owed !== owed) {
-          return []
-        }
-        this.owed = undefined
-        return terminals.filter((t) => this.deps.isStillRunning(t.pty.ptyId) && this.canRestart(t))
-      })
+      this.deps.restart(() => (wanted() ? terminals.filter(left) : []), wanted)
     void done.then(restartLeftBehind, restartLeftBehind)
     const restarting = terminals.filter(this.canRestart).length
     return {

@@ -509,11 +509,12 @@ it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is 
 })
 
 it.each([
-  ['restart', 1],
-  ['keep', 0]
+  ['restart', 'recovery', 1],
+  ['restart', 'no recovery', 1],
+  ['keep', 'recovery', 0]
 ] as const)(
-  'restarts a limited terminal recovery left behind, unless a later switch chose otherwise (%s)',
-  async (later, launches) => {
+  'restarts a limited terminal recovery left behind, unless a later switch chose otherwise (%s, %s)',
+  async (later, laterRecovery, launches) => {
     const { runtime, events, restarts } = await runtimeWithAgyTerminal()
     runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
     vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockReturnValue([
@@ -537,7 +538,9 @@ it.each([
         from,
         to,
         runningSessions,
-        recoverLimited: { terminal, done: recovery[done].promise }
+        ...(done === 0 || laterRecovery === 'recovery'
+          ? { recoverLimited: { terminal, done: recovery[done].promise } }
+          : {})
       })
     }
     const moved = { runningSessions: { restarting: 1, notMoved: 0 } }
@@ -546,7 +549,7 @@ it.each([
     expect(await pick('next', 'last', later, 1)).toEqual(later === 'restart' ? moved : {})
     recovery[0].resolve()
     await new Promise(setImmediate)
-    expect(restarts).not.toHaveBeenCalled()
+    expect(restarts).toHaveBeenCalledTimes(laterRecovery === 'recovery' ? 0 : 1)
     recovery[1].resolve()
     await new Promise(setImmediate)
     expect(restarts).toHaveBeenCalledTimes(launches)

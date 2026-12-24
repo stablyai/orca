@@ -43,8 +43,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       this.canRestartAgy(terminal) && this.capturePaneRestartWorker(pane).eligible(),
     isStillRunning: (ptyId) =>
       this.agyTerminalNotes.has(ptyId) && this.ptysById.get(ptyId)?.connected === true,
-    restart: (terminals) =>
-      this.planAgy(async () => this.restartAgyTerminals(terminals()), undefined)
+    restart: (terminals, wanted) =>
+      this.planAgy(async () => this.restartAgyTerminals(terminals(), wanted), undefined)
   })
 
   onAntigravityAccountSwitched = (
@@ -156,7 +156,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     const recovery = policy === 'restart' ? change.recoverLimited : undefined
     const limited = recovery && (await limitedAgyTerminals(recovery, off, change.to))
     const ordinary = limited ? off.filter((terminal) => !limited.has(terminal)) : off
-    const moved = this.moveAgyTerminals(ordinary, { from, to: change.to, policy })
+    const moved = this.moveAgyTerminals(ordinary, { from, to: change.to, policy }, carried)
     const owed = [...(limited ?? [])].filter(
       (t) => AGY_HOST_SELECTION.matchesMoveFrom(t.account, from) || carried?.has(t.pty.ptyId)
     )
@@ -166,10 +166,13 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
 
   private moveAgyTerminals(
     terminals: readonly AgyTerminal[],
-    move: NonNullable<typeof this.askedAgyMove> & { policy: ClaudeAccountSwitchRunningSessions }
+    move: NonNullable<typeof this.askedAgyMove> & { policy: ClaudeAccountSwitchRunningSessions },
+    carried?: ReadonlySet<string>
   ): ClaudeHostRunningSessionsMove | undefined {
-    const onPrevious = terminals.filter((t) =>
-      AGY_HOST_SELECTION.matchesMoveFrom(t.account, move.from)
+    const onPrevious = terminals.filter(
+      (t) =>
+        AGY_HOST_SELECTION.matchesMoveFrom(t.account, move.from) ||
+        (move.policy === 'restart' && carried?.has(t.pty.ptyId))
     )
     if (move.policy === 'keep' || onPrevious.length === 0) {
       return undefined
@@ -187,14 +190,17 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
 
   /** Restarts each terminal one at a time, resuming its conversation or starting a new one when
    *  none is known; says what it did. */
-  private restartAgyTerminals(terminals: readonly AgyTerminal[]): ClaudeHostRunningSessionsMove {
+  private restartAgyTerminals(
+    terminals: readonly AgyTerminal[],
+    wanted = () => true
+  ): ClaudeHostRunningSessionsMove {
     const restart = terminals.filter(this.canRestartAgy)
     const fresh = restart.filter((terminal) => terminal.session === null).length
     // Why not awaited by the switch: each stop can take seconds, past the client's timeout.
     this.agyPaneRestarts = this.agyPaneRestarts
       .then(async () => {
         for (const { pty, session } of restart) {
-          await this.restartAgyTerminal(pty.ptyId, session)
+          await this.restartAgyTerminal(pty.ptyId, session, wanted)
         }
       })
       .catch((error: unknown) =>
@@ -209,12 +215,17 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
 
   private canRestartAgy = ({ pty }: AgyTerminal) => this.restartRefusalBeforeStop(pty) === null
 
-  private async restartAgyTerminal(ptyId: string, session: AgentProviderSessionMetadata | null) {
+  private async restartAgyTerminal(
+    ptyId: string,
+    session: AgentProviderSessionMetadata | null,
+    wanted = () => true
+  ) {
     try {
       const r = await this.restartAgentPaneInPlace(
         ptyId,
         { agent: 'antigravity', providerSession: session },
-        () => this.agyTerminalStillMoves(ptyId, session)
+        () => this.agyTerminalStillMoves(ptyId, session),
+        wanted
       )
       if (r.ok) {
         this.forgetAgyInvocation(ptyId)
