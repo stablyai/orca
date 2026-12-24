@@ -54,6 +54,17 @@ export function missingBotQuestions(
   if (read.earlier === null) {
     return null
   }
+  // A healthy watch usually checks one question and has nothing to fetch.
+  if (questionIds.length < 16) {
+    let missing: Set<string> | null = null
+    for (const id of questionIds) {
+      if (id !== undefined && !read.events.some((event) => event.id === id)) {
+        missing ??= new Set()
+        missing.add(id)
+      }
+    }
+    return missing
+  }
   const missing = new Set(questionIds)
   missing.delete(undefined)
   removeSeenQuestions(missing, read.events)
