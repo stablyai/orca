@@ -25616,6 +25616,8 @@
           "noWorkspaces": "Çalışma alanı bulunamadı.",
           "fallbackRepository": "bir repository",
           "gitListFailed": "Git worktree'leri listeleyemedi",
+          "sharedReasonWithMore_other": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi: {{reason}}. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
+          "sharedReasonWithMore_one": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi: {{reason}}. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsWithMore_other": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsWithMore_one": "{{count}} repository ({{names}}, +{{moreCount}} tane daha) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsCount_other": "{{count}} repository ({{names}}) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
@@ -29100,7 +29102,7 @@
     "wslMoveInstallHeld": "Bir proje WSL ana makinesine taşınıyor. Taşıma bittiğinde güncellemeyi yükleyin.",
     "wslMoveUndoInstallHeld": "Bir proje WSL ana makinesinden geri getiriliyor. Bu bittiğinde güncellemeyi yükleyin.",
     "failure": {
-      "automaticInstallTerminalBusy": "Yeniden başlatma bazı terminalleri kapatır. Orca daha sonraki bir güncelleme denetiminde yeniden dener.",
+      "automaticInstallTerminalBusy": "Şimdi yeniden başlatmak devam eden işleri kesintiye uğratır. Orca daha sonraki bir güncelleme denetiminde yeniden dener.",
       "macStagingTimeout": "macOS hâlâ güncellemeyi hazırlıyor. Bu durum sürerse Orca’dan çıkıp uygulamayı yeniden açın.",
       "automaticInstallCheckpointFailed": "Orca, yeniden başlamadan önce geçerli pencereyi kaydedemedi. Güncellemeyi yeniden yüklemeyi deneyin.",
       "releaseNotReady": "Bu cihaz için daha yeni bir sürüm henüz kullanıma sunulmadı. Daha sonra tekrar kontrol edin.",
@@ -30777,6 +30779,9 @@
       "firstUse": "İlk cihazınızı seçin. Orca bu bilgisayarda başarılı seçimleri hatırlar.",
       "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin.",
       "firstUseOnServer": "İlk cihazınızı seçin. Orca {{host}} üzerinde seçip başarıyla bağlandığınız cihazları hatırlar."
+    },
+    "menu": {
+      "chooseDevice": "Emülatör cihazı seç…"
     },
     "picker": {
       "starting": "Başlatılıyor",
@@ -34756,6 +34761,7 @@
         "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
         "manualGeneric": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin.",
         "apiRefused": "{{service}} bağlantıyı reddetti: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} {{host}} üzerinde bu ortam değişkenini düzeltin veya kaldırın, ardından Orca’yı yeniden başlatın.",
         "platformPolicy": "{{service}} bu uygulamayı engelledi (platform politikası).",
         "botFeatureDisabled": "{{service}} Developer Console'da bu uygulama için bot özelliğini açın.",
         "network": "{{service}} ile iletişim kurulamadı (ağ veya proxy)."

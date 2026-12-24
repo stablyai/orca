@@ -2,12 +2,12 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { resolveWorktreeIncludePaths } from '../../git/worktrees/content-paths/worktree-include-file'
 import { resolveWorktreeSharedDirectories } from '../../git/worktrees/content-paths/worktree-shared-directories'
-import { formatWorktreeIncludeCopyWarning } from '../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
+import { formatWorktreeIncludeCopyWarning } from '../linked-paths/worktree-include-copy-budget'
 import {
   createWorktreeCopiedPaths,
   createWorktreeLinkedPaths,
   createWorktreeSharedPaths
-} from '../../ipc/worktrees/linked-paths/worktree-symlinks'
+} from '../linked-paths/worktree-symlinks'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 
 /** Repo-configured files a fresh checkout lacks: symlinks, shared directories and .worktreeinclude copies. */

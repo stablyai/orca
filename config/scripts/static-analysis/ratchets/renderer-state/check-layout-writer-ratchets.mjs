@@ -364,7 +364,7 @@ function isSubscriptionField(literal) {
     call.arguments[index] === argument &&
     (fields
       ? /^(?:useAppStoreFields(?:When)?|subscribeAppStoreKeys)$/.test(hook)
-      : /^useAppStore(?:Key(?:When)?|Entry)$/.test(hook))
+      : /^(?:useAppStoreKey(?:When)?|(?:use|subscribe)AppStoreEntry)$/.test(hook))
   )
 }
 

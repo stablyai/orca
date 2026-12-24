@@ -57,9 +57,12 @@ device.
 | -------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | List devices + AVDs  | `ORCA emulator devices --json`                                                  | Every backend's devices with a platform column, booted and shutdown.                                                      |
 | Attach / make active | `ORCA emulator attach <avd-name-or-serial> --json`                              | Given an AVD name, boots it first. Makes the device active for the worktree.                                              |
+| Tap by label         | `ORCA emulator tap --label "Log in" --json`                                     | Exact label. Fails when none or several on-screen elements match, or the element is disabled.                             |
+| Wait for a label     | `ORCA emulator wait --label "Welcome" --json`                                   | 10 s by default, `--timeout-ms` changes it; `--gone` waits until it leaves the screen.                                    |
 | Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
 | Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | Follows every point over the stream; the adb fallback swipes first point to last.                                         |
 | Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
+| Press keyboard key   | `ORCA emulator key ArrowUp --json`                                              | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, arrows, `Home`, `End`, `PageUp`, `PageDown`.                    |
 | Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
 | Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
 | Shake                | `ORCA emulator shake --json`                                                    | Emulators only; physical phones fail with `emulator_unsupported`. Takes about 1.5 s.                                      |
@@ -73,6 +76,10 @@ device.
 | Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
 | Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted and ends Orca's session. For a device that was already running.                                  |
 | Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the emulator down. For one `attach` booted for you.                                            |
+| List emulator tabs   | `ORCA emulator tabs --worktree all --json`                                      | Every open emulator tab; one without a `deviceUdid` has no session.                                                       |
+| Close the tab        | `ORCA emulator close-tab --json`                                                | Closes this worktree's emulator tab as the user would; `tab_pinned` means leave it.                                       |
+| Stop, close tab      | `ORCA emulator kill --close-tab --json`                                         | `shutdown` takes it too. A pinned tab refuses the command before anything stops.                                          |
+| Show it in a split   | `ORCA emulator attach <device> --split --json`                                  | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                          |
 
 ## Targeting
 

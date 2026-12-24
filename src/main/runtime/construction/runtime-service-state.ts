@@ -53,8 +53,6 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   ): Iterable<RuntimeLeafRecord>
   protected abstract alternateScreenGridPreview(ptyId: string | null, preview: string): string
   protected readonly stopRequestedPtyIds = new Set<string>()
-  /** Worktrees removed outside Orca whose terminals it is stopping: nobody asked to close those. */
-  protected readonly missingWorktreeStops = new Set<string>()
 
   protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()
 
@@ -138,7 +136,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getTabTitle: (tabId) => this.tabs.get(tabId)?.title ?? null,
     getTopologyRevision: (worktreeId) => this.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (targetWorktreeId, terminals, worktrees, queriedHostIds) =>
-      this.buildTerminalListHostScope(targetWorktreeId, terminals, worktrees, queriedHostIds),
+      this.terminalHostScope.build(targetWorktreeId, terminals, worktrees, queriedHostIds),
     isSleptAgentLeaf: (leaf) => this.isSleptAgentLeaf(leaf),
     unmountedSleptAgents: (worktreeId, handles) => this.unmountedSleptAgents(worktreeId, handles),
     listsEveryPane: (id) => mainListsEveryPane(this, id)
@@ -151,7 +149,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     selectRepos: (selector) => this.selectReposBySelector(selector),
     // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.
     scanRepo: (repo) => this.listRepoWorktreesForListing(repo, undefined, { claimsHygiene: true }),
-    listKnownHostIds: () => this.listKnownExecutionHostIds()
+    listKnownHostIds: () => this.terminalHostScope.knownHostIds()
   })
 
   protected abstract readonly ptyForegroundAgent: RuntimePtyForegroundAgent

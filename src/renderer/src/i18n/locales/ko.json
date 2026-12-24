@@ -24509,6 +24509,8 @@
           "noWorkspaces": "워크스페이스를 찾을 수 없습니다.",
           "fallbackRepository": "저장소",
           "gitListFailed": "Git이 워크트리 목록을 가져올 수 없습니다.",
+          "sharedReasonWithMore_one": "저장소 {{count}}개({{names}} 외 {{moreCount}}개)를 확인할 수 없습니다: {{reason}}. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
+          "sharedReasonWithMore_other": "저장소 {{count}}개({{names}}, 외 {{moreCount}}개)를 확인하지 못했습니다: {{reason}}. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "multipleErrorsWithMore_one": "저장소 {{count}}개({{names}} 외 {{moreCount}}개)를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
           "multipleErrorsWithMore_other": "저장소 {{count}}개({{names}}, 외 {{moreCount}}개)를 확인하지 못했습니다. 일부 워크스페이스가 누락되었을 수 있습니다. 새로고침하여 다시 시도하세요.",
           "multipleErrorsCount_one": "저장소 {{count}}개({{names}})를 확인할 수 없습니다. 일부 워크스페이스가 빠졌을 수 있습니다. 새로고침한 뒤 다시 시도하세요.",
@@ -29185,7 +29187,7 @@
     "wslMoveInstallHeld": "프로젝트를 WSL 호스트로 옮기는 중입니다. 이동이 끝난 후 업데이트를 설치하세요.",
     "wslMoveUndoInstallHeld": "프로젝트를 WSL 호스트에서 다시 가져오는 중입니다. 완료된 후 업데이트를 설치하세요.",
     "failure": {
-      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Orca는 이후 업데이트를 확인할 때 다시 시도합니다.",
+      "automaticInstallTerminalBusy": "지금 다시 시작하면 진행 중인 작업이 중단됩니다. Orca가 나중에 업데이트를 확인할 때 다시 시도합니다.",
       "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Orca를 종료한 뒤 다시 여세요.",
       "automaticInstallCheckpointFailed": "Orca가 다시 시작하기 전에 현재 창을 저장하지 못했습니다. 업데이트를 다시 설치해 보세요.",
       "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요.",
@@ -30904,6 +30906,9 @@
       "firstUse": "첫 기기를 선택하세요. Orca는 이 컴퓨터에서 정상적으로 선택한 기기를 기억합니다.",
       "missingOnServer": "저장된 기기가 더 이상 {{host}}에 없습니다. 다른 기기를 선택하세요.",
       "firstUseOnServer": "첫 기기를 선택하세요. Orca는 {{host}}에서 정상적으로 선택한 기기를 기억합니다."
+    },
+    "menu": {
+      "chooseDevice": "에뮬레이터 기기 선택…"
     },
     "picker": {
       "choose": "에뮬레이터 선택",
@@ -34974,6 +34979,7 @@
         "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
         "manualGeneric": "{{service}}에 연결하지 못했습니다. 다시 시도하세요.",
         "apiRefused": "{{service}}에서 연결을 거부했습니다: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} {{host}}에서 이 환경 변수를 수정하거나 제거한 다음 Orca를 다시 시작하세요.",
         "platformPolicy": "{{service}}에서 이 앱을 차단했습니다(플랫폼 정책).",
         "botFeatureDisabled": "{{service}} 개발자 콘솔에서 이 앱의 봇 기능을 켜세요.",
         "network": "{{service}}에 연결할 수 없습니다(네트워크 또는 프록시)."

@@ -98,7 +98,6 @@
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:wildcard
 2 src/renderer/src/components/dashboard/AgentDashboardDrawer.tsx:wildcard
 1 src/renderer/src/components/dashboard/popout-bridge/useDashboardPopoutBridge.ts:wildcard
-5 src/renderer/src/components/dashboard/rows/use-agent-row-conversation-name.ts:wildcard
 1 src/renderer/src/components/dashboard/rows/use-claude-agent-row-view.ts:wildcard
 1 src/renderer/src/components/dashboard/snapshot/useLiveDashboardSnapshot.ts:acknowledgedAgentsByPaneKey
 1 src/renderer/src/components/dashboard/snapshot/useLiveDashboardSnapshot.ts:paneForegroundAgentByPaneKey
@@ -472,7 +471,6 @@
 4 src/renderer/src/components/wsl-host-stopped/use-stopped-wsl-host.ts:wildcard
 1 src/renderer/src/components/wsl-move/WslBridgeCards.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslBridgeMovePrompts.tsx:wildcard
-1 src/renderer/src/components/wsl-move/WslBridgeRemovalNotices.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogController.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogModal.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveProjectMenuItem.tsx:wildcard
