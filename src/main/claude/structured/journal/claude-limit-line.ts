@@ -11,13 +11,23 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+// Inside a CLI 429 wrapper, the remainder must read as the whole limit sentence, not prose.
+const WRAPPED_HIT_LINE =
+  /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit(?:\.| ?· ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?\.?)?$/i
 const LIMIT_METERS = new Map([
   ['session', 'five_hour'],
+  ['5-hour', 'five_hour'],
   ['weekly', 'seven_day'],
   ['fable', 'seven_day_overage_included'],
   ['opus', 'seven_day_opus'],
   ['sonnet', 'seven_day_sonnet']
 ])
+// Failed 429s wrap the limit line behind the CLI's own prefix; gateways may prepend up to three
+// colon-delimited labels and append an HTTP 429 error trailer.
+const CLI_429_PREFIX = /^API Error: Request rejected \(429\) · */
+const GATEWAY_LABELS =
+  /^(?:[^\s:\n][^:\n]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/i
+const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)$/
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
 export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
   ['five_hour', '5h'],
@@ -36,17 +46,18 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
 export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {
   const trimmed = text.trim()
-  const legacy = LEGACY_LIMIT.exec(trimmed)?.[1]
+  const line = unwrapCli429LimitLine(trimmed) ?? trimmed
+  const legacy = LEGACY_LIMIT.exec(line)?.[1]
   if (legacy) {
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
     return resetsAt ? { resetsAt } : {}
   }
-  const meter = hitLimitMeter(trimmed)
+  const meter = hitLimitMeter(line)
   if (meter === null) {
     return null
   }
   const scope = meter && CLAUDE_LIMIT_SCOPES.get(meter)
-  const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
+  const resetsAt = usageLimitResetsAt(claudeResetAt(line, now), now)
   return (
     usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
     (resetsAt ? { resetsAt } : {})
@@ -55,7 +66,25 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
 
 /** The rate-limit meter a limit line names, so later rate_limit_events for it clear its refusal. */
 export function claudeLimitLineMeter(text: string): string | undefined {
-  return hitLimitMeter(text.trim()) ?? undefined
+  const trimmed = text.trim()
+  return hitLimitMeter(unwrapCli429LimitLine(trimmed) ?? trimmed) ?? undefined
+}
+
+/** Unwraps a recognized limit line carried inside the CLI's own 429 wrapper; null otherwise. */
+function unwrapCli429LimitLine(trimmed: string): string | null {
+  if (!CLI_429_PREFIX.test(trimmed)) {
+    return null
+  }
+  let body = trimmed.replace(CLI_429_PREFIX, '')
+  const trailer = GATEWAY_TRAILER.exec(body)
+  if (trailer) {
+    if (trailer[1] !== '429') {
+      return null
+    }
+    body = body.slice(0, trailer.index)
+  }
+  const candidate = body.replace(GATEWAY_LABELS, '').trim()
+  return LEGACY_LIMIT.test(candidate) || WRAPPED_HIT_LINE.test(candidate) ? candidate : null
 }
 
 /** The meter a "You've hit your … limit" line names; null when the text is no such line. */
