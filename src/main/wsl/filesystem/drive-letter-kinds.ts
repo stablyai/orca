@@ -22,8 +22,8 @@ const TIMEOUT_MS = 5_000
 const UNANSWERED_RECHECK_MS = 60_000
 
 /**
- * HKCU\Network's saved mapping, or the device type of a letter without one. Windows is then asked
- * what this logon has at each saved or network letter, which wins. None opens the drive.
+ * HKCU\Network's saved mapping, or the device type of a letter without one, for letters this
+ * logon's own answer didn't settle. Opens no drive.
  */
 export function driveKindsScript(letters: readonly string[]): string {
   const list = letters.map((letter) => `'${letter}'`).join(',')
@@ -51,8 +51,8 @@ export function parseDriveKinds(output: string, letters: readonly string[]): Dri
 // No drive there now (an unplugged disk, a removed subst), an optical drive or a RAM disk: never a WSL share.
 const NEVER_WSL_TYPES = new Set(['NoRootDirectory', 'CDRom', 'Ram'])
 
-/** Letters this logon may map otherwise than the script says: a saved mapping can be out of date. */
-function lettersToAskWindows(output: string, letters: readonly string[]): string[] {
+/** Letters with a saved or network mapping: only this logon's own answer can name those. */
+function mappedLetters(output: string, letters: readonly string[]): string[] {
   return output.split(/\r?\n/).flatMap((line) => {
     const [letter = '', type = '', remote = ''] = line.trim().split('|')
     return (type === 'Network' || remote.trim()) && letters.includes(letter) ? [letter] : []
@@ -100,23 +100,41 @@ let failure: { at: number; backoffMs: number } | null = null
 let inFlight: Promise<void> | null = null
 const unnamedWarned = new Set<string>()
 
+function isBackingOff(deps: DriveKindDeps): boolean {
+  return failure !== null && deps.now() - failure.at < failure.backoffMs
+}
+
+/** Windows first, in-process; PowerShell only for the letters it can't settle, so a slow one hides no answer. */
 async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<void> {
-  const output = await deps.run(driveKindsScript(letters)).catch(() => null)
+  const connections = await readWindowsDriveConnections(letters)
+  const unsettled: string[] = []
+  for (const letter of letters) {
+    const connection = connections.get(letter)
+    if (typeof connection === 'object' || connection === 'local') {
+      settleDriveConnection(letter, connection, null, deps.now())
+    } else {
+      unsettled.push(letter)
+    }
+  }
+  if (unsettled.length === 0 || isBackingOff(deps)) {
+    return
+  }
+  const output = await deps.run(driveKindsScript(unsettled)).catch(() => null)
   if (output === null) {
     const backoffMs = Math.min((failure?.backoffMs ?? FIRST_BACKOFF_MS / 2) * 2, MAX_BACKOFF_MS)
     failure = { at: deps.now(), backoffMs }
     return
   }
   failure = null
-  const asked = lettersToAskWindows(output, letters)
-  const connections = await readWindowsDriveConnections(asked)
-  const kinds = new Map(parseDriveKinds(output, letters).map((kind) => [kind.letter, kind]))
+  const mapped = new Set(mappedLetters(output, unsettled))
+  const kinds = new Map(parseDriveKinds(output, unsettled).map((kind) => [kind.letter, kind]))
   const neverWsl = neverWslLetters(output)
   const at = deps.now()
-  for (const letter of letters) {
+  for (const letter of unsettled) {
     const kind = kinds.get(letter)
     const connection =
-      connections.get(letter) ?? (kind ? 'local' : neverWsl.has(letter) ? 'absent' : 'unnamed')
+      (mapped.has(letter) ? connections.get(letter) : undefined) ??
+      (kind ? 'local' : neverWsl.has(letter) ? 'absent' : 'unnamed')
     settleDriveConnection(letter, connection, kind?.share ?? null, at)
   }
 }
@@ -182,12 +200,11 @@ export async function classifyDriveLetters(
       const answer = answers.get(letter)
       return !answer || deps.now() - answer.at >= maxAgeMs || answer.at < settledSince
     })
-  // Queued behind any run in flight; its answers may already cover these letters.
-  while (inFlight) {
+  // Queued behind any run in flight, unless its answers already cover these letters.
+  while (inFlight && unsettled().length > 0) {
     await inFlight
   }
-  const backingOff = failure !== null && deps.now() - failure.at < failure.backoffMs
-  if (unsettled().length > 0 && !backingOff) {
+  if (unsettled().length > 0) {
     inFlight = settle(unsettled(), deps).finally(() => {
       inFlight = null
     })
