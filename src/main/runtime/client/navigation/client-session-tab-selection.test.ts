@@ -67,3 +67,70 @@ describe('closed chat tabs across clients', () => {
     ).toEqual([CHAT_ID])
   })
 })
+
+it('keeps the moved active tab selected in its destination group after closing the other group', () => {
+  const selections = new ClientSessionTabSelectionStore()
+  const client = 'phone'
+  const initial: RuntimeMobileSessionTabsResult = {
+    worktree: WORKTREE,
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: 'L',
+    activeTabId: 'A::1',
+    activeTabType: 'terminal',
+    tabGroups: [
+      { id: 'L', activeTabId: 'A', tabOrder: ['A', 'B'] },
+      { id: 'R', activeTabId: 'C', tabOrder: ['C'] }
+    ],
+    tabGroupLayout: {
+      type: 'split',
+      direction: 'horizontal',
+      first: { type: 'leaf', groupId: 'L' },
+      second: { type: 'leaf', groupId: 'R' }
+    },
+    tabs: ['A', 'B', 'C'].map((id) => ({
+      type: 'terminal',
+      id: `${id}::1`,
+      title: id,
+      parentTabId: id,
+      leafId: '1',
+      status: 'pending-handle',
+      terminal: null,
+      isActive: id === 'A'
+    }))
+  }
+  const moved: RuntimeMobileSessionTabsResult = {
+    ...initial,
+    snapshotVersion: 2,
+    tabGroups: [
+      { id: 'L', activeTabId: 'A', tabOrder: ['A'] },
+      { id: 'R', activeTabId: 'C', tabOrder: ['C', 'B'] }
+    ]
+  }
+  const closed: RuntimeMobileSessionTabsResult = {
+    ...moved,
+    snapshotVersion: 3,
+    activeGroupId: 'R',
+    activeTabId: 'C::1',
+    tabGroups: [{ id: 'R', activeTabId: 'C', tabOrder: ['C', 'B'] }],
+    tabGroupLayout: { type: 'leaf', groupId: 'R' },
+    tabs: moved.tabs
+      .filter((tab) => tab.id !== 'A::1')
+      .map((tab) => ({ ...tab, isActive: tab.id === 'C::1' }))
+  }
+
+  selections.project(initial, client)
+  selections.activate(initial, client, 'B::1')
+
+  const projected = selections.project(moved, client)
+  expect(projected).toMatchObject({
+    activeTabId: 'B::1',
+    activeGroupId: 'R',
+    tabGroups: [{ id: 'L' }, { id: 'R', activeTabId: 'B' }]
+  })
+
+  selections.activate(moved, client, 'A::1')
+  selections.forgetTabs(WORKTREE, ['A', 'A::1'])
+
+  expect(selections.project(closed, client).activeTabId).toBe('B::1')
+})

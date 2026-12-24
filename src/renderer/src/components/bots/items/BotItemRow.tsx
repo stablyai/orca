@@ -15,7 +15,6 @@ import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  botItemTitleSnippet,
   sameBotItemSearchMatch,
   type BotItemSearchMatch
 } from '../../../../../shared/bots/bot-items-search'
@@ -27,7 +26,7 @@ import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
+import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
@@ -59,6 +58,8 @@ type BotItemRowProps = {
   listItem?: boolean
   /** Highlight ranges while searching the Items list. */
   searchMatch?: BotItemSearchMatch
+  /** First search match: quietly highlighted while the search field has focus, opened by Enter. */
+  enterTarget?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -87,6 +88,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
     Object.keys(a.question ?? {}).join() === Object.keys(b.question ?? {}).join(),
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
+  commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   links: (a, b, now) =>
@@ -155,7 +157,8 @@ function BotItemRowView({
   person = null,
   tabbable = true,
   listItem = true,
-  searchMatch
+  searchMatch,
+  enterTarget = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -184,10 +187,6 @@ function BotItemRowView({
     HTMLDivElement,
     HTMLButtonElement
   >()
-  const titleSnippet =
-    searchMatch && searchMatch.titleRanges.length > 0
-      ? botItemTitleSnippet(item.title, searchMatch.titleRanges)
-      : null
   return (
     <div
       ref={rowRef}
@@ -195,6 +194,9 @@ function BotItemRowView({
       data-bot-item={item.number}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        BOT_ITEM_ROW_FOCUS_RING,
+        enterTarget &&
+          '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
       )}
     >
@@ -232,7 +234,7 @@ function BotItemRowView({
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
           aria-describedby={descriptionText ? questionId : undefined}
-          className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
@@ -245,8 +247,8 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {titleSnippet ? (
-                    <BotSearchMarkedText text={titleSnippet.text} ranges={titleSnippet.ranges} />
+                  {searchMatch && searchMatch.titleRanges.length > 0 ? (
+                    <BotSearchMarkedText text={item.title} ranges={searchMatch.titleRanges} />
                   ) : (
                     item.title
                   )}

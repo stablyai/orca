@@ -61,7 +61,7 @@ export function botPermissionNotes(
       mode === 'full-access' ? 'codexNoSandbox' : mode === 'auto' ? 'codexOwnSandbox' : 'codexAsk'
     )
   }
-  // Approvals are answered in the thread by whoever asked, except group-only askers (owner only).
+  // Approvals are answered in the thread by whoever asked, except apps and group-only askers (owner only).
   if (mode !== 'full-access') {
     notes.push(
       approvers === 'owner'
@@ -198,6 +198,13 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   discord: 'reachDiscord',
   telegram: 'reachTelegram',
   lark: 'reachLark'
+}
+
+/** The access confirm's line for the connector itself. */
+export const CONNECTOR_CONFIRM_COPY: Record<BotAccessConnector, BotAccessCopyId> = {
+  ...CONNECTOR_REACH_COPY,
+  linear: 'confirmLinear',
+  github: 'confirmGitHub'
 }
 
 /** One line of the desktop's access confirm: shorter than a reach line, with no detail under it. */

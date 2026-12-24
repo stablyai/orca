@@ -3,15 +3,11 @@
 import { formatBotItemNumber, type BotItem } from './bot-items'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from './bot-item-groups'
 import {
-  botPurposeSnippet,
   indexText,
   matchIndexed,
   parseBotSearchQuery,
   type BotSearchRange
 } from './bot-sidebar-search'
-
-/** Characters kept before a title match so a one-line row keeps the hit visible. */
-export const BOT_ITEM_TITLE_SNIPPET_LEAD = 10
 
 export type BotItemSearchMatch = {
   titleRanges: readonly BotSearchRange[]
@@ -104,8 +100,4 @@ export function createBotItemsSearchIndex(
     lastResult = { groups: nextGroups, matches }
     return lastResult
   }
-}
-
-export function botItemTitleSnippet(title: string, ranges: readonly BotSearchRange[]) {
-  return botPurposeSnippet(title, ranges, BOT_ITEM_TITLE_SNIPPET_LEAD)
 }
