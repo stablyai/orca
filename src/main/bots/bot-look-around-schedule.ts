@@ -37,12 +37,12 @@ function firstAllowedAt(setting: BotLookAround, armedAt: number): number {
  *  A slot the host slept through is caught up on its first awake tick until the next slot, the
  *  same day; a look the host's sleep cut short leaves its slot to be tried again. */
 export function lookAroundDueAt(
-  bot: Pick<Bot, 'id' | 'lookAround'>,
+  bot: Pick<Bot, 'id' | 'lookAround'> & Partial<Pick<Bot, 'agent'>>,
   state: BotLookState,
   now: number,
   /** False reads a slot waiting out its retry after a look sleep cut short as due, for Up next. */
   retrySpacing = true,
-  /** The bot agent's selected saved account (see `usageLimitedUntil`). */
+  /** The Look around agent's selected saved account (see `usageLimitedUntil`). */
   selectedAccount?: string
 ): number | null {
   if (state.armedAt === undefined) {
@@ -60,7 +60,7 @@ export function lookAroundDueAt(
     slot < firstAllowedAt(setting, state.armedAt) ||
     slot < startOfLocalDay(now) ||
     slot + spread < (setting.since ?? 0) ||
-    now < usageLimitedUntil(state.runs, selectedAccount) ||
+    now < usageLimitedUntil(state.runs, selectedAccount, setting.agentSetup?.agent ?? bot.agent) ||
     slot - lastRunStartedAt(state.runs) < LOOK_RECENT_MS ||
     slotTaken(state.runs, slot, retrySpacing ? now : Number.POSITIVE_INFINITY)
   ) {
@@ -71,7 +71,7 @@ export function lookAroundDueAt(
 
 /** When the next look starts, for Up next's "Next look"; undefined before the first conversation. */
 export function lookAroundNextAt(
-  bot: Pick<Bot, 'id' | 'lookAround'>,
+  bot: Pick<Bot, 'id' | 'lookAround'> & Partial<Pick<Bot, 'agent'>>,
   state: BotLookState,
   now: number,
   selectedAccount?: string
@@ -82,7 +82,11 @@ export function lookAroundNextAt(
   const setting = botLookAround(bot)
   const spread = lookAroundSpreadMs(bot.id)
   // A usage limit holds looks until its reset, which then catches up a slot still owed that day.
-  const until = usageLimitedUntil(state.runs, selectedAccount)
+  const until = usageLimitedUntil(
+    state.runs,
+    selectedAccount,
+    setting.agentSetup?.agent ?? bot.agent
+  )
   // A slot within LOOK_RECENT_MS of the last look is skipped (see `lookAroundDueAt`), so it is never next.
   const after = Math.max(
     now - spread,

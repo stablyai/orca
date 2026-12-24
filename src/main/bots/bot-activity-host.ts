@@ -21,7 +21,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { latestLiveAgentStatusRowsByPaneKey } from '../../shared/agent-status/live-agent-status-rows'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { BotUpNext } from '../../shared/bots/bot-look-around'
+import { botForLookAround, type BotUpNext } from '../../shared/bots/bot-look-around'
 import { lookAroundUpNext } from './bot-look-around-up-next'
 import { lookAroundDueAt, lookAroundNextAt } from './bot-look-around-schedule'
 import { createSharedBotBuilds } from './shared-bot-builds'
@@ -288,7 +288,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     upNext: (bot) => {
       const now = Date.now()
       const state = runtime.lookAround.get(bot.id)
-      const selected = selectedSavedAccount(bot.agent)
+      const selected = selectedSavedAccount(botForLookAround(bot).agent)
       const nextAt = lookAroundNextAt(bot, state, now, selected)
       const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
