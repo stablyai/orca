@@ -167,7 +167,7 @@ export function useBotSlackSetup(
         } else {
           rememberSlackAdmin(bot.id, result.step)
           void refreshBotSlack(bot)
-          setStep(result.step.kind === 'admin' ? { ...result.step, sharedAccountId } : result.step)
+          setStep({ ...result.step, ...(sharedAccountId ? { sharedAccountId } : {}) })
         }
         return
       }

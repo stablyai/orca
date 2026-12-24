@@ -132,6 +132,9 @@ export function usePhoneSlackSetup(props: {
         }
         // A token lapsed only where this bot's app was made with one, as its latest read says.
         const view = await slack.refresh()
+        if (!current()) {
+          return
+        }
         const made =
           view.status === 'ready' && slackTeamState(view.slack, teamId).state !== 'not_created'
         show({
