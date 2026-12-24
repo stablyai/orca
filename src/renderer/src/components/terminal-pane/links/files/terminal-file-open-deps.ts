@@ -3,7 +3,6 @@ import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import { showOutsideDirectoryFolderToast } from '@/lib/files/open/file-link-open-failure-toast'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
@@ -199,35 +198,21 @@ export type ResolvedTerminalOpenState = {
   statResult: { isDirectory: boolean; escapesWorktree: boolean }
 }
 
-/** Explorer can wake a stopped distro, so verify the final path on its host first. */
-export async function resolveTerminalRevealTarget(
-  fileContext: TerminalFileContext,
-  mappedFilePath: string,
-  deps: TerminalFileOpenDeps,
-  isCurrentRequest: () => boolean
-): Promise<Pick<ResolvedTerminalOpenState, 'fileContext' | 'mappedFilePath'> | null> {
-  if (deps.confineTo) {
-    // A host stat can follow symlinks without proving the target stayed in this folder.
-    if (getTerminalFileSystemOpenOwnerHostId(fileContext) !== LOCAL_EXECUTION_HOST_ID) {
-      return null
-    }
-    const stat = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
-    return stat ? { fileContext, mappedFilePath } : null
-  }
-  try {
-    return await resolveOrStatTerminalFile(
-      fileContext,
-      deps.worktreeId,
-      deps.worktreePath,
-      mappedFilePath,
-      { ...deps, hostFileOnly: true, existenceOnly: true, allowOutsideDirectory: true },
-      true,
-      isCurrentRequest
-    )
-  } catch (error) {
-    reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
-    return null
-  }
+type LiveCwdLinkFields = Pick<
+  TerminalFileOpenDeps,
+  | 'worktreeId'
+  | 'worktreePath'
+  | 'runtimeEnvironmentId'
+  | 'relativeLinkPath'
+  | 'terminalHandle'
+  | 'relativeLinkCwd'
+>
+
+export type LiveCwdLink = LiveCwdLinkFields & { relativeLinkPath: string; terminalHandle: string }
+
+/** A relative link in a paired terminal, whose host knows the terminal's current folder. */
+export function isLiveCwdLink<T extends LiveCwdLinkFields>(deps: T): deps is T & LiveCwdLink {
+  return Boolean(deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle)
 }
 
 /** Resolve or stat a terminal file path; paired relative links check the terminal's live cwd first. */
@@ -286,7 +271,7 @@ export async function resolveOrStatTerminalFile(
     throw new Error(`Unable to open terminal file target: ${mappedFilePath}`)
   }
 
-  if (deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle) {
+  if (isLiveCwdLink(deps)) {
     try {
       const liveOwner = await resolveHostWorkspaceFile(fileContext, deps.relativeLinkPath, {
         ...deps,

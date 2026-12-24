@@ -5,6 +5,7 @@ import {
   automaticAccountSwitchingSettingChangedSchema
 } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
+import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
 import {
@@ -154,7 +155,6 @@ import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
   sshHostServerDeployFailedSchema,
-  sshHostServerMoveSchema,
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
@@ -293,7 +293,6 @@ export const eventSchemas = {
   ssh_host_server_conversion: sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
   agent_share_failed: agentShareFailedSchema,
-  ssh_host_server_move: sshHostServerMoveSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
   wsl_move: wslMoveSchema,
@@ -310,6 +309,7 @@ export const eventSchemas = {
   plugin_installed: pluginInstalledSchema,
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
+  settings_file_status: settingsFileStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,

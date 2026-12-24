@@ -57,6 +57,7 @@ function relaunchedRuntime(
   const runtime = new OrcaRuntimeService(
     withDurableRuntimeStore(
       partialRuntimeStore({
+        getProjectGroups: () => [],
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace,
         getWorkspaceSession: () => session,
@@ -97,6 +98,41 @@ describe("a WSL move's terminal census", () => {
     const runtime = relaunchedRuntime(() => new Promise(() => {}))
     const census = runtime.refreshWslMoveLiveTerminals()
     await vi.advanceTimersByTimeAsync(PTY_CONTROLLER_LIST_TIMEOUT_MS + 1)
+    await expect(census).resolves.toBe(false)
+  })
+})
+
+describe('the census right after a Sleep', () => {
+  it('reads again when the first listing does not finish in time', async () => {
+    vi.useFakeTimers()
+    const listProcesses = vi.fn(async () => [{ id: PTY, cwd: folder, title: '' }])
+    listProcesses.mockImplementationOnce(() => new Promise(() => {}))
+    const runtime = relaunchedRuntime(listProcesses)
+    const census = runtime.refreshWslMoveLiveTerminalsAfterSleep()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await expect(census).resolves.toBe(true)
+    expect(livePtyIds(runtime)).toEqual([PTY])
+  })
+
+  it('reads again when a terminal exits during the listing', async () => {
+    vi.useFakeTimers()
+    const listProcesses = vi.fn(async () => [{ id: PTY, cwd: folder, title: '' }])
+    const runtime = relaunchedRuntime(listProcesses)
+    listProcesses.mockImplementationOnce(async () => {
+      await runtime.onPtyExit('pty-closing', 0)
+      return []
+    })
+    const census = runtime.refreshWslMoveLiveTerminalsAfterSleep()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(census).resolves.toBe(true)
+    expect(livePtyIds(runtime)).toEqual([PTY])
+  })
+
+  it('gives up when the terminals stay unreadable', async () => {
+    vi.useFakeTimers()
+    const runtime = relaunchedRuntime(() => new Promise(() => {}))
+    const census = runtime.refreshWslMoveLiveTerminalsAfterSleep()
+    await vi.advanceTimersByTimeAsync(15_000)
     await expect(census).resolves.toBe(false)
   })
 })

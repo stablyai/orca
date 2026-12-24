@@ -88,6 +88,19 @@ describe('upstream-written ZCode v2 stores', () => {
     }
   )
 
+  it('reads v2 provider_config.json and credentials.json saved with a UTF-8 BOM', () => {
+    install('zai')
+    for (const name of ['provider_config.json', 'credentials.json']) {
+      const path = join(dir, '.zcode', 'v2', name)
+      writeFileSync(path, `\uFEFF${readFileSync(path, 'utf8')}`)
+    }
+
+    expect(readZcodeV2PlanCredential(host)).toMatchObject({
+      status: 'ok',
+      apiKey: 'synthetic-zai-key'
+    })
+  })
+
   it.each([
     'unsupported',
     'missing-selection',

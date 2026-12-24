@@ -1,7 +1,7 @@
 // The owner's item calls from the phone: the host the route reaches (a paired server's too) reads and
 // changes the bot's items. Only a comment carries a request id (where the host takes one), so only a
 // comment's Retry is safe after a dropped reply.
-import { botFailureMessage } from '../bot-failure-message'
+import { botFailureMessage } from '../core/bot-failure-message'
 import * as z from 'zod'
 import {
   BotItemShowReadSchema,

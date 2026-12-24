@@ -76,6 +76,14 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
   )
 }
 
+/** A background command or subagent, whose row folds with its turn once it finishes. */
+export function mobileNativeChatRunsInBackground(message: NativeChatMessage): boolean {
+  return (
+    !isNativeChatOrcaCard(message) &&
+    message.blocks.some((block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block))
+  )
+}
+
 const EMPTY_TURN_SUMMARIES: ReadonlyMap<string, MobileNativeChatTurnSummary> = new Map()
 const toolBlocksByRow = new WeakMap<readonly NativeChatBlock[], readonly NativeChatBlock[]>()
 const summaryByLastRow = new WeakMap<

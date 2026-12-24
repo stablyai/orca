@@ -1,6 +1,8 @@
 import {
+  isOrcadUpdateChatsDeferral,
   orcadManagedStatusOffersUpdate,
-  orcadUpdateAnywayConfirmation
+  orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent
 } from '../orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadManagedDeferral } from '../orcad-lifecycle/orcad-managed-runtime'
 import {
@@ -9,6 +11,7 @@ import {
   type RemoteServerUpdateRunOptions,
   type RemoteServerUpdateTransport
 } from './remote-server-update-entry'
+import { restingRemoteServerVersion } from './remote-server-version-skew'
 
 type ManagedTransport = RemoteServerUpdateTransport &
   Required<Pick<RemoteServerUpdateTransport, 'getManagedStatus' | 'updateManaged'>>
@@ -24,8 +27,8 @@ export function managedOverSshTransport(
     : null
 }
 
-/** Held for terminals Update anyway can pass, so only the row's own confirmation runs it; else null. */
-function heldForTerminals(
+/** Only the row's own confirmation can accept an update warning. */
+function heldForConfirmation(
   entry: RemoteServerUpdateEntry,
   deferral: OrcadManagedDeferral,
   incumbentVersion: string | null,
@@ -39,10 +42,7 @@ function heldForTerminals(
     ...entry,
     phase: 'available',
     error: transport.describeManagedOutcome?.(deferral, true) ?? deferral.reason,
-    updateAnyway: {
-      incumbentVersion,
-      ...(forceable === 'uncounted' ? { uncounted: true as const } : {})
-    }
+    updateAnyway: orcadUpdateConsent(incumbentVersion, forceable)
   }
 }
 
@@ -65,8 +65,32 @@ export async function inspectManagedRemoteServerUpdate(
     return {
       ...entry,
       phase: 'failed',
-      error: describeRemoteServerUpdateError(transport, error)
+      error: describeRemoteServerUpdateError(transport, error),
+      managedCheckFailed: true
     }
+  }
+}
+
+/** Repeats a failed check, so a server the user rolled back rests instead of updating again. */
+async function recheckManagedRemoteServer(
+  entry: RemoteServerUpdateEntry,
+  transport: ManagedTransport
+): Promise<RemoteServerUpdateEntry> {
+  const unchecked = { ...entry, error: null, managedCheckFailed: undefined }
+  const inspected = await inspectManagedRemoteServerUpdate(unchecked, transport)
+  if (inspected) {
+    return inspected
+  }
+  // The host may have been updated, by its reconnect or another desktop, since the failed check.
+  const status = await transport
+    .getRuntimeStatus(entry.environmentId, 10_000, { force: true })
+    .catch(() => null)
+  const currentVersion = status?.appVersion?.trim() || entry.currentVersion
+  return {
+    ...unchecked,
+    currentVersion,
+    runtimeId: status?.runtimeId ?? entry.runtimeId,
+    ...restingRemoteServerVersion({ currentVersion, clientVersion: entry.clientVersion })
   }
 }
 
@@ -76,6 +100,15 @@ export async function runManagedRemoteServerUpdate(
   onProgress: (entry: RemoteServerUpdateEntry) => void,
   options: RemoteServerUpdateRunOptions
 ): Promise<RemoteServerUpdateEntry> {
+  if (entry.managedCheckFailed) {
+    onProgress({ ...entry, phase: 'checking-update', error: null })
+    const checked = await recheckManagedRemoteServer(entry, transport)
+    if (checked.phase !== 'available') {
+      onProgress(checked)
+      return checked
+    }
+    entry = checked
+  }
   const restarting: RemoteServerUpdateEntry = {
     ...entry,
     phase: 'restarting',
@@ -108,11 +141,11 @@ export async function runManagedRemoteServerUpdate(
     }
     const held = pastLiveTerminals
       ? null
-      : heldForTerminals(restarting, result, incumbentVersion, transport)
+      : heldForConfirmation(restarting, result, incumbentVersion, transport)
     return finish(
       held ?? {
         ...restarting,
-        phase: 'failed',
+        phase: isOrcadUpdateChatsDeferral(result.code) ? 'available' : 'failed',
         error: transport.describeManagedOutcome?.(result, false) ?? result.reason
       }
     )

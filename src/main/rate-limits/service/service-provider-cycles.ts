@@ -217,55 +217,46 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchGrokOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { allowDisabled?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
     }
-    if (!options?.force && !this.isProviderUsageEnabled('grok')) {
+    const allowDisabled = options?.allowDisabled === true
+    if (!allowDisabled && !this.isProviderUsageEnabled('grok')) {
+      const disabledSnapshot = providerDisabledUsageSnapshot('grok')
+      if (this.state.grok !== disabledSnapshot) {
+        this.updateState({ ...this.state, grok: disabledSnapshot })
+      }
       return
     }
     const grokProviderSignal = this.providerUsageAbortSignal('grok')
-    const grokSignal = options?.force ? signal : AbortSignal.any([signal, grokProviderSignal])
-    const [{ readGrokAuthSession }, { fetchGrokRateLimits }] = await Promise.all([
-      import('../providers/grok/grok-auth'),
-      import('../providers/grok/grok-fetcher')
-    ])
-    if (
-      signal.aborted ||
-      (!options?.force && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
-    ) {
-      return
-    }
+    const grokSignal = allowDisabled ? signal : AbortSignal.any([signal, grokProviderSignal])
     const previousState = this.state
-    const grokAuthReadResult = readGrokAuthSession()
-    this.grokAuthConfigured = grokAuthReadResult.status === 'ok'
-
     this.updateState({
       ...previousState,
       grok: this.withFetchingStatus(previousState.grok, 'grok')
     })
 
-    const grok = await fetchGrokRateLimits({
-      signal: grokSignal,
-      authReadResult: grokAuthReadResult
-    }).catch((err): ProviderRateLimits => ({
-      provider: 'grok',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: err instanceof Error ? err.message : 'Unknown error',
-      status: 'error'
-    }))
+    const grok = await this.fetchGrokWithCredentialWatch(grokSignal).catch(
+      (err): ProviderRateLimits => ({
+        provider: 'grok',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: err instanceof Error ? err.message : 'Unknown error',
+        status: 'error'
+      })
+    )
 
     if (
       signal.aborted ||
-      (!options?.force && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
+      (!allowDisabled && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
     ) {
       return
     }
 
-    this.trackActiveFailureStreak('grok', grok)
+    this.trackWatchedProviderSettlement('grok', grok)
     this.updateState({
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok)

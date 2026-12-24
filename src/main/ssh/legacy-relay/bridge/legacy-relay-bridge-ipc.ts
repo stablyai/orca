@@ -81,7 +81,7 @@ export function registerLegacyRelayBridgeIpc(args: {
       return { status: 'not-bridged' }
     }
     // A deliberate close, as the kill routes record, so its exit reads as an operator close.
-    runtime?.()?.markPtyStopRequested(args.data.ptyId)
+    runtime?.()?.markPtyStopRequested(args.data.ptyId, 'operator')
     reattachRepaint.forget(args.data.ptyId)
     const { closeLegacyRelayPane } = await loadLegacyRelayBridge()
     return closeLegacyRelayPane(args.data.ptyId)

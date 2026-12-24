@@ -87,6 +87,7 @@ export async function handleLarkAttach(
     const comment = args.text?.trim()
     if (comment) {
       const text = await larkMentionText(client, target, comment)
+      const card = await buildAnswerCard(text)
       const abortedAfterLookup = abortedLarkAction(context.signal)
       if (abortedAfterLookup) {
         return abortedAfterLookup
@@ -98,7 +99,7 @@ export async function handleLarkAttach(
         client,
         target,
         'interactive',
-        buildAnswerCard(text),
+        card,
         larkActionUuid(args.postId, 't'),
         context.signal
       )

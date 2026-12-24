@@ -24,7 +24,6 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotUpNext } from '../../shared/bots/bot-look-around'
 import { lookAroundUpNext } from './bot-look-around-up-next'
 import { lookAroundDueAt, lookAroundNextAt } from './bot-look-around-schedule'
-import { botLookAround } from '../../shared/bots/bot-look-around'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import type { BotActivityRead } from '../../shared/bots/bot-activity-schema'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
@@ -63,6 +62,8 @@ export type BotActivityHost = {
   upNext?: (bot: Bot) => BotUpNext | undefined
   /** Origin chat sessions stamped on local workspaces under the bot's home. */
   workspaceOriginChats?: (bot: Bot, workspaceIds: ReadonlySet<string>) => Record<string, string>
+  /** Whether this computer still has the workspace. */
+  workspaceExists?: (worktreeId: string) => boolean
   /** Open run chats no saved run names: the name the chats tree gives each, by session id. */
   automationChats?: (inputs: BotChatInputs) => ReadonlyMap<string, string>
 }
@@ -277,6 +278,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       )
     },
     workspaceOriginChats: (bot, ids) => readLocalWorkspaceOriginChats(runtime, bot, ids),
+    workspaceExists: (id) => runtime.requireStore().getWorktreeMeta(id) !== undefined,
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(
@@ -285,11 +287,10 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       ),
     upNext: (bot) => {
       const now = Date.now()
-      const setting = botLookAround(bot)
       const state = runtime.lookAround.get(bot.id)
       const selected = selectedSavedAccount(bot.agent)
-      const nextAt = lookAroundNextAt(setting, state, now, selected)
-      const dueNow = !bot.paused && lookAroundDueAt(setting, state, now, false, selected) !== null
+      const nextAt = lookAroundNextAt(bot, state, now, selected)
+      const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
       return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
     },
     automations: () => runtime.listAutomationsForScope().automations,

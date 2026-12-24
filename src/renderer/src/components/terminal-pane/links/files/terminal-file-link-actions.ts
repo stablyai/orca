@@ -3,13 +3,18 @@ import {
   httpLinkDestinationLabel
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { resolveTerminalRevealTarget, type TerminalFileOpenDeps } from './terminal-file-open-deps'
+import {
+  isLiveCwdLink,
+  type LiveCwdLink,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
+import { buildTerminalFileRevealRow } from './terminal-file-link-reveal'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
   getTerminalFileSystemOpenOwnerHostId,
   mapTerminalFilePath,
+  matchPanePathForm,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
@@ -17,23 +22,13 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
+import { findPathFromTerminalCwd } from '../../host-files/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
-import {
-  getRevealInFileManagerLabel,
-  revealInFileManager
-} from '@/lib/files/os-open/reveal-in-file-manager'
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import { useAppStore } from '@/store/index'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
-import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
-import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -88,8 +83,38 @@ export function handleTerminalFileLink(
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,
-    copyValue: actions.destination
+    copyValue: actions.destination,
+    ...(actions.kind === 'file' && isLiveCwdLink(deps)
+      ? { lookUpCopyValue: () => lookUpLiveCwdPath(deps, actions.destination) }
+      : {})
   })
+}
+
+// Why short: browsers drop the right to write the clipboard a few seconds after the click.
+const LIVE_CWD_LOOKUP_MS = 2_000
+
+/** Copy must name the file Open opens, so it asks for the terminal's live cwd as Open does. */
+async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promise<string> {
+  const context = getTerminalFileContext(
+    deps.worktreeId,
+    deps.worktreePath,
+    deps.runtimeEnvironmentId
+  )
+  try {
+    // Why a deadline here: the call's own timeout skips time spent queued or joining a slow host check.
+    const liveCwdPath = await waitForPromiseWithSignal(
+      findPathFromTerminalCwd(context, deps.relativeLinkPath, {
+        terminalHandle: deps.terminalHandle,
+        cwd: deps.relativeLinkCwd,
+        timeoutMs: LIVE_CWD_LOOKUP_MS
+      }),
+      AbortSignal.timeout(LIVE_CWD_LOOKUP_MS)
+    )
+    return liveCwdPath ? matchPanePathForm(liveCwdPath, paneCwdPath) : paneCwdPath
+  } catch {
+    // Why: an unreachable, slow or older host can't name it; the pane's cwd is still the best guess.
+    return paneCwdPath
+  }
 }
 
 /** The file-link popover's rows (open in Orca, default app, reveal), shared by terminal and chat. */
@@ -171,57 +196,15 @@ export function buildFileLinkActions(
           run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
         }
       : null
-  // Omit remote reveal: rows have no disabled state and the file manager only shows local or Windows-reachable WSL files.
-  const revealOwner =
-    sourceOwner?.kind === 'local'
-      ? LOCAL_EXECUTION_HOST_ID
-      : sourceOwner?.kind === 'runtime' && sourceOwner.runtimeEnvironmentId.trim()
-        ? toRuntimeExecutionHostId(sourceOwner.runtimeEnvironmentId.trim())
-        : 'unresolved'
-  const canReveal =
-    !worktreeRoot &&
-    (!deps.confineTo || revealOwner === LOCAL_EXECUTION_HOST_ID) &&
-    revealOwner === systemOpenOwnerHostId &&
-    (sourceOwner?.kind !== 'runtime' ||
-      sourceOwner.executionHostId === undefined ||
-      sourceOwner.executionHostId === revealOwner) &&
-    !isRevealOrEditorOpenBlocked(revealOwner)
-  // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
-  const revealRow = canReveal
-    ? {
-        external: true,
-        label: getRevealInFileManagerLabel(t),
-        run: async () => {
-          const isCurrentRequest = beginLinkOpenRequest()
-          if (refuseStoppedWslHostFile(fileContext, mappedPath, true)) {
-            return
-          }
-          if (revealOwner === LOCAL_EXECUTION_HOST_ID && !deps.confineTo) {
-            return revealInFileManager(mappedPath, revealOwner)
-          }
-          const target = await resolveTerminalRevealTarget(
-            fileContext,
-            mappedPath,
-            {
-              ...deps,
-              onOpenFailure:
-                deps.onOpenFailure ??
-                ((failure) => showFileLinkOpenFailureToast(mappedPath, failure))
-            },
-            isCurrentRequest
-          )
-          if (
-            !target ||
-            !isCurrentRequest() ||
-            getTerminalFileSystemOpenOwnerHostId(target.fileContext) !== revealOwner ||
-            refuseStoppedWslHostFile(fileContext, target.mappedFilePath, true)
-          ) {
-            return
-          }
-          await revealInFileManager(target.mappedFilePath, revealOwner)
-        }
-      }
-    : null
+  const revealRow = buildTerminalFileRevealRow({
+    fileContext,
+    mappedPath,
+    deps,
+    sourceOwner,
+    systemOpenOwnerHostId,
+    isWorktreeRoot: Boolean(worktreeRoot),
+    t
+  })
   // Why: eligibility is unknown until the path resolves, so the row may still be refused then.
   const openInGroupRow =
     !deps.omitOpenInNewTab &&

@@ -42,6 +42,7 @@ function unreachableConnector(): WslHostConnector & { stopCalls: number } {
     get: () => null,
     isReachable: unused,
     reachability: unused,
+    isConnecting: () => false,
     isSettling: () => false,
     resolveDistroName: async () => 'Ubuntu-24.04',
     stopServer: async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { createNativeChatFileHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { linkNativeChatFilePaths } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseMobileMarkdownTree } from '../../../components/markdown/parsing/mobile-markdown-tree'
@@ -127,9 +128,10 @@ describe('createMobileNativeChatFileLinkExistence workspace root links', () => {
   })
 
   it('updates known workspace roots in place without dropping cached workspace file answers', async () => {
-    const sendRequest = vi.fn<SendRequest>(async (method) => {
+    const sendRequest = vi.fn<SendRequest>(async (method, params) => {
       if (method === 'files.pathsExist') {
-        return ok([{ exists: true }])
+        const { relativePaths } = z.object({ relativePaths: z.array(z.string()) }).parse(params)
+        return ok(relativePaths.map((path) => ({ exists: path === 'src/app.ts' })))
       }
       throw new Error(`unexpected RPC: ${method}`)
     })

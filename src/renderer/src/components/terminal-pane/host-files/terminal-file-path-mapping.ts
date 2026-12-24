@@ -13,7 +13,11 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
-import { parseWslUncPath, toWindowsWslPath } from '../../../../../shared/file-access/wsl-paths'
+import {
+  parseWslUncPath,
+  toWindowsWslPath,
+  windowsDrivePathToLinux
+} from '../../../../../shared/file-access/wsl-paths'
 import { msysDrivePathToWindows } from '../../../../../shared/file-access/cross-platform-path'
 import { terminalFileSourceHost } from '../links/files/terminal-worktree-path-link'
 
@@ -121,6 +125,14 @@ export function mapTerminalFilePath(
   }
   // Reach /mnt/<drive> directly as a Windows drive instead of through the WSL 9P share.
   return toWindowsWslPath(filePath, distro)
+}
+
+/** A Windows host names WSL files in Windows form; a pane that reports Linux paths needs them back in Linux form. */
+export function matchPanePathForm(hostPath: string, panePath: string): string {
+  if (!/^\/(?!\/)/.test(panePath)) {
+    return hostPath
+  }
+  return parseWslUncPath(hostPath)?.linuxPath ?? windowsDrivePathToLinux(hostPath) ?? hostPath
 }
 
 // Remote-runtime POSIX paths must never be rewritten through the client’s WSL distro.

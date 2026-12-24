@@ -193,7 +193,7 @@ const ACTIVE_TABS_EVENT_KEY = eventKey(
   BROWSER_EXTENSION_ACTIVE_TABS_EVENT
 )
 
-function sameTabIds(a: readonly number[], b: readonly number[]): boolean {
+export function sameTabIds(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) {
     return false
   }
@@ -205,8 +205,70 @@ function sameTabIds(a: readonly number[], b: readonly number[]): boolean {
   return true
 }
 
+function hasActiveTabSubscribers(state: HostSessionState): boolean {
+  for (const worker of state.workers.values()) {
+    if (worker.stream?.activeTabsSubscribed) {
+      return true
+    }
+  }
+  for (const context of state.frames.values()) {
+    if (context.events.has(ACTIVE_TABS_EVENT_KEY)) {
+      return true
+    }
+  }
+  return false
+}
+
+function deliverSessionActiveTabIds(
+  sess: Electron.Session,
+  state: HostSessionState,
+  readActiveTabIds: (sess: Electron.Session) => number[]
+): void {
+  if (!hasActiveTabSubscribers(state)) {
+    state.lastActiveTabIds = undefined
+    return
+  }
+  const next = readActiveTabIds(sess)
+  if (state.lastActiveTabIds !== undefined && sameTabIds(state.lastActiveTabIds, next)) {
+    return
+  }
+  state.lastActiveTabIds = next.slice()
+  const payload: BrowserExtensionEventPayload = {
+    namespace: BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+    event: BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+    args: [state.lastActiveTabIds]
+  }
+  for (const worker of state.workers.values()) {
+    const stream = worker.stream
+    if (!stream?.activeTabsSubscribed) {
+      continue
+    }
+    try {
+      stream.send(payload)
+    } catch {
+      detachWorkerEventStream(worker, stream)
+    }
+  }
+  for (const [frameKey, context] of state.frames) {
+    if (!context.events.has(ACTIVE_TABS_EVENT_KEY)) {
+      continue
+    }
+    const frame = webFrameMain.fromId(context.processId, context.routingId)
+    const origin = `${getChromeExtensionOrigin(context.extensionId)}/`
+    if (!frame || frame.isDestroyed() || !frame.url.startsWith(origin)) {
+      forgetBrowserExtensionFrame(state.frames, frameKey, context)
+      continue
+    }
+    try {
+      frame.send(BROWSER_EXTENSION_EVENT_CHANNEL, payload)
+    } catch {
+      forgetBrowserExtensionFrame(state.frames, frameKey, context)
+    }
+  }
+}
+
 /**
- * Pushes updated active live tab ids to already-connected workers and subscribed frames without
+ * Pushes updated active live tab ids to subscribed connected workers and subscribed frames without
  * waking stopped workers, queueing events, or extending worker idle timers.
  */
 export function deliverActiveBrowserExtensionTabIds(
@@ -214,49 +276,14 @@ export function deliverActiveBrowserExtensionTabIds(
   readActiveTabIds: (sess: Electron.Session) => number[],
   onlySession?: Electron.Session
 ): void {
-  const targets: [Electron.Session, HostSessionState][] = onlySession
-    ? (() => {
-        const state = sessions.get(onlySession)
-        return state ? [[onlySession, state]] : []
-      })()
-    : [...sessions.entries()]
-  for (const [sess, state] of targets) {
-    const next = readActiveTabIds(sess)
-    if (state.lastActiveTabIds !== undefined && sameTabIds(state.lastActiveTabIds, next)) {
-      continue
+  if (onlySession) {
+    const state = sessions.get(onlySession)
+    if (state) {
+      deliverSessionActiveTabIds(onlySession, state, readActiveTabIds)
     }
-    state.lastActiveTabIds = next.slice()
-    const payload: BrowserExtensionEventPayload = {
-      namespace: BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
-      event: BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
-      args: [state.lastActiveTabIds]
-    }
-    for (const worker of state.workers.values()) {
-      const stream = worker.stream
-      if (!stream) {
-        continue
-      }
-      try {
-        stream.send(payload)
-      } catch {
-        detachWorkerEventStream(worker, stream)
-      }
-    }
-    for (const [frameKey, context] of state.frames) {
-      if (!context.events.has(ACTIVE_TABS_EVENT_KEY)) {
-        continue
-      }
-      const frame = webFrameMain.fromId(context.processId, context.routingId)
-      const origin = `${getChromeExtensionOrigin(context.extensionId)}/`
-      if (!frame || frame.isDestroyed() || !frame.url.startsWith(origin)) {
-        forgetBrowserExtensionFrame(state.frames, frameKey, context)
-        continue
-      }
-      try {
-        frame.send(BROWSER_EXTENSION_EVENT_CHANNEL, payload)
-      } catch {
-        forgetBrowserExtensionFrame(state.frames, frameKey, context)
-      }
-    }
+    return
+  }
+  for (const [sess, state] of sessions) {
+    deliverSessionActiveTabIds(sess, state, readActiveTabIds)
   }
 }

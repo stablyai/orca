@@ -17,7 +17,7 @@ import {
 } from '../../host-files/terminal-file-path-mapping'
 import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { buildFileLinkActions } from './terminal-file-link-actions'
-import { resolveTerminalRevealTarget } from './terminal-file-open-deps'
+import { resolveTerminalRevealTarget } from './terminal-file-link-reveal'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import { openDetectedFolder } from './terminal-folder-open'
 
@@ -123,7 +123,7 @@ it('refuses a confined WSL reveal even when stat follows a symlink successfully'
 })
 
 it('reveals a metadata-only file outside the workspace by its host-resolved path', async () => {
-  vi.mocked(callRuntimeRpc<unknown>).mockImplementation(async (_target, _method, params) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, _method, params) => {
     const { pathText, existenceOnly } = ResolveTerminalPath.parse(params)
     if (!existenceOnly || (pathText !== '~/report' && pathText !== '/home/me/report')) {
       throw new Error('EACCES')
@@ -150,7 +150,7 @@ it('reveals a metadata-only file outside the workspace by its host-resolved path
 it('allows an outside WSL directory for reveal only, keeping ordinary existence checks restricted', async () => {
   const path = '/tmp/build-artifacts'
   const context = wslContext()
-  vi.mocked(callRuntimeRpc<unknown>).mockImplementation(async (_target, _method, params) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, _method, params) => {
     const { pathText, existenceOnly } = ResolveTerminalPath.parse(params)
     if (!existenceOnly || pathText !== path) {
       throw new Error('Expected a metadata-only lookup of the directory')
@@ -174,7 +174,7 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
   const path = '/tmp/build-artifacts'
   const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
   try {
-    vi.mocked(callRuntimeRpc<unknown>).mockResolvedValueOnce({
+    vi.mocked(callRuntimeRpc).mockResolvedValueOnce({
       worktree: workspace.worktreeId,
       absolutePath: path,
       relativePath: null,
@@ -233,7 +233,7 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
 
 it('requires the host to verify the mapped fallback after a live cwd miss', async () => {
   const files = new Set<string>()
-  vi.mocked(callRuntimeRpc<unknown>).mockImplementation(async (_target, method, params) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method, params) => {
     if (method === 'files.resolveTerminalPath') {
       const { pathText, terminal, cwd } = ResolveTerminalPath.parse(params)
       if (pathText !== './README.md' || terminal !== 'term-1' || cwd !== '/home/me/proj') {

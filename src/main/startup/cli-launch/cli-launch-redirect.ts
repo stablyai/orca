@@ -3,6 +3,7 @@ import { posix, resolve, win32 } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
 import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '../../../shared/cli/cli-argument-boundary'
 import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '../../../shared/app-lifecycle/launch/electron-no-sandbox-request'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { CLI_COMMAND_NAMES } from './cli-command-names'
 import { reexecHeadlessServeOnX11IfNeeded } from '../serve-launch/headless-serve-x11-reexec'
 import { argvRequestsServeMode, VALUE_TAKING_FLAGS } from '../serve-launch/serve-mode-argv'
@@ -93,7 +94,7 @@ export function maybeRedirectCliLaunch(
     })
     return { redirected: true, status: result.code ?? 1 }
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`${errorMessage(error)}\n`)
     return { redirected: true, status: 1 }
   }
 }
@@ -155,7 +156,7 @@ function execDirectServe(
     execve(execPath, [execPath, cliEntryPath, ...serve.args], childEnv)
   } catch (error) {
     process.stderr.write(
-      `[serve] Serving in-process; could not start the Orca CLI: ${error instanceof Error ? error.message : String(error)}\n`
+      `[serve] Serving in-process; could not start the Orca CLI: ${errorMessage(error)}\n`
     )
   }
 }
