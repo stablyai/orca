@@ -73,26 +73,37 @@ const unconfirmed = new WeakSet<ServerRows>()
 const hiddenIcons = new WeakMap<ServerRows, ServerRows>()
 
 /** Leave the server's own delta base intact, including on a failed read in parts. */
-export function withoutRelayedChatIcons(rows: ServerRows) {
+export function projectRelayedChatIcons(rows: ServerRows, latest?: ServerRows) {
   const held = hiddenIcons.get(rows)
-  if (held) {
+  if (held && (!latest || held === rows)) {
     return held
   }
-  const display = rows.some((row) => row.emptyChatAgentTypes)
-    ? rows.map((row) => {
-        if (!row.emptyChatAgentTypes) {
-          return row
-        }
-        const { emptyChatAgentTypes: _icons, ...rest } = row
-        return rest
-      })
-    : rows
-  hiddenIcons.set(rows, display)
+  if (!held && !rows.some((row) => row.emptyChatAgentTypes)) {
+    hiddenIcons.set(rows, rows)
+    return rows
+  }
+  const icons = new Map<string, unknown>()
+  for (const row of latest ?? []) {
+    if (row.emptyChatAgentTypes && typeof row.worktreeId === 'string') {
+      icons.set(row.worktreeId, row.emptyChatAgentTypes)
+    }
+  }
+  const display = rows.map((row) => {
+    if (!row.emptyChatAgentTypes) {
+      return row
+    }
+    const { emptyChatAgentTypes: _old, ...rest } = row
+    const types = typeof row.worktreeId === 'string' && icons.get(row.worktreeId)
+    return types ? { ...rest, emptyChatAgentTypes: types } : rest
+  })
+  if (!latest) {
+    hiddenIcons.set(rows, display)
+  }
   return display
 }
 
 export function withdrawRelayedChatIcons(rows: ServerRows, pending = rows) {
-  const display = withoutRelayedChatIcons(rows)
+  const display = projectRelayedChatIcons(rows)
   if (display !== rows) {
     unconfirmed.add(pending)
   }
@@ -103,22 +114,16 @@ export function relayedChatRows(rows: ServerRows | null, available: boolean) {
   return rows && (!available || unconfirmed.has(rows)) ? withdrawRelayedChatIcons(rows) : rows
 }
 
-export function hasWithdrawnChatIcons(rows: ServerRows | null) {
-  return !!rows && unconfirmed.has(rows)
+export function hasWithdrawnChatIcons(...sets: (ServerRows | null)[]) {
+  return sets.some((rows) => !!rows && unconfirmed.has(rows))
 }
 
 export function hasRelayedChatIcons(rows: ServerRows) {
-  return rows.some(
-    (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
-  )
+  return rows.some(({ emptyChatAgentTypes: icons }) => Array.isArray(icons) && icons.length > 0)
 }
 
-function restoredChatIcons(
-  current: ServerRows,
-  previous: ServerRows | null,
-  snapshot: ServerRows | null = null
-) {
-  const restoring = hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot)
+function restoredChatIcons(current: ServerRows, ...prior: (ServerRows | null)[]) {
+  const restoring = hasWithdrawnChatIcons(...prior)
   unconfirmed.delete(current)
   return restoring && hasRelayedChatIcons(current)
 }
@@ -165,10 +170,7 @@ function publishedBy(
       const current = serverRows.rows(id, fence, mode)
       // A shared producer reports its own restorations, including when a phone joined the read.
       if (current && serverRows.rowsInContact?.(id, current) === false) {
-        if (
-          !serverRows.onRowsPublished &&
-          (hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot))
-        ) {
+        if (!serverRows.onRowsPublished && hasWithdrawnChatIcons(previous, snapshot)) {
           unconfirmed.add(current)
         }
       } else if (current && restoredChatIcons(current, previous, snapshot)) {

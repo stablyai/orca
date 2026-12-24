@@ -2,7 +2,7 @@ import { isRecipeVmRuntimeEnvironment } from '../../../shared/remote-runtime/eph
 import {
   hasRelayedChatIcons,
   hasWithdrawnChatIcons,
-  withoutRelayedChatIcons,
+  projectRelayedChatIcons,
   withdrawRelayedChatIcons,
   type ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
@@ -153,7 +153,7 @@ export async function finalizeRelayedWorktreesResult(
   const asleepRuntimes = await Promise.resolve()
     .then(() => deps.asleepRuntimesFor?.(environment))
     .catch(() => undefined)
-  const rows = cached && recipe && !asleepRuntimes ? withoutRelayedChatIcons(cached) : cached
+  const rows = cached && recipe && !asleepRuntimes ? projectRelayedChatIcons(cached) : cached
   if (owner && !asleepRuntimes && (!watch || fence === relayHostFence(watch.host.identity))) {
     failedSleepChecks.set(owner, { fence })
   }
@@ -185,28 +185,25 @@ export async function finalizeRelayedWorktreesResult(
   const failure = owner && failedSleepChecks.get(owner)
   const stale = failure && failure.fence === fence && failure !== previous
   const confirmed = latest && deps.serverRows.rowsInContact?.(environment.id, latest)
+  const sameWatch = watch && fence === relayHostFence(watch.host.identity)
   if (contact?.aborted) {
     current = confirmed
-      ? withoutRelayedChatIcons(current)
+      ? projectRelayedChatIcons(current)
       : withdrawRelayedChatIcons(current, latest || current)
     if (
       confirmed &&
       current !== resolved.worktrees &&
-      watch &&
-      fence === relayHostFence(watch.host.identity) &&
+      sameWatch &&
       args.rowsAnnouncer?.watchFor(environment.id, 'held') === watch &&
       hasRelayedChatIcons(latest)
     ) {
       args.rowsAnnouncer.iconsChanged(watch.host)
     }
-  } else if (
-    latest === null ||
-    confirmed === false ||
-    stale ||
-    hasWithdrawnChatIcons(cached) ||
-    hasWithdrawnChatIcons(latest)
-  ) {
-    current = withoutRelayedChatIcons(current)
+  } else if (!latest || confirmed === false || stale || hasWithdrawnChatIcons(cached, latest)) {
+    current = projectRelayedChatIcons(current)
+  } else if (current === cached && latest !== cached) {
+    // A later read can change icons across slots, but its activity precision can differ.
+    current = projectRelayedChatIcons(current, latest)
   }
   if (stale && watch && (rows !== cached || current !== resolved.worktrees)) {
     failedSleepChecks.set(watch, failure)
@@ -215,10 +212,9 @@ export async function finalizeRelayedWorktreesResult(
     (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
   )
   if (
-    watch &&
+    sameWatch &&
     previous?.fence === fence &&
     failedSleepChecks.get(watch) === previous &&
-    fence === relayHostFence(watch.host.identity) &&
     args.rowsAnnouncer?.watchFor(environment.id, 'live') === watch &&
     hasRelayedChatIcons(listed)
   ) {
