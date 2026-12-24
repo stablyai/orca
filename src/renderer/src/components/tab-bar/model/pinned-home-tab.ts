@@ -84,12 +84,13 @@ export function withPinnedHomeFirst<T>(
 export function withBotHomeFirstTabIds(
   orderedIds: string[],
   groupTabs: readonly HomeCandidate[],
-  homeBotFor: HomeBotLookup | null
+  homeBotFor: HomeBotLookup | null,
+  lookup?: ReadonlyMap<string, HomeCandidate>
 ): string[] {
   if (homeBotFor === null && !groupTabs.some((tab) => tab.isPinned)) {
     return orderedIds
   }
-  const byId = new Map(groupTabs.map((tab) => [tab.id, tab]))
+  const byId = lookup ?? new Map(groupTabs.map((tab) => [tab.id, tab]))
   const order = pinnedFirst(orderedIds, (id) => !!byId.get(id)?.isPinned)
   if (!homeBotFor) {
     return order

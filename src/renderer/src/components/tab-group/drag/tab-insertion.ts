@@ -4,6 +4,7 @@ import type { TabDragItemData } from './tab-drag-data'
 
 // Keep tabs anchored and draw the insertion bar on the hovered tab’s before/after edge.
 export type HoveredTabInsertion = {
+  activeVisibleTabId?: string
   groupId: string
   visibleTabId: string
   side: 'left' | 'right'
@@ -39,20 +40,16 @@ export function resolveTabInsertion(
   const clamp = overData.fixedFirst
     ? !activeData.isPinned
     : !!activeData.isPinned !== !!overData.isPinned
-  const gap = clamp ? overData.pinEnd : (overData.stripIndex ?? -1) + (side === 'right' ? 1 : 0)
-  const from = activeData.stripIndex
-  if (
-    activeData.groupId === overData.groupId &&
-    from !== undefined &&
-    (gap === from || gap === from + 1)
-  ) {
+  const edge = clamp ? overData.pinEdge?.() : undefined
+  if (edge?.unifiedTabId === activeData.unifiedTabId) {
     return null
   }
   return {
     groupId: overData.groupId,
-    visibleTabId: clamp ? overData.pinEdgeId! : overData.visibleTabId,
-    unifiedTabId: clamp ? overData.pinEdgeTabId! : overData.unifiedTabId,
-    side: clamp ? overData.pinEdgeSide! : side
+    activeVisibleTabId: activeData.visibleTabId,
+    visibleTabId: edge?.visibleTabId ?? overData.visibleTabId,
+    unifiedTabId: edge?.unifiedTabId ?? overData.unifiedTabId,
+    side: edge?.side ?? side
   }
 }
 
@@ -70,6 +67,14 @@ export function resolveTabIndicatorEdges(
   }
 
   const insertionIndex = hoveredIndex + (hoveredTabInsertion.side === 'right' ? 1 : 0)
+  const active = hoveredTabInsertion.activeVisibleTabId
+  if (
+    active &&
+    (orderedVisibleTabIds[insertionIndex] === active ||
+      orderedVisibleTabIds[insertionIndex - 1] === active)
+  ) {
+    return []
+  }
   if (insertionIndex < orderedVisibleTabIds.length) {
     return [{ visibleTabId: orderedVisibleTabIds[insertionIndex]!, side: 'left' }]
   }
@@ -84,6 +89,7 @@ function equal(a: HoveredTabInsertion | null, b: HoveredTabInsertion | null): bo
     a !== null &&
     b !== null &&
     a.groupId === b.groupId &&
+    a.activeVisibleTabId === b.activeVisibleTabId &&
     a.visibleTabId === b.visibleTabId &&
     a.side === b.side
   )

@@ -72,16 +72,13 @@ export function displayedTabNavOrder(
   worktreeId: string,
   homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
 ): { refs: VisibleTabRef[]; pinnedHomeTabId: string | null } {
-  const visible = getActiveTabNavOrder(state, worktreeId)
-  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-  if (!homeBotFor && !tabs.some((tab) => tab.isPinned)) {
-    return { refs: visible, pinnedHomeTabId: null }
-  }
-  const tabsById = new Map(tabs.map((tab) => [tab.id, tab]))
-  const refs = pinnedFirst(visible, (ref) => !!ref.tabId && !!tabsById.get(ref.tabId)?.isPinned)
-  if (!homeBotFor) {
+  const refs = pinnedFirst(getActiveTabNavOrder(state, worktreeId), (ref) => ref.isPinned === true)
+  if (homeBotFor === null) {
     return { refs, pinnedHomeTabId: null }
   }
+  const tabsById = new Map(
+    (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
+  )
   const drawnTabs = refs.flatMap((ref) => (ref.tabId ? (tabsById.get(ref.tabId) ?? []) : []))
   const home = findBotHomeTab(drawnTabs, homeBotFor)
   if (!home) {

@@ -7,7 +7,7 @@ import TerminalSortableTab from '../terminal-tabs/TerminalSortableTab'
 import EditorFileTab from '../editor-tabs/EditorFileTab'
 import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
-import type { TabDragItemData, TabStripPosition } from '../../tab-group/drag/tab-drag-data'
+import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
 import { chatTabLabel, getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
@@ -53,7 +53,7 @@ import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-acti
 import { useTranslate } from '@/i18n/use-translate'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
-type TabBarItemRowProps = Partial<TabStripPosition> & {
+type TabBarItemRowProps = {
   item: TabBarItem
   actions: TabBarItemActions
   worktreeId: string
@@ -85,6 +85,7 @@ function TabBarItemRow({
   item,
   actions,
   worktreeId,
+  groupId,
   generatedTabTitlesEnabled,
   tabCount,
   hasTabsToLeft,
@@ -100,8 +101,7 @@ function TabBarItemRow({
   viewModeTabId,
   canDuplicate,
   canCloseSplitPane,
-  gitStatus,
-  ...stripPosition
+  gitStatus
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
   const liveTerminalTitle = useLiveTerminalTabTitle(
@@ -178,9 +178,10 @@ function TabBarItemRow({
       : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
-    ...stripPosition,
     isPinned: item.isPinned,
+    pinEdge: () => actions.pinEdge(tabCount, item.isPinned, isBotChat),
     worktreeId,
+    groupId,
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
@@ -210,7 +211,7 @@ function TabBarItemRow({
   const sortableTabProps = {
     ...shared,
     unifiedTabId: item.unifiedTabId,
-    groupId: stripPosition.groupId,
+    groupId,
     onClose: actions.close,
     onCloseOthers: actions.closeOthers,
     onCloseToRight: actions.closeToRight,

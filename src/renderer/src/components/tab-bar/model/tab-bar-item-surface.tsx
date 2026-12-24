@@ -36,7 +36,6 @@ export type TabBarItemSurfaceRuntime = Pick<
 
 export function renderTabBarItems({
   items,
-  homeCount,
   props,
   runtime,
   actions,
@@ -47,7 +46,6 @@ export function renderTabBarItems({
   itemOffset = 0
 }: {
   items: TabBarItem[]
-  homeCount: number
   /** Mounted runs of `items` from `itemOffset` on; gaps render as fixed-width spacers. */
   segments: readonly TabStripSegment[]
   /** Items before the strip, such as a pinned Home: segment indices start after them. */
@@ -105,11 +103,7 @@ export function renderTabBarItems({
 
   const unpinnedCount = items.filter((item) => !item.isPinned).length
 
-  const pinEnd = items.length - unpinnedCount + (homeCount && !items[0]?.isPinned ? 1 : 0)
   function renderRow(item: TabBarItem, index: number): React.ReactNode {
-    // Anchor a crossing drag to its own run, or the opposite edge when that run is empty.
-    const rightEdge = index < pinEnd ? pinEnd === items.length : pinEnd > homeCount
-    const edge = items[rightEdge ? pinEnd - 1 : pinEnd]!
     // "Close others" enables at tabCount > 1: count what it closes, pinned never.
     const closableOthers = unpinnedCount - (item.isPinned ? 0 : 1)
     let canToggleViewMode = false
@@ -141,11 +135,6 @@ export function renderTabBarItems({
       <TabBarItemRow
         key={item.id}
         item={item}
-        stripIndex={index}
-        pinEnd={pinEnd}
-        pinEdgeId={edge.id}
-        pinEdgeTabId={edge.unifiedTabId}
-        pinEdgeSide={rightEdge ? 'right' : 'left'}
         actions={actions}
         worktreeId={worktreeId}
         groupId={resolvedGroupId}
