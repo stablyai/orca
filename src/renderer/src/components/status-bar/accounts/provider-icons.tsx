@@ -44,12 +44,12 @@ export function OpenCodeGoIcon({ size = 14 }: { size?: number }): React.JSX.Elem
 }
 
 export function FireworksNexusIcon({ size = 14 }: { size?: number }): React.JSX.Element {
-  // Fireworks symbol (866x400) from the Nexus CLI brand asset; Nexus uses it for every surface.
+  // Fireworks symbol (866x400) from the Nexus CLI brand asset; fit its width to the icon slot.
   return (
     <svg
       aria-hidden="true"
-      height={size}
-      width={(size * 866) / 400}
+      height={(size * 400) / 866}
+      width={size}
       viewBox="0 0 866 400"
       fill="currentColor"
       xmlns="http://www.w3.org/2000/svg"
