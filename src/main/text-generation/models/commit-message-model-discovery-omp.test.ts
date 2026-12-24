@@ -1,10 +1,11 @@
+import { homedir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import {
   completeFakeSpawn,
   createFakeSpawnedChild
 } from '../../../shared/__fixtures__/fake-spawned-child'
 import { discoverModelsLocal } from './commit-message-model-discovery'
-import type { SpawnSourceControlAgent } from '../source-control-text-generation-types'
+import type { SourceControlAgentSpawnInput } from '../source-control-text-generation-types'
 
 const listing = JSON.stringify({
   models: [
@@ -12,71 +13,53 @@ const listing = JSON.stringify({
     { provider: 'qwen', id: 'qwen3-coder' }
   ]
 })
-const enabledModels = JSON.stringify({
-  key: 'enabledModels',
-  value: ['qwen/*'],
-  type: 'array',
-  description: 'Model scope'
-})
+const everyModel = ['openai/gpt-5.6-sol', 'qwen/qwen3-coder']
 
-function fakeSpawn(config: { stdout?: string; code?: number }): {
-  spawnAgent: SpawnSourceControlAgent
-  calls: string[][]
-} {
-  const calls: string[][] = []
-  const spawnAgent: SpawnSourceControlAgent = (input) => {
-    calls.push(input.args)
-    const child = createFakeSpawnedChild()
-    setImmediate(() => {
-      completeFakeSpawn(child, {
-        stdout: input.args.includes('enabledModels') ? (config.stdout ?? '') : listing,
-        code: input.args.includes('enabledModels') ? (config.code ?? 0) : 0
-      })
-    })
-    return child
-  }
-  return { spawnAgent, calls }
-}
-
-function discover(spawnAgent: SpawnSourceControlAgent) {
-  return discoverModelsLocal({
+async function discover(
+  config: { stdout?: string; stderr?: string; code?: number },
+  agentCommandOverride = 'omp'
+) {
+  const spawns: Pick<SourceControlAgentSpawnInput, 'binary' | 'args' | 'cwd'>[] = []
+  const result = await discoverModelsLocal({
     agentId: 'omp',
-    env: undefined,
-    agentCommandOverride: 'omp',
-    options: {},
+    env: {},
+    agentCommandOverride,
+    options: { cwd: '/repo' },
     backslash: 'escape',
-    spawnAgent
+    spawnAgent: ({ binary, args, cwd, useCwdForNative }) => {
+      spawns.push({ binary, args, cwd: useCwdForNative ? cwd : undefined })
+      const child = createFakeSpawnedChild()
+      queueMicrotask(() =>
+        completeFakeSpawn(child, args.includes('enabledModels') ? config : { stdout: listing })
+      )
+      return child
+    }
   })
+  return { spawns, ids: result.success && result.models.map(({ id }) => id) }
 }
 
 describe('OMP enabledModels discovery filter', () => {
-  it('filters the listing by the effective enabledModels patterns', async () => {
-    const { spawnAgent, calls } = fakeSpawn({ stdout: enabledModels })
-    const result = await discover(spawnAgent)
-    expect(calls).toEqual([
-      ['models', '--json'],
-      ['config', 'get', 'enabledModels', '--json']
+  it('filters the listing, keeping the arguments of a custom command', async () => {
+    const { spawns, ids } = await discover(
+      { stdout: JSON.stringify({ key: 'enabledModels', value: ['qwen/*'], type: 'array' }) },
+      'node /opt/omp/cli.js'
+    )
+    expect(spawns).toEqual([
+      { binary: 'node', args: ['/opt/omp/cli.js', 'models', '--json'], cwd: undefined },
+      {
+        binary: 'node',
+        args: ['/opt/omp/cli.js', 'config', 'get', 'enabledModels', '--json'],
+        cwd: homedir()
+      }
     ])
-    expect(result.success && result.models.map((model) => model.id)).toEqual(['qwen/qwen3-coder'])
+    expect(ids).toEqual(['qwen/qwen3-coder'])
   })
 
-  it('keeps the full listing when the config probe fails', async () => {
-    const { spawnAgent } = fakeSpawn({ code: 1 })
-    const result = await discover(spawnAgent)
-    expect(result.success && result.models.map((model) => model.id)).toEqual([
-      'openai/gpt-5.6-sol',
-      'qwen/qwen3-coder'
-    ])
-  })
-
-  it('keeps the full listing when enabledModels is not configured', async () => {
-    const { spawnAgent } = fakeSpawn({
-      stdout: JSON.stringify({ key: 'enabledModels', value: [], type: 'array' })
-    })
-    const result = await discover(spawnAgent)
-    expect(result.success && result.models.map((model) => model.id)).toEqual([
-      'openai/gpt-5.6-sol',
-      'qwen/qwen3-coder'
-    ])
+  it.each([
+    ['the config command fails', { code: 1, stderr: 'unknown command' }],
+    ['its answer is unreadable', { stdout: 'not json' }],
+    ['no pattern matches', { stdout: JSON.stringify({ value: ['gone/*'] }) }]
+  ])('keeps the full listing when %s', async (_name, config) => {
+    expect((await discover(config)).ids).toEqual(everyModel)
   })
 })

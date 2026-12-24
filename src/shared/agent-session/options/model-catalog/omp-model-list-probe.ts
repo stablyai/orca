@@ -4,7 +4,7 @@ import { labelFromModelId } from './model-id-label'
 // Use OMP’s only machine-readable listing; provider-grouped tables require brittle parsing.
 export const OMP_MODEL_LIST_ARGS = ['models', '--json']
 
-/** Effective enabledModels globs after OMP resolves config layers and path scopes. */
+/** Effective enabledModels patterns after OMP resolves config layers and path scopes. */
 export const OMP_ENABLED_MODELS_ARGS = ['config', 'get', 'enabledModels', '--json']
 
 /** The outermost JSON value on stdout, or null when none parses. */
