@@ -40,7 +40,7 @@ const unblockedAdapter: AutomaticSwitchAdapter = {
   after: () => 0,
   idle: () => true,
   stateKey: () => '',
-  switch: async () => undefined,
+  switch: async () => ({ stopped: 'person_or_newer_work' }),
   isSignedOutContinueBlocked: () => false
 }
 

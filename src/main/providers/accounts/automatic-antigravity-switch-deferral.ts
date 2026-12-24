@@ -8,6 +8,8 @@ import {
   type AntigravityAutomaticSelectionBlock
 } from '../../antigravity/native-account-selection-commit'
 import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
+import type { AutomaticAccountSwitchReason } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { withSkipTelemetryReason } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -45,10 +47,13 @@ const states = new WeakMap<object, ProviderState>()
 const keyOf = ({ trigger, cutId }: Entry) => `${cutId}|${trigger.onward?.accountId ?? ''}`
 // A terminal pane asks once per turn end and no sweep comes back for it, so its cuts keep no state.
 const isTerminal = ({ trigger }: Entry) => !trigger.record && trigger.subject?.kind === 'terminal'
-const couldNotCheck = (trigger: AutomaticAccountSwitchCut): AutomaticAccountSwitchSkip => ({
-  cut: trigger,
-  reason: 'could-not-check'
-})
+const couldNotCheck = (
+  trigger: AutomaticAccountSwitchCut,
+  telemetryReason?: AutomaticAccountSwitchReason
+): AutomaticAccountSwitchSkip => {
+  const skip: AutomaticAccountSwitchSkip = { cut: trigger, reason: 'could-not-check' }
+  return telemetryReason ? withSkipTelemetryReason(skip, telemetryReason) : skip
+}
 
 export function agySwitchDeferral(
   service: object,
@@ -58,10 +63,10 @@ export function agySwitchDeferral(
   states.set(service, provider)
   const { cuts } = provider
   /** A note would repeat an onward hop's own, and a chat that moved on needs none. */
-  const stopped = (entries: readonly Entry[]) =>
+  const stopped = (entries: readonly Entry[], telemetryReason?: AutomaticAccountSwitchReason) =>
     entries
       .filter(({ trigger }) => !trigger.onward && isCurrent(trigger))
-      .map(({ trigger }) => couldNotCheck(trigger))
+      .map(({ trigger }) => couldNotCheck(trigger, telemetryReason))
   const expired = (entry: Entry, cut: CutState | undefined, now: number) =>
     cut !== undefined &&
     (cut.finishedAt !== undefined ||
@@ -119,7 +124,7 @@ export function agySwitchDeferral(
           due.push(entry)
         }
       }
-      return { due, held, expired: stopped(ended) }
+      return { due, held, expired: stopped(ended, 'timeout') }
     },
     /** True once this cut read its accounts in an attempt that was cut short. */
     cacheOnly: (entry: Entry) => cuts.get(keyOf(entry))?.verifiedOnce === true,
@@ -161,7 +166,7 @@ export function agySwitchDeferral(
           expired(entry, cut, now)
         ) {
           finish(key, cut, now)
-          reasons.push(...stopped([entry]))
+          reasons.push(...stopped([entry], 'timeout'))
           return
         }
         cut.nextRetryAt = now + RETRY_MS

@@ -34,11 +34,44 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'all-paused',
   'not-signed-in',
   'could-not-check',
-  'history-cannot-move'
+  'history-cannot-move',
+  'external_login',
+  'source_unknown',
+  'not_eligible'
 ] as const
 export const automaticAccountSwitchSkipReasonSchema = lazyZodSchema(() =>
   z.enum(AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS)
 )
+export const AUTOMATIC_ACCOUNT_SWITCH_REASONS = [
+  'no-other-account',
+  'all-cooling-down',
+  'all-paused',
+  'not-signed-in',
+  'history-cannot-move',
+  'external_login',
+  'source_unknown',
+  'not_eligible',
+  'person_or_newer_work',
+  'could-not-check',
+  'timeout',
+  'switch_failed',
+  'continue_failed',
+  'identity_late',
+  'host_spent'
+] as const
+export const automaticAccountSwitchReasonSchema = lazyZodSchema(() =>
+  z.enum(AUTOMATIC_ACCOUNT_SWITCH_REASONS)
+)
+export type AutomaticAccountSwitchReason = z.infer<typeof automaticAccountSwitchReasonSchema>
+
+export const AUTOMATIC_ACCOUNT_SWITCH_PREVIOUS_VALUES = [
+  'moved',
+  ...AUTOMATIC_ACCOUNT_SWITCH_REASONS
+] as const
+export const automaticAccountSwitchPreviousSchema = lazyZodSchema(() =>
+  z.enum(AUTOMATIC_ACCOUNT_SWITCH_PREVIOUS_VALUES)
+)
+export type AutomaticAccountSwitchPrevious = z.infer<typeof automaticAccountSwitchPreviousSchema>
 export const AUTOMATIC_ACCOUNT_SWITCH_FAILURE_CLASSES = [
   'threw',
   'select_failed',
@@ -93,6 +126,8 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       surface: automaticAccountSwitchSurfaceSchema,
       launch_source: launchSourceSchema.optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
+      reason: automaticAccountSwitchReasonSchema.optional(),
+      previous: automaticAccountSwitchPreviousSchema.optional(),
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
@@ -100,6 +135,14 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       runtime: automaticAccountSwitchRuntimeSchema
     })
     .strict()
+    .refine(
+      (payload) =>
+        payload.outcome === 'moved' ? payload.reason === undefined : payload.reason !== undefined,
+      {
+        message: 'reason is required if and only if outcome is not moved',
+        path: ['reason']
+      }
+    )
     .refine(
       (payload) =>
         payload.outcome === 'skipped'
@@ -130,6 +173,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
       result: automaticAccountSwitchContinuedResultSchema,
+      reason: automaticAccountSwitchReasonSchema.optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
@@ -142,6 +186,16 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
         message:
           'recover_ms_bucket is required if and only if the continued turn started or completed',
         path: ['recover_ms_bucket']
+      }
+    )
+    .refine(
+      (payload) =>
+        payload.result === 'not_continued'
+          ? payload.reason !== undefined
+          : payload.reason === undefined,
+      {
+        message: 'reason is required if and only if result is not_continued',
+        path: ['reason']
       }
     )
 )

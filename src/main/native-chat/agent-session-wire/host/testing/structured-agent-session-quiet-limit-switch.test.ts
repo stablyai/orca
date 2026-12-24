@@ -35,7 +35,9 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
   let asleep = false
   let idle = true
   let stateVersion = 'v0'
-  let switchHandler: AutomaticSwitchAdapter['switch'] = async () => undefined
+  let switchHandler: AutomaticSwitchAdapter['switch'] = async () => ({
+    stopped: 'person_or_newer_work'
+  })
   const adapter: AutomaticSwitchAdapter = {
     provider: agent,
     label: agent === 'claude' ? 'Claude' : 'Codex',
@@ -45,7 +47,7 @@ async function setupQuietSwitchRig(agent: 'claude' | 'codex') {
     hasOtherAccount: () => true,
     switch: async (request) => {
       const result = await switchHandler(request)
-      if (result && !('reasons' in result)) {
+      if (result && !('reasons' in result) && !('stopped' in result)) {
         moveCount += 1
         currentHome = { ...home, path: `${home.path}-moved-${moveCount}` }
       }
@@ -549,7 +551,7 @@ it.each([
       } else {
         ctx.setSwitch(async () => {
           ctx.selectOther()
-          return undefined
+          return { stopped: 'person_or_newer_work' }
         })
       }
       const turn = await ctx.failWithUsageLimit('late', NOW + 1000, reset)
@@ -607,7 +609,7 @@ it('retries stale account attribution without rediscovering clean running-root c
     deps.usageLimitAutoContinue!.accountWitness = () => witness
     ctx.setSwitch(async () => {
       witness = 'after'
-      return undefined
+      return { stopped: 'person_or_newer_work' }
     })
     const attributed: string[] = []
     deps.launchAccountHome = async (record) => {
@@ -655,7 +657,7 @@ it.each([false, true])(
       if (concurrent) {
         ctx.setSwitch(async ({ cuts }) => {
           if (moves) {
-            return undefined
+            return { stopped: 'person_or_newer_work' }
           }
           moves++
           return { ...cuts[0], handled: [cuts[0]], movedTo: 'B' }

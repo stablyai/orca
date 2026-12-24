@@ -3,25 +3,25 @@ import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-acc
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import * as hostSettings from '../../../shared/settings/host-owned-settings'
+import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
+import { agyRecordResumeCursor } from '../../antigravity/agy-quota-group'
+import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
-import type {
-  AutomaticAccountSwitchSkipReason,
-  ManagedAccountLane
-} from './automatic-switch-reason'
+import type * as rsn from './automatic-switch-reason'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AutomaticAccountSwitchReason } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-import {
-  createProviderRecoveryCheck,
-  DEFAULT_ACCOUNT_COOLDOWN_MS
-} from '../../../shared/settings/account-fallback-cooldowns'
+import * as fallbackCd from '../../../shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 
-export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
+export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, rsn.ManagedAccountLane> = {
   claude: {
     provider: 'claude',
     accounts: (s) => s.claudeManagedAccounts,
@@ -32,6 +32,18 @@ export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccoun
     accounts: (s) => s.codexManagedAccounts,
     hostId: (s) => hostSelectionId('codex', s)
   }
+}
+
+export const isExternalLoginAccountId = (id: string | undefined): boolean =>
+  Boolean(id?.startsWith('auth:'))
+
+export const isExternalLoginSwitchCut = (
+  cut: Pick<AutomaticAccountSwitchCut, 'record' | 'cut' | 'launchedAccountId'>
+): boolean => {
+  const id = cut.record
+    ? usageLimitCutLaunch(cut.record, cut.cut.fence, cut.cut.launchAccount).accountId
+    : undefined
+  return isExternalLoginAccountId(cut.launchedAccountId) || isExternalLoginAccountId(id)
 }
 
 export const agyCutAccount = ({
@@ -48,6 +60,38 @@ export const agyCutAccount = ({
   }
   const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
   return launch.route === 'unknown' ? undefined : launch.accountId
+}
+
+export function classifyEmptyAgyCuts(
+  input: HostAutomaticAccountSwitchRequest,
+  settings: hostSettings.AutomaticAccountSwitchSettings & { antigravityChatAuth?: unknown },
+  now: number
+): AutomaticAccountSwitchReason {
+  const after = hostSettings.automaticAccountSwitchAfter(settings, 'antigravity')
+  if (after >= now || antigravitySignInHoldsNativeLogin()) {
+    return 'person_or_newer_work'
+  }
+  if (!savedChatAuthIsPersonal(settings.antigravityChatAuth)) {
+    return 'external_login'
+  }
+  let unknown = false
+  let badCursor = false
+  for (const t of input.cuts) {
+    const cursor = t.record ? agyRecordResumeCursor(t.record) : undefined
+    const backend = readAgyConversationBackend(cursor ?? undefined)
+    if (isExternalLoginSwitchCut(t) || (backend && backend.auth !== 'agy-login')) {
+      return 'external_login'
+    }
+    badCursor ||= Boolean(cursor && !backend)
+    unknown ||= input.isCurrent(t) && !t.onward && !agyCutAccount(t)
+  }
+  return input.cuts.length > 0 && input.cuts.every((c) => c.cut.chain !== 0)
+    ? 'not_eligible'
+    : unknown
+      ? 'source_unknown'
+      : badCursor
+        ? 'could-not-check'
+        : 'person_or_newer_work'
 }
 
 export const isProvenChargeCut = (cut: Pick<AutomaticAccountSwitchCut, 'sourceProof'>): boolean =>
@@ -94,8 +138,15 @@ export function provenManagedSwitchCooldown(
   const ge = recovery ? Object.entries(acc.guessed) : []
   if (ge.length > 0 && recovery) {
     const obs = recovery.rateLimits?.cachedAccountUsage(provider, true)
-    const rec = createProviderRecoveryCheck(provider, obs, now, recovery.hasRecoveredAfter)
-    ge.forEach(([k, u]) => rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k])
+    const rec = fallbackCd.createProviderRecoveryCheck(
+      provider,
+      obs,
+      now,
+      recovery.hasRecoveredAfter
+    )
+    ge.forEach(
+      ([k, u]) => rec(k, u - fallbackCd.DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k]
+    )
   }
   const resetAt = Math.max(0, ...ds.map((e) => codec.effectiveCutCooldownResetAt(e.cut, now)))
   return { ...acc, resetAt }
@@ -148,13 +199,17 @@ export type HostAutomaticAccountSwitchRequest = {
 
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
-  reason: AutomaticAccountSwitchSkipReason
+  reason: rsn.AutomaticAccountSwitchSkipReason
   /** Present when an onward hop stopped on a signed-out account. */
   onwardFrom?: string
   onwardCause?: AutomaticSwitchOnwardCause
   hop?: number
   /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
   profiles?: { from: string; to: string }
+}
+
+export type AutomaticAccountSwitchStop = {
+  stopped: AutomaticAccountSwitchReason
 }
 
 export type AutomaticAccountSwitchResult =
@@ -172,6 +227,10 @@ export type AutomaticAccountSwitchResult =
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
     }
+
+export type AutomaticAccountSwitchOutcome =
+  | AutomaticAccountSwitchResult
+  | AutomaticAccountSwitchStop
 
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent
@@ -269,7 +328,5 @@ export type AutomaticSwitchAdapter = {
     activeHome: string
     sourceHome: string
   }): Promise<boolean>
-  switch(
-    request: HostAutomaticAccountSwitchRequest
-  ): Promise<AutomaticAccountSwitchResult | undefined>
+  switch(request: HostAutomaticAccountSwitchRequest): Promise<AutomaticAccountSwitchOutcome>
 }

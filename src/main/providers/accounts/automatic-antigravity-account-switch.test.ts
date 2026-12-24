@@ -114,7 +114,7 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   })
   const geminiCutOnA = await h.makeCut('chat-gemini-a', 'a', 'gemini-4-neon-high')
   const first = await h.runSwitch([geminiCutOnA])
-  expect(first && !('reasons' in first) ? first.movedTo : undefined).toBe('b@example.invalid')
+  expect(first && 'movedTo' in first ? first.movedTo : undefined).toBe('b@example.invalid')
   expect(h.vault().selectedAccountId).toBe('b')
   expect(await h.tokenContents()).toBe(DESTINATION)
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
@@ -129,7 +129,7 @@ it('switches on any model without usage evidence and scopes cooldowns per Antigr
   // A 3p (Claude) cut on b CAN select a because only a:gemini is cooling down.
   const claudeCutOnB = await h.makeCut('chat-claude-b', 'b', 'claude-opus-5-5-high')
   const second = await h.runSwitch([claudeCutOnB])
-  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('a@example.invalid')
+  expect(second && 'movedTo' in second ? second.movedTo : undefined).toBe('a@example.invalid')
   expect(h.vault().selectedAccountId).toBe('a')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'v1:m:a:a.gemini': RESET,
@@ -167,7 +167,7 @@ it('uses 5-hour fallback cooldown on missing resetsAt, skips expired no-refresh 
   const claudeCut = await h.makeCut('chat-3p', 'a', 'claude-opus-5-5-high', RESET)
   const moved = await h.runSwitch([unknownCut, claudeCut])
   // Skips expired no-refresh b, picks unexpired no-refresh c, and records both a:all (5h fallback) and a:3p.
-  expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
+  expect(moved && 'movedTo' in moved ? moved.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'v1:m:a:a.all': NOW - 1 + DEFAULT_ACCOUNT_COOLDOWN_MS,
@@ -184,7 +184,7 @@ it('skips vault reads for expired cuts and reads the vault once across 100 eligi
     }
   })
   const expiredCut = await h.makeCut('chat-expired', 'a', 'gemini-4-neon-high', NOW - 1)
-  expect(await h.runSwitch([expiredCut])).toBeUndefined()
+  expect(await h.runSwitch([expiredCut])).toEqual({ stopped: 'person_or_newer_work' })
   expect(reads).toBe(0)
 
   const cuts = await Promise.all(
@@ -303,7 +303,7 @@ it('uses real agy Gemini Models / 3p bucket ids (no disabled field) only as an o
   const geminiCut = await h.makeCut('chat-gemini', 'a', 'gemini-4-carbon-high')
   const moved = await h.runSwitch([geminiCut])
   // Skips b (vetoed by fresh gemini-weekly=0) and selects unknown c!
-  expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
+  expect(moved && 'movedTo' in moved ? moved.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
 })
 
@@ -324,7 +324,7 @@ it('skips paused Antigravity backups, switches away from a paused active account
   h.setPaused(['a', 'b'])
   const cutA = await h.makeCut('chat-paused-a', 'a', 'gemini-4-neon-high')
   const moved = await h.runSwitch([cutA])
-  expect(moved && !('reasons' in moved) ? moved.movedTo : undefined).toBe('c@example.invalid')
+  expect(moved && 'movedTo' in moved ? moved.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
 
   // With both other accounts (a, b) paused, no backup is eligible.
@@ -337,7 +337,7 @@ it('skips paused Antigravity backups, switches away from a paused active account
   // Resuming b makes it eligible again.
   h.setPaused(['a'])
   const resumed = await h.runSwitch([cutC])
-  expect(resumed && !('reasons' in resumed) ? resumed.movedTo : undefined).toBe('b@example.invalid')
+  expect(resumed && 'movedTo' in resumed ? resumed.movedTo : undefined).toBe('b@example.invalid')
   expect(h.vault().selectedAccountId).toBe('b')
 })
 
@@ -494,7 +494,7 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
     h.runSwitch([chatCutOnA]),
     h.runSwitch([paneCutOnA])
   ])
-  await expect(lateCut).resolves.toBeUndefined()
+  await expect(lateCut).resolves.toEqual({ stopped: 'person_or_newer_work' })
   expect(onSwitched).toHaveBeenCalledTimes(1)
   const movedOutcomes = [chatOutcome, paneOutcome].filter(
     (entry) => entry && 'movedTo' in entry && entry.movedTo !== undefined
@@ -525,7 +525,7 @@ it('switches once for concurrent chat and terminal cuts and preserves every quot
   // A standalone terminal cut on b with unknown model cools b:all and switches b -> c (no chat transcript required).
   const paneCutOnB = makeTerminalCut('tab-1:leaf-2', 'b', undefined, RESET)
   const second = await h.runSwitch([paneCutOnB])
-  expect(second && !('reasons' in second) ? second.movedTo : undefined).toBe('c@example.invalid')
+  expect(second && 'movedTo' in second ? second.movedTo : undefined).toBe('c@example.invalid')
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({
     'v1:m:a:a.gemini': RESET,
@@ -552,7 +552,7 @@ it('rechecks a waiting terminal cut after an expired chat selection rolls back',
     now = RESET
   })
 
-  await expect(h.runSwitch([chatCut])).resolves.toBeUndefined()
+  await expect(h.runSwitch([chatCut])).resolves.toEqual({ stopped: 'person_or_newer_work' })
   await expect(waiting).resolves.toMatchObject({ id: paneCut.id, movedTo: 'b@example.invalid' })
   expect(h.vault().selectedAccountId).toBe('b')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.3p': RESET + 60_000 })
@@ -657,7 +657,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   expect(await solo.runSwitch([soloSwitchCut])).toMatchObject({
     reasons: [{ reason: 'no-other-account' }]
   })
-  expect(await solo.runSwitch([soloSwitchCut])).toBeUndefined()
+  expect(await solo.runSwitch([soloSwitchCut])).toEqual({ stopped: 'person_or_newer_work' })
   const burst = Array.from({ length: 100 }, (_, index) => ({
     ...soloSwitchCut,
     id: `burst-${index}`
@@ -665,7 +665,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   const before = flushes
   await solo.runSwitch(burst)
   expect(flushes - before).toBe(1)
-  expect(await solo.runSwitch(burst)).toBeUndefined()
+  expect(await solo.runSwitch(burst)).toEqual({ stopped: 'person_or_newer_work' })
   expect(flushes - before).toBe(1)
 
   // 8-account roster (mixed GCP + OAuth): denial -> quota -> denial -> ... -> exhaustion after 7 moves (N-1).
@@ -680,7 +680,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   const rootCutId = automaticSwitchCutIdentity(rootCut.id, rootCut.cut)
 
   const firstMove = await h.runSwitch([rootCut])
-  expect(firstMove && !('reasons' in firstMove) ? firstMove.movedTo : undefined).toBe(
+  expect(firstMove && 'movedTo' in firstMove ? firstMove.movedTo : undefined).toBe(
     'b@example.invalid'
   )
   expect(h.vault().selectedAccountId).toBe('b')
@@ -729,7 +729,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
       rootCutId
     ).stopped
   ).toBe(true)
-  expect(await h.runSwitch([lastOnward])).toBeUndefined()
+  expect(await h.runSwitch([lastOnward])).toEqual({ stopped: 'person_or_newer_work' })
 
   // Coalesced switchOnly cuts each retain their source in handled walk entries with no cooldowns;
   // candidate picker bypasses group-only memoization for differing visited histories.
@@ -758,9 +758,10 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   const thirdGroup = makeTerminalCut('different-group', 'a', 'claude-opus-5-5-high', null)
   const c3 = { ...thirdGroup, cut: { ...thirdGroup.cut, switchOnly: true as const } }
   const coalesced = await h2.runSwitch([c1, c2, c3])
-  expect(coalesced && !('reasons' in coalesced) ? coalesced.handled?.map((x) => x.id) : []).toEqual(
-    ['chat-c1', 'chat-c2']
-  )
+  expect(coalesced && 'handled' in coalesced ? coalesced.handled?.map((x) => x.id) : []).toEqual([
+    'chat-c1',
+    'chat-c2'
+  ])
   expect(h2.settings().accountCooldowns?.antigravity ?? {}).toEqual({})
   const handledSet = readAutomaticAccountSwitchHandledCuts(h2.settings(), 'antigravity')
   expect(
@@ -791,7 +792,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
     NOW + 1_000
   )
   expect(
-    onwardMoved && !('reasons' in onwardMoved) ? onwardMoved.handled?.map((x) => x.id) : []
+    onwardMoved && 'handled' in onwardMoved ? onwardMoved.handled?.map((x) => x.id) : []
   ).toEqual(['chat-c1', 'chat-c2', 'fresh'])
   expect(h2.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:b:a.gemini': NOW + 90_000 })
   const afterB = readAutomaticAccountSwitchHandledCuts(h2.settings(), 'antigravity')
@@ -807,7 +808,7 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
     [c1, fresh].map((cut) => ({ ...cut, launchedAccountId: 'c', onward: next })),
     NOW + 2_000
   )
-  expect(movedAgain && !('reasons' in movedAgain) && movedAgain.handledHops).toEqual(
+  expect(movedAgain && 'handledHops' in movedAgain && movedAgain.handledHops).toEqual(
     new Map([
       [automaticSwitchCutIdentity(c1.id, c1.cut), 3],
       [automaticSwitchCutIdentity(fresh.id, fresh.cut), 2]
@@ -823,4 +824,28 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   )
   expect(pick('gemini', new Set(['a']))).toMatchObject({ candidate: { accountId: 'b' } })
   expect(pick('gemini', new Set(['a', 'b']))).toMatchObject({ candidate: { accountId: 'c' } })
+})
+
+it('names Antigravity external_login, source_unknown, could-not-check, and switch_failed exits', async () => {
+  const h = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
+  })
+  const base = await h.makeCut('chat-ext', 'a', 'gemini-4-neon-high')
+  for (const auth of ['auth:oauth-personal', 'auth:gemini-api-key', 'auth:agent-platform']) {
+    expect(await h.runSwitch([{ ...base, record: undefined, launchedAccountId: auth }])).toEqual({
+      stopped: 'external_login'
+    })
+  }
+  expect(
+    await h.runSwitch([
+      { ...base, record: undefined, launchedAccountId: undefined, sourceProof: { kind: 'unknown' } }
+    ])
+  ).toEqual({ stopped: 'source_unknown' })
+  const hBadCred = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', 'not-json')]
+  })
+  const badCut = await hBadCred.makeCut('chat-bad', 'a', 'gemini-4-neon-high')
+  expect(await hBadCred.runSwitch([badCut])).toMatchObject({
+    reasons: [{ reason: 'not-signed-in' }]
+  })
 })

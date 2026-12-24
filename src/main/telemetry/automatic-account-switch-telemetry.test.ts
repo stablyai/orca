@@ -131,6 +131,7 @@ describe('automatic account switch telemetry schemas', () => {
           surface: 'terminal',
           outcome: 'skipped',
           skip_reason,
+          reason: skip_reason,
           onward: true,
           hop: 2,
           runtime: 'local'
@@ -146,6 +147,8 @@ describe('automatic account switch telemetry schemas', () => {
           launch_source: 'orchestration',
           outcome: 'failed',
           failure_class,
+          reason: 'switch_failed',
+          previous: 'timeout',
           onward: false,
           hop: 0,
           runtime: 'remote'
@@ -155,35 +158,19 @@ describe('automatic account switch telemetry schemas', () => {
 
     for (const result of AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_RESULTS) {
       const needsRecover = result === 'turn_started' || result === 'turn_completed'
+      const extra = result === 'not_continued' ? { reason: 'person_or_newer_work' } : {}
+      const base = { provider: 'antigravity', surface: 'chat', hop: 1, result, ...extra }
       if (needsRecover) {
         for (const recover_ms_bucket of AUTOMATIC_ACCOUNT_SWITCH_RECOVER_MS_BUCKETS) {
           expect(
-            automaticAccountSwitchContinuedSchema.safeParse({
-              provider: 'antigravity',
-              surface: 'chat',
-              hop: 1,
-              result,
-              recover_ms_bucket
-            }).success
+            automaticAccountSwitchContinuedSchema.safeParse({ ...base, recover_ms_bucket }).success
           ).toBe(true)
         }
       } else {
+        expect(automaticAccountSwitchContinuedSchema.safeParse(base).success).toBe(true)
         expect(
-          automaticAccountSwitchContinuedSchema.safeParse({
-            provider: 'antigravity',
-            surface: 'chat',
-            hop: 1,
-            result
-          }).success
-        ).toBe(true)
-        expect(
-          automaticAccountSwitchContinuedSchema.safeParse({
-            provider: 'antigravity',
-            surface: 'chat',
-            hop: 1,
-            result,
-            recover_ms_bucket: '<10s'
-          }).success
+          automaticAccountSwitchContinuedSchema.safeParse({ ...base, recover_ms_bucket: '<10s' })
+            .success
         ).toBe(false)
       }
     }
@@ -193,7 +180,8 @@ describe('automatic account switch telemetry schemas', () => {
         provider: 'claude',
         surface: 'terminal',
         hop: 0,
-        result: 'not_continued'
+        result: 'not_continued',
+        reason: 'continue_failed'
       }).success
     ).toBe(true)
 
@@ -328,12 +316,35 @@ describe('automatic account switch telemetry schemas', () => {
       }).success
     ).toBe(false)
 
+    // moved rejects reason, skip_reason, and failure_class; non-moved and not_continued require reason
+    expect(
+      automaticAccountSwitchAttemptSchema.safeParse({
+        provider: 'claude',
+        surface: 'chat',
+        outcome: 'moved',
+        reason: 'timeout',
+        onward: false,
+        hop: 0,
+        runtime: 'local'
+      }).success
+    ).toBe(false)
+
+    expect(
+      automaticAccountSwitchContinuedSchema.safeParse({
+        provider: 'claude',
+        surface: 'chat',
+        hop: 0,
+        result: 'not_continued'
+      }).success
+    ).toBe(false)
+
     // validator registry includes both events
     expect(
       validate('automatic_account_switch_attempt', {
         provider: 'antigravity',
         surface: 'chat',
         outcome: 'superseded',
+        reason: 'person_or_newer_work',
         onward: false,
         hop: 0,
         runtime: 'local'
@@ -506,6 +517,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       surface: 'terminal',
       outcome: 'skipped',
       skip_reason: 'all-cooling-down',
+      reason: 'all-cooling-down',
       onward: true,
       hop: 2,
       runtime: 'local'
@@ -551,8 +563,22 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       provider: 'codex',
       surface: 'chat',
       hop: 0,
-      result: 'not_continued'
+      result: 'not_continued',
+      reason: 'person_or_newer_work'
     })
+    const { AutomaticSwitchLimitReachedDeduper, nonMoveAttemptProps } =
+      await import('./automatic-account-switch-limit-telemetry')
+    const d = new AutomaticSwitchLimitReachedDeduper()
+    d.emitOnce('chat:opt:1', {
+      provider: 'codex',
+      surface: 'chat',
+      runtime: 'local',
+      automaticSwitchingEnabled: true
+    })
+    d.recordAttempt(
+      'chat:opt:1',
+      nonMoveAttemptProps('codex', 'chat', 'timeout', false, 0, 'local')
+    )
 
     const captured = fakeInstances.flatMap((instance) => instance.captured)
     expect(captured).toHaveLength(0)
@@ -560,7 +586,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
     await client.shutdownTelemetry()
   })
 
-  it('emits automatic_account_switch_limit_reached once per run when enabled or disabled', async () => {
+  it('emits automatic_account_switch_limit_reached only when enabled, and dedupes attempts across 300 passes', async () => {
     const client = await import('./client')
     const { TerminalUsageLimit } = await import('../runtime/terminal/recovery/terminal-usage-limit')
     const { StructuredAgentSessionUsageLimitContinue } =
@@ -761,22 +787,10 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
     )
     expect(captured.map((m) => m.properties)).toEqual([
       expect.objectContaining({
-        provider: 'codex',
-        surface: 'terminal',
-        runtime: 'local',
-        automatic_switching_enabled: false
-      }),
-      expect.objectContaining({
         provider: 'antigravity',
         surface: 'terminal',
         runtime: 'remote',
         automatic_switching_enabled: true
-      }),
-      expect.objectContaining({
-        provider: 'claude',
-        surface: 'chat',
-        runtime: 'local',
-        automatic_switching_enabled: false
       }),
       expect.objectContaining({
         provider: 'codex',
@@ -784,6 +798,43 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
         runtime: 'remote',
         automatic_switching_enabled: true
       })
+    ])
+
+    const { AutomaticSwitchLimitReachedDeduper, nonMoveAttemptProps } =
+      await import('./automatic-account-switch-limit-telemetry')
+    const d = new AutomaticSwitchLimitReachedDeduper()
+    const base = { surface: 'chat' as const, runtime: 'local' as const }
+    d.emitOnce('k1', { provider: 'codex', ...base, automaticSwitchingEnabled: true })
+    for (let i = 0; i < 300; i++) {
+      d.recordAttempt('k1', nonMoveAttemptProps('codex', 'chat', 'timeout', false, 0, 'local'))
+    }
+    d.recordAttempt('k1', { provider: 'codex', outcome: 'moved', onward: false, hop: 0, ...base })
+    d.emitOnce('k2', { provider: 'claude', ...base, automaticSwitchingEnabled: false })
+    const n = fakeInstances[0]!.captured.length
+    d.recordAttempt(
+      'k2',
+      nonMoveAttemptProps(
+        'claude',
+        'chat',
+        'no-other-account',
+        false,
+        0,
+        'local',
+        'no-other-account'
+      )
+    )
+    expect(fakeInstances[0]!.captured.slice(n).map((m) => [m.event, m.properties.reason])).toEqual([
+      ['automatic_account_switch_limit_reached', undefined],
+      ['automatic_account_switch_attempt', 'no-other-account']
+    ])
+    const s1 = fakeInstances[0]!.captured.filter(
+      (m) => m.event === 'automatic_account_switch_attempt' && m.properties.provider === 'codex'
+    )
+    expect(
+      s1.map((m) => [m.properties.outcome, m.properties.reason, m.properties.previous])
+    ).toEqual([
+      ['failed', 'timeout', undefined],
+      ['moved', undefined, 'timeout']
     ])
 
     await client.shutdownTelemetry()

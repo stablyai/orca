@@ -1,11 +1,11 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type {
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchContinuedResult,
   AutomaticAccountSwitchFailureClass,
+  AutomaticAccountSwitchReason,
   AutomaticAccountSwitchRecoverMsBucket,
   AutomaticAccountSwitchRuntime,
   AutomaticAccountSwitchSurface,
@@ -13,34 +13,24 @@ import type {
 } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
   AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchOutcome,
   AutomaticAccountSwitchResult
 } from '../providers/accounts/automatic-switch-adapter'
+import {
+  nonMoveAttemptProps,
+  readSkipTelemetryReason
+} from './automatic-account-switch-limit-telemetry'
 import { track } from './client'
 
 const MAX_HOP = 5
 
-export function toAutomaticSwitchTelemetryProvider(
+export const toAutomaticSwitchTelemetryProvider = (
   provider: string | undefined
-): AutomaticAccountSwitchTelemetryProvider | null {
-  if (!provider) {
-    return null
-  }
-  switch (provider) {
-    case 'claude':
-    case 'codex':
-    case 'antigravity':
-      return provider
-    default:
-      return null
-  }
-}
+): AutomaticAccountSwitchTelemetryProvider | null =>
+  provider === 'claude' || provider === 'codex' || provider === 'antigravity' ? provider : null
 
-export function clampAutomaticSwitchHop(hop: number | undefined): number {
-  if (hop === undefined || !Number.isFinite(hop) || hop <= 0) {
-    return 0
-  }
-  return Math.min(MAX_HOP, Math.trunc(hop))
-}
+export const clampAutomaticSwitchHop = (hop: number | undefined): number =>
+  hop === undefined || !Number.isFinite(hop) || hop <= 0 ? 0 : Math.min(MAX_HOP, Math.trunc(hop))
 
 export function bucketAutomaticSwitchRecoverMs(
   recoverMs: number
@@ -54,10 +44,7 @@ export function bucketAutomaticSwitchRecoverMs(
   if (recoverMs < 300_000) {
     return '1-5m'
   }
-  if (recoverMs < 1_800_000) {
-    return '5-30m'
-  }
-  return '>30m'
+  return recoverMs < 1_800_000 ? '5-30m' : '>30m'
 }
 
 export function trackAutomaticAccountSwitchAttempt(
@@ -73,7 +60,7 @@ export function trackAutomaticAccountSwitchAttempt(
 export function trackAutomaticAccountSwitchAttemptResult(args: {
   provider: string
   surface: AutomaticAccountSwitchSurface
-  result: AutomaticAccountSwitchResult | undefined
+  result: AutomaticAccountSwitchOutcome | undefined
   failed?: boolean
   failureClass?: AutomaticAccountSwitchFailureClass
   onwardFallback: boolean
@@ -84,18 +71,34 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     return
   }
   if (args.failed) {
-    trackAutomaticAccountSwitchAttempt({
-      provider,
-      surface: args.surface,
-      outcome: 'failed',
-      failure_class: args.failureClass ?? 'threw',
-      onward: args.onwardFallback,
-      hop: 0,
-      runtime: args.runtime
-    })
+    trackAutomaticAccountSwitchAttempt(
+      nonMoveAttemptProps(
+        provider,
+        args.surface,
+        'switch_failed',
+        args.onwardFallback,
+        0,
+        args.runtime,
+        undefined,
+        args.failureClass ?? 'threw'
+      )
+    )
     return
   }
   const { result } = args
+  if (result && 'stopped' in result) {
+    trackAutomaticAccountSwitchAttempt(
+      nonMoveAttemptProps(
+        provider,
+        args.surface,
+        result.stopped,
+        args.onwardFallback,
+        0,
+        args.runtime
+      )
+    )
+    return
+  }
   if (result && !('reasons' in result)) {
     trackAutomaticAccountSwitchAttempt({
       provider,
@@ -107,65 +110,47 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     })
     return
   }
-  const firstSkip = result && 'reasons' in result ? result.reasons[0] : undefined
-  // Only profile-store agents stay on a profile, and their provider is not reported.
-  if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
-    trackAutomaticAccountSwitchAttempt({
+  const skip = result && 'reasons' in result ? result.reasons[0] : undefined
+  if (skip && skip.reason !== 'stays-on-profile') {
+    trackAutomaticAccountSwitchAttempt(
+      nonMoveAttemptProps(
+        provider,
+        args.surface,
+        readSkipTelemetryReason(skip) ?? skip.reason,
+        Boolean(skip.cut.onward || (skip.hop !== undefined && skip.hop > 0)),
+        clampAutomaticSwitchHop(skip.hop),
+        args.runtime,
+        skip.reason
+      )
+    )
+    return
+  }
+  trackAutomaticAccountSwitchAttempt(
+    nonMoveAttemptProps(
       provider,
-      surface: args.surface,
-      outcome: 'skipped',
-      skip_reason: firstSkip.reason,
-      onward: Boolean(firstSkip.cut.onward || (firstSkip.hop !== undefined && firstSkip.hop > 0)),
-      hop: clampAutomaticSwitchHop(firstSkip.hop),
-      runtime: args.runtime
-    })
-    return
-  }
-  trackAutomaticAccountSwitchAttempt({
-    provider,
-    surface: args.surface,
-    outcome: 'superseded',
-    onward: args.onwardFallback,
-    hop: 0,
-    runtime: args.runtime
-  })
-}
-
-export function trackChatAccountSwitchAttempt(
-  provider: string,
-  hostId: string,
-  candidates: readonly AutomaticAccountSwitchCut[],
-  result: AutomaticAccountSwitchResult | undefined,
-  failed: boolean
-): void {
-  // Every cut waiting on a busy account service: nothing was decided to report yet.
-  if (!candidates.length) {
-    return
-  }
-  trackAutomaticAccountSwitchAttemptResult({
-    provider,
-    surface: 'chat',
-    result,
-    failed,
-    onwardFallback: candidates.some((c) => Boolean(c.onward)),
-    runtime: hostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote'
-  })
+      args.surface,
+      'person_or_newer_work',
+      args.onwardFallback,
+      0,
+      args.runtime
+    )
+  )
 }
 
 export async function runTrackedTerminalAccountSwitch(
   provider: string,
-  run: () => Promise<AutomaticAccountSwitchResult | undefined>
+  run: () => Promise<AutomaticAccountSwitchOutcome>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   try {
-    const result = await run()
+    const raw = await run()
     trackAutomaticAccountSwitchAttemptResult({
       provider,
       surface: 'terminal',
-      result,
+      result: raw,
       onwardFallback: false,
       runtime: 'local'
     })
-    return result
+    return 'stopped' in raw ? undefined : raw
   } catch (error) {
     trackAutomaticAccountSwitchAttemptResult({
       provider,
@@ -184,6 +169,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
   result: AutomaticAccountSwitchContinuedResult
+  reason?: AutomaticAccountSwitchReason
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -197,6 +183,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       surface: args.surface,
       hop: clampAutomaticSwitchHop(args.hop),
       result: args.result,
+      ...(args.result === 'not_continued' ? { reason: args.reason ?? 'person_or_newer_work' } : {}),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
         : {})
@@ -222,42 +209,38 @@ export function trackTerminalSwitchContinued(
     surface: 'terminal',
     hop: movedResult?.hop ?? 0,
     result: continued ? 'turn_started' : 'not_continued',
+    ...(!continued ? { reason: 'continue_failed' } : {}),
     ...(continued ? { recoverMs } : {})
   })
 }
 
-type PendingContinuation = {
-  provider: string | undefined
-  hop: number
-  turnEndedAt: number
-}
-
-export function continuedReleaseResult(
-  keepCut: { signedOut?: unknown } | null | undefined
-): AutomaticAccountSwitchContinuedResult {
-  if (!keepCut) {
-    return 'not_continued'
-  }
-  if (!keepCut.signedOut) {
-    return 'limit_again'
+export function continuedReleaseResult(keepCut: { signedOut?: unknown } | null | undefined): {
+  result: AutomaticAccountSwitchContinuedResult
+  reason?: AutomaticAccountSwitchReason
+} {
+  if (!keepCut || !keepCut.signedOut) {
+    return { result: 'not_continued', reason: 'person_or_newer_work' }
   }
   const cause =
     typeof keepCut.signedOut === 'object' && 'cause' in keepCut.signedOut
       ? (keepCut.signedOut.cause ?? 'signed-out')
       : 'signed-out'
   return cause === 'signed-out'
-    ? 'signed_out_onward'
+    ? { result: 'signed_out_onward' }
     : cause === 'quota'
-      ? 'limit_again'
-      : 'not_continued'
+      ? { result: 'limit_again' }
+      : { result: 'not_continued', reason: 'continue_failed' }
 }
 
 /** Tracks moved chat cuts until their continuation settles once; cleared with the verdict map. */
 export class AutomaticSwitchContinuationTracker {
-  private readonly pending = new Map<string, PendingContinuation>()
-
+  private readonly pending = new Map<
+    string,
+    { provider: string | undefined; hop: number; turnEndedAt: number }
+  >()
   constructor(private readonly now: () => number) {}
-
+  hasPending = () => this.pending.size > 0
+  has = (key: string) => this.pending.has(key)
   noteMoved(
     key: string,
     cut: AutomaticAccountSwitchCut,
@@ -271,8 +254,11 @@ export class AutomaticSwitchContinuationTracker {
       })
     }
   }
-
-  emit(key: string, result: AutomaticAccountSwitchContinuedResult): void {
+  emit(
+    key: string,
+    result: AutomaticAccountSwitchContinuedResult,
+    reason?: AutomaticAccountSwitchReason
+  ): void {
     const meta = this.pending.get(key)
     if (!meta) {
       return
@@ -284,15 +270,10 @@ export class AutomaticSwitchContinuationTracker {
       surface: 'chat',
       hop: meta.hop,
       result,
+      ...(reason ? { reason } : {}),
       ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})
     })
   }
-
-  delete(key: string): void {
-    this.pending.delete(key)
-  }
-
-  clear(): void {
-    this.pending.clear()
-  }
+  delete = (key: string) => void this.pending.delete(key)
+  clear = () => this.pending.clear()
 }

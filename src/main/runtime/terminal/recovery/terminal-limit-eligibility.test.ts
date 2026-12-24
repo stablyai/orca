@@ -89,7 +89,7 @@ function lanes() {
     after: () => settings.automaticAccountSwitchFloors?.[provider] ?? 0,
     idle: () => true,
     stateKey: () => '',
-    switch: async () => undefined,
+    switch: async () => ({ stopped: 'person_or_newer_work' }),
     targetHold: switchTargetHold(
       provider,
       () => settings,

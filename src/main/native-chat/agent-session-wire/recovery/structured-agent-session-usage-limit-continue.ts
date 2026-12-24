@@ -122,18 +122,21 @@ export class StructuredAgentSessionUsageLimitContinue {
           publishScheduled: this.publishScheduled
         })
     })
-    deps.accountSwitch?.bind({
-      running: () => !this.disposed,
-      cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
-      readCut: async (id) => {
-        // A sweep already in flight may have read the journal before this turn failed.
-        const c = deps.sessions.has(id)
-          ? await deps.readLoadedCut(id)
-          : await this.cold.readForSweep(id, true)
-        return c === 'unreadable' ? null : this.activeCut(id, c)
+    deps.accountSwitch?.bind(
+      {
+        running: () => !this.disposed,
+        cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
+        readCut: async (id) => {
+          // A sweep already in flight may have read the journal before this turn failed.
+          const c = deps.sessions.has(id)
+            ? await deps.readLoadedCut(id)
+            : await this.cold.readForSweep(id, true)
+          return c === 'unreadable' ? null : this.activeCut(id, c)
+        },
+        onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
       },
-      onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
-    })
+      this.limitReached
+    )
   }
 
   tick = (): Promise<void> => this.schedule.tick()

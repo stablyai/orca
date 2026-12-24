@@ -259,7 +259,7 @@ it('picks an unread Codex candidate in order without switch-time probes or retri
     const pending = runSwitch(null, 'turn-hang', NOW)
     await entered.promise
     await vi.advanceTimersByTimeAsync(16_000)
-    expect(await pending).toBeUndefined()
+    expect(await pending).toEqual({ stopped: 'timeout' })
     expect(settings.accountCooldowns?.codex?.['v1:m:first:all']).toBe(NOW + HOUR)
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -507,7 +507,7 @@ it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fail
     expect(settings.automaticAccountSwitchHandledCuts?.codex).toContain(
       automaticSwitchStopMarker(cutId)
     )
-    expect(await runSwitch(onwardC, NOW + 5_000)).toBeUndefined()
+    expect(await runSwitch(onwardC, NOW + 5_000)).toEqual({ stopped: 'person_or_newer_work' })
 
     // Manual pick (floor moves past turnEndedAt) prevents any onward hop.
     const cutManual = makeCut(fixture.accounts[0].managedHomePath, 'turn-manual', NOW + 10_000)
@@ -529,7 +529,7 @@ it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fail
         },
         NOW + 25_000
       )
-    ).toBeUndefined()
+    ).toEqual({ stopped: 'person_or_newer_work' })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -567,11 +567,12 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
     const runBanSwitch = (
       turnId: string,
       now: () => number,
-      over: Partial<Parameters<typeof switchAccountAfterLimit>[1]>
+      over: Partial<Parameters<typeof switchAccountAfterLimit>[1]>,
+      provider: 'codex' | 'claude' = 'codex'
     ) =>
       switchAccountAfterLimit(
         {
-          provider: 'codex',
+          provider,
           cuts: [makeCut(fixture.accounts[0].managedHomePath, turnId, now())],
           isCurrent: () => true,
           commitAtCut: (_t, run) => run()
@@ -624,7 +625,7 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
           return { variable: 'CODEX_HOME', path: fixture.accounts[0].managedHomePath }
         }
       })
-    ).toBeUndefined()
+    ).toEqual({ stopped: 'person_or_newer_work' })
     expect(settings.activeCodexManagedAccountId).toBe('c')
     agyFetch.mockImplementationOnce(() => new Promise(() => {}))
     await rl.refreshForAntigravityAccountChange(undefined)
@@ -641,11 +642,26 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
           })
         }
       })
-    ).toBeUndefined()
+    ).toEqual({ stopped: 'timeout' })
     expect(settings.accountCooldowns?.codex?.['v1:m:a:all']).toBeGreaterThan(NOW)
     rejectLateSelect(new Error('late pre-publish failure'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(settings.accountCooldowns?.codex?.['v1:m:a:all']).toBeUndefined()
+    // Non-move exits name external_login, could-not-check, switch_failed, and lost commit fence.
+    expect(
+      await runBanSwitch(
+        'turn-ext',
+        () => NOW,
+        { lane: MANAGED_ACCOUNT_LANES.claude, launchEnv: () => ({ ANTHROPIC_API_KEY: 'sk-1' }) },
+        'claude'
+      )
+    ).toEqual({ stopped: 'external_login' })
+    expect(await runBanSwitch('turn-home', () => NOW, { launchHome: async () => null })).toEqual({
+      stopped: 'could-not-check'
+    })
+    expect(await runBanSwitch('turn-fail', () => NOW, { select: async () => undefined })).toEqual({
+      stopped: 'switch_failed'
+    })
   } finally {
     rl.stop()
     server.close()

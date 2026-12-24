@@ -462,26 +462,28 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
               switch: async (request) => {
                 const trigger = request.cuts[0]
                 if (!trigger) {
-                  return undefined
+                  return { stopped: 'person_or_newer_work' }
                 }
                 observed.push({
                   provider: request.provider,
                   launchedAccountId: trigger.launchedAccountId
                 })
                 if (!readyToMove) {
-                  return undefined
+                  return { stopped: 'person_or_newer_work' }
                 }
                 superseded = stateVersion === 'v2'
-                return request.commitAtCut(trigger, async () => {
-                  if (stateVersion === 'v3') {
-                    superseded = true
-                    if (!request.isCurrent(trigger)) {
-                      return undefined
+                return (
+                  (await request.commitAtCut(trigger, async () => {
+                    if (stateVersion === 'v3') {
+                      superseded = true
+                      if (!request.isCurrent(trigger)) {
+                        return undefined
+                      }
                     }
-                  }
-                  committed += 1
-                  return trigger
-                })
+                    committed += 1
+                    return trigger
+                  })) ?? { stopped: 'person_or_newer_work' }
+                )
               }
             }
           ]
