@@ -19,11 +19,7 @@ vi.mock('../../ssh/config/ssh-g-config-resolution', () => ({
 }))
 
 import { getRemoteCommitUrl, getRemoteFileUrl } from './repo-remote-queries'
-import {
-  _resetGitHubHostAuthCache,
-  getEnterpriseGitHubRepoSlugForRemoteUrl
-} from '../../github/repositories/github-enterprise-repository'
-import { resolveGitHubApiRepositoryProbe } from '../../github/repositories/github-api-repository-probe'
+import { _resetGitHubHostAuthCache } from '../../github/repositories/github-enterprise-repository'
 import { _resetSshHostnameResolutionCache } from '../../github/repositories/github-ssh-host-alias-resolution'
 
 describe('Enterprise web links', () => {
@@ -77,112 +73,40 @@ describe('Enterprise web links', () => {
     )
   })
 
-  it('uses one auth snapshot across private remotes and retries unconfirmed hosts next time', async () => {
+  it('answers every private remote from one complete sign-in read', async () => {
     git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
-    git('remote', 'add', 'b', 'https://new.example.com/Org/Other.git')
     git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
     const sha = git('rev-parse', 'HEAD').trim()
     ghExecFileAsyncMock
-      .mockRejectedValueOnce({
-        stderr:
-          'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)'
-      })
-      .mockResolvedValue({
-        stdout: 'new.example.com\n  ✓ Logged in to new.example.com account developer (keyring)',
+      .mockResolvedValueOnce({
+        stdout:
+          'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)',
         stderr: ''
       })
+      .mockRejectedValue(new Error('gh was read again'))
 
     await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
       `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
     )
-    git('remote', 'set-url', 'origin', 'https://new.example.com/Org/Repo.git')
-    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
-      `https://new.example.com/Org/Repo/blob/${sha}/file.ts#L1`
-    )
   })
 
-  it('retries an unreadable inventory on the next file request', async () => {
+  // gh exits nonzero whenever any one account's token expired, so a partial read can be permanent.
+  it('links a later SSH remote on its web port when another account expired', async () => {
     git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
-    git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
+    git('remote', 'add', 'origin', 'git@github.example.com:Org/Repo.git')
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
     const sha = git('rev-parse', 'HEAD').trim()
-    ghExecFileAsyncMock.mockRejectedValueOnce(new Error('gh unavailable'))
-
-    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBeNull()
-    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
-      `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
-    )
-  })
-
-  it.each([true, false])(
-    'keeps reused decisions local when the new sign-in state is %s',
-    async (signedIn) => {
-      git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
-      git('remote', 'add', 'origin', 'git@work-github:Org/Repo.git')
-      git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
-      git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-      const sha = git('rev-parse', 'HEAD').trim()
-      let active = !signedIn
-      ghExecFileAsyncMock.mockImplementation(async () => ({
-        stdout: active
-          ? 'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)'
-          : 'You are not logged into any GitHub hosts.',
-        stderr: ''
-      }))
-      resolveWithSshGMock.mockImplementation(async () => {
-        active = signedIn
-        return { hostname: 'github.example.com' }
-      })
-
-      const url = `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
-      await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(signedIn ? null : url)
-      await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(signedIn ? url : null)
-    }
-  )
-
-  it('keeps a local PR candidate probe verifiable when it joins a partial file inventory', async () => {
-    const remote = 'https://github.example.com/Org/Repo.git'
-    git('remote', 'add', 'origin', remote)
-    const started = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
-    ghExecFileAsyncMock.mockImplementationOnce(async () => {
-      started.resolve()
-      await release.promise
-      throw Object.assign(new Error('partial inventory'), {
-        stderr:
-          'alternate.example.com\n  ✓ Logged in to alternate.example.com account developer (keyring)'
-      })
-    })
-
-    const file = getRemoteFileUrl(repoPath, 'file.ts', 1)
-    await started.promise
-    const probe = getEnterpriseGitHubRepoSlugForRemoteUrl(
-      repoPath,
-      remote,
-      null,
-      {},
-      { requireVerifiedSshProbe: true }
-    )
-    release.resolve()
-    await expect(file).resolves.toBeNull()
-    expect(resolveGitHubApiRepositoryProbe(await probe, true)).toBeNull()
-  })
-
-  it('does not infer a unique web port from a reused partial inventory', async () => {
-    git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
-    git('remote', 'add', 'origin', 'git@work-github:Org/Repo.git')
-    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
-    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-    resolveWithSshGMock.mockResolvedValue({ hostname: 'github.example.com' })
-    ghExecFileAsyncMock.mockRejectedValueOnce({
+    ghExecFileAsyncMock.mockRejectedValue({
       stderr:
         'github.example.com:8443\n  ✓ Logged in to github.example.com:8443 account developer (keyring)'
     })
 
-    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBeNull()
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      `https://github.example.com:8443/Org/Repo/blob/${sha}/file.ts#L1`
+    )
   })
 
   it('preserves the authenticated web port instead of the SSH transport port', async () => {
