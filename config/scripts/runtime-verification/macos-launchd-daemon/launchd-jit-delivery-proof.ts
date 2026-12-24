@@ -15,6 +15,7 @@ import {
   INSTALLED_VERSION,
   JIT_VERSION,
   launch,
+  prepareCopy,
   profile,
   proveIdentity,
   publishAsset,
@@ -74,6 +75,8 @@ export async function proveDelivery(): Promise<void> {
   const root = getMacDaemonBundleRoot(profile.userData)
   await publishAsset('good')
   await startApp(INSTALLED_VERSION)
+  // The cold phase measures Node's first copy; here a slow runner must not decide the outcome.
+  await prepareCopy('node')
   const old = await launch()
   await proveIdentity(old.session, 'node')
   await old.session.openShell('kept')

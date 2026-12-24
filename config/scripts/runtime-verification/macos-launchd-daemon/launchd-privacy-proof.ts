@@ -74,9 +74,19 @@ export async function recordPrivacy(state: 'node' | 'bun-jit' | 'fallback'): Pro
   const status = await session.shell('privacy', `"${probe}" > "${answer}"; echo $?`)
   check(status === '0', `the terminal's probe ran (${status})`)
   let asked = privacyLogBetween(askedAt)
-  for (let attempt = 0; asked.length === 0 && attempt < 30; attempt++) {
+  while (asked.length === 0 && Date.now() - askedAt.getTime() < 180_000) {
     await delay(1000)
     asked = privacyLogBetween(askedAt)
+  }
+  console.log(`[privacy] first log entry after ${Date.now() - askedAt.getTime()} ms`)
+  if (asked.length === 0) {
+    // Tells a silent log from privacy checks that name something else.
+    console.log(
+      run('/bin/sh', [
+        '-c',
+        `/usr/bin/log show --start @${Math.floor(askedAt.getTime() / 1000)} --info --debug --style compact --predicate 'process == "tccd"' | cut -c1-400 | head -60`
+      ])
+    )
   }
   check(asked.length > 0, 'the privacy log names the helper once it is asked about')
   // The log lags, so an empty first run means something only once a later entry is visible.
