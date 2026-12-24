@@ -1,8 +1,5 @@
 import type { TuiAgent } from './tui-agent'
-import {
-  getOrcaCliCommandNameForPlatform,
-  skipsLinuxOrcaCliRename
-} from '../../cli/orca-cli-command-name'
+import { getOrcaCliCommandNameForPlatform } from '../../cli/orca-cli-command-name'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
 
@@ -349,6 +346,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   devin: { detectCmd: 'devin', promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   // prettier-ignore
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
+  polytoken: {
+    detectCmd: 'polytoken',
+    detectUnsupportedRuntimes: ['win32'],
+    launchCmd: 'polytoken new',
+    promptInjectionMode: 'flag-prompt'
+  },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
   reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
@@ -369,17 +372,4 @@ export function agentSuppressesOscColorQueryReplies(agent: unknown): boolean {
   return isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].suppressOscColorQueryReplies === true
 }
 
-export function getTuiAgentDetectCommands(config: TuiAgentConfig): string[] {
-  return [config.detectCmd, ...(config.detectCmdAliases ?? [])]
-}
-
-export function getTuiAgentLaunchCommand(
-  config: TuiAgentConfig,
-  platform: NodeJS.Platform,
-  opts?: { isRemote?: boolean }
-): string {
-  if (platform === 'linux' && skipsLinuxOrcaCliRename(opts?.isRemote)) {
-    return config.launchCmd
-  }
-  return config.launchCmdByPlatform?.[platform] ?? config.launchCmd
-}
+export { getTuiAgentDetectCommands, getTuiAgentLaunchCommand } from './tui-agent-commands'

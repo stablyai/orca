@@ -34,6 +34,7 @@ export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   devin: 'devin.ai',
   openclaw: 'openclaw.ai',
   codebuddy: 'codebuddy.ai',
+  polytoken: 'docs.polytoken.dev',
   reasonix: 'reasonix.homes',
   jcode: 'jcode.sh'
 }

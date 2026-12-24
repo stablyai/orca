@@ -16,6 +16,11 @@ it.each([
 
 // Headless flags belong to the agent's own argv, never to the interpreter options before its entrypoint.
 it.each([
+  ['polytoken --config-dir exec new --prompt daemon', 'polytoken'],
+  ['polytoken --working-dir /tmp exec task', null],
+  ['polytoken daemon', null],
+  ['polytoken new --no-attach', null],
+  ['polytoken continue abc', 'polytoken'],
   ['sh -p /usr/local/bin/claude', 'claude'],
   ['bash -o json /usr/local/bin/qodercli', 'qoder'],
   ['node -- /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js --print hi', null],

@@ -36,7 +36,9 @@ export function buildFlagPromptStartupPlan(args: {
     ? openCodeRun.messageSeparatorIndex !== null
       ? ` ${args.quotedPrompt}`
       : ` ${quoteStartupArg('--', args.shell)} ${args.quotedPrompt}`
-    : ` --prompt ${args.quotedPrompt}`
+    : args.agent === 'polytoken'
+      ? ` --prompt=${args.quotedPrompt}`
+      : ` --prompt ${args.quotedPrompt}`
   return {
     agent: args.agent,
     launchCommand: `${args.launchCommand}${promptSuffix}`,

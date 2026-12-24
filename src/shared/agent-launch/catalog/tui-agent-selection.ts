@@ -37,6 +37,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'trae',
   'muse',
   'dsh',
+  'polytoken',
   'reasonix',
   'qoder',
   'qoder-cn',
