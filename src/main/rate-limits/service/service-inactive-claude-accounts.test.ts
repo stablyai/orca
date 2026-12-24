@@ -565,3 +565,37 @@ it('preserves active denial across overlaps/chat/sibling-eviction, clears on tar
   await open(service, true)
   expect((await rowOf(service, 'fresh-new'))?.session?.usedPercent).toBe(77)
 })
+
+it('retries a held 400 only on a forced refresh, after healthy siblings, and rotates past logins that stay denied', async () => {
+  useClock()
+  const [service, mock] = [new RateLimitService(), vi.mocked(fetchClaudeOAuthUsage)]
+  setIds(service, 'bad1 bad2 back good', true)
+  const failing = new Set(['tok-bad1', 'tok-bad2', 'tok-back'])
+  let sent: string[] = []
+  mock.mockImplementation(async (t) => {
+    sent.push(t)
+    return failing.has(t) ? Promise.reject(errOf(400)) : okUsage(25)
+  })
+  const passAt = async (pass: number, force: boolean) => {
+    vi.setSystemTime(start + pass * 120_000)
+    sent = []
+    const sweep = open(service, force)
+    await (await tick(INACTIVE_CLAUDE_PACING_MS * 4), sweep)
+    return sent
+  }
+  for (const pass of [0, 1, 2]) {
+    await passAt(pass, false)
+  }
+  expect(await passAt(3, false)).toEqual(['tok-good'])
+
+  failing.delete('tok-back')
+  expect(await passAt(4, false)).toEqual(['tok-good'])
+  expect((await rowOf(service, 'back'))?.status).toBe('error')
+  expect(await passAt(5, true)).toEqual(['tok-good', 'tok-bad1'])
+  expect(await passAt(6, true)).toEqual(['tok-good', 'tok-bad2'])
+  expect(await passAt(7, true)).toEqual(['tok-good', 'tok-back', 'tok-bad1'])
+  expect(await rowOf(service, 'back')).toMatchObject({
+    status: 'ok',
+    session: { usedPercent: 25 }
+  })
+})

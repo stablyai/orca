@@ -5,57 +5,17 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-admission'
 import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/claude-usage-holds'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
+import {
+  noteSweepRetry,
+  orderForcedInactiveClaudeAccounts,
+  type ActivePass,
+  type Def,
+  type InactiveClaudeCoordinatorState
+} from './service-inactive-claude-coordination'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
 export const INACTIVE_CLAUDE_PACING_MS = 2_000
-type Def = PromiseWithResolvers<void>
-type ActivePass = {
-  promise: Promise<void>
-  generation: number
-  nativeChatPreview: boolean
-  isAborted: () => boolean
-  abort: () => void
-}
-type QueuedPass = { nativeChatPreview: boolean; force: boolean; deferred: Def }
 type CycleRef = { controller: AbortController | null; signal: AbortSignal | null }
-
-export type InactiveClaudeCoordinatorState = {
-  activePass: ActivePass | null
-  queuedForce: QueuedPass | null
-  lastFetchGen: number
-  sweepRetryAtMs: number
-  explicitRunId: number
-  explicitFreshDenial: { runId: number; at: number } | null
-}
-export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => ({
-  activePass: null,
-  queuedForce: null,
-  lastFetchGen: -1,
-  sweepRetryAtMs: 0,
-  explicitRunId: 0,
-  explicitFreshDenial: null
-})
-
-type Coord = InactiveClaudeCoordinatorState
-export type ActiveClaudeOutcomeHooks = ReturnType<typeof bindActiveClaudeOutcome>
-
-const noteSweepRetry = (c: Coord, ms?: number) =>
-  void (ms && ms > c.sweepRetryAtMs && (c.sweepRetryAtMs = ms))
-
-export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent = () => true) {
-  if (explicit && isCurrent() && c.explicitFreshDenial?.runId !== c.explicitRunId) {
-    c.explicitFreshDenial = null
-  }
-  const deny = (r?: number) => {
-    noteSweepRetry(c, r)
-    if (explicit && isCurrent()) {
-      c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() }
-    }
-  }
-  const onAdmissionOutcome = (o: Out, r?: number) =>
-    o === 'fresh-http-denial' ? deny(r) : noteSweepRetry(c, o === 'cached-429-hold' ? r : 0)
-  return { onFreshDenial: deny, onAdmissionOutcome }
-}
 
 export type InactiveClaudeFetchHost = {
   coord: InactiveClaudeCoordinatorState
@@ -192,7 +152,8 @@ export async function runInactiveClaudeAccountsPass(
   const allAccounts = host.resolveAccounts()
   const currentIds = new Set(allAccounts.map((a) => a.id))
   const pruned = pruneInactiveMaps(host, currentIds)
-  const accounts = allAccounts.filter((a) => !host.isRetryAfterActive(host.cache.get(a.id) ?? null))
+  const due = allAccounts.filter((a) => !host.isRetryAfterActive(host.cache.get(a.id) ?? null))
+  const accounts = force ? orderForcedInactiveClaudeAccounts(host.coord, due, host.cache) : due
   if (accounts.length === 0) {
     return (void (pruned && host.pushToRenderer()), { stoppedByDenial: false })
   }
@@ -262,6 +223,7 @@ export async function runInactiveClaudeAccountsPass(
       try {
         const startedAt = Date.now()
         const fresh = await fetchInactiveClaudeAccountUsage(account, {
+          explicit: force,
           allowUsagePanelSupplement: host.allowUsagePanelSupplement(),
           networkProxySettings: host.networkProxySettings(),
           readsByHome,
@@ -275,6 +237,7 @@ export async function runInactiveClaudeAccountsPass(
           break
         }
         const { o: outcome, r: retryAt } = row
+        void (outcome === 'fresh-http-denial' && (host.coord.lastDeniedId = account.id))
         if (outcome === 'cached-429-hold' || outcome === 'fresh-http-denial') {
           const isRl =
             outcome === 'cached-429-hold' || fresh.usageMetadata?.failureKind === 'rate-limited'
