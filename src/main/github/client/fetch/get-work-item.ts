@@ -135,7 +135,8 @@ export async function getWorkItemWithRepository(
         }
       } catch (err) {
         // Only genuine issue 404s permit trying a same-number PR; preserve transient failures.
-        const stderr = err instanceof Error ? err.message : String(err)
+        const stderr =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
         if (classifyGhError(stderr).type !== 'not_found') {
           throw err
         }

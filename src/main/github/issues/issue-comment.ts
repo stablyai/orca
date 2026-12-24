@@ -9,6 +9,7 @@ import {
 } from '../repositories/github-api-repository'
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   codeHostFailure,
@@ -82,7 +83,8 @@ export async function addIssueComment(
     }
     return { ok: true, comment }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr =
+      extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()

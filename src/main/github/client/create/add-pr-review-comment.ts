@@ -4,6 +4,7 @@ import type {
   GitHubPRReviewCommentInput
 } from '../../../../shared/github/comments/comment-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
@@ -69,7 +70,8 @@ export async function addPRReviewComment(
       comment: await mapReviewCommentResponse(data, args.body, args.path, args.line, args.startLine)
     }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr =
+      extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()
@@ -125,7 +127,8 @@ export async function addPRReviewCommentReply(
       comment: await mapReviewCommentResponse(data, body, path, line, undefined, threadId)
     }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr =
+      extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()

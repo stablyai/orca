@@ -11,6 +11,7 @@ import {
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyGhError } from '../api/gh-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import {
   codeHostFailure,
@@ -148,7 +149,8 @@ export async function updateIssue(
       }
     } catch (err) {
       // Why: gh exits 0 when the issue is already in the target state, so any failure is real.
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
       errors.push(classifyGhError(stderr))
     } finally {
       release()
@@ -179,7 +181,8 @@ export async function updateIssue(
         // Optional display data cannot turn an accepted edit into a failed write.
       }
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
       errors.push(classifyGhError(stderr))
     } finally {
       release()
@@ -215,7 +218,8 @@ export async function updateIssue(
     try {
       await ghExecFileAsync(editArgs, ghOptions)
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
+      const stderr =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
       errors.push(classifyGhError(stderr))
     } finally {
       release()

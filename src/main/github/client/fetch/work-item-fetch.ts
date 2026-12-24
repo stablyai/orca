@@ -268,8 +268,9 @@ export async function fetchPullRequestWorkItemFromCandidates(
         readOptions
       )
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      const classification = classifyGhError(message).type
+      const stderr =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+      const classification = classifyGhError(stderr).type
       if (classification === 'permission_denied') {
         denied = err
       } else if (classification !== 'not_found') {
