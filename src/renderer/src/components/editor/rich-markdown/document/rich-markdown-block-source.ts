@@ -18,6 +18,8 @@ type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
 type SourceContext = {
   codec: RichMarkdownEditorCodec
   htmlSuperscriptLinks: boolean
+  initialSource?: string
+  readSource?: () => string
   baseline?: SourceDocument
 }
 
@@ -26,9 +28,75 @@ const contexts = new WeakMap<Editor, SourceContext>()
 export function registerRichMarkdownBlockSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
-  htmlSuperscriptLinks: boolean
+  htmlSuperscriptLinks: boolean,
+  initialSource?: string
 ): void {
-  contexts.set(editor, { codec, htmlSuperscriptLinks })
+  contexts.set(editor, { codec, htmlSuperscriptLinks, initialSource })
+}
+
+export function setRichMarkdownBlockSourceReader(editor: Editor, readSource: () => string): void {
+  const context = contexts.get(editor)
+  if (context) {
+    context.readSource = readSource
+  }
+}
+
+export type RichMarkdownSourceLineBlock = {
+  startLine: number
+  endLine: number
+  from: number
+  to: number
+}
+
+function countNewlines(text: string): number {
+  let count = 0
+  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) {
+    count++
+  }
+  return count
+}
+
+function matchesDocument(blocks: SourceBlock[], document: ProseMirrorNode): boolean {
+  return (
+    blocks.length === document.childCount &&
+    blocks.every((block, index) => block.node.eq(document.child(index)))
+  )
+}
+
+export function getRichMarkdownSourceLineBlocks(
+  editor: Editor,
+  sourceOverride?: string
+): readonly RichMarkdownSourceLineBlock[] | null {
+  const context = contexts.get(editor)
+  if (!context) {
+    return null
+  }
+  const source = sourceOverride ?? context.readSource?.() ?? context.initialSource
+  if (source === undefined) {
+    return null
+  }
+  const document = getRichMarkdownSerializationDocument(editor)
+  const parsed =
+    context.baseline?.source === source && matchesDocument(context.baseline.blocks, document)
+      ? context.baseline
+      : readSourceDocument(editor, context, source, document)
+  if (!parsed) {
+    return null
+  }
+  context.baseline = parsed
+  let nextLine = 1 + countNewlines(parsed.leading)
+  let nodeOffset = 0
+  const blocks = parsed.blocks.map((block, index) => {
+    const node = document.child(index)
+    const startLine = nextLine
+    const endLine = startLine + countNewlines(block.source)
+    const from = nodeOffset + 1
+    const to = from + Math.max(0, node.nodeSize - 2)
+    nodeOffset += node.nodeSize
+    nextLine = endLine + Math.max(1, countNewlines(block.separator))
+    return { startLine, endLine, from, to }
+  })
+  return blocks.length ? blocks : [{ startLine: 1, endLine: 1, from: 1, to: 1 }]
 }
 
 function parse(editor: Editor, context: SourceContext, source: string): ProseMirrorNode {
@@ -137,10 +205,7 @@ function readSourceDocument(
       separator: body.slice(text.length)
     })
   }
-  if (
-    document.childCount !== blocks.length ||
-    blocks.some((block, index) => !block.node.eq(document.child(index)))
-  ) {
+  if (!matchesDocument(blocks, document)) {
     return null
   }
   return { source, leading, blocks }

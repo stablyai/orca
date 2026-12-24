@@ -69,7 +69,6 @@ export default function RichMarkdownEditor({
   )
   const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
   const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
-  const activateMarkdownLink = appStoreActions.activateMarkdownLink
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const noteSource = { runtimeEnvironmentId, externalSshTargetId, operationProvenance }
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
@@ -170,7 +169,7 @@ export default function RichMarkdownEditor({
     isMac,
     richMarkdownSpellcheckEnabled,
     runtimeTarget,
-    activateMarkdownLink,
+    activateMarkdownLink: appStoreActions.activateMarkdownLink,
     rootRef,
     editorRef,
     lastCommittedMarkdownRef,
@@ -247,7 +246,11 @@ export default function RichMarkdownEditor({
   })
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
-  useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor, {
+    ...autoFocusTarget,
+    markdownSourceLineOffset,
+    hasPendingAnchor: Boolean(pendingAnchor)
+  })
 
   useModifierHeldClass(rootRef, isMac)
 

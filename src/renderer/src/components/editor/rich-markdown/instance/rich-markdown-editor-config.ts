@@ -35,6 +35,7 @@ import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { setRichMarkdownBlockSourceReader } from '../document/rich-markdown-block-source'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { openSelectedHtmlSuperscriptLink } from '../links/rich-markdown-selected-link-actions'
 
@@ -242,6 +243,10 @@ export function createRichMarkdownEditorConfig(
       // Repair empty lists while keeping hard-wrapped prose in one paragraph for CSS reflow.
       normalizeEmptyListItems(nextEditor)
       current.lastCommittedMarkdownRef.current = current.content
+      setRichMarkdownBlockSourceReader(
+        nextEditor,
+        () => readParams().lastCommittedMarkdownRef.current
+      )
       // Seed raw/canonical reconciliation so the first edit preserves source style instead of canonicalizing the whole file.
       current.originalSourceRef.current = current.content
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
