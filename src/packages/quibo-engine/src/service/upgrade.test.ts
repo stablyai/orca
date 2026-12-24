@@ -75,7 +75,8 @@ const asUpgraded = (before: Record<string, unknown[]>) => ({
     ...(ticket as object),
     awaiting_launch: false,
     internal: false,
-    assigned_to: null
+    assigned_to: null,
+    group_id: null
   })),
   machines: before.machines.map((machine) => Object.assign({}, machine, { removed_at: null }))
 })

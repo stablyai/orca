@@ -44,6 +44,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('mcp server', () => {
         list: (filter) => engine.tickets.list(agent, filter),
         get: (id) => engine.tickets.get(agent, id),
         create: (ticket) => engine.tickets.create(agent, ticket),
+        link: (id, sibling) => engine.tickets.link(agent, id, sibling),
         comments: (id) => engine.tickets.comments(agent, id),
         history: (id) => engine.tickets.history(agent, id)
       },
@@ -71,6 +72,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('mcp server', () => {
       'projects_list',
       'ticket_create',
       'ticket_launch',
+      'ticket_link',
       'ticket_show',
       'tickets_list',
       'workflows_list'

@@ -2,6 +2,7 @@ import type React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboTicketSteps } from '../../../../shared/quibo/ticket-steps'
+import { QuiboLinkedTickets } from './QuiboLinkedTickets'
 import { PipelineGap } from './QuiboPipelineCells'
 import {
   ciCell,
@@ -14,6 +15,7 @@ import { QuiboTicketAgents, type QuiboStandingAgents } from './QuiboTicketAgents
 import type { QuiboNotionCard } from './QuiboTicketDescription'
 import { QuiboTicketCard, QuiboTicketPill, QuiboTicketSection } from './QuiboTicketSection'
 import { QuiboTicketStage } from './QuiboTicketStage'
+import type { QuiboSourcedTicket } from './quibo-work-items'
 import type { QuiboDrawerTicket } from './use-quibo-drawer-ticket'
 
 const GITHUB_REPO = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+$/
@@ -86,12 +88,14 @@ export function QuiboTicketSummary({
   steps,
   card,
   agents,
+  onOpenTicket,
   ...actions
 }: {
   detail: QuiboDrawerTicket
   steps: QuiboTicketSteps | null
   card: QuiboNotionCard | null
   agents: QuiboStandingAgents
+  onOpenTicket: (ticket: QuiboSourcedTicket) => void
 } & QuiboPipelineRowActions): React.JSX.Element {
   return (
     <>
@@ -104,6 +108,11 @@ export function QuiboTicketSummary({
         <>
           <QuiboTicketAgents detail={detail} agents={agents} {...actions} />
           <PullRequests detail={detail} onOpenUrl={actions.onOpenUrl} />
+          <QuiboLinkedTickets
+            linked={detail.linked}
+            onOpenTicket={onOpenTicket}
+            onOpenUrl={actions.onOpenUrl}
+          />
         </>
       ) : null}
     </>

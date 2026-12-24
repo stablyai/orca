@@ -40,6 +40,7 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     get: true,
     create: true,
     createInternal: true,
+    link: true,
     update: true,
     comment: true,
     comments: true,

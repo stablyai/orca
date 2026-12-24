@@ -52,6 +52,8 @@ export type Ticket = {
   internal?: boolean
   /** Only on internal tickets. A note of who it is for: it starts nothing. */
   assignedTo?: StandingAgent | null
+  /** The same on every ticket linked to this one, such as one per app for a change that spans them. */
+  groupId?: Id | null
   /** Only on listed tickets; null when nothing was recorded. */
   facts?: TicketFacts | null
   /** Only on listed tickets; null while no pull request is known. Older engines leave it out. */

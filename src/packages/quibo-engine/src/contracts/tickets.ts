@@ -84,6 +84,8 @@ export type TicketService = {
     expectedVersion: number,
     changes: TicketChanges
   ) => Promise<Ticket>
+  /** Puts the ticket in the other one's group; null takes it out of its group. */
+  link: (actor: Actor, ticketId: Id, toTicketId: Id | null) => Promise<Ticket>
   /** Passing the same `id` again adds nothing. */
   comment: (actor: Actor, ticketId: Id, body: string, id?: Id) => Promise<Message>
   comments: (actor: Actor, ticketId: Id) => Promise<Message[]>

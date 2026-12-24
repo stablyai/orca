@@ -63,6 +63,7 @@ export function mapOnlineSnapshot(input: {
   syncedAt: string
 }): QuiboOrgSnapshot {
   const canDecide = input.actorKind === 'person'
+  const appNames = new Map(input.rawProjects.map(({ id, name }) => [id, name] as const))
   const tickets: QuiboEngineTicket[] = [...input.rawTickets]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((t) => ({
@@ -76,6 +77,9 @@ export function mapOnlineSnapshot(input: {
       workflowName: t.workflowName ?? null,
       ...(t.awaitingLaunch ? { awaitingLaunch: true } : {}),
       ...(t.internal ? { internal: true, assignedTo: t.assignedTo ?? null } : {}),
+      ...(t.groupId
+        ? { groupId: t.groupId, appName: (t.projectId && appNames.get(t.projectId)) || undefined }
+        : {}),
       createdAt: t.createdAt ?? undefined,
       updatedAt: t.updatedAt,
       facts: t.facts ?? null,

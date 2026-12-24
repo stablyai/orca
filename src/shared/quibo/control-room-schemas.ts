@@ -45,6 +45,10 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     internal: z.boolean().optional(),
     /** Who an internal ticket is for; null when it says nobody this app knows. */
     assignedTo: known(z.enum(STANDING_ROLES)).optional(),
+    /** The same on tickets linked to each other. Older engines and hosts do not send it. */
+    groupId: z.string().optional(),
+    /** The app a linked ticket is for. */
+    appName: z.string().optional(),
     // Older hosts do not send it.
     createdAt: z.string().optional(),
     updatedAt: z.string(),

@@ -28,6 +28,7 @@ import {
 } from './access'
 import { checkFields } from './check-fields'
 import { toEvent, type EventRow } from './event-store'
+import { linkTickets } from './linked-tickets'
 import { repeatedFailures } from './repeated-failures'
 import {
   FACTS_COLUMN,
@@ -242,6 +243,7 @@ export function createTicketService(context: EngineContext): TicketService {
         return updated
       })
     },
+    link: (actor, ticketId, toTicketId) => linkTickets(context, actor, ticketId, toTicketId),
     async comment(actor, ticketId, body, id = randomUUID()) {
       requireMultiLine(requireText(body, 'body'), 'body')
       return context.db.transaction(async (tx) => {

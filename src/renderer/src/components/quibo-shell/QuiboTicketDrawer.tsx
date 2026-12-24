@@ -29,6 +29,7 @@ import { QuiboTicketSummary } from './QuiboTicketSummary'
 import { TimeAgo } from './QuiboHealthTables'
 import { formatComputerName } from './QuiboTopBar'
 import { useQuiboDrawerTicket } from './use-quibo-drawer-ticket'
+import type { QuiboSourcedTicket } from './quibo-work-items'
 import { useQuiboTicketSteps } from './use-quibo-ticket-steps'
 import type { QuiboPipelineData } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
@@ -160,6 +161,9 @@ function OpenTicket({
     onOpenCloudSession: data.onOpenCloudSession
   }
 
+  const openTicket = ({ key, id }: QuiboSourcedTicket): void =>
+    drawer.change({ ticket: { kind: 'engine', key, id }, full: false })
+
   const menu = (
     <QuiboTicketMenu
       ticket={ticket}
@@ -237,6 +241,7 @@ function OpenTicket({
                   steps={steps}
                   card={card}
                   agents={agents}
+                  onOpenTicket={openTicket}
                   {...actions}
                 />
                 {more}
@@ -338,6 +343,7 @@ function OpenTicket({
               steps={steps}
               card={card}
               agents={agents}
+              onOpenTicket={openTicket}
               {...actions}
             />
             {expanded ? (

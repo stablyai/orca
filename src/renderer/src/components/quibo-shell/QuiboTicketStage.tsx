@@ -26,7 +26,7 @@ const GROUP_TONES: Record<PipelineGroup, string> = {
 export function QuiboTicketStatus({
   detail: { row }
 }: {
-  detail: QuiboDrawerTicket
+  detail: Pick<QuiboDrawerTicket, 'row'>
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!row) {

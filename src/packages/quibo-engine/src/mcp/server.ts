@@ -20,7 +20,10 @@ export type McpServerOptions = {
 
 /** Only the operations the tools call. */
 export type McpEngine = {
-  tickets: Pick<EngineClient['tickets'], 'list' | 'get' | 'create' | 'comments' | 'history'>
+  tickets: Pick<
+    EngineClient['tickets'],
+    'list' | 'get' | 'create' | 'link' | 'comments' | 'history'
+  >
   members: Pick<EngineClient['members'], 'projects' | 'list'>
   budget: Pick<EngineClient['budget'], 'list'>
   workflows: Pick<EngineClient['workflows'], 'list'>
@@ -56,6 +59,7 @@ const summary = (ticket: Ticket) => ({
   awaitingLaunch: waitsForLaunch(ticket),
   internal: ticket.internal ?? false,
   assignedTo: ticket.assignedTo ?? null,
+  groupId: ticket.groupId ?? null,
   updatedAt: ticket.updatedAt
 })
 const detail = (ticket: Ticket) => ({
@@ -233,6 +237,17 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
         },
         project: created.projectId
       }
+    }
+  )
+
+  tool(
+    'ticket_link',
+    'action',
+    'Link a ticket to its sibling in another app, for a change that needs one pull request per repository. Linked tickets share a groupId and are shown together; each still runs, and is approved, on its own.',
+    { ticketId: id, siblingId: id },
+    async ({ ticketId, siblingId }) => {
+      const ticket = await client.tickets.link(ticketId, siblingId)
+      return { data: summary(ticket), project: ticket.projectId }
     }
   )
 

@@ -79,7 +79,7 @@ export function useQuiboTicketDrawer(at: DrawerScope) {
       reloads: 0
     }))
   }
-  const change = (next: Partial<Pick<Opened, 'expanded' | 'full'>>): void =>
+  const change = (next: Partial<Pick<Opened, 'ticket' | 'expanded' | 'full'>>): void =>
     setOpened((last) => last && { ...last, ...next })
 
   const close = (): void => {

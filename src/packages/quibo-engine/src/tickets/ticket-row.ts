@@ -14,6 +14,7 @@ export type TicketRow = {
   awaiting_launch: boolean
   internal: boolean
   assigned_to: StandingAgent | null
+  group_id: string | null
   created_at: Date
   updated_at: Date
 }
@@ -33,6 +34,7 @@ export function toTicket(row: TicketRow): Ticket {
     awaitingLaunch: row.awaiting_launch,
     internal: row.internal,
     assignedTo: row.assigned_to,
+    groupId: row.group_id,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString()
   }

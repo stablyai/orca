@@ -266,6 +266,25 @@ export const internal = pipelineTicket('Export invoices', [], {
     )
   }
 })
+const linkedApps = new Map([
+  [AGENT_TICKETS[0].id, 'shop-web'],
+  [OPEN.id, 'shop-api'],
+  [DONE.id, 'shop-emails']
+])
+const LINKED: QuiboOrgSnapshot = {
+  ...SEEDED,
+  tickets: SEEDED.tickets.map((ticket) => ({
+    ...ticket,
+    ...(linkedApps.has(ticket.id) ? { groupId: 'g', appName: linkedApps.get(ticket.id) } : {}),
+    ...(ticket.id === DONE.id && SEEDED.tickets[0].facts
+      ? { facts: { ...SEEDED.tickets[0].facts, prNumber: 32, prState: 'merged' as const } }
+      : {})
+  }))
+}
+export const linked = scrolledTo(
+  'linked-tickets',
+  pipelineTicket('Checkout page', [], { place: 2, snapshot: LINKED })
+)
 export const waitingForLaunch = pipelineTicket('Export invoices', [], { snapshot: HELD })
 export const waitingForLaunchFull = pipelineTicket('Export invoices', ['Open full view'], {
   snapshot: HELD

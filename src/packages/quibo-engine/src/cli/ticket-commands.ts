@@ -73,6 +73,15 @@ export const ticketCommands: Command[] = [
       if (ticket.reason) {
         print('reason', ticket.reason)
       }
+      if (ticket.groupId) {
+        const { groupId, id } = ticket
+        const tickets = await engine.call('tickets', 'list')
+        const linked = tickets.filter((other) => other.groupId === groupId && other.id !== id)
+        if (linked.length > 0) {
+          print('\nLinked tickets')
+          linked.forEach(line)
+        }
+      }
       if (ticket.body) {
         print(`\n${ticket.body}`)
       }
@@ -130,6 +139,24 @@ export const ticketCommands: Command[] = [
       if (ticket.reason) {
         print('reason', ticket.reason)
       }
+    }
+  },
+  {
+    usage: 'link <ticket> <sibling>',
+    async run([ref, sibling]) {
+      const engine = connectFromEnvironment()
+      const [ticket, other] = await Promise.all([
+        findTicket(engine, ref),
+        findTicket(engine, sibling)
+      ])
+      line(await engine.call('tickets', 'link', ticket.id, other.id))
+    }
+  },
+  {
+    usage: 'unlink <ticket>',
+    async run([ref]) {
+      const engine = connectFromEnvironment()
+      line(await engine.call('tickets', 'link', (await findTicket(engine, ref)).id, null))
     }
   },
   {

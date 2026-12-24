@@ -74,7 +74,8 @@ export async function discard(tx: Queryable, rows: Added[]): Promise<void> {
 }
 
 async function restore(tx: Queryable, id: unknown, before: unknown): Promise<void> {
-  const columns = 'title, body, status, priority, workflow_name, reason, project_id, version'
+  const columns =
+    'title, body, status, priority, workflow_name, reason, project_id, group_id, version'
   await tx.query(
     `UPDATE tickets SET (${columns}, updated_at, awaiting_launch) =
        (SELECT ${columns}, updated_at, coalesce(awaiting_launch, false) FROM jsonb_populate_record(NULL::tickets, $2))

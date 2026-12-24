@@ -88,16 +88,30 @@ export function useQuiboDrawerTicket({
     setLast(found)
   }
 
+  const linkedTickets = useMemo(
+    () =>
+      found?.groupId
+        ? workItems.tickets.filter(
+            ({ id, groupId, source }) =>
+              id !== found.id &&
+              groupId === found.groupId &&
+              source?.computerId === found.source?.computerId &&
+              source?.orgName === found.source?.orgName
+          )
+        : [],
+    [workItems, found]
+  )
   const only = useMemo(
     () => ({
       activeComputer,
       snapshot,
       fleet,
-      workItems: { ...workItems, tickets: found ? [found] : [] }
+      workItems: { ...workItems, tickets: found ? [found, ...linkedTickets] : [] }
     }),
-    [activeComputer, snapshot, fleet, workItems, found]
+    [activeComputer, snapshot, fleet, workItems, found, linkedTickets]
   )
   const { rows } = usePipelineRows({ state: only, activeOrg, ...workspaces })
+  const rowOf = (id: string | undefined) => rows.find(({ ticketId }) => ticketId === id) ?? null
   const computers = pipelineComputers({ activeComputer, activeOrg, snapshot, fleet })
   const computer =
     computers.find((entry) => entry.computer.id === found?.source?.computerId) ??
@@ -109,7 +123,9 @@ export function useQuiboDrawerTicket({
   return {
     ticket: found,
     lastTicket: last,
-    row: rows[0] ?? null,
+    row: rowOf(found?.id),
+    /** The rest of a change that spans several apps. */
+    linked: linkedTickets.map((ticket) => ({ ticket, row: rowOf(ticket.id) })),
     computer,
     claim: own?.claims.find(({ ticketId }) => ticketId === found?.id) ?? null,
     /** False when the computer did not say which agents hold a ticket. */

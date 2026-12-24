@@ -3993,6 +3993,7 @@ var METHODS = {
     get: true,
     create: true,
     createInternal: true,
+    link: true,
     update: true,
     comment: true,
     comments: true,

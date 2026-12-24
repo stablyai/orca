@@ -267,6 +267,17 @@ When GitHub cannot be reached, the last known facts stay. A cloud runner records
 
 The pull request is read with `gh`, as for the facts above.
 
+## Link tickets of one change
+
+A change that needs a pull request in several repositories takes one ticket per app. Link them, and the ticket view shows the others with their app, status and pull request:
+
+```sh
+quibo-engine link 12 13
+quibo-engine unlink 12
+```
+
+An agent with the engine's MCP server uses `ticket_link`. Linking only groups: each ticket keeps its own workspace, workflow and approvals, and starts and ends on its own. A ticket is in one group; one that is linked to others already has to be unlinked before it joins another group.
+
 ## Lessons of done tickets
 
 When a ticket is done, the engine can write for the lead what it teaches: what cost time, what was missing, and what would have prevented it. It appends one entry to the organisation's lessons file. Set the file in the `QUIBO_ENGINE_OPTIONS` of that organisation's engine; without it nothing is written or spent:

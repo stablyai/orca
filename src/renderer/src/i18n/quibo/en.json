@@ -5403,7 +5403,8 @@
         "noCosts": "The engine recorded no agent session for this ticket.",
         "evaluation": "Evaluation",
         "noOutcome": "The engine has no result for this ticket yet.",
-        "moreActions": "More actions"
+        "moreActions": "More actions",
+        "linkedTickets": "Linked tickets"
       },
       "limits": {
         "read": "read {{age}}",

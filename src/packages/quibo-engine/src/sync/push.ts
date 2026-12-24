@@ -35,7 +35,8 @@ const EDITABLE = [
   'priority',
   'workflow_name',
   'reason',
-  'project_id'
+  'project_id',
+  'group_id'
 ] as const
 
 const ENGINE: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'member' }

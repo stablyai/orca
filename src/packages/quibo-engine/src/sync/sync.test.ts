@@ -124,6 +124,27 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync between central and local', ()
     }
   })
 
+  it('agrees on tickets linked while offline on both sides', async () => {
+    const web = await central.tickets.create(owner, { projectId, title: 'web' })
+    await sync()
+    const api = await local.tickets.create(owner, { projectId, title: 'api' })
+    await local.tickets.link(owner, api.id, web.id)
+    const emails = await central.tickets.create(owner, { projectId, title: 'emails' })
+    await central.tickets.link(owner, emails.id, web.id)
+
+    expect(await sync()).toMatchObject({ conflicts: [] })
+    await sync()
+
+    for (const side of [central, local]) {
+      const tickets = await side.tickets.list(owner)
+      expect(tickets.map(({ title, groupId }) => [title, groupId === web.id]).sort()).toEqual([
+        ['api', true],
+        ['emails', true],
+        ['web', true]
+      ])
+    }
+  })
+
   it('syncs goals, milestones and links both ways, keeping the first reading', async () => {
     const goals = (context: EngineContext) => createGoalService(context)
     const goal = {

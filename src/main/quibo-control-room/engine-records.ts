@@ -37,6 +37,8 @@ export const EngineTicketsSchema = lazyZodSchema(() =>
       awaitingLaunch: z.boolean().nullish(),
       internal: z.boolean().nullish(),
       assignedTo: z.enum(STANDING_ROLES).nullish().catch(null),
+      projectId: z.string().nullish(),
+      groupId: z.string().nullish(),
       createdAt: z.string().nullish(),
       updatedAt: z.string(),
       facts: QuiboTicketFactsSchema.nullish().catch(null),
