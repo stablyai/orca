@@ -4,6 +4,10 @@ import {
   encodeServeSimKeyboardFrame,
   type ServeSimKeyboardFrame
 } from '../../shared/emulator/emulator-keyboard-frame'
+import {
+  unknownEmulatorKeyMessage,
+  type EmulatorKeyName
+} from '../../shared/emulator/emulator-key-name'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { EmulatorError } from './emulator-errors'
@@ -103,4 +107,27 @@ async function typeSimulatorTextNow(input: SimulatorTextInput): Promise<void> {
     throw new EmulatorError('emulator_no_active', 'No active emulator stream for text input')
   }
   await pasteSimulatorText(input.udid, input.wsUrl, plan, await input.pasteKeyCode())
+}
+
+type SimulatorKeyInput = {
+  udid: string
+  key: EmulatorKeyName
+  wsUrl: string | null
+}
+
+export function pressSimulatorKey(input: SimulatorKeyInput): Promise<void> {
+  return runKeyedSerializedOperation(pendingInputByDevice, input.udid, () =>
+    pressSimulatorKeyNow(input)
+  )
+}
+
+async function pressSimulatorKeyNow(input: SimulatorKeyInput): Promise<void> {
+  if (!input.wsUrl) {
+    throw new EmulatorError('emulator_no_active', 'No active emulator stream for key input')
+  }
+  const frames = buildServeSimKeyboardFramesForCode(input.key)
+  if (!frames) {
+    throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(input.key))
+  }
+  await sendServeSimFrameSequence(input.wsUrl, frames.map(encodeServeSimKeyboardFrame))
 }
