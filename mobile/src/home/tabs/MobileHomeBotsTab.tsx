@@ -157,7 +157,6 @@ export function MobileHomeBotsTab(props: {
   )
   const activeBots = useWhileActive(data.bots, props.active)
   const { rows: listedRows, folders, sortMode, setSortMode } = useHomeBotsOrder(activeBots)
-  const rows = listedRows
   const activeAsks = useWhileActive(data.needsYou.asks, props.active)
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
@@ -174,7 +173,7 @@ export function MobileHomeBotsTab(props: {
     now: activeNow,
     onOpenBot
   })
-  const searchable = props.active && rows.length > 0
+  const searchable = props.active && listedRows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
     if (!searchable) {

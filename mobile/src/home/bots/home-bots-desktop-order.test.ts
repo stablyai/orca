@@ -1,75 +1,120 @@
-import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { orderHomeBotRows, type HomeBotsOrderSource } from './home-bot-desktop-order'
-import type { HomeBotFolder, HomeBotRootItem } from './home-bot-folders'
-import type { HomeBotRow } from './home-bot-row-views'
+// Home's Manual order is the desktop's: its folders, then the root it saved, with a bot it has not placed yet after the leading folder.
+import { expect, it, vi } from 'vitest'
 
-const base = {
-  placeKey: 'p1',
-  computerKey: 'p1',
-  pairedHostId: 'p1',
-  executionHost: LOCAL_EXECUTION_HOST_ID,
-  hostLabel: 'Desk',
-  title: '',
-  preview: '',
-  age: null,
-  unread: false,
-  needsYou: 0,
-  activityAt: 0,
-  dot: null,
-  line: null,
-  asking: false
-}
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
 
-const bot = (key: string, extra: { computerKey?: string; pairedHostId?: string } = {}) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixtures carry only the fields orderHomeBotRows reads
-  ({
-    ...base,
-    kind: 'bot',
-    key,
-    ...extra,
-    bot: { id: key, name: key, paused: false, createdAt: 0, sidebarOrder: 0 }
-  }) as unknown as HomeBotRow
+import { botFolderMirrorOf } from '../../../../src/shared/bots/bot-folder-mirror'
+import { BotGroupSchema } from '../../../../src/shared/bots/bot-group-record-schema'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import { hostBotsKey } from '../../bots/host-bots-read'
+import { phoneBotSchema } from '../../bots/host-bots-operations'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { homeBotFolders, homeBotRoots } from './home-bot-folders'
+import { orderHomeBotRows } from './home-bot-desktop-order'
+import { homeBotRows } from './home-bot-rows'
+import type { HomeComputerBots } from './home-bots-query'
 
-const group = (key: string) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixtures carry only the fields orderHomeBotRows reads
-  ({
-    ...base,
-    kind: 'group',
-    key,
-    group: { id: key, name: key, sidebarOrder: 0, createdAt: 0 },
-    faces: [],
-    dot: null
-  }) as unknown as HomeBotRow
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only invoke t(key, fallback).
+const t = ((_key: string, fallback: string) => fallback) as Translate
+const SERVER: ExecutionHostId = 'runtime:server'
 
-const folder: HomeBotFolder = {
-  id: 'p1/f1',
-  name: 'Work',
-  folded: false,
-  keys: ['bot-b', 'bot-a'],
-  hostLabel: 'Desk',
-  pairedHostId: 'p1'
-}
+type Mirror = ReturnType<typeof botFolderMirrorOf>
 
-describe('Home bots in the desktop order', () => {
-  it('lists a computer’s folder first, then its root order, then a relayed server’s bot', () => {
-    const rows = [
-      bot('bot-a'),
-      bot('bot-b'),
-      bot('bot-c'),
-      group('grp-1'),
-      bot('srv-x', { computerKey: 'srv', pairedHostId: 'p1' })
-    ]
-    const roots = new Map<string, readonly HomeBotRootItem[]>([
-      ['p1', [{ folder: 'p1/f1' }, { key: 'grp-1' }, { key: 'bot-c' }]]
-    ])
-    const source: HomeBotsOrderSource = {
-      computers: ['p1'],
-      folders: [folder],
-      roots,
-      sortByOf: () => 'manual'
+function desktop(
+  pairedHostId: string,
+  executionHost: ExecutionHostId,
+  installationId: string,
+  botIds: readonly string[],
+  folders?: Mirror
+) {
+  return {
+    key: hostBotsKey(pairedHostId, executionHost),
+    pairedHostId,
+    executionHost,
+    installationId,
+    ...(executionHost === LOCAL_EXECUTION_HOST_ID ? {} : { serverLabel: 'Server' }),
+    answer: {
+      kind: 'bots' as const,
+      bots: botIds.map((id) =>
+        phoneBotSchema.parse({
+          id,
+          name: id,
+          folder: id,
+          folderWorkspaceId: id,
+          agent: 'claude',
+          paused: false,
+          avatar: null,
+          notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+          members: [],
+          slack: null,
+          linear: null,
+          github: null,
+          google: false
+        })
+      ),
+      hideBotCreated: false,
+      view: DEFAULT_BOT_SIDEBAR_VIEW,
+      enabled: true,
+      takesCreate: true,
+      takesTemplates: true,
+      waits: {},
+      needsYou: {},
+      ...(folders ? { folders } : {})
     }
-    const keys = orderHomeBotRows(rows, 'manual', source).map((row) => row.key)
-    expect(keys).toEqual(['bot-b', 'bot-a', 'grp-1', 'bot-c', 'srv-x'])
+  }
+}
+
+const group = BotGroupSchema.parse({
+  id: 'g1',
+  name: 'g1',
+  hostId: 'local',
+  revision: 1,
+  folder: 'g1',
+  folderWorkspaceId: 'g1',
+  createdAt: 0,
+  members: [],
+  formerSessionIds: [],
+  replyMode: { kind: 'all' }
+})
+
+it("lists a desktop's Manual order: folders, the root, and a bot not yet placed right after the leading folder", () => {
+  // The desktop: a folder of a and b; loose c, a group g1 and a relayed bot s1. Bot d is not placed yet.
+  const mirror = botFolderMirrorOf({
+    folders: [{ id: 'work', name: 'Work', folded: false, keys: ['local/a', 'local/b'] }],
+    loose: ['local/c', 'local/g1', `${SERVER}/s1`]
   })
+  const answers = [
+    desktop('p1', LOCAL_EXECUTION_HOST_ID, 'install-p1', ['a', 'b', 'c', 'd'], mirror),
+    desktop('p1', SERVER, 'install-server', ['s1'])
+  ]
+  const read: HomeComputerBots = {
+    answers,
+    groupsByKey: { [hostBotsKey('p1', LOCAL_EXECUTION_HOST_ID)]: [group] },
+    accessRequests: {},
+    epoch: 'e1',
+    readAt: 1
+  }
+  const bots = homeBotRows({
+    hosts: [{ id: 'p1', name: 'Desk', installationId: 'install-p1' }],
+    hostStates: { p1: 'connected' },
+    unreachableHosts: new Set(),
+    botsByHost: { p1: read },
+    freshHosts: new Set(['p1']),
+    kept: {},
+    hydrated: new Set(['p1']),
+    worktreeInfo: {},
+    now: 2000,
+    t
+  })
+  const ordered = orderHomeBotRows(bots.rows, 'manual', {
+    computers: ['p1'],
+    folders: homeBotFolders(bots.folderSource),
+    roots: homeBotRoots(bots.folderSource),
+    sortByOf: () => 'manual'
+  })
+  expect(ordered.map((row) => row.title)).toEqual(['a', 'b', 'd', 'c', 'g1', 's1'])
 })

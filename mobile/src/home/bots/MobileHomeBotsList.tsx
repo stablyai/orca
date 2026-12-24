@@ -24,8 +24,8 @@ const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityA
 /**
  * The Bots tab's list, laid out as Sessions: "Needs you" first, one line per asking bot saying what it
  * asks; then every other bot and the desktop's folders in one list, newest first, or in the order
- * `listedRows` gives when `keepOrder` is set. A folder sits where its newest bot would and opens in
- * place, its bots indented under a thin line. A search shows one flat list.
+ * `listedRows` gives when `keepOrder` is set. A folder opens in place, its bots indented under a thin
+ * line. A search shows one flat list.
  */
 export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   rows: readonly HomeBotRow[]

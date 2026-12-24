@@ -8,7 +8,8 @@ import { sortBotsBySidebarOrder } from '../../../../src/shared/bots/bot-homes'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeBotFolder, HomeBotRootItem } from './home-bot-folders'
 
-/** Home's Bots order: Recent as it always was, or each paired computer's bots in its own sort, folders first. */
+/** Home's Bots order: Recent as it always was, Name or Agent Activity over every computer, or each
+ *  computer's own order (Manual or its Sort by). */
 export type HomeBotsSortMode = 'recent' | 'smart' | 'name' | 'manual' | 'computer'
 
 export const HOME_BOTS_SORT_MODES: readonly HomeBotsSortMode[] = [
@@ -69,64 +70,76 @@ function arrangeOwners(rows: readonly OwnerRow[], sortBy: BotSidebarSortBy): Own
   ).map((entry) => entry.row)
 }
 
-/** One paired computer's rows: its folders first, in the desktop's order, then the rest. Manual follows the
- *  desktop's root order when it sent one, so loose bots and folders sit where the desktop puts them. */
+/** One computer's block: its folders in the desktop's order, then its loose rows. Manual follows the
+ *  desktop's root order; rows the root does not name yet go right after the leading folders, as the
+ *  desktop puts them. */
 function arrangeComputer(
   list: readonly OwnerRow[],
   pairedHostId: string,
-  mode: HomeBotsSortMode,
+  mode: 'manual' | 'computer',
   source: HomeBotsOrderSource
 ): OwnerRow[] {
   const sortBy: BotSidebarSortBy =
-    mode === 'computer'
-      ? (source.sortByOf(pairedHostId) ?? 'manual')
-      : mode === 'manual'
-        ? 'manual'
-        : mode
+    mode === 'computer' ? (source.sortByOf(pairedHostId) ?? 'manual') : 'manual'
+  const block = source.folders.filter((folder) => folder.pairedHostId === pairedHostId)
   const byKey = new Map(list.map((row) => [row.key, row]))
+  const root = sortBy === 'manual' ? (source.roots.get(pairedHostId) ?? []) : []
+  const known = new Set(block.flatMap((folder) => folder.keys))
+  for (const item of root) {
+    if ('key' in item) {
+      known.add(item.key)
+    }
+  }
   const placed = new Set<string>()
   const out: OwnerRow[] = []
-  const folders = source.folders.filter((folder) => folder.pairedHostId === pairedHostId)
-  const emitted = new Set<string>()
-  const emitFolder = (folder: HomeBotFolder) => {
-    if (emitted.has(folder.id)) {
-      return
-    }
-    emitted.add(folder.id)
-    const members: OwnerRow[] = []
-    for (const key of folder.keys) {
-      const row = byKey.get(key)
-      if (row && !placed.has(key)) {
-        placed.add(key)
-        members.push(row)
-      }
-    }
-    out.push(...(sortBy === 'manual' ? members : arrangeOwners(members, sortBy)))
-  }
-  const root = sortBy === 'manual' ? source.roots.get(pairedHostId) : undefined
-  for (const item of root ?? []) {
-    if ('folder' in item) {
-      const folder = folders.find((candidate) => candidate.id === item.folder)
-      if (folder) {
-        emitFolder(folder)
-      }
-    } else {
-      const row = byKey.get(item.key)
-      if (row && !placed.has(row.key)) {
+  const emit = (rows: readonly OwnerRow[]) => {
+    for (const row of rows) {
+      if (!placed.has(row.key)) {
         placed.add(row.key)
         out.push(row)
       }
     }
   }
-  for (const folder of folders) {
+  const emitFolder = (folder: HomeBotFolder) => {
+    const members = folder.keys.flatMap((key) => byKey.get(key) ?? [])
+    emit(sortBy === 'manual' ? members : arrangeOwners(members, sortBy))
+  }
+  let unnamedEmitted = false
+  const emitUnnamed = () => {
+    if (!unnamedEmitted) {
+      unnamedEmitted = true
+      emit(
+        arrangeOwners(
+          list.filter((row) => !known.has(row.key)),
+          sortBy
+        )
+      )
+    }
+  }
+  for (const item of root) {
+    if ('folder' in item) {
+      const folder = block.find((candidate) => candidate.id === item.folder)
+      if (folder) {
+        emitFolder(folder)
+      }
+      continue
+    }
+    emitUnnamed()
+    const row = byKey.get(item.key)
+    if (row) {
+      emit([row])
+    }
+  }
+  for (const folder of block) {
     emitFolder(folder)
   }
-  const loose = list.filter((row) => !placed.has(row.key))
-  return [...out, ...arrangeOwners(loose, sortBy)]
+  emitUnnamed()
+  return out
 }
 
-/** Home's rows in one Bots order. Recent returns `rows` as they are; otherwise each paired computer's rows
- *  run as one block in Home's computer order, and shared agents, which no computer's list holds, stay last. */
+/** Home's rows in one Bots order. Recent returns `rows` as they are. Name and Agent Activity list every
+ *  folder first (computer order, then the desktop's), then all loose rows together. Manual and Same as
+ *  computer keep each computer's block. Shared agents, which no computer's list holds, stay last. */
 export function orderHomeBotRows(
   rows: readonly HomeBotRow[],
   mode: HomeBotsSortMode,
@@ -136,24 +149,48 @@ export function orderHomeBotRows(
     return rows
   }
   const shared: HomeBotRow[] = []
-  const byComputer = new Map<string, OwnerRow[]>()
+  const owners: OwnerRow[] = []
   for (const row of rows) {
     if (row.kind === 'shared') {
       shared.push(row)
-      continue
+    } else {
+      owners.push(row)
     }
-    const list = byComputer.get(row.pairedHostId) ?? []
-    list.push(row)
-    byComputer.set(row.pairedHostId, list)
   }
-  const ordered: HomeBotRow[] = []
-  for (const id of [...source.computers, ...byComputer.keys()]) {
-    const list = byComputer.get(id)
-    if (!list) {
-      continue
+  const folderOf = new Map<string, HomeBotFolder>()
+  for (const folder of source.folders) {
+    for (const key of folder.keys) {
+      folderOf.set(key, folder)
     }
-    byComputer.delete(id)
-    ordered.push(...arrangeComputer(list, id, mode, source))
+  }
+  const ids = [...new Set([...source.computers, ...owners.map((row) => row.pairedHostId)])]
+  if (mode === 'smart' || mode === 'name') {
+    const byKey = new Map(owners.map((row) => [row.key, row]))
+    const placed = new Set<string>()
+    const folders: OwnerRow[] = []
+    for (const id of ids) {
+      for (const folder of source.folders) {
+        if (folder.pairedHostId === id) {
+          const members = folder.keys.flatMap((key) => byKey.get(key) ?? [])
+          members.forEach((row) => placed.add(row.key))
+          folders.push(...arrangeOwners(members, mode))
+        }
+      }
+    }
+    const loose = owners.filter((row) => !placed.has(row.key))
+    return [...folders, ...arrangeOwners(loose, mode), ...shared]
+  }
+  const byBlock = new Map<string, OwnerRow[]>()
+  for (const row of owners) {
+    const block = folderOf.get(row.key)?.pairedHostId ?? row.pairedHostId
+    byBlock.set(block, [...(byBlock.get(block) ?? []), row])
+  }
+  const ordered: OwnerRow[] = []
+  for (const id of ids) {
+    const list = byBlock.get(id)
+    if (list) {
+      ordered.push(...arrangeComputer(list, id, mode, source))
+    }
   }
   return [...ordered, ...shared]
 }

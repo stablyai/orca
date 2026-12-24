@@ -26,7 +26,7 @@ const FOLDER_TOKEN = 'folder:'
 
 type Chosen = { pairedHostId: string; desktop: string; folders: BotFolderMirror }
 
-/** The route each computer's folders come from: its own desktop first, else the only other one that files it. */
+/** Each computer's first answering desktop (by route order), which gives its folders and root. */
 function chosenDesktops(routes: readonly HomeComputerEntry[]): Chosen[] {
   const computerOf = new Map(routes.map((route) => [route.key, route.installationId ?? route.key]))
   const desktops = new Set<string>()
@@ -54,7 +54,7 @@ function memberOf(computerOf: ReadonlyMap<string, string>, row: HomeBotRow): str
 }
 
 /** Every paired desktop's folders, in Home's computer order, each with its keys in the desktop's order. A row
- *  goes where its own computer files it, else where the only other desktop does; two others that disagree leave it out of folders. */
+ *  goes where its own computer files it, else where the only other desktop does; disagreeing ones leave it out. */
 export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource): HomeBotFolder[] {
   const computerOf = new Map(routes.map((route) => [route.key, route.installationId ?? route.key]))
   type Slot = { folder: HomeBotFolder; index: number }
@@ -114,8 +114,9 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
   return folders.filter((folder) => folder.keys.length > 0)
 }
 
-/** Each paired computer's root order from its chosen desktop: folders and the bots and groups outside them,
- *  as the desktop lays them out. An older desktop that sends no root has no entry. */
+/** Each paired computer's root order from its chosen desktop: folders, and bots or groups by row key. A token
+ *  Home has no row for keeps its place as its raw key, so the rows the root does not name still land where
+ *  the desktop puts them. An older desktop that sends no root has no entry. */
 export function homeBotRoots({
   routes,
   rows
@@ -132,21 +133,19 @@ export function homeBotRoots({
     if (!folders.root) {
       continue
     }
-    const items: HomeBotRootItem[] = []
-    for (const token of folders.root) {
-      if (token.startsWith(FOLDER_TOKEN)) {
-        items.push({ folder: `${pairedHostId}/${token.slice(FOLDER_TOKEN.length)}` })
-        continue
-      }
-      const slash = token.lastIndexOf('/')
-      const computer = computerOf.get(hostBotsKey(pairedHostId, token.slice(0, slash)))
-      const key =
-        computer === undefined ? undefined : rowByMember.get(`${computer}${token.slice(slash)}`)
-      if (key !== undefined) {
-        items.push({ key })
-      }
-    }
-    roots.set(pairedHostId, items)
+    roots.set(
+      pairedHostId,
+      folders.root.map((token): HomeBotRootItem => {
+        if (token.startsWith(FOLDER_TOKEN)) {
+          return { folder: `${pairedHostId}/${token.slice(FOLDER_TOKEN.length)}` }
+        }
+        const slash = token.lastIndexOf('/')
+        const computer = computerOf.get(hostBotsKey(pairedHostId, token.slice(0, slash)))
+        const key =
+          computer === undefined ? undefined : rowByMember.get(`${computer}${token.slice(slash)}`)
+        return { key: key ?? token }
+      })
+    )
   }
   return roots
 }
