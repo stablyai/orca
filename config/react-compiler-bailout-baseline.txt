@@ -37,7 +37,7 @@
 1 src/renderer/src/components/bots/BotAgentLaunchPicker.tsx
 1 src/renderer/src/components/bots/BotGroupChat.tsx
 2 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx
-1 src/renderer/src/components/bots/ImportBotDialog.tsx
+1 src/renderer/src/components/bots/create/ImportBotDialog.tsx
 1 src/renderer/src/components/bots/github/BotGitHubSetupDialog.tsx
 1 src/renderer/src/components/bots/google/setup-cards/GoogleSetupChoiceCards.tsx
 1 src/renderer/src/components/bots/google/use-google-client-file.ts
@@ -402,7 +402,6 @@
 4 src/renderer/src/components/sidebar/worktree-list/drag/project-group-header-drag.ts
 8 src/renderer/src/components/sidebar/worktree-list/drag/project-header-drag.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-native-autoscroll.ts
-2 src/renderer/src/components/sidebar/worktree-list/drag/use-native-drag.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-pointer-autoscroll.ts
 2 src/renderer/src/components/sidebar/worktree-list/drag/use-pointer-drag.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-reused-array-identity.ts

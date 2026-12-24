@@ -39,10 +39,13 @@ import {
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readCodexDispatchEcho } from '../turns/codex-dispatch-receipt-correlation'
-import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
+import {
+  codexCompletedItem,
+  interruptedCodexItemBody,
+  withCodexItemLifecycle
+} from '../items/codex-unfinished-item-body'
 import {
   endedJournalReasoning,
-  withJournalReasoningLifecycle,
   type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
@@ -134,7 +137,7 @@ export class CodexJournalItems {
           ? // Without a recorded start, completion cannot establish a duration.
             endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
           : { state: 'running' }
-    const translated = withItemLifecycle(
+    const translated = withCodexItemLifecycle(
       codexCompletedItem(
         codexJournalItem(item, this.helperName, active?.item),
         active,
@@ -215,6 +218,11 @@ export class CodexJournalItems {
   /** A kept agent's running command: later output streams onto its row with its saved fields. */
   seedRunning(thread: string, turn: string, item: CodexThreadItem, id?: AgentJournalItemIdentity) {
     return this.track(thread, turn, item, id ?? this.identityFor(thread, turn, item))
+  }
+
+  /** Tracks a start again under a newly assigned identity. */
+  retrack({ threadId, turnId, item, startedAt }: CodexActiveJournalItem): void {
+    this.track(threadId, turnId, item, this.identityFor(threadId, turnId, item), startedAt)
   }
 
   private track(
@@ -312,11 +320,4 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
