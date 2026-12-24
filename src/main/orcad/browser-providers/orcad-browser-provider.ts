@@ -11,6 +11,7 @@ import {
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
+import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
 import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
@@ -113,6 +114,7 @@ export function installedElectronCandidates(
   }
   if (platform === 'win32') {
     return [
+      ...windowsRegisteredInstallDirectories().map((dir) => joinPath(dir, 'Orca.exe')),
       ...(environment.LOCALAPPDATA
         ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
         : []),

@@ -75,14 +75,6 @@ export function formatArchiveHookOverride(override: ArchiveHookOverride): string
   ].join(' ')
 }
 
-/** Use the same typed refusal branch in callers and tests; rethrow unrelated failures. */
-export function asArchiveHookRefusal(error: unknown): WorktreeArchiveHookFailedError {
-  if (error instanceof WorktreeArchiveHookFailedError) {
-    return error
-  }
-  throw error
-}
-
 /** Recognise the refusal on a surface that only has the message, e.g. a renderer toast. */
 export function isArchiveHookRemovalError(error: string): boolean {
   return error.includes(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)
