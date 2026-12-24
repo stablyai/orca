@@ -238,7 +238,14 @@ function readMuseChildStep(
   if (mustRebuild) {
     pane.mainAgent =
       row?.mainAgent ??
-      continueMainAgentStatus(pane.mainAgent, { state: row?.state ?? 'working' }, Date.now())
+      continueMainAgentStatus(
+        pane.mainAgent,
+        {
+          state: row?.state ?? 'working',
+          outcome: row?.interrupted ? 'cancellation' : undefined
+        },
+        Date.now()
+      )
   }
   const isPollReplay = isMuseChildPollReplay(pane, eventName, hookPayload)
   const applied = childId

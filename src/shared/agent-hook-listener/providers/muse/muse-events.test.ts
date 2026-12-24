@@ -205,6 +205,15 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
     expect(send({ hook_event_name: 'Interrupt', turn_id: runAt(2000) })).toBe('done')
   })
 
+  it('keeps the cancellation when an agent starts after an interrupted turn', () => {
+    const { send, boundary } = openPane('agent-session', 'general-purpose')
+    send({ hook_event_name: 'SessionStart' })
+    expect(send({ ...stop, is_interrupt: true })).toBe('done')
+    expect(boundary('SubagentStart')).toBe('working')
+    boundary('SubagentStop')
+    expect(boundary('SubagentStart')).toBe('done')
+  })
+
   it('ignores a late hook from a child of a replaced session', () => {
     const { send, agent, shown } = openPane()
     send(stop)
