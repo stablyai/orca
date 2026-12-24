@@ -144,9 +144,7 @@ export function MobileNativeChatAsk({
     setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
-    if (at === -1) {
-      setStepsGone((count) => count + 1)
-    }
+    setStepsGone((count) => (at === -1 ? count + 1 : count))
     setViewedOption(null)
     // React renders again at once with the carried state; this pass's lines no longer match it.
     return null
