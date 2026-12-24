@@ -1,13 +1,12 @@
-// The first time each UTC day a person sends to another agent, whether that agent answered. Live only: a restart loses it.
+// Whether the first switch to another agent each UTC day was answered. Live only: a restart loses it.
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentToAgentKind } from '../../shared/agent-status/identity/agent-kind'
 import { agentTurnVerdict } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentSessionMutationResult } from '../../shared/agent-session/agent-session-wire'
 import { readAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import * as itemKey from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import * as turnRecord from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalTurnLifecycle } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { utcDayIndex } from '../../shared/telemetry/telemetry-day'
@@ -15,13 +14,19 @@ import type { EventProps } from '../../shared/telemetry/telemetry-event-classifi
 import type { AgentSessionJournal } from '../native-chat/agent-session-journal/journal-store'
 import type { JournalWriterCommit } from '../native-chat/agent-session-journal/journal-writer-changes'
 import type { StructuredAgentSessionCaller } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { telemetrySettings, track } from './client'
+import { isTelemetryEnabled, telemetrySettings, track } from './client'
 
 type SwitchResult = EventProps<'native_chat_switch_outcome'>['result']
 type SwitchAttempt = {
   sessionId: string
   messageId: string
   target: string
+  /** The journal holds the message, so a later refusal or throw is not its end. */
+  recorded?: boolean
+  /** The submission handed to an agent for this message; no turn counts before it. */
+  submissionId?: string
+  /** Another message went over before this one's turn opened, so the turn must name its opener. */
+  contested?: boolean
   contextMissing?: boolean
   turnItemId?: string
   replied?: boolean
@@ -29,7 +34,8 @@ type SwitchAttempt = {
 }
 
 let attempt: SwitchAttempt | null = null
-let claimedDay = -1
+/** Seeded once from settings, then the only word on whether today's first attempt was taken. */
+let claimedDay: number | undefined
 
 function finish(ended: SwitchAttempt, result: SwitchResult): void {
   if (attempt !== ended) {
@@ -47,53 +53,82 @@ function finish(ended: SwitchAttempt, result: SwitchResult): void {
   }
 }
 
-export function beginChatSwitch(
-  record: AgentSessionRecord | null,
+/** Watches one send without touching its answer. Only a first run starts an attempt, never a replay. */
+export function watchChatSwitchSend<T>(
+  readRecord: () => AgentSessionRecord | null,
   caller: StructuredAgentSessionCaller,
-  messageId: string,
-  target: string | undefined
-): void {
-  try {
-    const local = caller.userClient === 'desktop' && !caller.telemetryOwnerKey
-    if (!record || !target || target === record.provider || !local) {
-      return
+  send: {
+    envelope: { clientOperationId: string }
+    body: { command?: unknown }
+    userSend?: true
+    targetSelection?: { agent: string }
+  },
+  run: (asked: (ledger: 'admit' | 'replay') => void) => Promise<AgentSessionMutationResult<T>>
+): Promise<AgentSessionMutationResult<T>> {
+  const local = caller.userClient === 'desktop' && !caller.telemetryOwnerKey
+  const pick = local && send.userSend && !send.body.command ? send.targetSelection : undefined
+  let replay = false
+  let started: SwitchAttempt | null = null
+  const begin = () => {
+    try {
+      const telemetry = pick && telemetrySettings()
+      // A fixed eighth of installs, so successes and failures come from the same ones.
+      if (!pick || !/^[01]/.test(telemetry?.installId ?? '') || !isTelemetryEnabled()) {
+        return
+      }
+      const record = readRecord()
+      const day = utcDayIndex(Date.now())
+      claimedDay ??= telemetry?.chatMessageSentDays?.switch ?? -1
+      if (!record || record.provider === pick.agent || day === claimedDay) {
+        return
+      }
+      claimedDay = day
+      if (attempt) {
+        finish(attempt, 'unconfirmed')
+      }
+      const messageId = send.envelope.clientOperationId
+      attempt = started = { sessionId: record.sessionId, messageId, target: pick.agent }
+    } catch {
+      // Telemetry must never break or delay a switch.
     }
-    const telemetry = telemetrySettings()
-    const day = utcDayIndex(Date.now())
-    const claimed = day === claimedDay || day === telemetry?.chatMessageSentDays?.switch
-    // A fixed eighth of installs, so successes and failures come from the same ones.
-    if (claimed || !/^[01]/.test(telemetry?.installId ?? '')) {
-      return
-    }
-    claimedDay = day
-    if (attempt) {
-      finish(attempt, 'unconfirmed')
-    }
-    attempt = { sessionId: record.sessionId, messageId, target }
-  } catch {
-    // Telemetry must never break or delay a switch.
   }
+  const failed = () => {
+    // Refused before the ledger was asked, such as an agent that could not start to settle a rewind.
+    if (!started && !replay) {
+      begin()
+    }
+    if (started && !started.recorded) {
+      finish(started, 'not_admitted')
+    }
+  }
+  const sent = run((ledger) => (ledger === 'admit' ? begin() : (replay = true)))
+  void sent.then((answer) => {
+    const reason = answer.ok ? undefined : answer.refusal.details?.reason
+    if (!answer.ok && reason !== 'outcomeUnknown' && reason !== 'operationIdReused') {
+      failed()
+    }
+  }, failed)
+  return sent
 }
 
-export function noteChatSwitchNotAdmitted(messageId: string): void {
-  if (attempt?.messageId === messageId) {
-    finish(attempt, 'not_admitted')
-  }
-}
-
-/** Passes the handoff text through, noting when a chat that owes its context has none to send. */
-export function noteChatSwitchContext(
+/** Each handover to an agent: the switch's own message arms its turn, no other can supply it. */
+export function noteChatSwitchHandover(
   sessionId: string,
-  owed: boolean,
-  text: string | null
-): string | null {
-  if (attempt?.sessionId === sessionId) {
-    attempt.contextMissing = owed && !text
+  { clientMessageId, queuedMessageId }: { clientMessageId: string; queuedMessageId?: string },
+  contextMissing: boolean
+): void {
+  if (attempt?.sessionId !== sessionId) {
+    return
   }
-  return text
+  const { messageId, target } = attempt
+  if ((queuedMessageId ?? clientMessageId) !== messageId) {
+    attempt.contested ||= !attempt.turnItemId
+    return
+  }
+  const submissionId = clientMessageId
+  attempt = { sessionId, messageId, target, recorded: true, submissionId, contextMissing }
 }
 
-/** A switch commits only with no turn running, so the target's first new turn answers it. */
 export function observeChatSwitch(
   sessionId: string,
   journal: AgentSessionJournal,
@@ -101,48 +136,64 @@ export function observeChatSwitch(
   provider: () => string | undefined
 ): void {
   const current = attempt
-  const publication = commit?.publication
-  if (current?.sessionId !== sessionId || !publication) {
+  if (current?.sessionId !== sessionId || !commit) {
+    return
+  }
+  if (commit.publication?.resetPrompts || commit.forkInstalled) {
+    attempt = null
     return
   }
   try {
-    const onTarget = provider() === current.target
-    const card = publication.cards.find((entry) => entry.messageId === current.messageId)
+    const { cards = [], promptDispatches, items = [], insertedItemIds } = commit.publication ?? {}
+    const { messageId, submissionId, contested } = current
+    const card = cards.find((entry) => entry.messageId === messageId)
+    const ownItem = itemKey.agentJournalSubmissionKey(submissionId ?? messageId)
+    current.recorded ||= !!card || items.some((item) => item.itemId === ownItem)
+    const dispatch = promptDispatches?.find(
+      (row) => (row.queuedMessageId ?? row.clientMessageId) === messageId
+    )
     if (card?.state === 'withdrawn') {
       return finish(current, 'cancelled')
     }
-    const dispatch = publication.promptDispatches?.find(
-      (row) => (row.queuedMessageId ?? row.clientMessageId) === current.messageId
-    )
-    if (dispatch?.state === 'accepted' && !onTarget) {
-      return finish(current, 'wrong_agent')
-    }
-    // A card put back in the queue runs again.
-    if (dispatch?.state === 'rejected' && card?.state !== 'waiting') {
+    if (dispatch?.state === 'rejected') {
+      // A card put back in the queue runs again.
+      if (card?.state === 'waiting') {
+        current.submissionId = undefined
+        return
+      }
       void journal.reads.submission(dispatch.clientMessageId).then(
-        (send) => finish(current, rejectedResult(send?.rejection)),
+        (sent) => finish(current, rejectedResult(sent?.rejection)),
         () => finish(current, 'unconfirmed')
       )
       return
     }
-    if (!onTarget) {
+    if (!submissionId) {
       return
     }
-    let ended: AgentJournalTurnLifecycle | undefined
-    for (const { itemId, body } of publication.items.filter(isRootAgentJournalItem)) {
-      const turn = readAgentJournalTurn(body)
-      if (turn && publication.insertedItemIds?.includes(itemId)) {
-        current.turnItemId ??= itemId
-      }
-      if (turn && itemId === current.turnItemId && turn.state !== 'running') {
-        ended = turn
-      }
-      current.replied ||= body.kind === 'message' && body.role === 'assistant'
-      current.limited ||=
-        body.kind === 'status' &&
-        readAgentSessionFailureFact(body.failure)?.kind === 'usageLimitReached'
+    if (provider() !== current.target) {
+      return dispatch?.state === 'accepted' ? finish(current, 'wrong_agent') : undefined
     }
-    if (ended) {
+    const rows = items.filter(isRootAgentJournalItem)
+    current.turnItemId ??= rows.find(({ itemId, body }) => {
+      const turn = turnRecord.readAgentJournalTurn(body)
+      const opener = turn?.userItemId ?? ''
+      const foreign = contested || itemKey.parseAgentJournalItemKey(opener)?.provider === 'orca'
+      return turn && insertedItemIds?.includes(itemId) && (opener === ownItem || !foreign)
+    })?.itemId
+    if (!current.turnItemId) {
+      return
+    }
+    let ended: AgentJournalTurnLifecycle | null = null
+    for (const { itemId, body, turnScope } of rows) {
+      if (itemId === current.turnItemId) {
+        ended = turnRecord.readAgentJournalTurn(body)
+      } else if (turnScope?.kind !== 'turn' || turnScope.turnItemId === current.turnItemId) {
+        current.replied ||= body.kind === 'message' && body.role === 'assistant'
+        const failure = body.kind === 'status' && readAgentSessionFailureFact(body.failure)
+        current.limited ||= !!failure && failure.kind === 'usageLimitReached'
+      }
+    }
+    if (ended && ended.state !== 'running') {
       finish(current, turnResult(current, ended))
     }
   } catch {
@@ -152,34 +203,32 @@ export function observeChatSwitch(
 
 function rejectedResult(rejection: unknown): SwitchResult {
   const fact = readAgentSessionFailureFact(rejection)
-  if (fact?.kind === 'cancelled' || fact?.kind === 'chatClosed') {
-    return 'cancelled'
+  switch (fact?.kind) {
+    case 'cancelled':
+    case 'chatClosed':
+      return 'cancelled'
+    case 'usageLimitReached':
+      return 'usage_limit'
+    case 'notSignedIn':
+      return 'no_account'
+    case 'agentSwitchFailed':
+      return fact.agentSwitch?.cause === 'noAccount' ? 'no_account' : 'switch_refused'
+    default:
+      return 'start_failed'
   }
-  if (fact?.kind === 'usageLimitReached') {
-    return 'usage_limit'
-  }
-  if (fact?.kind === 'notSignedIn') {
-    return 'no_account'
-  }
-  if (fact?.kind === 'agentSwitchFailed') {
-    return fact.agentSwitch?.cause === 'noAccount' ? 'no_account' : 'switch_refused'
-  }
-  return 'start_failed'
 }
 
 function turnResult(current: SwitchAttempt, turn: AgentJournalTurnLifecycle): SwitchResult {
-  const verdict = agentTurnVerdict({
-    state: turn.state,
-    outcome: readAgentJournalTurnOutcome(turn)
-  })
-  if (verdict === 'success') {
-    return current.contextMissing ? 'context_missing' : current.replied ? 'success' : 'no_reply'
+  const outcome = turnRecord.readAgentJournalTurnOutcome(turn)
+  switch (agentTurnVerdict({ state: turn.state, outcome })) {
+    case 'success':
+      return current.contextMissing ? 'context_missing' : current.replied ? 'success' : 'no_reply'
+    case 'cancellation':
+      return 'cancelled'
+    case 'failure':
+    case 'interruption':
+      return current.limited ? 'usage_limit' : 'turn_failed'
+    default:
+      return 'unconfirmed'
   }
-  if (verdict === 'cancellation') {
-    return 'cancelled'
-  }
-  if (verdict === 'failure' || verdict === 'interruption') {
-    return current.limited ? 'usage_limit' : 'turn_failed'
-  }
-  return 'unconfirmed'
 }
