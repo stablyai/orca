@@ -1,9 +1,9 @@
 // Antigravity's subagent tools: invoke_subagent starts one, manage_subagents lists or stops them.
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { extractString } from '../../text/trimmed-string'
 import type { NativeChatTaskRow, NativeChatToolRowVerb } from './native-chat-tool-line-label'
 import { normalizeToolInput, summarizeToolInput } from './native-chat-tool-summary'
+import { isPlainRecord } from '../../validation/plain-record'
 
 type Verbs = { running: NativeChatToolRowVerb; completed: NativeChatToolRowVerb }
 
@@ -49,8 +49,8 @@ function readableArgument(input: object): string | null {
   const keys = Object.keys(input)
   const inner =
     keys.length === 1 && 'Arguments' in input ? normalizeToolInput(input.Arguments) : null
-  const envelope = isRecord(inner) ? inner : input
-  if (!isRecord(envelope)) {
+  const envelope = isPlainRecord(inner) ? inner : input
+  if (!isPlainRecord(envelope)) {
     return null
   }
   for (const key of ['toolSummary', 'thought', 'current_step']) {
