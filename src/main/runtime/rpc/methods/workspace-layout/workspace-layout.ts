@@ -72,6 +72,11 @@ export const WORKSPACE_LAYOUT_METHODS = [
           emit({ type: 'end' })
           return
         }
+        await remote.partitions?.ready()
+        if (signal?.aborted) {
+          emit({ type: 'end' })
+          return
+        }
         let refusedCode: string | null = null
         await new Promise<void>((resolve) => {
           const subscriptionId = `layout-remote-${++layoutSubscriptionSeq}`
@@ -232,7 +237,7 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
   }
 }
 
-/** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
+/** Main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
   defineLayoutWriteMethod({
     name: 'layout.apply',

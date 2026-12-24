@@ -26,14 +26,15 @@ export function codexAcquisitionNotificationHandler(input: {
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
+    const relay = input.acquisition.connection?.relay
+    const directRelayReplay = isCodexRelayReplay(relay)
+    const replayedAtReceipt = directRelayReplay || relay?.replaying?.() === true
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const itemBoundary = method === 'item/started' || method === 'item/completed'
     let dispatchSequenceAtReceipt: number | undefined
     if (itemBoundary || method === 'turn/started') {
       // Replayed frames predate every dispatch in this acquisition.
-      dispatchSequenceAtReceipt = isCodexRelayReplay(input.acquisition.connection?.relay)
-        ? -1
-        : input.dispatchEchoes.latestSequence()
+      dispatchSequenceAtReceipt = directRelayReplay ? -1 : input.dispatchEchoes.latestSequence()
     }
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
     const threadId = readCodexThreadId(params)
@@ -58,7 +59,8 @@ export function codexAcquisitionNotificationHandler(input: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          replayedAtReceipt
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )

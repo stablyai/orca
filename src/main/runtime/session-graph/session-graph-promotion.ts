@@ -20,10 +20,7 @@ import type {
   ScopedSessionTitleAuthority,
   SessionTitleAuthority
 } from '../session-tabs/publication/session-title-publisher'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../shared/workspace-session/desktop-relay-ownership'
+import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-server-status'
 
 export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
   protected abstract captureSessionTitleAuthority(): SessionTitleAuthority
@@ -69,7 +66,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   /** A report changed what main-owned rows show (session-tabs-inventory.ts). */
   protected abstract mainOwnedViewReported(workspaces: Iterable<string>): void
 
-  /** Layout-owner builds: main, not a window frame, writes this workspace's rows. */
+  /** Whether main, not a window frame, writes this workspace's rows. */
   protected abstract mainWritesSessionRows(worktreeId: string): boolean
 
   /** mainWritesSessionRows (and mainDecidesLiveness) read once for a loop over many workspaces. */
@@ -297,6 +294,9 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       partitions.set(hostId, partition)
     }
 
+    const sshTargetsById = new Map(
+      (this.store.getSshTargets?.() ?? []).map((target) => [target.id, target])
+    )
     for (const [hostId, { session, ptys }] of partitions) {
       // Hand windowless SSH PTYs to desktop through their SSH partition, never the local session.
       const activeWorktreeIdsOnShutdown = [
@@ -312,7 +312,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
             .map(({ pty }) => pty.connectionId)
             .filter((connectionId): connectionId is string => connectionId !== null)
         ])
-      ]
+      ].filter((id) => isDirectSshReconnectTarget(id, sshTargetsById.get(id)))
       const remoteSessionIdsByTabId = { ...session.remoteSessionIdsByTabId }
       for (const { pty, tabId } of ptys) {
         if (pty.connectionId && tabId) {
@@ -320,16 +320,10 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
         }
       }
 
+      const { activeConnectionIdsAtShutdown: _prevConnections, ...baseSession } = session
       this.store.setWorkspaceSession(
         {
-          ...forgetDesktopRelayKeys(
-            session,
-            changedRelayKeys(
-              session.remoteSessionIdsByTabId,
-              remoteSessionIdsByTabId,
-              ptys.flatMap(({ tabId }) => (tabId ? [tabId] : []))
-            )
-          ),
+          ...baseSession,
           activeWorktreeIdsOnShutdown,
           ...(activeConnectionIdsAtShutdown.length > 0 ? { activeConnectionIdsAtShutdown } : {}),
           ...(Object.keys(remoteSessionIdsByTabId).length > 0 ? { remoteSessionIdsByTabId } : {})

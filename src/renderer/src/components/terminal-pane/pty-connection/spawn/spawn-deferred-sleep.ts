@@ -36,14 +36,14 @@ function offerHostResume(
   deferral: { reason: SpawnDeferralReason; resume: () => void }
 ): void {
   const environmentId: string | null = session.runtimeEnvironmentId ?? null
-  void canResumeHostAutomaticRestores(environmentId).then((supported) => {
-    if (!supported || getPaneSpawnDeferral(session.cacheKey)?.resume !== deferral.resume) {
+  void canResumeHostAutomaticRestores(environmentId).then((preview) => {
+    if (!preview || getPaneSpawnDeferral(session.cacheKey)?.resume !== deferral.resume) {
       return
     }
     setPaneSpawnDeferral(session.cacheKey, {
       ...deferral,
       resumeAutomaticRestores: () => {
-        void resumeHostAutomaticRestores(environmentId)
+        void resumeHostAutomaticRestores(environmentId, preview)
           .catch((error: unknown) => {
             console.warn('[terminal] could not resume automatic restores', error)
           })
@@ -52,6 +52,22 @@ function offerHostResume(
       }
     })
   })
+}
+
+export type SpawnDeferredSleep = {
+  pendingSpawnDeferral: SpawnDeferralReason | null
+  deferredSpawn: DeferredSpawn | null
+  keepUnrunResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
+  enterSpawnDeferredSleep: (
+    reason: SpawnDeferralReason,
+    startupOverride: PendingStartupCommand | null | undefined,
+    options: FreshSpawnOptions,
+    requestedUserResume: boolean,
+    retry?: () => Promise<string | null>
+  ) => void
+  resumeDeferredSpawn: () => Promise<string | null>
+  resumeDeferredSpawnOnReveal: () => void
+  disposeSpawnDeferral: () => void
 }
 
 /** A restore the host kept asleep: the pane shows a sleeping overlay and retries when opened. */

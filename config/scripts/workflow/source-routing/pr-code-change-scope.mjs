@@ -75,6 +75,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
   'config/tsconfig',
   'src/packages/',
   'native/windows-notifications/package.json',
+  'native/windows-power/package.json',
   'native/windows-registry/package.json',
   'native/windows-security/package.json'
 ]
@@ -285,6 +286,7 @@ const NATIVE_CACHE_PREFIXES = [
   'config/patches/@vscode__windows-process-tree',
   // The vendored addons' sources: build/ and bin/ beside them are ignored, so nothing else lands here.
   'native/windows-notifications/',
+  'native/windows-power/',
   'native/windows-registry/',
   'native/windows-security/'
 ]
@@ -297,6 +299,14 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-ios-release.yml',
   '.github/workflows/mobile-android-release.yml'
 ]
+
+// The main and preload builds read these from inside otherwise skipped trees.
+const MAIN_BUNDLE_PREFIXES = [
+  'src/renderer/src/i18n/locales/',
+  'cloud/packages/connector-contract/'
+]
+
+const MAIN_BUNDLE_IRRELEVANT_PREFIXES = [...DESKTOP_IRRELEVANT_PREFIXES, 'src/renderer/', 'tests/']
 
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
@@ -420,6 +430,9 @@ export function classifyPrJobs(
   jobs.static_analysis =
     jobs.static_analysis ||
     changedFiles.some((file) => isStaticAnalysisScannedPath(file) || isFormatCheckedPath(file))
+  // code quality hosts the main bundle build, so it must run whenever the build does.
+  const mainBundle = forceAll || changedFiles.some(isMainBundleInput)
+  jobs.static_analysis = jobs.static_analysis || mainBundle
   // Page-bundle gate must bypass desktop should_run or mobile-only diffs skip the very build they change.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
   return {
@@ -430,6 +443,7 @@ export function classifyPrJobs(
       (forceAll ||
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
+    main_bundle: mainBundle,
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
@@ -470,6 +484,16 @@ function isCrossVersionWireInput(file) {
     return true
   }
   return !isTestFile(file) && matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES)
+}
+
+function isMainBundleInput(file) {
+  if (isTestFile(file) || isDocsOnlyPath(file)) {
+    return false
+  }
+  return (
+    matchesPrefix(file, MAIN_BUNDLE_PREFIXES) ||
+    !matchesPrefix(file, MAIN_BUNDLE_IRRELEVANT_PREFIXES)
+  )
 }
 
 function isPackageInput(file, prefixes) {

@@ -10,18 +10,36 @@ import {
   isXtermMouseReport,
   isXtermWheelCursorKey
 } from '../../input/pointer/terminal-pointer-input-sequences'
-import { shouldDropQuarantinedTerminalInput } from '../../input/terminal-input-quarantine'
+import {
+  createInterruptedLineGuard,
+  shouldDropQuarantinedTerminalInput
+} from '../../input/terminal-input-quarantine'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
 import { isCodexPaneStale } from './codex-pane-stale'
-import { installTerminalSelectionFitGuard } from '../../viewport/terminal-selection-fit-guard'
+import {
+  installTerminalSelectionFitGuard,
+  type TerminalSelectionFitGuard
+} from '../../viewport/terminal-selection-fit-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { IDisposable } from '@xterm/xterm'
+
+export type PtyInputForward = {
+  terminalSelectionFitGuard: TerminalSelectionFitGuard | null
+  forwardPtyInput: (data: string, wasUserInput?: boolean) => void
+  sequencedInterruptStatusBaseline: AgentStatusEntry | null | undefined
+  interruptStatusBaselineSequence: number
+  onDataDisposable: { hasUserInputSignal: boolean; dispose: () => void }
+  imeCompositionRouteDisposable: IDisposable
+}
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
+  session.interruptedLine = createInterruptedLineGuard()
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
@@ -36,8 +54,8 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     const currentPtyId = session.transport.getPtyId()
-    // Protocol replies keep the TUI responsive while an account notice blocks typing.
-    if (isTerminalQueryReply(data)) {
+    // Protocol replies keep the TUI responsive while an account notice blocks typing; user-typed modified F3 shares CPR bytes and stays typing.
+    if (!wasUserInput && isTerminalQueryReply(data)) {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
@@ -68,6 +86,14 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
     if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+      session.clearPendingTerminalInputIntent()
+      return
+    }
+    if (
+      wasUserInput &&
+      !isXtermMouseReport(data) &&
+      session.interruptedLine.shouldDropTyped(data)
+    ) {
       session.clearPendingTerminalInputIntent()
       return
     }

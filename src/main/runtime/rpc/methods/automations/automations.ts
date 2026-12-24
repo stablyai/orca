@@ -1,4 +1,3 @@
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -12,8 +11,8 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
-  AutomationRunCancel,
   AutomationRunNow,
+  AutomationRunRef,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
@@ -26,8 +25,14 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { onceClaimed } from '../../../../../shared/automation-once'
+import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import {
+  assertWslMoveAutomationRunsHere,
+  withoutWslMoveHostHeldAutomations
+} from '../../../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations'
+
+const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
 function mutationOwner(
   id: string,
@@ -53,24 +58,6 @@ function chatOfCaller(
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
 
-/** Waits whose one run has started: each is deleted once that run finishes, not waiting meanwhile. */
-function firedWaits(
-  runtime: Pick<RpcContext['runtime'], 'listAutomationRunsByAutomation'>,
-  automations: readonly Automation[]
-): string[] {
-  const waits = automations.filter((automation) => automation.once).map(({ id }) => id)
-  if (waits.length === 0) {
-    return []
-  }
-  try {
-    const runs = runtime.listAutomationRunsByAutomation(waits)
-    return waits.filter((id) => onceClaimed(runs.get(id) ?? []))
-  } catch {
-    // Unreadable run history must not fail the list; its waits read as before.
-    return []
-  }
-}
-
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
@@ -86,11 +73,16 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
-    handler: (params, context) => {
-      const listed = context.runtime.listAutomationsForScope(params)
+    handler: async (params, context) => {
+      // User-facing only: internal sweeps read the unfiltered list.
+      const listed = withoutWslMoveHostHeldAutomations(
+        context.runtime.listAutomationsForScope(params),
+        userDataPath
+      )
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
+        ...(await triggerOmissions(context, listed.automations, fired)),
         ...(readsGoogleRules(context)
           ? {}
           : {
@@ -106,14 +98,18 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const { runtime } = context
       const automation = automationForClient(
         runtime.showAutomation(params.id, params.expectedOwner),
         context
       )
       const owner = runtime.automationOwnerPrecondition(params.id)
-      return owner ? { automation, owner } : { automation }
+      return {
+        automation,
+        ...(owner ? { owner } : {}),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
@@ -144,7 +140,10 @@ export const AUTOMATION_METHODS = [
           )
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
-      return { automation: automationForClient(automation, context) }
+      return {
+        automation: automationForClient(automation, context),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
@@ -166,7 +165,10 @@ export const AUTOMATION_METHODS = [
         unchangedSince: current
       })
       recordAutomationSavedCard(caller, 'updated', automation)
-      return { automation: automationForClient(automation, context) }
+      return {
+        automation: automationForClient(automation, context),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
@@ -188,6 +190,7 @@ export const AUTOMATION_METHODS = [
     params: AutomationRunNow,
     handler: async (params, context) => {
       const caller = chatOfCaller(params.callerSessionId, context)
+      assertWslMoveAutomationRunsHere(context.runtime.showAutomation(params.id), userDataPath)
       return {
         run: await context.runtime.runAutomationNow(
           params.id,
@@ -197,11 +200,31 @@ export const AUTOMATION_METHODS = [
       }
     }
   }),
+  // Its own method: an older host refuses it instead of dropping the run id and running for today.
+  defineMethod({
+    name: 'automation.rerun',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AutomationRunRef,
+    handler: async (params, context) => {
+      assertWslMoveAutomationRunsHere(
+        context.runtime.showAutomation(params.automationId),
+        userDataPath
+      )
+      return {
+        run: await context.runtime.rerunAutomation(
+          params.automationId,
+          params.runId,
+          mutationOwner(params.automationId, params.expectedOwner, context)
+        )
+      }
+    }
+  }),
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
     share: 'not-shared',
-    params: AutomationRunCancel,
+    params: AutomationRunRef,
     handler: async (params, context) => ({
       run: await context.runtime.cancelAutomationRun(
         params.automationId,

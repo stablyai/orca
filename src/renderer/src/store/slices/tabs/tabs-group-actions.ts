@@ -1,6 +1,6 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { TabSplitTarget, TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabSplitTarget, TabsSlice } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
 import type {
   TabGroup,
@@ -21,6 +21,7 @@ import {
   sendEmptyGroupCreated
 } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -73,8 +74,9 @@ export function emptySplitGroup(worktreeId: string, groupId: string): TabGroup {
 }
 
 export function createTabsGroupActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet,
+  invalidateGroupFocus: (worktreeId: string) => void
 ): Pick<
   TabsSlice,
   'ensureWorktreeRootGroup' | 'focusGroup' | 'closeEmptyGroup' | 'createEmptySplitGroup'
@@ -156,6 +158,9 @@ export function createTabsGroupActions(
       let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId
+        if (!groupAlreadyFocused) {
+          invalidateGroupFocus(worktreeId)
+        }
         const nextActiveGroupIdByWorktree = groupAlreadyFocused
           ? state.activeGroupIdByWorktree
           : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, groupId]])

@@ -10,9 +10,9 @@ import type {
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { bindingOf, PaneLiveFacts } from './pane-live-facts'
 
-export type PaneStartFact = { status: PaneStartStatus; reason?: string }
+export type PaneStartFact = { status: PaneStartStatus; reason?: string; exitCode?: number }
 
-/** A pane's start status (layout-owner build), given the pane's current binding (`bindingOf`). */
+/** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
 
 export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
@@ -25,6 +25,16 @@ export function markPaneSleeping(
   if (statuses && !statuses.peek(paneKey)) {
     statuses.set(paneKey, { status: 'sleeping' })
   }
+}
+
+/** Marks a main-retained exited pane scoped to its dead binding so Restart/rebind automatically clears it. */
+export function markPaneExited(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string,
+  exitCode: number,
+  ptyId: string
+): void {
+  statuses?.set(paneKey, { status: 'exited', exitCode }, { ptyId })
 }
 
 /** Clears a stale sleeping status without disturbing active starts, holds or failures. */
@@ -89,7 +99,7 @@ export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 /** The working status a window tab's agent launch starts with, set with the terminal it started. */
 export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
-/** A pane's resume outcome (layout-owner build), given the pane's current binding (`bindingOf`). */
+/** A pane's resume outcome, given the pane's current binding (`bindingOf`). */
 export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
@@ -98,7 +108,7 @@ export type PaneLaidFact = Partial<PaneStartFact> & {
   launchStatus?: PaneLaunchStatus
 }
 
-/** Where a pane's live start facts come from (layout-owner build). */
+/** Where a pane's live start facts come from. */
 export type PaneFactSources = {
   paneStartFact?: PaneStartFactOf
   paneResumeOutcome?: PaneResumeOutcomeOf
@@ -159,6 +169,7 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
+                      ...(fact.exitCode !== undefined ? { exitCode: fact.exitCode } : {}),
                       ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
                       ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
                     }

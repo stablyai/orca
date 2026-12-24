@@ -9,7 +9,6 @@ import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
 } from '../ownership/folder-workspace-runtime-owner'
-import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
@@ -19,6 +18,7 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
+import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
@@ -67,6 +67,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
 
   const previousActive = readPreviousActive(state)
+  const isPlainAlreadyActiveFolder =
+    !opts?.startup &&
+    !opts?.setup &&
+    !opts?.backendStartupTerminalSpawned &&
+    state.activeWorktreeId === workspaceKey &&
+    state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
+    state.activeView === 'terminal'
   if (
     state.setActiveFolderWorkspace(
       folderWorkspaceId,
@@ -83,9 +90,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
 
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
-  markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
-  if (!state.isNavigatingHistory) {
-    state.recordWorktreeVisit(workspaceKey)
+  if (isPlainAlreadyActiveFolder) {
+    noteUserWorkspaceOpen(workspaceKey, opts?.navigationIntent)
+  } else {
+    markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
+    if (!state.isNavigatingHistory) {
+      state.recordWorktreeVisit(workspaceKey)
+    }
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
   const shouldGateAgentActivation =
@@ -120,6 +131,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (opts?.revealInSidebar !== false) {
     state.revealWorktreeInSidebar(workspaceKey, {
       executionHostId: folderWorkspaceHostId,
+      ...(opts?.keepFolds ? { keepFolds: true } : {}),
       ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
     })
   }
@@ -131,7 +143,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
       agent: opts?.agent
     })
   }
-  recordShownTabFocus(useAppStore.getState(), workspaceKey)
+  recordShownTabFocus(useAppStore.getState(), workspaceKey, isPlainAlreadyActiveFolder)
 
   return { opened: { primaryTabId } }
 }

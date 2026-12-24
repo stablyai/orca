@@ -6,6 +6,7 @@ import {
   attachSharedRuntimeHostPorts,
   bindSharedRuntimeAgentHooks,
   buildSharedRuntimeConstructionDeps,
+  configureSharedCloudServices,
   createSharedOrcaRuntime
 } from './shared-runtime-construction'
 
@@ -32,6 +33,38 @@ describe('shared-runtime-construction', () => {
 
     const { runtime } = createSharedOrcaRuntime(options)
     expect(runtime.getSetupTerminalTitle()).toBe('Setup')
+  })
+
+  it('names a headless server when its own gate refuses a publish', async () => {
+    const settings = { machineName: 'build-box', artifactSharingEnabled: false }
+    const { runtime } = createSharedOrcaRuntime({
+      store: partialRuntimeStore({ getSettings: () => settings }),
+      stats: new StatsCollector(),
+      agentHookServer: new AgentHookServer()
+    })
+    configureSharedCloudServices(runtime, {
+      userDataPath: '/unused',
+      isPackaged: true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only these fields.
+      getSettings: () => settings as never
+    })
+
+    await expect(
+      runtime.artifacts.share({
+        sourceKey: '/r.md',
+        fileName: 'r.md',
+        content: '# R\n',
+        contentType: 'text/markdown'
+      })
+    ).rejects.toMatchObject({
+      message: 'Publishing is off for build-box.',
+      data: {
+        nextSteps: [
+          'In Orca Settings > Artifacts, select build-box and turn on "Allow publishing public artifact links".',
+          'Run the command again.'
+        ]
+      }
+    })
   })
 
   it('wires desktop host ports, compatibility authority, and appearance subscription', () => {
@@ -74,9 +107,10 @@ describe('shared-runtime-construction', () => {
 
     const matcherSpy = vi.spyOn(hookServer, 'setCliWriterExecutionMatcher')
     const holdsSpy = vi.spyOn(hookServer, 'setClaudePermissionHolds')
-    bindSharedRuntimeAgentHooks(runtime, hookServer, observedPaneIdentities)
+    const unbindHooks = bindSharedRuntimeAgentHooks(runtime, hookServer, observedPaneIdentities)
     expect(matcherSpy).toHaveBeenCalledWith(observedPaneIdentities, runtime)
     expect(holdsSpy).toHaveBeenCalledWith(runtime.terminalWorkerApprovals)
+    unbindHooks()
 
     attachSharedRuntimeHostPorts(runtime, {
       desktopHost

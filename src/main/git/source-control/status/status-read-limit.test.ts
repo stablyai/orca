@@ -131,7 +131,13 @@ it('adds only unlisted staged rows and conflicts past the cap, with their kinds'
     // Past-cap rows carry the index oid from the raw diff, matching porcelain's hI.
     { path: 'z-edit', status: 'modified', area: 'staged', indexOid: indexOidOf('z-edit') },
     { path: 'z-new', status: 'added', area: 'staged', indexOid: indexOidOf('z-new') },
-    { path: 'z-old', status: 'deleted', area: 'staged', indexOid: expect.any(String) },
+    {
+      path: 'z-old',
+      status: 'deleted',
+      area: 'staged',
+      indexMode: '000000',
+      indexOid: expect.any(String)
+    },
     {
       path: 'z-conflict',
       status: 'modified',
@@ -195,6 +201,7 @@ it('keeps a staged gitlink past the cap that diff.ignoreSubmodules would hide', 
   expect(status.entries.slice(1)).toEqual([
     {
       path: 'z-sub',
+      indexMode: '160000',
       status: 'modified',
       area: 'staged',
       indexOid: expect.any(String),

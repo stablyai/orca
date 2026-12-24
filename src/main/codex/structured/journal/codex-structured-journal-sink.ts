@@ -9,7 +9,6 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import {
   journalLifecycleItemMutation,
@@ -121,6 +120,17 @@ export function appendCodexLifecycleItem(
     return criticalAdmission(sink.tryAppendItem(identity, body, options))
   }
   sink.appendItem(identity, body, options)
+  return CODEX_JOURNAL_ADMITTED
+}
+
+export function appendCodexLifecycleTombstone(
+  sink: StructuredAgentSessionEventSink,
+  identity: AgentJournalItemIdentity
+): CodexJournalTranslationAdmission {
+  if (sink.tryAppendTombstone) {
+    return criticalAdmission(sink.tryAppendTombstone(identity, { lifecycle: true }))
+  }
+  sink.appendTombstone(identity, { lifecycle: true })
   return CODEX_JOURNAL_ADMITTED
 }
 

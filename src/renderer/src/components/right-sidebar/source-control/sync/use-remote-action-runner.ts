@@ -1,13 +1,14 @@
+import { reviewedPushLease, verifyMemberProof } from '../panel/verify-member-proof'
+import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
 import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import {
   captureSourceControlRecoveryEntrySnapshot,
-  type SourceControlActionError,
-  type SourceControlRecoveryStatusEntry
+  type SourceControlActionError
 } from './action-error'
-import type { SourceControlCommitAction } from '../commit/use-commit-action'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
@@ -17,7 +18,6 @@ import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from 
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useConfirmForcePush } from './use-confirm-force-push'
 
 export type SourceControlRemoteActionKind =
   | 'push'
@@ -31,23 +31,23 @@ export type SourceControlRemoteActionKind =
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
 export type RunRemoteActionResult =
-  | { status: 'ok' }
+  | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }
   | { status: 'skipped' }
-  | { status: 'cancelled' }
 
 /** Store slices own failure toasts; swallow remote-action errors here. */
 export function useSourceControlRemoteActionRunner({
   activeRepoTarget,
   activeWorktree,
   activeWorktreeId,
+  head,
+  displayedUpstream,
   branchName,
   effectiveBaseRef,
   fastForwardBranch,
   fetchBranch,
   grouped,
-  handleCommit,
   operationStore,
   pullBranch,
   pushBranch,
@@ -55,20 +55,19 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
-  remoteStatus,
-  remoteStatusForActions,
   syncBranch,
   worktreePath
 }: {
   activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
+  head: string | null
+  displayedUpstream: SourceControlWorktreeContext['remoteStatus']
   branchName: string
   effectiveBaseRef: string | null
   fastForwardBranch: SourceControlStoreActions['fastForwardBranch']
   fetchBranch: SourceControlStoreActions['fetchBranch']
   grouped: SourceControlFileListing['grouped']
-  handleCommit: SourceControlCommitAction['handleCommit']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   pullBranch: SourceControlStoreActions['pullBranch']
   pushBranch: SourceControlStoreActions['pushBranch']
@@ -76,18 +75,17 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
-  remoteStatus: SourceControlWorktreeContext['remoteStatus']
-  remoteStatusForActions: SourceControlWorktreeContext['remoteStatus']
   syncBranch: SourceControlStoreActions['syncBranch']
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
-  const confirmForcePush = useConfirmForcePush()
+  const memberReview = useTaskFolderMemberReview()
   const runRemoteAction = useCallback(
     async (
       kind: SourceControlRemoteActionKind,
       options?: {
         target?: SourceControlOperationTarget
+        memberProof?: MemberProof
         baseRef?: string | null
       }
     ): Promise<RunRemoteActionResult> => {
@@ -105,24 +103,22 @@ export function useSourceControlRemoteActionRunner({
       if (!target) {
         return { status: 'skipped' }
       }
-      // Asked before any sequence, error or busy change, so Cancel leaves the panel untouched.
-      const branch = target.worktreeId === activeWorktreeId ? branchName : undefined
-      const confirmRequest = { ...target, runtimeTarget: target.target, branch }
-      if (kind === 'force_push' && !(await confirmForcePush(confirmRequest))) {
-        return { status: 'cancelled' }
+      const memberPush =
+        (kind === 'publish' || kind === 'push' || kind === 'force_push') &&
+        memberReview?.memberRootPath === target.worktreePath
+      if (
+        memberPush &&
+        useAppStore.getState().remoteOperations.some((op) => op.worktreeId === target.worktreeId)
+      ) {
+        return { status: 'skipped' }
       }
       const sequence = operationStore.getState().remoteActionSequence + 1
       operationStore.setState({ remoteActionSequence: sequence, remoteActionError: null })
       const targetIsActiveWorktree = target.worktreeId === activeWorktreeId
-      const recoveryEntrySnapshot = captureSourceControlRecoveryEntrySnapshot(
-        targetIsActiveWorktree
-          ? ([
-              ...grouped.staged,
-              ...grouped.unstaged,
-              ...grouped.untracked
-            ] satisfies SourceControlRecoveryStatusEntry[])
-          : []
-      )
+      const entries = targetIsActiveWorktree
+        ? [...grouped.staged, ...grouped.unstaged, ...grouped.untracked]
+        : []
+      const recoveryEntrySnapshot = captureSourceControlRecoveryEntrySnapshot(entries)
       const failureBranchName = targetIsActiveWorktree ? branchName || null : null
       // A push or pull that lands reconciles with the remote, so the post-rebase Pull hiding retires.
       // A rejected one leaves the divergence the rebase made, so the marker stays.
@@ -134,31 +130,40 @@ export function useSourceControlRemoteActionRunner({
       return runWithFinally(
         async () => {
           try {
-            if (kind === 'publish') {
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                true,
-                target.connectionId,
-                target.pushTarget,
-                { runtimeTarget: target.target }
-              )
-              retireOrcaRebaseMarker()
-              return { status: 'ok' }
-            }
-            if (kind === 'push' || kind === 'force_push') {
-              // Plain Push never escalates to force; only an explicit Force Push sends the lease.
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                false,
-                target.connectionId,
-                target.pushTarget,
-                {
-                  ...(kind === 'force_push' ? { forceWithLease: true } : {}),
-                  runtimeTarget: target.target
-                }
-              )
+            if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
+              if (memberPush && memberReview) {
+                const end = appStoreActions.beginRemoteOperation(kind, target.worktreeId)
+                await runWithFinally(async () => {
+                  const proof = options?.memberProof ?? memberReview.capture?.()
+                  if (proof && !options?.target && !options?.memberProof) {
+                    await verifyMemberProof(proof, target, head, branchName, entries, {
+                      kind: 'push',
+                      upstream: displayedUpstream
+                    })
+                  }
+                  await memberReview.push(
+                    {
+                      pushTarget: target.pushTarget,
+                      forceWithLease:
+                        kind === 'force_push' ? reviewedPushLease(displayedUpstream) : false,
+                      setUpstream: kind === 'publish'
+                    },
+                    proof
+                  )
+                }, end)
+              } else {
+                await pushBranch(
+                  target.worktreeId,
+                  target.worktreePath,
+                  kind === 'publish',
+                  target.connectionId,
+                  target.pushTarget,
+                  {
+                    ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                    runtimeTarget: target.target
+                  }
+                )
+              }
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
@@ -174,7 +179,7 @@ export function useSourceControlRemoteActionRunner({
               return { status: 'ok' }
             }
             if (kind === 'fast_forward') {
-              await fastForwardBranch(
+              const result = await fastForwardBranch(
                 target.worktreeId,
                 target.worktreePath,
                 target.connectionId,
@@ -182,7 +187,7 @@ export function useSourceControlRemoteActionRunner({
                 { runtimeTarget: target.target }
               )
               retireOrcaRebaseMarker()
-              return { status: 'ok' }
+              return { status: 'ok', autostashConflict: result.autostashConflict === true }
             }
             if (kind === 'fetch') {
               await fetchBranch(
@@ -224,7 +229,13 @@ export function useSourceControlRemoteActionRunner({
               target.connectionId,
               target.pushTarget,
               {
-                runtimeTarget: target.target
+                runtimeTarget: target.target,
+                ...(memberReview && memberReview.memberRootPath === target.worktreePath
+                  ? {
+                      reviewedPush: () =>
+                        memberReview.refreshAndPush({ pushTarget: target.pushTarget })
+                    }
+                  : {})
               }
             )
             retireOrcaRebaseMarker()
@@ -266,10 +277,12 @@ export function useSourceControlRemoteActionRunner({
     },
     [
       scope,
-      confirmForcePush,
+      memberReview,
       activeRepoTarget,
       activeWorktree?.pushTarget,
       activeWorktreeId,
+      head,
+      displayedUpstream,
       branchName,
       fetchBranch,
       fastForwardBranch,
@@ -289,27 +302,7 @@ export function useSourceControlRemoteActionRunner({
     ]
   )
 
-  // Run remote follow-ups only after commit succeeds.
-  const runCompoundCommitAction = useCallback(
-    async (remoteKind: 'push' | 'sync'): Promise<void> => {
-      const ok = await handleCommit()
-      if (!ok) {
-        return
-      }
-      // Commit & Force Push retains remoteKind push; select the explicit lease-force path.
-      if (
-        remoteKind === 'push' &&
-        shouldForcePushWithLeaseForUpstream(remoteStatusForActions ?? remoteStatus)
-      ) {
-        await runRemoteAction('force_push')
-        return
-      }
-      await runRemoteAction(remoteKind)
-    },
-    [handleCommit, remoteStatus, remoteStatusForActions, runRemoteAction]
-  )
-
-  return { runCompoundCommitAction, runRemoteAction }
+  return { runRemoteAction }
 }
 
 export type SourceControlRemoteActionRunner = ReturnType<typeof useSourceControlRemoteActionRunner>

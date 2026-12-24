@@ -27,6 +27,7 @@ import {
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import type { TelegramMessage } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -63,7 +64,6 @@ function makeBot(members: Bot['members'] = []): Bot {
     slack: null,
     linear: null,
     github: null,
-    telegramMirror: true,
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_000
   })
@@ -175,7 +175,7 @@ describe('Telegram group and topic context isolation', () => {
       const call = rig.dispatch.mock.calls[expectedCount - 1]![0]
       await rig.settleAccepted(call.clientMessageId, label)
     }
-    return { router, bridge, readSavedMessages, settleDispatchedTurn }
+    return { router, bridge, rig, readSavedMessages, settleDispatchedTurn }
   }
 
   it('saves non-member group chatter as quoted no_access context outside the owner message for a new group conversation', async () => {
@@ -247,6 +247,178 @@ describe('Telegram group and topic context isolation', () => {
     expect(quotedSlices).toContain(earlierBlock)
     expect(quotedSlices.join('\n')).not.toContain('check logs')
     expect(saved.asker?.noAccess).toEqual([{ name: 'Nora', text: 'Staging is down since 9:00.' }])
+    bridge.stopWatching()
+  })
+
+  const MENTION_LINE = 'They @mentioned you: this message is addressed to you.'
+  const HANDLE = '@scout_a8f29c10fe_bot'
+  const TOPIC = {
+    chat: { id: -100600, type: 'supergroup' as const, title: 'Ops', is_forum: true },
+    message_thread_id: 7,
+    is_topic_message: true
+  }
+  const marked = (type: string, text: string, part = HANDLE) => ({
+    text,
+    entities: [{ type, offset: text.indexOf(part), length: part.length }]
+  })
+
+  it("says a mention reached the assistant only for the sender's own mention in a group", async () => {
+    const { router, bridge, readSavedMessages, settleDispatchedTurn } =
+      await createJournalBackedHarness()
+    const date = Math.floor(FIXED_NOW_MS / 1000)
+    const from = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const scout = { id: 100001001, is_bot: true, first_name: 'Scout' }
+    const quoted = marked('mention', `${HANDLE} look\nSam, is this yours?`)
+    const cases: [string, boolean, object][] = [
+      ['mention', true, { ...TOPIC, ...marked('mention', `${HANDLE} check logs`) }],
+      [
+        'command',
+        true,
+        { ...TOPIC, ...marked('bot_command', `/ask${HANDLE} why`, `/ask${HANDLE}`) }
+      ],
+      [
+        'album caption',
+        true,
+        {
+          ...TOPIC,
+          caption: `first\n${HANDLE} compare these`,
+          album: [
+            { message_id: 903, date, ...TOPIC, caption: 'first' },
+            {
+              message_id: 904,
+              date,
+              ...TOPIC,
+              caption: `${HANDLE} compare these`,
+              caption_entities: marked('mention', HANDLE).entities
+            }
+          ]
+        }
+      ],
+      [
+        'mention by name',
+        true,
+        {
+          ...TOPIC,
+          text: 'Scout check logs',
+          entities: [{ type: 'text_mention', offset: 0, length: 5, user: scout }]
+        }
+      ],
+      [
+        'another person by name',
+        false,
+        {
+          ...TOPIC,
+          text: 'Norah, lunch?',
+          entities: [
+            {
+              type: 'text_mention',
+              offset: 0,
+              length: 5,
+              user: { id: 700001, is_bot: false, first_name: 'Nora' }
+            }
+          ]
+        }
+      ],
+      [
+        'written through an inline app',
+        false,
+        {
+          ...TOPIC,
+          ...marked('mention', `${HANDLE} check logs`),
+          via_bot: { id: 200002002, is_bot: true, first_name: 'Pip' }
+        }
+      ],
+      ['no mention', false, { ...TOPIC, text: 'Sam, lunch?' }],
+      [
+        'reply to the assistant',
+        false,
+        {
+          ...TOPIC,
+          text: 'and the second one?',
+          reply_to_message: { message_id: 900, date, from: scout, chat: TOPIC.chat, text: 'First.' }
+        }
+      ],
+      [
+        'forward',
+        false,
+        {
+          ...TOPIC,
+          ...marked('mention', `${HANDLE} check logs`),
+          forward_origin: { type: 'user', date, sender_user: { id: 700001, first_name: 'Nora' } }
+        }
+      ],
+      [
+        'block quote',
+        false,
+        {
+          ...TOPIC,
+          ...quoted,
+          entities: [{ type: 'blockquote', offset: 0, length: 26 }, ...quoted.entities]
+        }
+      ],
+      ['code', false, { ...TOPIC, ...marked('code', `the handle is ${HANDLE} here`) }],
+      ['link', false, { ...TOPIC, ...marked('url', `see https://example.com/${HANDLE}`) }],
+      [
+        'direct chat',
+        false,
+        {
+          chat: { id: 500001, type: 'private' },
+          ...marked('mention', `${HANDLE} hello`)
+        }
+      ]
+    ]
+    for (const [index, [name, , message]] of cases.entries()) {
+      const routed = await router.routeUpdate(CRED, {
+        update_id: 5001 + index,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case holds a Telegram message's remaining fields
+        message: {
+          message_id: 901 + index,
+          date: date + index,
+          from,
+          ...message
+        } as TelegramMessage
+      })
+      expect(routed.kind, name).toBe('message')
+      if (routed.kind === 'message') {
+        await bridge.dispatchInbound(routed)
+      }
+      await settleDispatchedTurn(index + 1, `mention-${index}`)
+    }
+    const texts = (await readSavedMessages()).map(
+      (saved) => saved.blocks.find((b) => b.type === 'text')?.text ?? ''
+    )
+    expect(cases.map(([name], i) => [name, texts[i]!.includes(MENTION_LINE)])).toEqual(
+      cases.map(([name, says]) => [name, says])
+    )
+    bridge.stopWatching()
+  })
+
+  it('keeps the mention line on its own message when others wait with it behind a running turn', async () => {
+    const { router, bridge, rig, settleDispatchedTurn } = await createJournalBackedHarness()
+    const date = Math.floor(FIXED_NOW_MS / 1000)
+    const from = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const messages = [
+      marked('mention', `${HANDLE} start`),
+      { text: 'Sam, lunch?' },
+      marked('mention', `${HANDLE} check logs`),
+      { text: 'thanks all' }
+    ]
+    for (const [index, message] of messages.entries()) {
+      const routed = await router.routeUpdate(CRED, {
+        update_id: 6001 + index,
+        message: { message_id: 951 + index, date: date + index, from, ...TOPIC, ...message }
+      })
+      expect(routed.kind).toBe('message')
+      if (routed.kind === 'message') {
+        await bridge.dispatchInbound(routed)
+      }
+    }
+    expect(await rig.drafts()).toHaveLength(3)
+    for (const index of messages.keys()) {
+      await settleDispatchedTurn(index + 1, `waiting-${index}`)
+    }
+    const prompts = rig.dispatch.mock.calls.map(([call]) => JSON.stringify(call.body.blocks))
+    expect(prompts.map((prompt) => prompt.split(MENTION_LINE).length - 1)).toEqual([1, 0, 1, 0])
     bridge.stopWatching()
   })
 

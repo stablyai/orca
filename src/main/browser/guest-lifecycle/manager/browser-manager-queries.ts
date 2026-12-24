@@ -14,9 +14,10 @@ import {
 } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/browser-popup-page-id'
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
+import { httpStatusPathKey } from './navigation/browser-main-frame-navigation'
 
 export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
-  /** A window page's row fields changed: main-written rows take them (layout-owner path). */
+  /** A window page's row fields changed: main-written rows take them. */
   setWindowPageRowChangedListener(listener: ((worktreeId: string) => void) | null): void {
     this.windowPageRows.setListener(listener)
   }
@@ -197,6 +198,27 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       : (this.loadErrorsByGuestId.get(webContentsId) ?? null)
   }
 
+  holdPaintForScreenshot(id: number): () => void {
+    // The load failure overlay hides the webview. Chromium never completes those captures.
+    if (this.loadErrorsByGuestId.has(id) && webContents.fromId(id)?.getType() === 'webview') {
+      throw new Error('Cannot take a screenshot because the page failed to load.')
+    }
+    return this.holdPaintForCapture(id)
+  }
+
+  getBrowserPageHttpStatus(browserPageId: string): number | null {
+    const webContentsId = this.pageWebContentsId(browserPageId)
+    const entry =
+      webContentsId === undefined ? undefined : this.httpStatusByGuestId.get(webContentsId)
+    const guest =
+      entry && webContentsId !== undefined ? webContents.fromId(webContentsId) : undefined
+    if (!entry || !guest || guest.isDestroyed()) {
+      return null
+    }
+    // Same-document route changes to another path no longer describe the committed HTTP response.
+    return httpStatusPathKey(guest.getURL()) === entry.pathKey ? entry.status : null
+  }
+
   getBrowserPageRemoteTabFaviconUrl(browserPageId: string): string | null {
     const webContentsId = this.pageWebContentsId(browserPageId)
     return webContentsId === undefined
@@ -213,6 +235,10 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       return null
     }
     return { loading: guest.isLoadingMainFrame(), ...readGuestNavigationState(guest) }
+  }
+
+  getAgentActivityId(browserPageId: string): string | undefined {
+    return this.agentActivity.activeId(browserPageId)
   }
 
   /** Session rows carry sound flags only when set, so silent pages and older readers see none. */

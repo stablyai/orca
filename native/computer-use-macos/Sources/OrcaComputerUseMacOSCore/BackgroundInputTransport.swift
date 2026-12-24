@@ -136,7 +136,7 @@ public enum BackgroundInputTransport {
                 // which fires the app's own did-become-active code (Slack, for one, marks messages read).
                 return isChromiumNode(current) ? .other : .webKitContent
             }
-            if role == kAXWindowRole as String { return .other }
+            if AccessibilityWindowRole.isWindow(current, role: role) { return .other }
             guard let next = parent(of: current) else { return .other }
             current = next
         }
@@ -155,6 +155,7 @@ public enum BackgroundInputTransport {
             // Why: only a button's labels and a combobox's page matter, so other presses cost one read per node.
             chain.append(ForegroundEffect.Node(
                 role: role,
+                roleDescription: role == kAXButtonRole as String ? stringAttribute(node, kAXRoleDescriptionAttribute as String) : nil,
                 labels: role == kAXButtonRole as String
                     ? [stringAttribute(node, kAXTitleAttribute as String), stringAttribute(node, kAXDescriptionAttribute as String)]
                     : [],
@@ -171,7 +172,7 @@ public enum BackgroundInputTransport {
             guard let node = current else { return false }
             let role = stringAttribute(node, kAXRoleAttribute as String)
             if role == "AXWebArea" { return true }
-            if role == kAXWindowRole as String { return false }
+            if AccessibilityWindowRole.isWindow(node, role: role) { return false }
             current = parent(of: node)
         }
         return false

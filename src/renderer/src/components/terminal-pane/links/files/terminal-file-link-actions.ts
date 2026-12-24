@@ -27,7 +27,6 @@ import {
   getLocalPathOpenOwnerForRoute,
   isLocalPathOpenBlocked
 } from '@/lib/files/os-open/local-path-open-guard'
-import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
@@ -43,6 +42,10 @@ export type TerminalFileLinkActionDeps = {
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -50,8 +53,7 @@ export type TerminalFileLinkActionDeps = {
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
   omitOpenInNewTab?: boolean
-  /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
-  confineToWorktree?: boolean
+  confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
 }
@@ -106,7 +108,7 @@ export function buildFileLinkActions(
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
-  const worktreeRoot = deps.confineToWorktree
+  const worktreeRoot = deps.confineTo
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
   const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
@@ -116,6 +118,7 @@ export function buildFileLinkActions(
     (fileContext.sourceHostResolved && wslHostDefaultAppOwner(fileContext) !== null)
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
+  const mayBeFolder = line === null && !/\.[^./\\]+$/.test(mappedPath)
   const isMac = navigator.userAgent.includes('Mac')
 
   // Remote default-app opens download first because the OS can only launch local files.
@@ -137,8 +140,8 @@ export function buildFileLinkActions(
               openDetectedFilePath(filePath, line, column, { ...deps, openWithSystemDefault: true })
           }
         : null
-      : // Why: "Open folder" already opens it with the OS here, or reveals it remotely.
-        looksLikeFolder
+      : // Why: "Open folder" may list it in Orca, so a local folder keeps its own OS row.
+        looksLikeFolder && !canOpenWithSystemDefault
         ? null
         : opensInPlace
           ? {
@@ -187,9 +190,9 @@ export function buildFileLinkActions(
         external: true,
         label: getRevealInFileManagerLabel(t),
         run: async () => {
-          if (deps.confineToWorktree) {
+          if (deps.confineTo) {
             const confinedStat = await statConfinedFile(
-              fileContext,
+              deps.confineTo,
               mappedPath,
               beginLinkOpenRequest(),
               deps
@@ -257,10 +260,12 @@ export function buildFileLinkActions(
                       'auto.components.terminal.pane.TerminalLinkActionPopover.openFolder',
                       'Open folder'
                     )
-                  : t(
-                      'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
-                      'Open file'
-                    ),
+                  : mayBeFolder
+                    ? t('auto.components.right.sidebar.FileExplorerRow.1a3df04ae1', 'Open')
+                    : t(
+                        'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
+                        'Open file'
+                      ),
               run: () => openDetectedFilePath(filePath, line, column, deps)
             },
             ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})

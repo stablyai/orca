@@ -10,7 +10,7 @@ import type { AgentSessionForkedFromMark } from '../agent-session/conversation-n
 import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
 // IPC-serializable conversation contract: plain JSON only, no classes/Maps/Dates. Sources prefer transcripts, then hooks,
-// then degraded scrollback; docs/plans/2026-06-17-001-feat-native-chat-view-plan.md (KTD2).
+// then degraded scrollback.
 
 import type {
   AgentSessionBackgroundTask,
@@ -151,7 +151,7 @@ export type NativeChatImageRefBlock = {
 }
 
 /** Collapse in-flight provider states to working. idle means existing but inactive; unverifiable means contact lost without proof of exit
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 export const NATIVE_CHAT_SUBAGENT_STATES = [
   'working',
   'idle',
@@ -265,8 +265,9 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   source: NativeChatSource
   /** Optional provider row cursor; split projections share it for whole-row paging. */
   transcriptOffset?: number
-  /** Canonical display position: JSONL record byte start or database provider sequence, independent of clocks/cursors. */
+  /** Canonical display position; siblings in one record share it and number by transcriptOrderIndex. */
   transcriptOrder?: number
+  transcriptOrderIndex?: number
   /** Model id that produced an assistant response, as the provider API names it. */
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */
@@ -279,8 +280,6 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   parentId?: string
   /** How a user message was delivered when it was not an ordinary prompt. */
   sentAs?: AgentJournalMessageSendMode
-  /** On a person's message: how many automation result notes went to the agent with it. */
-  automationResultsCarried?: number
   /** Its text was shortened to fit the copy sent to this client; the host keeps it whole. */
   shortened?: true
   /** The journal row's own lifecycle; absent means unknown, never live. */
@@ -305,6 +304,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
    *  owner's card answer: nothing, since the card shows its receipt. On Orca's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
   orcaNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice
   /** On a bot automation run's message: the run, drawn as the automation's row, never the person's. */
@@ -365,21 +365,6 @@ export function nativeChatSemanticRowId(message: NativeChatMessage): string {
   return message.role === 'reasoning' && message.id.endsWith(':reasoning')
     ? message.id.slice(0, -':reasoning'.length)
     : message.id
-}
-
-/** New hosts expose the cursor; older messages retain their reasoning/answer id convention. */
-export function nativeChatMessagesShareTranscriptRow(
-  first: NativeChatMessage,
-  second: NativeChatMessage
-): boolean {
-  if (typeof first.transcriptOffset === 'number' && typeof second.transcriptOffset === 'number') {
-    return first.transcriptOffset === second.transcriptOffset
-  }
-  return (
-    first.role === 'reasoning' &&
-    second.role === 'assistant' &&
-    nativeChatSemanticRowId(first) === second.id
-  )
 }
 
 export const NATIVE_CHAT_TURN_LIFECYCLE_STATES = ['working', 'completed', 'interrupted'] as const

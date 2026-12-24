@@ -1,6 +1,7 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { MailOwnershipRow } from '../../db/messages/undelivered-inbox-query'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
@@ -23,8 +24,9 @@ export type StructuredPointerSendOutcome =
   | { kind: 'queued' }
   /** Sent at once; `pending` is still waiting on the agent's answer. */
   | { kind: 'sent'; state: 'accepted' | 'pending' | 'rejected' | 'unknown' }
-  /** Refused before anything was recorded (for example a full queue); nothing to observe. */
-  | { kind: 'refused' }
+  /** Refused before anything was recorded (for example a full queue); nothing to observe.
+   *  `final`: its typed reason names a start that cannot succeed until something changes. */
+  | { kind: 'refused'; final?: true }
   | { kind: 'unattached' }
   /** A check took or a waiter claimed its mail before admission; nothing ran. */
   | { kind: 'obsolete' }
@@ -55,6 +57,8 @@ export type StructuredMailboxPointerHost = {
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
    *  can't be read. */
   idle?: (sessionId: string) => Promise<boolean>
+  /** Codex is writing its answer, so only urgent mail goes in now. */
+  writingAnswer?: (sessionId: string) => boolean
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
   /** Coalesced journal publications of a session; returns the unsubscribe. */
@@ -63,17 +67,22 @@ export type StructuredMailboxPointerHost = {
    *  `ended` is mail it will never carry, retired so selection moves past it. */
   narrowBatch?: StructuredMailOwner['narrowBatch']
   mailHeld?: StructuredMailOwner['mailHeld']
+  /** The chat's agent is running, not still starting. */
+  agentReady?: (sessionId: string) => boolean
+  /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
+  chatGone?: (sessionId: string) => boolean
 }
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */
 export type StructuredMailOwner = {
-  narrowBatch: (
+  narrowBatch: <T extends MailOwnershipRow>(
     sessionId: string,
-    messages: MessageRow[]
-  ) => { messages: MessageRow[]; ended: string[] }
+    messages: T[],
+    mailboxHandle?: string
+  ) => { messages: T[]; ended: string[]; held?: true }
   beforeSend: (input: Parameters<StructuredMailboxPointerHost['send']>[0]) => void
   /** The session takes no mail now (a paused bot's chat): it stays unread, and waiting cards stay queued. */
-  mailHeld: (sessionId: string) => boolean
+  mailHeld: (sessionId: string, mailboxHandle?: string) => boolean
 }
 
 export type StructuredMailFollowUp = (

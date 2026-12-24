@@ -4,7 +4,6 @@ import {
   useNewWorkspaceCreateTargetOptions
 } from './use-composer-project-options'
 import { useEffect, useMemo, useRef } from 'react'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'

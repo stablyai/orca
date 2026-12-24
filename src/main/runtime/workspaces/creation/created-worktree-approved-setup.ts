@@ -16,7 +16,7 @@ import {
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../../workspace-hooks/worktree-runner-script'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -50,9 +50,7 @@ export async function runApprovedCreatedWorktreeSetup(
   })
   const store = runtime.requireStore()
   const groupId = projectGroupIdFromRepoId(worktree.repoId)
-  const group = groupId
-    ? store.getProjectGroups?.().find((entry) => entry.id === groupId)
-    : undefined
+  const group = groupId ? store.getProjectGroups().find((entry) => entry.id === groupId) : undefined
   const storedRepo = groupId ? undefined : store.getRepo(worktree.repoId)
   const repo = group ? projectGroupHookOwner(group) : storedRepo
   const hooksRoot = group ? group.parentPath : worktree.path
@@ -71,7 +69,7 @@ export async function runApprovedCreatedWorktreeSetup(
         hooksRoot,
         setupScript,
         storedRepo ? getLocalProjectWorktreeGitOptions(store, storedRepo) : undefined,
-        resolveSetupRunnerShell(store.getSettings()),
+        await resolveSetupRunnerShellAsync(store.getSettings()),
         yamlHooks?.setupAgentStartupPolicy,
         { worktreeId: worktree.id, displayName: worktree.displayName, workspacePath: worktree.path }
       )

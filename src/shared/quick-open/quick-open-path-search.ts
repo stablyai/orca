@@ -28,7 +28,7 @@ export type QuickOpenIndexedFile = {
 }
 
 export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexedFile[] {
-  return files.map((path, inputIndex) => prepareQuickOpenFile(path, inputIndex))
+  return files.map((path, inputIndex) => prepareFile(path, inputIndex))
 }
 
 const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
@@ -111,7 +111,8 @@ function narrowsQuickOpenQuery(
 }
 
 export class QuickOpenPathRanker {
-  private readonly normalizedQuery: readonly QuickOpenQueryTerm[] | null
+  private readonly terms: readonly QuickOpenQueryTerm[] | null
+  private readonly scanCamelCase: boolean
   private readonly retained: QuickOpenRankedResult[] = []
   private inputIndex = 0
   private matchCount = 0
@@ -120,25 +121,26 @@ export class QuickOpenPathRanker {
     query: string,
     private readonly limit: number
   ) {
-    this.normalizedQuery =
+    this.terms =
       limit <= 0 || isQuickOpenQueryTooLarge(query) ? null : normalizeQuickOpenQuery(query)
+    this.scanCamelCase = this.terms?.some((term) => term.withoutSeparators !== undefined) ?? false
   }
 
   consider(path: string): void {
-    const file = prepareQuickOpenFile(path, this.inputIndex++)
-    if (this.normalizedQuery === null) {
+    const terms = this.terms
+    if (!terms) {
       return
     }
-    const score = scoreQuickOpenTerms(this.normalizedQuery, file)
+    const inputIndex = this.inputIndex++
+    const score =
+      terms.length === 0
+        ? 0
+        : scoreQuickOpenTerms(terms, prepareFile(path, inputIndex, this.scanCamelCase))
     if (score === null) {
       return
     }
     this.matchCount++
-    retainTopResult(
-      this.retained,
-      { path: file.path, score, inputIndex: file.inputIndex },
-      this.limit
-    )
+    retainTopResult(this.retained, { path, score, inputIndex }, this.limit)
   }
 
   result(): { paths: string[]; totalCount: number } {
@@ -221,19 +223,19 @@ function scoreQuickOpenTerms(
   for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
     if (termScore === null && withoutSeparators !== undefined) {
-      const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
-      const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
-      const fallback =
-        fuzzyMatchIndexedFile(term, file, withoutSeparators) ??
-        fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
-        fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
-        (fuzzyMatchIndexedFile(withoutSeparators, file) === null
-          ? null
-          : matchQuickOpenSeparatorAlternatives(
-              term,
-              file.lowerPath,
-              identifierBoundaries.get(file)
-            ))
+      let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
+      // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
+      const boundaries = fallback === null ? identifierBoundaries.get(file) : undefined
+      if (boundaries) {
+        const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
+        const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
+        fallback =
+          fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
+          fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
+          (fuzzyMatchIndexedFile(withoutSeparators, file) === null
+            ? null
+            : matchQuickOpenSeparatorAlternatives(term, file.lowerPath, boundaries))
+      }
       termScore = fallback === null ? null : fallback + 10
     }
     if (termScore === null) {
@@ -244,7 +246,7 @@ function scoreQuickOpenTerms(
   return score
 }
 
-function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexedFile {
+function prepareFile(path: string, inputIndex: number, scanCamelCase = true): QuickOpenIndexedFile {
   // Listings run this per path on every open; ASCII paths (nearly all) skip Unicode work.
   const ascii = !NON_ASCII.test(path)
   const slashed = path.includes('\\') ? path.replace(/\\/g, '/') : path
@@ -258,10 +260,10 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
     lowerFilename: lowerPath.slice(lowerPath.lastIndexOf('/', nameEnd - 1) + 1, nameEnd),
     inputIndex
   }
-  if (/[A-Z]/.test(searchPath)) {
+  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
     const boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
-      : unicodeIdentifierBoundaries(searchPath)
+      : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)
     if (boundaries) {
       identifierBoundaries.set(file, boundaries)
     }
@@ -302,9 +304,10 @@ function fuzzyMatchIndexedFile(
     }
     const gap = lastMatchIdx === -1 ? 0 : ti - lastMatchIdx - 1
     score += gap
-    // `/`, `.`, `-`, or `_` when separators are equivalent, start a word.
+    // The path's start, `/`, `.`, `-`, or `_` when separators are equivalent, start a word.
     const before = ti > 0 ? lowerPath.charCodeAt(ti - 1) : 0
     if (
+      ti === 0 ||
       before === 47 ||
       before === 46 ||
       before === 45 ||
