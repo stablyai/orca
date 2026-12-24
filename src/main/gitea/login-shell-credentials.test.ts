@@ -9,6 +9,7 @@ import { requestJsonAtBase } from './api-request'
 import { _resetPreflightCache, runPreflightCheck } from '../preflight/agent-detection'
 import {
   getGiteaAuthConfig,
+  getGiteaAuthSnapshot,
   giteaApiBaseUrlForRepo,
   setGiteaApiBaseUrlResolver
 } from './auth-config'
@@ -71,14 +72,17 @@ describe.skipIf(process.platform === 'win32')('Gitea credentials from the login 
   })
 
   it("reads the token and the server URL from one environment, Orca's own first", async () => {
-    stubLoginShell(
+    const finishProfile = stubHeldLoginShell(
       `export ORCA_GITEA_TOKEN=${shellToken} ORCA_GITEA_API_BASE_URL=https://shell.example`
     )
     setGiteaApiBaseUrlResolver(() => 'https://settings.example')
-    // A read never starts the shell itself.
-    expect((await getGiteaAuthConfig()).token).toBeNull()
+    // Nothing has run the shell yet: the first read starts it without waiting.
+    const { config, firstRun } = await getGiteaAuthSnapshot()
+    expect(config.token).toBeNull()
+    expect(firstRun).toBeDefined()
 
-    await resolveLoginShellEnvironment()
+    finishProfile()
+    await firstRun
     expect(await getGiteaAuthConfig()).toEqual({
       apiBaseUrl: 'https://shell.example/api/v1',
       apiBaseUrlFromEnv: true,
@@ -144,14 +148,13 @@ describe.skipIf(process.platform === 'win32')('Gitea credentials from the login 
         Response.json(new URL(input).pathname.endsWith('/user') ? { login: 'orca' } : {}),
       proxySession: () => null
     })
-    const capture = resolveLoginShellEnvironment()
 
     // The profile cannot finish yet, so an answer here proves that nothing waited for it.
     const early = await runPreflightCheck()
     expect(early.gitea).toMatchObject({ tokenConfigured: false, loginShellPending: true })
 
     finishProfile()
-    await capture
+    await resolveLoginShellEnvironment()
     const settled = await runPreflightCheck()
     expect(settled).toMatchObject({ gh: { authenticated: true }, glab: { authenticated: true } })
     expect(settled.gitea).toEqual({
@@ -196,7 +199,6 @@ describe.skipIf(process.platform === 'win32')('Gitea credentials from the login 
     const card = { repoPath: privateRepo, branch: 'feature', executionHostId: 'local' } as const
     const createPr = { ...card, base: 'main', hasUpstream: true, ahead: 0, behind: 0 }
     const found = { blockedReason: 'existing_review', review: { number: 7 } }
-    const capture = resolveLoginShellEnvironment()
 
     // The profile cannot finish yet, so these answers prove that nothing waited for it.
     await expect(getHostedReviewForBranch(card)).rejects.toThrow('HTTP 404')
@@ -221,7 +223,7 @@ describe.skipIf(process.platform === 'win32')('Gitea credentials from the login 
     const ready = { ...createPr, repoPath: readyRepo }
     const waiting = [1, 2].map(() => getHostedReviewCreationEligibility(ready))
     expect(await Promise.all(waiting)).toMatchObject([found, found])
-    await capture
+    await resolveLoginShellEnvironment()
     expect(await getHostedReviewForBranch(card)).toMatchObject({ number: 7 })
   })
 })

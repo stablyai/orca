@@ -26,7 +26,7 @@ function environmentValue(environment: NodeJS.ProcessEnv, name: string): string 
 
 /**
  * The one environment to read the token and server URL from, so they stay a pair: Orca's own, else the login shell's, whose exports a Dock start lacks.
- * Never starts or awaits a shell; `firstRun` is set while the login shell has not answered yet.
+ * Never waits for the shell; `firstRun` is set while it has not answered yet.
  */
 async function credentialEnvironment(): Promise<
   Pick<LoginShellEnvironmentCapture, 'env' | 'firstRun'>
@@ -35,6 +35,8 @@ async function credentialEnvironment(): Promise<
   if (process.platform === 'win32' || environmentValue(process.env, TOKEN_VARIABLE) !== null) {
     return { env: process.env }
   }
+  // Runs the shell only if nothing has yet: no other startup step is sure to.
+  void captureLoginShellEnvironment()
   return captureLoginShellEnvironment({ cachedOnly: true })
 }
 

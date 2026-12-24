@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getGiteaAuthConfig,
   giteaApiBaseUrlForRepo,
@@ -11,6 +11,10 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 
 describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () => {
+  // Reads start the login shell: never the developer's own profile.
+  beforeEach(() => {
+    vi.stubEnv('SHELL', '/usr/bin/true')
+  })
   afterEach(() => {
     setGiteaApiBaseUrlResolver(null)
     vi.unstubAllEnvs()
@@ -29,7 +33,7 @@ describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () 
       await expect(
         giteaApiBaseUrlForRepo({ apiBaseUrl: 'https://git.example.com/api/v1' })
       ).resolves.toBe('https://git.example.com/api/v1')
-      await expect(getGiteaAuthStatus()).resolves.toEqual({
+      await expect(getGiteaAuthStatus()).resolves.toMatchObject({
         configured: false,
         authenticated: false,
         account: null,
