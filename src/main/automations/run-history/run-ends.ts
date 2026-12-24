@@ -1,12 +1,10 @@
+import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
-type Runtime = Pick<
-  OrcaRuntimeService,
-  'listAutomations' | 'getAgentStatusRowsForPane' | 'terminalRunFacts'
->
+type Runtime = Pick<OrcaRuntimeService, 'getAgentStatusRowsForPane' | 'terminalRunFacts'>
 
 const chatReaders = () => getStructuredAgentSessionHost()?.deps.journalDatabase.readers
 const ends = new Map<string, Promise<number | null>>()
@@ -42,9 +40,14 @@ function isOnlyRunInTerminal(runtime: Runtime, pane: string, pty: string): boole
 }
 
 /** Keeps when a scheduled run ended, if it ended well in its own session and nobody else wrote there. */
-export function noteRunEnd(runtime: Runtime, run: AutomationRun, readers = chatReaders()): void {
+export function noteRunEnd(
+  runtime: Runtime,
+  automations: readonly Automation[],
+  run: AutomationRun,
+  readers = chatReaders()
+): void {
   const { chatSessionId: chat, terminalPaneKey: pane, terminalPtyId: pty } = run
-  const automation = runtime.listAutomations().find(({ id }) => id === run.automationId)
+  const automation = automations.find(({ id }) => id === run.automationId)
   const ownSession = automation && !automation.bot && !automation.reuseSession
   if (run.status !== 'completed' || run.trigger !== 'scheduled' || !ownSession) {
     return

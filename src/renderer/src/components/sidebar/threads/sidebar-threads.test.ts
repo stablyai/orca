@@ -166,11 +166,6 @@ function report(state: 'working' | 'waiting' | 'done', pane = left) {
     )
 }
 
-function closeTab() {
-  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] }, unifiedTabsByWorktree: {} })
-  useAppStore.getState().removeAgentStatus(left)
-}
-
 /** Whether the run's thread is in the list or in Done, after `change` and any read it causes. */
 async function placed(list: ReturnType<typeof showThreads>, change: () => unknown) {
   await act(async () => void (await change()))
@@ -217,7 +212,8 @@ it('keeps a run that waits for the person in the list', async () => {
 it('moves a run whose tab was closed before its end was known', async () => {
   const list = showThreads()
   await placed(list, () => report('done'))
-  expect(await placed(list, closeTab)).toBe('list')
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] }, unifiedTabsByWorktree: {} })
+  expect(await placed(list, () => useAppStore.getState().removeAgentStatus(left))).toBe('list')
   expect(await placed(list, runEnded)).toBe('done')
 })
 

@@ -266,7 +266,7 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
-    onRunSaved: (run) => noteRunEnd(runtime, run),
+    onRunSaved: (run) => noteRunEnd(runtime, store.listAutomations(), run),
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),

@@ -11,7 +11,6 @@ const readers = {
   point: async (read: never) => readJournalSqlPoint(db, read),
   database: async (read: never) => readJournalSqlDatabase(db, read)
 }
-let panes = 0
 
 async function counts(run: object, { typed = '', reuseSession = false, outcome = 'success' } = {}) {
   const terminalRunFacts = new TerminalRunFactsRegister()
@@ -19,14 +18,14 @@ async function counts(run: object, { typed = '', reuseSession = false, outcome =
   // Looking at a terminal can move the pointer over it.
   terminalRunFacts.recordInput('pty', 'driving', typed || '\x1b[<35;10;5M')
   const runtime = {
-    listAutomations: () => [{ id: 'hourly', reuseSession }],
     getAgentStatusRowsForPane: () => [{ state: 'done', mainAgent: { state: 'done', outcome } }],
     terminalRunFacts
   }
-  const pane = `${(panes += 1)}`
+  const pane = crypto.randomUUID()
   const ended = { status: 'completed', trigger: 'scheduled', terminalPaneKey: pane, ...run }
+  const args = [runtime, [{ id: 'hourly', reuseSession }], { automationId: 'hourly', ...ended }]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rule reads only these fields.
-  noteRunEnd(runtime as never, { automationId: 'hourly', ...ended } as never, readers as never)
+  noteRunEnd(...(args as [never, never, never]), readers as never)
   const ends = await listRunEnds()
   return 'chatSessionId' in run ? 'chat' in ends : pane in ends
 }
