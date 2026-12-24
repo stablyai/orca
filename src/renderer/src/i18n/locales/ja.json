@@ -17998,7 +17998,7 @@
                 "0a891e8935": "REST API",
                 "953f7c6062": "この GitLab ホストはレート制限ヘッダーを返しませんでした。",
                 "resetUnknown": "不明",
-                "remainingOfLimit": "{{limit}} 中 {{remaining}} 残り、{{reset}} 後にリセット"
+                "remainingOfLimit": "残り {{remaining}} / {{limit}}、リセットまで {{reset}}"
               }
             }
           }
@@ -22038,7 +22038,7 @@
         "couldNotRestart": "{{agent}} を再起動できませんでした。",
         "cliTooOld": "{{host}} の {{agent}} CLI はバージョン {{installedVersion}} です。チャットには {{minimumVersion}} 以降が必要です。",
         "startTimedOut": "{{agent}} の起動に時間がかかりすぎました ({{seconds}} 秒経っても {{method}} に応答がありません)。",
-        "startTimedOutKeepsHappening": "これが繰り返し起こる場合は、このチャットを実行しているコンピューターが過負荷になっている可能性があります。",
+        "startTimedOutKeepsHappening": "これが繰り返し起こる場合は、このチャットを実行しているコンピュータが過負荷になっている可能性があります。",
         "notSignedIn": "{{agent}} にサインインしていません。",
         "claudeSystemNotSignedIn": "Claude にサインインしていません。`{{loginCommand}}` を実行するか、設定の「AI プロバイダーアカウント」→「Claude」でアカウントを選択してください。",
         "claudeManagedNotSignedIn": "この Claude アカウントにサインインしていません。設定の「AI プロバイダーアカウント」→「Claude」で再度サインインしてください。",
@@ -22050,7 +22050,7 @@
         "antigravityCloudProjectMissing": "Google Agent Platform には Google Cloud プロジェクトが必要です。`gcloud config set project <id>` を実行するか、設定でプロジェクトを入力してください。",
         "antigravityApiKeyUnreadable": "Antigravity 用に保存した Gemini API キーをこのコンピュータで読み取れません。設定 → AI プロバイダーアカウント → Antigravity でもう一度保存してください。",
         "antigravityApiKeyMissing": "Antigravity 用の Gemini API キーが保存されておらず、GEMINI_API_KEY も設定されていません。設定 → AI プロバイダーアカウント → Antigravity でキーを追加してください。",
-        "cliMissing": "このチャットを実行しているコンピューターで {{agent}} が見つかりませんでした。インストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
+        "cliMissing": "このチャットを実行しているコンピュータで {{agent}} が見つかりませんでした。インストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
         "cliMissingInWslDistro": "WSL ディストリビューション {{distro}} に {{agent}} がインストールされていません。{{distro}} 内にインストールするか、[設定] → [Agent] の [コマンド] を確認してください。",
         "signInFirst": "先にサインインしてください。",
         "signInThenRunCommand": "サインインしてから、/{{command}} をもう一度実行してください。",
@@ -22059,17 +22059,17 @@
         "managedAccountEnvOverride": "この Claude の起動では独自の Anthropic サインイン変数が設定されています。管理対象の Claude アカウントを使用するには、それらを削除してください。",
         "accountSwitchInProgress": "このホストで {{agent}} のセットアップを変更中です。完了してからもう一度お試しください。",
         "managedAccountUnsupported": "WSL に Claude アカウントが追加されている間、Claude チャットには Windows の Claude アカウントが必要です。",
-        "launchFolderMissing": "このチャットが実行されていたフォルダーは存在しなくなりました。このチャットを続けるには、フォルダーを復元してください。",
+        "launchFolderMissing": "このチャットが実行されていたフォルダーはもう存在しません。このチャットを続けるには、フォルダーを復元してください。",
         "historyInOtherAccount": "このチャットの履歴は別の Claude アカウントにあります。続けるには、そのアカウントに切り替えてください。",
         "claudeAccountFolderMissing": "選択した Claude アカウントのフォルダーが見つかりません。もう一度サインインするか、別のアカウントを選択してください。",
         "claudeAccountSetupFailed": "選択した Claude アカウントを設定できませんでした。もう一度試すか、別のアカウントを選択してください。",
         "agentCommandNotRunnable": "設定 → Agent にある {{agent}} の「コマンド」は、Orca が見つけられるプログラムで始める必要があります。変数、パイプなどのシェル構文には対応していません。変数には「環境」設定を使用してください。コマンドを変更するかリセットしてください。",
         "agentCommandFailed": "設定 → Agent にある {{agent}} の「コマンド」で {{agent}} を起動できませんでした: {{detail}}。コマンドを変更するかリセットしてください。",
-        "runtimeNotInstalled": "{{agent}} はこのチャットを実行しているコンピューターにインストールされていません。最新バージョンの Orca でチャットからインストールしてください。",
-        "fullAccessAsRoot": "{{agent}} は root として実行されている間はフルアクセスを使用しません。このチャットを実行しているコンピューターの [設定 → Agent] で {{agent}} に別の権限を選択してから、新しいチャットを開始してください。",
+        "runtimeNotInstalled": "{{agent}} はこのチャットを実行しているコンピュータにインストールされていません。最新バージョンの Orca でチャットからインストールしてください。",
+        "fullAccessAsRoot": "{{agent}} は root として実行されている間はフルアクセスを使用しません。このチャットを実行しているコンピュータの [設定 → Agent] で {{agent}} に別の権限を選択してから、新規チャットを開始してください。",
         "botToolsNeedStatusHooks": "{{agent}} のボットには Agent 状態フックが必要です。ボットのツールはこれによってボットとして動作します。[設定 → Agent] で {{agent}} のフックをオンにしてから、新規チャットを開始してください。",
-        "botToolsGatewayOutdated": "{{agent}} のゲートウェイがまだ古い Orca プラグインで動作しているため、このボットのツールはボットとして動作できません。`hermes gateway stop` を実行してから、新しいチャットを開始してください。",
-        "launchPreparationFailed": "Orca は、このチャットを実行しているコンピューターで {{agent}} の起動を準備できませんでした。",
+        "botToolsGatewayOutdated": "{{agent}} のゲートウェイがまだ古い Orca プラグインで動作しているため、このボットのツールはボットとして動作できません。`hermes gateway stop` を実行してから、新規チャットを開始してください。",
+        "launchPreparationFailed": "Orca は、このチャットを実行しているコンピュータで {{agent}} の起動を準備できませんでした。",
         "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
         "chooseClaudeAccount": "Claude アカウントの設定で選択または追加してください。",
         "chooseClaudeAccountThenRunCommand": "Claude アカウントの設定で選択または追加してから、/{{command}} をもう一度実行してください。",
@@ -22158,7 +22158,7 @@
         "claudeBackgroundSessionOwned": "この会話はすでに Claude のバックグラウンドセッションで実行中です。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると作業は中断されます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
-        "autoPermissionUnavailable": "このコンピューターまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
+        "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "sessionBackendChanged": "Antigravity のサインイン状態が変わったため、このチャットは以前のメッセージを含む新しい会話で続行します。",
         "sessionReplacedForMcpServers": "保存された会話の MCP サーバー設定が古くなっている可能性があるため、このチャットは以前のメッセージを引き継いで新しい会話で続行します。",
@@ -31202,11 +31202,11 @@
   },
   "bots": {
     "deepLink": {
-      "missing": "その会話はこのコンピューターで開かれていません。",
+      "missing": "その会話はこのコンピュータで開かれていません。",
       "unreachable": "{{hosts}} に接続できませんでした。ボットはそこにある可能性があります。復旧したら、もう一度リンクを開いてください。",
       "pick": "このリンクのボットを持つコンピュータが複数あります: {{hosts}}。サイドバーから開いてください。",
       "updateNeeded": "このボットをここで開くには、{{hosts}} の Orca を更新してください。",
-      "itemMissing": "その項目はこのコンピューターにありません。",
+      "itemMissing": "その項目はこのコンピュータにありません。",
       "itemNotOwner": "この作業はオーナーの Orca で管理されています。Agent のオーナーのみが開けます。"
     },
     "chatOpen": {
@@ -31291,9 +31291,9 @@
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
       "mentionUnreachable": "送信不可",
-      "mentionPlaceholder": "何でも聞いてください、@ または /",
+      "mentionPlaceholder": "何でも聞いてください（@ または /）",
       "mentionLabel": "メンションされたボット: {{name}}",
-      "mentionMissing": "このボットは存在しないため、このメッセージは届きません",
+      "mentionMissing": "このボットはもう存在しないため、このメッセージは届きません",
       "mentionStateTitle": "{{name}}: {{why}}",
       "mentionLabelMissing": "メンションされたボット: {{name}}、存在しません",
       "mentionLabelPaused": "メンションされたボット: {{name}}、一時停止中",
@@ -31554,7 +31554,7 @@
       "stopped": "停止中",
       "lookAroundSettings": "見回りの設定",
       "dueNow": "実行時刻です",
-      "runsEvery": "{{every}} に実行",
+      "runsEvery": "{{every}}に実行",
       "tidySettings": "メモリー整理の設定",
       "needsSignIn": "サインインが必要です",
       "every4hWindow": "{{from}}〜{{to}}、4時間ごと",
@@ -33030,12 +33030,12 @@
       "new": "新規ボットまたはグループ",
       "expandAll": "すべてのボットを展開",
       "collapseAll": "すべてのボットを折りたたむ",
-      "emptyCardDetail": "タスクの割り当てや作業の予約ができます。",
+      "emptyCardDetail": "タスクの割り当てや作業のスケジュール設定ができます。",
       "skipHint": "このコンピュータでボットをオフにする"
     },
     "errors": {
       "nameTaken": "その名前はすでに別のボットが使っています。",
-      "unsavedDrafts": "ボットのフォルダーに未保存の編集内容があります。保存するかエディターを閉じてから、もう一度削除してください。",
+      "unsavedDrafts": "ボットのフォルダーに未保存の編集内容があります。保存するか閉じてから、もう一度削除してください。",
       "purposeTooLongForHost": "{{host}} の Orca では、用途は 200 文字までです。短くするか、{{host}} の Orca を更新してください。",
       "generic": "問題が発生しました。再試行してください。",
       "avatarHomeUnreadable": "保存された画像を読み取れませんでした。もう一度選択してください。",
@@ -33650,7 +33650,7 @@
       "lookNowPaused": "見回りを実行するには、ボットをオンにしてください。",
       "lookNowFailed": "見回りを開始できませんでした。もう一度お試しください。",
       "startFailed": "その提案はもう一覧にありません。",
-      "newCount": "新規 {{count}} 件",
+      "newCount": "新着 {{count}} 件",
       "lookingShort": "見回り中"
     },
     "firstScreen": {
@@ -34218,7 +34218,7 @@
       "discord": "Discord には Orca Cloud 経由で接続します。続行するには Orca にサインインしてください。"
     },
     "tabs": {
-      "homeDetail": "ホーム：ボットのメインチャット。メモリー、オートメーション、他の人からのリクエストはここに届きます。",
+      "homeDetail": "ホーム：ボットのメインチャットです。メモリー、オートメーション、他の人からのリクエストはここに届きます。",
       "sideDetail": "サイドチャット：このボットとの別トピックのチャットです。",
       "homeBanner": "{{name}} のページを開く",
       "homeTitle": "ホーム",
@@ -34714,7 +34714,7 @@
         "confirm": "アクセス権を付与",
         "warning": "このコンピューター上でオーナーと同じアクセス権が付与されます。"
       },
-      "teammate": "チームメンバー"
+      "teammate": "チームメイト"
     },
     "sharingPage": {
       "teammates": "チームメイト",
@@ -35083,7 +35083,7 @@
         "removeFailed": "{{service}} を削除できませんでした。もう一度お試しください。",
         "updateCredentials": "認証情報を更新",
         "failedDetail": "保存された認証情報が {{service}} に拒否されました。アプリが削除されたか、App Secret が変更された可能性があります。",
-        "disconnectedRetrying": "切断されました・再試行中",
+        "disconnectedRetrying": "切断済み・再試行中",
         "credentialsUnreadableDetail": "{{host}} に保存された {{service}} の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み {{service}} アプリが置き換わります。",
         "hostStartFailedDetail": "{{host}} で {{service}} を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。",
         "howToAskMentionOnly": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてください（続けてやり取りする際は毎回メンションが必要です）。",
@@ -35108,7 +35108,7 @@
     },
     "windowMenu": {
       "busy": "ボットはすでにウィンドウ間で移動中です。",
-      "notFound": "ボットは利用できなくなりました。",
+      "notFound": "ボットはもう利用できません。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
       "openItemsInNewWindow": "{{count}} 件を新規ウィンドウで開く",
