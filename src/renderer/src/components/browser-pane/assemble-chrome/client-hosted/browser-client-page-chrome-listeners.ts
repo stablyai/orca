@@ -22,14 +22,14 @@ export function bindBrowserClientPageChromeListeners(
   {
     browserPageId,
     updatePageState,
-    publishFavicon,
+    reportGuestReadFavicon,
     dismissAddressBarSuggestions,
     applyViewportPreset
   }: {
     browserPageId: string
     updatePageState: (tabId: string, updates: BrowserTabPageState) => void
-    /** Other clients show the icon only once the runtime has it. */
-    publishFavicon: (faviconUrl: string | null) => void
+    /** An icon only the guest could load, or null once it can't; main sees every other icon itself. */
+    reportGuestReadFavicon: (documentUrl: string, faviconUrl: string | null) => void
     dismissAddressBarSuggestions: () => void
     /** CDP overrides don't survive a cross-origin load, and the guest may have loaded while no pane showed it. */
     applyViewportPreset: (trigger: 'attach' | 'load') => void
@@ -41,7 +41,6 @@ export function bindBrowserClientPageChromeListeners(
     faviconRequestId += 1
     faviconSourceByGuest.delete(webview)
     updatePageState(browserPageId, { faviconUrl: null })
-    publishFavicon(null)
   }
   // The shown icon stays until the read settles; clearing it first would flicker here and on other clients.
   const showGuestReadFavicon = (documentUrl: string, guestReadUrl: string): void => {
@@ -56,7 +55,7 @@ export function bindBrowserClientPageChromeListeners(
           !browserNavigationLeavesFaviconOrigin(documentUrl, guestUrl())
         ) {
           updatePageState(browserPageId, { faviconUrl: icon })
-          publishFavicon(icon)
+          reportGuestReadFavicon(documentUrl, icon)
         }
       })
   }
@@ -79,7 +78,6 @@ export function bindBrowserClientPageChromeListeners(
           faviconSourceByGuest.set(webview, { documentUrl })
         }
         updatePageState(browserPageId, { faviconUrl: icon })
-        publishFavicon(null)
       }
     )
   }
@@ -87,8 +85,7 @@ export function bindBrowserClientPageChromeListeners(
     const documentUrl = guestUrl()
     // The page's loopback is the remote machine's, but the tab strip loads the icon from this one.
     const favicon = clientTabFavicon(event.favicons, documentUrl)
-    const isExtensionDocument = isChromeExtensionPageUrl(documentUrl)
-    if (!favicon && isExtensionDocument) {
+    if (!favicon && isChromeExtensionPageUrl(documentUrl)) {
       showExtensionPageFavicon()
       return
     }
@@ -102,7 +99,6 @@ export function bindBrowserClientPageChromeListeners(
     }
     const faviconUrl = favicon && 'url' in favicon ? favicon.url : null
     updatePageState(browserPageId, { faviconUrl })
-    publishFavicon(isExtensionDocument ? null : faviconUrl)
   }
   const onDidNavigate = (event: { url?: string }): void => {
     if (isChromeExtensionPageUrl(event.url)) {
