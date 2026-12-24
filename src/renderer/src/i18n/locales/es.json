@@ -31486,6 +31486,7 @@
       "scrcpyDownloadFailed": "No se pudo descargar el servidor de scrcpy: {{detail}}",
       "scrcpyServerInvalid": "El servidor de scrcpy descargado no era válido o estaba incompleto.",
       "simulatorNotResponding": "El simulador dejó de responder (se agotó el tiempo de espera de simctl {{command}}). Reinicia el simulador e inténtalo de nuevo.",
+      "simulatorChanged": "Este espacio de trabajo ya no usa ese simulador, así que no se cambió nada. Inténtalo de nuevo en el actual.",
       "noAppForUrl": "Ninguna aplicación de este dispositivo puede abrir ese enlace."
     },
     "pane": {
@@ -31565,6 +31566,14 @@
       "recent": "Enlaces recientes",
       "clearRecent": "Borrar",
       "invalid": "Escribe un enlace completo sin espacios, como https://example.com o myapp://path."
+    },
+    "keyboard": {
+      "menu": "Teclado",
+      "failed": "No se pudo cambiar el teclado del simulador.",
+      "sendEscape": "Enviar Escape",
+      "toggleSoftware": "Mostrar u ocultar el teclado en pantalla",
+      "simulateHardware": "Simular teclado físico",
+      "capture": "Captura del teclado"
     }
   },
   "ephemeralVm": {

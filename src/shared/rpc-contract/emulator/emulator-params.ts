@@ -219,3 +219,11 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
 )
+
+export const EmulatorKeyboardParams = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(['status', 'toggle-software', 'connect-hardware', 'disconnect-hardware']),
+    device: z.string(),
+    worktree: z.string()
+  })
+)

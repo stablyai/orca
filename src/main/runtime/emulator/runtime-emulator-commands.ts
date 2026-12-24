@@ -17,6 +17,10 @@ import {
   type EmulatorTargetParams
 } from './runtime-emulator-device-actions'
 import {
+  runSimulatorKeyboardAction,
+  type SimulatorKeyboardParams
+} from './runtime-simulator-keyboard'
+import {
   isNonOwnerManagedEmulatorShutdown,
   sendEmulatorRendererFallback,
   type RuntimeEmulatorCommandHost
@@ -117,6 +121,13 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await assertWorktreeInputNotShadowedByDeviceHub(this.requireEmulatorBridge(), worktreeId)
     return RuntimeEmulatorCommands.OK
+  }
+
+  async emulatorKeyboard(
+    params: SimulatorKeyboardParams
+  ): Promise<{ hardwareKeyboard: boolean | null }> {
+    const bridge = this.requireEmulatorBridge()
+    return runSimulatorKeyboardAction(bridge, await this.resolveWorktreeId(params.worktree), params)
   }
 
   async emulatorExec(params: {

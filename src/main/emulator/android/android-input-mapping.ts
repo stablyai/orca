@@ -30,6 +30,7 @@ export function normalizedToDevicePixels(
 // editing keys the emulator pane's keyboard sends.
 const BUTTON_KEYCODES: Record<string, number> = {
   enter: 66,
+  escape: 111,
   tab: 61,
   backspace: 67,
   forward_delete: 112,

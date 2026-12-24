@@ -30879,6 +30879,7 @@
       "scrcpyDownloadFailed": "scrcpy サーバーをダウンロードできませんでした: {{detail}}",
       "scrcpyServerInvalid": "ダウンロードした scrcpy サーバーは無効または不完全でした。",
       "simulatorNotResponding": "シミュレーターが応答しなくなりました（simctl {{command}} がタイムアウトしました）。シミュレーターを再起動してから、もう一度お試しください。",
+      "simulatorChanged": "このワークスペースはそのシミュレータを使用していないため、何も変更しませんでした。現在のシミュレータでもう一度お試しください。",
       "noAppForUrl": "このデバイスには、このリンクを開けるアプリがありません。"
     },
     "pane": {
@@ -30958,6 +30959,14 @@
       "recent": "最近のリンク",
       "clearRecent": "クリア",
       "invalid": "https://example.com や myapp://path のように、スペースを含まない完全なリンクを入力してください。"
+    },
+    "keyboard": {
+      "menu": "キーボード",
+      "failed": "シミュレータのキーボードを変更できませんでした。",
+      "sendEscape": "Escape を送信",
+      "toggleSoftware": "ソフトウェアキーボードを切り替え",
+      "simulateHardware": "ハードウェアキーボードをシミュレート",
+      "capture": "キーボードキャプチャ"
     }
   },
   "ephemeralVm": {

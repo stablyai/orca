@@ -9,10 +9,13 @@ export const EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY =
 export const EMULATOR_AX_FRAME_TAP_CAPABILITY = 'emulator.ax-frame-tap.v1' as const
 /** emulator.openUrl, emulator.screenshot, and the `shake` button. */
 export const EMULATOR_DEVICE_ACTIONS_CAPABILITY = 'emulator.device-actions.v1' as const
+/** emulator.keyboard: software keyboard toggle and simulated hardware keyboard. */
+export const EMULATOR_KEYBOARD_CONTROLS_CAPABILITY = 'emulator.keyboard-controls.v1' as const
 export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
   EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
   EMULATOR_AX_FRAME_TAP_CAPABILITY,
-  EMULATOR_DEVICE_ACTIONS_CAPABILITY
+  EMULATOR_DEVICE_ACTIONS_CAPABILITY,
+  EMULATOR_KEYBOARD_CONTROLS_CAPABILITY
 ] as const

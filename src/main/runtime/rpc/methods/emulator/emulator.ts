@@ -7,6 +7,7 @@ import {
   AxParams,
   ButtonParams,
   EmulatorAvailabilityParams,
+  EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
   EmulatorUnregisterActiveParams,
@@ -97,6 +98,13 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: WorktreeParam,
     handler: async (params, { runtime }) => runtime.emulatorCheckInput(params)
+  }),
+  defineMethod({
+    name: 'emulator.keyboard',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: EmulatorKeyboardParams,
+    handler: async (params, { runtime }) => runtime.emulatorKeyboard(params)
   }),
   defineMethod({
     name: 'emulator.rotate',

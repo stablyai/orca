@@ -23,6 +23,10 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { EmulatorPlatform, EmulatorRotateDirection } from '../session/emulator-rotation'
+import {
+  EmulatorKeyboardSubmenu,
+  type EmulatorKeyboardControls
+} from '../input/emulator-keyboard-submenu'
 import { EmulatorOpenUrlForm } from './emulator-open-url-form'
 
 export type EmulatorDeviceActions = {
@@ -40,21 +44,36 @@ type EmulatorMoreActionsMenuProps = {
   platform: EmulatorPlatform
   disabled: boolean
   actions: EmulatorDeviceActions
+  keyboard: EmulatorKeyboardControls
 }
 
 export function EmulatorMoreActionsMenu({
   platform,
   disabled,
-  actions
+  actions,
+  keyboard
 }: EmulatorMoreActionsMenuProps) {
   const t = useTranslate()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [urlFormOpen, setUrlFormOpen] = useState(false)
+  // Opening the menu takes focus, which ends the capture; closing it gives the capture back.
+  const resumeCaptureRef = useRef(false)
+  const [resumeCapture, setResumeCapture] = useState(false)
+  const changeResumeCapture = (resume: boolean): void => {
+    resumeCaptureRef.current = resume
+    setResumeCapture(resume)
+  }
+  const handleMenuOpenChange = (open: boolean): void => {
+    if (open) {
+      changeResumeCapture(keyboard.captureRef.current?.active === true)
+    }
+    setMenuOpen(open)
+  }
   const label = t('emulator.actions.more', 'More actions')
   return (
     <Popover open={urlFormOpen} onOpenChange={setUrlFormOpen}>
-      <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={handleMenuOpenChange}>
         {/* Both anchor below the button and would overlap. */}
         <Tooltip open={menuOpen || urlFormOpen ? false : undefined}>
           <PopoverAnchor asChild>
@@ -84,10 +103,19 @@ export function EmulatorMoreActionsMenu({
         </Tooltip>
         <DropdownMenuContent
           align="end"
+          onInteractOutside={(event) => {
+            // A click elsewhere takes the keyboard with it.
+            if (!(event.target instanceof Node && triggerRef.current?.contains(event.target))) {
+              resumeCaptureRef.current = false
+            }
+          }}
           onCloseAutoFocus={(event) => {
             // The link form takes focus; giving it back to the button would close the form.
             if (urlFormOpen) {
               event.preventDefault()
+            } else if (resumeCaptureRef.current) {
+              event.preventDefault()
+              keyboard.captureRef.current?.start()
             }
           }}
         >
@@ -99,6 +127,12 @@ export function EmulatorMoreActionsMenu({
             <Link />
             {t('emulator.actions.openUrl', 'Open URL…')}
           </DropdownMenuItem>
+          <EmulatorKeyboardSubmenu
+            isAndroid={platform === 'android'}
+            controls={keyboard}
+            capture={resumeCapture}
+            onCaptureChange={changeResumeCapture}
+          />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => actions.onRotate('left')}>
             <RotateCcw />

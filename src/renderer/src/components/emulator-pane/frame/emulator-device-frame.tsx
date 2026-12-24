@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -33,6 +34,7 @@ import { useEmulatorControlStream } from '../streaming/use-emulator-control-stre
 import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
+import type { EmulatorKeyboardCapture } from '../input/emulator-keyboard-submenu'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
 import { createHeldTouchWheelGuard } from '../input/held-touch-wheel-guard'
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
@@ -48,6 +50,7 @@ type EmulatorDeviceFrameProps = {
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
   reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
   onTap: (x: number, y: number) => void
@@ -73,6 +76,7 @@ export function EmulatorDeviceFrame({
   isLive,
   visualOrientation,
   reportedOrientationRef,
+  keyboardCaptureRef,
   isActive,
   onTap,
   onGesture,
@@ -120,6 +124,12 @@ export function EmulatorDeviceFrame({
     onKeyboardProxyCompositionEnd,
     onKeyboardProxyInput
   } = useEmulatorScreenKeyboard({ ...controlStream, canInteract, worktreeId })
+
+  useImperativeHandle(
+    keyboardCaptureRef,
+    () => ({ active: keyboardCaptureActive, start: enableKeyboardCapture }),
+    [enableKeyboardCapture, keyboardCaptureActive]
+  )
 
   const mapEventToScreenPoint = useCallback(
     (event: ScreenCoordinateEvent): EmulatorScreenPoint | null =>
