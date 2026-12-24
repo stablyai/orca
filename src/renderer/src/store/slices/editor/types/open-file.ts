@@ -74,6 +74,10 @@ export type OpenFile = {
   externalMutation?: 'deleted' | 'renamed' | 'changed'
   /** Signature of the disk content this tab's edits are based on; persisted so a restore detects a changed-on-disk conflict before autosave clobbers an agent write. */
   lastKnownDiskSignature?: string
+  /** Local file read into this buffer. A symlink can change targets while the draft stays open. */
+  loadedFileIdentity?: string
+  /** A plugin focused this buffer by another name. Guard its local writes against retargeting. */
+  guardAliasWrites?: boolean
   /** Blocks saves while a restored tab's filesystem authority is being replaced. */
   pendingOwnerMigration?: boolean
   // Transient Orca move echo proof; survives atomic rekey, operationId supersedes prior verifications after re-move.

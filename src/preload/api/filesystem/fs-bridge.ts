@@ -9,9 +9,10 @@ import type {
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
+import type { TextFileWriteRequest } from '../../../shared/file-write/text-file-write-request'
+
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
-  FileWriteDiskPrecondition,
   FileWriteResult,
   LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
@@ -62,6 +63,7 @@ export const fsApi = {
     filePath: string
     connectionId?: string
     includeLocalLogMetadata?: boolean
+    includeFileIdentity?: boolean
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
@@ -133,15 +135,8 @@ export const fsApi = {
     connectionId?: string
   }): Promise<{ filePath: string; relativePath: string; basename: string; name: string }[]> =>
     ipcRenderer.invoke('fs:listMarkdownDocuments', args),
-  writeFile: (
-    args: {
-      filePath: string
-      content: string
-      connectionId?: string
-      access?: LocalFileAccess
-      diskPrecondition?: FileWriteDiskPrecondition
-    } & SshMutationExpectation
-  ): Promise<FileWriteResult> => ipcRenderer.invoke('fs:writeFile', args),
+  writeFile: (args: TextFileWriteRequest): Promise<FileWriteResult> =>
+    ipcRenderer.invoke('fs:writeFile', args),
   writeFileBytes: (
     args: {
       filePath: string

@@ -1,0 +1,106 @@
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { lstat } from 'node:fs/promises'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
+// The /usr/bin/python3 stub on a Mac without developer tools can open an install prompt.
+const interpreters =
+  process.platform === 'darwin'
+    ? [
+        '/Library/Developer/CommandLineTools/usr/bin/python3',
+        '/Applications/Xcode.app/Contents/Developer/usr/bin/python3'
+      ]
+    : process.platform === 'linux'
+      ? ['/usr/bin/python3']
+      : []
+const python = interpreters.find((path) => existsSync(path))
+export const exchangeAvailable = Boolean(python)
+export const exchangeWarning =
+  'Inline saving requires Python 3 and atomic file exchange. Add the source folder to Orca to edit this file.'
+
+export async function fileVersion(path: string) {
+  const info = await lstat(path, { bigint: true })
+  const identity = [info.dev, info.ino].join(':')
+  return { identity, stamp: [identity, info.ctimeNs].join(':') }
+}
+
+// Node's rename overwrites the destination. These filesystem operations atomically keep both entries.
+const exchange = `
+import ctypes, os, sys
+
+def version(path):
+    s = os.lstat(path)
+    return f'{s.st_dev}:{s.st_ino}:{s.st_ctime_ns}'
+
+live, alternate, before, staged, entry = sys.argv[1:]
+libc = ctypes.CDLL(None)
+RENAME_SWAP = RENAME_EXCHANGE = 2
+AT_FDCWD = -100
+print('ready', flush=True)
+if sys.stdin.readline().strip() != 'commit':
+    sys.exit(0)
+try:
+    if os.path.realpath(entry) != live or version(alternate) != staged or version(live) != before:
+        print('changed')
+    else:
+        a, b = os.fsencode(live), os.fsencode(alternate)
+        if sys.platform == 'darwin':
+            result = libc.renamex_np(a, b, RENAME_SWAP)
+        else:
+            result = libc.renameat2(AT_FDCWD, a, AT_FDCWD, b, RENAME_EXCHANGE)
+        print('swapped' if result == 0 else 'unsupported')
+except FileNotFoundError:
+    print('changed')
+except AttributeError:
+    print('unsupported')
+`
+
+export async function exchangeFiles(
+  target: string,
+  alternate: string,
+  before: Awaited<ReturnType<typeof fileVersion>>,
+  staged: Awaited<ReturnType<typeof fileVersion>>,
+  entry: string,
+  authorize?: () => Promise<void>
+) {
+  if (!python) {
+    return 'unsupported'
+  }
+  const execution = run(
+    python,
+    ['-I', '-S', '-c', exchange, target, alternate, before.stamp, staged.stamp, entry],
+    {
+      timeout: 5000,
+      env: { LC_ALL: 'C' }
+    }
+  )
+  // Start Python before the last ownership check. It cannot exchange anything without a commit.
+  const { stdin, stdout } = execution.child
+  if (!stdin || !stdout) {
+    await execution
+    throw new Error(exchangeWarning)
+  }
+  // A helper that exits first reports its failure through execution.
+  stdin.on('error', () => {})
+  const ready = await Promise.race([once(stdout, 'data'), execution.then(() => null)])
+  if (!ready || String(ready[0]).trim() !== 'ready') {
+    stdin.end()
+    await execution
+    throw new Error(exchangeWarning)
+  }
+  try {
+    await authorize?.()
+  } catch (error) {
+    stdin.end()
+    await execution.catch(() => undefined)
+    return { refused: error }
+  }
+  stdin.end('commit\n')
+  const outcome = (await execution).stdout.trim().split('\n').at(-1)
+  if (outcome !== 'swapped' && outcome !== 'changed' && outcome !== 'unsupported') {
+    throw new Error('Could not confirm file exchange.')
+  }
+  return outcome
+}

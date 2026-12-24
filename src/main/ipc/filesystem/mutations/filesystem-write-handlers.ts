@@ -15,12 +15,11 @@ import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-cont
 import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../../agent-attachments/agent-session-attachment-upload-ipc'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import type {
-  FileWriteDiskPrecondition,
-  FileWriteResult
-} from '../../../../shared/file-write/file-write-disk-precondition'
+import type { FileWriteResult } from '../../../../shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 import { replaceLocalFileBytesIfUnchanged } from '../../../filesystem/local-file-io/local-disk-bytes-replace'
+import type { TextFileWriteRequest } from '../../../../shared/file-write/text-file-write-request'
+
 import type { FileBytesWritePrecondition } from '../../../../shared/file-write/file-bytes-write'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { TRASH_DELETE_FAILED_MESSAGE } from '../../../../shared/file-access/trash-delete-failure'
@@ -34,16 +33,7 @@ export function registerFilesystemWriteHandlers(
 
   ipc.handle(
     'fs:writeFile',
-    async (
-      _event,
-      args: {
-        filePath: string
-        content: string
-        connectionId?: string
-        access?: LocalFileAccess
-        diskPrecondition?: FileWriteDiskPrecondition
-      } & SshMutationExpectation
-    ): Promise<FileWriteResult> => {
+    async (_event, args: TextFileWriteRequest): Promise<FileWriteResult> => {
       assertSshMutationExpectation(
         args.connectionId,
         args.expectedSshTargetId,
@@ -71,7 +61,8 @@ export function registerFilesystemWriteHandlers(
         args.diskPrecondition,
         async (path) => {
           saved = await context.beforeEditorSave?.(path)
-        }
+        },
+        args.includeFileIdentity
       )
       if (result.ok) {
         saved?.(args.content)

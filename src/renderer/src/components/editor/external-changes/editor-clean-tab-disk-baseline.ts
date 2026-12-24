@@ -62,7 +62,7 @@ export function stampCleanTabDiskBaseline(
       }
       return
     }
-    const moved = setEditorDiskBaseline(state, id, diskSignature)
+    const moved = setEditorDiskBaseline(state, id, diskSignature, result.fileIdentity ?? null)
     // Clean-model drafts are stale except Markdown trailing-whitespace differences against this exact disk version.
     clearDraftUnlessWhitespaceOnly(state, loadedFile, result, diskSignature)
     for (const tab of moved) {

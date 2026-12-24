@@ -167,7 +167,8 @@ export function createOpenFileAction(
         file,
         candidates,
         () => !preview || stillSelecting(),
-        isStillOpen
+        isStillOpen,
+        options?.resolveFileAliases
       )
       return verifying.then((alias) => {
         const background = !stillSelecting()
@@ -219,7 +220,13 @@ export function createOpenFileAction(
       pendingOpens.set(workspaceId, request)
       const isCurrent = () =>
         pendingOpens.get(workspaceId) === request && (isCurrentRequest?.() ?? true)
-      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) => {
+      return findEditorFileAlias(
+        file,
+        candidates,
+        isCurrent,
+        isStillOpen,
+        options?.resolveFileAliases
+      ).then((alias) => {
         const current = isCurrent()
         if (pendingOpens.get(workspaceId) === request) {
           pendingOpens.delete(workspaceId)

@@ -30,7 +30,9 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
+import { writeEditorBuffer } from '../buffers/editor-buffer-record'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
+import { isSameEditorFileOperationIdentity } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { isLocalEditorFile } from './local-editor-file-alias'
 
 export type OpenFileApplyScratch = {
@@ -106,6 +108,11 @@ export function applyOpenFileToState(
     ? s.openFiles.find((candidate) => candidate.id === reopenDiffId)
     : (matched ??
       (aliasInState &&
+      (!options?.resolveFileAliases ||
+        (alias &&
+          alias.loadedFileIdentity !== undefined &&
+          aliasInState.loadedFileIdentity === alias.loadedFileIdentity &&
+          isSameEditorFileOperationIdentity(alias, aliasInState))) &&
       isLocalEditorFile(s, aliasInState) &&
       isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
         ? aliasInState
@@ -164,6 +171,13 @@ export function applyOpenFileToState(
       runtimeEnvironmentId,
       operationProvenance
     })
+    if (options?.resolveFileAliases && existing === aliasInState && !existing.guardAliasWrites) {
+      return {
+        ...splitState,
+        ...writeEditorBuffer(s, id, { guardAliasWrites: true }, refreshed ?? undefined),
+        ...activeResult
+      }
+    }
     if (!refreshed) {
       return { ...splitState, ...activeResult }
     }
