@@ -20,6 +20,8 @@ export { getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
+  /** Already parsed entries can contain the PATH separator or significant whitespace. */
+  pathDirectories?: readonly string[]
   platform?: NodeJS.Platform
   homePath?: string
   /** Skip the PATH scan; the caller already established absence there (agent detection batches it). */
@@ -108,7 +110,7 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
 
 function* firstRunnable(
   platform: NodeJS.Platform,
-  directories: string[],
+  directories: readonly string[],
   executableNames: string[]
 ): CliFsReads<string | null> {
   for (const directory of directories) {
@@ -169,7 +171,11 @@ export function* cliCommandLookup(
   const home = options.homePath ?? homedir()
   const allow = options.installDirAllowed
   return (
-    (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
+    (yield* firstRunnable(
+      platform,
+      options.pathDirectories ?? splitPath(pathEnv, platform),
+      names
+    )) ??
     (yield* firstRunnable(
       platform,
       (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
@@ -249,7 +255,7 @@ export function* cliCommandsLookup(
 ): CliFsReads<Map<string, string>> {
   const platform = options.platform ?? process.platform
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
-  const pathDirectories = splitPath(pathEnv, platform)
+  const pathDirectories = options.pathDirectories ?? splitPath(pathEnv, platform)
   const homePath = options.homePath ?? homedir()
   const installDirectories = (yield* cliInstallDirectories(platform, homePath)).filter(
     options.installDirAllowed ?? (() => true)

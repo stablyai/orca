@@ -13,7 +13,7 @@ import {
   resolveGuestNativeProgramAsync
 } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
-import { delimiter, isAbsolute, resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import {
   installedManagedAgentCommand,
   managedAgentCommand,
@@ -125,14 +125,11 @@ export async function resolveCodexCommandForDelete(): Promise<string> {
 export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
   // A relative PATH hit must be distinct from the bare name returned for a missing CLI.
-  const pathEnv = splitCliPath(
+  const pathDirectories = splitCliPath(
     readWindowsDiscoveryPath(process.env) ?? process.env.Path,
     process.platform
-  )
-    .map((dir) => resolve(dir))
-    .filter((dir) => !dir.includes(delimiter))
-    .join(delimiter)
-  const lookup = (name: string) => resolveGuestNativeProgramAsync(name, { pathEnv }, mounts)
+  ).map((dir) => resolve(dir))
+  const lookup = (name: string) => resolveGuestNativeProgramAsync(name, { pathDirectories }, mounts)
   const opencode2 = await lookup('opencode2')
   if (opencode2 && isAbsolute(opencode2)) {
     return opencode2

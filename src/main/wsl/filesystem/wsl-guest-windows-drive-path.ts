@@ -166,6 +166,9 @@ export function resolveGuestNativeProgram(
   const native = resolve(command, {
     ...options,
     pathEnv: guestNativePathEnv(options.pathEnv, mounts),
+    pathDirectories: options.pathDirectories?.filter(
+      (dir) => !isUnderWindowsDriveMount(dir, mounts)
+    ),
     installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), mounts)
   })
   if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), mounts)) {
@@ -196,6 +199,9 @@ export async function resolveGuestNativeProgramAsync(
   const native = await resolveCliCommandAsync(command, {
     ...options,
     ...(filteredPath === undefined ? {} : { pathEnv: filteredPath }),
+    pathDirectories: options.pathDirectories?.filter(
+      (dir) => !isUnderWindowsDriveMount(dir, resolvedMounts)
+    ),
     installDirAllowed: (dir) =>
       !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts) &&
       (callerInstallDirAllowed ? callerInstallDirAllowed(dir) : true),
@@ -227,7 +233,9 @@ function hasWindowsDriveCopy(
 ): boolean {
   const key = [
     command,
-    options.pathEnv ?? process.env.PATH ?? '',
+    options.pathDirectories
+      ? JSON.stringify(options.pathDirectories)
+      : (options.pathEnv ?? process.env.PATH ?? ''),
     options.homePath ?? '',
     options.platform ?? '',
     mounts.join(':')

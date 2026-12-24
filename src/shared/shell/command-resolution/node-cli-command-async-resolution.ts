@@ -43,7 +43,7 @@ function lookupPassKey(commandName: string, options: AsyncResolveCommandOptions)
   return JSON.stringify([
     commandName,
     platform,
-    pathEnv,
+    options.pathDirectories ?? pathEnv,
     homePath,
     Boolean(options.skipPathSearch),
     Boolean(options.installDirAllowed),
