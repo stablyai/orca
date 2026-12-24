@@ -16,6 +16,7 @@ export type UpdaterHandlerContext = {
   getUserInitiatedCheck: () => boolean
   handleQuitAndInstallFailure: (error?: unknown) => boolean
   isQuitAndInstallHandoffActive: () => boolean
+  ignoreJsFailureDuringMacStaging: () => boolean
   hasInstallableDownloadedVersion: () => boolean
   isLocalBuildCheck: () => boolean
   isPinnedBuildCheck: () => boolean

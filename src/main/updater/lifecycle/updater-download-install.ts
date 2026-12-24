@@ -2,7 +2,10 @@ import { app } from 'electron'
 import {
   beginMacUpdateDownload,
   deferMacQuitUntilInstallerReady,
+  holdMacInstallUntilInstallerReady,
   isMacInstallRequested,
+  resumeHeldMacQuit,
+  retireMacInstallIntentAfterStagingFailure,
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
@@ -12,9 +15,10 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { isShowingMacStaging } from '../../../shared/updater/update-staging-status'
 import {
   AUTO_UPDATE_RETRY_INTERVAL_MS,
-  MAC_DEFERRED_STAGING_TIMEOUT_MS,
+  MAC_INTERACTIVE_STAGING_TIMEOUT_MS,
   QUIT_AND_INSTALL_DELAY_MS
 } from './updater-state'
 import { UpdaterInstallAdmission } from './updater-install-admission'
@@ -52,6 +56,11 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     // A queued check must not repoint the feed while native staging or installation is pending.
     this.finishActiveUpdateCheckAttempt()
     this.clearBackgroundCheckLaunchPending()
+    if (this.macInstallerStagingVersion !== null) {
+      // Squirrel still owns staging, before or after the guidance deadline: only its native result may start an install.
+      holdMacInstallUntilInstallerReady()
+      return { accepted: true, deferred: true }
+    }
     if (
       !this.isMacStagingDeferredToInstall() &&
       deferMacQuitUntilInstallerReady(
@@ -124,7 +133,41 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
           ...updaterCodedMessage('macStagingTimeout')
         })
       }
-    }, MAC_DEFERRED_STAGING_TIMEOUT_MS)
+    }, MAC_INTERACTIVE_STAGING_TIMEOUT_MS)
+  }
+
+  /** Squirrel's native error ends interactive staging. JS failures were held back while it owned the attempt, so publish the failure here. */
+  protected failNativeMacStaging(error: unknown): void {
+    const version = this.finishMacStaging()
+    if (version !== null) {
+      // Retire a saved Restart and its fallback before the failure card re-enables Check, Switch and Retry.
+      const resumeQuit = retireMacInstallIntentAfterStagingFailure()
+      if (isShowingMacStaging(this.currentStatus, version)) {
+        const cause =
+          error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+        const message = cause || 'Unknown error'
+        if (this.activeUpdateSource === 'local') {
+          this.sendLocalBuildErrorAndRestore(message)
+        } else {
+          // An explicit pin keeps its admission so Retry Download can fetch the same (possibly older) target;
+          // a routine Check still restores the release feed and its newer-only rule.
+          this.sendStatus({ state: 'error', failurePhase: 'download', version, message })
+        }
+      }
+      if (resumeQuit) {
+        resumeHeldMacQuit()
+      }
+    }
+    this.failMacStaging(error)
+  }
+
+  /** While Squirrel owns interactive staging the visible status stays the staging status; only its native result may settle it. */
+  protected ignoreJsFailureDuringMacStaging(source: 'error_event' | 'download_promise'): boolean {
+    if (this.macInstallerStagingVersion === null) {
+      return false
+    }
+    recordUpdaterLifecycle('macos_js_failure_during_native_staging', { source })
+    return true
   }
 
   protected finishMacStaging(): string | null {
@@ -159,7 +202,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
     if (this.pendingQuitAndInstallTimer || this.quitAndInstallInProgress) {
       return
     }
-    const automatic = this.isAutomaticDownloadAndInstallEnabled()
+    const automatic = this.isAutomaticDownloadAndInstallEnabled() && !status.heldQuitContinued
     this.sendStatus(automatic ? { ...status, installing: true } : status, { force: true })
     if (automatic) {
       this.quitAndInstall('automatic')
@@ -254,6 +297,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       } catch (err) {
         this.downloadInFlight = false
         const message = err instanceof Error ? err.message : String(err)
+        if (this.ignoreJsFailureDuringMacStaging('download_promise')) {
+          return
+        }
         if (localBuildDownload) {
           this.sendLocalBuildErrorAndRestore(message)
         } else {
