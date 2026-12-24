@@ -111,7 +111,6 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
         : 'network',
     // Bad push metadata must not fail registry load and strand all devices.
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),
-    hasRegisteredOwnPush: device.hasRegisteredOwnPush === true ? true : undefined,
     parentDeviceId: typeof device.parentDeviceId === 'string' ? device.parentDeviceId : undefined,
     delegatedBrowser: device.delegatedBrowser === true ? true : undefined,
     orcaAccount: validOrcaAccount(device.orcaAccount),

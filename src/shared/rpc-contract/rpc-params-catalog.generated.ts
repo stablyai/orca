@@ -794,6 +794,7 @@ import {
   NotificationPushCoverageParams,
   NotificationRegisterPushParams,
   NotificationReportDesktopPresenceParams,
+  NotificationUnregisterPushParams,
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications/notifications-params'
@@ -2286,7 +2287,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.reportDesktopPresence': NotificationReportDesktopPresenceParams,
   'notifications.subscribe': NotificationsSubscribeParams,
   'notifications.testPush': null,
-  'notifications.unregisterPush': null,
+  'notifications.unregisterPush': NotificationUnregisterPushParams,
   'notifications.unsubscribe': NotificationUnsubscribeParams,
   'orcaAccount.selectOrg': OrcaAccountSelectOrgParams,
   'orcaAccount.signIn.cancel': OrcaAccountSignInFlowParams,

@@ -64,6 +64,10 @@ function createService(registry: DeviceRegistry) {
   return { service: service!, deletedIds }
 }
 
+// SHA-256 of `ios\0<token>`, as the phone sends it.
+const PHONE_1_DIGEST = 'Vk6ra9Fw7HrdhApDlhKONd8QpYveTxpLKbqFD1SijUs'
+const PHONE_B_DIGEST = 'dIb01byNT3SKyuW7Q3rAqR1PK03jF_n2Hq-AdB06nsU'
+
 const pushInput = (deviceId: string, token = 'ExponentPushToken[phone-1]') => ({
   deviceId,
   platform: 'ios' as const,
@@ -88,7 +92,7 @@ describe('linked push registration cleanup across device-key migration', () => {
     )
 
     // Disabling push on the migrated fork cleans up the anchor registration and leaves no live targets.
-    expect(await service.unregister(fork.deviceId)).toEqual({ unregistered: true })
+    expect(await service.unregister(fork.deviceId, PHONE_1_DIGEST)).toEqual({ unregistered: true })
     await service.flushUnregisterOutbox()
     expect(deletedIds).toEqual(['reg-1'])
     expect(registry.getDevice(legacy.deviceId)?.pushRegistration).toBeUndefined()
@@ -151,5 +155,54 @@ describe('linked push registration cleanup across device-key migration', () => {
     await service.flushUnregisterOutbox()
     expect(deletedIds).toEqual(['reg-2'])
     expect(registry.getDevice(legacy.deviceId)?.pushRegistration?.registrationId).toBe('reg-1')
+  })
+
+  it.each([
+    ['a phone that names itself', PHONE_B_DIGEST],
+    ['an older phone that sends no digest', undefined]
+  ])('keeps another phone on a shared pairing when %s migrates and opts out', async (_, digest) => {
+    const registry = new DeviceRegistry(dir)
+    const shared = registry.addDevice('Phone', 'mobile')
+    registry.updateLastSeen(shared.deviceId)
+    const { service, deletedIds } = createService(registry)
+    await service.register(pushInput(shared.deviceId))
+    const forkB = registry.forkDeviceKey(
+      shared.deviceId,
+      Buffer.from(nacl.sign.keyPair().publicKey).toString('base64'),
+      'iPhone B'
+    )
+
+    expect(await service.unregister(forkB.deviceId, digest)).toEqual({ unregistered: false })
+    await service.flushUnregisterOutbox()
+    expect(deletedIds).toEqual([])
+    expect(livePushTargets(registry.listDevices(), NOW).map((t) => t.deviceId)).toEqual([
+      shared.deviceId
+    ])
+  })
+
+  it('clears a shared row only for the phone it holds, and a keyed row even after its token rolled', async () => {
+    const registry = new DeviceRegistry(dir)
+    const shared = registry.addDevice('Phone', 'mobile')
+    registry.updateLastSeen(shared.deviceId)
+    const { service, deletedIds } = createService(registry)
+    await service.register(pushInput(shared.deviceId))
+
+    expect(await service.unregister(shared.deviceId, PHONE_B_DIGEST)).toEqual({
+      unregistered: false
+    })
+    expect(await service.unregister(shared.deviceId, PHONE_1_DIGEST)).toEqual({
+      unregistered: true
+    })
+    await service.flushUnregisterOutbox()
+    expect(deletedIds).toEqual(['reg-1'])
+
+    const fork = registry.forkDeviceKey(
+      shared.deviceId,
+      Buffer.from(nacl.sign.keyPair().publicKey).toString('base64'),
+      'iPhone'
+    )
+    await service.register(pushInput(fork.deviceId, 'ExponentPushToken[before-roll]'))
+    expect(await service.unregister(fork.deviceId, PHONE_1_DIGEST)).toEqual({ unregistered: true })
+    expect(livePushTargets(registry.listDevices(), NOW)).toEqual([])
   })
 })

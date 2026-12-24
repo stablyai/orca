@@ -61,6 +61,13 @@ export const NotificationRegisterPushParams = lazyZodSchema(() =>
     })
 )
 
+// Older phones send null params; the digest says which phone on a shared pairing is opting out.
+export const NotificationUnregisterPushParams = lazyZodSchema(() =>
+  z.object({
+    tokenDigest: z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS).optional()
+  })
+)
+
 export const NotificationsSubscribeParams = lazyZodSchema(() =>
   z.object({ includeDesktopSuppressed: z.boolean().optional() }).optional()
 )

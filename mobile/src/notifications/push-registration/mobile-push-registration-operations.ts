@@ -1,8 +1,10 @@
+import { sha256 } from '@noble/hashes/sha256'
 import type {
   MobilePushFilter,
   MobilePushRegisterInput
 } from '../../../../src/shared/notifications/mobile-push-contract'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
+import { encodeBase64Url } from '../../transport/encryption/mobile-session-id-encoding'
 import type { MobilePushToken } from './push-token'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -56,12 +58,25 @@ export async function sendRegister(
   return registration.value?.registered === true
 }
 
+/** Must equal the host's `mobilePushTokenDigest`, which it stored when this phone registered. */
+export function pushTokenDigest({ platform, token }: MobilePushToken): string {
+  return encodeBase64Url(sha256(`${platform}\0${token}`))
+}
+
 export async function sendUnregister(
   client: UnvalidatedRpcRequestPort,
+  token: MobilePushToken,
   timeoutMs: number
 ): Promise<boolean> {
   const reply = await pushRouteUnregister
-    .request(client, null, { timeoutMs, failWhenDisconnected: true })
+    .request(
+      client,
+      { tokenDigest: pushTokenDigest(token) },
+      {
+        timeoutMs,
+        failWhenDisconnected: true
+      }
+    )
     .catch(() => null)
   return reply !== null && pushRouteUnregister.interpret(reply).accepted
 }

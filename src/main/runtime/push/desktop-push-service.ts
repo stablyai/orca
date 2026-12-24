@@ -155,12 +155,9 @@ export class DesktopPushService {
       this.registerAfterCleanup(input)
     )
     if (result.registered) {
-      await this.cleanLinkedAnchor(
-        input.deviceId,
-        mobilePushTokenDigest(input),
-        'same-token'
-      ).catch((error: unknown) =>
-        console.warn('[push] Failed to clean up superseded anchor push registration:', error)
+      await this.cleanLinkedAnchor(input.deviceId, [mobilePushTokenDigest(input)]).catch(
+        (error: unknown) =>
+          console.warn('[push] Failed to clean up superseded anchor push registration:', error)
       )
     }
     return result
@@ -211,36 +208,34 @@ export class DesktopPushService {
     return this.dispatcher.coveredTokenDigests(request)
   }
 
-  async unregister(deviceId: string): Promise<{ unregistered: boolean }> {
+  async unregister(deviceId: string, tokenDigest?: string): Promise<{ unregistered: boolean }> {
     const onFlush = () => void this.flushUnregisterOutbox()
     const primary = await runKeyedSerializedOperation(this.deviceOperations, deviceId, async () =>
       unregisterDevicePushRegistration({
         registry: this.registry,
         outbox: this.outbox,
         deviceId,
+        tokenDigest,
         onFlush
       })
     )
-    const anchorUnregistered = await this.cleanLinkedAnchor(
-      deviceId,
+    const anchorUnregistered = await this.cleanLinkedAnchor(deviceId, [
       primary.tokenDigest,
-      'opt-out'
-    )
+      tokenDigest
+    ])
     return { unregistered: primary.unregistered || anchorUnregistered }
   }
 
   private cleanLinkedAnchor(
     deviceId: string,
-    forkTokenDigest: string | undefined,
-    mode: 'same-token' | 'opt-out'
+    phoneTokenDigests: readonly (string | undefined)[]
   ): Promise<boolean> {
     return unregisterLinkedPushAnchor({
       deviceOperations: this.deviceOperations,
       registry: this.registry,
       outbox: this.outbox,
       deviceId,
-      forkTokenDigest,
-      mode,
+      phoneTokenDigests,
       onFlush: () => void this.flushUnregisterOutbox()
     })
   }
