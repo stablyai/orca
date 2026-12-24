@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -6,10 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -44,21 +42,13 @@ export function CommentReplyForm({
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty' || submitting || images.pendingRef.current) {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.PullRequestPage.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready' || submitting || images.pendingRef.current) {
       return
     }
     setSubmitting(true)
     try {
-      const ok = await onSubmit(bodyState.body)
+      // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+      const ok = await onSubmit(body)
       if (!mountedRef.current) {
         return
       }
@@ -79,11 +69,13 @@ export function CommentReplyForm({
       }
     }
   }, [body, images.pendingRef, mountedRef, onCancel, onSubmit, submitting])
-  const canSubmitReply = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   return (
     <div className={cn('rounded-md border border-border/50 bg-background/60 p-2', className)}>
+      {field.hint}
       <MentionTextarea
+        fieldProps={field.props}
         imageUpload={{
           address: imageUploadAddress,
           onPending: images.onPending,
@@ -114,7 +106,7 @@ export function CommentReplyForm({
         </Button>
         <Button
           size="sm"
-          disabled={!canSubmitReply || submitting || images.pending}
+          disabled={!field.canSubmit || submitting || images.pending}
           onClick={() => void submit()}
         >
           {submitting

@@ -497,7 +497,10 @@ it
         await expect(req(old, 'createOrAttach', { ...session, sessionId: 'new' })).rejects.toThrow(
           /temporarily unavailable/
         )
-        expect(await spawn('new')).toEqual({ refused: 'unavailable' })
+        expect(await spawn('new')).toEqual({
+          refused: 'unavailable',
+          noSpawn: 'daemon-pre-spawn-refusal'
+        })
         expect(await oldExport(currentV)).toEqual(declined('handover_already_in_progress'))
         expect(await req(old, 'shutdownIfIdle')).toEqual({ retiring: false })
         await next.ensureConnectedWithin(3000)

@@ -189,10 +189,11 @@ export class BackendIdleStopTimer {
   }
 }
 
-/** Cleanly closes the control RPC channel and kills the backend child if it does not exit in time. */
+/** Signals explicit stop, closes control/owner-watch channels, and kills the backend child if it does not exit in time. */
 export async function stopBackendUtilityChild(args: {
   child: UtilityProcess | null
   control: { close(): void } | null
+  closeOwnerWatch?: (() => void) | null
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
@@ -211,6 +212,11 @@ export async function stopBackendUtilityChild(args: {
       }
     }
   }, args.deadlineMs)
+  deadline.unref?.()
+  try {
+    child.postMessage({ type: 'stop' })
+  } catch {}
+  args.closeOwnerWatch?.()
   args.control?.close()
   await args.exited
   clearTimeout(deadline)
@@ -249,6 +255,7 @@ export type BackendChildMessage = {
   capabilities?: string[]
   incarnation?: string
   stage?: string
+  errorCode?: string
 }
 
 export function isBackendReadyMessage(

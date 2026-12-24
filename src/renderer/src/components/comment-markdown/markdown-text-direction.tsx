@@ -150,6 +150,10 @@ export function markdownNodeDirection(
   if (!node) {
     return undefined
   }
+  const only = node.children.length === 1 ? node.children[0] : undefined
+  if (only?.type === 'text') {
+    return detectMarkdownTextDirection(only.value.slice(0, DIRECTION_SAMPLE_CHARS))
+  }
   const parts: string[] = []
   collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
   return parts.length === 0 ? undefined : detectMarkdownTextDirection(parts.join(''))

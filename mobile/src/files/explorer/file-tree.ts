@@ -97,6 +97,7 @@ const BINARY_EXTENSIONS = new Set([
   '.heic',
   '.ico',
   '.jpeg',
+  '.jfif',
   '.jpg',
   '.mov',
   '.mp3',
@@ -257,7 +258,7 @@ function toTreeNode(
     name: entry.name,
     relativePath,
     depth,
-    kind: entry.isDirectory ? 'directory' : getMobileFileKind(relativePath),
+    kind: entry.isDirectory ? 'directory' : getMobileFileKind(entry.name),
     isSymlink: entry.isSymlink,
     ...(total !== undefined && total > DIRECTORY_PAGE_SIZE ? { entryCount: total } : {})
   }
@@ -287,12 +288,11 @@ export function joinRelativePath(parentPath: string, name: string): string {
 }
 
 export function getMobileFileKind(relativePath: string): MobileFileKind {
-  const basename = relativePath.split('/').pop() ?? relativePath
-  const dotIndex = basename.lastIndexOf('.')
-  if (dotIndex <= 0) {
+  const dotIndex = relativePath.lastIndexOf('.')
+  if (dotIndex <= relativePath.lastIndexOf('/') + 1) {
     return 'text'
   }
-  return BINARY_EXTENSIONS.has(basename.slice(dotIndex).toLowerCase()) ? 'binary' : 'text'
+  return BINARY_EXTENSIONS.has(relativePath.slice(dotIndex).toLowerCase()) ? 'binary' : 'text'
 }
 
 export function isMarkdownPath(relativePath: string): boolean {

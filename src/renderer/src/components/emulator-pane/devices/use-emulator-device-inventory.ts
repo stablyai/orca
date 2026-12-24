@@ -55,8 +55,8 @@ export function useEmulatorDeviceInventory(
   )
 
   const markDeviceBooted = useCallback(
-    (rows: SimulatorDeviceRow[], target?: string | null) => {
-      const next = markSimulatorDeviceBooted(rows, target)
+    (rows: SimulatorDeviceRow[], target?: string | null, avdName?: string) => {
+      const next = markSimulatorDeviceBooted(rows, target, avdName)
       if (mountedRef.current && next !== rows) {
         setDevices(next)
       }

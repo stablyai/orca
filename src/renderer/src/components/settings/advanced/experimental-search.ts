@@ -3,7 +3,6 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
-import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -11,6 +10,11 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
 export function sharedCodexServersSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
+/** Desktop-only: web clients lack the native preload runtime bridge. */
+export function bunAotRuntimeSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
@@ -162,7 +166,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
       bunAotRuntime: {
@@ -216,7 +219,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
 
 /** Experiments new users no longer see. Their rows and search entries stay only for people who
  *  already turned them on, so nobody loses a feature they use. */
-export type OptInOnlyExperimentKey = 'agentDashboard' | 'bunAotRuntime'
+export type OptInOnlyExperimentKey = 'agentDashboard'
 
 export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
 
@@ -225,9 +228,7 @@ export function getOptInOnlyExperimentVisibility(
     | Partial<
         Pick<
           GlobalSettings,
-          | 'experimentalAgentDashboardPopout'
-          | 'experimentalAgentDashboardEverEnabled'
-          | 'experimentalBunAotRuntime'
+          'experimentalAgentDashboardPopout' | 'experimentalAgentDashboardEverEnabled'
         >
       >
     | null
@@ -236,19 +237,20 @@ export function getOptInOnlyExperimentVisibility(
   return {
     agentDashboard:
       settings?.experimentalAgentDashboardPopout === true ||
-      settings?.experimentalAgentDashboardEverEnabled === true,
-    bunAotRuntime: settings?.experimentalBunAotRuntime === true
+      settings?.experimentalAgentDashboardEverEnabled === true
   }
 }
 
 function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
-  return key === 'agentDashboard' || key === 'bunAotRuntime'
+  return key === 'agentDashboard'
 }
 
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
     )
 )
 

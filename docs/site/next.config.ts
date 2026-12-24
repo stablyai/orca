@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
       {
         source: '/docs/:path*(png|jpg|jpeg|webp|avif|svg|ico)',
         headers: [{ key: 'Cache-Control', value: media }]
+      },
+      {
+        source: '/docs/oauth/client-metadata.json',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }]
       }
     ]
   }

@@ -1,3 +1,5 @@
+import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
+import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import { app, type BrowserWindow } from 'electron'
 import {
   MAIN_WINDOW_KEY,
@@ -18,13 +20,16 @@ import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOfTab } from '../app-window-routing'
 
+type MainWindowPresentation = { readonly inBackground?: boolean }
+
 export type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
-  open: () => BrowserWindow | Promise<BrowserWindow>
+  open: (options?: MainWindowPresentation) => BrowserWindow | Promise<BrowserWindow>
 }
 
 export type SelectWorkspaceOptions = {
   focus?: boolean
+  revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
   portUrl?: string
@@ -42,6 +47,19 @@ export type SelectWorkspaceOptions = {
   afterSelect?: (window: BrowserWindow) => void
 }
 
+export function isFolderReveal(hostId: string, options?: SelectWorkspaceOptions): boolean {
+  const path = options?.revealFolderPath
+  return Boolean(
+    parseExactHostId(hostId) &&
+    hostId.startsWith('runtime:') &&
+    Object.keys(options ?? {}).every((key) => key === 'focus' || key === 'revealFolderPath') &&
+    typeof path === 'string' &&
+    path.length <= 4096 &&
+    (path.startsWith('/') || isWindowsAbsolutePathLike(path)) &&
+    !/\p{Cc}|[\\/]\.{1,2}(?:[\\/]|$)/u.test(path)
+  )
+}
+
 let mainWindowOpener: SelectWorkspaceMainWindowOpener | null = null
 
 export function setSelectWorkspaceMainWindowOpener(
@@ -50,11 +68,13 @@ export function setSelectWorkspaceMainWindowOpener(
   mainWindowOpener = opener
 }
 
-export async function openMainWindowIfAvailable(): Promise<boolean> {
+export async function openMainWindowIfAvailable(
+  options?: MainWindowPresentation
+): Promise<boolean> {
   if (!mainWindowOpener || !mainWindowOpener.canOpen()) {
     return false
   }
-  const opened = await mainWindowOpener.open()
+  const opened = await mainWindowOpener.open(options)
   return !opened.isDestroyed() && !opened.webContents.isDestroyed()
 }
 function waitForMainFrameLoaded(window: BrowserWindow): Promise<boolean> {
@@ -184,6 +204,7 @@ export async function selectWorkspace(
         ...(executionHostId ? { executionHostId } : {}),
         ...(options.tabId ? { tabId: options.tabId } : {}),
         ...(options.portUrl ? { portUrl: options.portUrl } : {}),
+        ...(options.revealFolderPath ? { revealFolderPath: options.revealFolderPath } : {}),
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),

@@ -17,7 +17,7 @@ import {
   type EmulatorPaneSession,
   type UseEmulatorPaneSessionArgs
 } from './emulator-pane-types'
-import { markSimulatorDeviceShutdown } from '../devices/emulator-device-state'
+import { markSimulatorDeviceShutdown, runningAvdName } from '../devices/emulator-device-state'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'
 import {
   useEmulatorPaneSessionEvents,
@@ -79,12 +79,12 @@ export function useEmulatorPaneSession({
   } = useEmulatorPaneControls(worktreeId, refreshStreamKey, session?.info?.deviceUdid)
 
   const applySession = useCallback(
-    (info: EmulatorPaneSession['info'], attached = true, deviceRows = devices) => {
+    (info: EmulatorPaneSession['info'], attached = true, list = devices, requested?: string) => {
       if (!mountedRef.current) {
         return
       }
       const target = info?.deviceUdid || info?.device
-      const rows = attached ? markDeviceBooted(deviceRows, target) : deviceRows
+      const rows = attached ? markDeviceBooted(list, target, requested) : list
       if (attached && target && target !== liveTargetRef.current) {
         resetVisualOrientation()
       }
@@ -117,15 +117,20 @@ export function useEmulatorPaneSession({
       }
       const target =
         deviceTarget || session?.info?.deviceUdid || session?.info?.device || selectedUdid
+      // Main and the pane both report the pane's Shut down; the second report finds it already cleared.
+      const endsShownDevice = session !== null || selectedUdid === target
       // A killed helper leaves its device booted.
-      setDevices((current) => markSimulatorDeviceShutdown(current, deviceStopped ? target : null))
+      const stopped = deviceStopped ? target : null
+      const avdName = endsShownDevice ? runningAvdName(devices, stopped) : undefined
+      setDevices((current) => markSimulatorDeviceShutdown(current, stopped, avdName))
+      setSelectedUdid((selected) => (avdName && selected === target ? avdName : selected))
       setSession(null)
       liveTargetRef.current = null
       suppressAutoAttachRef.current = true
       setStreamKey(null)
       resetVisualOrientation()
       setError(null)
-      if (tabId) {
+      if (tabId && endsShownDevice) {
         const row = devices.find((device) => device.udid === target || device.name === target)
         setEmulatorTabLabel(tabId, row?.name || SIMULATOR_DEFAULT_TAB_LABEL)
       }
@@ -210,8 +215,7 @@ export function useEmulatorPaneSession({
         }
         const attached = !!res?.attached
         const bootedTarget = res?.info?.deviceUdid || res?.info?.device || target
-        const nextList = attached ? markDeviceBooted(list, bootedTarget) : list
-        applySession(res?.info, attached, nextList)
+        applySession(res?.info, attached, list, target)
         if (attached) {
           void refreshDevices(bootedTarget)
         }
@@ -238,7 +242,6 @@ export function useEmulatorPaneSession({
     [
       applySession,
       deviceRefreshErrorRef,
-      markDeviceBooted,
       configuredDefaultUdid,
       devices,
       loading,

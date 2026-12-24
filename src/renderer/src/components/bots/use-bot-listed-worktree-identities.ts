@@ -1,14 +1,14 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
-import { readBots, useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { readBots, useBots } from '@/lib/bot-catalog'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { getBotHomes, getBotListedWorktreeIdentities } from '../../../../shared/bots/bot-homes'
+import { getBotHiddenWorktreeIdentities, getBotHomes } from '../../../../shared/bots/bot-homes'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -18,7 +18,7 @@ const NONE: ReadonlySet<string> = new Set()
 const NO_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
 const EMPTY_ROWS: readonly Worktree[] = []
 
-function listedIdentities(
+function hiddenIdentities(
   botHomes: ReturnType<typeof getBotHomes<Bot, FolderWorkspace>>,
   childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
   rows: readonly Worktree[],
@@ -27,7 +27,7 @@ function listedIdentities(
   if (botHomes.length === 0) {
     return NONE
   }
-  return getBotListedWorktreeIdentities(
+  return getBotHiddenWorktreeIdentities(
     botHomes.map(({ home }) => home),
     childrenByParent,
     {
@@ -41,16 +41,17 @@ function listedIdentities(
   )
 }
 
-export function readBotListedWorktreeIdentities(
+/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
+export function readBotHiddenWorktreeIdentities(
   state: AppState,
   statuses: RuntimeStatuses
 ): ReadonlySet<string> {
-  const bots = state.hideBotCreatedWorkspaces && selectBotsEnabled(state) ? readBots() : []
+  const bots = state.hideBotCreatedWorkspaces && selectBotsListed(state) ? readBots() : []
   if (!bots.length) {
     return NONE
   }
   const homes = getBotHomes(bots, selectFolderWorkspaces(state))
-  return listedIdentities(
+  return hiddenIdentities(
     homes,
     selectSidebarChildrenByParentIdentity(state, statuses),
     selectStampedBotWorktrees(state),
@@ -58,10 +59,10 @@ export function readBotListedWorktreeIdentities(
   )
 }
 
-/** The worktrees to leave out of their project list while Hide bot workspaces is on and the Bots section shows them. */
-export function useBotListedWorktreeIdentities(): ReadonlySet<string> {
+/** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
+export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
   const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces')
-  const botsEnabled = useBotsEnabled()
+  const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsListed)
   const bots = useBots(hideBotCreated && botsEnabled)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const stampedRows = useAppStore((s) =>
@@ -78,7 +79,7 @@ export function useBotListedWorktreeIdentities(): ReadonlySet<string> {
       .join('\n')
   )
   return useMemo(
-    () => listedIdentities(botHomes, childrenByParent, stampedRows, installationKey.split('\n')),
+    () => hiddenIdentities(botHomes, childrenByParent, stampedRows, installationKey.split('\n')),
     [botHomes, stampedRows, childrenByParent, installationKey]
   )
 }

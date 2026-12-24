@@ -123,6 +123,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           taskFolderRoot: removedMeta.taskFolderRoot,
           members: removedMeta.taskFolderMembers,
           anchorCheckoutPath: target.path,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop,
           force: args.force,
           deleteBranch: removedMeta.preserveBranchOnDelete !== true,
           isRetry: true,
@@ -235,7 +236,10 @@ async function cleanupPushTarget(
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.target.id,
-    args.removedPushTarget,
+    {
+      pushTarget: args.removedPushTarget,
+      instanceId: args.target.instanceId ?? args.removedMeta?.instanceId
+    },
     args.store,
     args.localOptions
   )

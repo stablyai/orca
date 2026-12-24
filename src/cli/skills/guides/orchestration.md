@@ -45,6 +45,11 @@ Run's Tasks and workers (`run-create`, `task-create`, `task-list`,
 `worker-list`) so they reach the same Orca; a start on a paired server takes
 `--on <server>` instead.
 
+For one Task's latest Dispatch, run
+`ORCA orchestration dispatch-show --environment local --task <task_id>`; for
+every Task's ID and status in a Run, including undispatched ones, run
+`ORCA orchestration task-list --environment local --run <run_id>`.
+
 `<agent>` is an Orca agent id: one the user named, else the agent you are
 running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
@@ -84,8 +89,10 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
 - Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
-- If `worker-start` fails, do not rerun it; read `failedStage` and load
-  `references/recovery-and-cleanup.md`.
+- If `worker-start` fails with a `failedStage`, do not rerun it; load
+  `references/recovery-and-cleanup.md`. Without a `failedStage` (such as
+  `runtime_unavailable`), do only what the CLI prints, including a rerun it
+  asks for.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject '<clear task title>' --body '<message>'`
   in any state. If the provider accepts input mid-turn, mail can steer a busy
