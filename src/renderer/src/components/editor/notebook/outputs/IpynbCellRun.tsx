@@ -19,7 +19,7 @@ export function IpynbCellRunPrompt({
   const { run, queued } = useCellRun(filePath, cellKey)
   return (
     <IpynbRunPrompt
-      executionCount={run && !run.committed ? run.executionCount : executionCount}
+      executionCount={run && !run.committed && !run.displays ? run.executionCount : executionCount}
       state={run?.finishedAt === null ? 'running' : queued ? 'queued' : 'idle'}
       // Only a kernel execution has a duration worth showing, not an Orca notice.
       duration={
@@ -44,17 +44,17 @@ export const IpynbCellRunOutputs = memo(function IpynbCellRunOutputs({
   const { run } = useCellRun(filePath, cellKey)
   const live = useMemo(
     () =>
-      run && !run.committed
-        ? {
-            ...cell,
-            executionCount: run.executionCount,
-            outputs: run.displays
-              ? withPendingDisplays(cell.outputs, run.displays)
-              : run.outputs
-                  .map(parseIpynbOutput)
-                  .filter((output): output is IpynbOutput => output !== null)
-          }
-        : null,
+      !run || run.committed
+        ? null
+        : run.displays
+          ? withPendingDisplays(cell, run)
+          : {
+              ...cell,
+              executionCount: run.executionCount,
+              outputs: run.outputs
+                .map(parseIpynbOutput)
+                .filter((output): output is IpynbOutput => output !== null)
+            },
     [cell, run]
   )
   if (outputsHidden && (!live || run?.displays)) {

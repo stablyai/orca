@@ -2,7 +2,7 @@ import { useStore } from 'zustand'
 import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import type { DisplaySlot } from './ipynb-display-updates'
+import type { CommittedDisplays } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
 import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
@@ -18,7 +18,7 @@ export type CellRun = LiveOutputs & {
   finishedAt: number | null
   committed: boolean
   /** Displays of a committed run that later cells can still update. */
-  displays?: DisplaySlot[]
+  displays?: CommittedDisplays
 }
 
 type KernelStatus = 'off' | 'starting' | 'ready' | 'dead'
@@ -128,23 +128,24 @@ export function useCellRun(
   )
 }
 
-/** Finished runs to write into the notebook document; display updates wait for the kernel to go idle. */
+/** Finished runs whose outputs or display updates are not yet in the notebook document. */
+export function uncommittedRuns(session: NotebookKernelSession): [string, CellRun][] {
+  return Object.entries(session.runs).filter(([, run]) => run.finishedAt !== null && !run.committed)
+}
+
+/** Runs to write now; display updates alone wait until the kernel goes idle. */
 export function useUncommittedRunKeys(filePath: string): string[] {
   return useStore(
     store,
     useShallow((state) => {
       const session = state.sessions[filePath] ?? IDLE_SESSION
+      const runs = uncommittedRuns(session)
       // Why: a display can update many times a second, and each write rebuilds the whole document.
-      const idle = runningCellKey(session) === null
-      return Object.entries(session.runs)
-        .filter(([, run]) => run.finishedAt !== null && !run.committed && (idle || !run.displays))
-        .map(([key]) => key)
+      return runs.some(([, run]) => !run.displays) || runningCellKey(session) === null
+        ? runs.map(([key]) => key)
+        : []
     })
   )
-}
-
-export function getCellRun(filePath: string, key: string): CellRun | undefined {
-  return getSession(filePath).runs[key]
 }
 
 export function runningCellKey(session: NotebookKernelSession): string | null {

@@ -1,49 +1,112 @@
 import type { KernelOutputType } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { fingerprintString } from '../../../../../../shared/text/string-fingerprint'
+import { createStringListFingerprinter } from '../../../../../../shared/text/string-fingerprint'
 import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
-import { parseIpynbOutput, type IpynbOutput } from '../document/ipynb-parse'
-import { fitDisplayUpdateBudget } from './ipynb-kernel-output-budget'
+import { parseIpynbOutput, type IpynbCell, type IpynbOutput } from '../document/ipynb-parse'
+import { outputSize, remainingOutputChars } from './ipynb-kernel-output-budget'
 import { applyKernelOutput, toStoredOutputs, type NotebookOutput } from './ipynb-kernel-outputs'
 import { updateSession, type CellRun, type NotebookKernelSession } from './ipynb-kernel-store'
 
-// Keep only routing information after a commit, not the original images or text.
-export type DisplaySlot = {
+type DisplaySlot = {
   index: number
   id: string
   fingerprint: string
+  size: number
   replacement?: NotebookOutput
 }
 
-function fingerprint(output: NotebookOutput): string {
-  return fingerprintString(JSON.stringify([output.data, output.metadata]))
+/** Where a committed run's updatable displays are, without the original images or text. */
+export type CommittedDisplays = {
+  slots: DisplaySlot[]
+  /** Characters the slots may use together within the cell's output budget. */
+  capacity: number
 }
 
-function committedDisplays(run: CellRun): DisplaySlot[] | undefined {
-  if (run.displays) {
-    return run.displays.map(({ index, id, fingerprint: previous, replacement }) => ({
-      index,
-      id,
-      fingerprint: replacement ? fingerprint(replacement) : previous
-    }))
+const FINGERPRINT_CHARS = 2048
+
+/** Reads a bounded sample, since one display can hold 16 MB. */
+function fingerprint(output: IpynbOutput | undefined): string {
+  if (output?.kind !== 'display') {
+    return ''
   }
-  const slots: DisplaySlot[] = []
-  for (const [index, output] of run.outputs.entries()) {
-    const id = isPlainRecord(output.transient) ? output.transient.display_id : undefined
-    if (typeof id === 'string' && id) {
-      slots.push({ index, id, fingerprint: fingerprint(output) })
+  const sample = createStringListFingerprinter()
+  let budget = FINGERPRINT_CHARS
+  const add = (value: unknown): void => {
+    if (typeof value === 'object' && value !== null) {
+      budget = Math.max(0, budget - 1)
+      const entries = Array.isArray(value) ? value : Object.entries(value)
+      sample.push(String(entries.length))
+      for (const entry of entries) {
+        if (budget === 0) {
+          break
+        }
+        add(entry)
+      }
+      return
     }
+    const text = String(value)
+    const edge = Math.min(text.length, Math.ceil(budget / 2))
+    sample.push(String(text.length))
+    sample.push(text.slice(0, edge))
+    sample.push(text.slice(text.length - edge))
+    budget = Math.max(0, budget - text.length - 1)
   }
-  return slots.length ? slots : undefined
+  add(output.outputType)
+  for (const { mime, value } of output.items) {
+    add(mime)
+    add(value)
+  }
+  return sample.digest()
 }
 
-export function markRunCommitted(filePath: string, key: string): void {
+function displaySlot(index: number, id: string, output: NotebookOutput): DisplaySlot {
+  const parsed = parseIpynbOutput(output) ?? undefined
+  return { index, id, fingerprint: fingerprint(parsed), size: outputSize(output) }
+}
+
+function committedDisplays(
+  { displays, outputs }: CellRun,
+  stored: NotebookOutput[] | undefined
+): CommittedDisplays | undefined {
+  if (displays) {
+    const slots = displays.slots
+      .filter(({ id }) => id)
+      .map(({ replacement, ...slot }) =>
+        replacement && stored?.[slot.index] === replacement
+          ? displaySlot(slot.index, slot.id, replacement)
+          : slot
+      )
+    return slots.length ? { ...displays, slots } : undefined
+  }
+  const slots = outputs.flatMap((output, index) => {
+    const id = isPlainRecord(output.transient) ? output.transient.display_id : undefined
+    return typeof id === 'string' && id ? [displaySlot(index, id, output)] : []
+  })
+  return slots.length
+    ? { slots, capacity: usedChars(slots) + remainingOutputChars(outputs) }
+    : undefined
+}
+
+function usedChars(slots: DisplaySlot[]): number {
+  return slots.reduce(
+    (total, { size, replacement }) => total + (replacement ? outputSize(replacement) : size),
+    0
+  )
+}
+
+/** `stored` holds the outputs the document took, if it took any. */
+export function markRunCommitted(filePath: string, key: string, stored?: NotebookOutput[]): void {
   updateSession(filePath, ({ runs }) => {
     const run = runs[key]
     return run
       ? {
           runs: {
             ...runs,
-            [key]: { ...run, outputs: [], displays: committedDisplays(run), committed: true }
+            [key]: {
+              ...run,
+              outputs: [],
+              displays: committedDisplays(run, stored),
+              committed: true
+            }
           }
         }
       : {}
@@ -57,11 +120,10 @@ export function resetNotebookDisplays(runs: Runs): Runs {
   const reset = { ...runs }
   for (const [key, run] of Object.entries(runs)) {
     if (run.displays) {
-      const pending = run.displays.filter((slot) => slot.replacement)
-      reset[key] = {
-        ...run,
-        displays: pending.length ? pending.map((slot) => ({ ...slot, id: '' })) : undefined
-      }
+      const slots = run.displays.slots
+        .filter((slot) => slot.replacement)
+        .map((slot) => ({ ...slot, id: '' }))
+      reset[key] = { ...run, displays: slots.length ? { ...run.displays, slots } : undefined }
     } else if (run.outputs.some((output) => output.transient)) {
       reset[key] = { ...run, outputs: toStoredOutputs(run.outputs) }
     }
@@ -94,13 +156,12 @@ export function applyNotebookOutput(
     let updated = run
     if (!run.displays) {
       updated = applyKernelOutput(run, 'update_display_data', content)
-    } else if (run.displays.some((slot) => slot.id === id)) {
-      const displays = run.displays.map((slot) =>
+    } else if (run.displays.slots.some((slot) => slot.id === id)) {
+      const slots = run.displays.slots.map((slot) =>
         slot.id === id ? { ...slot, replacement } : slot
       )
-      const pending = displays.flatMap((slot) => (slot.replacement ? [slot.replacement] : []))
-      if (fitDisplayUpdateBudget([], pending) === pending) {
-        updated = { ...run, displays, committed: false }
+      if (usedChars(slots) <= run.displays.capacity) {
+        updated = { ...run, displays: { ...run.displays, slots }, committed: false }
       }
     }
     if (updated !== run) {
@@ -113,48 +174,46 @@ export function applyNotebookOutput(
   return next
 }
 
-/** A committed cell's outputs with the replacements its document does not have yet. */
-export function withPendingDisplays(
-  outputs: IpynbOutput[],
-  displays: DisplaySlot[]
-): IpynbOutput[] {
-  const shown = outputs.slice()
-  for (const { index, replacement } of displays) {
-    const stored = shown[index]
-    if (replacement && stored?.kind === 'display' && stored.outputType === 'display_data') {
-      shown[index] = parseIpynbOutput(replacement) ?? stored
+/** Replaces only displays the document still holds as Orca wrote them, never edited or cleared ones. */
+function replaceDisplays<T>(
+  cell: IpynbCell,
+  run: CellRun,
+  outputs: T[],
+  convert: (replacement: NotebookOutput) => T | null
+): T[] {
+  if (cell.executionCount !== run.executionCount) {
+    return outputs
+  }
+  let replaced = outputs
+  for (const { index, replacement, fingerprint: expected } of run.displays?.slots ?? []) {
+    const output = replacement && convert(replacement)
+    if (output && fingerprint(cell.outputs[index]) === expected) {
+      replaced = replaced === outputs ? outputs.slice() : replaced
+      replaced[index] = output
     }
   }
-  return shown
+  return replaced
 }
 
-/** Resolve slots against today's cell. Never restore cleared outputs or replace unrelated streams. */
+/** A committed cell with the replacements its document does not have yet. */
+export function withPendingDisplays(cell: IpynbCell, run: CellRun): IpynbCell {
+  return { ...cell, outputs: replaceDisplays(cell, run, cell.outputs, parseIpynbOutput) }
+}
+
+/** The outputs to store for a committed cell, or null when the document keeps its own. */
 export function patchStoredDisplays(
-  cell: unknown,
-  run: CellRun,
-  key: string
+  rawCell: unknown,
+  cell: IpynbCell,
+  run: CellRun
 ): NotebookOutput[] | null {
   if (
-    !isPlainRecord(cell) ||
-    cell.cell_type !== 'code' ||
-    cell.id !== key ||
-    cell.execution_count !== run.executionCount ||
-    !Array.isArray(cell.outputs) ||
-    !cell.outputs.every(isPlainRecord)
+    !isPlainRecord(rawCell) ||
+    !Array.isArray(rawCell.outputs) ||
+    !rawCell.outputs.every(isPlainRecord) ||
+    rawCell.outputs.length !== cell.outputs.length
   ) {
     return null
   }
-  const outputs = cell.outputs.slice()
-  let changed = false
-  for (const { index, replacement, fingerprint: expected } of run.displays ?? []) {
-    if (
-      replacement &&
-      outputs[index]?.output_type === 'display_data' &&
-      fingerprint(outputs[index]) === expected
-    ) {
-      outputs[index] = replacement
-      changed = true
-    }
-  }
-  return changed ? fitDisplayUpdateBudget(cell.outputs, outputs) : null
+  const outputs = replaceDisplays(cell, run, rawCell.outputs, (replacement) => replacement)
+  return outputs === rawCell.outputs ? null : outputs
 }

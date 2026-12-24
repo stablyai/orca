@@ -15,7 +15,15 @@ import {
   selectEnvironment,
   trustNotebook
 } from './ipynb-kernel-session'
-import { applyNotebookOutput, markRunCommitted, patchStoredDisplays } from './ipynb-display-updates'
+import { EMPTY_EDITOR_BUFFER_VIEW_INDEX } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { flushClosingEditorBuffers } from '../../save/flush/editor-pending-flush'
+import { parseIpynbWithRawCells } from '../document/ipynb-parse'
+import {
+  applyNotebookOutput,
+  markRunCommitted,
+  patchStoredDisplays,
+  withPendingDisplays
+} from './ipynb-display-updates'
 import { startRun } from './ipynb-kernel-runs'
 import { getSession, setEnvironment, updateSession } from './ipynb-kernel-store'
 import { useIpynbCellExecution } from './useIpynbCellExecution'
@@ -208,6 +216,7 @@ it('writes display updates from later cells into the cell that owns the display'
   })
   renderHook(() =>
     useIpynbCellExecution({
+      fileId: filePath,
       filePath,
       worktreeId: 'worktree',
       rootPath: null,
@@ -218,7 +227,7 @@ it('writes display updates from later cells into the cell that owns the display'
   await act(() =>
     runCells(
       filePath,
-      ['a', 'b'].map((key) => ({ key, code: '' })),
+      ['a', 'b', 'c'].map((key) => ({ key, code: '' })),
       null
     )
   )
@@ -232,6 +241,7 @@ it('writes display updates from later cells into the cell that owns the display'
   send({ type: 'update_display_data', content: display('complete') })
   expect(applyContent).not.toHaveBeenCalled()
   send({ type: 'done', status: 'ok', execution_count: 2 })
+  // Cell c still runs: b finishing writes the waiting update along with its own outputs.
   const stream = { output_type: 'stream', name: 'stdout', text: ['keep\n'] }
   const shown = (text: string) => ({
     output_type: 'display_data',
@@ -239,6 +249,11 @@ it('writes display updates from later cells into the cell that owns the display'
     metadata: {}
   })
   expect(storedOutputs()).toEqual([undefined, [stream, shown('complete')], [], [], []])
+
+  send({ type: 'update_display_data', content: display('before close') })
+  act(() => flushClosingEditorBuffers(EMPTY_EDITOR_BUFFER_VIEW_INDEX, [filePath]))
+  expect(storedOutputs()[1]).toEqual([stream, shown('before close')])
+  send({ type: 'done', status: 'ok', execution_count: 3 })
 
   // Restarting before the kernel goes idle keeps the update; its display id ends with the old kernel.
   await act(() => runCells(filePath, [{ key: 'c', code: '' }], null))
@@ -272,12 +287,36 @@ it('leaves a display alone once its stored output was edited', async () => {
     data: { 'text/plain': 'stale' },
     transient: { display_id: 'job' }
   })
-  const cell = (text: string) => ({
-    cell_type: 'code',
-    id: 'a',
-    execution_count: 1,
-    outputs: [{ output_type: 'display_data', data: { 'text/plain': text }, metadata: {} }]
+  const attempt = (text: string, executionCount = 1) => {
+    const { notebook, rawCells } = parseIpynbWithRawCells(
+      JSON.stringify({
+        cells: [
+          {
+            cell_type: 'code',
+            id: 'a',
+            source: [],
+            execution_count: executionCount,
+            outputs: [{ output_type: 'display_data', data: { 'text/plain': text }, metadata: {} }]
+          }
+        ]
+      })
+    )
+    const [output] = withPendingDisplays(notebook.cells[0], updated.a).outputs
+    return {
+      shown: output.kind === 'display' && output.items[0].value,
+      stored: patchStoredDisplays(rawCells[0], notebook.cells[0], updated.a)?.[0].data
+    }
+  }
+  expect(attempt('shown')).toEqual({ shown: 'stale', stored: { 'text/plain': 'stale' } })
+  expect(attempt('manually edited')).toEqual({ shown: 'manually edited', stored: undefined })
+  expect(attempt('shown', 2)).toEqual({ shown: 'shown', stored: undefined })
+
+  // A refused write leaves the slot matching what Orca last stored, not the refused replacement.
+  updateSession(filePath, () => ({ runs: updated }))
+  markRunCommitted(filePath, 'a')
+  const later = applyNotebookOutput(getSession(filePath).runs, 'a', 'update_display_data', {
+    data: { 'text/plain': 'newer' },
+    transient: { display_id: 'job' }
   })
-  expect(patchStoredDisplays(cell('shown'), updated.a, 'a')).not.toBeNull()
-  expect(patchStoredDisplays(cell('manually edited'), updated.a, 'a')).toBeNull()
+  expect(later.a.displays?.slots[0].fingerprint).toBe(updated.a.displays?.slots[0].fingerprint)
 })
