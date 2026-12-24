@@ -193,9 +193,9 @@ export function structuredAgentSessionRideAlong(
       if (!plan) {
         return
       }
-      const key = plan.instructionsKey
       const compacted =
         (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      const key = compacted ? undefined : plan.instructionsKey
       const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
