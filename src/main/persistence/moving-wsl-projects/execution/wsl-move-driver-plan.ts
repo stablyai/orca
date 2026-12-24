@@ -93,7 +93,7 @@ export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
  */
 export type WslMoveInterruptedSettle = 'finish-now' | 'finish-at-restart'
 
-async function settleInterruptedWslMove(
+export async function settleInterruptedWslMove(
   deps: WslMoveDriverDeps,
   host: WslMoveHost,
   request: WslMoveRequest,
@@ -178,6 +178,44 @@ async function resetForUnregisteredDistro(
   return reset.outcome === 'reset'
 }
 
+/** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */
+export async function connectWslMoveHost(
+  deps: WslMoveDriverDeps,
+  request: WslMoveRequest,
+  resetIfUnregistered: boolean
+): Promise<WslMoveHost | WslMoveRefusal> {
+  let host: WslMoveHost | null
+  try {
+    host = await deps.connectHost(request.distro)
+  } catch (error) {
+    // A kept host record whose distro is gone fails its connect rather than answering null.
+    if (resetIfUnregistered && (await resetForUnregisteredDistro(deps, request))) {
+      return refusal('wsl_move_host_unavailable', { detail: 'distro_unregistered' })
+    }
+    // Nothing is recorded yet, so a host that will not connect is the user's to fix, not a failure.
+    console.warn('[wsl-move] The host did not connect:', error)
+    return refusal('wsl_move_host_unavailable', { detail: 'connect_failed' })
+  }
+  if (!host) {
+    if (resetIfUnregistered && (await resetForUnregisteredDistro(deps, request))) {
+      return refusal('wsl_move_host_unavailable', { detail: 'distro_unregistered' })
+    }
+    return refusal('wsl_move_host_unavailable')
+  }
+  if (wslMoveHostReadiness(host.capabilities) !== 'ready') {
+    // An up-to-date server lacking the capability was started outside WSL hosts (#43632).
+    return refusal(
+      'wsl_move_host_update_required',
+      host.serverState === 'restart-offered'
+        ? { detail: WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL }
+        : host.serverState === 'current'
+          ? { detail: WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL }
+          : {}
+    )
+  }
+  return host
+}
+
 /** Fixed id and clock, so a re-export of unchanged state signs the same digest. */
 export function exportRequestOf(
   prepared: Pick<WslMovePrepared, 'plan' | 'host'>,
@@ -214,34 +252,9 @@ export async function prepareWslMove(
   if (!wslHostsAcceptNewWork()) {
     return refusal('wsl_move_unavailable')
   }
-  let host: WslMoveHost | null
-  try {
-    host = await deps.connectHost(request.distro)
-  } catch (error) {
-    // A kept host record whose distro is gone fails its connect rather than answering null.
-    if (settleInterrupted && (await resetForUnregisteredDistro(deps, request))) {
-      return refusal('wsl_move_host_unavailable', { detail: 'distro_unregistered' })
-    }
-    // Nothing is recorded yet, so a host that will not connect is the user's to fix, not a failure.
-    console.warn('[wsl-move] The host did not connect:', error)
-    return refusal('wsl_move_host_unavailable', { detail: 'connect_failed' })
-  }
-  if (!host) {
-    if (settleInterrupted && (await resetForUnregisteredDistro(deps, request))) {
-      return refusal('wsl_move_host_unavailable', { detail: 'distro_unregistered' })
-    }
-    return refusal('wsl_move_host_unavailable')
-  }
-  if (wslMoveHostReadiness(host.capabilities) !== 'ready') {
-    // An up-to-date server lacking the capability was started outside WSL hosts (#43632).
-    return refusal(
-      'wsl_move_host_update_required',
-      host.serverState === 'restart-offered'
-        ? { detail: WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL }
-        : host.serverState === 'current'
-          ? { detail: WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL }
-          : {}
-    )
+  const host = await connectWslMoveHost(deps, request, settleInterrupted !== false)
+  if ('outcome' in host) {
+    return host
   }
   const unsettled = settleInterrupted
     ? await settleInterruptedWslMove(deps, host, request, settleInterrupted)

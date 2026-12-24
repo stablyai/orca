@@ -1,6 +1,7 @@
 /** What the move orchestrator reads and drives, so tests and production share one shape. */
 import type {
   WslMovePreview,
+  WslMoveRefusal,
   WslMoveRequest,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -47,6 +48,12 @@ export type WslMoveStartResult = WslMoveResult & { paused?: true }
 
 /** The newest finished move of a distro, as the check for a gone or replaced distro needs it. */
 export type WslMoveFinishedMove = { migrationId: string; distroGuid?: string }
+
+/**
+ * The newest move, when unfinished: `in-doubt`, its host must say whether it committed;
+ * `finish-pending`, it did, and the next start finishes it here.
+ */
+export type WslMoveUnsettledMove = 'in-doubt' | 'finish-pending'
 
 export type WslMoveOrchestratorPorts = {
   now: () => number
@@ -97,6 +104,10 @@ export type WslMoveOrchestratorPorts = {
     prepare?: () => Promise<void>
   ) => Promise<WslMoveStartResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
+  /** Reads the journal only; throws when it cannot. */
+  unsettledMove: (distro: string) => WslMoveUnsettledMove | null
+  /** Settles an in-doubt move and starts none; null once it is back to zero. */
+  settleMove: (distro: string) => Promise<WslMoveRefusal | null>
   /** Reads the registry; never boots the distro. */
   checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
   /** Distros with a finished move in the journal, for the startup check for a replaced distro. */

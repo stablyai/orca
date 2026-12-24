@@ -22,6 +22,10 @@ import {
 } from './wsl-move-new-host-wiring'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
+import {
+  readUnsettledWslMove,
+  settleWslMoveOnly
+} from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { wslMovedDistroVerdict } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-moved-distro-check'
@@ -144,6 +148,8 @@ function createOrchestrator(
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
+    unsettledMove: (distro) => readUnsettledWslMove(userDataPath, distro),
+    settleMove: (distro) => settleWslMoveOnly(driverDeps(), distro),
     movedDistros: () => movedWslDistros(userDataPath),
     releaseForNewHost: (distro) =>
       releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
