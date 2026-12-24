@@ -11,7 +11,7 @@ import {
   resolveNativeChatTileGeometry,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
-import { useSavedImageCopy } from './transcript-image-saved-copy'
+import { useOtherImageVersion } from './transcript-image-saved-copy'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   classifyRemoteImageRefBlock,
@@ -43,7 +43,7 @@ export function NativeChatImageTile({
   onOpen,
   preview,
   onRemoteImageLoaded,
-  showSavedCopy,
+  swapVersion,
   remoteLoaded = false,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
@@ -54,7 +54,7 @@ export function NativeChatImageTile({
   onOpen: () => void
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
-  showSavedCopy?: (block: ImageRef) => void
+  swapVersion?: (block: ImageRef) => void
   remoteLoaded?: boolean
   className?: string
   imageClassName?: string
@@ -98,7 +98,7 @@ export function NativeChatImageTile({
       stagedScope={stagedScope}
       onOpen={onOpen}
       preview={preview}
-      showSavedCopy={showSavedCopy}
+      swapVersion={swapVersion}
       className={className}
       imageClassName={imageClassName}
     />
@@ -111,7 +111,7 @@ function NativeChatImageTileContent({
   stagedScope,
   onOpen,
   preview,
-  showSavedCopy,
+  swapVersion,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -120,7 +120,7 @@ function NativeChatImageTileContent({
   stagedScope?: string | null
   onOpen: () => void
   preview?: TilePreview
-  showSavedCopy?: (block: ImageRef) => void
+  swapVersion?: (block: ImageRef) => void
   className?: string
   imageClassName?: string
 }): React.JSX.Element | null {
@@ -161,7 +161,7 @@ function NativeChatImageTileContent({
   const read = useTranscriptImageSrc(block, effectiveContext, active)
   const { source, cacheKey } = read
   const failed =
-    !useSavedImageCopy(block, effectiveContext, read.failed, showSavedCopy) && read.failed
+    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,

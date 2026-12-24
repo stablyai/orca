@@ -30,7 +30,7 @@ import {
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { useNativeChatImagePreviews } from './native-chat-image-original'
 import { NativeChatImageTile } from './NativeChatImageTile'
-import { useReadableTranscriptImages, useSavedImageCopy } from './transcript-image-saved-copy'
+import { useReadableTranscriptImages, useOtherImageVersion } from './transcript-image-saved-copy'
 import {
   ImageLabelChip,
   isStagedTranscriptImage,
@@ -71,7 +71,7 @@ export function NativeChatImageViewer({
   validatedSrc,
   onImageRejected,
   onIndexChange,
-  showSavedCopy,
+  swapVersion,
   runtimeContext,
   stagedScope,
   opener,
@@ -84,7 +84,7 @@ export function NativeChatImageViewer({
   validatedSrc?: string
   onImageRejected?: () => void
   onIndexChange: (index: number | null) => void
-  showSavedCopy?: (block: ImageRef) => void
+  swapVersion?: (block: ImageRef) => void
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   /** An element inside the chat, used to find its message box for notes; without one, view only. */
@@ -118,14 +118,10 @@ export function NativeChatImageViewer({
     : stagedExpired
       ? null
       : runtimeContext
-  const read = useTranscriptImageSrc(
-    block,
-    effectiveContext,
-    block !== undefined && !stagedExpired,
-    validatedSrc
-  )
+  const active = block !== undefined && !stagedExpired
+  const read = useTranscriptImageSrc(block, effectiveContext, active, validatedSrc)
   const failed =
-    !useSavedImageCopy(block, effectiveContext, read.failed, showSavedCopy) && read.failed
+    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
   const label = block ? nativeChatImageLabel(block) : ''
   const step = (by: number) => {
     if (index === null || blocks.length < 2) {
@@ -293,7 +289,7 @@ export function NativeChatImageAttachments({
       mounted.current = false
     }
   }, [])
-  const { images, showSavedCopy } = useReadableTranscriptImages(blocks, runtimeContext)
+  const { images, swapVersion } = useReadableTranscriptImages(blocks, runtimeContext)
   const contextOf = useStoredImageContexts(images, runtimeContext, stagedScope)
   const tiles = transcriptImageTiles(images, contextOf, loadedRemoteUrls)
   const { candidates, previews, register, selected, setViewing, viewer } =
@@ -381,7 +377,7 @@ export function NativeChatImageAttachments({
           runtimeContext={contextOf(image)}
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
-          showSavedCopy={showSavedCopy}
+          swapVersion={swapVersion}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {
               setViewing(index)
@@ -391,7 +387,7 @@ export function NativeChatImageAttachments({
       ))}
       <NativeChatImageViewer
         {...viewer}
-        showSavedCopy={showSavedCopy}
+        swapVersion={swapVersion}
         runtimeContext={contextOf(selected?.block)}
         stagedScope={stagedScope}
         opener={group}

@@ -15,13 +15,15 @@ function savedCopyOf(block: ImageRef | undefined): ImageRef | undefined {
     : undefined
 }
 
-const fileKey = (block: ImageRef): string => `${block.path}\0${block.fallbackPath}`
+const fileKey = (block: ImageRef): string =>
+  `${block.originalPath ?? block.path}\0${block.fallbackPath}`
 
-/** A message's images, with the saved copy in place of each file that could not be read. */
+/** A message's images, with the saved copy in place of each file that could not be read.
+ *  `swapVersion` is absent while the workspace is unresolved: no read there may reach the file. */
 export function useReadableTranscriptImages(
   blocks: readonly NativeChatBlock[],
   runtimeContext: RuntimeFileOperationArgs | null | undefined
-): { images: ImageRef[]; showSavedCopy: (block: ImageRef) => void } {
+): { images: ImageRef[]; swapVersion?: (block: ImageRef) => void } {
   const [unreadable, setUnreadable] = useState<ReadonlySet<string>>(() => new Set())
   const images = useMemo(
     () =>
@@ -34,28 +36,44 @@ export function useReadableTranscriptImages(
         ),
     [blocks, runtimeContext, unreadable]
   )
-  const showSavedCopy = useCallback(
-    (block: ImageRef) => setUnreadable((current) => new Set(current).add(fileKey(block))),
+  const swapVersion = useCallback(
+    (block: ImageRef) =>
+      setUnreadable((current) => {
+        const next = new Set(current)
+        if (block.originalPath) {
+          next.delete(fileKey(block))
+        } else {
+          next.add(fileKey(block))
+        }
+        return next
+      }),
     []
   )
-  return { images, showSavedCopy }
+  return { images, swapVersion: runtimeContext === null ? undefined : swapVersion }
 }
 
-/** Reads the saved copy once the file's own read failed, and reports it when it is readable.
- *  True while that read is pending. */
-export function useSavedImageCopy(
+/** Reads the version not on screen, and swaps to it once readable: the saved copy after the file's
+ *  own read failed, the file again while its copy is shown. True while that read is pending. */
+export function useOtherImageVersion(
   block: ImageRef | undefined,
   runtimeContext: RuntimeFileOperationArgs | null | undefined,
-  fileFailed: boolean,
-  showSavedCopy: ((block: ImageRef) => void) | undefined
+  active: boolean,
+  failed: boolean,
+  swapVersion: ((block: ImageRef) => void) | undefined
 ): boolean {
-  const copy = fileFailed && showSavedCopy ? savedCopyOf(block) : undefined
-  const read = useTranscriptImageSrc(copy, runtimeContext, copy !== undefined)
+  const other = !swapVersion
+    ? undefined
+    : block?.originalPath
+      ? { ...block, path: block.originalPath, originalPath: undefined }
+      : failed
+        ? savedCopyOf(block)
+        : undefined
+  const read = useTranscriptImageSrc(other, runtimeContext, active)
   const readable = read.originalSrc !== undefined
   useEffect(() => {
     if (readable && block) {
-      showSavedCopy?.(block)
+      swapVersion?.(block)
     }
-  }, [block, readable, showSavedCopy])
-  return copy !== undefined && !read.failed
+  }, [block, readable, swapVersion])
+  return other !== undefined && !read.failed
 }
