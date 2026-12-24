@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
+import { scanAddedLineRules } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
   isRegularFile,
   listChangedFiles,
@@ -421,9 +421,9 @@ function runOxlintScan(root, scan, files, cwd = root) {
   return parseOxlintOutput(result.stdout, scan.label).diagnostics ?? []
 }
 
-/** ast-grep matches as Oxlint-shaped diagnostics; `info` flaky-test rules are owned by their ratchet. */
+/** ast-grep matches as Oxlint-shaped diagnostics. */
 export function runAstGrepScan(root, files) {
-  return scanAstGrep(root, { minSeverity: 'warning', paths: files }).map((match) => ({
+  return scanAddedLineRules(root, files).map((match) => ({
     filename: match.file,
     code: `ast-grep(${match.ruleId})`,
     message: match.message,
