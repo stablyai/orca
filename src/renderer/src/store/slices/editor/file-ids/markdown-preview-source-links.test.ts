@@ -2,10 +2,16 @@ import { expect, it } from 'vitest'
 import { markdownPreviewContent } from '@/components/editor/markdown-preview/markdown-preview-content'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { getEditorSaveTargetFile } from '@/components/editor/save/queue/editor-save-target'
+import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
+import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { restoreSavedMarkdownPreviews } from '../../../../../../shared/workspace-layout/persistence/restore-saved-markdown-previews'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { publishWorkspaceLayout } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { ownedEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { openFileOfLayoutEditorView } from '../tabs/open-file-layout-view'
@@ -51,37 +57,61 @@ const previewOf = (store: ReturnType<typeof createTestStore>) => {
   }
 }
 
-it.each(['never opened', 'opened under the bare path, then closed'])(
-  'keeps another host’s same-path file out of a restored preview whose source was %s',
-  (source) => {
+const sshSession: WorkspaceSessionState = {
+  ...getDefaultWorkspaceSession(),
+  unifiedTabs: { [SSH]: [savedTab(SSH, PATH)] },
+  tabGroups: { [SSH]: [{ id: 'g', worktreeId: SSH, activeTabId: PATH, tabOrder: [PATH] }] },
+  openFilesByWorktree: {
+    [SSH]: [
+      {
+        filePath: PATH,
+        relativePath: 'README.md',
+        worktreeId: SSH,
+        language: 'markdown',
+        dirtyDraftContent: 'REMOTE UNSAVED'
+      }
+    ]
+  }
+}
+
+const reconnect = (store: ReturnType<typeof createTestStore>): void =>
+  store.getState().hydrateEditorSession(sshSession, {
+    replaceWorkspaceKeys: [SSH],
+    additionalValidWorkspaceKeys: [worktreeWorkspaceKey(LOCAL), worktreeWorkspaceKey(SSH)]
+  })
+
+function layoutFrame(store: ReturnType<typeof createTestStore>): void {
+  const { layout, facts, desktopView } = loadWorkspaceLayoutWithoutReport(
+    'local',
+    sshSession,
+    nameBasedLoadContext()
+  )
+  const layouts = {
+    [SSH]: publishWorkspaceLayout(layout.workspaces[SSH]!, 'local', desktopView.editorDrafts[SSH])
+  }
+  store.setState(
+    buildLayoutFrameStorePatch(
+      store.getState(),
+      buildLayoutFrameSlices({ layouts, facts, view: desktopView }),
+      [SSH]
+    )
+  )
+}
+
+it.each([
+  { source: 'never opened', arrive: reconnect },
+  { source: 'opened under the bare path, then closed', arrive: reconnect },
+  { source: 'opened under the bare path, then closed', arrive: layoutFrame }
+])(
+  'keeps another host’s same-path file from $arrive.name out of a preview whose source was $source',
+  ({ source, arrive }) => {
     const store = storeWithRestoredPreview()
     if (source !== 'never opened') {
       store.setState(({ openFiles }) => ({
         openFiles: openFiles.map((file) => ({ ...file, markdownPreviewSourceFileId: PATH }))
       }))
     }
-    // An SSH workspace that reconnects brings its file in after the preview.
-    store.getState().hydrateEditorSession(
-      {
-        ...getDefaultWorkspaceSession(),
-        unifiedTabs: { [SSH]: [savedTab(SSH, PATH)] },
-        openFilesByWorktree: {
-          [SSH]: [
-            {
-              filePath: PATH,
-              relativePath: 'README.md',
-              worktreeId: SSH,
-              language: 'markdown',
-              dirtyDraftContent: 'REMOTE UNSAVED'
-            }
-          ]
-        }
-      },
-      {
-        replaceWorkspaceKeys: [SSH],
-        additionalValidWorkspaceKeys: [worktreeWorkspaceKey(LOCAL), worktreeWorkspaceKey(SSH)]
-      }
-    )
+    arrive(store)
     expect(store.getState().editorDrafts).toEqual({ [PATH]: 'REMOTE UNSAVED' })
     expect(previewOf(store)).toEqual({ savesInto: null, shows: 'DISK' })
     // Deleting the preview's workspace must not list, and so discard, the other host's draft.
@@ -101,6 +131,20 @@ it('links a restored preview to its own source when that is opened later', () =>
   const source = store.getState().openFiles.find((file) => file.mode === 'edit')!
   store.getState().setEditorDraft(source.id, 'TYPED')
   expect(previewOf(store)).toMatchObject({ savesInto: { id: source.id }, shows: 'TYPED' })
+})
+
+it('opens a preview under an id that names its workspace, host and path', () => {
+  const store = createTestStore()
+  store.getState().openMarkdownPreview({
+    filePath: PATH,
+    relativePath: 'README.md',
+    worktreeId: SSH,
+    language: 'markdown',
+    runtimeEnvironmentId: null
+  })
+  expect(store.getState().openFiles.map((file) => file.id)).toEqual([
+    'markdown-preview::editor:ssh-repo%3A%3A%2Fhome%2Fme%2Fapp:this-computer:%2Fhome%2Fme%2Fapp%2FREADME.md'
+  ])
 })
 
 it('names a paired preview’s source by this window’s id for the server, not the server’s own', () => {

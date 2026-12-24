@@ -1,5 +1,18 @@
 import type { OpenFile } from '../types/open-file'
-import { buildOwnedEditorFileId, isSameEditorOwner } from './editor-file-ids'
+import { buildOwnedEditorFileId, isSameEditorOwner, runtimeOwnerKey } from './editor-file-ids'
+
+const documentKey = (file: OpenFile): string =>
+  JSON.stringify([file.worktreeId, runtimeOwnerKey(file.runtimeEnvironmentId), file.filePath])
+
+function editFilesByDocument(openFiles: readonly OpenFile[]): ReadonlyMap<string, OpenFile> {
+  const files = new Map<string, OpenFile>()
+  for (const file of openFiles) {
+    if (file.mode === 'edit' && !files.has(documentKey(file))) {
+      files.set(documentKey(file), file)
+    }
+  }
+  return files
+}
 
 /** Files that arrive under a bare path can take the id a preview knew its closed source by, and its
  *  own source can arrive under another: name each preview's own source, never another owner's file. */
@@ -7,6 +20,7 @@ export function markdownPreviewSourceLinker(
   openFiles: readonly OpenFile[]
 ): (file: OpenFile) => OpenFile {
   const byId = new Map(openFiles.map((file) => [file.id, file]))
+  let sources: ReadonlyMap<string, OpenFile> | null = null
   return (file) => {
     if (file.mode !== 'markdown-preview') {
       return file
@@ -20,12 +34,8 @@ export function markdownPreviewSourceLinker(
     ) {
       return file
     }
-    const source = openFiles.find(
-      (open) =>
-        open.mode === 'edit' &&
-        open.filePath === file.filePath &&
-        isSameEditorOwner(open, file.worktreeId, file.runtimeEnvironmentId)
-    )
+    sources ??= editFilesByDocument(openFiles)
+    const source = sources.get(documentKey(file))
     if (!source && !named) {
       return file
     }

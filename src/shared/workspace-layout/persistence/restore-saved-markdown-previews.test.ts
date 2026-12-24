@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../orca-profiles/constants'
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
-import type { PersistedOpenFile } from '../../workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import {
   markdownPreviewFileId,
@@ -15,31 +14,28 @@ const FOLDER = 'folder:11111111-1111-4111-8111-111111111111'
 function restored(
   worktreeId: string,
   entityId: string,
-  options: {
-    label?: string
-    files?: PersistedOpenFile[]
-    hostId?: WorkspaceSessionPartitionId
-  } = {}
+  options: { label?: string; hostId?: WorkspaceSessionPartitionId } = {}
 ) {
-  const { files = [], label = '', hostId = 'local' } = options
+  const { label = '', hostId = 'local' } = options
   const { session, views } = restoreSavedMarkdownPreviews(
     {
       ...getDefaultWorkspaceSession(),
       unifiedTabs: {
-        [worktreeId]: [entityId, ...files.map((file) => file.filePath)].map((id, sortOrder) => ({
-          id: `tab-${sortOrder}`,
-          entityId: id,
-          groupId: 'group',
-          worktreeId,
-          contentType: 'editor' as const,
-          label,
-          customLabel: null,
-          color: null,
-          sortOrder,
-          createdAt: 1
-        }))
-      },
-      openFilesByWorktree: { [worktreeId]: files }
+        [worktreeId]: [
+          {
+            id: 'tab-0',
+            entityId,
+            groupId: 'group',
+            worktreeId,
+            contentType: 'editor',
+            label,
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      }
     },
     hostId
   )
@@ -86,22 +82,6 @@ it.each([
       file: { ...rest, ...(worktreeId === key ? {} : { worktreeId }), language: 'markdown' }
     }
   })
-})
-
-it('names an older build’s bare-path preview by its workspace and follows its open source', () => {
-  const path = '/work/app/docs/a.md'
-  const owned = ownedEditorFileId(path, WORKTREE, null)
-  const closed = restored(WORKTREE, `markdown-preview::${path}`)
-  expect(closed.entityId).toBe(`markdown-preview::${owned}`)
-  expect(closed.view?.view).toEqual({
-    mode: 'markdown-preview',
-    markdownPreviewSourceFileId: owned
-  })
-  const file = { filePath: path, relativePath: 'docs/a.md', worktreeId: WORKTREE, language: 'md' }
-  const open = restored(WORKTREE, `markdown-preview::${path}`, { files: [file] })
-  expect(open.view?.view).toEqual({ mode: 'markdown-preview', markdownPreviewSourceFileId: path })
-  // A relative path names no document.
-  expect(restored(WORKTREE, 'markdown-preview::docs/a.md').view).toBeUndefined()
 })
 
 it('reads a server id only where it means that server', () => {

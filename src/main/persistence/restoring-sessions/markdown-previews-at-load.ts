@@ -8,19 +8,35 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import { restoreSavedMarkdownPreviews } from '../../../shared/workspace-layout/persistence/restore-saved-markdown-previews'
 import type { StoreRuntimeState } from '../loading-store/store-runtime-state'
 
+type HeldLayouts = Parameters<StoreRuntimeState['heldLayouts']['set']>[1]
+
 /** Main holds editor views in memory only; a preview's saved tab rebuilds the one it had. */
 export function restoreMarkdownPreviewsAtLoad(
   state: PersistedState,
   heldLayouts: StoreRuntimeState['heldLayouts']
 ): PersistedState {
+  try {
+    return restoredState(state, heldLayouts)
+  } catch (error) {
+    // A lost preview view is no reason to refuse the profile.
+    console.warn('[persistence] Could not restore markdown previews:', error)
+    return state
+  }
+}
+
+function restoredState(
+  state: PersistedState,
+  heldLayouts: StoreRuntimeState['heldLayouts']
+): PersistedState {
+  const held: [WorkspaceSessionPartitionId, HeldLayouts][] = []
   const restore = (
     saved: WorkspaceSessionState,
     hostId: WorkspaceSessionPartitionId
   ): WorkspaceSessionState => {
     const { session, views } = restoreSavedMarkdownPreviews(saved, hostId)
-    const held = Object.entries(views)
-    if (held.length > 0) {
-      heldLayouts.set(hostId, Object.fromEntries(held.map(([key, tabs]) => [key, { views: tabs }])))
+    const entries = Object.entries(views)
+    if (entries.length > 0) {
+      held.push([hostId, Object.fromEntries(entries.map(([key, tabs]) => [key, { views: tabs }]))])
     }
     return session
   }
@@ -35,5 +51,6 @@ export function restoreMarkdownPreviewsAtLoad(
       workspaceSessionsByHostId[hostId] = session
     }
   }
+  held.forEach(([hostId, layouts]) => heldLayouts.set(hostId, layouts))
   return changed ? { ...state, workspaceSession, workspaceSessionsByHostId } : state
 }
