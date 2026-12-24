@@ -11,7 +11,7 @@ export type MobileMessageTime = {
   /** The label with today named too ("Today 2:56 PM"), for a line that stands alone. */
   dayLabel: (at: number) => string
   /** A status row's: the time today, else only the day. */
-  compact: (at: number) => string
+  compact: (at: number, since?: boolean) => string
   full: (at: number) => string
   /** What several arrived between: "Today 10:30 – 11:08 AM". */
   range: (from: number, to: number) => string
@@ -21,9 +21,9 @@ export type MobileMessageTime = {
  *  Re-renders only when the day changes. */
 export function useMobileMessageTime(enabled = true): MobileMessageTime {
   const t = useMobileTranslation()
-  const locale = intlLocaleFor(useMobileUiLocale())
+  const locale = useMobileUiLocale()
   const today = useSharedNowSnapshot(30_000, getNativeChatMessageDay, enabled)
-  const formatter = getNativeChatMessageTimeFormatter(locale, today)
+  const formatter = getNativeChatMessageTimeFormatter(intlLocaleFor(locale), today)
   // An Invalid Date reads as no time: Intl throws on it.
   const valid = (at: number): Date | null => {
     const date = new Date(at)
@@ -46,15 +46,16 @@ export function useMobileMessageTime(enabled = true): MobileMessageTime {
       }
       return t('chat.messageTime.today', 'Today {{time}}', { time: label(at) })
     },
-    compact: (at) => {
+    compact: (at, since) => {
       const date = valid(at)
-      return date
-        ? formatter.formatCompact(
-            date,
-            today.date,
-            t('settings.bots.memoryHistory.yesterday', 'Yesterday')
-          )
-        : ''
+      if (!date) {
+        return ''
+      }
+      const yesterday =
+        since && (locale === 'de' || locale === 'es' || locale === 'fr' || locale === 'pt')
+          ? t('bots.settingsPage.yesterday', 'yesterday')
+          : t('settings.bots.memoryHistory.yesterday', 'Yesterday')
+      return formatter.formatCompact(date, today.date, yesterday)
     },
     full: (at) => {
       const date = valid(at)
