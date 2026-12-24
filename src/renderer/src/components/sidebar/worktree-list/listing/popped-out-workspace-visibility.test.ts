@@ -454,7 +454,7 @@ describe('popped-out workspace visibility and markers under hide-sleeping filter
     expect(repoBHeader?.type === 'header' ? repoBHeader.count : -1).toBe(1)
   })
 
-  it('still respects explicit repo filters (W23) and hides returned idle workspaces when hide-sleeping is on', () => {
+  it('still respects explicit repo filters and hides returned idle workspaces when hide-sleeping is on', () => {
     const worktrees = [mainA, featA1, featB1]
     const ownership = buildOwnershipSnapshot(
       [

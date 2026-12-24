@@ -182,7 +182,7 @@ export function registerWorktreeCreateHandlers(
             ...createdWorktreeLifecycleIdentity(result.worktree)
           })
 
-          // Register the fresh row and flush placement before reading ownerOf (N6, Owner Decision 5, F8/R3).
+          // Register the fresh row and flush placement before reading ownerOf.
           const createdHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
           const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
             runtime,

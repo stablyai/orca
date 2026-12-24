@@ -183,13 +183,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             }
           }}
           icon={
-            // Painted last in the row (above the action's z-10): the running spinner is its own
-            // compositor layer, and whatever the row paints after it moves into a separate layer, so
-            // the row's hover fill could show in two halves. Decorative: a press reaches the row.
+            // Painted over the row's hover fill. Decorative: a press reaches the row.
             <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
               {row?.kind === 'worker' ? (
                 <NativeChatEventIcon
                   badge={activity ?? workerDockBadge(row)}
+                  staticWorkingBadge
                   badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
                 >
                   <AgentTypeIcon agentType={row.agent ?? null} size={14} />

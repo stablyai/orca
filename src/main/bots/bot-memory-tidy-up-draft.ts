@@ -314,7 +314,9 @@ export function tidyUpSummaryOf(
   made: BotMemoryChange,
   written: ReadonlyMap<string, number>
 ): Pick<BotTidyUpSummary, 'learned' | 'replaced' | 'filed' | 'moved' | 'merged'> {
-  const removed = made.removed.flatMap(({ line }) => {
+  // Each fact counts once, however many lines stated it.
+  const facts = mergeBotMemoryChanges(made, { added: [], removed: [] }).removed
+  const removed = facts.flatMap(({ line }) => {
     const key = keyOf(line)
     return key === null ? [] : [{ key, line }]
   })
