@@ -7605,7 +7605,7 @@
         },
         "description": {
           "showLess": "折りたたむ",
-          "showMore": "もっと見る"
+          "showMore": "さらに表示"
         },
         "install": {
           "authorizing": "パッケージへのアクセス権限を確認しています…",
@@ -23729,7 +23729,7 @@
         "endedNoDetails": "エラーの詳細がありません。",
         "endedSavingNoChat": "保存中です。少し後でお試しください。",
         "endedFinishedNoChat": "終了済み。チャットはありません。",
-        "showMore": "もっと見る",
+        "showMore": "さらに表示",
         "showLess": "折りたたむ",
         "stop": "停止",
         "coordinator": "コーディネーターの応答待ち",
@@ -24058,10 +24058,10 @@
         "useGoogle": "Google サインインを使用",
         "apiKeySaved": "Orca に保存済み",
         "googleFound": "以前このホストで Google にサインインしています",
-        "askApiKeyEnvironment": "代わりに、環境で見つかった Gemini API キーを使用しますか?",
-        "askApiKeySaved": "代わりに、Orca に保存された Gemini API キーを使用しますか?",
-        "askGcloud": "代わりに gcloud ログイン (プロジェクト {{project}}) を使用しますか?",
-        "askGoogle": "代わりに Google サインインを使用しますか?",
+        "askApiKeyEnvironment": "代わりに、環境で見つかった Gemini API キーを使用しますか？",
+        "askApiKeySaved": "代わりに、Orca に保存された Gemini API キーを使用しますか？",
+        "askGcloud": "代わりに gcloud ログイン (プロジェクト {{project}}) を使用しますか？",
+        "askGoogle": "代わりに Google サインインを使用しますか？",
         "noSubscription": "この Google アカウントには Antigravity のサブスクリプションがありません。",
         "ineligible": "この Google アカウントでは Antigravity を使用できません。",
         "signedOut": "Antigravity にサインインしていません。",
@@ -24158,7 +24158,7 @@
           "connected": "接続済み",
           "disabled": "無効",
           "failed": "失敗",
-          "failedReason": "失敗：{{error}}",
+          "failedReason": "失敗: {{error}}",
           "needsAuth": "サインインが必要",
           "needsAuthAfterSend": "サインインが必要です。メッセージを送信すると、ここでサインインできます。",
           "pending": "接続中…",
