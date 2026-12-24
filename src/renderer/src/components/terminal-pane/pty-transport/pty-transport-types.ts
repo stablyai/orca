@@ -140,7 +140,7 @@ export type PtyConnectResult = TerminalLaunchResult & {
   pendingEscapeTailAnsi?: string
 }
 
-type PtyCallbacks = {
+export type PtyCallbacks = {
   onLaunchResult?: (result: TerminalAttachmentLaunchResult) => void
   /** Called before an adopted PTY can publish buffered/live bytes. */
   onReattachDetermined?: () => void
@@ -154,7 +154,8 @@ type PtyCallbacks = {
   onError?: (message: string, errors?: string[]) => void
   onErrorCleared?: (message: string) => void
   onExit?: (code: number) => void
-  onWriteUnavailable?: () => void
+  /** `inputClosed`: the program may still run, but no remount can give it input again. */
+  onWriteUnavailable?: (inputClosed?: boolean) => void
   onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void
   /** `dropsReported`: the host sends onPausedOutputDropped, so a pause without one lost nothing. */
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void

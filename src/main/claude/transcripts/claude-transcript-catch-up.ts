@@ -310,7 +310,7 @@ export async function catchUpClaudeTranscript(input: {
       runningTurnEnd = staging.runningTurnEnd()
       if (
         input.skipEmptyCommit &&
-        (!plans || plans.every((p) => p.serializedMutations.length === 0))
+        (!plans || plans.every((p) => p.serializedMutations.length === 0 && !p.compacted))
       ) {
         return []
       }

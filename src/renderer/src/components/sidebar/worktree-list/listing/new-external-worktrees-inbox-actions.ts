@@ -76,13 +76,6 @@ export function inboxConfirmationError(): NewExternalWorktreesInboxActionState {
   }
 }
 
-function newExternalWorktreeInboxKeepHiddenError(): string {
-  return translate(
-    'auto.components.sidebar.newExternalWorktreesInboxActions.a11c2f6d89',
-    'Could not keep external worktrees hidden. Try again.'
-  )
-}
-
 function newExternalWorktreeInboxImportError(): string {
   return translate(
     'auto.components.sidebar.newExternalWorktreesInboxActions.b7e4d1a062',
@@ -144,27 +137,6 @@ async function refreshAfterRepoInboxUpdate(
   }
   args.setInboxState(args.projectId, null)
   return true
-}
-
-export async function keepNewExternalWorktreeInboxHidden(
-  args: NewExternalWorktreesInboxActionDeps
-): Promise<void> {
-  args.setInboxState(args.projectId, { pending: true, error: null })
-  const baseline = mergeExternalWorktreeInboxPaths(
-    args.repo.externalWorktreeInboxBaselinePaths,
-    args.worktreePaths
-  )
-  const updated = await args.updateRepo(args.projectId, {
-    externalWorktreeInboxBaselinePaths: baseline
-  })
-  if (!updated) {
-    args.setInboxState(args.projectId, {
-      pending: false,
-      error: newExternalWorktreeInboxKeepHiddenError()
-    })
-    return
-  }
-  args.setInboxState(args.projectId, null)
 }
 
 export async function importNewExternalWorktreeInboxPaths(
