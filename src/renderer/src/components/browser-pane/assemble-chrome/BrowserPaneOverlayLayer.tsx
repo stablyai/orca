@@ -25,7 +25,7 @@ import {
 } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { ClientHostedBrowserHostRowPane } from './client-hosted/client-hosted-browser-host-row-pane'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
-import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
+import { useAnyBrowserPageMountAdmission } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { BrowserExtensionSidePanelDock } from '../extension-side-panel/BrowserExtensionSidePanelDock'
 import { appStoreActions } from '@/store/actions'
 
