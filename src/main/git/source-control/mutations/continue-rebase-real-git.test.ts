@@ -1,9 +1,11 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { completeMerge } from './commit-changes'
 import { detectConflictOperation } from './git-conflict-operation'
 import { continueRebase } from './rebase-continue'
 import { getStatus } from '../status/status-read'
+import { recoverSequencer } from '../../worktrees/checkout/commit-actions'
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 describe('continueRebase against real git', () => {
   const tempPaths: string[] = []
@@ -45,6 +47,39 @@ describe('continueRebase against real git', () => {
     ).resolves.toMatchObject({ outcome: 'completed', branch: 'feature' })
     await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
     expect(git('log', '-1', '--format=%s').trim()).toBe('feature b')
+  })
+
+  const MESSAGE = '#4123 Keep the query\n\n# Why\n\nIt was lost.\n\n#4099 is related.\n'
+
+  it.each([
+    {
+      operation: 'rebase',
+      start: ['rebase', '--merge', '--onto', 'main', 'feature~1', 'feature'],
+      finish: async (repoPath: string): Promise<unknown> =>
+        continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
+    },
+    {
+      operation: 'cherry-pick',
+      start: ['cherry-pick', 'feature'],
+      finish: (repoPath: string) => recoverSequencer(repoPath, 'cherry-pick', 'continue')
+    },
+    {
+      operation: 'merge',
+      start: ['merge', '-m', MESSAGE, 'feature'],
+      finish: (repoPath: string) => completeMerge(repoPath)
+    }
+  ])('keeps "#" lines of the commit message in a conflicted $operation', async (scenario) => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    git('commit', '--quiet', '--amend', '-m', MESSAGE)
+    git('checkout', '--quiet', 'main')
+    expect(() => git(...scenario.start)).toThrow()
+    write('a.txt', 'resolved a\n')
+    write('b.txt', 'resolved b\n')
+    git('add', '.')
+
+    await scenario.finish(repoPath)
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
+    expect(git('log', '-1', '--format=%B')).toBe(`${MESSAGE}\n`)
   })
 
   it('refuses a Continue without a token or with one from an earlier stop', async () => {

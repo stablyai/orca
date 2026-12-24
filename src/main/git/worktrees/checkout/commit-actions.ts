@@ -7,6 +7,10 @@ import {
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
+import {
+  KEEP_MESSAGE_CONFIG,
+  keepCommentLines
+} from '../../source-control/mutations/prepared-commit-message'
 import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
 import type {
   GitCommitAction,
@@ -281,8 +285,16 @@ export async function recoverSequencer(
       )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
+    const keepsMessage =
+      action === 'continue' &&
+      operation === 'cherry-pick' &&
+      (await keepCommentLines(join(await resolveGitDir(worktreePath, options), 'MERGE_MSG')))
+    // Without -e, Git passes its own --cleanup, which outranks the config.
+    const command = keepsMessage
+      ? [...KEEP_MESSAGE_CONFIG, operation, '--continue', '-e']
+      : [operation, `--${action}`]
     return runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, `--${action}`], {
+      gitExecFileAsync(command, {
         ...execution,
         ...(action === 'continue' ? { env: { ...process.env, GIT_EDITOR: 'true' } } : {})
       })
