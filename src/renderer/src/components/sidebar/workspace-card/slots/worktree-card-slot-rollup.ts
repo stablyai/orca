@@ -190,7 +190,9 @@ function withLiveStamps(
     if (
       slot.record.unread &&
       stamp > unreadAt &&
-      ownSlots.get(identity)?.slot.targets.some(isWorkspaceUnread)
+      // The slot cache evicts, so it only answers for folders, which have no catalog row.
+      (worktreeForIdentity(state, identity)?.isUnread ??
+        ownSlots.get(identity)?.slot.targets.some(isWorkspaceUnread))
     ) {
       unreadAt = stamp
     }
