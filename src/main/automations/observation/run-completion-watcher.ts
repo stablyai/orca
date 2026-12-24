@@ -5,6 +5,7 @@ import {
   type AutomationRunOutputSnapshot
 } from '../../../shared/automations/history/automation-run'
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import { runSessionClosedFailure } from '../../../shared/automations/history/automation-run-session'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
@@ -189,6 +190,14 @@ export class AutomationRunCompletionWatcher {
     if (!current || isFinalAutomationRunStatus(current.status)) {
       return
     }
+    // A timer's kill that was pending at its close ends the run as that close, not as a bare exit.
+    const closedFailure =
+      observation.status === 'dispatch_failed' &&
+      !observation.blockedReason &&
+      current.session?.closedReason &&
+      current.session.phase !== 'closed'
+        ? runSessionClosedFailure(current.session.closedReason)
+        : null
     const result: AutomationDispatchResult = {
       runId: run.id,
       status: observation.status,
@@ -199,9 +208,9 @@ export class AutomationRunCompletionWatcher {
       terminalPaneKey: current.terminalPaneKey,
       terminalPtyId: current.terminalPtyId,
       outputSnapshot: observation.outputSnapshot ?? null,
-      error: observation.error ?? null,
-      errorCode: observation.errorCode ?? null,
-      errorParams: observation.errorParams ?? null,
+      error: closedFailure?.error ?? observation.error ?? null,
+      errorCode: (closedFailure ? closedFailure.errorCode : observation.errorCode) ?? null,
+      errorParams: (closedFailure ? closedFailure.errorParams : observation.errorParams) ?? null,
       providerDetail: observation.providerDetail ?? null
     }
     await this.markDispatchResult(result, (accepted) => {

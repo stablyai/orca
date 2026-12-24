@@ -3,11 +3,11 @@ import {
   type AutomationDispatchResult,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
-import type {
-  AutomationRunSessionState,
-  ObservedRunSession
+import {
+  runSessionClosedFailure,
+  type AutomationRunSessionState,
+  type ObservedRunSession
 } from '../../../shared/automations/history/automation-run-session'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 
@@ -79,13 +79,7 @@ export async function recordRunSession(
           yieldsToFinal: true as const,
           status: 'dispatch_failed' as const,
           ...(run.error === null
-            ? automationRunFailure(
-                session.closedReason === 'waiting'
-                  ? 'sessionClosedWaiting'
-                  : session.closedReason === 'idle'
-                    ? 'sessionClosedIdle'
-                    : 'sessionClosedBeforeResult'
-              )
+            ? runSessionClosedFailure(session.closedReason)
             : { error: run.error })
         }
       : keptRunOutcome(run)),

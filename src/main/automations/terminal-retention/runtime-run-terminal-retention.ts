@@ -223,9 +223,9 @@ export function createRuntimeRunTerminalRetention(
           : run.error,
         ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
         terminalPtyId: null,
-        // A closed pane leaves no timer running; a slept one stays resumable. A timer whose kill was
-        // pending at its close keeps its reason.
-        ...(!keepPane && run.session && run.session.phase !== 'closed'
+        // Without its PTY no timer runs again, even in a kept pane. A timer whose kill was pending at its
+        // close keeps its reason.
+        ...(run.session && run.session.phase !== 'closed'
           ? {
               session: {
                 phase: 'closed' as const,

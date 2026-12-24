@@ -1,3 +1,5 @@
+import { automationRunFailure, type AutomationRunFailure } from './automation-run-failure-copy'
+
 /** An automation's own choice for its run sessions; absent fields follow the host's defaults. */
 export type AutomationRunSessionClose = {
   /** Close a run's session this many minutes after its agent went idle; 0 means never. */
@@ -34,6 +36,19 @@ export type AutomationRunCloseSettings = {
 export type AutomationRunSessionPhase = 'working' | 'idle' | 'waiting' | 'interactive' | 'closed'
 
 export type AutomationRunSessionClosedReason = 'idle' | 'waiting' | 'next_run'
+
+/** The failure of an unfinished run whose session a timer, or the next run, closed. */
+export function runSessionClosedFailure(
+  reason: AutomationRunSessionClosedReason | undefined
+): AutomationRunFailure {
+  return automationRunFailure(
+    reason === 'waiting'
+      ? 'sessionClosedWaiting'
+      : reason === 'idle'
+        ? 'sessionClosedIdle'
+        : 'sessionClosedBeforeResult'
+  )
+}
 
 /** Persisted on the run, so timers count from the same moment across restarts. */
 export type AutomationRunSessionState = {
