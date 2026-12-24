@@ -260,7 +260,7 @@ export function MobileBotWhoCanAskPage(props: {
       )
     }
 
-    // Any paired phone may grant (D3), so it always asks first, as the desktop does.
+    // Any paired phone may grant, so it always asks first, as the desktop does.
     if (granting && access) {
       return (
         <MobileWhoCanAskReview

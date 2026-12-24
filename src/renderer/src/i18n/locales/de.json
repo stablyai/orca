@@ -19084,6 +19084,7 @@
           "description": "Es wird von Orca abgemeldet und kann deine Computer nicht mehr öffnen.",
           "remove": "Entfernen",
           "removedHere": "Von diesem Computer entfernt",
+          "signOutUnsaved": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter, aber nur, bis du Orca beendest.",
           "stillSignedIn": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter.",
           "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
           "removed": "Smartphone entfernt",
@@ -30825,6 +30826,7 @@
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
       "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
       "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
+      "simulatorChanged": "Dieser Arbeitsbereich verwendet diesen Simulator nicht mehr, daher wurde nichts geändert. Versuche es mit dem aktuellen erneut.",
       "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen.",
       "foldersUnsupported": "Ordner können nicht zu einem Gerät hinzugefügt werden.",
       "uninstallableFile": "{{extension}}-Dateien können hier nicht installiert werden.",
@@ -30911,6 +30913,21 @@
       "recent": "Letzte Links",
       "clearRecent": "Löschen",
       "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
+    },
+    "keyboard": {
+      "menu": "Tastatur",
+      "failed": "Die Tastatur des Simulators konnte nicht geändert werden.",
+      "sendEscape": "Escape senden",
+      "toggleSoftware": "Bildschirmtastatur umschalten",
+      "simulateHardware": "Hardwaretastatur simulieren",
+      "capture": "Tastaturerfassung"
+    },
+    "frame": {
+      "label": "Geräterahmen",
+      "match": "Wie Gerät",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Kein Rahmen"
     }
   },
   "ephemeralVm": {
