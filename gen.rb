@@ -41,6 +41,16 @@ jobs:
         with:
           ref: ${{ matrix.run.sha }}
           persist-credentials: false
+      - name: Apply the merge of public PR heads, if any
+        if: matrix.run.tree
+        shell: bash
+        env:
+          TREE: ${{ matrix.run.tree }}
+        run: |
+          [ -d qa-harness ] || git clone -q --depth 1 -b test-only/wsl-windows-qa "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/h"
+          h=$([ -d qa-harness ] && echo qa-harness || echo "$RUNNER_TEMP/h")
+          git apply --index --whitespace=nowarn "$h/qa/patches/$TREE.patch"
+          got=$(git write-tree); echo "tree $got"; [ "$got" = "$TREE" ]
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v6
         with:
@@ -74,6 +84,7 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=4096
       QA_NAME: ${{ matrix.run.name }}
       QA_SHA: ${{ matrix.run.sha }}
+      QA_TREE: ${{ matrix.run.tree }}
       QA_OUT: ${{ github.workspace }}\qa-out
     defaults:
       run:
@@ -90,6 +101,16 @@ jobs:
           ref: test-only/wsl-windows-qa
           path: qa-harness
           persist-credentials: false
+      - name: Apply the merge of public PR heads, if any
+        if: matrix.run.tree
+        shell: bash
+        env:
+          TREE: ${{ matrix.run.tree }}
+        run: |
+          [ -d qa-harness ] || git clone -q --depth 1 -b test-only/wsl-windows-qa "https://github.com/${{ github.repository }}" "$RUNNER_TEMP/h"
+          h=$([ -d qa-harness ] && echo qa-harness || echo "$RUNNER_TEMP/h")
+          git apply --index --whitespace=nowarn "$h/qa/patches/$TREE.patch"
+          got=$(git write-tree); echo "tree $got"; [ "$got" = "$TREE" ]
       - name: Runner facts and WSL2 distros
         run: ./qa-harness/qa/distros.ps1
       - uses: ./.github/actions/setup-pnpm

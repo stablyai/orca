@@ -1,0 +1,1709 @@
+diff --git a/config/scripts/native-build/node-addons/ensure-native-runtime.mjs b/config/scripts/native-build/node-addons/ensure-native-runtime.mjs
+index cabd514de166217c204e7551b57582d53414025c..08548f6e932725d6316fda1f05a9e764cc7275cc 100644
+--- a/config/scripts/native-build/node-addons/ensure-native-runtime.mjs
++++ b/config/scripts/native-build/node-addons/ensure-native-runtime.mjs
+@@ -355,6 +355,7 @@ function loadNativeModule(moduleName) {
+     if (
+       !security.currentUserSid() ||
+       !security.hasNativeExport('tcpClientOwnerAsync') ||
++      !security.hasNativeExport('driveConnectionsAsync') ||
+       !security.hasNativeExport('compareAndWriteGenericCredential') ||
+       !security.hasNativeExport('dpapiUnprotectData')
+     ) {
+diff --git a/config/scripts/native-build/node-addons/rebuild-native-deps.mjs b/config/scripts/native-build/node-addons/rebuild-native-deps.mjs
+index f30509a1045c6f3523a7f32fa67af4611aebd92e..896b7af7afd4feeff5f5383db7b45219fcd612d8 100644
+--- a/config/scripts/native-build/node-addons/rebuild-native-deps.mjs
++++ b/config/scripts/native-build/node-addons/rebuild-native-deps.mjs
+@@ -602,7 +602,7 @@ function loadNativeModule(moduleName) {
+   }
+   if (moduleName === '@orca/windows-security') {
+     const security = projectRequire(moduleName)
+-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
++    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('driveConnectionsAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
+     return
+   }
+   if (moduleName === 'node-pty') {
+diff --git a/config/scripts/native-build/windows/build-windows-security-addon.mjs b/config/scripts/native-build/windows/build-windows-security-addon.mjs
+index 121debf8318aee943a9f59c529cffa7868216758..70c13c5bcffa2713acc432db8ffe5fcbd2076c10 100644
+--- a/config/scripts/native-build/windows/build-windows-security-addon.mjs
++++ b/config/scripts/native-build/windows/build-windows-security-addon.mjs
+@@ -35,7 +35,7 @@ export function probeWindowsSecurityAddon(
+       `if (process.platform !== 'win32' || process.arch !== ${JSON.stringify(arch)} || process.versions.electron) process.exit(1);` +
+         `const addon = require(${JSON.stringify(candidate)});` +
+         `const sid = addon.currentUserSid();` +
+-        `if (typeof sid !== 'string' || !/^S-1-\\d+(?:-\\d+)+$/.test(sid) || typeof addon.compareAndWriteGenericCredential !== 'function' || typeof addon.dpapiUnprotectData !== 'function') process.exit(2);` +
++        `if (typeof sid !== 'string' || !/^S-1-\\d+(?:-\\d+)+$/.test(sid) || typeof addon.compareAndWriteGenericCredential !== 'function' || typeof addon.dpapiUnprotectData !== 'function' || typeof addon.driveConnectionsAsync !== 'function') process.exit(2);` +
+         `process.stdout.write('windows-security-ready');`
+     ],
+     cwd,
+diff --git a/config/scripts/workflow/source-routing/pr-package-test-paths.mjs b/config/scripts/workflow/source-routing/pr-package-test-paths.mjs
+index 45eddca778a2e57d84ada26a0edec0db15a1bf27..9edfb54a603b9fe4c887a0beda9433ccbd3300f4 100644
+--- a/config/scripts/workflow/source-routing/pr-package-test-paths.mjs
++++ b/config/scripts/workflow/source-routing/pr-package-test-paths.mjs
+@@ -213,6 +213,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
+   'src/main/windows/windows-native-registry.test.ts',
+   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
+   'src/main/power/windows-power-request.win32.test.ts',
++  'src/main/wsl/filesystem/windows-drive-connections.win32.test.ts',
+   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
+   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
+   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
+diff --git a/native/windows-security/binding.gyp b/native/windows-security/binding.gyp
+index 55db701ab392bbfdccca39746438405a3d826f41..1883b2c751276958570e1c03f714065278645f1d 100644
+--- a/native/windows-security/binding.gyp
++++ b/native/windows-security/binding.gyp
+@@ -2,8 +2,8 @@
+   "targets": [
+     {
+       "target_name": "orca_windows_security",
+-      "sources": ["src/addon.cc", "src/connection-owner.cc", "src/isolated-spawn.cc"],
+-      "libraries": ["advapi32.lib", "crypt32.lib", "iphlpapi.lib", "ws2_32.lib"],
++      "sources": ["src/addon.cc", "src/connection-owner.cc", "src/drive-connection.cc", "src/isolated-spawn.cc"],
++      "libraries": ["advapi32.lib", "crypt32.lib", "iphlpapi.lib", "mpr.lib", "ws2_32.lib"],
+       "include_dirs": ["<!(node -p \"require('node-addon-api').include_dir\")"],
+       # Why swallow: an async completion that lands while a worker thread's env tears down cannot
+       # throw, and node-addon-api would otherwise napi_fatal_error the whole process (#56967).
+diff --git a/native/windows-security/index.d.ts b/native/windows-security/index.d.ts
+index 331d13efc76603eec8a4fc2606a3acf3a9b9146b..23e17b11b3bc091720ae760c06df2747345a1eb4 100644
+--- a/native/windows-security/index.d.ts
++++ b/native/windows-security/index.d.ts
+@@ -123,6 +123,13 @@ export declare function tcpClientOwnerAsync(
+   serverPort: number
+ ): Promise<TcpClientOwner | null>
+ 
++/**
++ * The share behind each drive letter in `letters` (such as `QR`), as this logon maps it; a local path for
++ * a disk; '' when this logon has nothing connected there; null when Windows won't name it. Follows
++ * `subst`. Never opens a drive.
++ */
++export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
++
+ /**
+  * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses
+  * it (wrong user or machine, corruption). Replaces a PowerShell Add-Type path that Constrained
+diff --git a/native/windows-security/index.js b/native/windows-security/index.js
+index 5c696da69ae043e0b728ecefafbc46aa2a4d369d..7129b7b7079e2425756ccdc72f437847daf0c0c6 100644
+--- a/native/windows-security/index.js
++++ b/native/windows-security/index.js
+@@ -31,6 +31,7 @@ module.exports = {
+   isolatedSpawnBreaksAwayFromJob: () => getAddon().isolatedSpawnBreaksAwayFromJob(),
+   tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
+     getAddon().tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
++  driveConnectionsAsync: (letters) => getAddon().driveConnectionsAsync(letters),
+   dpapiUnprotectData: (blob) => getAddon().dpapiUnprotectData(blob),
+   dpapiProtectData: (data) => getAddon().dpapiProtectData(data),
+   // Reads the binding this package resolved, so a build probe tests the binary the app loads.
+diff --git a/native/windows-security/src/addon.cc b/native/windows-security/src/addon.cc
+index fec02a4fff8096752c554b928dff7a3baef1d0b1..fb9de49d27ee284dbf6cd8721bba2f1fd1c622d6 100644
+--- a/native/windows-security/src/addon.cc
++++ b/native/windows-security/src/addon.cc
+@@ -9,6 +9,7 @@
+ #include <wincred.h>
+ 
+ #include "connection-owner.h"
++#include "drive-connection.h"
+ #include "isolated-spawn.h"
+ 
+ #include <functional>
+@@ -675,6 +676,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
+   exports.Set("clearStdHandleInheritance", Napi::Function::New(env, ClearStdHandleInheritance));
+   exports.Set("spawnDetachedIsolated", Napi::Function::New(env, SpawnDetachedIsolated));
+   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));
++  exports.Set("driveConnectionsAsync", Napi::Function::New(env, DriveConnectionsAsync));
+   exports.Set("isolatedSpawnBreaksAwayFromJob",
+               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));
+   exports.Set("dpapiUnprotectData", Napi::Function::New(env, DpapiUnprotectData));
+diff --git a/native/windows-security/src/drive-connection.cc b/native/windows-security/src/drive-connection.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..163bc03c75814e118713ae073671378cdda64a92
+--- /dev/null
++++ b/native/windows-security/src/drive-connection.cc
+@@ -0,0 +1,125 @@
++// The share behind each network drive letter, for this logon only. The connection list
++// (WNetEnumResource, WScript.Network) mixes in other logons' drives, so it can name the wrong one.
++
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
++#include <winnetwk.h>
++
++#include "drive-connection.h"
++
++#include <string>
++#include <vector>
++
++namespace {
++
++// Longer than any drive target: an NT path holds at most 32767 wide chars.
++constexpr DWORD kTargetMax = 32768;
++// `subst` can name another `subst`; a few hops cover any real chain and end a loop.
++constexpr int kSubstHops = 4;
++
++bool StartsWith(const std::wstring& text, const wchar_t* prefix) {
++  return text.compare(0, wcslen(prefix), prefix) == 0;
++}
++
++struct Connection {
++  // False only when Windows has nothing connected at the letter in this logon.
++  bool present;
++  std::wstring share;
++};
++
++// Neither call opens the drive: one asks the network provider, the other reads the device name.
++Connection ConnectionOfLetter(wchar_t letter) {
++  std::vector<wchar_t> buffer(kTargetMax);
++  std::wstring tail;
++  for (int hop = 0; hop < kSubstHops; hop++) {
++    const wchar_t device[] = {letter, L':', L'\0'};
++    DWORD length = kTargetMax;
++    const DWORD status = WNetGetConnectionW(device, buffer.data(), &length);
++    if (status == NO_ERROR) {
++      return {true, std::wstring(buffer.data()) + tail};
++    }
++    if (QueryDosDeviceW(device, buffer.data(), kTargetMax) == 0) {
++      const bool absent = hop == 0 && GetLastError() == ERROR_FILE_NOT_FOUND;
++      return {!absent, L""};
++    }
++    const std::wstring target(buffer.data());
++    // A saved mapping Windows reconnects on first use already holds a redirector's device (`\;Z:`).
++    if (hop == 0 && status == ERROR_CONNECTION_UNAVAIL &&
++        target.find(std::wstring(L"\\;") + letter + L':') != std::wstring::npos) {
++      return {false, L""};
++    }
++    if (StartsWith(target, L"\\??\\UNC\\")) {
++      return {true, L"\\\\" + target.substr(8) + tail};
++    }
++    // Only `subst` targets start with `\??\`; a disk has a device name, a share its redirector's.
++    if (!StartsWith(target, L"\\??\\") || target.size() < 6 || target[5] != L':') {
++      const bool redirected = target.find(L"\\;") != std::wstring::npos;
++      return {true, redirected ? L"" : std::wstring(1, letter) + L":" + tail};
++    }
++    letter = target[4];
++    tail = target.substr(6) + tail;
++  }
++  return {true, L""};
++}
++
++class DriveConnectionsWorker : public Napi::AsyncWorker {
++ public:
++  DriveConnectionsWorker(Napi::Env env, std::vector<wchar_t> letters)
++      : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
++        letters_(std::move(letters)) {}
++
++  Napi::Promise Promise() { return deferred_.Promise(); }
++
++  void Execute() override {
++    for (wchar_t letter : letters_) {
++      connections_.push_back(ConnectionOfLetter(letter));
++    }
++  }
++
++  void OnOK() override {
++    auto env = Env();
++    auto shares = Napi::Array::New(env, connections_.size());
++    for (uint32_t index = 0; index < connections_.size(); index++) {
++      const auto& [present, share] = connections_[index];
++      if (present && share.empty()) {
++        shares.Set(index, env.Null());
++      } else {
++        shares.Set(index, Napi::String::New(env, reinterpret_cast<const char16_t*>(share.data()),
++                                            share.size()));
++      }
++    }
++    deferred_.Resolve(shares);
++  }
++
++ private:
++  Napi::Promise::Deferred deferred_;
++  std::vector<wchar_t> letters_;
++  std::vector<Connection> connections_;
++};
++
++}  // namespace
++
++// driveConnectionsAsync(letters): each letter's share or local path, '' for none, null if unnamed.
++Napi::Value DriveConnectionsAsync(const Napi::CallbackInfo& info) {
++  auto env = info.Env();
++  std::vector<wchar_t> letters;
++  const bool isText = info.Length() > 0 && info[0].IsString();
++  if (isText) {
++    for (char16_t letter : info[0].As<Napi::String>().Utf16Value()) {
++      if (letter < u'A' || letter > u'Z') {
++        letters.clear();
++        break;
++      }
++      letters.push_back(static_cast<wchar_t>(letter));
++    }
++  }
++  if (letters.empty()) {
++    Napi::TypeError::New(env, "driveConnectionsAsync(letters: string) takes letters A-Z")
++        .ThrowAsJavaScriptException();
++    return env.Undefined();
++  }
++  auto* worker = new DriveConnectionsWorker(env, std::move(letters));
++  auto promise = worker->Promise();
++  worker->Queue();
++  return promise;
++}
+diff --git a/native/windows-security/src/drive-connection.h b/native/windows-security/src/drive-connection.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d8fc9ea5d521674a36e04773ef34bfbd17e3c04
+--- /dev/null
++++ b/native/windows-security/src/drive-connection.h
+@@ -0,0 +1,5 @@
++#pragma once
++
++#include <napi.h>
++
++Napi::Value DriveConnectionsAsync(const Napi::CallbackInfo& info);
+diff --git a/src/main/daemon/providers/wsl/daemon-wsl-passive-restore-hold.ts b/src/main/daemon/providers/wsl/daemon-wsl-passive-restore-hold.ts
+index 612319853a0259e47d02abc509337a3c0ac6a46e..09f59d6026c74cc56e8d023301399083a7503891 100644
+--- a/src/main/daemon/providers/wsl/daemon-wsl-passive-restore-hold.ts
++++ b/src/main/daemon/providers/wsl/daemon-wsl-passive-restore-hold.ts
+@@ -1,7 +1,11 @@
+ import { readWslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
+ import { wslDistroHoldMessage } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+ import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+-import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
++import {
++  isWslMappedDriveHeld,
++  wslMappedDriveDistroForPath
++} from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
++import { confirmWslMappedDriveLetterFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
+ import { reverifyWslMappedDrive } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
+ import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+@@ -103,7 +107,10 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
+           }),
+       retryUnverifiable: true
+     })
+-  let heldDistro = wslDistro
++  if (mappedPath && isWslMappedDriveHeld(mappedPath)) {
++    await confirmWslMappedDriveLetterFromGate(mappedPath)
++  }
++  let heldDistro = (mappedPath && wslMappedDriveDistroForPath(mappedPath)) ?? wslDistro
+   let state = await readState(heldDistro)
+   if (state !== 'running' && mappedPath) {
+     // Held on a saved drive answer: recheck where the drive maps (never opening it), and gate that.
+@@ -117,6 +124,9 @@ export async function holdPassiveRestoreOfStoppedWslDistro(
+       state = await readState(heldDistro)
+     }
+   }
++  if (state === 'running' && mappedPath && isWslMappedDriveHeld(mappedPath)) {
++    state = 'unverifiable'
++  }
+   if (state !== 'running') {
+     throw new Error(wslDistroHoldMessage(heldDistro, state))
+   }
+diff --git a/src/main/ipc/wsl/wsl-drive-project-handlers.ts b/src/main/ipc/wsl/wsl-drive-project-handlers.ts
+index 60b78b18968757724f37a0b767fa2f5a80eaccd8..de3bc247c43b4f9c1280c95fbfac2b17516d6877 100644
+--- a/src/main/ipc/wsl/wsl-drive-project-handlers.ts
++++ b/src/main/ipc/wsl/wsl-drive-project-handlers.ts
+@@ -14,6 +14,7 @@ import {
+   isWslMappedDriveLastKnownInWsl,
+   wslMappedDriveAnswers
+ } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
++import { isGuessedWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+ import {
+   alignWslDriveProjectLineEndings,
+   convertWslDriveProjectToWindowsGit,
+@@ -91,7 +92,11 @@ function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): v
+     const known = [
+       ...classified,
+       ...wslMappedDriveAnswers()
+-        .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
++        .filter(
++          (answer) =>
++            !isGuessedWslMappedDriveAnswer(answer) &&
++            !classified.some((kind) => kind.letter === answer.letter)
++        )
+         .map(({ letter, share }) => ({ letter, share }))
+     ]
+     // Settled answers only: an advisory must not start a classification of its own.
+diff --git a/src/main/runtime/session-tabs/chat/wsl-moved-chat-rewind-folder.test.ts b/src/main/runtime/session-tabs/chat/wsl-moved-chat-rewind-folder.test.ts
+index 24b6fff4e5f55ef78d5a4a9c1522d2d53441e443..187c1f9e3b8dd4c6f5841d03a984367411a4e304 100644
+--- a/src/main/runtime/session-tabs/chat/wsl-moved-chat-rewind-folder.test.ts
++++ b/src/main/runtime/session-tabs/chat/wsl-moved-chat-rewind-folder.test.ts
+@@ -15,6 +15,11 @@ import { tmpdir } from 'node:os'
+ import path from 'node:path'
+ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+ import Database from '../../../sqlite/sync-database'
++import {
++  resetWindowsSecurityLoadForTests,
++  setWindowsSecurityForTests
++} from '../../../../shared/secure-storage/windows-security-addon'
++import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+ import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/journal-domain-schema'
+ import { readJournalSqlDatabase } from '../../../native-chat/agent-session-journal/journal-sql-database-read'
+ import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
+@@ -45,19 +50,27 @@ vi.mock('../../../wsl/filesystem/drive-letter-kinds', async (importOriginal) =>
+ const UBUNTU = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+ const ON_LETTER = 'Z:\\repo-1'
+ const ON_SHARE = `${UBUNTU}\\repo-1`
+-const SAME_SHARE = async () => `Z||${UBUNTU}`
+-const OTHER_DISTRO = async () => 'Z||\\\\wsl.localhost\\Debian\\home\\dev'
++/** What this logon has at each letter: a share, '' for nothing, null when Windows can't name it. */
++let connected: Record<string, string | null> = {}
++const powershellFails = async () => null
+ const ITEM = agentJournalSubmissionKey('message-1')
+ 
+ const cleanups: (() => unknown)[] = []
+ beforeEach(() => {
+   driveKinds.clearDriveLetterKindsForTest()
++  connected = {}
++  setWindowsSecurityForTests({
++    ...createFakeWindowsSecurity(),
++    driveConnectionsAsync: async (letters) =>
++      [...letters].map((letter) => connected[letter] ?? null)
++  })
+   vi.spyOn(console, 'warn').mockImplementation(() => {})
+ })
+ afterEach(async () => {
+   for (const cleanup of cleanups.splice(0).toReversed()) {
+     await cleanup()
+   }
++  resetWindowsSecurityLoadForTests()
+   vi.restoreAllMocks()
+ })
+ 
+@@ -154,46 +167,57 @@ async function movedChat() {
+ const OTHER_UNTOUCHED = { file: 'other work\n', names: ['.git', 'file.txt', 'new.txt'] }
+ 
+ it.each([
+-  ['the same share', SAME_SHARE, ON_LETTER],
+-  ['another distro', OTHER_DISTRO, ON_SHARE],
+-  ['a local disk', async () => 'Z|Fixed|', ON_SHARE],
+-  ['a drive Windows cannot name', async () => 'Z|Network|', ON_SHARE],
+-  ['no drive', async () => 'Z|NoRootDirectory|', ON_SHARE],
+-  ['nothing: the lookup errors', () => Promise.reject(new Error('powershell')), ON_SHARE],
+-  ['nothing: the lookup times out', async () => null, ON_SHARE]
+-])('checkpoints and rewinds where the chat runs when Z: names %s', async (_state, says, runsIn) => {
+-  const chat = await movedChat()
+-  powershell.run = says
+-  if (says !== SAME_SHARE) {
+-    await chat.remapLetter()
+-  }
+-  await expect(chat.resume()).resolves.toBe(runsIn)
+-  await expect(chat.folder()).resolves.toBe(runsIn)
++  ['the same share', UBUNTU, powershellFails, ON_LETTER],
++  ['another distro', '\\\\wsl.localhost\\Debian\\home\\dev', powershellFails, ON_SHARE],
++  ['a local disk', 'D:\\', powershellFails, ON_SHARE],
++  ['a drive Windows cannot name', null, async () => 'Z|Network|', ON_SHARE],
++  ['no drive', '', async () => 'Z|NoRootDirectory|', ON_SHARE],
++  ['no drive, only its saved share', '', async () => `Z||${UBUNTU}`, ON_SHARE],
++  ['nothing: PowerShell errors', null, () => Promise.reject(new Error('powershell')), ON_SHARE],
++  ['nothing: PowerShell times out', null, powershellFails, ON_SHARE]
++])(
++  'checkpoints and rewinds where the chat runs when Z: names %s',
++  async (_state, z, run, runsIn) => {
++    const chat = await movedChat()
++    connected = { Z: z }
++    powershell.run = run
++    if (z !== UBUNTU) {
++      await chat.remapLetter()
++    }
++    await expect(chat.resume()).resolves.toBe(runsIn)
++    await expect(chat.folder()).resolves.toBe(runsIn)
+ 
+-  await chat.checkpoints.captureTurnBaseline('chat', 'message-1')
+-  await chat.agentEdits()
+-  if (says === SAME_SHARE) {
+-    await chat.remapLetter()
++    await chat.checkpoints.captureTurnBaseline('chat', 'message-1')
++    await chat.agentEdits()
++    if (z === UBUNTU) {
++      await chat.remapLetter()
++    }
++    await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
++      ok: true
++    })
++    await expect(chat.ownFile()).resolves.toBe('before\n')
++    await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
+   }
+-  await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
+-    ok: true
+-  })
+-  await expect(chat.ownFile()).resolves.toBe('before\n')
+-  await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
+-})
++)
+ 
+-it("stops reading through the letter once a lookup fails after one that named the chat's share", async () => {
++it('reads through the letter only while Windows names it, whatever PowerShell fails for', async () => {
+   const chat = await movedChat()
+-  powershell.run = SAME_SHARE
++  connected = { Z: UBUNTU, Y: null }
++  powershell.run = powershellFails
++  await driveKinds.classifyDriveLetters(['Y'])
+   await expect(chat.resume()).resolves.toBe(ON_LETTER)
+-  powershell.run = async () => null
++  await driveKinds.classifyDriveLetters(['Y'], undefined, 0)
++  await expect(chat.folder()).resolves.toBe(ON_LETTER)
++
++  // PowerShell is backing off, so nothing else can name Z:.
++  connected = { Z: null }
+   await expect(chat.resume()).resolves.toBe(ON_SHARE)
+   await expect(chat.folder()).resolves.toBe(ON_SHARE)
+ })
+ 
+ it('refuses to restore a checkpoint taken through the letter before the move', async () => {
+   const chat = await movedChat()
+-  powershell.run = SAME_SHARE
++  connected = { Z: UBUNTU }
+   await chat.resume()
+   const { checkpointFolder } = chat.deps
+   chat.deps.checkpointFolder = (_location, folder) => folder
+diff --git a/src/main/wsl/filesystem/drive-letter-kinds.test.ts b/src/main/wsl/filesystem/drive-letter-kinds.test.ts
+index 05efaed3b1513d185518b361147bbe974ba9cb7d..c59a2fa625d5a8842a558635ee0935d9fc0c5253 100644
+--- a/src/main/wsl/filesystem/drive-letter-kinds.test.ts
++++ b/src/main/wsl/filesystem/drive-letter-kinds.test.ts
+@@ -1,4 +1,9 @@
+-import { beforeEach, describe, expect, it, vi } from 'vitest'
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import {
++  resetWindowsSecurityLoadForTests,
++  setWindowsSecurityForTests
++} from '../../../shared/secure-storage/windows-security-addon'
++import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+ import {
+   wslDriveRuntimeAskDriveLetters,
+   wslDriveRuntimeAskProjects
+@@ -28,7 +33,11 @@ function askFor(letter: string, shares: Record<string, string | null>): string[]
+ }
+ 
+ describe('classifyDriveLetters', () => {
+-  beforeEach(() => clearDriveLetterKindsForTest())
++  beforeEach(() => {
++    clearDriveLetterKindsForTest()
++    setWindowsSecurityForTests(createFakeWindowsSecurity())
++  })
++  afterEach(() => resetWindowsSecurityLoadForTests())
+ 
+   it('settles a local disk and a saved mapping without reading a drive, and leaves the rest unknown', async () => {
+     const run = vi.fn(async (_script: string) => OUTPUT)
+@@ -118,6 +127,52 @@ describe('classifyDriveLetters', () => {
+     expect(run).toHaveBeenCalledTimes(2)
+   })
+ 
++  it('asks again after Windows gave no answer in time, but not while that lookup hangs', async () => {
++    let answer: (shares: (string | null)[]) => void = () => undefined
++    const lookup = vi.fn(
++      (_letters: string) => new Promise<(string | null)[]>((resolve) => (answer = resolve))
++    )
++    setWindowsSecurityForTests({ ...createFakeWindowsSecurity(), driveConnectionsAsync: lookup })
++    const run = vi.fn(async (_script: string) => 'D|Fixed|\r\nF|Network|')
++    const deps = { run, now: () => 0 }
++
++    // Unknown for this check only; the disk beside it is settled.
++    expect(await classifyDriveLetters(['D', 'F'], deps)).toEqual([{ letter: 'D', share: null }])
++    await classifyDriveLetters(['D', 'F'], deps)
++    expect(run).toHaveBeenCalledTimes(1)
++    expect(lookup).toHaveBeenCalledTimes(1)
++
++    answer([null])
++    await new Promise((resolve) => setImmediate(resolve))
++    lookup.mockResolvedValue(['\\\\wsl.localhost\\Ubuntu'])
++    expect(await classifyDriveLetters(['F'], deps)).toEqual([
++      { letter: 'F', share: '\\\\wsl.localhost\\Ubuntu' }
++    ])
++  })
++
++  it('names a subst letter from Windows while PowerShell never answers, and during its back-off', async () => {
++    const home = '\\\\wsl.localhost\\Ubuntu\\home'
++    setWindowsSecurityForTests({
++      ...createFakeWindowsSecurity(),
++      driveConnectionsAsync: async (letters) =>
++        [...letters].map((letter) => (letter === 'S' ? home : letter === 'D' ? 'D:' : ''))
++    })
++    let stop: (output: null) => void = () => undefined
++    const run = vi.fn((_script: string) => new Promise<null>((resolve) => (stop = resolve)))
++    const deps = { run, now: () => 0 }
++
++    const withMissing = classifyDriveLetters(['S', 'Z'], deps)
++    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
++    expect(await classifyDriveLetters(['S'], deps)).toEqual([{ letter: 'S', share: home }])
++
++    // Killed at its time limit: a letter first seen in the back-off is still named.
++    stop(null)
++    await withMissing
++    expect(await classifyDriveLetters(['D', 'Z'], deps)).toEqual([{ letter: 'D', share: null }])
++    expect(run).toHaveBeenCalledTimes(1)
++    expect(String(run.mock.calls[0]?.[0])).toContain("@('Z')")
++  })
++
+   it('keeps queued calls one run at a time when several wait on the same run', async () => {
+     const finishes: ((output: string) => void)[] = []
+     const run = vi.fn(
+@@ -126,6 +181,7 @@ describe('classifyDriveLetters', () => {
+     const calls = [['D'], ['E'], ['F']].map((letters) =>
+       classifyDriveLetters(letters, { run, now: () => 0 })
+     )
++    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+     finishes[0]?.('D|Fixed|')
+     // E's run starts; F must wait for it rather than start a second run beside it.
+     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+@@ -146,8 +202,7 @@ describe('classifyDriveLetters', () => {
+     const second = classifyDriveLetters(['D'], { run, now: () => 0 })
+     // Different letters queue behind the run in flight rather than start a second one beside it.
+     const third = classifyDriveLetters(['D', 'E'], { run, now: () => 0 })
+-    await Promise.resolve()
+-    expect(run).toHaveBeenCalledTimes(1)
++    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+     finish(OUTPUT)
+     await Promise.all([first, second])
+     // Only E is left for the queued call.
+@@ -170,7 +225,7 @@ describe('classifyDriveLetters', () => {
+     const lookups = [1, 2, 3].map(() =>
+       classifyDriveLetters(['D'], deps, Number.POSITIVE_INFINITY, 100)
+     )
+-    await Promise.resolve()
++    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+     clock = 200
+     finish(OUTPUT)
+     await Promise.all(lookups)
+diff --git a/src/main/wsl/filesystem/drive-letter-kinds.ts b/src/main/wsl/filesystem/drive-letter-kinds.ts
+index 87f776d58bd1cb2b785111e105b5d5062e68c4c5..04cab8c29345bd0141df97bbb66846d86f2671ea 100644
+--- a/src/main/wsl/filesystem/drive-letter-kinds.ts
++++ b/src/main/wsl/filesystem/drive-letter-kinds.ts
+@@ -3,9 +3,14 @@ import { runProcess } from '@orca/process-host'
+ import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
+ import {
+   rememberWslMappedDriveAbsent,
+-  rememberWslMappedDriveFailure,
+-  rememberWslMappedDriveRead
++  rememberWslMappedDriveRead,
++  rememberWslMappedDriveUnanswered
+ } from './wsl-mapped-drive-last-known'
++import {
++  isWindowsDriveLookupHanging,
++  readWindowsDriveConnections,
++  type WindowsDriveConnection
++} from './windows-drive-connections'
+ 
+ export type DriveLetterKind = { letter: string; share: string | null }
+ 
+@@ -13,20 +18,20 @@ const LETTER = /^[A-Z]$/
+ const FIRST_BACKOFF_MS = 60_000
+ const MAX_BACKOFF_MS = 30 * 60_000
+ const TIMEOUT_MS = 5_000
++// A recheck by age waits this long after Windows gave no answer in time; a direct ask does not.
++const UNANSWERED_RECHECK_MS = 60_000
+ 
+ /**
+- * HKCU\Network first; GetDriveType only for a letter with no saved mapping. A network letter mapped
+- * for this session only has no saved mapping, so its remote name comes from the connection list
+- * (WNetEnumResource), asked once per run. None of these opens the drive.
++ * HKCU\Network's saved mapping, or the device type of a letter without one, for letters this
++ * logon's own answer didn't settle. Opens no drive.
+  */
+ export function driveKindsScript(letters: readonly string[]): string {
+   const list = letters.map((letter) => `'${letter}'`).join(',')
+-  const sessionShare = `if ($t -eq 'Network') { if ($null -eq $n) { $n = @{}; try { $d = (New-Object -ComObject WScript.Network).EnumNetworkDrives(); for ($i = 0; $i -lt $d.Count(); $i += 2) { $k = "$($d.Item($i))".TrimEnd(':').ToUpper(); if ($k) { $n[$k] = $d.Item($i + 1) } } } catch {} }; $r = $n[$l] }`
+   // UTF-8 out, so a share named outside the console's code page reaches Node intact.
+-  return `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $n = $null; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; ${sessionShare}; "$l|$t|$r" } }`
++  return `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; "$l|$t|" } }`
+ }
+ 
+-/** A saved mapping names the share; a fixed or removable disk without one is local; anything else stays unknown. */
++/** A mapping names the share; a fixed or removable disk without one is local; anything else stays unknown. */
+ export function parseDriveKinds(output: string, letters: readonly string[]): DriveLetterKind[] {
+   const kinds: DriveLetterKind[] = []
+   for (const line of output.split(/\r?\n/)) {
+@@ -46,6 +51,14 @@ export function parseDriveKinds(output: string, letters: readonly string[]): Dri
+ // No drive there now (an unplugged disk, a removed subst), an optical drive or a RAM disk: never a WSL share.
+ const NEVER_WSL_TYPES = new Set(['NoRootDirectory', 'CDRom', 'Ram'])
+ 
++/** Letters with a saved or network mapping: only this logon's own answer can name those. */
++function mappedLetters(output: string, letters: readonly string[]): string[] {
++  return output.split(/\r?\n/).flatMap((line) => {
++    const [letter = '', type = '', remote = ''] = line.trim().split('|')
++    return (type === 'Network' || remote.trim()) && letters.includes(letter) ? [letter] : []
++  })
++}
++
+ /** Letters the script reports as no drive, an optical drive or a RAM disk: settled, never WSL. */
+ function neverWslLetters(output: string): Set<string> {
+   const letters = new Set<string>()
+@@ -80,38 +93,95 @@ const defaultDeps: DriveKindDeps = {
+  * Settled answers last the session unless a caller asks for fresher (a remap shows after restart or
+  * that age); a failed run backs off before it is tried again.
+  */
+-const answers = new Map<string, { kind: DriveLetterKind | null; at: number }>()
++const answers = new Map<
++  string,
++  // `connected`: this logon has it at the letter, not only a mapping saved in the registry.
++  { kind: DriveLetterKind | null; at: number; connected: boolean }
++>()
++// Letters the last lookup settled nothing for: an older answer may no longer hold.
++const unsettledLetters = new Set<string>()
++// When Windows last gave no answer in time for a letter; cleared by its next answer.
++const unansweredAt = new Map<string, number>()
+ let failure: { at: number; backoffMs: number } | null = null
+ let inFlight: Promise<void> | null = null
+ const unnamedWarned = new Set<string>()
+ 
++function isBackingOff(deps: DriveKindDeps): boolean {
++  return failure !== null && deps.now() - failure.at < failure.backoffMs
++}
++
++/** Windows first, in-process; PowerShell only for the letters it can't settle, so a slow one hides no answer. */
+ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<void> {
+-  const output = await deps.run(driveKindsScript(letters)).catch(() => null)
++  const connections = await readWindowsDriveConnections(letters)
++  const unsettled: string[] = []
++  for (const letter of letters) {
++    const connection = connections.get(letter)
++    if (typeof connection === 'object' || connection === 'local') {
++      settleDriveConnection(letter, connection, null, deps.now())
++    } else {
++      unsettled.push(letter)
++    }
++  }
++  if (unsettled.length === 0) {
++    return
++  }
++  if (isBackingOff(deps)) {
++    unsettled.forEach((letter) => unsettledLetters.add(letter))
++    return
++  }
++  const output = await deps.run(driveKindsScript(unsettled)).catch(() => null)
+   if (output === null) {
+     const backoffMs = Math.min((failure?.backoffMs ?? FIRST_BACKOFF_MS / 2) * 2, MAX_BACKOFF_MS)
+     failure = { at: deps.now(), backoffMs }
++    unsettled.forEach((letter) => unsettledLetters.add(letter))
+     return
+   }
+   failure = null
+-  const found = parseDriveKinds(output, letters)
++  const mapped = new Set(mappedLetters(output, unsettled))
++  const kinds = new Map(parseDriveKinds(output, unsettled).map((kind) => [kind.letter, kind]))
+   const neverWsl = neverWslLetters(output)
+   const at = deps.now()
+-  for (const letter of letters) {
+-    const kind = found.find((candidate) => candidate.letter === letter) ?? null
+-    answers.set(letter, { kind, at })
+-    // One answer per letter for every gate: a remap away from WSL replaces the stale share.
+-    if (kind) {
+-      rememberWslMappedDriveRead(letter, kind.share ?? `${letter}:\\`, at)
+-    } else if (neverWsl.has(letter)) {
+-      // Settles as outside WSL, but keeps a WSL answer: the letter may be a dropped session mapping.
+-      rememberWslMappedDriveAbsent(letter, at)
+-    } else {
+-      // Unnamed (a network drive Windows won't name without opening it): gates fail open.
+-      rememberWslMappedDriveFailure(letter, at)
+-      if (!unnamedWarned.has(letter)) {
+-        unnamedWarned.add(letter)
+-        console.warn(`[wsl] Drive ${letter}: could not be classified without opening it`)
+-      }
++  for (const letter of unsettled) {
++    const kind = kinds.get(letter)
++    const connection =
++      (mapped.has(letter) ? connections.get(letter) : undefined) ??
++      (kind ? 'local' : neverWsl.has(letter) ? 'absent' : 'unnamed')
++    settleDriveConnection(letter, connection, kind?.share ?? null, at)
++  }
++}
++
++/**
++ * What Windows says is at `letter` in this logon settles it. The mapping saved in the registry
++ * names it only when this logon has nothing there; with no current answer it has no name, and a
++ * saved or last answer in WSL only gates reads. One answer per letter for every gate.
++ */
++export function settleDriveConnection(
++  letter: string,
++  connection: WindowsDriveConnection,
++  saved: string | null,
++  at: number
++): void {
++  const share =
++    typeof connection === 'object' ? connection.share : connection === 'absent' ? saved : null
++  const kind = share !== null || connection === 'local' ? { letter, share } : null
++  unsettledLetters.delete(letter)
++  if (connection === 'unanswered') {
++    unansweredAt.set(letter, at)
++    answers.delete(letter)
++  } else {
++    unansweredAt.delete(letter)
++    answers.set(letter, { kind, at, connected: typeof connection === 'object' })
++  }
++  if (kind) {
++    rememberWslMappedDriveRead(letter, share ?? `${letter}:\\`, at)
++  } else if (connection === 'absent') {
++    // Settles as outside WSL, but keeps a WSL answer: the letter may be a dropped session mapping.
++    rememberWslMappedDriveAbsent(letter, at)
++  } else {
++    rememberWslMappedDriveUnanswered(letter, saved, at, connection !== 'unavailable')
++    if (connection !== 'unanswered' && !unnamedWarned.has(letter)) {
++      unnamedWarned.add(letter)
++      console.warn(`[wsl] Drive ${letter}: could not be classified without opening it`)
+     }
+   }
+ }
+@@ -131,15 +201,22 @@ export async function classifyDriveLetters(
+   )
+   const unsettled = (): string[] =>
+     letters.filter((letter) => {
++      const missedAt = unansweredAt.get(letter)
++      const byAge = maxAgeMs > 0 && Number.isFinite(maxAgeMs)
++      if (
++        missedAt !== undefined &&
++        (isWindowsDriveLookupHanging() || (byAge && deps.now() - missedAt < UNANSWERED_RECHECK_MS))
++      ) {
++        return false
++      }
+       const answer = answers.get(letter)
+       return !answer || deps.now() - answer.at >= maxAgeMs || answer.at < settledSince
+     })
+-  // Queued behind any run in flight; its answers may already cover these letters.
+-  while (inFlight) {
++  // Queued behind any run in flight, unless its answers already cover these letters.
++  while (inFlight && unsettled().length > 0) {
+     await inFlight
+   }
+-  const backingOff = failure !== null && deps.now() - failure.at < failure.backoffMs
+-  if (unsettled().length > 0 && !backingOff) {
++  if (unsettled().length > 0) {
+     inFlight = settle(unsettled(), deps).finally(() => {
+       inFlight = null
+     })
+@@ -156,9 +233,17 @@ export function driveLetterClassifiedAt(letter: string): number | undefined {
+   return answers.get(letter.toUpperCase())?.at
+ }
+ 
+-/** The share this session's last lookup named for `letter`; null for none, or once a lookup failed. */
++/** When `letter` was last asked about, answered or not. */
++export function driveLetterAskedAt(letter: string): number | undefined {
++  const key = letter.toUpperCase()
++  return unansweredAt.get(key) ?? answers.get(key)?.at
++}
++
++/** The share the last lookup found connected at `letter`; null for none, or when it settled nothing. */
+ export function driveLetterShareThisSession(letter: string): string | null {
+-  return failure ? null : (answers.get(letter.toUpperCase())?.kind?.share ?? null)
++  const key = letter.toUpperCase()
++  const answer = answers.get(key)
++  return answer?.connected && !unsettledLetters.has(key) ? (answer.kind?.share ?? null) : null
+ }
+ 
+ /** This session's classified letters; a letter the classifier couldn't name is left out. */
+@@ -168,6 +253,8 @@ export function settledDriveLetterKinds(): DriveLetterKind[] {
+ 
+ export function clearDriveLetterKindsForTest(): void {
+   answers.clear()
++  unansweredAt.clear()
++  unsettledLetters.clear()
+   unnamedWarned.clear()
+   failure = null
+   inFlight = null
+diff --git a/src/main/wsl/filesystem/windows-drive-connections.test.ts b/src/main/wsl/filesystem/windows-drive-connections.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..41a0c5eca59af27ad3c8c4d98794aa42391c49fe
+--- /dev/null
++++ b/src/main/wsl/filesystem/windows-drive-connections.test.ts
+@@ -0,0 +1,50 @@
++import { afterEach, expect, it, vi } from 'vitest'
++import {
++  resetWindowsSecurityLoadForTests,
++  setWindowsSecurityForTests
++} from '../../../shared/secure-storage/windows-security-addon'
++import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
++import { readWindowsDriveConnections } from './windows-drive-connections'
++
++afterEach(() => resetWindowsSecurityLoadForTests())
++
++it('stops waiting for a hung lookup, and starts no second one beside it', async () => {
++  let answer: (shares: (string | null)[]) => void = () => undefined
++  const lookup = vi.fn(
++    (_letters: string) => new Promise<(string | null)[]>((resolve) => (answer = resolve))
++  )
++  setWindowsSecurityForTests({ ...createFakeWindowsSecurity(), driveConnectionsAsync: lookup })
++
++  expect((await readWindowsDriveConnections(['Q'], 1)).get('Q')).toBe('unanswered')
++  expect((await readWindowsDriveConnections(['Q'])).get('Q')).toBe('unanswered')
++  expect(lookup).toHaveBeenCalledTimes(1)
++
++  answer([null])
++  await Promise.resolve()
++  lookup.mockResolvedValue(['\\\\wsl.localhost\\Ubuntu', null])
++  await vi.waitFor(async () =>
++    expect([...(await readWindowsDriveConnections(['Q', 'R']))]).toEqual([
++      ['Q', { share: '\\\\wsl.localhost\\Ubuntu' }],
++      ['R', 'unnamed']
++    ])
++  )
++})
++
++it('answers an overlapping lookup once the first is done, one at a time', async () => {
++  let running = 0
++  const lookup = vi.fn(async (letters: string) => {
++    expect(++running).toBe(1)
++    await new Promise((resolve) => setImmediate(resolve))
++    running -= 1
++    return [...letters].map((letter) => `\\\\nas\\${letter}`)
++  })
++  setWindowsSecurityForTests({ ...createFakeWindowsSecurity(), driveConnectionsAsync: lookup })
++  const answers = await Promise.all(
++    ['Q', 'R', 'S'].map((letter) => readWindowsDriveConnections([letter]))
++  )
++  expect(answers.map((answer) => [...answer.values()])).toEqual([
++    [{ share: '\\\\nas\\Q' }],
++    [{ share: '\\\\nas\\R' }],
++    [{ share: '\\\\nas\\S' }]
++  ])
++})
+diff --git a/src/main/wsl/filesystem/windows-drive-connections.ts b/src/main/wsl/filesystem/windows-drive-connections.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..75fa10ff6dff0add486e053162f6bd17578119c7
+--- /dev/null
++++ b/src/main/wsl/filesystem/windows-drive-connections.ts
+@@ -0,0 +1,71 @@
++/** What this logon has at a drive letter, asked of Windows without opening the drive. */
++import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
++import { loadWindowsSecurityAsync } from '../../../shared/secure-storage/windows-security-addon'
++
++const TIMEOUT_MS = 2_000
++
++/**
++ * `local`: a disk or folder of this computer. `absent`: this logon has nothing at the letter.
++ * `unnamed`: Windows can't name what is there. `unanswered`: it didn't say in time; ask again.
++ * `unavailable`: Orca can't ask it at all in this session.
++ */
++export type WindowsDriveConnection =
++  | { share: string }
++  | 'local'
++  | 'absent'
++  | 'unnamed'
++  | 'unanswered'
++  | 'unavailable'
++
++// A hung network provider pins one native thread, so lookups run one at a time.
++let pending: { settled: Promise<unknown>; overdue: boolean } | null = null
++
++export function isWindowsDriveLookupHanging(): boolean {
++  return pending?.overdue === true
++}
++
++/** One answer per letter, within `timeoutMs`; waits for a lookup in flight unless that one hangs. */
++export async function readWindowsDriveConnections(
++  letters: readonly string[],
++  timeoutMs = TIMEOUT_MS
++): Promise<ReadonlyMap<string, WindowsDriveConnection>> {
++  const all = (connection: WindowsDriveConnection): ReadonlyMap<string, WindowsDriveConnection> =>
++    new Map(letters.map((letter) => [letter, connection]))
++  if (letters.length === 0) {
++    return new Map()
++  }
++  const loaded = await loadWindowsSecurityAsync()
++  if ('error' in loaded || !loaded.addon.hasNativeExport('driveConnectionsAsync')) {
++    return all('unavailable')
++  }
++  const deadline = performance.now() + timeoutMs
++  while (pending) {
++    const settled = pending.settled.then(() => true)
++    if (pending.overdue || !(await withTimeout(settled, deadline - performance.now(), false))) {
++      return all('unanswered')
++    }
++  }
++  const lookup = loaded.addon.driveConnectionsAsync(letters.join('')).catch((error: unknown) => {
++    console.warn('[wsl] Windows could not name the network drives:', error)
++    return null
++  })
++  const entry = { settled: lookup.finally(() => (pending = null)), overdue: false }
++  pending = entry
++  const found = await withTimeout(lookup, deadline - performance.now(), null)
++  if (!found) {
++    entry.overdue = true
++    return all('unanswered')
++  }
++  return new Map(letters.map((letter, index) => [letter, connectionOf(found[index])]))
++}
++
++function connectionOf(answer: string | null | undefined): WindowsDriveConnection {
++  if (answer === '') {
++    return 'absent'
++  }
++  const target = answer?.replace(/\\+$/, '')
++  if (!target) {
++    return 'unnamed'
++  }
++  return target.startsWith('\\\\') ? { share: target } : 'local'
++}
+diff --git a/src/main/wsl/filesystem/windows-drive-connections.win32.test.ts b/src/main/wsl/filesystem/windows-drive-connections.win32.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..930d2173f22b8f49fc1778702fcfe0bd11d38aa3
+--- /dev/null
++++ b/src/main/wsl/filesystem/windows-drive-connections.win32.test.ts
+@@ -0,0 +1,63 @@
++import { execFileSync } from 'node:child_process'
++import { existsSync } from 'node:fs'
++import { afterEach, describe, expect, it } from 'vitest'
++import { readWindowsDriveConnections } from './windows-drive-connections'
++
++// Only Windows can prove the addon reads real mappings; admin shares need elevation, which CI has.
++const describeInWindowsCi =
++  process.platform === 'win32' && process.env.CI ? describe : describe.skip
++const SHARE = '\\\\localhost\\C$'
++
++function run(program: string, args: string[]): void {
++  execFileSync(program, args, { stdio: 'pipe', windowsHide: true })
++}
++
++describeInWindowsCi('network drive letters against the real addon', () => {
++  const cleanups: (() => void)[] = []
++  afterEach(() => {
++    for (const cleanup of cleanups.splice(0).toReversed()) {
++      cleanup()
++    }
++  })
++
++  it('answers for this logon, whatever mapping is saved', async () => {
++    const [mapped, onShare, chained, local, savedOnly] = [...'QRSTUVWXYZ'].filter(
++      (letter) => !existsSync(`${letter}:\\`)
++    )
++    run('net', ['use', `${mapped}:`, SHARE, '/persistent:no'])
++    cleanups.push(() => run('net', ['use', `${mapped}:`, '/delete', '/y']))
++    for (const [letter, target] of [
++      [onShare, `${SHARE}\\Windows`],
++      [chained, `${mapped}:\\Windows`],
++      [local, 'C:\\Windows']
++    ]) {
++      run('subst', [`${letter}:`, target])
++      cleanups.push(() => run('subst', [`${letter}:`, '/D']))
++    }
++
++    // Out-of-date saved mappings: two this session overrides, and one it has nothing for.
++    for (const letter of [mapped, local, savedOnly]) {
++      const key = `HKCU\\Network\\${letter}`
++      run('reg', ['add', key, '/v', 'RemotePath', '/d', '\\\\localhost\\saved', '/f'])
++      cleanups.push(() => run('reg', ['delete', key, '/f']))
++    }
++
++    const connections = await readWindowsDriveConnections([
++      mapped,
++      onShare,
++      chained,
++      local,
++      savedOnly,
++      'C'
++    ])
++
++    expect(Object.fromEntries(connections)).toEqual({
++      [mapped]: { share: SHARE },
++      [onShare]: { share: `${SHARE}\\Windows` },
++      [chained]: { share: `${SHARE}\\Windows` },
++      [local]: 'local',
++      [savedOnly]: 'absent',
++      C: 'local'
++    })
++  })
++})
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-answer-states.test.ts b/src/main/wsl/filesystem/wsl-mapped-drive-answer-states.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4fa3fd6e936fa1271b545f934b2f236bc1bdf79
+--- /dev/null
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-answer-states.test.ts
+@@ -0,0 +1,99 @@
++import { expect, it, vi } from 'vitest'
++import type * as DistroGate from '../discovery/wsl-background-distro-gate'
++import {
++  installMappedDriveClassifierHarness,
++  logonMaps,
++  type RunResult,
++  type WslSetup
++} from './wsl-mapped-drive-classifier-test-harness'
++
++const { readState, runProcess, saved, wsl } = vi.hoisted(() => ({
++  readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
++  runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
++    code: 0,
++    timedOut: false,
++    stdout: ''
++  })),
++  // HKCU\Network\K\RemotePath.
++  saved: { share: '' },
++  wsl: ((): WslSetup => ({
++    installation: 'present',
++    distros: ['Ubuntu', 'Debian'],
++    probe: null,
++    registryReadable: true
++  }))()
++}))
++
++vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
++  ...(await importOriginal<typeof DistroGate>()),
++  readWslDistroRunningState: readState
++}))
++vi.mock('../../windows/windows-native-registry', () => ({
++  loadWindowsNativeRegistry: () => ({
++    HK: { CU: 1, LM: 2 },
++    getRegistryKey: (_root: number, path: string) =>
++      saved.share && path === 'Network\\K'
++        ? { RemotePath: { name: 'RemotePath', type: 1, value: saved.share } }
++        : null
++  })
++}))
++vi.mock('@orca/process-host', () => ({ runProcess }))
++vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
++vi.mock('../discovery/wsl-installation', () => ({
++  peekWslInstallation: () => wsl.installation,
++  readWslInstallation: async () => wsl.installation,
++  wslServiceRegistryReadable: () => wsl.registryReadable
++}))
++vi.mock('../discovery/distro-catalog', () => ({ getCachedWslDistros: () => wsl.distros }))
++
++const { classifierSays } = installMappedDriveClassifierHarness({ readState, runProcess, wsl })
++
++// Ubuntu runs and Debian is stopped, so an allowed or held Ubuntu shows whether the name is trusted.
++const UBUNTU = '\\\\wsl.localhost\\Ubuntu'
++const DEBIAN = '\\\\wsl.localhost\\Debian'
++const NAS = '\\\\nas\\projects'
++
++it.each([
++  // Windows now, saved mapping, last answer | name for moves and resumes | background reads
++  [UBUNTU, DEBIAN, DEBIAN, UBUNTU, 'allowed'],
++  [DEBIAN, UBUNTU, UBUNTU, DEBIAN, 'stopped'],
++  [NAS, DEBIAN, DEBIAN, NAS, 'allowed'],
++  ['C:\\work', DEBIAN, DEBIAN, 'this computer', 'allowed'],
++  ['nothing', UBUNTU, null, UBUNTU, 'allowed'],
++  ['nothing', DEBIAN, UBUNTU, DEBIAN, 'stopped'],
++  ['nothing', NAS, DEBIAN, NAS, 'allowed'],
++  ['nothing', null, DEBIAN, 'unknown', 'stopped'],
++  ['nothing', null, null, 'unknown', 'allowed'],
++  ['no answer', UBUNTU, null, 'unknown', 'unverifiable'],
++  ['no answer', NAS, UBUNTU, 'unknown', 'unverifiable'],
++  ['no answer', null, UBUNTU, 'unknown', 'unverifiable'],
++  ['no answer', null, null, 'unknown', 'allowed'],
++  ['no answer', NAS, null, 'unknown', 'allowed'],
++  ["can't name it", UBUNTU, null, 'unknown', 'unverifiable'],
++  ["can't name it", null, null, 'unknown', 'allowed'],
++  ['no addon', DEBIAN, null, 'unknown', 'stopped'],
++  ['no addon', UBUNTU, null, 'unknown', 'allowed'],
++  ['no addon', null, DEBIAN, 'unknown', 'stopped'],
++  ['no addon', null, null, 'unknown', 'allowed']
++])('Windows: %s, saved: %s, last: %s -> %s, reads %s', async (now, saves, last, name, reads) => {
++  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
++  readState.mockImplementation(async (distro) => (distro === 'Ubuntu' ? 'running' : 'stopped'))
++  saved.share = saves ?? ''
++  classifierSays(saves ? `K||${saves}` : 'K|Network|')
++  const answer = now === 'nothing' ? '' : now === "can't name it" ? null : now
++  await logonMaps(now === 'no answer' || now === 'no addon' ? now : { K: answer })
++  const lastKnown = await import('./wsl-mapped-drive-last-known')
++  lastKnown.seedWslMappedDriveAnswers(
++    last ? [{ letter: 'K', share: last, at: 1, lookup: 'read' }] : []
++  )
++  const kinds = await import('./drive-letter-kinds')
++
++  const named = (await kinds.classifyDriveLetters(['K'])).map(
++    ({ share }) => share ?? 'this computer'
++  )
++  expect(named).toEqual(name === 'unknown' ? [] : [name])
++  expect(kinds.settledDriveLetterKinds()).toHaveLength(named.length)
++
++  const gate = await import('./wsl-unc-access-gate')
++  expect((await gate.blockedWslDistroForPath('K:\\src'))?.state ?? 'allowed').toBe(reads)
++})
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-classifier-test-harness.ts b/src/main/wsl/filesystem/wsl-mapped-drive-classifier-test-harness.ts
+index 77d2ef9fcb60b7c69da05bfb5d71c8dd308d89d2..34de52f66f6fb1981eae60fae219eb63a662416f 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-classifier-test-harness.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-classifier-test-harness.ts
+@@ -16,6 +16,25 @@ export type WslSetup = {
+ 
+ export const SHARE = '\\\\wsl.localhost\\orca-qa-own'
+ 
++/** What Windows says this logon maps; a letter left out has nothing there, so a saved mapping stands. */
++export async function logonMaps(
++  shares: Record<string, string | null> | 'no answer' | 'no addon'
++): Promise<void> {
++  const security = await import('../../../shared/secure-storage/windows-security-addon')
++  const { createFakeWindowsSecurity } =
++    await import('../../../shared/secure-storage/windows-security-addon.test-fixture')
++  security.setWindowsSecurityForTests({
++    ...createFakeWindowsSecurity(),
++    hasNativeExport: () => shares !== 'no addon',
++    driveConnectionsAsync: async (letters) => {
++      if (typeof shares === 'string') {
++        throw new Error(shares)
++      }
++      return [...letters].map((letter) => (letter in shares ? shares[letter] : ''))
++    }
++  })
++}
++
+ type Mocks = {
+   readState: Mock<(distro: string) => Promise<'running' | 'stopped'>>
+   runProcess: Mock<(request: { args: string[] }) => Promise<RunResult>>
+@@ -61,6 +80,7 @@ export function installMappedDriveClassifierHarness({ readState, runProcess, wsl
+     // As main's Windows startup does: the gate's mapped-drive checks.
+     const checks = await import('./wsl-mapped-drive-check-install')
+     checks.installMainWslMappedDriveChecks()
++    await logonMaps({})
+     const lastKnown = await import('./wsl-mapped-drive-last-known')
+     lastKnown.seedWslMappedDriveAnswers([
+       { letter: 'L', share: SHARE, at: 1, lookup: 'read' },
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-last-known-read.ts b/src/main/wsl/filesystem/wsl-mapped-drive-last-known-read.ts
+index 4a0c97c8d39743a5034996d5cf0c00530b3b037c..24e42e795d66872b5137f8ec0e9ca3633c27f27d 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-last-known-read.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-last-known-read.ts
+@@ -5,7 +5,10 @@
+ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+ import { recheckWslMappedDriveLetterFromGate } from './wsl-mapped-drive-gate-checks'
+ 
+-/** `read`: Windows answered; `failed`: the lookup errored. Absent on answers saved before either. */
++/**
++ * `read`: Windows answered; `failed`: the lookup errored, or gave no answer. A share beside `failed`
++ * is only a guess: it gates reads, but names the drive for nothing else. Absent on older answers.
++ */
+ export type WslMappedDriveLookup = 'read' | 'failed'
+ 
+ /** A letter's settled answer: the share it maps to (null: nowhere), when, and how it was learned. */
+@@ -22,13 +25,28 @@ type Known = Omit<WslMappedDriveAnswer, 'letter'>
+ export const lastKnownWslMappedDrives = new Map<string, Known>()
+ const lastKnown = lastKnownWslMappedDrives
+ 
++/**
++ * Letters Windows gave no answer for, with a guess in WSL: background reads wait whether or not the
++ * guessed distro runs, as the drive may lead to a stopped one now. This session only.
++ */
++export const heldWslMappedDrives = new Set<string>()
++
++export function isWslMappedDriveHeld(path: string): boolean {
++  const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]
++  return letter !== undefined && heldWslMappedDrives.has(letter.toUpperCase())
++}
++
++export function isGuessedWslMappedDriveAnswer({ share, lookup }: Omit<Known, 'at'>): boolean {
++  return share !== null && lookup === 'failed'
++}
++
+ export function isWslShare(share: string | null): share is string {
+   return share !== null && parseWslUncPath(share) !== null
+ }
+ 
+ /**
+- * The letter's last answer, never read here; null before any lookup of it settled, when it is
+- * older than `maxAgeMs`, or dated after `now` (a clock that moved back can't vouch for it).
++ * The letter's last answer, never read here; null before any lookup of it settled, when only a
++ * guess is left, when it is older than `maxAgeMs`, or dated after `now` (a clock that moved back can't vouch for it).
+  */
+ export function wslMappedDriveLastKnownShare(
+   letter: string,
+@@ -36,7 +54,10 @@ export function wslMappedDriveLastKnownShare(
+   now: number = Date.now()
+ ): { share: string | null; lookup?: WslMappedDriveLookup } | null {
+   const known = lastKnown.get(letter.toUpperCase())
+-  return known && known.at <= now && now - known.at < maxAgeMs
++  return known &&
++    !isGuessedWslMappedDriveAnswer(known) &&
++    known.at <= now &&
++    now - known.at < maxAgeMs
+     ? { share: known.share, lookup: known.lookup }
+     : null
+ }
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-last-known.ts b/src/main/wsl/filesystem/wsl-mapped-drive-last-known.ts
+index c47689a22e246f07b35762f6048e1a728506103f..4e0f6d7b488e006ea62addbf3af510abcd1ef6d4 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-last-known.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-last-known.ts
+@@ -3,6 +3,7 @@
+  * Background paths read only these, never a drive (a mapped share's read can boot its distro).
+  */
+ import {
++  heldWslMappedDrives,
+   isWslShare,
+   lastKnownWslMappedDrives,
+   type WslMappedDriveAnswer
+@@ -26,6 +27,7 @@ let answerSink: ((answers: WslMappedDriveAnswer[]) => void) | null = null
+ let settledListeners: (() => void)[] = []
+ 
+ function settle(key: string, known: Known): void {
++  heldWslMappedDrives.delete(key)
+   lastKnown.set(key, known)
+   answerSink?.(wslMappedDriveAnswers())
+   const listeners = settledListeners
+@@ -63,6 +65,7 @@ export function rememberWslMappedDriveFailure(key: string, at: number): boolean
+  * date. A reboot drops a session-only mapping until it is re-mapped, so that answer stands; true then.
+  */
+ export function rememberWslMappedDriveAbsent(key: string, at: number): boolean {
++  heldWslMappedDrives.delete(key)
+   if (isWslShare(lastKnown.get(key)?.share ?? null)) {
+     return true
+   }
+@@ -70,6 +73,27 @@ export function rememberWslMappedDriveAbsent(key: string, at: number): boolean {
+   return false
+ }
+ 
++/**
++ * Windows couldn't say what is at the letter now. The mapping saved in Windows, else the last
++ * answer, stays as a guess when it is in WSL; `hold` keeps reads waiting until Windows answers.
++ */
++export function rememberWslMappedDriveUnanswered(
++  key: string,
++  saved: string | null,
++  at: number,
++  hold: boolean
++): void {
++  const share = [saved, lastKnown.get(key)?.share ?? null].find(isWslShare)
++  if (!share) {
++    rememberWslMappedDriveFailure(key, at)
++    return
++  }
++  settle(key, { share: share.replace(/[\\/]+$/, ''), at, lookup: 'failed' })
++  if (hold) {
++    heldWslMappedDrives.add(key)
++  }
++}
++
+ export function setWslMappedDriveAnswerSink(
+   sink: ((answers: WslMappedDriveAnswer[]) => void) | null
+ ): void {
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-recheck.test.ts b/src/main/wsl/filesystem/wsl-mapped-drive-recheck.test.ts
+index e9a20754bfcb0d1ed2f63de05b30005444cde064..b37a1d28d59a7400e0ed1e281138f7570d39be62 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-recheck.test.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-recheck.test.ts
+@@ -4,7 +4,8 @@ import {
+   SHARE,
+   installMappedDriveClassifierHarness,
+   type RunResult,
+-  type WslSetup
++  type WslSetup,
++  logonMaps
+ } from './wsl-mapped-drive-classifier-test-harness'
+ 
+ const { readState, runProcess } = vi.hoisted(() => ({
+@@ -71,6 +72,7 @@ describe('mid-session rechecks', () => {
+     const lastKnown = await import('./wsl-mapped-drive-last-known')
+     lastKnown.seedWslMappedDriveAnswers([{ letter: 'D', share: null, at: 1, lookup: 'read' }])
+     classifierSays(`D||${SHARE}`)
++    await logonMaps({})
+     const startup = await import('./wsl-mapped-drive-startup')
+     await startup.loadWslMappedDriveStartup('/nonexistent/orca-user-data')
+     const gate = await import('./wsl-unc-access-gate')
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-remap-recheck.test.ts b/src/main/wsl/filesystem/wsl-mapped-drive-remap-recheck.test.ts
+index aff7d921f3ce95650d1a028ef2cd3a3d5bc2f184..3c7a3fb5ee0ea24e9a80ca5a57ab87582e8f2482 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-remap-recheck.test.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-remap-recheck.test.ts
+@@ -3,6 +3,7 @@ import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+ import type * as RunningCache from '../discovery/wsl-running-distro-cache'
+ import {
+   installMappedDriveClassifierHarness,
++  logonMaps,
+   type RunResult,
+   type WslSetup
+ } from './wsl-mapped-drive-classifier-test-harness'
+@@ -17,7 +18,7 @@ const { readState, runProcess, seenRunning, persistent, listing, registryReads }
+     persistent: new Map<string, string>(),
+     registryReads: { count: 0 },
+     readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
+-    // The classifier's PowerShell: the registry and connection list, never the drive.
++    // The classifier's PowerShell: the registry and device type, never the drive.
+     runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
+       code: 0,
+       timedOut: false,
+@@ -366,6 +367,59 @@ describe('a drive saved as a running distro share', () => {
+   })
+ })
+ 
++describe('a saved mapping this logon overrides with a session-only one', () => {
++  it('is known by the session one at launch, so a stopped distro is not read', async () => {
++    persistent.set('L', UBUNTU)
++    await logonMaps({ L: DEBIAN })
++    await classifiedAsUbuntu(['L'])
++    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
++  })
++
++  it('keeps that answer over the saved one, without a classifier run per read', async () => {
++    readState.mockResolvedValue('running')
++    persistent.set('L', UBUNTU)
++    await logonMaps({ L: DEBIAN })
++    await classifiedAsUbuntu(['L'])
++    classifierSays(`L||${UBUNTU}`)
++    seenRunning.add('Debian')
++    await readStorm(10, ['L'])
++    const lastKnown = await import('./wsl-mapped-drive-last-known')
++    expect(lastKnown.wslMappedDriveDistroForPath('L:\\src')).toBe('Debian')
++    expect(runProcess.mock.calls.length).toBeLessThanOrEqual(1)
++  })
++
++  it('is noticed mid-session with the saved one unchanged, and no process', async () => {
++    await classifiedAsUbuntu(['L'], { persistent: true })
++    // Outside Orca: `net use L: \\\\wsl.localhost\\Debian /persistent:no`.
++    await logonMaps({ L: DEBIAN })
++    vi.setSystemTime(START + MINUTE)
++    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
++    expect(runProcess).not.toHaveBeenCalled()
++  })
++
++  it('holds a read that overlaps the question, and asks again when it got no answer', async () => {
++    await classifiedAsUbuntu(['L'], { persistent: true })
++    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
++    await logonMaps('no answer')
++    vi.setSystemTime(START + MINUTE)
++    const both = await Promise.all([refusedRead('L:\\src\\a'), refusedRead('L:\\src\\b')])
++    expect(both.map(({ read }) => read)).toEqual([false, false])
++    // Still held just after, though Ubuntu, the last answer, runs.
++    expect((await refusedRead('L:\\src\\a')).read).toBe(false)
++    const { settledDriveLetterKinds } = await import('./drive-letter-kinds')
++    expect(settledDriveLetterKinds()).toEqual([])
++    const { holdPassiveRestoreOfStoppedWslDistro } =
++      await import('../../daemon/providers/wsl/daemon-wsl-passive-restore-hold')
++    const restore = { wslPassiveRestore: true as const, sessionId: 's1', cwd: 'L:\\src' }
++    await expect(holdPassiveRestoreOfStoppedWslDistro(restore, undefined)).rejects.toThrow()
++
++    await logonMaps({ L: DEBIAN })
++    vi.setSystemTime(START + MINUTE + 1_000)
++    expect(await refusedRead('L:\\src\\a')).toEqual({ distro: 'Debian', read: false })
++    expect(runProcess).not.toHaveBeenCalled()
++  })
++})
++
+ describe('a drive saved as a stopped distro share', () => {
+   it.each([
+     ['a recent running list', true],
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-stopped-distro.test.ts b/src/main/wsl/filesystem/wsl-mapped-drive-stopped-distro.test.ts
+index 12e22597302df46c9ab802cf8b3ade1083d11b55..05458d9a8207990b47c903f8ee72702a4dd83be2 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-stopped-distro.test.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-stopped-distro.test.ts
+@@ -1,12 +1,13 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+ import type * as DistroGate from '../discovery/wsl-background-distro-gate'
++import { logonMaps } from './wsl-mapped-drive-classifier-test-harness'
+ 
+ type RunningState = 'running' | 'stopped' | 'unverifiable'
+ type RunResult = { code: number; timedOut: boolean; stdout: string }
+ 
+ const { readState, runProcess } = vi.hoisted(() => ({
+   readState: vi.fn(async (_distro: string): Promise<RunningState> => 'stopped'),
+-  // The classifier's PowerShell: the registry and connection list, never the drive.
++  // The classifier's PowerShell: the registry and device type, never the drive.
+   runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
+     code: 0,
+     timedOut: false,
+@@ -38,6 +39,7 @@ beforeEach(async () => {
+   readState.mockReset().mockResolvedValue('stopped')
+   runProcess.mockReset()
+   classifierSays(`L||${SHARE}`)
++  await logonMaps({})
+   Object.defineProperty(process, 'platform', { value: 'win32' })
+   // As main's Windows startup does: the gate's mapped-drive checks.
+   const checks = await import('./wsl-mapped-drive-check-install')
+@@ -146,6 +148,7 @@ describe('a project on a drive letter mapped to a stopped distro', () => {
+     )
+     classifierSays('L||\\\\nas\\projects')
+     vi.resetModules()
++    await logonMaps({})
+     const relaunched = await import('../../daemon/providers/wsl/daemon-wsl-passive-restore-hold')
+     const lastKnown = await import('./wsl-mapped-drive-last-known')
+     lastKnown.seedWslMappedDriveAnswers([{ letter: 'L', share: SHARE, at: 1, lookup: 'read' }])
+@@ -247,17 +250,18 @@ describe('user acts and live shells on the drive', () => {
+ })
+ 
+ describe('classifying project drive letters at launch', () => {
+-  it('names a session-only network drive from the connection list, as WSL', async () => {
+-    classifierSays(`M|Network|${SHARE}`)
++  it('names a session-only network drive as this logon maps it, as WSL', async () => {
++    classifierSays('D|Fixed|\r\nM|Network|')
++    await logonMaps({ M: SHARE })
+     const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
+     const lastKnown = await import('./wsl-mapped-drive-last-known')
+-    await classifyProjectDriveLetters(['M:\\src\\app'])
++    await classifyProjectDriveLetters(['D:\\src\\app', 'M:\\src\\app'])
+     expect(lastKnown.wslMappedDriveDistroForPath('M:\\src\\app')).toBe('orca-qa-own')
+-    expect(String(runProcess.mock.calls[0]?.[0].args.at(-1))).toContain('EnumNetworkDrives')
+   })
+ 
+   it('fails open for a network drive it cannot name, and says so once', async () => {
+     classifierSays('M|Network|')
++    await logonMaps({ M: null })
+     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+     const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
+     const gate = await import('./wsl-unc-access-gate')
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-verification.ts b/src/main/wsl/filesystem/wsl-mapped-drive-verification.ts
+index 289b6cf332b212dbf0bd0e6d1e6810324a3d0d26..2f7767f10c1120c89668d286866a1065d7e87343 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-verification.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-verification.ts
+@@ -1,6 +1,6 @@
+ /**
+  * Keeps each drive letter's saved answer true without opening the drive: the classifier reads the
+- * registry and the connection list, never the share, so a stopped distro stays stopped.
++ * registry and this logon's drive names, never the share, so a stopped distro stays stopped.
+  */
+ import { getCachedWslDistros } from '../discovery/distro-catalog'
+ import {
+diff --git a/src/main/wsl/filesystem/wsl-mapped-drive-wsl-letter-recheck.ts b/src/main/wsl/filesystem/wsl-mapped-drive-wsl-letter-recheck.ts
+index 94869900ac326f68866b353c6ec185f26bb9180c..df24ab766379f3836049b4404fce9e9869100622 100644
+--- a/src/main/wsl/filesystem/wsl-mapped-drive-wsl-letter-recheck.ts
++++ b/src/main/wsl/filesystem/wsl-mapped-drive-wsl-letter-recheck.ts
+@@ -2,22 +2,29 @@
+  * Notices a drive letter saved as a distro share being remapped mid-session (to another distro's
+  * share, or off WSL) without ever opening the drive. A persistent mapping is compared in-process
+  * against HKCU\Network\<letter>\RemotePath, the value `net use /persistent:yes` and Explorer's
+- * "Reconnect at sign-in" write (and the classifier's script reads first), so no process runs
+- * until it differs; a gate then waits for that run. A session-only mapping or a subst has no such
+- * key: those are caught only by a timed classifier run in the background, and only while another
+- * distro may be stopped, since a remap to a running distro boots nothing.
++ * "Reconnect at sign-in" write, so no process runs until it differs; a gate then waits for that
++ * run. A session-only mapping or a subst can leave that key as it was, or has none: those are
++ * caught only by a timed check in the background (in-process while the key matches, else a
++ * classifier run), and only while another distro may be stopped, since a remap to a running distro
++ * boots nothing.
+  */
+ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+ import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
+ import { getCachedWslDistros } from '../discovery/distro-catalog'
+ import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-running-distro-cache'
+ import { peekWslInstallation } from '../discovery/wsl-installation'
+-import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
+ import {
+-  rememberWslMappedDriveRead,
++  classifyDriveLetters,
++  driveLetterAskedAt,
++  driveLetterClassifiedAt,
++  settleDriveConnection
++} from './drive-letter-kinds'
++import { readWindowsDriveConnections } from './windows-drive-connections'
++import {
+   wslMappedDriveAnswers,
+   wslMappedDriveLastKnownWslShare
+ } from './wsl-mapped-drive-last-known'
++import { isWslMappedDriveHeld } from './wsl-mapped-drive-last-known-read'
+ import { isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
+ 
+ const MINUTE = 60_000
+@@ -43,6 +50,13 @@ const registryReads = new Map<string, { read: RegistryRead; at: number }>()
+ // Letters whose persistent mapping was seen since their last run: its key vanishing is a remap
+ // (`net use L: /delete`, then a subst or a session-only mapping) even where the timer never runs.
+ const seenPersistent = new Set<string>()
++// The registry share this logon's own mapping of a letter overruled: no reason to ask again.
++const overruled = new Map<string, string>()
++// One in-process question per letter; a read that overlaps it waits for the same answer.
++const asking = new Map<string, Promise<void>>()
++
++/** A letter Windows gave no answer for is asked about again by the next read, but not in a loop. */
++const REASK_MS = 1_000
+ 
+ /** The persistent mapping's remote path, read in-process (microseconds, no process); never opens the drive. */
+ function readRegistryShareUncached(letter: string): RegistryRead {
+@@ -129,32 +143,39 @@ function timerIntervalMs(letter: string, savedDistro: string): number | null {
+   return Math.min(base * 2 ** (misses.get(letter) ?? 0), TIMER_MAX_MS)
+ }
+ 
+-type DueReason = 'mismatch' | 'adopt' | 'timer' | null
++type DueReason = 'mismatch' | 'session' | 'timer' | null
+ 
+ /**
+  * Whether `letter`, saved as a distro share, is due a classifier run now: `mismatch` when its
+- * persistent mapping names another share or has vanished since seen, `adopt` when it names another
+- * share right after a run (take the registry's answer, no run), `timer` when it has none and its
+- * timer is up.
++ * persistent mapping names another share or has vanished since seen, `session` when only Windows
++ * need be asked, in-process (another share right after a run, or the same one for a while), `timer`
++ * when this logon's own mapping is the answer and its timer is up.
+  */
+ function dueReason(letter: string, now: number): DueReason {
+   const saved = wslMappedDriveLastKnownWslShare(letter)
++  if (saved && isWslMappedDriveHeld(`${letter}:`)) {
++    const askedAt = driveLetterAskedAt(letter) ?? 0
++    return asking.has(letter) || now - askedAt >= REASK_MS || now < askedAt ? 'session' : null
++  }
+   const distro = saved ? parseWslUncPath(saved)?.distro : undefined
+   // A held-stopped saved distro is already refused; its refusal re-verifies on its own cadence.
+   if (!saved || !distro || isWslDistroStoppedHeld(distro)) {
+     return null
+   }
+-  const at = driveLetterClassifiedAt(letter)
++  const at = driveLetterAskedAt(letter)
+   const age = at === undefined ? Number.POSITIVE_INFINITY : now - at
+   const persistent = readRegistryShare(letter, now)
+   if (typeof persistent === 'object') {
+     seenPersistent.add(letter)
+     if (sameShare(persistent.share, saved)) {
+-      return null
++      const interval = timerIntervalMs(letter, distro)
++      return interval !== null && age >= interval ? 'session' : null
++    }
++    if (overruled.get(letter) !== persistent.share) {
++      // Just classified, yet the registry differs (this logon maps the drive elsewhere, or it was
++      // remapped while that run was in flight): ask Windows rather than run again so soon.
++      return age >= MISMATCH_RERUN_MS ? 'mismatch' : 'session'
+     }
+-    // Just classified, yet the registry differs (the drive was remapped while that run was in
+-    // flight): take the registry's answer rather than run again within MISMATCH_RERUN_MS.
+-    return age >= MISMATCH_RERUN_MS ? 'mismatch' : 'adopt'
+   }
+   if (persistent === 'absent' && seenPersistent.has(letter)) {
+     return age >= MISMATCH_RERUN_MS ? 'mismatch' : null
+@@ -173,12 +194,14 @@ function runForAllWslLetters(): Promise<void> {
+       letters.map((letter) => [letter, driveLetterClassifiedAt(letter)])
+     )
+     const kinds = await classifyDriveLetters(letters, undefined, 0).catch(() => null)
++    registryReads.clear()
+     if (!kinds) {
+       return
+     }
+     for (const letter of letters) {
+-      // A failed run (it resolves with the old answers) settles nothing: the letter keeps its flags.
+-      if (driveLetterClassifiedAt(letter) === classifiedBefore.get(letter)) {
++      const classifiedAt = driveLetterClassifiedAt(letter)
++      // A run that failed or got no answer settles nothing: the letter keeps its flags.
++      if (classifiedAt === undefined || classifiedAt === classifiedBefore.get(letter)) {
+         continue
+       }
+       // The classifier's answer now stands; a key seen again re-arms the vanished-key check.
+@@ -202,17 +225,33 @@ function letterOfPath(path: string): string | null {
+   return letter && letter !== 'C' ? letter : null
+ }
+ 
+-/**
+- * The registry names the mapping the classifier's script reads first. Where a run left another
+- * answer (it failed, it ran from before a remap, or it garbled a name), the gate decides on the
+- * registry's rather than let reads through on the old share.
+- */
+-function adoptRegistryShare(letter: string, now: number): void {
+-  registryReads.delete(letter)
++/** Asks Windows, in-process, what this logon has at the letter, and settles it on the answer. */
++function askWindows(letter: string, now: number): Promise<void> {
++  const current = asking.get(letter)
++  if (current) {
++    return current
++  }
++  const ask = (async () => {
++    const connection = (await readWindowsDriveConnections([letter])).get(letter) ?? 'unanswered'
++    const persistent = readRegistryShare(letter, now)
++    const saved = typeof persistent === 'object' ? persistent.share : null
++    if (saved && (typeof connection === 'object' || connection === 'local')) {
++      overruled.set(letter, saved)
++    } else {
++      overruled.delete(letter)
++    }
++    settleDriveConnection(letter, connection, saved, now)
++  })().finally(() => asking.delete(letter))
++  asking.set(letter, ask)
++  return ask
++}
++
++/** After a run: the registry may still name another share (the run failed, or began before a remap). */
++async function askIfRegistryDiffers(letter: string, now: number): Promise<void> {
+   const persistent = readRegistryShare(letter, now)
+-  const saved = wslMappedDriveLastKnownWslShare(letter)
+-  if (saved && typeof persistent === 'object' && !sameShare(persistent.share, saved)) {
+-    rememberWslMappedDriveRead(letter, persistent.share, now)
++  const last = wslMappedDriveLastKnownWslShare(letter)
++  if (last && typeof persistent === 'object' && !sameShare(persistent.share, last)) {
++    await askWindows(letter, now)
+   }
+ }
+ 
+@@ -234,10 +273,12 @@ export async function confirmWslMappedDriveLetter(
+     void runForAllWslLetters()
+     return
+   }
+-  if (reason === 'mismatch') {
+-    await runForAllWslLetters()
++  if (reason === 'session') {
++    await askWindows(letter, now)
++    return
+   }
+-  adoptRegistryShare(letter, now)
++  await runForAllWslLetters()
++  await askIfRegistryDiffers(letter, now)
+ }
+ 
+ /** A synchronous reader of a drive saved as a distro share: the same check, in the background. */
+@@ -250,11 +291,11 @@ export function recheckWslMappedDriveLetterInBackground(
+   if (!letter || !reason) {
+     return
+   }
+-  if (reason === 'adopt') {
+-    adoptRegistryShare(letter, now)
++  if (reason === 'session') {
++    void askWindows(letter, now)
+     return
+   }
+-  void runForAllWslLetters().then(
+-    () => reason === 'mismatch' && adoptRegistryShare(letter, Date.now())
++  void runForAllWslLetters().then(() =>
++    reason === 'mismatch' ? askIfRegistryDiffers(letter, Date.now()) : undefined
+   )
+ }
+diff --git a/src/main/wsl/filesystem/wsl-path-blocked-distro.ts b/src/main/wsl/filesystem/wsl-path-blocked-distro.ts
+index 72ef74515a537467acf3ec56219e03c295b03b69..add137c53f674bb746bc94ea221359d5f819f254 100644
+--- a/src/main/wsl/filesystem/wsl-path-blocked-distro.ts
++++ b/src/main/wsl/filesystem/wsl-path-blocked-distro.ts
+@@ -5,7 +5,10 @@ import {
+   wasWslDistroWokenSince,
+   type WslDistroRunningState
+ } from '../discovery/wsl-background-distro-gate'
+-import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
++import {
++  isWslMappedDriveHeld,
++  wslMappedDriveDistroForPath
++} from './wsl-mapped-drive-last-known-read'
+ import {
+   confirmWslMappedDriveLetterFromGate,
+   reverifyWslMappedDriveFromGate
+@@ -88,7 +91,7 @@ export async function blockedWslDistroForPath(
+   if (pathDistro && !uncDistro) {
+     // Refusing on a saved drive answer (after the hold check), confirm the drive still maps there;
+     // allowing on one, confirm it was not remapped to a stopped distro since. Neither opens the drive.
+-    await (blocked
++    await (blocked && !isWslMappedDriveHeld(path)
+       ? reverifyWslMappedDriveFromGate(path)
+       : confirmWslMappedDriveLetterFromGate(path))
+     const current = wslMappedDriveDistroForPath(path)
+@@ -96,6 +99,9 @@ export async function blockedWslDistroForPath(
+       pathDistro = current
+       blocked = await blockedDistro(pathDistro, leaseMs, fresh)
+     }
++    if (!blocked && pathDistro && isWslMappedDriveHeld(path) && !isWslUserActFor(pathDistro)) {
++      blocked = { distro: pathDistro, state: 'unverifiable' }
++    }
+   }
+   const runtimeDistro = wslDistro && wslDistro !== pathDistro ? wslDistro : null
+   return blocked ?? (await blockedDistro(runtimeDistro, leaseMs, fresh))
+diff --git a/src/shared/secure-storage/windows-security-addon.test-fixture.ts b/src/shared/secure-storage/windows-security-addon.test-fixture.ts
+index d1a18b0017e58d4c336a0b32c409d33581c3b9f6..b07d61eaf3076970bc74ace5dac75ff4fad5572d 100644
+--- a/src/shared/secure-storage/windows-security-addon.test-fixture.ts
++++ b/src/shared/secure-storage/windows-security-addon.test-fixture.ts
+@@ -144,6 +144,7 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
+     },
+     isolatedSpawnBreaksAwayFromJob: () => true,
+     tcpClientOwnerAsync: async () => null,
++    driveConnectionsAsync: async (letters) => [...letters].map(() => ''),
+     dpapiUnprotectData: (blob) => blob,
+     dpapiProtectData: (data) => data,
+     hasNativeExport: () => true,
+diff --git a/src/shared/secure-storage/windows-security-addon.ts b/src/shared/secure-storage/windows-security-addon.ts
+index 48b70d4a7f8c4873b79877d50a1db4993e8221b7..00285d12a90372997f39f6460543fb8c42f3a5e9 100644
+--- a/src/shared/secure-storage/windows-security-addon.ts
++++ b/src/shared/secure-storage/windows-security-addon.ts
+@@ -12,13 +12,18 @@ export type WindowsSecurityAddon = typeof WindowsSecurityModule
+ /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
+ export type RawWindowsSecurityBinding = Omit<
+   WindowsSecurityAddon,
+-  'hasNativeExport' | 'compareAndWriteGenericCredential' | 'dpapiUnprotectData' | 'dpapiProtectData'
++  | 'hasNativeExport'
++  | 'compareAndWriteGenericCredential'
++  | 'driveConnectionsAsync'
++  | 'dpapiUnprotectData'
++  | 'dpapiProtectData'
+ > &
+   Partial<
+     Pick<
+       WindowsSecurityAddon,
+       | 'hasNativeExport'
+       | 'compareAndWriteGenericCredential'
++      | 'driveConnectionsAsync'
+       | 'dpapiUnprotectData'
+       | 'dpapiProtectData'
+     >
+@@ -213,6 +218,12 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
+       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
+       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
+         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
++      driveConnectionsAsync: async (letters) => {
++        if (typeof raw.driveConnectionsAsync !== 'function') {
++          throw new Error('driveConnectionsAsync is unavailable in windows-security')
++        }
++        return raw.driveConnectionsAsync(letters)
++      },
+       // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
+       // so a plain typeof check would pass and the native call would throw a bare TypeError instead.
+       dpapiUnprotectData: (blob) => {
