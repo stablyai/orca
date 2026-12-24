@@ -2122,7 +2122,7 @@ M 927 src/shared/worktree/removal/removal-fence-error.ts
 F 927 0 b0 - 1:1
 M 928 src/main/workspaces/removal/watcher-removal-gate.ts
 F 928 0 b0 - 1:1
-M 929 src/main/ipc/worktrees/listing/worktree-change-invalidators.ts
+M 929 src/main/workspaces/catalog/worktree-change-invalidators.ts
 F 929 0 b0 - 1:1
 M 930 src/shared/worktree/creation/create-preparation.ts
 F 930 0 b0 - 1:1
@@ -3848,7 +3848,7 @@ M 1755 src/main/agent-hooks/server/user-ended-agents.ts
 F 1755 0 b0 - 1:1
 M 1756 src/main/agent-hooks/server/server-pane-exit.ts
 F 1756 0 b0 - 1:1
-M 1757 src/main/agent-hooks/server/server-status-queries.ts
+M 1757 src/main/agent-hooks/server/provider-session-status-rows.ts
 F 1757 0 b0 - 1:1
 M 1758 src/main/agent-hooks/server/server-agent-identities.ts
 F 1758 0 b0 - 1:1
@@ -3917,11 +3917,11 @@ M 1789 src/main/agent-hooks/server/last-status-store.ts
 F 1789 0 b0 - 1:1
 M 1790 src/main/agent-hooks/server/server-persistence.ts
 F 1790 0 b0 - 1:1
-M 1791 src/main/agent-hooks/server/server-opencode-binder.ts
+M 1791 src/main/agent-hooks/server/opencode-session-binding-loop.ts
 F 1791 0 b0 - 1:1
 M 1792 src/main/agent-hooks/server/server-tmux-status.ts
 F 1792 0 b0 - 1:1
-M 1793 src/main/agent-hooks/server/server-hook-row-filing.ts
+M 1793 src/main/agent-hooks/server/hook-row-workspace-filing.ts
 F 1793 0 b0 - 1:1
 M 1794 src/main/claude-accounts/profiles/claude-profile-homes.ts
 F 1794 0 b0 - 1:1

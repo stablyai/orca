@@ -86,6 +86,9 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         hostIds: readonly string[] = [],
         run: LayoutCommandRunOptions = {}
       ) => {
+        if (run.admit && !run.admit([session])) {
+          return { ok: false, code: 'tab_not_found' }
+        }
         const live = { ...run.live, visibility: run.visibility }
         const change = applyCommandToSession(
           resolveHostId(hostIds[0]),
@@ -239,5 +242,5 @@ export async function setupTerminals(
   // The desktop focuses `worktreeId` in the sidebar.
   const focus = (worktreeId: string) =>
     store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeWorktreeId: worktreeId })
-  return { runtime, terminals, showInWindow, openEditor, focus }
+  return { runtime, store, terminals, showInWindow, openEditor, focus }
 }

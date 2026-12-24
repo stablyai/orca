@@ -6,6 +6,7 @@ import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botToolSignInFailureWords } from '../../../../../shared/bot-tool-sign-in'
 import { BotToolFinishSignIn } from '../tools/BotToolFinishSignIn'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botToolSignInBrowserChoices, updateLine } from '../tools/bot-tool-sign-in-action'
@@ -60,14 +61,16 @@ export function ToolSignInFailed({
       ? t('bots.apps.accessNotAllowed', 'Access wasn’t allowed.')
       : failure === 'expired'
         ? t('bots.apps.signInExpired', 'The sign-in expired.')
-        : unsupported || failure === 'unavailable' || failure === 'needs-update'
-          ? null
-          : (phase.error ??
-            t(
-              'bots.apps.custom.failedLine',
-              '{{app}} is on {{bot}} but not signed in. Try again, or remove it in Settings › Tools.',
-              { app, bot: bot.name }
-            ))
+        : failure === 'no-keyring'
+          ? botToolSignInFailureWords(failure, signIn.hostName ?? '', t)
+          : unsupported || failure === 'unavailable' || failure === 'needs-update'
+            ? null
+            : (phase.error ??
+              t(
+                'bots.apps.custom.failedLine',
+                '{{app}} is on {{bot}} but not signed in. Try again, or remove it in Settings › Tools.',
+                { app, bot: bot.name }
+              ))
   return (
     <>
       <BotAppStepHeader onClose={onClose} />

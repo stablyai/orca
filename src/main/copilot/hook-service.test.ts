@@ -29,7 +29,7 @@ const LEGACY_EVENTS =
     ' '
   )
 const NATIVE_KEYS =
-  'agentStop errorOccurred notification permissionRequest postToolUse postToolUseFailure preCompact preToolUse sessionEnd sessionStart subagentStart subagentStop userPromptSubmitted'.split(
+  'agentStop errorOccurred notification permissionRequest postToolUse postToolUseFailure preToolUse sessionEnd sessionStart userPromptSubmitted'.split(
     ' '
   )
 const USER_HOOK: HookDefinition = { type: 'command', bash: 'echo mine', timeoutSec: 3 }

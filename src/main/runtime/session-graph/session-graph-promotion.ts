@@ -51,7 +51,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     )
   }
 
-  /** Main-owned panes do not prove liveness or override certified exits; terminal records decide (L80). */
+  /** Main-owned panes do not prove liveness or override certified exits; terminal records decide. */
   protected graphLeafConnected(
     ptyId: string | null,
     worktreeId: string,
@@ -87,7 +87,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     return this.windowPublishers.views.windowIdFor(worktreeId)
   }
 
-  /** Live PTY ids currently registered or mounted in `worktreeId`, for pre-O1 holder lookup. */
+  /** Live PTY ids currently registered or mounted in `worktreeId`, for holder lookup when no window resolver is installed. */
   listPtyIdsForWorktree(worktreeId: string): string[] {
     const ids: string[] = []
     for (const pty of this.ptysById.values()) {
