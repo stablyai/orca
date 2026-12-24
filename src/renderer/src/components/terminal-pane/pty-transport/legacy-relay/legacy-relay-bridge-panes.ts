@@ -8,9 +8,10 @@ import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toHostSessionTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 let panes: LegacyRelayBridgedPane[] = []
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 /** Which pane (tab and leaf) holds each bridged PTY; a second pane never drives the same shell. */
 const claims = new Map<string, string>()
 let subscribed = false
@@ -29,7 +30,7 @@ function ensureSubscribed(): void {
         claims.delete(ptyId)
       }
     }
-    listeners.forEach((listener) => listener())
+    listeners.notify()
   }
   api.onPanes(apply)
   firstListing = api.listPanes().then(apply, () => {})
@@ -152,7 +153,4 @@ export function legacyRelayBridgedTabIds(targetId: string): string[] {
   return [...new Set(panes.filter((pane) => pane.targetId === targetId).map((p) => p.tabId))]
 }
 
-export function onLegacyRelayBridgedPanesChanged(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const onLegacyRelayBridgedPanesChanged = listeners.subscribe
