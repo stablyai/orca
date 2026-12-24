@@ -3,9 +3,9 @@ import type {
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { RuntimeNestedWorktreeRemoval } from '../../workspaces/removal/runtime-nested-worktree-removal'
+import { OrcaRuntimeWithRemoveManagedWorktree } from '../../workspaces/removal/workspace-removal'
 
-export abstract class RuntimeTerminalNames extends RuntimeNestedWorktreeRemoval {
+export abstract class RuntimeTerminalNames extends OrcaRuntimeWithRemoveManagedWorktree {
   async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
     // A terminal main owns is renamed in main's layout, with or without a window.
     const mainRename = await this.renameTerminalInMainLayout(handle, title)

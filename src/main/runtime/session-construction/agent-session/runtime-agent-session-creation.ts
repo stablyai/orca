@@ -1,5 +1,8 @@
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import { OrcaRuntimeWithGetAgentSessionExecutionNamespace } from './get-agent-session-execution-namespace'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
+import { executionOwnerSupportsAgentSessionOperation } from './agent-session-owner-support'
 import {
   type RuntimeAgentSessionRpcCaller,
   type RuntimeCreateAgentSessionRequest,
@@ -21,33 +24,38 @@ import {
 } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { AgentLaunchUnbuildableError } from '../../terminal/launch/runtime-agent-terminal-startup'
 
-export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithGetAgentSessionExecutionNamespace {
-  abstract resolveWorkspaceTerminalStartupCwd(
+export type RuntimeAgentSessionCreationHost = {
+  getStore(): RuntimeStore | null
+  getRuntimeId(): string
+  getLocalProvider(): IPtyProvider | null
+  resolveLaunchScope(
+    selector: string,
+    options: { wslUserAct?: boolean }
+  ): Promise<TerminalWorkspaceLaunchScope>
+  resolveStartupCwd(
     workspace: Pick<TerminalWorkspaceLaunchScope, 'path'>,
     requestedCwd?: string | null
   ): string | undefined
-
-  protected abstract buildTerminalWorkspaceEnv(
-    scope: TerminalWorkspaceLaunchScope,
-    baseEnv: Record<string, string>,
-    agentTeamsEnv?: Record<string, string>
-  ): Record<string, string>
-
-  abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
-
-  abstract waitForTerminalHandle(tabId: string, timeoutMs?: number): Promise<string>
-
-  protected abstract reconcileRemoteTerminalCreate(
+  createTerminal(selector: string, options: TerminalCreateOptions): Promise<RuntimeTerminalCreate>
+  /** The terminal a lost create left behind, if its host still lists it. */
+  reconcileTerminalCreate(
     worktreeId: string,
     terminalHandle: string,
     connectionId?: string | null
   ): Promise<RuntimeTerminalCreate | null>
+}
 
-  async createAgentSession(
+/** Starts agent sessions for RPC callers, answering a repeated operation id from the first start. */
+export class RuntimeAgentSessionCreation {
+  private readonly operations = new Map<string, AgentSessionCreateOperation>()
+
+  constructor(private readonly host: RuntimeAgentSessionCreationHost) {}
+
+  async create(
     request: RuntimeCreateAgentSessionRequest,
     caller: RuntimeAgentSessionRpcCaller = {}
   ): Promise<RuntimeCreateAgentSessionResult> {
-    if (!this.store) {
+    if (!this.host.getStore()) {
       throw new Error('runtime_unavailable')
     }
     const now = Date.now()
@@ -86,7 +94,7 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
         ])
       )
       .digest('base64url')
-    const existing = this.agentSessionCreateOperations.get(operationKey)
+    const existing = this.operations.get(operationKey)
     if (existing) {
       if (existing.fingerprint !== requestFingerprint) {
         throw new Error('agent_session_operation_conflict')
@@ -95,7 +103,7 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
       try {
         replayed = await existing.promise
       } catch (error) {
-        const reclaimed = await this.reclaimFencedAgentSessionSpawn(existing.reclaim.identity)
+        const reclaimed = await this.reclaimFencedSpawn(existing.reclaim.identity)
         if (!reclaimed) {
           throw error
         }
@@ -112,24 +120,19 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
     const operation = (async (): Promise<RuntimeCreateAgentSessionResult> => {
       // Reserve before async preflight so racing retries cannot independently dispatch.
       // Only the agent-session RPC reaches here: the caller's own act, as its spawn below.
-      const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-        request.worktree,
-        undefined,
-        {
-          wslUserAct: true
-        }
-      )
+      const workspace = await this.host.resolveLaunchScope(request.worktree, { wslUserAct: true })
       if (
-        !(await this.executionOwnerSupportsAgentSessionOperation(
+        !(await executionOwnerSupportsAgentSessionOperation(
           workspace,
           'create',
+          () => this.host.getLocalProvider(),
           caller.signal
         ))
       ) {
         // Legacy launch remains client-owned until this pre-spawn check passes.
         throw new Error('agent_session_legacy_required')
       }
-      const startupCwd = this.resolveWorkspaceTerminalStartupCwd(workspace, request.startupCwd)
+      const startupCwd = this.host.resolveStartupCwd(workspace, request.startupCwd)
       // Fingerprint resolved authority in fixed order; aliases/property order are only client syntax.
       const resolvedFingerprint = createHash('sha256')
         .update(
@@ -157,13 +160,13 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
           ])
         )
         .digest('base64url')
-      const settings = this.store!.getSettings()
+      const settings = this.host.getStore()!.getSettings()
       if (!isTuiAgentEnabled(request.agent, settings.disabledTuiAgents)) {
         throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
       }
       let terminal: RuntimeTerminalCreate
       const executionOperationId = createHash('sha256')
-        .update(this.runtimeId)
+        .update(this.host.getRuntimeId())
         .update('\0')
         .update(operationKey)
         .update('\0')
@@ -181,7 +184,7 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
         terminalHandle: operationHandle
       }
       try {
-        terminal = await this.createTerminal(`id:${workspace.id}`, {
+        terminal = await this.host.createTerminal(`id:${workspace.id}`, {
           ...(caller.holder ? { holder: caller.holder } : {}),
           // Only the agent-session RPC reaches here: the caller's own act.
           wslUserAct: true,
@@ -230,7 +233,7 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
       }
       return { terminal, disposition: 'created' }
     })()
-    this.agentSessionCreateOperations.set(operationKey, {
+    this.operations.set(operationKey, {
       fingerprint: requestFingerprint,
       promise: operation,
       reclaim
@@ -239,8 +242,8 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
       const expiresAt = Math.max(now, operationTimestamp) + AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS
       const timer = setTimeout(
         () => {
-          if (this.agentSessionCreateOperations.get(operationKey)?.promise === operation) {
-            this.agentSessionCreateOperations.delete(operationKey)
+          if (this.operations.get(operationKey)?.promise === operation) {
+            this.operations.delete(operationKey)
           }
         },
         Math.max(1, expiresAt - Date.now())
@@ -255,22 +258,22 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
       if (retainReplayFence) {
         // Unknown outcome may hide a live PTY; replay failure until expiry, never grant another spawn.
         expireOperation()
-      } else if (this.agentSessionCreateOperations.get(operationKey)?.promise === operation) {
-        this.agentSessionCreateOperations.delete(operationKey)
+      } else if (this.operations.get(operationKey)?.promise === operation) {
+        this.operations.delete(operationKey)
       }
       throw error
     }
   }
 
   // Adoption only: never spawn/kill during recovery; unreachable or ambiguous hosts replay the original failure.
-  private async reclaimFencedAgentSessionSpawn(
+  private async reclaimFencedSpawn(
     identity: AgentSessionCreateReclaimIdentity | undefined
   ): Promise<RuntimeTerminalCreate | null> {
     if (!identity) {
       return null
     }
     try {
-      return await this.reconcileRemoteTerminalCreate(
+      return await this.host.reconcileTerminalCreate(
         identity.worktreeId,
         identity.terminalHandle,
         identity.connectionId
