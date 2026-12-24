@@ -186,8 +186,14 @@ export function planWindowRestore(
         prunedKeys.push(key)
         continue
       }
+      const nextKind = verdict.kind ?? secondaryRecord.kind
+      if (supportedSecondaryKinds && !supportedSecondaryKinds.has(nextKind)) {
+        prunedKeys.push(key)
+        continue
+      }
       secondaryRecords.push({
         ...secondaryRecord,
+        kind: nextKind,
         ...('payload' in verdict ? { payload: verdict.payload } : {})
       })
       continue

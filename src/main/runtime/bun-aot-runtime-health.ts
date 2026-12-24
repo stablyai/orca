@@ -23,6 +23,7 @@ export type BunAotStartupFailureDetails = {
   exitCode?: number | null
   deferTelemetry?: boolean
   enrollment?: BunAotRolloutEnrollment
+  runtimeMode?: BunAotHealthRuntimeMode
 }
 
 export type BunAotRuntimeHealthSink = {
@@ -33,6 +34,13 @@ export type BunAotRuntimeHealthSink = {
 type BunAotFallbackObserver = (childRole: BunAotHealthRole, fallbackReason: string) => void
 type BunAotReadyObserver = (childRole: BunAotHealthRole) => void
 
+/** Keeps a separately ramped helper's failures and enrollment away from the shared circuit breaker. */
+export type BunAotStagedRoleHealth = {
+  enrollment: BunAotRolloutEnrollment
+  onFallback: (fallbackReason: string) => void
+  onReady: () => void
+}
+
 const RSS_SAMPLE_TIMEOUT_MS = 2_000
 const MAX_FAILURE_EVENTS_PER_ROLE = 3
 
@@ -40,9 +48,13 @@ let activeSink: BunAotRuntimeHealthSink | null = null
 let activeEnrollment: BunAotRolloutEnrollment | undefined
 let fallbackObserver: BunAotFallbackObserver | null = null
 let readyObserver: BunAotReadyObserver | null = null
+const stagedRoles = new Map<BunAotHealthRole, BunAotStagedRoleHealth>()
 const reported = new Set<string>()
-const failureEventCounts = new Map<BunAotHealthRole, number>()
-const trackedStartupChildren = new WeakMap<object, { role: BunAotHealthRole; startedAt: number }>()
+const failureEventCounts = new Map<string, number>()
+const trackedStartupChildren = new WeakMap<
+  object,
+  { role: BunAotHealthRole; runtimeMode: BunAotHealthRuntimeMode; startedAt: number }
+>()
 
 function sanitizeFailureReason(reason: string): string {
   const normalized = reason
@@ -54,8 +66,32 @@ function sanitizeFailureReason(reason: string): string {
   return normalized.length > 0 ? normalized : 'startup_failed'
 }
 
-export function registerBunAotStartupChild(child: object, role: BunAotHealthRole): void {
-  trackedStartupChildren.set(child, { role, startedAt: performance.now() })
+export function setBunAotStagedRoleHealth(
+  role: BunAotHealthRole,
+  health: BunAotStagedRoleHealth
+): void {
+  stagedRoles.set(role, health)
+}
+
+function enrollmentForRole(role: BunAotHealthRole): BunAotRolloutEnrollment | undefined {
+  return stagedRoles.get(role)?.enrollment ?? activeEnrollment
+}
+
+function notifyFallback(role: BunAotHealthRole, reason: string): void {
+  const staged = stagedRoles.get(role)
+  if (staged) {
+    staged.onFallback(reason)
+  } else {
+    fallbackObserver?.(role, reason)
+  }
+}
+
+export function registerBunAotStartupChild(
+  child: object,
+  role: BunAotHealthRole,
+  runtimeMode: BunAotHealthRuntimeMode = 'bun_aot'
+): void {
+  trackedStartupChildren.set(child, { role, runtimeMode, startedAt: performance.now() })
 }
 
 export function clearBunAotStartupChild(child: object): void {
@@ -68,6 +104,7 @@ export function recordBunAotChildPreReadyFault(
   details?: BunAotStartupFailureDetails
 ): {
   role: BunAotHealthRole
+  runtimeMode: BunAotHealthRuntimeMode
   elapsedMs: number
   enrollment: BunAotRolloutEnrollment | undefined
 } | null {
@@ -76,11 +113,21 @@ export function recordBunAotChildPreReadyFault(
     return null
   }
   trackedStartupChildren.delete(child)
-  const enrollment = details?.enrollment ?? activeEnrollment
   const elapsedMs =
     details?.elapsedMs ?? Math.max(0, Math.round(performance.now() - tracked.startedAt))
+  if (tracked.runtimeMode === 'electron_node') {
+    if (!details?.deferTelemetry) {
+      trackBunAotStartupDiagnostic(tracked.role, reason, {
+        ...details,
+        elapsedMs,
+        runtimeMode: 'electron_node'
+      })
+    }
+    return { role: tracked.role, runtimeMode: 'electron_node', elapsedMs, enrollment: undefined }
+  }
+  const enrollment = details?.enrollment ?? enrollmentForRole(tracked.role)
   recordBunAotStartupFailure(tracked.role, reason, { ...details, elapsedMs, enrollment })
-  return { role: tracked.role, elapsedMs, enrollment }
+  return { role: tracked.role, runtimeMode: 'bun_aot', elapsedMs, enrollment }
 }
 
 export function setBunAotRuntimeHealthSink(sink: BunAotRuntimeHealthSink | null): void {
@@ -152,7 +199,12 @@ export function startBunAotHelperHealthProbe(
       }
       done = true
       if (usesBunAotRuntime) {
-        readyObserver?.(childRole)
+        const staged = stagedRoles.get(childRole)
+        if (staged) {
+          staged.onReady()
+        } else {
+          readyObserver?.(childRole)
+        }
       }
       const sink = activeSink
       const key = `${childRole}:${runtimeMode}`
@@ -163,12 +215,11 @@ export function startBunAotHelperHealthProbe(
       const readyMs = Math.max(0, Math.round(performance.now() - startedAt))
       void (pid === undefined ? Promise.resolve(undefined) : readProcessRssMb(pid)).then(
         (rssMb) => {
+          const enrollment = enrollmentForRole(childRole)
           const accepted = sink.track({
             runtime_mode: runtimeMode,
             child_role: childRole,
-            ...(runtimeMode === 'bun_aot' && activeEnrollment
-              ? { enrollment: activeEnrollment }
-              : {}),
+            ...(runtimeMode === 'bun_aot' && enrollment ? { enrollment } : {}),
             ready_ms: readyMs,
             ...(rssMb === undefined ? {} : { rss_mb: rssMb })
           })
@@ -192,7 +243,8 @@ function trackDiagnosticFailure(
   if (!sink?.isEnabled()) {
     return
   }
-  const seen = failureEventCounts.get(childRole) ?? 0
+  const countKey = `${childRole}:${runtimeMode}`
+  const seen = failureEventCounts.get(countKey) ?? 0
   if (seen >= MAX_FAILURE_EVENTS_PER_ROLE) {
     return
   }
@@ -214,7 +266,7 @@ function trackDiagnosticFailure(
       ...(exitCode === undefined ? {} : { exit_code: exitCode })
     })
   ) {
-    failureEventCounts.set(childRole, seen + 1)
+    failureEventCounts.set(countKey, seen + 1)
   }
 }
 
@@ -226,11 +278,12 @@ export function trackBunAotStartupDiagnostic(
   if (isHostShuttingDown() || isHostQuitPending()) {
     return
   }
+  const runtimeMode = details?.runtimeMode ?? 'bun_aot'
   trackDiagnosticFailure(
-    'bun_aot',
+    runtimeMode,
     childRole,
     sanitizeFailureReason(failureReason),
-    details?.enrollment ?? activeEnrollment,
+    runtimeMode === 'bun_aot' ? (details?.enrollment ?? enrollmentForRole(childRole)) : undefined,
     details
   )
 }
@@ -244,8 +297,8 @@ export function recordBunAotStartupFailure(
     return
   }
   const reason = sanitizeFailureReason(failureReason)
-  const enrollment = activeEnrollment
-  fallbackObserver?.(childRole, reason)
+  const enrollment = enrollmentForRole(childRole)
+  notifyFallback(childRole, reason)
   if (!details?.deferTelemetry) {
     trackDiagnosticFailure('bun_aot', childRole, reason, enrollment, details)
   }
@@ -260,14 +313,15 @@ export function recordBunAotFallback(
     return
   }
   const reason = sanitizeFailureReason(fallbackReason)
-  const enrollment = activeEnrollment
-  fallbackObserver?.(childRole, reason)
+  const enrollment = enrollmentForRole(childRole)
+  notifyFallback(childRole, reason)
   trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details)
 }
 
 export function resetBunAotRuntimeHealthForTests(): void {
   reported.clear()
   failureEventCounts.clear()
+  stagedRoles.clear()
   activeSink = null
   activeEnrollment = undefined
   fallbackObserver = null

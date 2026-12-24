@@ -10,6 +10,7 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
+import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   BotAvatarStatusBadge,
@@ -18,9 +19,16 @@ import {
 } from './bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
-import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold, type BotRowMark } from './BotRowText'
+import {
+  BOT_ROW_END_CLASS_NAME,
+  BotRowMarkGlyph,
+  BotRowText,
+  type BotRowFold,
+  type BotRowMark
+} from './BotRowText'
 import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { BOT_NAME_MAX_LENGTH } from '../../../../shared/bot-types'
 
 export type { BotSidebarRowSelection }
 
@@ -36,6 +44,8 @@ export type BotSidebarRowProps = {
   windowBadge?: React.ReactNode
   /** Set when this row is a marker for a bot owned by another window. */
   windowMarkerKey?: string | null
+  /** What the row's end shows beside the window icon: its own work, or its folded workspaces' state. */
+  windowMarkerStatus?: BotRowMark | null
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
   hostId: ExecutionHostId
@@ -55,11 +65,11 @@ export type BotSidebarRowProps = {
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   /** How long ago its newest line happened. */
-  age: string | null
+  age: React.ReactNode
   /** The second line, under the name. */
   line: React.ReactNode
-  /** The second line ends in a button, which the row's controls must leave free. */
-  lineHasButton?: boolean
+  /** At the end of the second line, such as new suggestions. */
+  lineEnd?: React.ReactNode
   /** What stands in the time's place; left out, the row's own working state does. */
   mark?: BotRowMark | null
   /** Set for a row that folds. */
@@ -97,11 +107,13 @@ export function BotSidebarRowPicture({
   windowMarker?: boolean
 }): React.JSX.Element {
   return (
-    <span
-      data-window-marker-avatar={windowMarker ? '' : undefined}
-      className="relative mr-2 shrink-0"
-    >
-      <span className={cn('flex', pictureClassName)} style={pictureStyle}>
+    <span className="relative mr-2 shrink-0">
+      {/* Only the picture greys out in another window's row; its mark keeps its colour. */}
+      <span
+        data-window-marker-avatar={windowMarker ? '' : undefined}
+        className={cn('flex', pictureClassName)}
+        style={pictureStyle}
+      >
         {picture}
       </span>
       {mark}
@@ -116,6 +128,7 @@ export function BotSidebarRow({
   windowBadge = null,
   entryKey,
   windowMarkerKey = null,
+  windowMarkerStatus = null,
   workspaceId,
   hostId,
   status,
@@ -131,7 +144,7 @@ export function BotSidebarRow({
   onBeginRenameConsumed,
   age,
   line,
-  lineHasButton = false,
+  lineEnd = null,
   mark,
   fold = null,
   hoverDetails,
@@ -248,14 +261,24 @@ export function BotSidebarRow({
               >
                 <BotRowText
                   secondLine={line}
-                  controlsOnNameLine={lineHasButton}
+                  secondLineEnd={lineEnd}
                   {...(renaming
                     ? null
                     : {
                         beforeEnd: nameMark,
                         // The icon's box is 3px wider than its ink.
                         value: windowBadge ? (
-                          <span className="-mr-0.75 flex">{windowBadge}</span>
+                          <span className="-mr-0.75 flex items-center gap-1.5">
+                            {windowMarkerStatus ? (
+                              <span
+                                role="img"
+                                aria-label={getWorktreeStatusLabel(windowMarkerStatus)}
+                              >
+                                <BotRowMarkGlyph mark={windowMarkerStatus} />
+                              </span>
+                            ) : null}
+                            {windowBadge}
+                          </span>
                         ) : (
                           age
                         ),
@@ -265,12 +288,13 @@ export function BotSidebarRow({
                 >
                   <WorktreeTitleInlineRename
                     displayName={name}
-                    showUnreadEmphasis={!isWindowMarker && isUnread}
+                    showUnreadEmphasis={isUnread}
                     dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"
+                    maxLength={BOT_NAME_MAX_LENGTH}
                     onEditingChange={(editing) => {
                       setRenaming(editing)
                       if (editing) {

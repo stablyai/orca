@@ -1,4 +1,3 @@
-import { BrowserWindow, WebContentsView } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
@@ -18,16 +17,13 @@ export const AgentBrowserDevice = lazyZodSchema(() =>
   })
 )
 
-// Native popups can share their window with an origin bar. Restore only the page's bounds.
-export function agentViewportBounds(guest: Electron.WebContents): Electron.Rectangle | undefined {
-  if (guest.getType() === 'webview') {
-    return undefined
+type DeviceSize = z.infer<typeof AgentBrowserDevice>
+export function parseAgentDevice(size: unknown, required: boolean): DeviceSize | undefined {
+  const device = AgentBrowserDevice.safeParse(size)
+  if (required && !device.success) {
+    throw new BrowserError('browser_error', 'Invalid device dimensions')
   }
-  const host = BrowserWindow.fromWebContents(guest)
-  const view = host?.contentView.children.find(
-    (child) => child instanceof WebContentsView && child.webContents === guest
-  )
-  return view?.getBounds() ?? host?.getContentBounds()
+  return device.data
 }
 
 /** Sets (null resets) an agent's viewport; only `hold` callers keep it, as old viewers resend sizes on resize. */

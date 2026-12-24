@@ -87,7 +87,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
-  // Bind the preset to the helper's current socket without counting the probe as a user command.
   protected async connectDeviceSession(sessionName: string, session: SessionState): Promise<void> {
     const guest = this.getWebContents(session.webContentsId)
     if (!guest || !viewerOwnsViewport(guest)) {
@@ -109,7 +108,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
   protected async execAgentBrowser(
     sessionName: string,
     commandArgs: string[],
-    execOptions?: AgentBrowserExecOptions & { connectOnly?: boolean }
+    execOptions?: AgentBrowserExecOptions
   ): Promise<unknown> {
     const session = this.sessions.get(sessionName)
     if (!session) {

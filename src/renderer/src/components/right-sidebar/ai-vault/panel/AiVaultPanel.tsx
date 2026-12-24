@@ -49,10 +49,7 @@ import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
 import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
-import {
-  aiVaultPanelKeyboardRootProps,
-  type AiVaultSessionListKeyboard
-} from '../session-list/use-ai-vault-session-keyboard-navigation'
+import type { AiVaultSessionListKeyboard } from '../session-list/use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from '../scope/ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from '../search/ai-vault-search-hit-hosts'
 import {
@@ -276,7 +273,17 @@ export default function AiVaultPanel({
   return (
     <div
       className="@container/ai-vault flex h-full min-h-0 flex-col bg-sidebar outline-none"
-      {...aiVaultPanelKeyboardRootProps(keyboardRows ? listKeyboardRef : undefined)}
+      // Clicked rows cannot focus; root focus keeps row navigation working.
+      tabIndex={keyboardRows ? -1 : undefined}
+      onKeyDown={
+        keyboardRows
+          ? (event) => {
+              if (event.target === event.currentTarget) {
+                listKeyboardRef.current?.handleKeyDown(event)
+              }
+            }
+          : undefined
+      }
     >
       <AiVaultPanelHeader
         query={query}

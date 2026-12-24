@@ -33,7 +33,8 @@ import {
   type AgentBrowserNetworkOutput
 } from './observation/agent-browser-log-entries'
 import type { ResolvedBrowserCommandTarget } from './session-routing/agent-browser-command-target'
-import { agentViewportBounds, applyAgentViewport } from './commands/agent-browser-viewport'
+import { BrowserWindow } from 'electron'
+import { applyAgentViewport } from './commands/agent-browser-viewport'
 
 export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   async cookieGet(
@@ -111,7 +112,10 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     const run = async (_sessionName: string, target: ResolvedBrowserCommandTarget) => {
       const wc = this.requireTargetWebContents(target)
       await applyAgentViewport(this.browserManager, wc, target, null, { hold: true })
-      const { width, height } = agentViewportBounds(wc) ?? {}
+      // No pane box resizes an offscreen page back, so undo setViewport's visible size here.
+      const [width, height] = wc.isOffscreen()
+        ? (BrowserWindow.fromWebContents(wc)?.getContentSize() ?? [])
+        : []
       if (width && height) {
         await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
       }

@@ -165,7 +165,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   const applyDeviceMetricsOverride = async (
     opts?: BrowserScreencastApplyMetricsOptions
   ): Promise<boolean> => {
-    if (opts?.isCancelled?.()) {
+    if (released || opts?.isCancelled?.()) {
       return false
     }
     const version = requestVersion
@@ -316,6 +316,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     },
     releaseHostViewport: () => {
       released = true
+      requestVersion += 1
       pendingHostRollback = false
       failedHostViewportSize = null
       if (lastHostViewportSize !== null || hostViewportTouched) {
