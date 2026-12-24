@@ -6,6 +6,8 @@ import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
 import { planSidebarRows } from './sidebar-row-plan'
 
+type RowPlanInputs = Parameters<typeof planSidebarRows>[0]
+
 function group(id: string, parentGroupId: string | null = null, tabOrder = 0): ProjectGroup {
   return {
     id,
@@ -54,7 +56,8 @@ function folder(projectGroupId: string): FolderWorkspace {
 function projectGroupHeaders(
   projectGroups: ProjectGroup[],
   repos: Repo[],
-  folderWorkspaces: FolderWorkspace[] = []
+  folderWorkspaces: FolderWorkspace[] = [],
+  view: Pick<RowPlanInputs, 'hostScoped' | 'projectGrouping'> = {}
 ): string[] {
   const rows = planSidebarRows({
     groupBy: 'repo',
@@ -78,7 +81,8 @@ function projectGroupHeaders(
     defaultHostId: LOCAL_EXECUTION_HOST_ID,
     pinnedDisplayPolicy: 'single-location',
     filterRepoIds: [],
-    hiddenProjects: indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID)
+    hiddenProjects: indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID),
+    ...view
   }).render(new Set())
   return rows.flatMap((row) =>
     row.type === 'header' && row.projectGroup?.id ? [row.projectGroup.id] : []
@@ -132,4 +136,50 @@ describe('project groups whose projects are all hidden', () => {
       projectGroupHeaders([group('folders')], [repo('a', 'folders', true)], [folder('folders')])
     ).toEqual(['folders'])
   })
+})
+
+it("leaves out a paired host's group only while its twin shows all its projects (#22022)", () => {
+  const onPeer = <T extends Repo | ProjectGroup>(entry: T) => ({
+    ...entry,
+    executionHostId: 'runtime:peer' as const
+  })
+  const peerGroup = (id: string, name: string, parentGroupId: string | null = null) =>
+    onPeer({ ...group(id, parentGroupId), name })
+  const groups = [
+    group('work'),
+    group('tools', 'work'),
+    peerGroup('peer-work', 'work'),
+    peerGroup('peer-tools', 'tools', 'peer-work'),
+    // Same name as a shown group, under another parent.
+    peerGroup('peer-root-tools', 'tools'),
+    peerGroup('peer-new', 'work')
+  ]
+  const repos = [
+    repo('app', 'tools'),
+    onPeer(repo('peer-app', 'peer-tools')),
+    repo('lib', 'tools'),
+    onPeer(repo('peer-lib', 'peer-root-tools'))
+  ]
+  const project = (name: string): NonNullable<RowPlanInputs['projectGrouping']> => ({
+    projects: [{ id: name, displayName: name }],
+    projectHostSetups: [name, `peer-${name}`].map((repoId) => ({
+      id: repoId,
+      projectId: name,
+      hostId: repoId === name ? LOCAL_EXECUTION_HOST_ID : 'runtime:peer',
+      repoId,
+      path: `/repos/${repoId}`,
+      displayName: name,
+      setupMethod: 'imported-existing-folder'
+    }))
+  })
+  const [app, lib] = [project('app'), project('lib')]
+  const projectGrouping = {
+    projects: [...app.projects, ...lib.projects],
+    projectHostSetups: [...app.projectHostSetups, ...lib.projectHostSetups]
+  }
+  const headers = (view: Pick<RowPlanInputs, 'hostScoped'>) =>
+    projectGroupHeaders(groups, repos, [], { projectGrouping, ...view }).toSorted()
+
+  expect(headers({})).toEqual(['peer-new', 'peer-root-tools', 'tools', 'work'])
+  expect(headers({ hostScoped: true })).toEqual(groups.map(({ id }) => id).toSorted())
 })
