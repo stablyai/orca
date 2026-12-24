@@ -174,6 +174,8 @@ export type IPtyProvider = {
   resumeProducer?: (id: string) => void
   /** Optional hidden-view hint allows keep-tail thinning so unwatched output cannot bury visible-pane echo. */
   setPtyBackgrounded?: (id: string, background: boolean) => void
+  /** Main retired the PTY's 2031 subscriber; a provider that scans its bytes drops a DECSET deferred on a tail. */
+  retireMode2031Pending?: (id: string) => void
   /** Thinning transports preserve byte order for scan-authority markers, gaps and notification facts from dropped bytes. */
   onBackgroundStreamEvent?: (callback: (payload: PtyBackgroundStreamEvent) => void) => () => void
   /** Endpoint-wide failure requires every affected PTY to remount/reattach; only respawnable providers emit it (STA-2373). */

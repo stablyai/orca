@@ -78,9 +78,11 @@ export function scanMode2031Sequences(previousTail: string, data: string): Mode2
     tail,
     tailMayResolveToMode2031: tailCouldStillBeMode2031(tail)
   }
-  // RIS (ESC c) and DECSTR (CSI ! p) reset 2031, as xterm does, so a reset or crashed TUI stops being reported subscribed.
-  // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
-  const privateModeRe = /\x1b\[\?([0-9;]+)([hl])|\x9b\?([0-9;]+)([hl])|\x1bc|\x1b\[!p|\x9b!p/g
+  // RIS (ESC c) and DECSTR (CSI ! p, whose parameters xterm ignores) reset 2031, as xterm does, so a reset or
+  // crashed TUI stops being reported subscribed.
+  const privateModeRe =
+    // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
+    /\x1b\[\?([0-9;]+)([hl])|\x9b\?([0-9;]+)([hl])|\x1bc|\x1b\[[0-9;]*!p|\x9b[0-9;]*!p/g
   let match: RegExpExecArray | null
   while ((match = privateModeRe.exec(input)) !== null) {
     const params = match[1] ?? match[3]
@@ -138,28 +140,19 @@ function hasMode2031(params: string): boolean {
 
 function extractPrivateModeScanTail(input: string): string {
   const tail = terminalModeScanTail(input, MODE_2031_SCAN_TAIL_LIMIT)
-  // A split DECSTR (`CSI !` then `p`) must carry too, or its withdrawal is lost.
-  if (
-    !tail ||
-    tail === '\x1b' ||
-    tail === '\x1b[' ||
-    tail === '\x9b' ||
-    tail === '\x1b[!' ||
-    tail === '\x9b!'
-  ) {
+  if (!tail || tail === '\x1b') {
     return tail
   }
-  const paramsStart = tail.startsWith('\x1b[?') ? 3 : tail.startsWith('\x9b?') ? 2 : 0
-  if (!paramsStart || !isIncompletePrivateModeParams(tail.slice(paramsStart))) {
+  const c1 = tail.startsWith('\x9b')
+  const introducerLength = c1 ? 1 : tail.startsWith('\x1b[') ? 2 : 0
+  // A private mode, or a DECSTR (any parameters, then `!`), split before its final byte must carry, or its
+  // subscribe or withdrawal is lost.
+  if (!introducerLength || !/^(?:\?[0-9;]*|[0-9;]*!?)$/.test(tail.slice(introducerLength))) {
     return ''
   }
   // Match the replay tracker's budget, including its normalization of 8-bit CSI to ESC [.
-  const retainedLength = tail.length + (paramsStart === 2 ? 1 : 0)
+  const retainedLength = tail.length + (c1 ? 1 : 0)
   return shouldDetachTerminalTail(input, tail, retainedLength) ? ownRetainedString(tail) : tail
-}
-
-function isIncompletePrivateModeParams(params: string): boolean {
-  return /^[0-9;]*$/.test(params)
 }
 
 /** Hold provisional decisions while the next bytes could withdraw a 2031 subscription (#9993). */

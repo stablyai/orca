@@ -94,6 +94,20 @@ export class BackgroundTransientFactRelay {
     this.trackersBySessionId.get(sessionId)?.handleChunk(data, { titleScanData: '' })
   }
 
+  /** Main retired the subscriber: a DECSET still deferred on an unfinished tail predates that and must not resolve,
+   *  here or in a handoff marker. The tail stays, so a 2031 sequence split across chunks still resolves. */
+  cancelPendingMode2031Subscribe(sessionId: string): void {
+    const state = this.mode2031ReplyScanStateBySessionId.get(sessionId)
+    if (state?.pendingSubscribe) {
+      if (state.tail.length > 0) {
+        this.mode2031ReplyScanStateBySessionId.set(sessionId, { ...state, pendingSubscribe: false })
+      } else {
+        this.mode2031ReplyScanStateBySessionId.delete(sessionId)
+      }
+    }
+    this.trackersBySessionId.get(sessionId)?.cancelPendingMode2031Subscribe()
+  }
+
   getMode2031ReplyScanState(sessionId: string): Mode2031ReplyScanState {
     return (
       this.mode2031ReplyScanStateBySessionId.get(sessionId) ?? INITIAL_MODE_2031_REPLY_SCAN_STATE

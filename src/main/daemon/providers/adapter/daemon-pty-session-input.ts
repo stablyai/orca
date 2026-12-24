@@ -175,4 +175,17 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     }
     this.client.notify('setSessionBackground', { sessionId: id, background: safeBackground })
   }
+
+  /** The daemon scans this session's bytes too (as authority, or as the shadow it hands back), so a 2031
+   *  subscribe it deferred on an unfinished tail must be dropped there as well. */
+  retireMode2031Pending(id: string): void {
+    if (!this.supportsProducerFlowControl) {
+      return
+    }
+    this.client.notify('setSessionBackground', {
+      sessionId: id,
+      background: this.backgroundedSessionIds.has(id),
+      retireMode2031PendingSubscribe: true
+    })
+  }
 }

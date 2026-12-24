@@ -165,7 +165,10 @@ describe('a terminal reset', () => {
   // DECRQM already answers reset after RIS or DECSTR; theme flips must stop with it.
   it.each([
     ['RIS', ['\x1bc']],
-    ['DECSTR split across chunks', ['\x1b[!', 'p']]
+    ['DECSTR split across chunks', ['\x1b[!', 'p']],
+    // xterm soft-resets on DECSTR whatever its parameters.
+    ['DECSTR with a parameter', ['\x1b[0!p']],
+    ['DECSTR with a parameter, split inside it', ['\x1b[0', '!p']]
   ])('withdraws the pane’s subscription (%s)', (_name, chunks) => {
     const pane = subscribedPane('pty-reset')
     for (const chunk of chunks) {

@@ -12,9 +12,10 @@ export abstract class OrcaRuntimeWithMode2031Subscriptions extends OrcaRuntimeWi
   protected readonly mode2031Subscribers = new Mode2031SubscriberWatch({
     readForeground: (ptyId) => readMode2031Subscriber(this.ptyController, ptyId),
     retire: (ptyId) => {
-      // Its DECSET may still wait on an unfinished tail; resolved after this it would re-subscribe whoever is in front.
-      // A daemon that holds scan authority keeps its own deferred decision: retirement cannot reach it.
+      // Its DECSET may still wait on an unfinished tail; resolved after this it would re-subscribe whoever is in
+      // front. The daemon scans the same bytes (as authority or shadow), so it drops its deferred decision too.
       this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.cancelPendingMode2031Subscribe()
+      this.ptyController?.retireMode2031Pending?.(ptyId)
       retireHeadlessMode2031(this.headlessTerminals.get(ptyId))
       this.recordTerminalSideEffectFact(ptyId, { kind: '2031-retired' })
     }

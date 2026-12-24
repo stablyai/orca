@@ -150,6 +150,11 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     getForegroundProcess: (ptyId) => getForegroundProcessFromRuntimeController(ptyId),
     supportsForegroundObservation: (ptyId) =>
       supportsForegroundObservationFromRuntimeController(ptyId),
+    retireMode2031Pending: (ptyId) => {
+      if (hasPtyProviderForInspection(ptyId)) {
+        getProviderForPty(ptyId).retireMode2031Pending?.(ptyId)
+      }
+    },
     inspectProcess: (ptyId, options) => inspectProcessFromRuntimeController(ptyId, options),
     confirmForegroundProcess: (ptyId) => confirmForegroundProcessFromRuntimeController(ptyId),
     confirmShellForeground: (ptyId) => confirmShellForegroundFromRuntimeController(ptyId),

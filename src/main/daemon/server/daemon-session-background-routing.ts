@@ -14,7 +14,15 @@ type DaemonSessionBackgroundRoutingOptions = {
 export class DaemonSessionBackgroundRouting {
   constructor(private readonly options: DaemonSessionBackgroundRoutingOptions) {}
 
-  setBackground(sessionId: string, background: boolean): Record<string, never> {
+  setBackground(
+    sessionId: string,
+    background: boolean,
+    retireMode2031PendingSubscribe = false
+  ): Record<string, never> {
+    if (retireMode2031PendingSubscribe) {
+      // Before any handoff below, whose marker would otherwise carry the retired decision back to main.
+      this.options.transientFactRelay.cancelPendingMode2031Subscribe(sessionId)
+    }
     recordDaemonStreamBacklogEvent('setSessionBackground', {
       sessionIdSuffix: sessionId.slice(-10),
       background

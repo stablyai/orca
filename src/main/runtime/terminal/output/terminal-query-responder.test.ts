@@ -508,6 +508,11 @@ describe('mode 2031 subscriber leaving the foreground', () => {
   it('does not let a DECSET deferred on an unfinished tail re-subscribe after the retirement', async () => {
     const foreground: ForegroundStub = { current: TUI }
     const { runtime, facts } = watchedRuntime('pty-deferred', foreground)
+    // The daemon scans the same bytes and must drop its own deferred decision.
+    const providerCancels: string[] = []
+    Reflect.set(Reflect.get(runtime, 'ptyController'), 'retireMode2031Pending', (ptyId: string) =>
+      providerCancels.push(ptyId)
+    )
     runtime.onPtyData('pty-deferred', '\x1b[?2031h', Date.now())
     await settleReads()
 
@@ -521,6 +526,7 @@ describe('mode 2031 subscriber leaving the foreground', () => {
       '2031-subscribe',
       '2031-retired'
     ])
+    expect(providerCancels).toEqual(['pty-deferred'])
   })
 
   it('still resolves a 2031 sequence split across the retirement', async () => {

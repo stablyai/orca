@@ -137,7 +137,8 @@ export class DaemonRequestRouter {
       case 'setSessionBackground':
         return this.options.sessionBackgroundRouting.setBackground(
           request.payload.sessionId,
-          request.payload.background === true
+          request.payload.background === true,
+          request.payload.retireMode2031PendingSubscribe === true
         )
       case 'kill':
         if (

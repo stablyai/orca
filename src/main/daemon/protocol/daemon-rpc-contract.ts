@@ -132,6 +132,9 @@ export type SetSessionBackgroundRequest = {
   payload: {
     sessionId: string
     background: boolean
+    /** Main retired the session's 2031 subscriber: drop a DECSET deferred on an unfinished tail, whichever side
+     *  scans. Sent with the unchanged background state; older daemons ignore the field. */
+    retireMode2031PendingSubscribe?: true
   }
 }
 

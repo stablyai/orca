@@ -183,6 +183,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   resumeProducer = (id: string): void => this.adapterFor(id).resumeProducer(id)
   setPtyBackgrounded = (id: string, background: boolean): void =>
     this.adapterFor(id).setPtyBackgrounded(id, background)
+  retireMode2031Pending = (id: string): void => this.adapterFor(id).retireMode2031Pending(id)
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
     shutdownRoutedDaemonSession(
       id,

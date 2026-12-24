@@ -146,6 +146,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.providerFor(id).setPtyBackgrounded?.(id, background)
   }
 
+  retireMode2031Pending = (id: string): void => this.providerFor(id).retireMode2031Pending?.(id)
+
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
     this.freshSpawns.shutdown(id, opts, this.providerFor(id))
 

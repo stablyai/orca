@@ -192,6 +192,8 @@ export type RuntimePtyController = {
     }
   ): Promise<PtyProcessInspection>
   supportsForegroundObservation?(ptyId: string): boolean
+  /** Main retired the PTY's 2031 subscriber; the provider's own scanner drops a DECSET it deferred. */
+  retireMode2031Pending?(ptyId: string): void
   confirmForegroundProcess?(ptyId: string): Promise<string | null>
   confirmShellForeground?(ptyId: string): Promise<boolean>
   setLaunchNote?(ptyId: string, change: DaemonLaunchNoteChange): void
