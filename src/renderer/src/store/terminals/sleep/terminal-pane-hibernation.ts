@@ -16,16 +16,17 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import { clearPaneTitleAuthoritativeRevision } from '../tabs/presentation/renderer-owned-pane-title'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalPaneHibernationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownCompletedAgentPaneForHibernation'> {
   return {
     shutdownCompletedAgentPaneForHibernation: async (worktreeId, opts) => {

@@ -7,6 +7,7 @@ import type {
   AutomationPrecheckResult
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
@@ -276,6 +277,11 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
+  // cmd.exe cannot start in a UNC folder and silently runs in C:\Windows instead.
+  const localCwd =
+    'repo' in target && isWslUncPath(target.cwd) && !isWslUncPath(target.repo.path)
+      ? target.repo.path
+      : target.cwd
   const botEnv =
     automation.bot && 'bot' in target && botPrecheckHomeOf
       ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
@@ -286,7 +292,7 @@ export async function runAutomationRequestPrecheck(
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd },
+        : { type: 'local', cwd: localCwd },
     ...(botEnv && automation.executionTargetType !== 'ssh' ? { env: botEnv } : {})
   })
 }

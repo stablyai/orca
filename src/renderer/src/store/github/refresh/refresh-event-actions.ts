@@ -1,7 +1,6 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import { capPrRefreshStates, pruneExpiredPRRefreshStates } from './pr-refresh-state'
@@ -35,8 +34,8 @@ import {
 } from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
 
 export const createRefreshEventActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'applyGitHubPRRefreshEvent'> => ({
   applyGitHubPRRefreshEvent: (event) => {
     pruneExpiredPRRefreshStartedEntries()
