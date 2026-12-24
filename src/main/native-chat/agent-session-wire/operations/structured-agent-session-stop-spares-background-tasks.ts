@@ -1,6 +1,11 @@
 import { agentChildWorkStopTargets } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { stopReachesUnrecordedWork } from '../delivery/structured-agent-session-queued-stop'
-import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
+import { readContextStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import {
+  stopIsAPersons,
+  type JournalLatestStop
+} from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from './structured-agent-session-turns'
 
@@ -20,17 +25,43 @@ export async function stopSparesBackgroundTasks(
 
 /** An acknowledged interrupt may never end its reply; a repeated Stop then has to end the agent. */
 async function repeatsUnendedStop(ctx: AgentSessionTurnContext): Promise<boolean> {
-  const stoppedWorkRuns = async (): Promise<boolean> => {
-    const { activeTurnId, working } = await readContextStructuredAgentSessionTurn(ctx)
-    return activeTurnId === null
-      ? working && (await stopReachesUnrecordedWork(ctx, undefined)) === 'repeat'
-      : ctx.journal.stopMarks.personStopDecides(activeTurnId)
-  }
   const earlier = await ctx.journal.stopMarks.latest()
-  if (!earlier || !(await stoppedWorkRuns())) {
+  if (!earlier || !stopIsAPersons(earlier.event.reason)) {
+    return false
+  }
+  const stoppedWorkRuns = async (): Promise<boolean> => {
+    const { activeTurn, working } = await readContextStructuredAgentSessionWork(ctx, {
+      kind: 'turn'
+    })
+    if (!activeTurn) {
+      return working && (await stopReachesUnrecordedWork(ctx, undefined)) === 'repeat'
+    }
+    return (
+      (await ctx.journal.stopMarks.personStopDecides(activeTurn.turnId)) ||
+      sentBeforeStop(ctx, readAgentJournalTurn(activeTurn.item.body)?.userItemId, earlier)
+    )
+  }
+  if (!(await stoppedWorkRuns())) {
     return false
   }
   // A hurried second press must not kill tasks while the first Stop is still within its grace.
   await ctx.adapter.awaitStoppedRequestEnd?.(ctx.sessionId, Math.min(earlier.event.at, Date.now()))
   return stoppedWorkRuns()
+}
+
+/** A Stop pressed before the send's turn opened names no turn, yet asked for that turn to end. */
+async function sentBeforeStop(
+  ctx: AgentSessionTurnContext,
+  userItemId: string | undefined,
+  stop: JournalLatestStop
+): Promise<boolean> {
+  // A turn a finished background task opened has no send, so its first Stop repeats nothing.
+  if (userItemId === undefined) {
+    return false
+  }
+  const { submission } = await ctx.journal.reads.input({
+    kind: 'input-for-item',
+    itemId: userItemId
+  })
+  return submission?.submittedSequence !== undefined && submission.submittedSequence < stop.sequence
 }

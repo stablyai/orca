@@ -47,6 +47,12 @@ type ChatStopOutcome = TurnOutcome<AgentSessionCancelResult>
 
 export type StructuredAgentSessionChatStopRun = { outcome: ChatStopOutcome; endsSession: boolean }
 
+/** In-process only: what the place a Stop came from offers the person. */
+export type ChatStopSurface = {
+  /** Set only where a task strip can stop each background task; otherwise Stop ends them all. */
+  sparesListedTasks?: boolean
+}
+
 export function mutateWithChatStop<TValue>(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
@@ -55,6 +61,7 @@ export function mutateWithChatStop<TValue>(
     turnId?: string
     stoppedPrePrompt?: boolean
     stoppedSend?: boolean
+    surface: ChatStopSurface
   },
   plan: MutationPlan<TValue>,
   run: (
@@ -190,7 +197,9 @@ export function mutateWithChatStop<TValue>(
     }
     const operations = context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)
-    const endsSession = !(await stopSparesBackgroundTasks(context, ctx))
+    const endsSession = !(
+      params.surface.sparesListedTasks && (await stopSparesBackgroundTasks(context, ctx))
+    )
     const target = await captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,

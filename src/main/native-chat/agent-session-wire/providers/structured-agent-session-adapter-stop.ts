@@ -1,4 +1,4 @@
-// Chat Stop ends the captured child unless its interrupt spares stoppable background tasks; default prompt Cancel interrupts its turn.
+// Chat Stop ends the captured child unless it came from a task strip whose tasks the interrupt spares; default prompt Cancel interrupts its turn.
 
 import type {
   AgentChildWorkStopAcknowledgement,

@@ -8,12 +8,18 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD
+  HOST_TEST_THREAD as THREAD,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { room, setup } from '../../../../bots/bot-group-recovery.test-fixture'
+import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../../../../runtime/rpc/methods/structured-agent-session-cancel-method'
+import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
 })
@@ -21,9 +27,11 @@ afterEach(async () => {
 async function sparingRig(
   readChildWork: () => AgentChildWorkView[],
   readChildWorkHandles: () => ReadonlySet<string>,
-  duringStopGrace: () => Promise<void> = async () => {}
+  duringStopGrace: () => Promise<void> = async () => {},
+  sessionId = SESSION
 ): Promise<QueuedMessageTestRig> {
   return createQueuedMessageTestRig({
+    sessionId,
     agent: 'claude',
     restartable: true,
     hostDeps: {
@@ -40,6 +48,23 @@ async function sparingRig(
     })
   })
 }
+
+/** The Stop button's request, as a chat surface sends it. */
+async function pressStop(current: QueuedMessageTestRig, sessionId = SESSION) {
+  setStructuredAgentSessionHost(current.host)
+  const { groups, store } = setup()
+  store.put({ ...room(), members: [{ botId: 'scout', sessionId: MEMBER_SESSION }] })
+  const envelope = current.envelope({}, 'agentSession.cancel', hostTestOperationId(), sessionId)
+  const result = await STRUCTURED_AGENT_SESSION_CANCEL_METHOD.handler(
+    { envelope },
+    { runtime: groups.runtime }
+  )
+  // A session-ending Stop queues its wind-down behind the Stop on this lane.
+  await current.host.serialize(sessionId, async () => {})
+  return result
+}
+
+const MEMBER_SESSION = 'bot-group-member-scout'
 
 const LISTED_TASK = childRecord({
   id: 'bg-agent',
@@ -76,10 +101,8 @@ it('keeps the agent and its background tasks when Stop interrupts a turn that sp
   // Every open handle is recorded in the task strip, so Stop can spare the agent.
   current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
 
-  expect(await current.stop()).toMatchObject({ ok: true, value: { cancelled: true } })
+  expect(await pressStop(current)).toMatchObject({ ok: true, value: { cancelled: true } })
   expect(current.cancelTurn).toHaveBeenCalledTimes(1)
-  // A session-ending Stop queues its wind-down behind the Stop on this lane.
-  await current.host.serialize(SESSION, async () => {})
 
   expect(current.closeSession).not.toHaveBeenCalled()
   expect(current.releaseAcquisition).not.toHaveBeenCalled()
@@ -101,23 +124,48 @@ it('ends the agent on Stop when it also runs work the task strip does not list',
     liveBackgroundAgent('task-unlisted')
   ])
 
-  expect(await current.stop()).toMatchObject({ ok: true, value: { cancelled: true } })
-  await current.host.serialize(SESSION, async () => {})
+  expect(await pressStop(current)).toMatchObject({ ok: true, value: { cancelled: true } })
 
   expect(current.closeSession).toHaveBeenCalled()
 })
 
+it.each([
+  { from: 'a caller without a task strip', sessionId: SESSION, viaChat: false },
+  { from: "a group room, on its member's session", sessionId: MEMBER_SESSION, viaChat: true }
+])('ends the agent and its listed tasks on a Stop from $from', async ({ sessionId, viaChat }) => {
+  let childWork: AgentChildWorkView[] = []
+  const current = await sparingRig(
+    () => childWork,
+    () => new Set(['task-1']),
+    undefined,
+    sessionId
+  )
+  rig = current
+  await current.workingSend({ sessionId })
+  childWork = [LISTED_TASK]
+  current.host.publishChildWorkEvidence(sessionId, [liveBackgroundAgent('task-1')])
+
+  await (viaChat ? pressStop(current, sessionId) : current.stop())
+  await current.host.serialize(sessionId, async () => {})
+
+  expect(current.closeSession).toHaveBeenCalledTimes(1)
+})
+
 async function writeReplyTurn(
   current: QueuedMessageTestRig,
-  state: 'running' | 'interrupted'
+  state: 'running' | 'interrupted',
+  sendId?: string
 ): Promise<void> {
-  current
-    .providerEvents()
-    .appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: 'reply' },
-      { kind: 'turn', turnId: 'reply', state },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
+  current.providerEvents().appendItem(
+    { provider: 'claude', sessionId: THREAD, uuid: 'reply' },
+    {
+      kind: 'turn',
+      turnId: 'reply',
+      state,
+      ...(sendId ? { userItemId: agentJournalSubmissionKey(sendId) } : {})
+    },
+    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
   await current.host.flushStreamedEvents(SESSION)
 }
 
@@ -143,12 +191,36 @@ it.each([
     childWork = [LISTED_TASK]
     current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
 
-    await current.stop()
-    await current.host.serialize(SESSION, async () => {})
+    await pressStop(current)
     expect(current.closeSession).not.toHaveBeenCalled()
 
-    await current.stop()
-    await current.host.serialize(SESSION, async () => {})
+    await pressStop(current)
+    expect(current.closeSession).toHaveBeenCalledTimes(agentCloses)
+  }
+)
+
+it.each([
+  { opener: 'the send the first Stop was for', opensFromSend: true, agentCloses: 1 },
+  { opener: 'a finished background task', opensFromSend: false, agentCloses: 0 }
+])(
+  'after a Stop pressed before any turn opened, a Stop of a turn opened by $opener closes the agent $agentCloses times',
+  async ({ opensFromSend, agentCloses }) => {
+    let childWork: AgentChildWorkView[] = []
+    const current = await sparingRig(
+      () => childWork,
+      () => new Set(['task-1'])
+    )
+    rig = current
+    const sendId = await current.workingSend()
+    childWork = [LISTED_TASK]
+    current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
+
+    await pressStop(current)
+    await current.settleAccepted(sendId, 'reply')
+    await writeReplyTurn(current, 'running', opensFromSend ? sendId : undefined)
+    expect(current.closeSession).not.toHaveBeenCalled()
+
+    await pressStop(current)
     expect(current.closeSession).toHaveBeenCalledTimes(agentCloses)
   }
 )
