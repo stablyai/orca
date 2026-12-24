@@ -26,6 +26,9 @@ export type TerminalImeRetainedHangulCommit = {
 
 // Only these replacements are forwarded to the PTY afterwards; erasing for any other edit would lose text.
 const FORWARDED_REPLACEMENT_INPUT_TYPES = new Set(['insertText', 'insertCompositionText'])
+// Typed or pasted text and cursor moves (wheel in a full-screen app) put the PTY cursor elsewhere; replies and key reports do not.
+// oxlint-disable-next-line no-control-regex
+const LEAVES_RETAINED_TEXT = /^(?:[^\x1b]|\x1b\[200~|\x1b[[O][A-D])/
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph', 'Fn'])
 
 function encodeBackspace(kittyKeyboardFlags: number): string {
@@ -41,11 +44,21 @@ function isIntact(range: RetainedRange): boolean {
   return range.textarea.value.slice(range.start, range.end) === range.text
 }
 
+function hangulRangeBeforeCaret(textarea: HTMLTextAreaElement, text: string): RetainedRange | null {
+  if (!HANGUL_TEXT.test(text) || textarea.selectionStart !== textarea.selectionEnd) {
+    return null
+  }
+  const end = textarea.selectionEnd
+  const start = end - text.length
+  const range = { textarea, start, end, text }
+  return start >= 0 && isIntact(range) ? range : null
+}
+
 export function installTerminalImeRetainedHangulCommit(args: {
   terminalElement: HTMLElement
   sendInput: (data: string) => void
   getKittyKeyboardFlags: () => number
-  /** Without it, only commits the forwarder sends itself (via retain) can be erased. */
+  /** macOS only. Without it, only commits the forwarder sends itself (via retain) can be erased. */
   subscribeToTerminalData?: (listener: (data: string) => void) => { dispose: () => void }
 }): TerminalImeRetainedHangulCommit {
   let retained: RetainedRange | null = null
@@ -67,53 +80,34 @@ export function installTerminalImeRetainedHangulCommit(args: {
   }
 
   const retain = (textarea: HTMLTextAreaElement, committedText: string): boolean => {
-    if (!HANGUL_TEXT.test(committedText) || textarea.selectionStart !== textarea.selectionEnd) {
+    candidate = null
+    const range = hangulRangeBeforeCaret(textarea, committedText)
+    if (range) {
+      extendRetained(range)
+    } else {
       retained = null
-      return false
     }
-    const end = textarea.selectionEnd
-    const start = end - committedText.length
-    if (start < 0 || textarea.value.slice(start, end) !== committedText) {
-      retained = null
-      return false
-    }
-    extendRetained({ textarea, start, end, text: committedText })
-    return true
+    return range !== null
   }
 
   // Runs ahead of the forwarder so it also sees the commits the forwarder swallows or leaves to xterm.
   const noteDeliveryCandidate = (event: Event): void => {
-    if (!(event instanceof InputEvent)) {
-      return
+    if (event instanceof InputEvent && event.inputType === 'insertText' && event.data) {
+      candidate =
+        event.target instanceof HTMLTextAreaElement
+          ? hangulRangeBeforeCaret(event.target, event.data)
+          : null
     }
-    const textarea = event.target
-    const committedText = event.data
-    if (
-      event.inputType !== 'insertText' ||
-      !committedText ||
-      !(textarea instanceof HTMLTextAreaElement)
-    ) {
-      return
-    }
-    const end = textarea.selectionEnd
-    const start = end - committedText.length
-    candidate =
-      HANGUL_TEXT.test(committedText) &&
-      textarea.selectionStart === end &&
-      start >= 0 &&
-      textarea.value.slice(start, end) === committedText
-        ? { textarea, start, end, text: committedText }
-        : null
   }
 
-  // xterm sends a pending composition and the text after it as one chunk, so the candidate must be its tail.
   const observeTerminalData = (data: string): void => {
-    const range = candidate
-    if (!range || !data.endsWith(range.text) || !isIntact(range)) {
-      return
+    // xterm sends a pending composition and the text after it as one chunk, so the candidate must be its tail.
+    if (candidate && data.endsWith(candidate.text) && isIntact(candidate)) {
+      extendRetained(candidate)
+      candidate = null
+    } else if (retained && LEAVES_RETAINED_TEXT.test(data)) {
+      retained = null
     }
-    candidate = null
-    extendRetained(range)
   }
 
   // Capture runs before xterm or the forwarder sends the replacement, so the PTY erases it first.
@@ -173,7 +167,11 @@ export function installTerminalImeRetainedHangulCommit(args: {
   }
 
   const terminalData = args.subscribeToTerminalData?.(observeTerminalData)
-  args.terminalElement.addEventListener('input', noteDeliveryCandidate, true)
+  if (terminalData) {
+    args.terminalElement.addEventListener('input', noteDeliveryCandidate, true)
+    // A click can move the cursor of the program in the terminal.
+    args.terminalElement.addEventListener('mousedown', drop, true)
+  }
   args.terminalElement.addEventListener('compositionstart', eraseReplacedRange, true)
   args.terminalElement.addEventListener('beforeinput', eraseReplacedRange, true)
   args.terminalElement.addEventListener('keydown', dropOnNonTextKeydown, true)
@@ -186,6 +184,7 @@ export function installTerminalImeRetainedHangulCommit(args: {
       candidate = null
       terminalData?.dispose()
       args.terminalElement.removeEventListener('input', noteDeliveryCandidate, true)
+      args.terminalElement.removeEventListener('mousedown', drop, true)
       args.terminalElement.removeEventListener('keydown', dropOnNonTextKeydown, true)
       args.terminalElement.removeEventListener('blur', drop, true)
       args.terminalElement.removeEventListener('compositionstart', eraseReplacedRange, true)

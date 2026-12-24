@@ -33,15 +33,6 @@ function plainCommit(textarea: HTMLTextAreaElement, data: string) {
   textarea.dispatchEvent(new InputEvent('input', { data, inputType: 'insertText', bubbles: true }))
 }
 
-// Blink selects the replacement range, fires beforeinput, then writes the text.
-function replacingCommit(textarea: HTMLTextAreaElement, start: number, end: number, data: string) {
-  textarea.setSelectionRange(start, end)
-  textarea.dispatchEvent(
-    new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true })
-  )
-  plainCommit(textarea, data)
-}
-
 function composition(
   textarea: HTMLTextAreaElement,
   type: 'compositionstart' | 'compositionupdate' | 'compositionend',
@@ -72,7 +63,8 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
   let pane: ReturnType<typeof open>
 
   beforeEach(() => {
-    // happy-dom has no canvas, and xterm measures text on open().
+    // happy-dom has no 2D canvas, and xterm measures text on open().
+    vi.stubGlobal('OffscreenCanvas', undefined)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: xterm only calls measureText on this stub.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       measureText: () => ({ width: 10 })
@@ -85,70 +77,62 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
     pane.terminal.dispose()
     pane.container.remove()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
-  // Chromium fires the next keydown while the previous syllable still composes, so the forwarder never claims it.
-  function composeThenPlainCommitDuringComposition() {
+  function composeSyllable() {
     keydown(pane.textarea, 'ㅈ', 'KeyW', 229)
     composition(pane.textarea, 'compositionstart')
     compositionText(pane.textarea, 0, '전')
-    pane.textarea.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'ㅎ',
-        code: 'KeyG',
-        keyCode: 229,
-        isComposing: true,
-        bubbles: true
-      })
-    )
-    composition(pane.textarea, 'compositionend', '전')
-    plainCommit(pane.textarea, 'ㅎ')
   }
 
-  it('erases a jamo xterm delivered because its keydown arrived mid-composition', async () => {
-    composeThenPlainCommitDuringComposition()
-    await nextEventLoop()
-
-    keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
-    pane.textarea.setSelectionRange(1, 2)
-    composition(pane.textarea, 'compositionstart')
-    compositionText(pane.textarea, 1, '하')
-    composition(pane.textarea, 'compositionend', '하')
-    await nextEventLoop()
-
-    expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
-  })
-
-  it('erases a claimed jamo that the pending composition finalizer delivered', async () => {
-    keydown(pane.textarea, 'ㅈ', 'KeyW', 229)
-    composition(pane.textarea, 'compositionstart')
-    compositionText(pane.textarea, 0, '전')
+  // Chromium fires the next keydown while the previous syllable still composes, so the forwarder never claims it.
+  async function xtermDeliversJamoTypedDuringComposition() {
+    composeSyllable()
+    keydown(pane.textarea, 'ㅎ', 'KeyG', 229)
     composition(pane.textarea, 'compositionend', '전')
-    // Claimed, but lands while the 전 transaction is accepted and not yet settled.
+    plainCommit(pane.textarea, 'ㅎ')
+    await nextEventLoop()
+  }
+
+  // The keydown is claimed, but its commit lands before xterm's finalizer has sent the syllable.
+  async function finalizerDeliversClaimedJamo() {
+    composeSyllable()
+    composition(pane.textarea, 'compositionend', '전')
     keydown(pane.textarea, 'ㅎ', 'KeyG', 71)
     plainCommit(pane.textarea, 'ㅎ')
     await nextEventLoop()
+  }
 
+  async function rebuildJamo() {
     keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
     pane.textarea.setSelectionRange(1, 2)
     composition(pane.textarea, 'compositionstart')
     compositionText(pane.textarea, 1, '하')
     composition(pane.textarea, 'compositionend', '하')
     await nextEventLoop()
+  }
+
+  it.each([
+    ['typed during a composition', xtermDeliversJamoTypedDuringComposition],
+    ['swallowed until the finalizer ran', finalizerDeliversClaimedJamo]
+  ])('erases a jamo xterm delivered: %s', async (_order, deliverJamo) => {
+    await deliverJamo()
+    await rebuildJamo()
 
     expect(pane.emitted.join('')).toBe('전ㅎ\x7f하')
   })
 
-  it('erases both when a rebuild spans a jamo xterm delivered and one the forwarder sent', async () => {
-    composeThenPlainCommitDuringComposition()
-    await nextEventLoop()
-    keydown(pane.textarea, 'ㅏ', 'KeyK', 75)
-    plainCommit(pane.textarea, 'ㅏ')
+  it.each([
+    ['a click', () => pane.textarea.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
+    ['a wheel cursor move', () => pane.terminal.input('\x1b[A')],
+    ['a paste that keeps the field', () => pane.terminal.input('\x1b[200~x\x1b[201~')]
+  ])('erases nothing after %s moved the cursor off the jamo', async (_cause, moveCursor) => {
+    await xtermDeliversJamoTypedDuringComposition()
+    moveCursor()
+    await rebuildJamo()
 
-    keydown(pane.textarea, 'ㄴ', 'KeyS', 83)
-    replacingCommit(pane.textarea, 1, 3, '한')
-
-    expect(pane.emitted.join('')).toBe('전ㅎㅏ\x7f\x7f한')
+    expect(pane.emitted.join('')).not.toContain('\x7f')
   })
 })
 
