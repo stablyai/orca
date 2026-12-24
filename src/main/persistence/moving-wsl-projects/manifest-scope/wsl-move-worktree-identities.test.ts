@@ -31,6 +31,7 @@ import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import { exportWslMoveManifest } from './wsl-move-manifest-export'
 
 const saved = 'app:://wsl.localhost/Ubuntu/home/u/app'
+const listed = 'app::\\\\wsl.localhost\\Ubuntu\\home\\u\\app'
 const moved = 'app::/home/u/app'
 const child = `${saved}-child`
 
@@ -90,7 +91,11 @@ function seededSession(store: ReturnType<typeof createStore>, manifest: OrcadMig
 }
 
 describe('exporting a folder with several saved sets of details', () => {
-  function savedTwice(aliases: Record<string, string[]>, session?: WorkspaceSessionState) {
+  function savedTwice(
+    aliases: Record<string, string[]>,
+    session?: WorkspaceSessionState,
+    mid = {}
+  ) {
     const full = createStore().setWorktreeMeta(hostWorktreeTarget({ id: child, hostId: 'local' }), {
       comment: 'child'
     })
@@ -100,16 +105,18 @@ describe('exporting a folder with several saved sets of details', () => {
       instanceId,
       ...meta
     })
+    const newest = row('new', { displayName: 'new name', lastActivityAt: 9 })
     writeDataFile({
       repos: [makeRepo({ id: 'app', path: saved.slice('app::'.length) })],
-      worktreeMeta: { [child]: full },
+      worktreeMeta: { [child]: full, ...(aliases[listed] ? { [listed]: newest } : {}) },
       worktreeMetaByIdentity: {
         'wt2:local:old': row('old', {
           displayName: 'old name',
           comment: 'only here',
           lastActivityAt: 5
         }),
-        'wt2:local:new': row('new', { displayName: 'new name', lastActivityAt: 9 })
+        'wt2:local:mid': row('mid', { isPinned: true, lastActivityAt: 7, ...mid }),
+        'wt2:local:new': newest
       },
       worktreeIdentityAliases: Object.fromEntries(
         Object.entries(aliases).map(([id, keys]) => [
@@ -181,6 +188,38 @@ describe('exporting a folder with several saved sets of details', () => {
       'unsaved'
     )
     expect(chatCount).toBe(1)
+  })
+
+  it('keeps what only one set holds when two spellings share another', () => {
+    const store = savedTwice({
+      [saved]: ['wt2:local:old', 'wt2:local:new'],
+      [listed]: ['wt2:local:new', 'wt2:local:mid']
+    })
+
+    const { dormant, blockers } = exported(store)
+
+    expect(blockers).toEqual([])
+    expect(dormant.worktreeMeta.find((row) => row.worktreeId === moved)?.meta).toMatchObject({
+      instanceId: 'new',
+      displayName: 'new name',
+      comment: 'only here',
+      isPinned: true
+    })
+  })
+
+  it('takes a detail two of those sets hold from the newer one', () => {
+    const store = savedTwice(
+      {
+        [saved]: ['wt2:local:old', 'wt2:local:new'],
+        [listed]: ['wt2:local:new', 'wt2:local:mid']
+      },
+      undefined,
+      { comment: 'newer' }
+    )
+
+    const { dormant } = exported(store)
+
+    expect(dormant.worktreeMeta.find((row) => row.worktreeId === moved)?.meta.comment).toBe('newer')
   })
 
   it("refuses when one of the sets is also another folder's", () => {

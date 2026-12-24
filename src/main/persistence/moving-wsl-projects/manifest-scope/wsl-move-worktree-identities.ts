@@ -11,7 +11,6 @@ import {
 import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { mergeSpellingWorktreeMeta } from '../../../workspaces/catalog/worktree-spelling-meta-merge'
-import { resolveAliasIdentityKey } from '../../loading-store/worktree-metadata/worktree-identity-alias'
 
 type IdentityRow = { key: string; meta: WorktreeMeta & { instanceId: string } }
 
@@ -25,11 +24,11 @@ export function joinWslMoveWorktreeIdentities(
   let joined: PersistedState | null = null
   for (const [id, shareId] of shareIds) {
     const alias = composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, id)
-    const keys = state.worktreeIdentityAliases?.[alias] ?? []
-    if (keys.length < 2) {
+    if ((state.worktreeIdentityAliases?.[alias] ?? []).length < 2) {
       continue
     }
-    const rows = joinableRows(state, id, alias, keys)
+    const keys = linkedIdentities(state, alias, shareId, shareIds)
+    const rows = joinableRows(state, id, keys)
     if (!rows || namedByAnotherFolder(state, keys, shareId, shareIds)) {
       continue
     }
@@ -47,14 +46,40 @@ export function joinWslMoveWorktreeIdentities(
   return joined ?? state
 }
 
-/** The one readers see first, then newest first; null when a row isn't plainly this folder's. */
+/** The folder's identities, through any other spelling that shares one: joined pair by pair, a set
+ *  only one spelling holds is lost, or beats a newer one. */
+function linkedIdentities(
+  state: PersistedState,
+  alias: string,
+  shareId: string,
+  shareIds: ReadonlyMap<string, string>
+): string[] {
+  const aliases = state.worktreeIdentityAliases ?? {}
+  const linked = new Set(aliases[alias])
+  let waiting = [...shareIds].flatMap(([id, share]) =>
+    share === shareId
+      ? [aliases[composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, id)] ?? []]
+      : []
+  )
+  for (let size = 0; size !== linked.size;) {
+    size = linked.size
+    waiting = waiting.filter((keys) => {
+      const isLinked = keys.some((key) => linked.has(key))
+      if (isLinked) {
+        keys.forEach((key) => linked.add(key))
+      }
+      return !isLinked
+    })
+  }
+  return [...linked]
+}
+
+/** Newest first, in the order readers resolve them; null when a row isn't plainly this folder's. */
 function joinableRows(
   state: PersistedState,
   id: string,
-  alias: string,
   keys: readonly string[]
 ): IdentityRow[] | null {
-  const shown = resolveAliasIdentityKey(state, alias)
   const rows: IdentityRow[] = []
   for (const key of keys) {
     const meta = state.worktreeMetaByIdentity?.[key]
@@ -71,8 +96,7 @@ function joinableRows(
   }
   return rows.sort(
     (a, b) =>
-      Number(b.key === shown) - Number(a.key === shown) ||
-      (b.meta.lastActivityAt ?? 0) - (a.meta.lastActivityAt ?? 0)
+      (b.meta.lastActivityAt ?? 0) - (a.meta.lastActivityAt ?? 0) || (b.key > a.key ? 1 : -1)
   )
 }
 
