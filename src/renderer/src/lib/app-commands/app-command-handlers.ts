@@ -31,7 +31,6 @@ import type {
   PhysicalModifierToken
 } from '../../../../shared/keybindings/types'
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
-import '../../hooks/app-commands/use-app-shortcut-actions'
 import type { useAppShortcutActions } from '../../hooks/app-commands/use-app-shortcut-actions'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>

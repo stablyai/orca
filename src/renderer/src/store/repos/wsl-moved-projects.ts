@@ -6,8 +6,7 @@
  * The host's own rows carry the same project ids, so a workspace counts as moved only when it is
  * not one the catalog lists: a listed worktree or folder of that id is the host's.
  */
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -38,10 +37,7 @@ export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-pr
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
-export async function fetchWslMovedProjects(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
-): Promise<void> {
+export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet): Promise<void> {
   const list = window.api?.repos?.listWslMoved
   if (typeof list !== 'function') {
     return

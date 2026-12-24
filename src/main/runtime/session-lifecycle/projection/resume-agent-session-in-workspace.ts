@@ -176,10 +176,12 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       return refuse('no_resume_command')
     }
     // Claim pane ownership before spawn to prevent a second resume writer.
-    if (record && isUnclaimedRunningSleepRecord(record)) {
-      if (!(await this.claimSleepRecord(worktreeId, record))) {
-        return refuse('held_elsewhere')
-      }
+    if (
+      record &&
+      isUnclaimedRunningSleepRecord(record) &&
+      !(await this.claimSleepRecord(worktreeId, record))
+    ) {
+      return refuse('held_elsewhere')
     }
     if (request.signal?.aborted) {
       return refuse('aborted')
