@@ -218,22 +218,14 @@ export function persistentMissingFramebufferError(
 
 let lastHelperStart: Promise<unknown> = Promise.resolve()
 
-export function execServeSimCommand(
-  executable: ServeSimExecutable,
-  args: string[],
-  options?: { json?: boolean; timeoutMs?: number }
-): Promise<unknown> {
-  const run = (): Promise<unknown> => runServeSimCommand(executable, args, options)
-  if (args[0] !== '--detach') {
-    return run()
-  }
-  // One at a time: two helpers starting together pick the same free port, and one exits.
-  const started = lastHelperStart.then(run)
+/** One at a time: two helpers starting together pick the same free port, and one exits. */
+function inHelperStartTurn<T>(start: () => Promise<T>): Promise<T> {
+  const started = lastHelperStart.then(start)
   lastHelperStart = started.catch(() => {})
   return started
 }
 
-async function runServeSimCommand(
+export async function execServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],
   options?: { json?: boolean; timeoutMs?: number }
@@ -246,13 +238,16 @@ async function runServeSimCommand(
 
   let result
   try {
-    result = await runProcess({
-      program: executable.command,
-      args: [...executable.baseArgs, ...finalArgs],
-      env: getServeSimEnv(executable),
-      maxOutputBytes: 10 * 1024 * 1024,
-      timeoutMs: timeout
-    })
+    const env = getServeSimEnv(executable)
+    const run = () =>
+      runProcess({
+        program: executable.command,
+        args: [...executable.baseArgs, ...finalArgs],
+        env,
+        maxOutputBytes: 10 * 1024 * 1024,
+        timeoutMs: timeout
+      })
+    result = await (args[0] === '--detach' ? inHelperStartTurn(run) : run())
   } catch (error) {
     throw new EmulatorError(
       'emulator_error',
