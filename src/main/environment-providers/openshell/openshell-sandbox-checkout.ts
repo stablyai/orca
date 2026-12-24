@@ -3,10 +3,10 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { EphemeralVmRecipeResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import type { EphemeralVmRecipeResult } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import {
   OpenShellStepError,
   TRANSFER_TIMEOUT_MS,

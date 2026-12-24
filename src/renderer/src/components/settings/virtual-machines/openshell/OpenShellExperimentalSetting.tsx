@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   DEFAULT_OPENSHELL_IMAGE,
   normalizeOpenShellSettings,
   type OpenShellSettings
-} from '../../../../../../shared/remote-runtime/openshell/openshell-recipe'
+} from '#shared/remote-runtime/openshell/openshell-recipe'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { Switch } from '@/components/ui/switch'

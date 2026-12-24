@@ -23,6 +23,11 @@ export type OpenShellSettings = {
   providers: string
 }
 
+export type OpenShellGlobalSettings = {
+  /** Built-in NVIDIA OpenShell sandboxes under Run on; read through normalizeOpenShellSettings. */
+  openShell?: OpenShellSettings
+}
+
 export const DEFAULT_OPENSHELL_SETTINGS: OpenShellSettings = {
   enabled: false,
   image: '',

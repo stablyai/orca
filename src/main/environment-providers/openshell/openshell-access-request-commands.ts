@@ -2,14 +2,14 @@
 // runtime id; the sandbox name and gateway come from Orca's own runtime record, never the caller.
 import { homedir } from 'node:os'
 import { runProcess } from '@orca/process-host'
-import { listEphemeralVmRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
-import { onEphemeralVmRuntimesChanged } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { listEphemeralVmRuntimes } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { onEphemeralVmRuntimesChanged } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   parseOpenShellRuleChunks,
   type OpenShellAccessRequestList
-} from '../../../shared/remote-runtime/openshell/openshell-access-requests'
-import { isOpenShellRecipe } from '../../../shared/remote-runtime/openshell/openshell-recipe'
+} from '#shared/remote-runtime/openshell/openshell-access-requests'
+import { isOpenShellRecipe } from '#shared/remote-runtime/openshell/openshell-recipe'
 import {
   QUICK_COMMAND_TIMEOUT_MS,
   openShellEnv,

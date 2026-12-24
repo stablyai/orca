@@ -2,8 +2,8 @@ import {
   DEFAULT_OPENSHELL_SETTINGS,
   isOpenShellRecipe,
   type OpenShellSettings
-} from '../../shared/remote-runtime/openshell/openshell-recipe'
-import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/remote-runtime/openshell/openshell-recipe'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { OpenShellDriver } from './openshell/openshell-driver'
 import { ShellRecipeDriver } from './shell-recipe-driver'
 

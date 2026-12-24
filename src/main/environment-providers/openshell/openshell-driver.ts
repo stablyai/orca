@@ -14,20 +14,20 @@ import type {
   EphemeralVmRecipeResumeResult,
   EphemeralVmRecipeStartArgs,
   EphemeralVmRecipeStartResult
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
 import {
   ephemeralVmFailure,
   ephemeralVmTimeoutFailure
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { getEphemeralVmRecipeTimeoutSeconds } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { getEphemeralVmRecipeTimeoutSeconds } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import {
   DEFAULT_OPENSHELL_IMAGE,
   parseOpenShellProviders,
   type OpenShellSettings
-} from '../../../shared/remote-runtime/openshell/openshell-recipe'
-import type { OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/openshell/openshell-recipe'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   OpenShellStepError,
   QUICK_COMMAND_TIMEOUT_MS,

@@ -3,9 +3,10 @@ import { runProcess } from '@orca/process-host'
 import {
   ephemeralVmFailure,
   type EphemeralVmFailure
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
-import { parseOpenShellStatus } from '../../../shared/remote-runtime/openshell/openshell-cli-output'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
+import { errorMessage } from '#shared/errors/error-message'
+import { parseOpenShellStatus } from '#shared/remote-runtime/openshell/openshell-cli-output'
 
 export const SANDBOX_CREATE_TIMEOUT_MS = 10 * 60_000
 export const TRANSFER_TIMEOUT_MS = 10 * 60_000
@@ -112,5 +113,5 @@ export function toStepFailure(error: unknown, signal?: AbortSignal): EphemeralVm
   if (error instanceof OpenShellStepError) {
     return error.failure
   }
-  return { error: error instanceof Error ? error.message : String(error) }
+  return { error: errorMessage(error) }
 }
