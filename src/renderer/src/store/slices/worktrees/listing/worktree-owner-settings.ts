@@ -46,24 +46,27 @@ export function mergeRemoteWorktreeLineage(
   }
 }
 
-export function persistPassiveWorktreeMetaForOwner(
+/** Resolves whether the owner kept the update. */
+export async function persistPassiveWorktreeMetaForOwner(
   get: AppStoreGet,
   worktreeId: string,
   updates: Partial<WorktreeMeta>,
   errorLabel: string,
   executionHostId?: ExecutionHostId
-): void {
+): Promise<boolean> {
   const ownerTarget = tryRuntimeTargetForWorktreeOwner(get(), worktreeId, executionHostId)
   if (!ownerTarget) {
     warnAmbiguousOwnerOnce(worktreeId, errorLabel)
-    return
+    return false
   }
-  void persistWorktreeMeta(ownerTarget, worktreeId, updates).catch((err) => {
-    if (isRuntimeSelectorNotFoundError(err)) {
-      void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-      return
+  try {
+    await persistWorktreeMeta(ownerTarget, worktreeId, updates)
+    return true
+  } catch (err) {
+    if (!isRuntimeSelectorNotFoundError(err)) {
+      console.error(`Failed to ${errorLabel}:`, err)
     }
-    console.error(`Failed to ${errorLabel}:`, err)
     void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-  })
+    return false
+  }
 }

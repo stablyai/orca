@@ -6,7 +6,7 @@ import {
   computeWorkspaceRootWithin,
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
-} from '../../worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
 import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
