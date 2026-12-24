@@ -172,7 +172,8 @@ function assertDaemonExternalsAreMirrored(
 }
 
 export function createPlainNodeEntryGuardPlugin(
-  smokeTimings: SmokeTimings = DEFAULT_SMOKE_TIMINGS
+  smokeTimings: SmokeTimings = DEFAULT_SMOKE_TIMINGS,
+  options: { smoke?: boolean } = {}
 ): Plugin {
   const outputs: { outputDir: string; entries: string[]; hostChunks: Set<string> }[] = []
 
@@ -238,6 +239,10 @@ export function createPlainNodeEntryGuardPlugin(
         ]
         if (violations.length) {
           throw new Error(`[plain-node-entry-guard] ${violations.join('\n')}`)
+        }
+        // Dev serve disables smoke: it spawns hundreds of Node processes per start; audits above still run.
+        if (options.smoke === false) {
+          continue
         }
         if (entries.includes('daemon-entry')) {
           await smokeLoadDaemonEntry(outputDir, smokeTimings)
