@@ -10,8 +10,10 @@ import type {
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import {
+  getWorktreeSharedLinkPathsAsync,
+  readWorktreeRemovalConfig
+} from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
@@ -109,7 +111,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const hooks = await getEffectiveHooksAsync(repo)
+  const { hooks, linkedPaths: initialLinks } = await readWorktreeRemovalConfig(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -153,7 +155,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     getRepoExecutionHostId(repo),
     args.allowUnverifiedPtyStop
   )
-  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo, 'remove')
+  const linkedPaths =
+    archiveHookRan || archiveHookOverride
+      ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
+      : initialLinks
   const reuse =
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&

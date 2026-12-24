@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -68,8 +69,19 @@ export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
   purpose: 'read' | 'stage' | 'remove' = 'read'
 ): Promise<string[]> {
-  const configured = await configuredDirectories(repo.path, purpose)
+  return combineLinkPaths(repo, await configuredDirectories(repo.path, purpose))
+}
+
+function combineLinkPaths(repo: Pick<Repo, 'symlinkPaths'>, configured: readonly string[]) {
   return [...new Set([...(repo.symlinkPaths ?? []), ...configured])]
+}
+
+export async function readWorktreeRemovalConfig(repo: Repo) {
+  const config = await loadHooksAsync(repo.path)
+  return {
+    hooks: getEffectiveHooksFromConfig(repo, config),
+    linkedPaths: combineLinkPaths(repo, config?.worktree?.sharedDirectories ?? [])
+  }
 }
 
 /** Share only existing gitignored directories; failures return [] so sharing cannot block creation. */

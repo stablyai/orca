@@ -9,7 +9,6 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import type { GitRuntimeOptions } from '../../../git/command-runner/git-runtime-options'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   ExecutionHostNotDispatchableError,
@@ -108,11 +107,8 @@ export function requireRuntimeGitProvider(
       if (getRepoExecutionHostId(repo) === target.executionHostId) {
         return getWorktreeSharedLinkPathsAsync(repo, purpose)
       }
-      const path = resolveWorktreeHostPath(target.worktree.path, local)
-      const symlinkPaths = repo.symlinkPaths
-      return path
-        ? getWorktreeSharedLinkPathsAsync({ path, symlinkPaths }, purpose)
-        : (symlinkPaths ?? [])
+      // A checkout on another host cannot supply the project's shared directory policy.
+      return repo.symlinkPaths ?? []
     }
   })
 }

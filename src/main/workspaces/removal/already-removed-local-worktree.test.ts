@@ -24,7 +24,7 @@ let archiveHook: () => Promise<void> = async () => {}
 let calls: string[] = []
 vi.mock('../../workspace-hooks/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof Hooks>()),
-  getEffectiveHooksAsync: async () => ({ scripts: { archive: 'teardown' } }),
+  loadHooksAsync: async () => ({ scripts: { archive: 'teardown' } }),
   runHook: async () => {
     await archiveHook()
     return { success: true, output: '', exitCode: 0 }

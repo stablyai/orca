@@ -1,5 +1,7 @@
-import { lstat, readlink } from 'node:fs/promises'
-import { isAbsolute, resolve, sep, toNamespacedPath } from 'node:path'
+import { lstat, readlink, realpath } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, parse, resolve, sep, toNamespacedPath } from 'node:path'
+import { parseWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -39,6 +41,57 @@ export type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
   removalRepo?: Pick<Repo, 'path' | 'symlinkPaths'>
+  excludeTracked?: (links: string[]) => Promise<string[]>
+}
+
+async function matchesSharedDirectory(
+  link: string,
+  pointer: string,
+  source: string
+): Promise<boolean> {
+  if (pointer === source) {
+    return true
+  }
+  // A rooted link without a drive must be resolved on the link's volume.
+  const rooted = sep === '\\' && parse(pointer).root.length === 1
+  const destination = rooted ? parse(link).root + pointer.slice(1) : pointer
+  if (sep === '\\') {
+    if (!isAbsolute(destination) && WINDOWS_DRIVE_DESIGNATOR.test(destination)) {
+      return false
+    }
+    if (isAbsolute(destination)) {
+      const target = toNamespacedPath(destination.replace(/[\\/]+$/, ''))
+      const expected = toNamespacedPath(source)
+      if (!rooted && target === expected) {
+        return true
+      }
+      const root = (path: string) => parse(stripWin32LongPathPrefix(path)).root.toLowerCase()
+      if (root(target) !== root(expected)) {
+        const guest = parseWslUncPath(source)
+        if (!guest || !wslUncPathToLinux(destination, guest.distro)) {
+          return false
+        }
+      }
+    }
+  }
+  try {
+    // Let the filesystem resolve '..' after intermediate symlinks.
+    const [actual, expected] = await Promise.all([realpath(link), realpath(source)])
+    return actual === expected
+  } catch (error) {
+    if (
+      !(error instanceof Error && 'code' in error && error.code === 'ENOENT') ||
+      basename(pointer) !== basename(source)
+    ) {
+      return false
+    }
+    // A shared directory may have disappeared since the link was created.
+    const targetPath = isAbsolute(destination) ? destination : dirname(link) + sep + pointer
+    const [actual, expected] = await Promise.all(
+      [dirname(targetPath), dirname(source)].map(async (path) => realpath(path).catch(() => null))
+    )
+    return actual !== null && actual === expected
+  }
 }
 
 export async function findExistingWorktreeSymlinkPaths(
@@ -63,18 +116,11 @@ export async function findExistingWorktreeSymlinkPaths(
       })
     )
   const isSymlink = await mapWithConcurrency(safePaths, SYMLINK_PROBE_CONCURRENCY, async (rel) => {
-    const target = resolve(hostWorktreePath, rel)
-    const verifySource = explicit && !explicit.has(rel)
-    let pointer: string
     try {
-      const linked = (await lstat(target)).isSymbolicLink()
-      if (!linked || !verifySource) {
-        return linked
-      }
-      pointer = await readlink(target)
+      return (await lstat(resolve(hostWorktreePath, rel))).isSymbolicLink()
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? error.code : undefined
-      if (!verifySource || code === 'ENOENT' || code === 'ENOTDIR') {
+      if (!repo || explicit?.has(rel) || code === 'ENOENT' || code === 'ENOTDIR') {
         return false
       }
       throw new Error(
@@ -82,20 +128,25 @@ export async function findExistingWorktreeSymlinkPaths(
         { cause: error }
       )
     }
-    // Git for Windows can ignore a junction entirely. Keep a mismatched link out of deletion.
-    const source = primary && resolve(primary, rel)
-    if (
-      source &&
-      (pointer === source ||
-        (sep === '\\' &&
-          isAbsolute(pointer) &&
-          toNamespacedPath(pointer.replace(/[\\/]+$/, '')) === toNamespacedPath(source)))
-    ) {
-      return true
-    }
-    throw new Error(
-      `Worktree has uncommitted or untracked changes. The link "${rel}" no longer matches its configured shared directory.`
-    )
   })
-  return safePaths.filter((_, index) => isSymlink[index])
+  const found = safePaths.filter((_, index) => isSymlink[index])
+  const links = options.excludeTracked && found.length ? await options.excludeTracked(found) : found
+  if (!explicit) {
+    return links
+  }
+  await mapWithConcurrency(links, SYMLINK_PROBE_CONCURRENCY, async (rel) => {
+    if (explicit.has(rel)) {
+      return
+    }
+    // Git for Windows can ignore a junction entirely. Keep a mismatched link out of deletion.
+    const target = resolve(hostWorktreePath, rel)
+    const source = primary && resolve(primary, rel)
+    const pointer = await readlink(target).catch(() => null)
+    if (!source || !pointer || !(await matchesSharedDirectory(target, pointer, source))) {
+      throw new Error(
+        `Worktree has uncommitted or untracked changes. The link "${rel}" no longer matches its configured shared directory.`
+      )
+    }
+  })
+  return links
 }

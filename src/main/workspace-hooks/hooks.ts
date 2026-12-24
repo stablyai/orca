@@ -3,7 +3,7 @@ import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access, readFile } from 'node:fs/promises'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
@@ -91,10 +91,10 @@ export async function readHooksFileAsync(
     return { exists: false, hooks: null }
   }
   try {
-    return {
-      exists: true,
-      hooks: parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
-    }
+    const hooks = parseOrcaYamlFile(await readFile(orcaYamlPath(repoPath), 'utf-8'))
+    return hooks === undefined
+      ? { exists: true, hooks: null, unreadable: true }
+      : { exists: true, hooks }
   } catch (error) {
     return isENOENT(error)
       ? { exists: false, hooks: null }

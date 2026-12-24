@@ -48,7 +48,7 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooksAsync: async () => ({
+    loadHooksAsync: async () => ({
       scripts: { setup: '', archive: 'echo should-not-run' }
     }),
     runHook: runHookSpy

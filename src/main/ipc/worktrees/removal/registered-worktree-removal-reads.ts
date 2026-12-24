@@ -1,4 +1,9 @@
-import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import {
+  gitExecOptions,
+  WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
+  type WorktreeRemovalPreflightOptions
+} from '../../../git/worktrees/worktree-operation-options'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
   CheckoutIdentityRefusal,
@@ -161,5 +166,30 @@ export async function assertRegisteredLocalWorktreePreflight(
       throw error
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
+  }
+}
+
+// Git removes tracked links itself. Detaching one first would dirty a clean checkout.
+export async function untrackedWorktreeLinks(
+  path: string,
+  links: readonly string[],
+  options: LocalProjectWorktreeGitOptions
+): Promise<string[]> {
+  // A Windows junction can be absent from ls-files --others even when it must be detached.
+  const fold = !options.wslDistro && (process.platform === 'win32' || process.platform === 'darwin')
+  const key = (name: string) => (fold ? name.toLowerCase() : name)
+  const literal = fold ? ':(icase,literal)' : ':(literal)'
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['ls-files', '-z', '--cached', '--', ...links.map((name) => literal + name)],
+      { ...gitExecOptions(path, options), timeout: WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS }
+    )
+    const tracked = new Set(stdout.split('\0').map(key))
+    return links.filter((link) => !tracked.has(key(link)))
+  } catch (error) {
+    if (isOrphanCompatiblePreflightError(error)) {
+      return []
+    }
+    throw error
   }
 }
