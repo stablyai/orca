@@ -42,7 +42,7 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
 )
 
 export type AgentSessionMcpAppDocumentResult =
-  | { ok: true; snapshot: McpAppSnapshot }
+  | { ok: true; snapshot: McpAppSnapshot; version?: string }
   /** `gone`: the snapshot is no longer stored on the chat's host. */
   | { ok: false; reason: 'not-an-app' | 'gone' }
 

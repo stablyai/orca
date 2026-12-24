@@ -1,8 +1,17 @@
 import { OrcaRuntimeWithOnClientDisconnected } from '../layout/terminal-client-disconnect'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
+import {
+  isDeliberateTerminalExit,
+  resolveProcessExitCause,
+  type TerminalExitCause
+} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { closedPaneOfExitedPty, type ClosedPaneOfExit } from './closed-pane-of-exited-pty'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  isReplacedIntentionalStop,
+  type TerminalIntentionalStopKind
+} from '../stop/terminal-intentional-stops'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClientDisconnected {
@@ -32,6 +41,33 @@ export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClient
       // A closed pane has no successor process to protect.
       return false
     }
+  }
+
+  /** Orca's own stop, to replace the terminal or because its worktree is gone: no one asked to close it. */
+  protected stoppedUnasked(
+    stops: readonly TerminalIntentionalStopKind[],
+    pty: RuntimePtyWorktreeRecord | undefined
+  ): boolean {
+    return (
+      isReplacedIntentionalStop(stops) ||
+      (pty !== undefined &&
+        this.intentionalPtyStops.stoppedForMissingWorktree(pty.ptyId, pty.incarnationId))
+    )
+  }
+
+  /** Why a worker's process ended, for its Dispatch: a stop Orca made unasked reads as what the host
+   *  saw, or as the end its exit code proves. */
+  protected workerExitCause(
+    pty: RuntimePtyWorktreeRecord | undefined,
+    stops: readonly TerminalIntentionalStopKind[],
+    cause: TerminalExitCause,
+    observed: TerminalExitCause,
+    exitCode: number
+  ): TerminalExitCause {
+    if (!isDeliberateTerminalExit(cause) || !this.stoppedUnasked(stops, pty)) {
+      return cause
+    }
+    return isDeliberateTerminalExit(observed) ? resolveProcessExitCause({ exitCode }) : observed
   }
 
   /** The pane main's close already dropped, from its closed-pane record; null while main holds it. */

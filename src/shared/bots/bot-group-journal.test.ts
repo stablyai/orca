@@ -97,6 +97,23 @@ it('keeps the reply under the operation that opened the turn when another wake s
   expect(botGroupTurnOperation(snapshot, turnItemId)).toBe('open')
 })
 
+it('keeps one owner for the working status of a turn with a mail steer', () => {
+  const { turn, snapshot } = steeredTurn()
+  const running = {
+    ...snapshot,
+    items: snapshot.items.map((item) =>
+      item === turn && item.body.kind === 'turn'
+        ? { ...item, body: { ...item.body, state: 'running' as const } }
+        : item
+    )
+  }
+  const index = createBotGroupJournalIndexer()
+  const both = index(running, ['open', 'steer'])
+  expect(both.stretch('open').workingElsewhere).toBeUndefined()
+  expect(both.stretch('steer').workingElsewhere).toBe(true)
+  expect(index(running, ['steer']).stretch('steer').workingElsewhere).toBeUndefined()
+})
+
 it("gives a person's steered post the turn's reply from its own row on", () => {
   const { turnItemId, opener, turn, steer, tool, reply, snapshot } = steeredTurn()
   const people = (operationId: string) => operationId === 'open' || operationId === 'steer'
@@ -365,6 +382,64 @@ const goesOn = (send: string, more: Partial<SentTurn> = {}): SentTurn => ({
 const without = (journal: ReturnType<typeof sentJournal>, ...itemIds: string[]) => ({
   ...journal,
   items: journal.items.filter((item) => !itemIds.includes(item.itemId))
+})
+
+function runningJournal(turns: readonly SentTurn[]) {
+  const journal = sentJournal(turns)
+  const lastTurn = journal.items.findLast(({ body }) => body.kind === 'turn')
+  return {
+    ...journal,
+    items: journal.items.map((item) =>
+      item === lastTurn && item.body.kind === 'turn'
+        ? { ...item, body: { ...item.body, state: 'running' as const } }
+        : item
+    )
+  }
+}
+
+it('keeps the working status with the person who took over before a mail steer', () => {
+  const running = runningJournal([
+    post('open', { steers: [{ send: 'follow-up' }, { send: 'mail' }] })
+  ])
+  const index = createBotGroupJournalIndexer()
+  const people = (id: string) => id === 'open' || id === 'follow-up'
+  const room = index(running, ['open', 'follow-up', 'mail'], undefined, people)
+  expect(room.stretch('open').continuedBy).toBe('follow-up')
+  expect(room.stretch('follow-up').workingElsewhere).toBeUndefined()
+  expect(room.stretch('mail').workingElsewhere).toBe(true)
+  expect(
+    index(running, ['mail'], undefined, people).stretch('mail').workingElsewhere
+  ).toBeUndefined()
+  const withoutOpener = { ...running, submissions: running.submissions.slice(1) }
+  expect(
+    index(withoutOpener, ['follow-up', 'mail'], undefined, people).stretch('mail').workingElsewhere
+  ).toBeUndefined()
+})
+
+it('gives a running turn one visible mail status when its opener is on an older page', () => {
+  const running = runningJournal([
+    post('open', { steers: [{ send: 'mail-1' }, { send: 'mail-2' }] })
+  ])
+  const page = createBotGroupJournalIndexer()(
+    running,
+    ['mail-1', 'mail-2'],
+    undefined,
+    (id) => id === 'open'
+  )
+  expect(page.stretch('mail-1').workingElsewhere).toBe(true)
+  expect(page.stretch('mail-2').workingElsewhere).toBeUndefined()
+})
+
+it('keeps the working status on the original post when a mail steer joins an Orca continuation', () => {
+  const running = runningJournal([post('open'), goesOn('resume', { steers: [{ send: 'mail' }] })])
+  const page = createBotGroupJournalIndexer()(
+    running,
+    ['open', 'mail'],
+    undefined,
+    (id) => id === 'open'
+  )
+  expect(page.stretch('open').carryingOn).toBe(true)
+  expect(page.stretch('mail').workingElsewhere).toBe(true)
 })
 
 const chained = [post('a'), goesOn('c1'), goesOn('c2'), post('b'), goesOn('c3')]

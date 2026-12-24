@@ -254,7 +254,7 @@ describe('combined search text state', () => {
     beforePurge.unmount()
 
     useAppStore.setState((state) => {
-      const { ['wt-a']: _purged, ...rest } = state.fileSearchStateByWorktree
+      const { 'wt-a': _purged, ...rest } = state.fileSearchStateByWorktree
       return { fileSearchStateByWorktree: rest }
     })
     render(<FieldHost worktreeId="wt-a" />)

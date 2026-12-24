@@ -1,6 +1,7 @@
 import { useAppStore } from '../../store'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
 import { watchAccessRequests } from '@/lib/bot-access-requests'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { createLazyEventBridge } from './lazy-event-bridge'
 
 /** Pulls until none is left, since one doorbell can stand for two links. */
@@ -39,7 +40,7 @@ export function registerBotDeepLinkIpcBridge(unsubs: (() => void)[]): void {
   let disposed = false
   const handlers = createLazyEventBridge(() => import('./bot-deep-link-open'))
   const deliverConsumed = (outcome: BotDeepLinkOutcome): void => {
-    handlers.runConsumed((module) => module.openBotLink(outcome))
+    handlers.runConsumed((module) => module.openBotLink(outcome), showOpenRequestFailedToast)
   }
   const isDisposed = (): boolean => disposed
   unsubs.push(() => {
@@ -47,6 +48,11 @@ export function registerBotDeepLinkIpcBridge(unsubs: (() => void)[]): void {
     handlers.dispose()
   })
   unsubs.push(watchAccessRequests())
-  unsubs.push(window.api.ui.onBotLinkPending(() => pullBotLink(deliverConsumed, isDisposed)))
+  // Load first: if that reloads the window, main still holds the link for the next mount.
+  unsubs.push(
+    window.api.ui.onBotLinkPending(
+      () => void handlers.preload().then(() => pullBotLink(deliverConsumed, isDisposed))
+    )
+  )
   pullBotLink(deliverConsumed, isDisposed)
 }

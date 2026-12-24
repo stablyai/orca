@@ -1,4 +1,4 @@
-/** The words of a distro's move status line (D3a-2); null where the line shows nothing. */
+/** The words of a distro's move status line; null where the line shows nothing. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
@@ -11,7 +11,7 @@ export type WslMoveOrchestratorLine =
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
-  /** R38: the distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
+  /** The distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
   | { kind: 'distro-gone'; text: string }
   | { kind: 'distro-replaced'; text: string }
 
@@ -28,7 +28,7 @@ export function wslMoveOrchestratorLine(
       kind: 'deferred',
       text: t(
         'wslMove.orchestrator.deferred',
-        'Finishing your move to the {{distro}} host: some terminals are still busy.',
+        'Finishing your move to the {{distro}} host: some terminals or chats are still busy.',
         { distro: record.distro }
       )
     }

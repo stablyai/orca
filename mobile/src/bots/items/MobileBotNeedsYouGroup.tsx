@@ -263,13 +263,13 @@ export function MobileBotNeedsYouGroup({
                   <MobileBotNeedsYouAskRow
                     key={row.key}
                     ask={row.ask}
-                    owner={ownerOf?.(row.ask)}
+                    ownerOf={ownerOf}
                     now={now}
                     client={client}
                     disabled={disabled}
-                    onOpen={() => onOpenAsk(row.ask!)}
+                    onOpenAsk={onOpenAsk}
                     onSkipFailed={showToast}
-                    answer={answer(needsYouAskKey(row.ask))}
+                    answerFor={answer}
                   />
                 ) : (
                   renderItem(row.item!, (onOpen) => (
