@@ -13,12 +13,13 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
-import { publishIfUnchanged, withKeptOrcaBlock } from '../acp/launch/acp-folder-context-file'
+import { publishIfUnchanged } from '../acp/launch/acp-folder-context-file'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
+import { writeBotAgentsFile } from './bot-home-agents-file'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
 
@@ -79,7 +80,8 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
         expectedSignature: getDiskBaselineSignature(expected)
       })
     ).ok,
-  replaceTextIfUnchanged: (path, expected, text) => publishIfUnchanged(path, expected, text),
+  replaceTextIfUnchanged: (path, expected, text) =>
+    publishIfUnchanged(path, expected, { text, mode: 0o600 }),
   reserveDirectory: async (path) => {
     await mkdir(dirname(path), { recursive: true })
     try {
@@ -298,29 +300,6 @@ export async function writeBotHome(
     const existing = await fs.readText(path)
     if (existing !== file.text) {
       await fs.writeText(path, file.text)
-    }
-  }
-}
-
-// A Doubao start that keeps rewriting the file wins every pass it lands in; the next save retries.
-const AGENTS_SAVE_PASSES = 3
-
-/** Rewrites `AGENTS.md` from the text it holds. A Doubao chat keeps its standing instructions in
- *  that file's Orca block and rereads it on every turn, so while the bot runs on Doubao the block
- *  stays; a bot that moved to another agent drops it, since nothing in its home reads it any more.
- *  The save goes in whole and only over the text it was built from, so a Doubao start landing
- *  meanwhile keeps its block and the next pass builds on it. */
-async function writeBotAgentsFile(
-  fs: BotHomeFilesystem,
-  path: string,
-  text: string,
-  keepOrcaBlock: boolean
-): Promise<void> {
-  for (let pass = 0; pass < AGENTS_SAVE_PASSES; pass++) {
-    const existing = await fs.readText(path)
-    const next = keepOrcaBlock ? withKeptOrcaBlock(existing, text) : text
-    if (existing === next || (await fs.replaceTextIfUnchanged(path, existing, next))) {
-      return
     }
   }
 }

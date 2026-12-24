@@ -77,7 +77,9 @@ describe('Doubao ACP launch spec', () => {
 
     const written = readFileSync(join(home, 'AGENTS.md'), 'utf8')
     expect(written).toContain('You are Dev, a bot that runs in Orca.')
-    expect(written).toContain('<!-- orca:begin -->\nAlways answer in one line.\n<!-- orca:end -->')
+    expect(written).toMatch(
+      /<!-- orca:begin -->\n(?:<!-- orca:restore[^\n]* -->\n)?Always answer in one line\.\n<!-- orca:end -->/
+    )
     // The file is what every later turn reads, so no start leaves the previous text behind.
     expect(deliverDoubaoInstructions.eachStart).toBe(true)
   })

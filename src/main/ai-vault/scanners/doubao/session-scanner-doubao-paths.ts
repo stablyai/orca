@@ -1,5 +1,4 @@
 import { homedir } from 'node:os'
-import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Doubao keeps one login, and its session folders, per OS user under this root. The exporter
@@ -11,21 +10,26 @@ export const DOUBAO_CLI_HOME =
 export const DOUBAO_EXPORT_FILE = 'orca-export.jsonl'
 
 /**
- * `<cli home>/agent_mode/<account>/workspace/.sessions`, one root per signed-in account.
- * Doubao stores conversation bodies on its server, so only folders holding an export have one.
- * An account that has not run a session yet has no `.sessions` folder, and is skipped.
+ * `<cli home>/agent_mode`, the single root the scan walks for every signed-in account.
+ * Sessions live at `<account>/workspace/.sessions/<id>/orca-export.jsonl`; the walk's directory
+ * predicate picks that shape, so scan and delete stay off synchronous directory reads.
  */
-export function doubaoSessionsRootDirs(cliHome: string = DOUBAO_CLI_HOME): string[] {
-  const agentMode = join(cliHome, 'agent_mode')
-  let accounts: string[]
-  try {
-    accounts = readdirSync(agentMode, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-  } catch {
-    return []
-  }
-  return accounts
-    .map((account) => join(agentMode, account, 'workspace', '.sessions'))
-    .filter((sessions) => existsSync(sessions))
+export function doubaoAgentModeDir(cliHome: string = DOUBAO_CLI_HOME): string {
+  return join(cliHome, 'agent_mode')
+}
+
+/** Directory shape of a Doubao session: `<account>/workspace/.sessions/<id>` under agent_mode. */
+export function isDoubaoSessionDirectory(name: string, depth: number): boolean {
+  return (
+    depth === 0 ||
+    depth === 3 ||
+    (depth === 1 && name === 'workspace') ||
+    (depth === 2 && name === '.sessions')
+  )
+}
+
+/** True only for the export Orca writes inside a session folder, not any other jsonl. */
+export function isDoubaoExportFile(filePath: string): boolean {
+  const segments = filePath.split(/[\\/]/)
+  return segments.at(-1) === DOUBAO_EXPORT_FILE && segments.at(-3) === '.sessions'
 }

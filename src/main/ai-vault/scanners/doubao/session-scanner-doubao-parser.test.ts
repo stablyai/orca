@@ -11,7 +11,9 @@ import {
   doubaoSessionId,
   finalizeDoubaoSessionParseState
 } from './session-scanner-doubao-parser'
-import { DOUBAO_EXPORT_FILE, doubaoSessionsRootDirs } from './session-scanner-doubao-paths'
+import { DOUBAO_EXPORT_FILE, doubaoAgentModeDir } from './session-scanner-doubao-paths'
+import { AI_VAULT_AGENT_SOURCES } from '../../discovery/session-scanner-agent-sources'
+import { isDiscoverableSessionFile } from '../../discovery/session-file-discovery'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 
 const FILE = {
@@ -141,32 +143,24 @@ it('streams the same turns through readline as the scanner does', async () => {
   expect(finalizeDoubaoSessionParseState(state, 'darwin')?.messageCount).toBe(2)
 })
 
-it('reports no session roots before Doubao has ever been signed in', () => {
-  expect(doubaoSessionsRootDirs(cliHome([]))).toEqual([])
-})
-
-it('skips an account whose workspace has no sessions folder yet', () => {
-  const home = cliHome(['agent_mode/acct-a/workspace'])
-
-  expect(doubaoSessionsRootDirs(home)).toEqual([])
-})
-
-it('returns an empty sessions folder, which yields no sessions rather than a missing path', () => {
+it('walks the agent_mode root rather than reading account folders up front', () => {
   const home = cliHome(['agent_mode/acct-a/workspace/.sessions'])
 
-  const roots = doubaoSessionsRootDirs(home)
-
-  expect(roots).toHaveLength(1)
-  expect(roots[0]).toBe(join(home, 'agent_mode/acct-a/workspace/.sessions'))
+  expect(doubaoAgentModeDir(home)).toBe(join(home, 'agent_mode'))
+  expect(AI_VAULT_AGENT_SOURCES.doubao?.rootDirs({}, [])).toEqual([doubaoAgentModeDir()])
 })
 
-it('finds the export inside a sessions folder that holds sessions', () => {
-  const session = 'agent_mode/acct-a/workspace/.sessions/session-a'
-  const home = cliHome([session, `agent_mode/second/workspace/.sessions`])
-  writeFileSync(join(home, session, DOUBAO_EXPORT_FILE), '')
+it('accepts only an export inside an account sessions folder', () => {
+  const source = AI_VAULT_AGENT_SOURCES.doubao
+  if (!source) {
+    throw new Error('doubao source missing')
+  }
+  const root = join('/doubao-home', 'agent_mode')
+  const session = join(root, 'acct-a', 'workspace', '.sessions', 'session-a')
 
-  const roots = doubaoSessionsRootDirs(home)
-
-  expect(roots).toHaveLength(2)
-  expect(roots[0]).toBe(join(home, 'agent_mode/acct-a/workspace/.sessions'))
+  expect(isDiscoverableSessionFile(source, root, join(session, DOUBAO_EXPORT_FILE))).toBe(true)
+  expect(
+    isDiscoverableSessionFile(source, root, join(root, 'acct-a', 'workspace', DOUBAO_EXPORT_FILE))
+  ).toBe(false)
+  expect(isDiscoverableSessionFile(source, root, join(session, 'turns.jsonl'))).toBe(false)
 })

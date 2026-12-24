@@ -7,11 +7,8 @@ import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-ty
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
 
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
-  return {
-    ...source,
-    launchCmd: source.launchCmd ?? source.detectCmd,
-    expectedProcess: source.expectedProcess ?? source.detectCmd
-  }
+  const launchCmd = source.launchCmd ?? source.detectCmd
+  return { ...source, launchCmd, expectedProcess: source.expectedProcess ?? source.detectCmd }
 }
 
 const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
