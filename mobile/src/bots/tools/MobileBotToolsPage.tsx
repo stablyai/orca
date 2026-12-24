@@ -306,8 +306,7 @@ export function ToolRow(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { tool, problem } = props
-  // Its server offers no sign-in, so its page opens to enter the key.
-  const face = tool.keyMissing ? null : botToolSignInFace(tool, problem, false, undefined)
+  const face = botToolSignInFace(tool, problem, false, undefined)
   const keyMissingLine = tool.keyMissing ? t('bots.tools.keyMissing', 'Saved key is missing') : null
   const signInLine = face === 'signed-in' ? null : botToolSignInLine(face, t, props.hostName)
   const signIn = botToolSignInActionLabel(face, t) !== null
