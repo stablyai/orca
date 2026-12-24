@@ -1,4 +1,5 @@
 import { parsePairingCode } from '../pairing/pairing'
+import { classifyRemotePairingHostname } from '../pairing/remote-pairing-address'
 
 import {
   getEphemeralVmRecipeResultConnection,
@@ -78,37 +79,12 @@ function isPublicInsecureWebSocketEndpoint(endpoint: string): boolean {
   if (parsed.protocol !== 'ws:') {
     return false
   }
-  return !isLocalOrPrivateHostname(parsed.hostname)
-}
-
-function isLocalOrPrivateHostname(hostname: string): boolean {
-  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (
-    normalized === 'localhost' ||
-    normalized.endsWith('.localhost') ||
-    normalized.endsWith('.local')
-  ) {
-    return true
-  }
-  if (normalized === '::1' || normalized.startsWith('fe80:') || normalized.startsWith('fd')) {
-    return true
-  }
-  const ipv4 = normalized.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
-  if (!ipv4) {
+  // The classifier reports mDNS names as public.
+  if (/\.local\.?$/.test(parsed.hostname)) {
     return false
   }
-  const octets = ipv4.slice(1).map((part) => Number(part))
-  if (octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-    return false
-  }
-  const [first = 0, second = 0] = octets
-  return (
-    first === 10 ||
-    first === 127 ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 192 && second === 168) ||
-    (first === 169 && second === 254)
-  )
+  const kind = classifyRemotePairingHostname(parsed.hostname)
+  return kind === 'public' || kind === 'custom'
 }
 
 function redactJsonObject(value: Record<string, JsonValue>): Record<string, JsonValue> {

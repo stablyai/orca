@@ -25,17 +25,15 @@ import { newTabRepoListRead } from '../../session/agent-launch/mobile-runtime-re
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useTaskHostRepos } from '../repositories/use-task-host-repos'
 import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-options'
+import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
+import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
-  GitHubPreset,
   GitHubProjectRow,
   GitHubTaskKind,
-  GitLabFilter,
-  GitLabView,
   LinearDisplayProperty,
   LinearFilter,
   LinearGroupBy,
   LinearOrderBy,
-  LinearViewMode,
   LinearWorkspace,
   TaskResumeState,
   TaskSort
@@ -52,16 +50,14 @@ import type {
   PendingProjectGitHubMerge,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
-import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
-import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
 
 export function useMobileTasksRouteAndItemState() {
-  const { hostId, taskSource } = useLocalSearchParams<{ hostId: string; taskSource?: string }>()
+  const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { client: desktopClient, state: connState } = useHostClient(hostId)
@@ -91,20 +87,21 @@ export function useMobileTasksRouteAndItemState() {
       hostCapabilities,
       desktopRepoList: repoList
     })
+  const [tasksView, setTasksView] = useState<TasksView>('for-you')
+  const [taskState, setTaskState] = useState<TaskState>('open')
+  const { hiddenSources, setHiddenSources } = useHiddenTaskSources()
+  // GitHub's paged list backs Issues and Pull requests; a board names its own source.
   const [provider, setProvider] = useState<TaskProvider>('github')
+  const [createSource, setCreateSource] = useState<TaskProvider>('github')
+  const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
     normalizeVisibleTaskProviders(undefined)
   )
   const [linearConnected, setLinearConnected] = useState(false)
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(client, connState)
   const jiraStatusRequestIdRef = useRef(0)
-  const [jiraFilter, setJiraFilter] = useState<JiraIssueFilter>('assigned')
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
   const [githubKind, setGithubKind] = useState<GitHubTaskKind>('issues')
-  const [githubPreset, setGithubPreset] = useState<GitHubPreset>('issues')
-  const [defaultGitHubPreset, setDefaultGitHubPreset] = useState<GitHubPreset>('issues')
-  const [gitlabView, setGitlabView] = useState<GitLabView>('project')
-  const [gitlabFilter, setGitlabFilter] = useState<GitLabFilter>('opened')
   const [selectedGitLabTodoRepoId, setSelectedGitLabTodoRepoId] = useState<string | null>(null)
   const [todoSourceHostId, setTodoSourceHostId] = useState(hostId)
   if (todoSourceHostId !== hostId) {
@@ -112,7 +109,6 @@ export function useMobileTasksRouteAndItemState() {
     setSelectedGitLabTodoRepoId(null)
   }
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
-  const [linearViewMode, setLinearViewMode] = useState<LinearViewMode>('list')
   const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
   const [linearDisplayProperties, setLinearDisplayProperties] = useState<
@@ -174,8 +170,8 @@ export function useMobileTasksRouteAndItemState() {
   const [githubRepoSlugCache, setGithubRepoSlugCache] = useState<
     Record<string, GitHubRepoSlugCacheEntry | undefined>
   >({})
-  const [query, setQuery] = useState(getTaskPresetQuery('issues'))
-  const [appliedQuery, setAppliedQuery] = useState(getTaskPresetQuery('issues'))
+  const [query, setQuery] = useState(taskBaseQuery('issues', 'open'))
+  const [appliedQuery, setAppliedQuery] = useState(taskBaseQuery('issues', 'open'))
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
@@ -212,7 +208,6 @@ export function useMobileTasksRouteAndItemState() {
     useState<PendingHostedStateChange | null>(null)
   return {
     hostId,
-    taskSource,
     router,
     insets,
     client,
@@ -231,6 +226,16 @@ export function useMobileTasksRouteAndItemState() {
     repoHostLabels,
     repoListEnsureLoaded,
     repoListReload,
+    tasksView,
+    setTasksView,
+    taskState,
+    setTaskState,
+    hiddenSources,
+    setHiddenSources,
+    createSource,
+    setCreateSource,
+    gitlabMissing,
+    setGitlabMissing,
     provider,
     setProvider,
     visibleProviders,
@@ -240,26 +245,14 @@ export function useMobileTasksRouteAndItemState() {
     jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,
-    jiraFilter,
-    setJiraFilter,
     githubMode,
     setGithubMode,
     githubKind,
     setGithubKind,
-    githubPreset,
-    setGithubPreset,
-    defaultGitHubPreset,
-    setDefaultGitHubPreset,
-    gitlabView,
-    setGitlabView,
-    gitlabFilter,
-    setGitlabFilter,
     selectedGitLabTodoRepoId,
     setSelectedGitLabTodoRepoId,
     linearFilter,
     setLinearFilter,
-    linearViewMode,
-    setLinearViewMode,
     linearGroupBy,
     setLinearGroupBy,
     linearOrderBy,

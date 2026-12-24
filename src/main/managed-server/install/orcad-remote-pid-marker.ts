@@ -17,6 +17,7 @@ import {
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
 import { posixLaunchMutexOwnerGoneFunction } from './orcad-launch-mutex-owner'
 import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
@@ -189,7 +190,7 @@ export function posixSlotLaunchGuardCommands(args: {
   const flockAcquire =
     args.host.os === 'darwin'
       ? ''
-      : 'if orcad_path_is_local "$orcad_sd" && command -v flock >/dev/null 2>&1 && { command exec 9>>"$orcad_llock.flk"; } 2>/dev/null; then while :; do orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; break; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then [ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort M1; orcad_wstep; else exec 9>&-; break; fi; done; fi; '
+      : `if orcad_path_is_local "$orcad_sd" && command -v flock >/dev/null 2>&1 && ${openPosixLockDescriptor(9, '>>', '"$orcad_llock.flk"')}; then while :; do orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; break; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then [ "$(date +%s)" -ge "$orcad_lend" ] && orcad_guard_abort M1; orcad_wstep; else exec 9>&-; break; fi; done; fi; `
   const localRebootCheck =
     `orcad_pm_mt=$(${fileMtimeExpr('orcad_need_reboot_check')}); ` +
     'orcad_is_local_fs=0; orcad_path_is_local "$orcad_need_reboot_check" && orcad_is_local_fs=1; ' +
@@ -314,9 +315,9 @@ export function posixSlotLaunchGuardCommands(args: {
       'orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort U1 ;; 2) orcad_guard_abort U2 ;; esac; ' +
       'if [ "$orcad_leg_probe" = REFUSED ]; then { orcad_path_is_local "$orcad_meta_file" && { [ ! -e "$orcad_inst_lock" ] || { orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; }; }; } || orcad_guard_abort U:REFUSED; fi; ' +
       'if [ "$orcad_leg_probe" = MISSING_SOCK ]; then { [ -e "$orcad_inst_lock" ] && orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; } || orcad_guard_abort U:MISSING_SOCK; fi ;; ' +
-      'BAD_META) orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort U1 ;; 2) orcad_guard_abort U2 ;; esac; orcad_leg_ok=0; ' +
-      `if [ -e "$orcad_inst_lock" ]; then if orcad_path_is_local "$orcad_inst_lock"; then orcad_lkm=$(${fileMtimeExpr('orcad_inst_lock')}); case "$orcad_lkm" in [0-9]*) [ "$(($(date +%s) - orcad_lkm))" -gt 30 ] && orcad_inst_lock_dead && orcad_leg_ok=1 ;; esac; fi; ` +
-      `elif [ -e "$orcad_meta_file" ] && orcad_path_is_local "$orcad_meta_file"; then orcad_mm=$(${fileMtimeExpr('orcad_meta_file')}); case "$orcad_mm:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_mm" -lt "$orcad_bt" ] && orcad_leg_ok=1 ;; esac; fi; [ "$orcad_leg_ok" = 1 ] || orcad_guard_abort U:BAD_META ;; ` +
+      'BAD_META) orcad_rfile_ready; case $? in 0) orcad_legacy_data_owned || orcad_guard_abort U1 ;; 2) orcad_guard_abort U2 ;; esac; orcad_leg_ok=0; orcad_leg_lk=; ' +
+      `if [ -e "$orcad_inst_lock" ]; then if orcad_path_is_local "$orcad_inst_lock"; then orcad_leg_lk=1; orcad_lkm=$(${fileMtimeExpr('orcad_inst_lock')}); case "$orcad_lkm" in [0-9]*) [ "$(($(date +%s) - orcad_lkm))" -gt 30 ] && orcad_inst_lock_dead && orcad_leg_ok=1 ;; esac; fi; ` +
+      `elif [ -e "$orcad_meta_file" ] && orcad_path_is_local "$orcad_meta_file"; then orcad_mm=$(${fileMtimeExpr('orcad_meta_file')}); case "$orcad_mm:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_mm" -lt "$orcad_bt" ] && orcad_leg_ok=1 ;; esac; fi; [ "$orcad_leg_ok" = 1 ] || { [ -z "$orcad_leg_lk" ] || orcad_guard_abort U:BAD_META:LOCK; orcad_guard_abort U:BAD_META; } ;; ` +
       '*) orcad_guard_abort "U:$orcad_leg_probe" ;; esac; fi;'
   ]
 }

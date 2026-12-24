@@ -32,6 +32,8 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
       return t('components.native-chat.notices.continuedInNewHome', HOST_STATUS_COPY[presentation])
     case 'antigravity-outdated':
       return t('components.native-chat.notices.antigravityOutdated', HOST_STATUS_COPY[presentation])
+    case 'dsh-sandbox-kept':
+      return t('components.native-chat.notices.dshSandboxKept', HOST_STATUS_COPY[presentation])
   }
 }
 

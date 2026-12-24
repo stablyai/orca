@@ -137,7 +137,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     const fence = this.deps.host.currentFence(sessionId)
     // Only an agent that actually came up again releases a start that could not succeed.
     const changed = this.settledState.statusChanged(sessionId, status, fence)
-    this.startRetry.statusEdge(sessionId, changed)
+    this.startRetry.statusEdge(sessionId, changed, fence)
     return changed
   }
 

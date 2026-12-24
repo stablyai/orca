@@ -95,4 +95,41 @@ describe('decision gate resolution', () => {
     reblockTasksWithPendingGates(db)
     expect(db.getTask(task.id)?.status).toBe('blocked')
   })
+
+  it('refuses to retry a failed worker dispatch while a decision gate is pending', () => {
+    db = new OrchestrationDb(':memory:')
+    const task = db.createTask({ runId, spec: 'needs approval before retry' })
+    const initial = db.createStartingWorkerDispatch({
+      taskId: task.id,
+      startOptions: {},
+      creator: { kind: 'terminal', handle: 'term_coordinator' },
+      maxDepth: 1
+    })
+    db.failWorkerStart(initial.dispatch.id, 'agent_readiness', 'crashed')
+    const gate = db.createGate({ taskId: task.id, question: 'Approve retry?' })
+    expect(db.getTask(task.id)?.status).toBe('blocked')
+
+    expect(() =>
+      db?.createStartingWorkerDispatch({
+        taskId: task.id,
+        retryOf: initial.dispatch.id,
+        startOptions: {},
+        creator: { kind: 'terminal', handle: 'term_coordinator' },
+        maxDepth: 1
+      })
+    ).toThrowError(expect.objectContaining({ code: 'task_not_startable' }))
+    expect(db.getTask(task.id)?.status).toBe('blocked')
+    expect(db.getDispatchContext(task.id)?.id).toBe(initial.dispatch.id)
+
+    db.resolveGate(gate.id, 'yes')
+    const retry = db.createStartingWorkerDispatch({
+      taskId: task.id,
+      retryOf: initial.dispatch.id,
+      startOptions: {},
+      creator: { kind: 'terminal', handle: 'term_coordinator' },
+      maxDepth: 1
+    })
+    expect(retry.dispatch.id).not.toBe(initial.dispatch.id)
+    expect(db.getTask(task.id)?.status).toBe('dispatched')
+  })
 })

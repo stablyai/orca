@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Copy } from 'lucide-react-native'
+import { Check, Copy } from 'lucide-react-native'
 import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -24,6 +24,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
   hostName: string
   online: boolean
   onClose: () => void
+  copiedCommand: string | undefined
   onCopy: (command: string) => void
   onTryAgain: (agent: AgentCliUpdateAgent) => void
 }) {
@@ -31,6 +32,8 @@ export function HostAgentCliUpdateFailureSheet(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { failure } = props
+  const copied = props.copiedCommand === failure?.command
+  const CopyIcon = copied ? Check : Copy
   return (
     <BottomDrawer visible={failure !== null} onClose={props.onClose}>
       {failure ? (
@@ -48,12 +51,16 @@ export function HostAgentCliUpdateFailureSheet(props: {
                 style={({ pressed }) => [styles.command, pressed && pressedStyle]}
                 onPress={() => props.onCopy(failure.command ?? '')}
                 accessibilityRole="button"
-                accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', {
-                  command: failure.command
-                })}
+                accessibilityLabel={
+                  copied
+                    ? t('common.copied', 'Copied')
+                    : t('host.updates.copyCommand', 'Copy {{command}}', {
+                        command: failure.command
+                      })
+                }
               >
                 <Text style={styles.commandText}>{failure.command}</Text>
-                <Copy size={17} color={colors.textSecondary} />
+                <CopyIcon size={17} color={colors.textSecondary} />
               </Pressable>
             </ListGroup>
           ) : null}

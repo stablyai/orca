@@ -82,15 +82,18 @@ describe('a linked automation ending', () => {
       }
       return found
     }
+    const remove = async (id: string) => {
+      show(id)
+      store.deleteAutomation(id)
+      return { removed: true, id }
+    }
     return {
       showAutomation: show,
       listAutomationRuns: (id?: string) => store.listAutomationRuns(id),
-      deleteAutomation: async (id: string) => {
-        show(id)
-        store.deleteAutomation(id)
-        return { removed: true, id }
-      },
+      deleteAutomation: remove,
+      removeEndedWait: remove,
       bots: { update: async () => undefined },
+      openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] }),
       inAutomationLane: (_id, operation) => operation(),
       botItems: {
         waitEnded: async (ended) => {
@@ -422,23 +425,25 @@ describe('a linked automation ending', () => {
     const deleteGate = new Promise<void>((resolve) => {
       releaseDelete = resolve
     })
+    const gatedRemove = async (id: string) => {
+      deleteCalls += 1
+      inFlight += 1
+      maxConcurrent = Math.max(maxConcurrent, inFlight)
+      await deleteGate
+      inFlight -= 1
+      const present = store.listAutomations().some((entry) => entry.id === id)
+      if (!present) {
+        return { removed: false, id }
+      }
+      store.deleteAutomation(id)
+      return { removed: true, id }
+    }
     const racingRuntime: WaitEndRuntime &
       Parameters<typeof deleteAutomationRecordingCancelledWait>[0] = {
       ...base,
       inAutomationLane: (id, operation) => service.runInAutomationLane(id, operation),
-      deleteAutomation: async (id: string) => {
-        deleteCalls += 1
-        inFlight += 1
-        maxConcurrent = Math.max(maxConcurrent, inFlight)
-        await deleteGate
-        inFlight -= 1
-        const present = store.listAutomations().some((entry) => entry.id === id)
-        if (!present) {
-          return { removed: false, id }
-        }
-        store.deleteAutomation(id)
-        return { removed: true, id }
-      }
+      deleteAutomation: gatedRemove,
+      removeEndedWait: gatedRemove
     }
     service.once = waitEndEffects(racingRuntime, async () => undefined)
     service.start()
@@ -471,7 +476,7 @@ describe('a linked automation ending', () => {
     ran(automation.id, 'event', Date.now())
     const rt: WaitEndRuntime = {
       ...runtime(),
-      deleteAutomation: async (id: string) => ({ removed: false, id })
+      removeEndedWait: async (id: string) => ({ removed: false, id })
     }
     const effects = waitEndEffects(rt, async () => undefined)
     await effects.expire(automation)

@@ -212,6 +212,38 @@ it('surfaces the redacted reason agy gives for a failed sign-in after the link',
   // An `Error:` printed before the link is not why the later step failed.
   const staleError = `Error: could not open a browser: no display\n${link}\npanic: runtime error\n`
   expect(agyLoginFailure(staleError, { beforeLink: false })).toBe(SIGN_IN_FAILED)
+
+  // A detail ending in a period does not produce a double period before `Start sign-in again.`
+  const locationFailure = `${link}\nError: couldn't log in: Your current account is not eligible for Antigravity, because it is not currently available in your location.\n`
+  expect(agyLoginFailure(locationFailure, { beforeLink: false })).toBe(
+    'Google sign-in for Antigravity failed: Your current account is not eligible for Antigravity, because it is not currently available in your location. Start sign-in again.'
+  )
+
+  // HTTP 407 proxy auth errors take precedence over raw transport details.
+  const proxyAuthFailure = `${link}\nError: couldn't log in: token exchange failed: Post "https://oauth2.googleapis.com/token": proxyconnect tcp: HTTP 407 Proxy Authentication Required\n`
+  expect(agyLoginFailure(proxyAuthFailure, { beforeLink: false })).toBe(
+    'Google sign-in for Antigravity failed: the network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
+  )
+
+  // proxyFallbackReason replaces post-link network errors, never account/eligibility or pre-link errors.
+  const proxyReason = 'unsupported proxy fallback'
+  expect(agyLoginFailure(dnsFailure, { beforeLink: false, proxyFallbackReason: proxyReason })).toBe(
+    proxyReason
+  )
+  expect(
+    agyLoginFailure(locationFailure, { beforeLink: false, proxyFallbackReason: proxyReason })
+  ).toBe(
+    'Google sign-in for Antigravity failed: Your current account is not eligible for Antigravity, because it is not currently available in your location. Start sign-in again.'
+  )
+  expect(
+    agyLoginFailure(MISE_SHIM_ERROR, { beforeLink: true, proxyFallbackReason: proxyReason })
+  ).not.toBe(proxyReason)
+  expect(
+    agyLoginFailure(`${link}\npanic: runtime error\n`, {
+      beforeLink: false,
+      proxyFallbackReason: proxyReason
+    })
+  ).toBe(SIGN_IN_FAILED)
 })
 
 it('extracts Google account verification challenge URLs while keeping logs redacted', () => {
