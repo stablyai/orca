@@ -3,6 +3,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import { describeStrandedAutomationRun } from './run-completion-watcher'
 
 const stranded = (status: AutomationRun['status']): string =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the function reads only `status`.
   describeStrandedAutomationRun({ status } as AutomationRun)
 
 describe('describeStrandedAutomationRun', () => {

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
 import { storeWith } from '../automation-launch.test-fixture'
 import { resolveAutomationRunTarget } from './run-target-resolution'
@@ -34,16 +35,26 @@ it('runs in the selected worktree, and in the project root when each run creates
   })
 })
 
+const remoteFolder: FolderWorkspace = {
+  id: 'elsewhere',
+  projectGroupId: 'g1',
+  name: 'elsewhere',
+  folderPath: '/remote/folder',
+  connectionId: 'ssh-1',
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  createdAt: 0,
+  updatedAt: 0
+}
+
 it('refuses a command whose folder workspace is on another host, while a precheck falls back', async () => {
   const { store, automation } = await storeWith({ workspaceId: 'folder:elsewhere' })
-  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([
-    {
-      id: 'elsewhere',
-      projectGroupId: 'g1',
-      folderPath: '/remote/folder',
-      connectionId: 'ssh-1'
-    } as ReturnType<typeof store.getFolderWorkspaces>[number]
-  ])
+  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([remoteFolder])
 
   expect(resolveAutomationRunTarget(store, automation)).toMatchObject({ ok: true, cwd: '/repo' })
   expect(

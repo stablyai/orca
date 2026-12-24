@@ -3,6 +3,7 @@ import type {
   AutomationDispatchResult,
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { assertAutomationCommand } from '../../../shared/automations/launch/automation-command'
 import { didAutomationPrecheckPass } from '../../../shared/automations/launch/automation-precheck'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
@@ -70,7 +71,7 @@ export async function runStandaloneCommand(
     return {
       ...base,
       status: 'dispatch_failed',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
