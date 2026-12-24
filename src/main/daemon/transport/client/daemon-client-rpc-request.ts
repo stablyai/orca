@@ -127,7 +127,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         rejectAndDrop(error)
         return
       }
-      const receivedBeforeCancel = opts.pendingRequests.receivedFrameCount
+      const receivedBeforeCancel = opts.pendingRequests.receivedReplyCount
       void opts
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
@@ -146,9 +146,9 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             opts.onCreateCancellationFailure()
             return
           }
-          // Any frame since the cancel means only this create is stuck, so siblings keep the connection.
+          // Replies arrive in order, so one since the cancel means the daemon works and siblings keep the connection.
           awaitLateResponseThenReject(() =>
-            opts.pendingRequests.receivedFrameCount === receivedBeforeCancel
+            opts.pendingRequests.receivedReplyCount === receivedBeforeCancel
               ? (wedgedDaemonError(error, cancelError) ?? error)
               : error
           )
