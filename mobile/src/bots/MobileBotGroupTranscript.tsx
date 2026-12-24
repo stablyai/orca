@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -6,6 +14,7 @@ import {
   MobileNativeChatPinchZoom,
   useMobileNativeChatPinchGesture
 } from '../session/native-chat/transcript/viewport/mobile-native-chat-pinch-zoom'
+import { guardMobileNativeChatAgainstPageZoom } from '../session/native-chat/transcript/viewport/mobile-native-chat-page-zoom-guard'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { typography } from '../theme/mobile-theme'
 import {
@@ -19,7 +28,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupStylesSheet } from './mobile-bot-group-styles'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -65,6 +74,7 @@ export function MobileBotGroupTranscript({
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
   const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const [scrollNode, setScrollNode] = useState<HTMLElement | null>(null)
   const scroller = useCallback(() => {
     const node: unknown = scrollRef.current?.getScrollableNode()
     return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null
@@ -73,6 +83,7 @@ export function MobileBotGroupTranscript({
     pinchAnchor.bindScroller(scroller)
     return () => pinchAnchor.bindScroller(null)
   }, [pinchAnchor, scroller])
+  useEffect(() => guardMobileNativeChatAgainstPageZoom(scrollNode), [scrollNode])
   useLayoutEffect(() => {
     const node = scroller()
     const drift = pinchAnchor.settle()
@@ -89,6 +100,7 @@ export function MobileBotGroupTranscript({
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
       scrollRef.current = scroll
+      setScrollNode(scroller())
       attach(
         scroll
           ? {
@@ -98,7 +110,7 @@ export function MobileBotGroupTranscript({
           : null
       )
     },
-    [attach]
+    [attach, scroller]
   )
   const folderId = data?.group.folderWorkspaceId
   const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])

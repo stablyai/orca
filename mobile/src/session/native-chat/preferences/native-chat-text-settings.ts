@@ -7,6 +7,7 @@ import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored
 import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
 import { boundNativeChatTextSize } from './native-chat-text-size-range'
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.
@@ -101,7 +102,7 @@ let snapshot: Snapshot = {
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
 let watchingScreen = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function adopt(settings: NativeChatTextSettings | null): void {
   const next = settings ?? defaultNativeChatTextSettings()
@@ -116,9 +117,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
     return
   }
   snapshot = { settings: next, stored }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 // A foldable's default follows the screen it is on, until a size is saved.
@@ -210,16 +209,9 @@ export function resetNativeChatTextSettings(): Promise<void> {
   return persist(null, null)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */
 export function useNativeChatTextSettingsSnapshot(): Snapshot {
-  return useSyncExternalStore(subscribe, () => snapshot)
+  return useSyncExternalStore(listeners.subscribe, () => snapshot)
 }
 
 export function useNativeChatTextSettings(): NativeChatTextSettings {

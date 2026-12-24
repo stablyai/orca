@@ -9,7 +9,6 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import {
   journalLifecycleItemMutation,

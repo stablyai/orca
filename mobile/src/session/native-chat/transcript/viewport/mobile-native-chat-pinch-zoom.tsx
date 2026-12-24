@@ -79,7 +79,10 @@ export function useMobileNativeChatPinchGesture(): {
           })
           .onFinalize(() => {
             dropFrame()
-            const next = nativeChatPinchCommitSize(live.current, saved.current)
+            const next = nativeChatPinchCommitSize(
+              live.current,
+              committedPreview.current ?? saved.current
+            )
             live.current = null
             const hadPreview = drawn.current
             drawn.current = false
