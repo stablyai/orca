@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { useNativeVerbs } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
-import { executionHostOfBotsKey } from '../host-bots-read'
+import { executionHostOfBotsKey } from '../core/host-bots-read'
 import type { AddBotToHomeScreen } from './add-bot-to-home-screen-contract'
 
 /** Null until the shell says its launcher pins shortcuts, and for good on iOS and older shells. */

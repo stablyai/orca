@@ -521,8 +521,6 @@
             "clearNotesFromFile_other": "Clear {{count}} notes from {{path}}?",
             "clearNotesFromWorkspace_one": "Clear {{count}} note from this workspace?",
             "clearNotesFromWorkspace_other": "Clear {{count}} notes from this workspace?",
-            "commitsAheadShort_one": "{{count}} ahead",
-            "commitsAheadShort_other": "{{count}} ahead",
             "compareBaseCommitsAhead_one": "{{count}} commit ahead of {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits ahead of {{ref}}",
             "compareBaseCommitsBehind_one": "{{count}} commit behind {{ref}}",
@@ -685,12 +683,6 @@
           },
           "source": {
             "control": {
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} commit ahead of {{ref}}",
-                  "commitsAhead_other": "{{count}} commits ahead of {{ref}}"
-                }
-              },
               "discard": {
                 "dialog": {
                   "fileCount_one": "{{count}} file",
@@ -3381,10 +3373,12 @@
       "deviceHubInputBlocked": "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
       "disabled": "Mobile Emulator is disabled in Settings.",
       "noAndroidDevices": "No Android devices or AVDs found. Create one in Android Studio.",
+      "noAppForUrl": "No app on this device can open that link.",
       "noDeviceSpecified": "No emulator device specified. Choose a default device in Settings > Mobile Emulator or pass a device.",
       "noIosSimulators": "No iOS simulators found. Add one in Xcode Settings > Platforms.",
       "noSession": "No emulator session is active",
       "notAvailable": "Mobile Emulator is not available.",
+      "requiresMacos14": "iOS Simulator requires macOS 14 or later.",
       "requiresMacosXcode": "iOS Simulator requires macOS with Xcode Command Line Tools.",
       "scrcpyDownloadFailed": "Could not download scrcpy server: {{detail}}",
       "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated.",
@@ -3393,6 +3387,7 @@
       "serveSimUnavailable": "serve-sim is unavailable.",
       "simctlUnavailable": "xcrun simctl is unavailable.",
       "simulatorNotFound": "Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.",
+      "simulatorNotResponding": "The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.",
       "simulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
       "unknownDeviceOrAvd": "\"{{device}}\" is not a running device or a known AVD.",
       "workspaceChanged": "The workspace changed while the emulator was starting. Reattach the emulator."
@@ -3909,11 +3904,6 @@
       }
     },
     "shortcuts": {
-      "actions": {
-        "tab": {
-          "newAgent": "New agent tab (default agent)"
-        }
-      },
       "diagnostics": {
         "conflictingOverrides": "Conflicting custom shortcuts were ignored: {{actions}}.",
         "platformsNotObject": "platforms must be an object with darwin, linux, or win32 sections.",
@@ -3937,18 +3927,13 @@
         "terminalPanes": "Terminal Panes"
       },
       "validation": {
-        "digitIndex": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
         "digitKeyRequired": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
-        "exampleChord": "Use a shortcut like Ctrl+Shift+P or Cmd+K.",
         "fileNotObject": "Keybindings file must contain a JSON object.",
         "invalidBindingValue": "Use a string, string array, null, or false.",
         "invalidFormat": "Use a shortcut like Ctrl+Shift+P or Cmd+K.",
         "mixedModifiers": "Use either Mod or a platform-specific modifier, not both.",
-        "modOrPlatform": "Use either Mod or a platform-specific modifier, not both.",
         "modifierOnly": "Press a key, not only a modifier.",
         "modifierRequired": "Include at least one modifier key.",
-        "needModifier": "Include at least one modifier key.",
-        "needNonModifier": "Press a key, not only a modifier.",
         "stringArrayRequired": "Use a string array."
       }
     },

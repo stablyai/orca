@@ -1,4 +1,5 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import { reopenedBaseBranch } from './reopened-base-branch'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -46,7 +47,6 @@ import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
@@ -130,6 +130,7 @@ function QuickTabBody({
     nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
+    parentBranchPrefill,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = useComposerState({
@@ -147,6 +148,7 @@ function QuickTabBody({
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
@@ -241,7 +243,7 @@ function QuickTabBody({
           ...modalData,
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
+          ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
           initialWorkspaceTarget:
             cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
               ? {
@@ -279,7 +281,8 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    cardProps,
+    parentBranchPrefill
   ])
   const addProject = useComposerHostedAddProject({
     nameInputRef,

@@ -1,8 +1,8 @@
 import { useRef } from 'react'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { SettingsFeature } from '../MobileBotSettingsRoot'
-import type { RouteBot } from '../use-route-bot'
+import type { SettingsFeature } from '../settings/MobileBotSettingsRoot'
+import type { RouteBot } from '../panel/use-route-bot'
 import { useAddBotToHomeScreen } from './use-add-bot-to-home-screen'
 
 export function useBotHomeScreenSettings(

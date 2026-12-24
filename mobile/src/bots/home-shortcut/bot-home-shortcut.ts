@@ -30,15 +30,15 @@ import {
   scopeRpcClientToExecutionHost
 } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { hostBotsKey, readHostBots } from '../host-bots-read'
-import { botAvatarRead, type PhoneBot } from '../host-bots-operations'
-import { mobileBotMascotAsset, mobileBotMascotRimAsset } from '../mobile-bot-mascot-assets'
+import { hostBotsKey, readHostBots } from '../core/host-bots-read'
+import { botAvatarRead, type PhoneBot } from '../core/host-bots-operations'
+import { mobileBotMascotAsset, mobileBotMascotRimAsset } from '../avatars/mobile-bot-mascot-assets'
 import {
   mobileBotOutfitAsset,
   mobileBotOutfitReplacesPicture,
   OUTFIT_SHEET_COLUMNS,
   OUTFIT_SHEET_ROWS
-} from '../mobile-bot-outfit-assets'
+} from '../avatars/mobile-bot-outfit-assets'
 
 const WHOLE_FACE = { left: 0, top: 0, width: 1, height: 1 }
 

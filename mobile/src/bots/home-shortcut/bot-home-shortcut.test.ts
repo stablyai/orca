@@ -12,8 +12,8 @@ import { pinBotShortcut, refreshBotShortcuts } from './bot-home-shortcut'
 const launcher = vi.hoisted(() => ({ icons: new Map<string, HomeShortcut>() }))
 
 vi.mock('react-native', () => ({ Image: { resolveAssetSource: () => ({ uri: 'face' }) } }))
-vi.mock('../mobile-bot-mascot-assets', () => ({}))
-vi.mock('../mobile-bot-outfit-assets', () => ({}))
+vi.mock('../avatars/mobile-bot-mascot-assets', () => ({}))
+vi.mock('../avatars/mobile-bot-outfit-assets', () => ({}))
 vi.mock('../../host-catalog/host-store', () => ({
   loadHostCatalog: async () => [{ id: 'desk' }, { id: 'laptop' }]
 }))

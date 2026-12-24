@@ -37,7 +37,6 @@ const ROW_ACTIONS: NameMatchRowActions = {
   duplicate: noop,
   requestDelete: noop,
   dragStart: noop,
-  canOpenInOrcaBrowser: () => false,
   deleteShortcutLabel: '⌘⌫',
   connectionId: null,
   runtimeDownloadContext: null
