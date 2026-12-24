@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { offlineGitEnv } from '../git-environment/git-process-env'
+import { CHECKPOINT_IDENTITY_GIT_ENV, offlineGitEnv } from '../git-environment/git-process-env'
 import { resolveGitCommand } from './git-command-resolution'
 import { resolveCommand } from './wsl-command-resolution'
 
@@ -148,6 +148,59 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     // The login wrapper re-quotes the command, so match the pins rather than one quoting.
     expect(script).toMatch(/GIT_NO_LAZY_FETCH=\S*1\S* GIT_ALLOW_PROTOCOL=\S+ /)
     expect(script.indexOf('GIT_NO_LAZY_FETCH=')).toBeLessThan(script.indexOf('merge-tree'))
+  })
+
+  it('forwards checkpoint identity overrides even when the host env already carries the same values', () => {
+    stubWin32Wsl()
+    for (const [key, value] of Object.entries(CHECKPOINT_IDENTITY_GIT_ENV)) {
+      vi.stubEnv(key, value)
+    }
+    const env = {
+      ...process.env,
+      ...CHECKPOINT_IDENTITY_GIT_ENV,
+      GIT_INDEX_FILE: '/tmp/checkpoint-index'
+    }
+    const commit = ['commit', '-qm', 'test']
+
+    const writeResolved = resolveGitCommand(
+      commit,
+      { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo', wslDistro: 'Ubuntu', env },
+      true,
+      true
+    )
+    expect(writeResolved.wslMode).toBe('login-shell')
+    const writeScript = writeResolved.args.at(-1) ?? ''
+    for (const [key, value] of Object.entries(CHECKPOINT_IDENTITY_GIT_ENV)) {
+      expect(writeScript).toContain(`${key}=`)
+      expect(writeScript).toContain(value)
+    }
+    expect(writeScript).toContain('GIT_INDEX_FILE=')
+    expect(writeScript.indexOf('GIT_AUTHOR_EMAIL=')).toBeLessThan(writeScript.indexOf('commit'))
+
+    const readEnv = { ...process.env, GIT_AUTHOR_NAME: CHECKPOINT_IDENTITY_GIT_ENV.GIT_AUTHOR_NAME }
+    const uncDirect = resolveGitCommand(['ls-files', '-z'], {
+      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      wslDistro: 'Ubuntu',
+      env: readEnv
+    })
+    expect(uncDirect.wslMode).toBe('direct-git')
+    expect(uncDirect.args).toContain(
+      `GIT_AUTHOR_NAME=${CHECKPOINT_IDENTITY_GIT_ENV.GIT_AUTHOR_NAME}`
+    )
+
+    const login = resolveGitCommand(
+      commit,
+      { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo', wslDistro: 'Ubuntu', env },
+      true,
+      true
+    )
+    expect(login.wslMode).toBe('login-shell')
+    const script = login.args.at(-1) ?? ''
+    for (const [key, value] of Object.entries(CHECKPOINT_IDENTITY_GIT_ENV)) {
+      expect(script).toContain(`${key}=`)
+      expect(script).toContain(value)
+    }
+    expect(script).toContain('GIT_INDEX_FILE=')
   })
 
   it.skipIf(originalPlatform === 'win32')(
