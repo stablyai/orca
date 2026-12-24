@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import {
+  clearWorktreeSleepIntent,
+  hasWorktreeSleepIntent
+} from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { wasLastSleptByUser } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
 
@@ -22,6 +25,7 @@ function makeTab(id: string, ptyId: string | null, sortOrder: number): TerminalT
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   clearWorktreeSleepIntent(WT)
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
@@ -76,6 +80,29 @@ describe('followWorkspaceSleep reopen during sleep', () => {
     expect(useAppStore.getState().tabsByWorktree).toBe(tabsBefore)
     expect(useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation).toBe(0)
   })
+})
+
+it('keeps a tab window on its slept workspace, with the terminals remounted but not awake', async () => {
+  vi.stubGlobal('window', { api: { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } } })
+  const sleptTab = makeTab('tab-slept', 'pty-slept', 0)
+  useAppStore.setState({
+    activeWorktreeId: WT,
+    tabsByWorktree: { [WT]: [sleptTab] },
+    ptyIdsByTabId: { [sleptTab.id]: ['pty-slept'] }
+  })
+
+  followWorkspaceSleep({ worktreeId: WT, phase: 'started' })
+  expect(useAppStore.getState().activeWorktreeId).toBe(WT)
+  await followWorkspaceSleep({
+    worktreeId: WT,
+    phase: 'ended',
+    slept: true,
+    stoppedPtyIds: null,
+    records: null
+  })
+
+  expect(useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation).toBe(1)
+  expect(hasWorktreeSleepIntent(WT)).toBe(true)
 })
 
 describe('followWorkspaceSleep notes who slept a workspace', () => {

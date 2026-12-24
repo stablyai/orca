@@ -4,6 +4,7 @@ import {
   restoreWorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
 import type { WorkspaceSelection } from '@/lib/workspace/ownership/active-workspace-host'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   clearWorktreeSleepIntent,
   markWorktreeSleepIntent,
@@ -47,6 +48,8 @@ export function followWorkspaceSleep(
   options: { keepBrowserTabs?: boolean; reportTeardownFailure?: boolean } = {}
 ): Promise<void> | void {
   const { worktreeId } = notice
+  // A tab window cannot leave its workspace: its panes sleep in view until the user resumes one.
+  const staysShown = isTabWindow()
   if (notice.phase === 'failed') {
     toastWorkspaceSleepOutcome(notice.outcome)
     return
@@ -57,7 +60,7 @@ export function followWorkspaceSleep(
     previous?.stopWatchingReopen()
     previous?.settle({ failed: true, stoppedPtyIds: [] })
     const state = useAppStore.getState()
-    const wasActive = state.activeWorktreeId === worktreeId
+    const wasActive = !staysShown && state.activeWorktreeId === worktreeId
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)
@@ -66,7 +69,7 @@ export function followWorkspaceSleep(
       state.setActiveWorktree(null)
       restoreSidebarPosition()
     }
-    if (!options.keepBrowserTabs) {
+    if (!options.keepBrowserTabs && !staysShown) {
       state.shutdownWorktreeBrowsers(worktreeId)
     }
     let settle!: (stop: HostTerminalStop) => void
@@ -87,7 +90,7 @@ export function followWorkspaceSleep(
       settle,
       teardown,
       selectionBeforeSleep,
-      stopWatchingReopen: watchReopenDuringSleep(worktreeId)
+      stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return
   }
@@ -101,8 +104,8 @@ export function followWorkspaceSleep(
   )
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()
-    const reopened = state.activeWorktreeId === worktreeId
-    if (notice.slept && reopened) {
+    const reopened = !staysShown && state.activeWorktreeId === worktreeId
+    if (notice.slept && (reopened || staysShown)) {
       // Reopened before the sleep committed: its activation saw terminals still listed, so remount dead tabs now.
       useAppStore.setState((current) => {
         const isWakeable = (tab: { id: string }): boolean =>

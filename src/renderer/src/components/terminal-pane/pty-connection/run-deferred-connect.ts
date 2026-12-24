@@ -10,9 +10,15 @@ import {
 import { useAppStore } from '@/store/index'
 import { createCodexBackfillErrorDetector } from '../provider-notices/codex-backfill/codex-backfill-error-detector'
 import {
+  clearWorktreeSleepIntent,
   hasWorktreeSleepIntent,
   onWorktreeSleepIntentCleared
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  clearPaneSpawnDeferral,
+  setPaneSpawnDeferral
+} from '../session-restore/spawn-deferral/pane-spawn-deferral-registry'
 import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
 import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
@@ -93,7 +99,18 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         recordPtyConnectDiagnostic(
           `pane=${session.pane.id} tab=${session.deps.tabId} -> WAIT FOR WAKE (deliberate sleep)`
         )
+        if (isTabWindow()) {
+          // No workspace to reopen in a tab window, so the pane itself offers the wake.
+          setPaneSpawnDeferral(session.cacheKey, {
+            reason: 'workspace_slept',
+            resume: () => {
+              clearWorktreeSleepIntent(session.deps.worktreeId)
+              session.pane.terminal.focus()
+            }
+          })
+        }
         const unsubscribe = onWorktreeSleepIntentCleared(session.deps.worktreeId, () => {
+          clearPaneSpawnDeferral(session.cacheKey)
           wakeWaitStarted = false
           const index = session.waitTeardowns.indexOf(unsubscribe)
           if (index !== -1) {
