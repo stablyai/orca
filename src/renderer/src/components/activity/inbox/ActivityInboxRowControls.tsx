@@ -1,12 +1,20 @@
 // Per-row read/unread, clear and pick, handed to every row through context so rows stay memoized: the handlers
 // are stable and the pick state is read per row from the selection store.
-import React, { createContext, useContext } from 'react'
-import { Check, X } from 'lucide-react'
+import React, { createContext, useContext, useMemo, useRef, useState } from 'react'
+import { Check, Clock, X } from 'lucide-react'
 import { MarkUnreadIcon } from '@/components/icons/MarkUnreadIcon'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { BotItemSnoozeMenuItems, type BotItemSnoozing } from '@/components/bots/items/BotItemSnooze'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import type { ItemEntry } from './activity-inbox-bot-item-reads'
+import type { ActivityInboxSnoozeTarget } from './ActivityInboxSnoozeHost'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
@@ -21,7 +29,14 @@ export type ActivityInboxRowHandlers = {
   clear: (entry: ActivityInboxEntry) => void
 }
 
-export const ActivityInboxRowHandlersContext = createContext<ActivityInboxRowHandlers | null>(null)
+export type ActivityInboxRowContextValue = ActivityInboxRowHandlers & {
+  snoozeItem?: (target: ActivityInboxSnoozeTarget, until: number | null) => void
+  pickItemSnooze?: (target: ActivityInboxSnoozeTarget, onCancel?: () => void) => boolean
+}
+
+export const ActivityInboxRowHandlersContext = createContext<ActivityInboxRowContextValue | null>(
+  null
+)
 
 const NO_PICK_KEY = ''
 
@@ -63,6 +78,13 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
         >
           {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
         </RowAction>
+        {entry.kind === 'item' && handlers.snoozeItem && handlers.pickItemSnooze ? (
+          <SnoozeRowAction
+            entry={entry}
+            snoozeItem={handlers.snoozeItem}
+            pickItemSnooze={handlers.pickItemSnooze}
+          />
+        ) : null}
         {isActivityInboxEntryClearable(entry) ? (
           <RowAction
             label={t('activityInbox.clear', 'Clear')}
@@ -74,6 +96,101 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
       </>
     )
   }
+}
+
+function focusSnoozeTrigger(trigger: HTMLButtonElement | null, fallbackRow?: Element | null): void {
+  const row = trigger?.isConnected ? trigger.closest('[data-activity-inbox-key]') : fallbackRow
+  if (!row?.isConnected) {
+    return
+  }
+  // Reveal the hidden action pill via :focus-within on the row before focusing the trigger itself.
+  row
+    .querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+    ?.focus({ preventScroll: true })
+  if (trigger?.isConnected) {
+    trigger.focus({ preventScroll: true })
+  }
+}
+
+function SnoozeRowAction({
+  entry,
+  snoozeItem,
+  pickItemSnooze
+}: {
+  entry: ItemEntry
+  snoozeItem: (target: ActivityInboxSnoozeTarget, until: number | null) => void
+  pickItemSnooze: (target: ActivityInboxSnoozeTarget, onCancel?: () => void) => boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const handedOffToDialogRef = useRef(false)
+  const dismissedByEscapeRef = useRef(false)
+  const label = t('bots.items.snooze.menu', 'Snooze')
+  const snoozing = useMemo<BotItemSnoozing>(
+    () => ({
+      snooze: (_items, until) => {
+        snoozeItem({ bot: { hostId: entry.bot.hostId, id: entry.bot.id }, item: entry.item }, until)
+      },
+      pick: () => {
+        const row = triggerRef.current?.closest('[data-activity-inbox-key]') ?? null
+        const accepted = pickItemSnooze(
+          { bot: { hostId: entry.bot.hostId, id: entry.bot.id }, item: entry.item },
+          () => focusSnoozeTrigger(triggerRef.current, row)
+        )
+        if (accepted) {
+          handedOffToDialogRef.current = true
+        }
+      },
+      dialog: null
+    }),
+    [entry.bot.hostId, entry.bot.id, entry.item, snoozeItem, pickItemSnooze]
+  )
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={label}
+              className="size-5"
+            >
+              <Clock className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        data-activity-inbox-snooze-menu="true"
+        onEscapeKeyDown={() => {
+          dismissedByEscapeRef.current = true
+        }}
+        onCloseAutoFocus={(event) => {
+          if (handedOffToDialogRef.current) {
+            handedOffToDialogRef.current = false
+            dismissedByEscapeRef.current = false
+            event.preventDefault()
+            return
+          }
+          if (dismissedByEscapeRef.current) {
+            dismissedByEscapeRef.current = false
+            event.preventDefault()
+            focusSnoozeTrigger(triggerRef.current)
+          }
+        }}
+      >
+        <BotItemSnoozeMenuItems items={[entry.item]} snoozing={snoozing} inSubmenu={false} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 function RowAction({

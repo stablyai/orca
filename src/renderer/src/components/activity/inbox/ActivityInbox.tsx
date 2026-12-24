@@ -44,6 +44,7 @@ import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
+import { ActivityInboxSnoozeHost, useActivityInboxSnooze } from './ActivityInboxSnoozeHost'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
   advanceBotItemCursors,
@@ -293,6 +294,8 @@ export default function ActivityInbox({
     setPopoverItem
   })
 
+  const snooze = useActivityInboxSnooze(actions.rowHandlers)
+
   // A bot item or access request you opened stays selected until you open another row, wherever focus goes
   // next (opening one focuses the bot's chat). Otherwise an agent row follows the pane you have focused; until
   // a focus lands, the agent row you opened keeps the highlight.
@@ -330,13 +333,8 @@ export default function ActivityInbox({
     : null
 
   const handlePopoverOpenChange = useCallback((key: string, open: boolean) => {
-    setPopoverItem((current) =>
-      open
-        ? { key, worktreeId: useAppStore.getState().activeWorktreeId }
-        : current?.key === key
-          ? null
-          : current
-    )
+    const worktreeId = open ? useAppStore.getState().activeWorktreeId : null
+    setPopoverItem((cur) => (open ? { key, worktreeId } : cur?.key === key ? null : cur))
   }, [])
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
@@ -388,6 +386,7 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
+      <ActivityInboxSnoozeHost commandsRef={snooze.commandsRef} />
       {hasRows || statusFilter !== 'all' ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
@@ -413,7 +412,7 @@ export default function ActivityInbox({
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
       >
         {shownEntries.length > 0 ? (
-          <ActivityInboxRowHandlersContext.Provider value={actions.rowHandlers}>
+          <ActivityInboxRowHandlersContext.Provider value={snooze.rowHandlers}>
             <div
               ref={listRef}
               role="list"
