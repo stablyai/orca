@@ -427,6 +427,7 @@
         "repoProfileLabel": "仓库：{{name}}"
       },
       "extensions": {
+        "teamDisabled": "你的团队已关闭浏览器扩展程序",
         "sourceUnpacked": "已解压",
         "sourceWebStore": "Chrome 应用商店",
         "options": "选项",
@@ -581,6 +582,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "你的团队已关闭“完全访问”。设为该模式的智能体会改为请求批准",
       "permissionsTitle": "权限",
       "permissionsChoiceExplanation": "设置智能体无需询问即可执行的操作。可在下方为单个智能体单独设置。",
       "permissionEachOwn": "各智能体自己的设置",
@@ -1084,6 +1086,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "编辑文件",
+        "unreadable": "Orca 无法读取此文件，将继续使用之前的设置。",
+        "unwritable": "Orca 无法将更改保存到此文件。",
+        "pending": "你在这里所做的更改会保存在这台电脑上。",
+        "invalid": "以下设置的值无效，未应用：{{keys}}",
+        "ignored": "无法通过此文件指定以下设置：{{keys}}",
+        "openFailed": "无法打开 settings.json",
+        "title": "设置文件",
+        "description": "此文件保存了你的偏好设置。你可以同步此文件，也可以将它与其他隐藏配置文件（dotfiles）放在一起。文件中不包含账户、文件夹或命令",
+        "repeated": "第 {{line}} 行重复列出了 {{key}}",
+        "mistake": "请检查第 {{line}} 行附近的 JSON"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1117,6 +1132,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "隐藏配置文件",
+          "sync": "同步",
+          "backup": "备份",
           "claude": "Claude",
           "auto_save": "自动保存",
           "source": "来源",
@@ -1286,6 +1304,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
@@ -2011,6 +2030,7 @@
       "keywordLock": "锁定"
     },
     "shareSkills": {
+      "teamDisabled": "你的团队已关闭技能分享功能",
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
       "hostUnsupported": "{{host}} 需要更新版本的 Orca 才能分享技能。请更新 {{host}} 上的 Orca。"
     },
@@ -16076,6 +16096,10 @@
             "a1f2c8d901": "查看"
           },
           "SourceControl": {
+            "memberPushSkipped": "已在本地提交。另一项操作正在进行，请在操作完成后推送",
+            "memberReviewChanged": "仓库已发生变化。请刷新并检查更改后重试",
+            "incompleteTaskIndex": "源代码控制无法显示所有更改。请缩小更改范围并刷新，然后再提交",
+            "createPrIntentReviewStaged": "请检查已暂存的更改，然后重试“创建 PR”",
             "1406954883": "清除所有笔记...",
             "conflictsSection": "冲突",
             "cc05b2d088": "在文件资源管理器中打开",
@@ -24821,7 +24845,7 @@
         "scrollToLatestOnSendSearchPosition": "位置",
         "followUpBehaviorShortcutCopy": "消息和图片等待至本轮结束。{{shortcut}} 可对单条消息反向操作。输入框为空时，会立即发送首条排队消息。",
         "sendShortcutTitle": "发送消息的快捷键",
-        "sendShortcutCopy": "选择 {{shortcut}} 后，按 Enter 换行。",
+        "sendShortcutCopy": "选择 {{shortcut}} 或 {{shiftShortcut}} 后，按 Enter 换行。",
         "sendShortcutSearchNewLine": "换行",
         "sendShortcutSearchShortcut": "键盘快捷键",
         "followUpBehaviorCopy": "消息和图片等待至本轮结束。Cmd/Ctrl+Enter 可对单条消息反向操作。输入框为空时，会立即发送首条排队消息。",
@@ -24949,6 +24973,7 @@
           "excellent": "优秀"
         },
         "models": {
+          "teamLocalOnly": "你的团队已关闭云端语音识别模型和 AI 整理功能",
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
           "openAiCompatibleLabel": "OpenAI 兼容",
@@ -27594,6 +27619,8 @@
       "savedBranchRecipeGlobal": "已将分支名称预设保存为全局默认值"
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "请设置上游分支或明确选择推送目标，然后刷新并检查远程分支",
+      "forcePushDestinationChanged": "推送目标已更改。请刷新并检查远程分支",
       "trackingIncomplete": "推送成功。再次推送前，请检查此分支的上游设置。",
       "submodule": {
         "namedRemoteChanged": "子模块“{{name}}”有远程更改。请在子模块内拉取后重试",
@@ -34535,7 +34562,7 @@
       "errors": {
         "capacityReached": "目前无法将 Orca 添加到更多 Discord 服务器。请稍后重试。",
         "off": "Discord 暂不可用。",
-        "notAllowed": "此 Orca 账户尚未开通 Discord 功能。",
+        "notAllowed": "此账户无法使用 Discord。",
         "notLinked": "请先关联你的 Discord 账户，然后重试。",
         "notInstalled": "该 Discord 服务器尚未安装 Orca。",
         "notConnected": "该 Discord 服务器已断开连接。",

@@ -2,6 +2,7 @@ import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weigh
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getTerminalImageSearchEntries } from './terminal-image-search'
 
 const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
   {
@@ -180,7 +181,8 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
-  ...getTerminalBoldBrightSearchEntry()
+  ...getTerminalBoldBrightSearchEntry(),
+  ...getTerminalImageSearchEntries()
 ])
 
 export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
