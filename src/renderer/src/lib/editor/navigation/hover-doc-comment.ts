@@ -23,22 +23,15 @@ export function extractPrecedingDocComment(
     return null
   }
 
-  // Block doc comment (`/** ... */` or `/* ... */`).
-  if (last.endsWith('*/')) {
-    const block: string[] = []
-    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
-      const text = lines[i].trim()
-      block.unshift(text)
-      if (text.startsWith('/*')) {
-        return cleanDocComment(block)
-      }
-    }
-    return null
-  }
-
-  // Contiguous line comments (`///`, `//`, and `#` where the language uses it).
   const lineComment = hashComments ? /^(?:\/\/|#)/ : /^\/\//
   if (lineComment.test(last)) {
+    // A `// ... */` or `# ... */` line can still close an unclosed multi-line `/*` block above it.
+    if (last.endsWith('*/')) {
+      const enclosingBlock = collectEnclosingBlockComment(lines, end)
+      if (enclosingBlock) {
+        return cleanBlockDocComment(enclosingBlock)
+      }
+    }
     const block: string[] = []
     for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
       const text = lines[i].trim()
@@ -47,25 +40,71 @@ export function extractPrecedingDocComment(
       }
       block.unshift(text)
     }
-    return cleanDocComment(block)
+    return cleanLineDocComment(block)
+  }
+
+  // Block doc comment (`/** ... */` or `/* ... */`).
+  if (last.endsWith('*/')) {
+    const block: string[] = []
+    for (let i = end; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
+      const text = lines[i].trim()
+      block.unshift(text)
+      if (text.startsWith('/*') && (i < end || text.length >= 4)) {
+        return cleanBlockDocComment(block)
+      }
+    }
+    return null
   }
 
   return null
 }
 
-function cleanDocComment(lines: readonly string[]): string | null {
-  const cleaned = lines
-    .map((line) =>
-      line
-        .replace(/^\/\*\*?/, '')
-        .replace(/\*\/$/, '')
-        .replace(/^\s*\*\s?/, '')
-        .replace(/^(?:\/\/\/?|#)\s?/, '')
-        .trimEnd()
-    )
-    .filter((line, idx, arr) => !(line.trim() === '' && (idx === 0 || idx === arr.length - 1)))
-    .join('\n')
-    .trim()
+function collectEnclosingBlockComment(lines: readonly string[], end: number): string[] | null {
+  const block: string[] = [lines[end].trim()]
+  for (let i = end - 1; i >= Math.max(0, end - MAX_DOC_COMMENT_LINES + 1); i -= 1) {
+    const text = lines[i].trim()
+    // Stop at any prior closer so an earlier closed `/* ... */` block cannot leak code in between.
+    if (text.includes('*/')) {
+      return null
+    }
+    block.unshift(text)
+    if (text.startsWith('/*')) {
+      return block
+    }
+  }
+  return null
+}
+
+function cleanLineDocComment(lines: readonly string[]): string | null {
+  return finalizeDocComment(lines.map((line) => line.replace(/^(?:\/\/\/?|#)[ \t]?/, '').trimEnd()))
+}
+
+function cleanBlockDocComment(lines: readonly string[]): string | null {
+  if (lines.length === 1) {
+    const inner = lines[0].slice(2, -2).replace(/^\*+/, '')
+    return finalizeDocComment([inner.trimEnd()])
+  }
+
+  const lastIdx = lines.length - 1
+  const cleaned = lines.map((line, idx) => {
+    if (idx === 0) {
+      return line.replace(/^\/\*+[ \t]?/, '').trimEnd()
+    }
+    let text = line
+    if (idx === lastIdx) {
+      if (/^\*+\/$/.test(text)) {
+        return ''
+      }
+      text = text.replace(/\*\/$/, '')
+    }
+    // Strip a single gutter `*`, keeping gutterless Markdown bold (`**Important:**`).
+    return text.replace(/^\*(?!\*[^*\s])[ \t]?/, '').trimEnd()
+  })
+  return finalizeDocComment(cleaned)
+}
+
+function finalizeDocComment(lines: readonly string[]): string | null {
+  const cleaned = lines.join('\n').trim()
   if (!cleaned) {
     return null
   }
