@@ -69,7 +69,7 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     settings,
     updatePullRequestGenerationRecord
   } = model
-  // Select timestamps only to avoid rerunning entry-refresh on unrelated cache mutations; see docs/refresh-on-checks-tab.md.
+  // Select timestamps only to avoid rerunning entry-refresh on unrelated cache mutations.
   const prFetchedAt = useAppStoreKey('prCache', (prCache) =>
     prCacheKey ? prCache[prCacheKey]?.fetchedAt : undefined
   )

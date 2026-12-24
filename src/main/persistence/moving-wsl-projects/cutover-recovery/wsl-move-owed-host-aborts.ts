@@ -5,10 +5,10 @@
  * reset leaves this record; the next move into the distro aborts that stage by identity first.
  */
 import type { OrcadMigrationCatalogReferenceAbortResult } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { createMigrationJournalDirectory } from '../../migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type WslMoveOwedHostAbort = {
   migrationId: string
@@ -26,7 +26,7 @@ const owed = createMigrationJournalDirectory<WslMoveOwedHostAbort>({
 
 function parseOwedAbort(value: unknown): WslMoveOwedHostAbort {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.migrationId !== 'string' ||
     typeof value.manifestSha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(value.manifestSha256) ||
