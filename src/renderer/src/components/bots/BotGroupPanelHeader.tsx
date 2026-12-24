@@ -23,14 +23,24 @@ import {
   selectActiveBotGroupRoomId
 } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
+import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { useShallow } from '@/store/shallow'
+import type { AppState } from '@/store/types'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BOT_GROUP_FACE_SLOT, botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
+import {
+  botGroupUncountedTurns,
+  type BotGroupCountedSessions
+} from '../../../../shared/bots/bot-group-status'
 import { botErrorMessage } from './bot-presentation'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botQuietLine } from './BotPanelHeader'
 
@@ -112,11 +122,29 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
   )
 }
 
+const createUncountedTurnsSelector = () =>
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      group: BotGroup,
+      othersPaneKeys: ReadonlySet<string>,
+      counted: BotGroupCountedSessions
+    ) =>
+      botGroupUncountedTurns(
+        group,
+        state.agentStatusByPaneKey,
+        getAgentStatusEpochNow(state.agentStatusEpoch),
+        othersPaneKeys,
+        counted
+      )
+  )
+
 export function BotGroupPanelHeader({
   group,
   members,
-  needsYou,
-  working,
+  needsYou: membersNeedYou,
+  working: membersWorking,
+  countedSessions,
   next,
   now,
   filter
@@ -126,6 +154,8 @@ export function BotGroupPanelHeader({
   /** Every member's whole Needs you, as each one's own tab counts it. */
   needsYou: number
   working: number
+  /** The chat sessions `needsYou` and `working` include, so a live turn counts once. */
+  countedSessions: BotGroupCountedSessions
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
@@ -134,6 +164,14 @@ export function BotGroupPanelHeader({
   const t = useTranslate()
   // The group's own server, so an empty room still says it is down.
   const offline = useBotHostOffline(group.hostId)
+  const othersPaneKeys = useAllBotOthersWorkPaneKeys()
+  const [selectUncountedTurns] = useState(createUncountedTurnsSelector)
+  const uncounted = useAppStoreFields(
+    ['agentStatusByPaneKey', 'agentStatusEpoch'],
+    useShallow((state) => selectUncountedTurns(state, group, othersPaneKeys, countedSessions))
+  )
+  const needsYou = membersNeedYou + uncounted.needsYou
+  const working = membersWorking + uncounted.working
   const [managing, setManaging] = useState(false)
   const deleteGroup = useBotGroupDelete()
   const names = members.slice(0, NAMED).map((bot) => bot.name)

@@ -151,8 +151,7 @@ export function useArtifactDeletion({
         dontAskAgain: bulk
           ? undefined
           : {
-              onConfirmed: () =>
-                persistConfirmationSkipPreference({ skipDeleteArtifactConfirm: true })
+              onConfirmed: () => persistConfirmationSkipPreference('skipDeleteArtifactConfirm')
             }
       })
     }

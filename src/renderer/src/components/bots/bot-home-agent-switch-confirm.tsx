@@ -40,7 +40,7 @@ export function useConfirmBotHomeAgentSwitch(): (
         aboveMenus: true
       })
       if (confirmed && dontAskAgain) {
-        persistConfirmationSkipPreference({ skipBotAgentSwitchConfirm: true })
+        persistConfirmationSkipPreference('skipBotAgentSwitchConfirm')
       }
       return confirmed
     },

@@ -8,7 +8,6 @@ import {
   LARK_WORKING_STATUS_TEXT,
   buildNoteCard,
   buildStatusCard,
-  prepareAnswerDelivery,
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
@@ -29,6 +28,8 @@ export type LarkDeliveryTarget = {
   chatId: string
   receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
+  /** Answered instead when `replyToMessageId` was recalled. */
+  latestMessageId?: string
   isGroup: boolean
 }
 
@@ -63,7 +64,8 @@ export function resolveLarkDeliveryTarget(
         botName,
         chatId: thread.chatId,
         replyToMessageId: thread.rootMessageId,
-        isGroup: true
+        latestMessageId: thread.latestMessageId,
+        isGroup: !thread.direct
       }
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
@@ -92,19 +94,37 @@ export function buildConnectorAsker(
 
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
+// Lark's "Failed to create card content": the same card is refused on every retry.
+export const isLarkCardContentRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230099
+
+const isLarkMessageRecalled = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230011
+
+const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
+
+/** Lark's gateway refuses some words (such as `sleep 70` as inline code) with an empty 403; a proxy's has a page. */
+export const isLarkTextRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError &&
+  error.httpStatus === 403 &&
+  error.apiMessage === '' &&
+  CONTENT_PATH.test(error.path)
+
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
   !isLarkTransientError(error) &&
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
-  error.httpStatus !== 401
+  error.httpStatus !== 401 &&
+  !isLarkCardContentRefusal(error)
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
 export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
-  chatId: string
+  chatId: string,
+  handlesTextRefusal = false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -113,7 +133,7 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error)) {
+    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -128,16 +148,23 @@ export async function replyPreferringThread<T>(
   }
 }
 
+type LarkSendOptions = {
+  replyInThreadDisabled?: Set<string>
+  uuid?: string
+  /** The caller sends refused words another way, so no plain reply is tried with them. */
+  handlesTextRefusal?: boolean
+}
+
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
 export async function deliverLarkMessage(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
-  options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
+  options: LarkSendOptions = {}
 ): Promise<{ messageId: string }> {
-  const replyToMessageId = target.replyToMessageId
-  if (!target.isGroup || !replyToMessageId) {
+  const { replyToMessageId, latestMessageId } = target
+  if (!replyToMessageId) {
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
@@ -146,19 +173,23 @@ export async function deliverLarkMessage(
       uuid: options.uuid
     })
   }
-  return replyPreferringThread(
-    (replyInThread) =>
-      client.replyMessage({
-        messageId: replyToMessageId,
-        msgType,
-        content,
-        replyInThread,
-        uuid: options.uuid
-      }),
-    options.replyInThreadDisabled,
-    target.appId,
-    target.chatId
-  )
+  const replyTo = (messageId: string) =>
+    replyPreferringThread(
+      (replyInThread) =>
+        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      options.replyInThreadDisabled,
+      target.appId,
+      target.chatId,
+      options.handlesTextRefusal
+    )
+  try {
+    return await replyTo(replyToMessageId)
+  } catch (error) {
+    if (!isLarkMessageRecalled(error) || !latestMessageId || latestMessageId === replyToMessageId) {
+      throw error
+    }
+    return replyTo(latestMessageId)
+  }
 }
 
 export async function openLarkGroupThread(
@@ -203,9 +234,7 @@ export async function deliverLarkCard(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   card: LarkCard2,
-  options: {
-    replyInThreadDisabled?: Set<string>
-    uuid?: string
+  options: LarkSendOptions & {
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
   } = {}
@@ -213,54 +242,8 @@ export async function deliverLarkCard(
   if (options.updateStatusCard && (await options.updateStatusCard(card))) {
     return options.statusCardMessageId
   }
-  const sent = await deliverLarkMessage(client, target, 'interactive', card, {
-    replyInThreadDisabled: options.replyInThreadDisabled,
-    uuid: options.uuid
-  })
+  const sent = await deliverLarkMessage(client, target, 'interactive', card, options)
   return sent.messageId || undefined
-}
-
-/** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
-export async function deliverLarkAnswer(
-  client: LarkRestClient,
-  target: LarkDeliveryTarget,
-  answer: Parameters<typeof prepareAnswerDelivery>[0],
-  options: {
-    replyInThreadDisabled: Set<string>
-    uuid?: string
-    updateStatusCard?: (card: LarkCard2) => Promise<boolean>
-    statusCardMessageId?: string
-  }
-): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery(answer)
-  if (delivery.mode === 'card') {
-    return deliverLarkCard(client, target, delivery.card, options)
-  }
-  const uploaded = await client.uploadFile({
-    fileName: delivery.fileName,
-    fileType: 'stream',
-    bytes: delivery.fileBytes
-  })
-  if (!uploaded.fileKey) {
-    throw new Error('Lark file upload returned no file key')
-  }
-  const cardMessageId = await deliverLarkCard(client, target, delivery.summaryCard, {
-    replyInThreadDisabled: options.replyInThreadDisabled,
-    uuid: options.uuid ? `${options.uuid}:card` : undefined,
-    updateStatusCard: options.updateStatusCard,
-    statusCardMessageId: options.statusCardMessageId
-  })
-  await deliverLarkMessage(
-    client,
-    target,
-    'file',
-    { file_key: uploaded.fileKey },
-    {
-      replyInThreadDisabled: options.replyInThreadDisabled,
-      uuid: options.uuid ? `${options.uuid}:file` : undefined
-    }
-  )
-  return cardMessageId
 }
 
 export function notifyLarkDispatchFailed(

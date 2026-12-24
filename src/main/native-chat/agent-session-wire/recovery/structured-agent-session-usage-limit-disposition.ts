@@ -82,6 +82,24 @@ export function usageLimitAsleep(
   )
 }
 
+// A manual pick does not grant consent to run the independent reset timer early.
+export function waitingForManualContinue(
+  deps: UsageLimitContinueDeps,
+  holds: UsageLimitAccountHolds,
+  id: string,
+  cut: HostUsageLimitCut & SwitchReset
+) {
+  const record = deps.host.store.getRecord(id)
+  const floor = record && deps.host.usageLimitAutoContinue?.manualSwitchAt?.(record.provider)
+  return (
+    floor &&
+    cut.turnEndedAt &&
+    cut.turnEndedAt <= floor &&
+    (cut.resetFromSwitch || (cut.resetsAt ?? Infinity) > deps.now()) &&
+    holds.isSwitchedMove(id, cut)
+  )
+}
+
 /** Everything but a reset to wait for: Orca would continue this cut once it has one. */
 export function usageLimitCutContinuable(
   host: Pick<
@@ -89,12 +107,13 @@ export function usageLimitCutContinuable(
     'store' | 'usageLimitAutoContinue' | 'ephemeralSession'
   >,
   id: string,
-  cut: HostUsageLimitCut
+  cut: HostUsageLimitCut,
+  selected = false
 ): boolean {
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    host.usageLimitAutoContinue?.isEnabled() === true &&
+    (selected || host.usageLimitAutoContinue?.isEnabled() === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
     !cutPredatesProviderSwitch(record, cut) &&
@@ -209,7 +228,7 @@ export function readUsageLimitCutDispositionForController(
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
   isEnabled: () => boolean
 ): Promise<UsageLimitCutDisposition> {
-  return cold.read(id, true).then((raw) => {
+  return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
     const cut = active && !active.signedOut ? active : null

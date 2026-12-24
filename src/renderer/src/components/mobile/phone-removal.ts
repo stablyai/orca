@@ -42,7 +42,7 @@ export function useConfirmPhoneRemoval(): (
         dontAskAgain: phone.signedIn
           ? undefined
           : {
-              onConfirmed: () => persistConfirmationSkipPreference({ skipRemovePhoneConfirm: true })
+              onConfirmed: () => persistConfirmationSkipPreference('skipRemovePhoneConfirm')
             }
       }).finally(() => {
         asking.current = false

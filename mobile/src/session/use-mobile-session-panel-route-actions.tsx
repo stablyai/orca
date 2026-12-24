@@ -22,7 +22,39 @@ import {
 import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 
-export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
+type MobileSessionPanelRouteActionsScope = Pick<
+  MobileSessionPresentationModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'isFolderWorkspaceRoute'
+  | 'isFloatingWorkspaceRoute'
+  | 'router'
+  | 'worktreeName'
+  | 'activePanel'
+  | 'setActivePanel'
+  | 'setSessionContentRowWidth'
+  | 'canDockPanel'
+  | 'prRepoContextLoaded'
+  | 'prIsGithubRepo'
+  | 'pendingDiffNotesDelivery'
+  | 'setPendingDiffNotesDelivery'
+  | 'creating'
+  | 'creatingBrowser'
+  | 'creatingMarkdown'
+  | 'setShowCreateTabDrawer'
+  | 'createTabAgentLoadState'
+  | 'createTabAgentOptions'
+  | 'agentSessionHistorySupported'
+  | 'clearDeliveredDiffComments'
+  | 'sendDiffNotesToNewAgent'
+  | 'handleCreateTerminal'
+  | 'setCreateError'
+  | 'setShowQuickCommands'
+  | 'quickCommandsSupported'
+  | 'showToast'
+>
+
+export function useMobileSessionPanelRouteActions(scope: MobileSessionPanelRouteActionsScope) {
   const t = useMobileTranslation()
   const hostUpdate = useHostUpdateToast()
   const executionHost = useWorkspaceExecutionHost()

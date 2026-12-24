@@ -1,48 +1,59 @@
-import { readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
-import { runProcess } from '@orca/process-host'
 import type { BunAotRolloutEnrollment } from '../../shared/runtime/bun-aot-rollout-policy'
+import type { BunAotHelperSwitchState } from '../../shared/telemetry/schemas/telemetry-bun-aot-event-schemas'
 import { isHostQuitPending, isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { readProcessRssMb } from './bun-aot-helper-memory'
+import {
+  bunAotHelperKey,
+  resetHelperSessionHealthForTests,
+  setHelperSessionHealthSink,
+  trackHelperExit,
+  watchHelperMemory,
+  type BunAotHelper,
+  type BunAotHelperHealthProbe,
+  type BunAotRuntimeHealthPayload,
+  type BunAotRuntimeHealthSink
+} from './bun-aot-helper-session-health'
+export type { BunAotRuntimeHealthPayload, BunAotRuntimeHealthSink }
 
 export type BunAotHealthRole = 'daemon' | 'backend' | 'scanner' | 'sidecar'
 export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
 
-export type BunAotRuntimeHealthPayload = {
-  runtime_mode: BunAotHealthRuntimeMode
-  child_role: BunAotHealthRole
-  enrollment?: BunAotRolloutEnrollment
-  ready_ms?: number
-  failure_ms?: number
-  rss_mb?: number
-  fallback_reason?: string
-  exit_code?: number
-}
+type DaemonKind = NonNullable<BunAotRuntimeHealthPayload['daemon_kind']>
 
 export type BunAotStartupFailureDetails = {
   elapsedMs?: number
   exitCode?: number | null
   deferTelemetry?: boolean
   enrollment?: BunAotRolloutEnrollment
-}
-
-export type BunAotRuntimeHealthSink = {
-  isEnabled: () => boolean
-  track: (payload: BunAotRuntimeHealthPayload) => boolean
+  runtimeMode?: BunAotHealthRuntimeMode
+  daemonKind?: DaemonKind
 }
 
 type BunAotFallbackObserver = (childRole: BunAotHealthRole, fallbackReason: string) => void
 type BunAotReadyObserver = (childRole: BunAotHealthRole) => void
 
-const RSS_SAMPLE_TIMEOUT_MS = 2_000
+/** Keeps a separately ramped helper's failures and enrollment away from the shared circuit breaker. */
+export type BunAotStagedRoleHealth = {
+  enrollment: BunAotRolloutEnrollment
+  onFallback: (fallbackReason: string) => void
+  onReady: () => void
+}
+
 const MAX_FAILURE_EVENTS_PER_ROLE = 3
 
 let activeSink: BunAotRuntimeHealthSink | null = null
 let activeEnrollment: BunAotRolloutEnrollment | undefined
 let fallbackObserver: BunAotFallbackObserver | null = null
 let readyObserver: BunAotReadyObserver | null = null
+const stagedRoles = new Map<BunAotHealthRole, BunAotStagedRoleHealth>()
+const helperSwitches = new Map<BunAotHealthRole, BunAotHelperSwitchState>()
 const reported = new Set<string>()
-const failureEventCounts = new Map<BunAotHealthRole, number>()
-const trackedStartupChildren = new WeakMap<object, { role: BunAotHealthRole; startedAt: number }>()
+const failureEventCounts = new Map<string, number>()
+const trackedStartupChildren = new WeakMap<
+  object,
+  { role: BunAotHealthRole; runtimeMode: BunAotHealthRuntimeMode; startedAt: number }
+>()
 
 function sanitizeFailureReason(reason: string): string {
   const normalized = reason
@@ -54,8 +65,40 @@ function sanitizeFailureReason(reason: string): string {
   return normalized.length > 0 ? normalized : 'startup_failed'
 }
 
-export function registerBunAotStartupChild(child: object, role: BunAotHealthRole): void {
-  trackedStartupChildren.set(child, { role, startedAt: performance.now() })
+export function setBunAotStagedRoleHealth(
+  role: BunAotHealthRole,
+  health: BunAotStagedRoleHealth
+): void {
+  stagedRoles.set(role, health)
+}
+
+/** What a helper's own rollout switch said the last time a launch asked it. */
+export function setBunAotHelperSwitch(
+  role: BunAotHealthRole,
+  state: BunAotHelperSwitchState
+): void {
+  helperSwitches.set(role, state)
+}
+
+function enrollmentForRole(role: BunAotHealthRole): BunAotRolloutEnrollment | undefined {
+  return stagedRoles.get(role)?.enrollment ?? activeEnrollment
+}
+
+function notifyFallback(role: BunAotHealthRole, reason: string): void {
+  const staged = stagedRoles.get(role)
+  if (staged) {
+    staged.onFallback(reason)
+  } else {
+    fallbackObserver?.(role, reason)
+  }
+}
+
+export function registerBunAotStartupChild(
+  child: object,
+  role: BunAotHealthRole,
+  runtimeMode: BunAotHealthRuntimeMode = 'bun_aot'
+): void {
+  trackedStartupChildren.set(child, { role, runtimeMode, startedAt: performance.now() })
 }
 
 export function clearBunAotStartupChild(child: object): void {
@@ -68,6 +111,7 @@ export function recordBunAotChildPreReadyFault(
   details?: BunAotStartupFailureDetails
 ): {
   role: BunAotHealthRole
+  runtimeMode: BunAotHealthRuntimeMode
   elapsedMs: number
   enrollment: BunAotRolloutEnrollment | undefined
 } | null {
@@ -76,15 +120,26 @@ export function recordBunAotChildPreReadyFault(
     return null
   }
   trackedStartupChildren.delete(child)
-  const enrollment = details?.enrollment ?? activeEnrollment
   const elapsedMs =
     details?.elapsedMs ?? Math.max(0, Math.round(performance.now() - tracked.startedAt))
+  if (tracked.runtimeMode === 'electron_node') {
+    if (!details?.deferTelemetry) {
+      trackBunAotStartupDiagnostic(tracked.role, reason, {
+        ...details,
+        elapsedMs,
+        runtimeMode: 'electron_node'
+      })
+    }
+    return { role: tracked.role, runtimeMode: 'electron_node', elapsedMs, enrollment: undefined }
+  }
+  const enrollment = details?.enrollment ?? enrollmentForRole(tracked.role)
   recordBunAotStartupFailure(tracked.role, reason, { ...details, elapsedMs, enrollment })
-  return { role: tracked.role, elapsedMs, enrollment }
+  return { role: tracked.role, runtimeMode: 'bun_aot', elapsedMs, enrollment }
 }
 
 export function setBunAotRuntimeHealthSink(sink: BunAotRuntimeHealthSink | null): void {
   activeSink = sink
+  setHelperSessionHealthSink(sink)
 }
 
 export function setBunAotHealthEnrollment(enrollment: BunAotRolloutEnrollment | undefined): void {
@@ -99,76 +154,67 @@ export function setBunAotReadyObserver(observer: BunAotReadyObserver | null): vo
   readyObserver = observer
 }
 
-async function readProcessRssMb(pid: number): Promise<number | undefined> {
-  if (!Number.isInteger(pid) || pid <= 0 || process.platform === 'win32') {
-    return undefined
-  }
-  if (process.platform === 'linux') {
-    try {
-      const status = await readFile(`/proc/${String(pid)}/status`, 'utf8')
-      const match = /^VmRSS:\s*(\d+)\s+kB$/m.exec(status)
-      if (!match) {
-        return undefined
-      }
-      const rssKb = Number.parseInt(match[1], 10)
-      return Number.isFinite(rssKb) && rssKb > 0 ? Math.round(rssKb / 1024) : undefined
-    } catch {
-      return undefined
-    }
-  }
-  try {
-    const result = await runProcess({
-      program: 'ps',
-      args: ['-o', 'rss=', '-p', String(pid)],
-      timeoutMs: RSS_SAMPLE_TIMEOUT_MS,
-      maxOutputBytes: 1024,
-      env: { ...process.env, LC_ALL: 'C', LANG: 'C' }
-    })
-    const rssKb = Number.parseInt(result.stdout.trim(), 10)
-    return result.code === 0 && Number.isFinite(rssKb) && rssKb > 0
-      ? Math.round(rssKb / 1024)
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * Times a desktop helper from spawn to ready and emits `bun_aot_runtime_health` once per
- * `(child_role, runtime_mode)` per session when telemetry is enabled.
+ * helper and runtime per session when telemetry is enabled.
  */
 export function startBunAotHelperHealthProbe(
   childRole: BunAotHealthRole,
-  usesBunAotRuntime: boolean
-): { markReady: (pid?: number) => void } {
+  usesBunAotRuntime: boolean,
+  daemonKind?: DaemonKind
+): BunAotHelperHealthProbe {
   const startedAt = performance.now()
+  const startedAtMs = Date.now()
   const runtimeMode: BunAotHealthRuntimeMode = usesBunAotRuntime ? 'bun_aot' : 'electron_node'
+  const enrollment = usesBunAotRuntime ? enrollmentForRole(childRole) : undefined
+  const helper: BunAotHelper = {
+    runtime_mode: runtimeMode,
+    child_role: childRole,
+    ...(daemonKind ? { daemon_kind: daemonKind } : {}),
+    ...(enrollment ? { enrollment } : {})
+  }
   let done = false
 
   return {
-    markReady: (pid?: number) => {
+    helper,
+    markExited: (exit) => {
+      if (done) {
+        trackHelperExit(helper, startedAtMs, exit)
+      }
+    },
+    markReady: (pid, isAlive) => {
       if (done) {
         return
       }
       done = true
       if (usesBunAotRuntime) {
-        readyObserver?.(childRole)
+        const staged = stagedRoles.get(childRole)
+        if (staged) {
+          staged.onReady()
+        } else {
+          readyObserver?.(childRole)
+        }
+      }
+      if (pid !== undefined && isAlive) {
+        watchHelperMemory({ helper, pid, startedAtMs, isAlive })
       }
       const sink = activeSink
-      const key = `${childRole}:${runtimeMode}`
+      const key = bunAotHelperKey(helper)
       if (reported.has(key) || !sink?.isEnabled()) {
         return
       }
       reported.add(key)
       const readyMs = Math.max(0, Math.round(performance.now() - startedAt))
+      // Off macOS the provider relay follows the shared rollout, not the daemon's switch.
+      const helperSwitch =
+        daemonKind === 'provider_relay' && process.platform !== 'darwin'
+          ? undefined
+          : helperSwitches.get(childRole)
       void (pid === undefined ? Promise.resolve(undefined) : readProcessRssMb(pid)).then(
         (rssMb) => {
           const accepted = sink.track({
-            runtime_mode: runtimeMode,
-            child_role: childRole,
-            ...(runtimeMode === 'bun_aot' && activeEnrollment
-              ? { enrollment: activeEnrollment }
-              : {}),
+            ...helper,
+            ...(helperSwitch ? { helper_switch: helperSwitch } : {}),
             ready_ms: readyMs,
             ...(rssMb === undefined ? {} : { rss_mb: rssMb })
           })
@@ -192,7 +238,8 @@ function trackDiagnosticFailure(
   if (!sink?.isEnabled()) {
     return
   }
-  const seen = failureEventCounts.get(childRole) ?? 0
+  const countKey = `${childRole}:${details?.daemonKind ?? ''}:${runtimeMode}`
+  const seen = failureEventCounts.get(countKey) ?? 0
   if (seen >= MAX_FAILURE_EVENTS_PER_ROLE) {
     return
   }
@@ -208,13 +255,14 @@ function trackDiagnosticFailure(
     sink.track({
       runtime_mode: runtimeMode,
       child_role: childRole,
+      ...(details?.daemonKind ? { daemon_kind: details.daemonKind } : {}),
       ...(enrollment ? { enrollment } : {}),
       fallback_reason: fallbackReason,
       ...(elapsedMs === undefined ? {} : { failure_ms: elapsedMs }),
       ...(exitCode === undefined ? {} : { exit_code: exitCode })
     })
   ) {
-    failureEventCounts.set(childRole, seen + 1)
+    failureEventCounts.set(countKey, seen + 1)
   }
 }
 
@@ -226,11 +274,12 @@ export function trackBunAotStartupDiagnostic(
   if (isHostShuttingDown() || isHostQuitPending()) {
     return
   }
+  const runtimeMode = details?.runtimeMode ?? 'bun_aot'
   trackDiagnosticFailure(
-    'bun_aot',
+    runtimeMode,
     childRole,
     sanitizeFailureReason(failureReason),
-    details?.enrollment ?? activeEnrollment,
+    runtimeMode === 'bun_aot' ? (details?.enrollment ?? enrollmentForRole(childRole)) : undefined,
     details
   )
 }
@@ -244,8 +293,8 @@ export function recordBunAotStartupFailure(
     return
   }
   const reason = sanitizeFailureReason(failureReason)
-  const enrollment = activeEnrollment
-  fallbackObserver?.(childRole, reason)
+  const enrollment = enrollmentForRole(childRole)
+  notifyFallback(childRole, reason)
   if (!details?.deferTelemetry) {
     trackDiagnosticFailure('bun_aot', childRole, reason, enrollment, details)
   }
@@ -260,14 +309,17 @@ export function recordBunAotFallback(
     return
   }
   const reason = sanitizeFailureReason(fallbackReason)
-  const enrollment = activeEnrollment
-  fallbackObserver?.(childRole, reason)
+  const enrollment = enrollmentForRole(childRole)
+  notifyFallback(childRole, reason)
   trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details)
 }
 
 export function resetBunAotRuntimeHealthForTests(): void {
   reported.clear()
   failureEventCounts.clear()
+  stagedRoles.clear()
+  helperSwitches.clear()
+  resetHelperSessionHealthForTests()
   activeSink = null
   activeEnrollment = undefined
   fallbackObserver = null

@@ -274,7 +274,7 @@ export type LayoutReplyFrameSeqCandidate = {
 
 const upstreamReplyFrameSeqs = new WeakMap<LayoutReplyFrameSeqCandidate, number>()
 
-/** Mark a paired-server layout.apply reply so desktop main's replyAfterCommit preserves its upstream server frameSeq (M1) without affecting nested local answerLayoutWrite replies. */
+/** Mark a paired-server layout.apply reply so desktop main's replyAfterCommit preserves its upstream server frameSeq without affecting nested local answerLayoutWrite replies. */
 export function tagUpstreamReplyFrameSeq<T extends { frameSeq?: number }>(reply: T): T {
   if (typeof reply.frameSeq === 'number' && Number.isFinite(reply.frameSeq)) {
     upstreamReplyFrameSeqs.set(reply, reply.frameSeq)

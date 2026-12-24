@@ -1,7 +1,13 @@
+type KeyedSerializedQueues<K> = {
+  get: (key: K) => Promise<void> | undefined
+  set: (key: K, tail: Promise<void>) => unknown
+  delete: (key: K) => boolean
+}
+
 /** Queue tails never reject; operation failures propagate only to their enqueuer. */
-export function runKeyedSerializedOperation<T>(
-  queues: Map<string, Promise<void>>,
-  key: string,
+export function runKeyedSerializedOperation<K, T>(
+  queues: KeyedSerializedQueues<K>,
+  key: K,
   operation: () => Promise<T>
 ): Promise<T> {
   const previous = queues.get(key) ?? Promise.resolve()

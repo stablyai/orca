@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   resolveConflict,
@@ -13,7 +12,7 @@ import {
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
 import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
-import type { DiscardStagedReceipt } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
@@ -32,7 +31,7 @@ import {
 
 export function registerFilesystemGitIndexHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
   ipc.handle(
@@ -128,7 +127,7 @@ export function registerFilesystemGitIndexHandlers(
         connectionId?: string
         stagedPaths?: string[]
       }
-    ): Promise<void | DiscardStagedReceipt> => {
+    ): Promise<BulkDiscardReply> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -151,10 +150,16 @@ export function registerFilesystemGitIndexHandlers(
           discardedStaged: true
         }
       }
-      await bulkDiscardChanges(worktreePath, validatedPaths, {
+      const { refused } = await bulkDiscardChanges(worktreePath, validatedPaths, {
         ...gitOptions,
         admissionTier: 'interactive'
       })
+      return {
+        refused: refused.map(({ path, reason }) => ({
+          path: requestedPaths[validatedPaths.indexOf(path)],
+          reason
+        }))
+      }
     }
   )
 
