@@ -1,6 +1,7 @@
 // The plan a bot shows with `orca bot import plan`: one button brings it all, and a tap on its words picks
 // what comes. The bot hears the desktop's same sentence.
 import { useState } from 'react'
+import { View } from 'react-native'
 import { Download } from 'lucide-react-native'
 import {
   botImportAnswer,
@@ -10,6 +11,8 @@ import {
 import { formatList } from '../../../../i18n/list-format'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
+import { spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -36,6 +39,7 @@ export function MobileBotImportPlanCard({
   fontScale: number
 }): React.JSX.Element {
   const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const answer = useMobileBotOfferAnswer(plan.botId, cardId)
@@ -45,20 +49,6 @@ export function MobileBotImportPlanCard({
   const items = plan.items.map((item, index) => ({ ...item, index }))
   const bringable = items.filter((item) => ticks(item.group))
   const { sent } = answer
-  /** What doesn't come, as one sentence. */
-  const left = (group: 'already' | 'stays'): string | null => {
-    const things = items.filter((item) => item.group === group).map((item) => item.what)
-    return things.length === 0
-      ? null
-      : group === 'already'
-        ? t('chat.botCards.importPlan.alreadyHere', 'Already here: {{things}}.', {
-            things: things.join(', ')
-          })
-        : t('chat.botCards.importPlan.staysThere', 'Stays in {{app}}: {{things}}.', {
-            app: plan.app,
-            things: things.join(', ')
-          })
-  }
   // Once sent, the ticks are the answer kept on the bot, so every device shows what was asked.
   const leftOut = sent
     ? new Set(
@@ -81,6 +71,21 @@ export function MobileBotImportPlanCard({
       chosen.map((item) => String(item.index))
     )
   const ready = answer.ready && sent === null
+  /** What doesn't come, and why. */
+  const rest = [
+    {
+      title: t('chat.botCards.importPlan.leftOutTitle', 'Left out'),
+      things: sent === null ? [] : bringable.filter((item) => leftOut.has(item.index))
+    },
+    {
+      title: t('chat.botCards.importPlan.alreadyTitle', 'Already here'),
+      things: items.filter((item) => item.group === 'already')
+    },
+    {
+      title: t('chat.botCards.importPlan.staysTitle', 'Stays in {{app}}', { app: plan.app }),
+      things: items.filter((item) => item.group === 'stays')
+    }
+  ]
   const names = chosen.map((item) => item.what)
   const bringing = t('chat.botCards.importPlan.bringing', 'Bringing {{name}} over', {
     name: plan.name
@@ -154,14 +159,10 @@ export function MobileBotImportPlanCard({
           <ListGroup>
             {(sent === null ? bringable : chosen).map((item) => {
               const on = !leftOut.has(item.index)
-              const about = [item.to ? `→ ${item.to}` : null, item.why].filter(Boolean).join('. ')
               return (
                 <ListRow
                   key={item.index}
-                  title={item.what}
-                  wrapTitle
-                  subtitle={about}
-                  subtitleLines={4}
+                  {...told(item)}
                   {...(sent === null
                     ? {
                         accessibilityRole: 'checkbox' as const,
@@ -176,22 +177,20 @@ export function MobileBotImportPlanCard({
               )
             })}
           </ListGroup>
+          {rest.map(({ title, things }) =>
+            things.length === 0 ? null : (
+              <View key={title} style={styles.rest}>
+                <MobileNativeChatSheetNote>{title}</MobileNativeChatSheetNote>
+                <ListGroup>
+                  {things.map((item) => (
+                    <ListRow key={item.index} {...told(item)} />
+                  ))}
+                </ListGroup>
+              </View>
+            )
+          )}
           <MobileNativeChatSheetNote>
-            {[
-              sent !== null && leftOut.size > 0
-                ? t('chat.botCards.importPlan.leftOut', 'Left out: {{things}}.', {
-                    things: bringable
-                      .filter((item) => leftOut.has(item.index))
-                      .map((item) => item.what)
-                      .join(', ')
-                  })
-                : null,
-              left('already'),
-              left('stays'),
-              t('chat.botCards.importPlan.neverCopied', 'Keys and logins are never copied.')
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            {t('chat.botCards.importPlan.neverCopied', 'Keys and logins are never copied.')}
           </MobileNativeChatSheetNote>
         </MobileNativeChatSheetGroups>
       </MobileNativeChatDetailsSheet>
@@ -199,5 +198,17 @@ export function MobileBotImportPlanCard({
   )
 }
 
+/** A thing's row says all of it: this is the only place its reason is. */
+const told = ({ what, to, why }: BotImportPlan['items'][number]) => ({
+  title: what,
+  wrapTitle: true,
+  subtitle: [to ? `→ ${to}` : null, why].filter(Boolean).join('. '),
+  subtitleLines: 20
+})
+
 /** More things than this and the card says how many. */
 const NAMED = 3
+
+const stylesSheet = themedStyleSheet(() => ({
+  rest: { gap: spacing.xs }
+}))

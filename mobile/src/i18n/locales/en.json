@@ -5218,8 +5218,6 @@
       },
       "finishOnComputer": "Finish it in Orca on your computer",
       "importPlan": {
-        "alreadyHere": "Already here: {{things}}.",
-        "staysThere": "Stays in {{app}}: {{things}}.",
         "bringAgain": "Bring {{name}} over from {{app}} again",
         "bring": "Bring {{name}} over from {{app}}",
         "things": "{{count}} things come over.",
@@ -5228,7 +5226,9 @@
         "bringOver": "Bring it over",
         "bringing": "Bringing {{name}} over",
         "neverCopied": "Keys and logins are never copied.",
-        "leftOut": "Left out: {{things}}."
+        "leftOutTitle": "Left out",
+        "alreadyTitle": "Already here",
+        "staysTitle": "Stays in {{app}}"
       }
     },
     "eventRow": {

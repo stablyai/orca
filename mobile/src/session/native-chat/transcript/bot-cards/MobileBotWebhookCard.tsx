@@ -84,11 +84,13 @@ export function MobileBotWebhookCard({
   const clipboard = useClipboardWriter()
   const [read, setRead] = useState<HookRead>({ status: 'loading' })
   const [copy, setCopy] = useState<MobileWebhookCopy>('idle')
-  // Until its first call it reads again on the host's notices and back in the app, so it settles then.
+  // Until its first call it reads again on its bot's notices and back in the app, so it settles then.
   const uncalled =
-    read.status !== 'ready' ||
-    read.hook.state === 'pending' ||
-    (read.hook.state === 'live' && read.hook.lastCall === null)
+    read.status === 'loading' ||
+    (read.status === 'ready' &&
+      read.hook.botId === chatBotId &&
+      (read.hook.state === 'pending' ||
+        (read.hook.state === 'live' && read.hook.lastCall === null)))
   useEffect(() => {
     if (!client || !uncalled) {
       return
@@ -119,13 +121,17 @@ export function MobileBotWebhookCard({
       client,
       appState: AppState,
       refresh: readHook,
-      listed: () => true
+      listed: () => true,
+      interest: () => ({
+        ...(chatBotId ? { botId: chatBotId } : {}),
+        kinds: ['automations', 'settings', 'bot']
+      })
     })
     return () => {
       live = false
       stop()
     }
-  }, [client, directive.hookId, uncalled])
+  }, [client, directive.hookId, uncalled, chatBotId])
   const hook = read.status === 'ready' ? read.hook : null
   const hookBot = useHostBotById(hook?.botId ?? '')
   const shows = webhookCardShows(read.status, chatBotId, hook?.botId ?? null)
