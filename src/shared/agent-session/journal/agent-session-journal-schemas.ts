@@ -167,6 +167,9 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     // See the tool-call block: the key itself is lost when `input` is undefined.
     input: z.unknown().optional(),
     callId: ProviderCallId.optional(),
+    codexHelperTurnId: z.string().nullish(),
+    codexHelperPreview: z.literal(true).optional(),
+    codexHelperSnapshot: z.literal(true).optional(),
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),

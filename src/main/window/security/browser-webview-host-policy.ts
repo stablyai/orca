@@ -218,8 +218,8 @@ export function installBrowserWebviewHostPolicy(
       delete params.src
     }
     webPreferences.nodeIntegration = false
-    // Iframes need the passkey watch and framed extension pages; sandboxed, it only runs the preloads per frame.
-    webPreferences.nodeIntegrationInSubFrames = !isDocPreviewAttach
+    // Run the sandboxed edit observer in document frames too, so they can veto idle discard.
+    webPreferences.nodeIntegrationInSubFrames = true
     webPreferences.enableBlinkFeatures = ''
     webPreferences.disableBlinkFeatures = ''
     webPreferences.webSecurity = true
