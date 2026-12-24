@@ -55,6 +55,8 @@ export const JS_DEFINITIONS = `
 export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
+  (type_alias_statement left: (type (identifier) @name))
+  (type_alias_statement left: (type (generic_type (identifier) @name)))
   (module (expression_statement (assignment left: (identifier) @name)))
   (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
@@ -146,6 +148,9 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (indexer_declaration "this" @outline_name)
+  (operator_declaration ["+" "-" "*" "/" "%" "&" "|" "^" "<<" ">>" ">>>" "==" "!=" ">" "<" ">=" "<=" "!" "~" "++" "--" "true" "false"] @outline_name)
+  (conversion_operator_declaration type: (_) @outline_name)
   (namespace_declaration name: (_) @outline_name)
   (file_scoped_namespace_declaration name: (_) @outline_name)
 `

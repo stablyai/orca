@@ -1517,6 +1517,7 @@
         "worktreeProfileLabel": "Arbeitsbereich: {{name}}"
       },
       "extensions": {
+        "teamDisabled": "Dein Team hat Browsererweiterungen deaktiviert.",
         "sourceUnpacked": "Entpackt",
         "sourceWebStore": "Chrome Web Store",
         "options": "Optionen",
@@ -1671,6 +1672,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "Dein Team hat den Vollzugriff deaktiviert. Agenten mit dieser Einstellung fordern stattdessen eine Genehmigung an.",
       "permissionsTitle": "Berechtigungen",
       "permissionsChoiceExplanation": "Festlegen, was Agenten ohne Rückfrage tun dürfen. Einzelne Agenten unten abweichend einstellen.",
       "permissionEachOwn": "Eigene Einstellungen je Agent",
@@ -1832,6 +1834,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Datei bearbeiten",
+        "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
+        "unwritable": "Orca kann nicht in diese Datei schreiben.",
+        "pending": "Hier vorgenommene Änderungen bleiben auf diesem Computer gespeichert.",
+        "invalid": "Wegen ungültiger Werte nicht übernommen: {{keys}}",
+        "ignored": "Über diese Datei nicht einstellbar: {{keys}}",
+        "openFailed": "settings.json konnte nicht geöffnet werden",
+        "title": "Einstellungsdatei",
+        "description": "Du kannst die Datei mit deinen Einstellungen synchronisieren oder bei deinen Dotfiles ablegen. Konten, Ordner und Befehle sind nicht enthalten.",
+        "repeated": "{{key}} ist in Zeile {{line}} erneut aufgeführt.",
+        "mistake": "Prüfe den JSON-Code im Bereich von Zeile {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1869,6 +1884,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "versteckte Konfigurationsdateien",
+          "sync": "synchronisieren",
+          "backup": "Sicherung",
           "claude": "Claude",
           "auto_save": "automatisch speichern",
           "source": "Quelle",
@@ -2348,6 +2366,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
@@ -2571,7 +2590,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost bezeichnet den Computer dieses Bots.",
           "headers": "Header",
-          "authHint": "Wenn der Server eine Anmeldung im Browser verlangt, erscheint nach der Prüfung „Anmelden“.",
+          "authHint": "Wenn eine Anmeldung im Browser erforderlich ist, erscheint „Anmelden“, nachdem Orca den Server geprüft hat.",
           "executable": "Ausführbare Datei",
           "commandPlaceholder": "npx",
           "args": "Argumente",
@@ -2591,7 +2610,7 @@
           "disclosure": "Details bearbeiten",
           "nameTaken": "Ein Werkzeug namens {{name}} existiert bereits. Wähle einen anderen Namen.",
           "useName": "{{name}} verwenden",
-          "commandWarning": "Der Befehl läuft im Home-Ordner dieses Bots auf diesem Computer. Beim Hinzufügen oder Speichern kann er während der nativen Prüfung gestartet werden. Füge nur Software hinzu, der du vertraust.",
+          "commandWarning": "Der Befehl läuft im Home-Ordner dieses Bots auf diesem Computer. Wenn du das Tool hinzufügst oder speicherst, kann Orca den Befehl auch ausführen, um das Tool zu testen. Füge nur Software hinzu, der du vertraust.",
           "cancel": "Abbrechen",
           "saving": "Wird gespeichert…",
           "save": "Änderungen speichern",
@@ -2610,7 +2629,7 @@
           "unconfirmed": "Nicht bestätigt",
           "checkAgain": "Erneut prüfen",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Beim Hinzufügen oder Speichern kann er während der nativen Prüfung gestartet werden. Füge nur Software hinzu, der du vertraust.",
+          "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Wenn du das Tool hinzufügst oder speicherst, kann Orca den Befehl auch ausführen, um das Tool zu testen. Füge nur Software hinzu, der du vertraust.",
           "hideValue": "Wert ausblenden",
           "showValue": "Wert anzeigen"
         },
@@ -3097,6 +3116,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "Dein Team hat das Teilen von Skills deaktiviert.",
       "hostReadFailed": "Einstellungen zum Veröffentlichen von Skills konnten nicht von {{host}} geladen werden.",
       "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Skills zu teilen. Aktualisiere Orca auf {{host}}."
     },
@@ -17172,6 +17192,10 @@
             "a1f2c8d901": "Anzeigen"
           },
           "SourceControl": {
+            "memberPushSkipped": "Lokaler Commit erstellt. Ein anderer Vorgang läuft noch. Danach pushen.",
+            "memberReviewChanged": "Das Repository hat sich geändert. Vor dem nächsten Versuch die Ansicht aktualisieren und die Änderungen prüfen.",
+            "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
+            "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
             "1406954883": "Alle Notizen löschen…",
             "conflictsSection": "Konflikte",
             "cc05b2d088": "In File Explorer öffnen",
@@ -23800,7 +23824,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Vorübergehender Fehler · neuer Versuch in {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Vorübergehender Fehler · neuer Versuch ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Vorübergehender Fehler · neuer Versuch (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…"
+        "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Zeitüberschreitung bei inaktivem Stream",
+        "retryReasonRequestTimedOut": "Zeitüberschreitung der Anfrage",
+        "retryReasonConnectionRefused": "Verbindung abgelehnt",
+        "retryReasonConnectionClosed": "Verbindung geschlossen",
+        "retryReasonNetworkError": "Netzwerkfehler"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -25953,7 +25983,7 @@
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
         "followUpBehaviorShortcutCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. {{shortcut}} kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "sendShortcutTitle": "Nachrichten senden mit",
-        "sendShortcutCopy": "Wähle {{shortcut}}, um mit Enter neue Zeilen einzufügen.",
+        "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
@@ -26080,6 +26110,7 @@
           "excellent": "Hervorragend"
         },
         "models": {
+          "teamLocalOnly": "Dein Team hat cloudbasierte Spracherkennungsmodelle und die KI-Nachbearbeitung deaktiviert.",
           "retired": "Wird nicht mehr angeboten. Lösche es, um Speicherplatz freizugeben.",
           "sendsToOpenAi": "Sendet deine Audiodaten an OpenAI.",
           "openAiCompatibleLabel": "OpenAI-kompatibel",
@@ -27648,6 +27679,8 @@
       "savedBranchRecipeGlobal": "Rezept für Branch-Namen als globalen Standard gespeichert."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Einen Upstream-Branch festlegen oder ein Push-Ziel ausdrücklich auswählen. Dann die Ansicht aktualisieren und den Remote-Branch prüfen.",
+      "forcePushDestinationChanged": "Das Push-Ziel hat sich geändert. Die Ansicht aktualisieren und den Remote-Branch prüfen.",
       "trackingIncomplete": "Push erfolgreich. Prüfe vor dem nächsten Push die Upstream-Einstellungen dieses Branches.",
       "submodule": {
         "namedRemoteChanged": "Submodul „{{name}}“ hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",

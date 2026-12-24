@@ -4,7 +4,7 @@ import { ShieldQuestion, X } from 'lucide-react'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { cn } from '@/lib/class-names'
-import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { getNativeChatSendModifierLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
@@ -148,9 +148,7 @@ export function NativeChatApprovalCard({
         primary={look.primary}
         ghost={look.ghost}
         enterHint={declineWords !== undefined && look.primary}
-        enterModifier={
-          sendsWords && sendShortcut === 'mod-enter' ? getScreenSubmitModifierLabel() : undefined
-        }
+        enterModifier={sendsWords ? getNativeChatSendModifierLabel(sendShortcut) : undefined}
         describedBy={hasContext ? contentId : undefined}
         quiet={quiet}
         disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}

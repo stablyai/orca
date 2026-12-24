@@ -74,12 +74,15 @@ export async function findAllDefinitionsInText(
         const declNode = resolveDeclarationNode(capture.node)
         // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
         const isRubySymbol = capture.node.type === 'simple_symbol'
-        const name =
-          declNode.type === 'destructor_declaration'
-            ? `~${capture.node.text}`
-            : isRubySymbol
-              ? capture.node.text.slice(1)
-              : capture.node.text
+        let name = isRubySymbol ? capture.node.text.slice(1) : capture.node.text
+        if (declNode.type === 'destructor_declaration') {
+          name = `~${name}`
+        } else if (
+          declNode.type === 'operator_declaration' ||
+          declNode.type === 'conversion_operator_declaration'
+        ) {
+          name = formatCSharpOperatorName(declNode, name)
+        }
         if (!name) {
           continue
         }
@@ -126,6 +129,17 @@ export async function findAllDefinitionsInText(
     },
     []
   )
+}
+
+/** C# operator captures are the bare operator token (`+`) or a conversion's target type; spell the keyword so the outline matches the declaration. */
+function formatCSharpOperatorName(declNode: Node, rawName: string): string {
+  if (declNode.type === 'operator_declaration') {
+    return `operator ${rawName}`
+  }
+  const keyword = declNode.children.find(
+    (child) => child?.text === 'implicit' || child?.text === 'explicit'
+  )?.text
+  return keyword ? `${keyword} operator ${rawName}` : `operator ${rawName}`
 }
 
 /** True when the token at 1-based `(lineNumber, column)` is a real code identifier (not a keyword, comment, string, or literal). */
