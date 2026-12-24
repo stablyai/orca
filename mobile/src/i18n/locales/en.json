@@ -2078,7 +2078,8 @@
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAutoDescription": "Reviews approval requests for you",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
+        "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
         "clearDescription": "Clear conversation context",
@@ -9758,6 +9759,7 @@
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
       "blocked": {
         "trustWorkspace": "The agent is waiting for you to trust this folder.",
