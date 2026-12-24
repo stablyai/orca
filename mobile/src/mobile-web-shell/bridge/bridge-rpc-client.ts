@@ -3,8 +3,12 @@ import type {
   BridgeRpcClientOptions
 } from './client-state/bridge-rpc-client-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { emitPageAppInactive } from './page-lifecycle/bridge-app-inactive'
-import { createPageSwapSafety } from './page-lifecycle/page-swap-safety'
+import {
+  createPageConnectorReturnClaims,
+  emitPageConnectorReturn
+} from './page-lifecycle/bridge-connector-return'
+import { createPageChatDismissZoneClaims } from './page-geometry/bridge-chat-dismiss-zone'
+import { createBridgeAppPresence } from './page-lifecycle/page-swap-safety'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -136,10 +140,11 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   })
 
-  // Requests still unanswered when the app left: the user may be waiting on an upload or a save.
-  let sentBeforeLeaving: readonly string[] | null = null
-  const pageDocument: Document | undefined = globalThis.document
-  const swapSafety = pageDocument === undefined ? null : createPageSwapSafety(pageDocument)
+  const appPresence = createBridgeAppPresence({
+    requestIds: () => requests.ids(),
+    hasRequest: (id) => requests.has(id),
+    notifySwapSafe: (safe, round) => notifications.notifySwapSafe(safe, round)
+  })
   const readInboundFrame = createBridgeInboundFrameReader({
     requests,
     subscriptions,
@@ -150,29 +155,17 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       shellSession.accept(message)
       back.reassert()
       terminalKeys.reassert()
+      connectorReturnClaims.reassert()
+      dismissZone.reassert()
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
     acceptBack: back.press,
     // Only a page booted before its screen, with no init yet, is parked; the shell answers its ready on adoption.
     acceptParked: handshake.stop,
-    acceptAppInactive: () => {
-      sentBeforeLeaving = requests.ids()
-      swapSafety?.disarm()
-      emitPageAppInactive()
-    },
-    // A leave the page never heard leaves its requests unknown, so it never says safe.
-    acceptAppResumed: (round, reloading) => {
-      const sent = sentBeforeLeaving
-      const safe =
-        sent !== null &&
-        swapSafety !== null &&
-        swapSafety.answer(
-          sent.some((id) => requests.has(id)),
-          reloading ? () => notifications.notifySwapSafe(false, round) : null
-        )
-      notifications.notifySwapSafe(safe, round)
-    },
+    acceptAppInactive: appPresence.acceptAppInactive,
+    acceptAppResumed: appPresence.acceptAppResumed,
+    acceptConnectorReturn: emitPageConnectorReturn,
     acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
   })
 
@@ -266,6 +259,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     closed = true
     handshake.stop()
     back.clear()
+    connectorReturnClaims.clear()
+    dismissZone.clear()
+    appPresence.disarm()
     subscriptions.closeAll()
     sendFrame({ v: BRIDGE_PROTOCOL_VERSION, type: 'close' })
     requests.closeAll()
@@ -281,6 +277,10 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     hasGrant
   })
   const terminalKeys = createBridgeClientTerminalKeys(notifications.notifyTerminalKeyRailClaim)
+  const connectorReturnClaims = createPageConnectorReturnClaims(
+    notifications.notifyConnectorReturnClaim
+  )
+  const dismissZone = createPageChatDismissZoneClaims(notifications.notifyChatDismissZone)
 
   const unsubscribeFromMessages = options.onMessage(receive)
   handshake.start()
@@ -300,6 +300,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getGeneration: () => snapshot().generation ?? 0,
     ...cache.pathSource(),
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
+    isShellHostStatusComplete: () => shellSession.current()?.hostStatusComplete === true,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),
@@ -308,12 +309,12 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
-    callNativeVerb: (verb, params) => {
+    callNativeVerb: (verb, params, signal) => {
       // Validate the typed verb at runtime too; widened callers must not turn this into an untracked raw desktop RPC port.
       if (!isBridgeNativeMethod(verb)) {
         return Promise.reject(new BridgeClientNotNativeVerbError(verb))
       }
-      return sendRequest(verb, params).then((reply) => {
+      return sendRequest(verb, params, signal ? { signal } : undefined).then((reply) => {
         // Native refusals reject as error frames and never forward to desktop, so the return has no RpcFailure arm.
         if (!reply.ok) {
           throw new Error(reply.error.message)
@@ -321,15 +322,18 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         return reply
       })
     },
-    notifyStorageWrite: notifications.notifyStorageWrite,
+    notifyStorageWrite: (key, value) =>
+      shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
     notifyPageLocation: (href) => {
-      swapSafety?.navigated()
+      appPresence.navigated()
       notifications.notifyPageLocation(href)
     },
     claimBack: back.claim,
+    claimConnectorReturns: connectorReturnClaims.set,
+    publishChatDismissZone: dismissZone.set,
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,

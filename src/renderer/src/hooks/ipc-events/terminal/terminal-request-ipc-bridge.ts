@@ -1,10 +1,8 @@
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 import { translate } from '@/i18n/i18n'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { useAppStore } from '../../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { focusTerminalInitiatedTab, resolveTerminalPresentation } from './terminal-command-state'
 
 export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
@@ -40,6 +38,10 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
               'Local terminal creation is unavailable while a remote runtime is active'
             )
           })
+          return
+        }
+        if (!data.source && data.resolveWorktreeOnly) {
+          window.api.ui.replyTerminalCreate({ requestId: data.requestId, worktreeId })
           return
         }
         const terminalPresentation = resolveTerminalPresentation(data)
@@ -78,24 +80,25 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
                 ...(data.resumeProviderSession
                   ? { resumeProviderSession: data.resumeProviderSession }
                   : {}),
+                ...(data.resumeOrigin ? { resumeOrigin: data.resumeOrigin } : {}),
                 ...(data.launchToken ? { launchToken: data.launchToken } : {}),
                 ...(data.launchAgent ? { launchAgent: data.launchAgent } : {}),
+                ...(data.command && data.sessionOptions
+                  ? { launchSessionOptions: data.sessionOptions }
+                  : {}),
                 ...(data.trustWorktreeId ? { trustWorktreeId: data.trustWorktreeId } : {}),
                 ...(data.startupCommandDelivery
                   ? { startupCommandDelivery: data.startupCommandDelivery }
                   : {})
               }
             : undefined
-        const createOptions =
-          tabOptions || pendingStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId)
-            ? {
-                ...tabOptions,
-                ...(pendingStartup ? { pendingStartup } : {}),
-                ...(ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId
-                  ? { afterTabId: data.afterTabId }
-                  : {})
-              }
-            : undefined
+        const createOptions = {
+          ...tabOptions,
+          ...(pendingStartup ? { pendingStartup } : {}),
+          ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
+          // IPC request callers synchronously apply title, reveal, or background mount right after createTab.
+          drawLocally: true
+        }
         const tab = store.createTab(
           worktreeId,
           data.targetGroupId,
@@ -106,21 +109,13 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
           // Why: renderer-backed Codex startup must mount its new TerminalPane without switching UI or connecting every saved tab.
           requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [tab.id] })
         }
-        if (!ORCA_LAYOUT_OWNER_IS_MAIN && data.afterTabId) {
-          const createdUnifiedTabId = useAppStore
-            .getState()
-            .unifiedTabsByWorktree[worktreeId]?.find((item) => item.entityId === tab.id)?.id
-          if (createdUnifiedTabId) {
-            insertUnifiedTabAfterAnchor(worktreeId, createdUnifiedTabId, data.afterTabId)
-          }
-        }
         if (shouldActivate) {
           // After the tab lands: activating prunes the workspace's empty groups, the requested one too.
           revealWorkspaceSurface(store, worktreeId, [tab.id])
           store.setActiveTabType('terminal', worktreeId)
           store.setActiveTab(tab.id)
         } else if (shouldSurfaceOwner) {
-          store.revealWorktreeInSidebar(worktreeId)
+          store.revealWorktreeInSidebar(worktreeId, { keepFolds: true })
         }
         if (shouldSurfaceOwner) {
           focusTerminalInitiatedTab(tab.id, undefined, worktreeId)

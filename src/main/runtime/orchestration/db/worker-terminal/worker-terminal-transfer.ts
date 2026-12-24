@@ -6,6 +6,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import { isEquivalentPaneKey } from '../pane-key-match'
 import { createPreviousCustodianLookup } from './worker-custody-read'
 import type { OrchestrationDb } from '../orchestration-db'
+import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 
 export type RetainedWorkerTerminal = {
   resourceId: string
@@ -81,9 +82,10 @@ export function findTransferableWorkerTerminalResource(
   if (!params.paneKey || !params.processIncarnation) {
     return undefined
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
   const candidates = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE process_incarnation = ? AND host_scope IS ?
           AND ownership_state != 'released'`
     )
@@ -189,9 +191,10 @@ export function workerTerminalResourceHasIdentityConflict(
   if (!resource?.pane_key || !resource.process_incarnation) {
     return true
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
   const candidates = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE process_incarnation = ? AND host_scope IS ?
           AND id != ? AND ownership_state != 'released'`
     )
@@ -209,7 +212,7 @@ export function workerTerminalResourceHasIdentityConflict(
   )
 }
 
-const WORKER_TERMINAL_INCARNATION_PREFIX_SQL = `SELECT * FROM worker_terminal_resources
+const WORKER_TERMINAL_INCARNATION_PREFIX_SQL = `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
   WHERE process_incarnation >= ? AND process_incarnation < ? ORDER BY updated_at DESC`
 
 function incarnationPrefixUpperBound(prefix: string): string | null {
@@ -230,32 +233,31 @@ export function listWorkerTerminalResourcesByIncarnationPrefix(
   prefix: string
 ): WorkerTerminalResourceRow[] {
   if (prefix.length === 0) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
     return this.db
       .prepare(
-        `SELECT * FROM worker_terminal_resources
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
           WHERE process_incarnation IS NOT NULL ORDER BY updated_at DESC`
       )
       .all() as WorkerTerminalResourceRow[]
   }
   const upperBound = incarnationPrefixUpperBound(prefix)
   if (upperBound !== null) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
     return this.db
       .prepare(WORKER_TERMINAL_INCARNATION_PREFIX_SQL)
       .all(prefix, upperBound) as WorkerTerminalResourceRow[]
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow, enabling statement caching.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE substr(process_incarnation, 1, ?) = ? ORDER BY updated_at DESC`
     )
     .all([...prefix].length, prefix) as WorkerTerminalResourceRow[]
 }
 
-const IDENTITY_COHORT_SQL =
-  'SELECT * FROM worker_terminal_resources WHERE process_incarnation = ? AND host_scope IS ?'
+const IDENTITY_COHORT_SQL = `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE process_incarnation = ? AND host_scope IS ?`
 
 export function previousCustodianLookup(db: OrchestrationDb) {
   return createPreviousCustodianLookup({

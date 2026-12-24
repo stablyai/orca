@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useMemo } from 'react'
 import {
+  isModifiedScrollKey,
   readerGestureDirection,
   readerGestureLeavesEnd,
   type ReaderGesture
@@ -123,13 +124,15 @@ export function nativeChatReaderScrollInputHandlers({
       if (!READER_SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {
         return
       }
-      const modified =
-        event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key !== ' ')
-      if (!modified && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+      if (
+        !isModifiedScrollKey(event) &&
+        !event.defaultPrevented &&
+        !event.nativeEvent.isComposing
+      ) {
         report({ kind: 'key', key: event.key, shift: event.shiftKey }, event)
       }
     },
-    // The scrollbar belongs to the scroller itself; a press on its content does not scroll.
+    // The scrollbar and gutters belong to the scroller itself; a press alone moves nothing.
     onPointerDown: (event) => {
       if (event.target === event.currentTarget) {
         report({ kind: 'scrollbar-press' }, event)
@@ -157,7 +160,6 @@ export function useNativeChatReaderScrollInput(
   }: ReaderScrollCallbacks
 ): {
   scrollerProps: NativeChatReaderScrollInputHandlers
-  railWheel: (deltaY: number) => void
   /** A gesture from a surface the transcript's own handlers never hear: reported where the view is now. */
   forwardedGesture: (gesture: ReaderGesture) => void
   /** A find step moves the transcript for the reader, so it ends following like a gesture. */
@@ -179,23 +181,21 @@ export function useNativeChatReaderScrollInput(
   )
   const forwardedGesture = useCallback(
     (gesture: ReaderGesture) => {
+      if (gesture.kind === 'content-press') {
+        // The same as a press on the transcript's own content: the view becomes the reader's.
+        onReaderAct?.()
+        const transcript = scrollRef.current
+        if (transcript && gestureLeavesEnd(gesture, transcript)) {
+          onLeaveEnd()
+        } else {
+          onScrollGesture(gesture)
+        }
+        return
+      }
       onReaderScroll()
       onScrollGesture(gesture)
     },
-    [onScrollGesture, onReaderScroll]
-  )
-  // Reported before the rail moves the transcript, so the gesture reads where it started.
-  const railWheel = useCallback(
-    (deltaY: number) => {
-      if (deltaY !== 0) {
-        onReaderScroll()
-        const transcript = scrollRef.current
-        if (transcript && gestureLeavesEnd({ kind: 'wheel', deltaY, zoom: false }, transcript)) {
-          onLeaveEnd()
-        }
-      }
-    },
-    [onLeaveEnd, onReaderScroll, scrollRef]
+    [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )
   const revealFindMatch = useCallback(
     (match: Range, bar: DOMRectReadOnly | null) => {
@@ -208,11 +208,7 @@ export function useNativeChatReaderScrollInput(
       if (geometry.inView(match, bar)) {
         return
       }
-      const delta = nativeChatFindScrollDelta(
-        match.getBoundingClientRect(),
-        transcript.getBoundingClientRect(),
-        bar
-      )
+      const delta = nativeChatFindScrollDelta(match.getBoundingClientRect(), geometry.view(), bar)
       const maxScrollTop = transcript.scrollHeight - transcript.clientHeight
       const target = Math.min(Math.max(transcript.scrollTop + delta, 0), maxScrollTop)
       // A scroll that cannot move fires no scroll event, so nothing would re-arm following.
@@ -225,5 +221,5 @@ export function useNativeChatReaderScrollInput(
     },
     [onLeaveEnd, onReaderScroll, scrollRef]
   )
-  return { scrollerProps, railWheel, forwardedGesture, revealFindMatch }
+  return { scrollerProps, forwardedGesture, revealFindMatch }
 }

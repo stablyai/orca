@@ -1,8 +1,10 @@
 // A status to a bot that is waiting on the sender is refused: the answer has to go as a reply,
 // which wakes it, never as a note it may not read. An ask waits for 24 hours after it was sent,
-// whatever was replied, unless the item it is about is closed.
+// whatever was replied, unless the item it is about is closed or a worker sent it: once answered,
+// a worker's ask no longer holds a status.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
 import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/bot-request-card'
@@ -23,9 +25,21 @@ export function itemUidOfRequest(messageId: string | null): string | null {
     : null
 }
 
-function chatHandles(sessionId: string): string[] {
+export function chatHandles(sessionId: string): string[] {
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   return [...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`)
+}
+
+export function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]): string[] {
+  const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  const runs = ids.flatMap((id) =>
+    isOrcaSessionId(id)
+      ? db
+          .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
+          .map((run) => `run:${run.id}`)
+      : []
+  )
+  return [...handles, ...runs]
 }
 
 /** Asks from a peer bot to this chat or the Run it coordinates. */
@@ -144,6 +158,21 @@ function askItemUid(ask: Ask): string | null {
   }
 }
 
+/** The answer to a worker's ask goes to that worker, so once answered its bot's chat waits on nothing. */
+function askFromWorker(ask: Ask): boolean {
+  try {
+    const parsed: unknown = JSON.parse(ask.record)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'fromWorker' in parsed &&
+      parsed.fromWorker === true
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
@@ -159,6 +188,9 @@ export async function assertNoWaitingAsk(
     ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
     : recentAsks(db, asker.id, askedBotId, sessionId)
   for (const ask of asks) {
+    if (askFromWorker(ask) && db.getBotRequestOutcome(ask.id) === 'answered') {
+      continue
+    }
     const uid = askItemUid(ask)
     if (uid) {
       if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {

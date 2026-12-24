@@ -1,14 +1,21 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { editJsoncPath } from '../../../shared/json/jsonc-edit'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import {
+  parseJsonWithoutByteOrderMark,
+  splitByteOrderMark
+} from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
 import { recordOrcaCreatedAntigravityTrust } from './antigravity-workspace-trust-ownership'
 import type { TuiAgentConfig } from '../../../shared/agent-launch/catalog/tui-agent-config-types'
+import { cursorWorkspaceSlug } from '../../../shared/agent-launch/cursor-workspace-slug'
 
 export type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
 
@@ -41,15 +48,16 @@ export function markCopilotFolderTrusted(
   env?: Record<string, string | undefined>
 ): void {
   const absPath = canonicalize(workspacePath)
-  const copilotHome = env?.COPILOT_HOME?.trim()
+  const copilotHome = readEnvironmentVariable(env ?? {}, 'COPILOT_HOME')?.trim()
   const configDir = copilotHome && isAbsolute(copilotHome) ? copilotHome : join(home, '.copilot')
   const configPath = join(configDir, 'config.json')
   let originalText: string | null = null
   let config: Record<string, unknown> = {}
   try {
-    const raw = readFileSync(configPath, 'utf-8').replace(/^\uFEFF/, '')
+    const raw = readFileSync(configPath, 'utf-8')
+    const { text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
-    const parsed: unknown = parseJsonc(raw, errors, { allowTrailingComma: true })
+    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
     if (errors.length > 0 || !parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       console.warn(`[agent-trust] skipping unparseable Copilot config at ${configPath}`)
       return
@@ -80,14 +88,9 @@ export function markCopilotFolderTrusted(
     const canAppendInPlace =
       Array.isArray(config.trustedFolders) &&
       config.trustedFolders.every((entry) => typeof entry === 'string')
-    const formattingOptions = { insertSpaces: true, tabSize: 2 }
-    const edits = canAppendInPlace
-      ? modify(originalText, ['trustedFolders', -1], absPath, {
-          formattingOptions,
-          isArrayInsertion: true
-        })
-      : modify(originalText, ['trustedFolders'], next, { formattingOptions })
-    const edited = applyEdits(originalText, edits)
+    const edited = canAppendInPlace
+      ? editJsoncPath(originalText, ['trustedFolders', -1], absPath, { isArrayInsertion: true })
+      : editJsoncPath(originalText, ['trustedFolders'], next)
     serialized = edited.endsWith('\n') ? edited : `${edited}\n`
   }
   if (!existsSync(configDir)) {
@@ -112,8 +115,7 @@ export function markAntigravityWorkspaceTrusted(
   let config: Record<string, unknown> = {}
   try {
     if (existsSync(configPath)) {
-      const raw = readFileSync(configPath, 'utf-8')
-      const parsed = JSON.parse(raw)
+      const parsed = parseJsonWithoutByteOrderMark(readFileSync(configPath, 'utf-8'))
       if (parsed && typeof parsed === 'object') {
         config = parsed as Record<string, unknown>
       }
@@ -176,12 +178,4 @@ export function markCodexProjectTrusted(
     () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
   )
   return write()
-}
-
-function cursorWorkspaceSlug(absPath: string): string {
-  // Mirrors cursor-agent's project-directory name; any mismatch leaves the trust menu up.
-  return absPath
-    .replace(/[^a-zA-Z0-9]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }

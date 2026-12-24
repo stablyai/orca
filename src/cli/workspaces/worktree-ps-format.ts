@@ -6,6 +6,7 @@ import type {
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BotRosterEntry } from '../../shared/bot-roster'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
@@ -14,6 +15,7 @@ import { formatWorktreePsTerminalFields } from './worktree-ps-terminal-verdict'
 import { formatWorktreePsProgramStatus } from './worktree-ps-program-status'
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
 import { workspaceAnnotationOf } from './workspace-format'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
 type PsRow = RuntimeWorktreePsSummary & Partial<WorkspaceAnnotation>
 
@@ -35,7 +37,7 @@ export function oneLine(text: string | null | undefined): string | null {
   if (!flat) {
     return null
   }
-  return flat.length > EXCHANGE_CHARS ? `${flat.slice(0, EXCHANGE_CHARS - 1)}…` : flat
+  return flat.length > EXCHANGE_CHARS ? `${sliceAtCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…` : flat
 }
 
 export function ago(at: number | undefined, now: number): string | null {
@@ -144,7 +146,7 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
   const annotation = workspaceAnnotationOf(row)
   return [
     header,
-    `--worktree id:${row.worktreeId}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
+    `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
     ...lineageLines(row, names),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
     ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : ['no agent open']),

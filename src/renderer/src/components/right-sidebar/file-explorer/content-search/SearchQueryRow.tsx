@@ -35,6 +35,7 @@ export type SearchQueryRowProps = {
   onQueryChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void
   onClearSearch: () => void
+  onCloseSearch?: () => void
   onToggleCaseSensitive: () => void
   onToggleWholeWord: () => void
   onToggleRegex: () => void
@@ -56,6 +57,7 @@ export function SearchQueryRow({
   onQueryChange,
   onKeyDown,
   onClearSearch,
+  onCloseSearch,
   onToggleCaseSensitive,
   onToggleWholeWord,
   onToggleRegex,
@@ -86,7 +88,7 @@ export function SearchQueryRow({
         data-combined-search-field=""
         onKeyDown={handleFieldKeyDown}
       >
-        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <SearchIcon className="size-3 shrink-0 text-muted-foreground/80" />
         <ImeInput
           ref={inputRef}
           type="text"
@@ -110,7 +112,7 @@ export function SearchQueryRow({
         ) : null}
         <span
           className={cn(
-            'flex shrink-0 items-center',
+            'flex shrink-0 items-center gap-0.5',
             // Why: transparent, not invisible or hidden, so the options stay in the tab order and
             // the a11y tree, tabbing onto one reveals them, and revealing never shifts the input.
             // Unrevealed they also ignore the pointer, so a click can't hit a control it can't see;
@@ -137,14 +139,18 @@ export function SearchQueryRow({
             }
           }}
         >
-          {query ? (
+          {query || onCloseSearch ? (
             // Why: in a near-minimum sidebar the query needs the room; Escape still clears.
             <span className="mr-1 flex @max-[240px]:hidden">
               <ToggleButton
-                onClick={onClearSearch}
-                title={t('auto.components.right.sidebar.SearchQueryRow.clearLabel', 'Clear search')}
+                onClick={query ? onClearSearch : onCloseSearch!}
+                title={
+                  query
+                    ? t('auto.components.right.sidebar.SearchQueryRow.clearLabel', 'Clear search')
+                    : t('auto.components.railPage.closeSearch', 'Close search')
+                }
               >
-                <X className="size-3.5" />
+                <X className="size-3" />
               </ToggleButton>
             </span>
           ) : null}
@@ -153,14 +159,14 @@ export function SearchQueryRow({
             onClick={onToggleCaseSensitive}
             title={t('auto.components.right.sidebar.SearchHeader.464ae3974f', 'Match Case')}
           >
-            <CaseSensitive className="size-3.5" />
+            <CaseSensitive className="size-3" />
           </ToggleButton>
           <ToggleButton
             active={wholeWord}
             onClick={onToggleWholeWord}
             title={t('auto.components.right.sidebar.SearchHeader.4567e6e0b6', 'Match Whole Word')}
           >
-            <WholeWord className="size-3.5" />
+            <WholeWord className="size-3" />
           </ToggleButton>
           <ToggleButton
             active={useRegex}
@@ -170,7 +176,7 @@ export function SearchQueryRow({
               'Use Regular Expression'
             )}
           >
-            <Regex className="size-3.5" />
+            <Regex className="size-3" />
           </ToggleButton>
           <ToggleButton
             highlighted={filtersOpen || hasFilters}
@@ -179,7 +185,7 @@ export function SearchQueryRow({
             onClick={onToggleFilters}
             title={hasFilters ? `${filtersLabel} (${filterSummary})` : filtersLabel}
           >
-            <ListFilter className="size-3.5" />
+            <ListFilter className="size-3" />
           </ToggleButton>
         </span>
       </div>

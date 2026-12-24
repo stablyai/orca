@@ -28,6 +28,11 @@ export const OrcadTemplateManifestSchema = lazyZodSchema(() =>
     .object({
       schemaVersion: z.union([z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
       runtime: z.enum(['node', 'standalone-bun']).optional(),
+      /** Standalone builds only: a host that failed on this Bun is offered another one, never this one. */
+      bunVersion: z
+        .string()
+        .regex(/^\d+\.\d+\.\d+[A-Za-z0-9.+-]*$/u)
+        .optional(),
       commonSha256: z.record(z.string(), Sha256Schema),
       /** Common files deduplicated to Resources/-relative paths in packaged desktop builds. */
       packagedCommonPaths: z
@@ -36,7 +41,9 @@ export const OrcadTemplateManifestSchema = lazyZodSchema(() =>
           z.string().refine(isSafeOrcadPackagedCommonPath, 'invalid packagedCommonPaths entry')
         )
         .optional(),
-      targets: z.record(z.string(), TemplateTargetSchema)
+      targets: z.record(z.string(), TemplateTargetSchema),
+      /** Schema 6 alias targets (e.g. `linux-x64-glibc217` -> `linux-x64-glibc`) sharing verified bytes without duplicating ~95 MB binaries. */
+      targetAliases: z.record(z.string(), z.string()).optional()
     })
     .refine(
       (manifest) =>
@@ -52,6 +59,18 @@ export const OrcadTemplateManifestSchema = lazyZodSchema(() =>
           'schemaVersion 6 and runtime "standalone-bun" must either both be set or both be absent'
       }
     )
+    .refine((manifest) => manifest.targetAliases === undefined || manifest.schemaVersion === 6, {
+      message: 'targetAliases requires schemaVersion 6'
+    })
+    .refine(
+      (manifest) =>
+        manifest.targetAliases === undefined ||
+        Object.entries(manifest.targetAliases).every(
+          ([alias, canonical]) =>
+            !Object.hasOwn(manifest.targets, alias) && Object.hasOwn(manifest.targets, canonical)
+        ),
+      { message: 'targetAliases must point to existing targets without colliding' }
+    )
     .refine(
       (manifest) =>
         manifest.packagedCommonPaths === undefined ||
@@ -66,4 +85,12 @@ export type OrcadTemplateManifest = z.infer<typeof OrcadTemplateManifestSchema>
 
 export function isStandaloneBunTemplateManifest(manifest: OrcadTemplateManifest): boolean {
   return manifest.schemaVersion === 6 && manifest.runtime === 'standalone-bun'
+}
+
+export function resolveManifestTarget(manifest: OrcadTemplateManifest, target: string): string {
+  const aliases = manifest.targetAliases
+  if (aliases && Object.hasOwn(aliases, target)) {
+    return aliases[target]
+  }
+  return target
 }

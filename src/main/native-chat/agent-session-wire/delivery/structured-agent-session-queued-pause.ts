@@ -1,6 +1,3 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { QUEUED_MESSAGE_HELD_PROVIDER_SWITCH } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -12,6 +9,7 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import type { JournalQueueReopenCause } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
@@ -28,10 +26,11 @@ export async function markStructuredQueueReopen(
   journal: Pick<AgentSessionJournal, 'markQueueReopen'>,
   fence: number,
   logger: StructuredAgentSessionLogger,
+  cause: JournalQueueReopenCause,
   since?: number
 ): Promise<void> {
   try {
-    await journal.markQueueReopen(fence, since)
+    await journal.markQueueReopen(fence, cause, since)
   } catch (error) {
     logger.warn('marking a reopened queue failed', {
       scope: 'queue-reopen-mark',
@@ -71,6 +70,8 @@ export async function holdClosedStructuredAgentSessionSends(
   cause: UnsentSendHold['cause'] = 'chatClosed'
 ): Promise<boolean> {
   const fence = structuredAgentSessionConversationFence(deps.store, sessionId)
+  // Only a restart's hold may later be released for the person; a close waits for them.
+  const reopenCause = cause === 'hostRestarted' ? 'restart' : 'close'
   const settled = await journal
     .write({
       kind: 'hold-unsent',
@@ -98,10 +99,17 @@ export async function holdClosedStructuredAgentSessionSends(
       }
     )
   if (close.mark === 'always') {
-    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
+    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger, reopenCause)
   } else if (settled.newest !== null) {
     // Start the mark at settled sends so a later wake-up send is not held.
-    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger, settled.newest + 1)
+    await markStructuredQueueReopen(
+      sessionId,
+      journal,
+      fence,
+      deps.logger,
+      reopenCause,
+      settled.newest + 1
+    )
   }
   return settled.ok
 }
@@ -122,7 +130,7 @@ export async function holdRestartedStructuredAgentSessionSends(
   }
   const settled = result.value
   if (settled !== null) {
-    await markStructuredQueueReopen(sessionId, journal, fence, logger, settled + 1)
+    await markStructuredQueueReopen(sessionId, journal, fence, logger, 'restart', settled + 1)
   }
 }
 
@@ -132,63 +140,4 @@ export async function liftStructuredQueueRestartHold(
   fence: number
 ): Promise<void> {
   await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
-}
-
-/** Whether a staged queued pick lost its claimed send to a Stop, restart or failure. */
-export async function pickedSendTakenBack(
-  journal: StructuredAgentSessionHostSession['journal'],
-  pending: { forSubmission?: string }
-): Promise<boolean> {
-  if (!pending.forSubmission) {
-    return false
-  }
-  const { submissions } = await journal.reads.input({ kind: 'recoverable-submissions' })
-  return !submissions.some((entry) => entry.clientMessageId === pending.forSubmission)
-}
-
-/** Hold pre-switch pending submissions and waiting cards with per-card holds so nothing auto-dispatches on switch. */
-export async function holdProviderSwitchQueuedTurns(
-  journal: StructuredAgentSessionHostSession['journal'],
-  /** A staged queued pick's own claimed send runs on the new agent instead of waiting. Cards
-   *  carrying their own pick are never held: each dispatches to the agent chosen for it. */
-  record: Pick<AgentSessionRecord, 'lease' | 'pendingProviderSwitch'>
-): Promise<boolean> {
-  const fence = record.lease.runtimeFence
-  const forSubmission = record.pendingProviderSwitch?.forSubmission
-  let changed = false
-  const hadPendingSubmission = (
-    await journal.reads.input({ kind: 'recoverable-submissions' })
-  ).submissions.some(
-    (submission) =>
-      isQueuedAgentJournalSubmission(submission) && submission.clientMessageId !== forSubmission
-  )
-  if (hadPendingSubmission) {
-    const hold = forSubmission
-      ? { cause: 'chatClosed' as const, select: { except: [forSubmission] } }
-      : { cause: 'chatClosed' as const }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
-    const result = (await journal.write({ kind: 'hold-unsent', fence, hold }))
-      .value as JournalWriterSettled<number | null>
-    if ('failure' in result) {
-      throw restoreJournalSqlFailure(result.failure)
-    }
-    changed = result.value !== null
-  }
-  // Treat an unknown cached waitingCount (undefined) conservatively by listing cards.
-  if (hadPendingSubmission || journal.queuedMessages.waitingCount() !== 0) {
-    const cards = await journal.queuedMessages.list()
-    const messageIds = cards
-      .filter(
-        (card) => card.state === 'waiting' && card.holdReason === null && !card.targetSelection
-      )
-      .map((card) => card.messageId)
-    if (messageIds.length > 0) {
-      await journal.queuedMessages.hold({
-        messageIds,
-        reason: QUEUED_MESSAGE_HELD_PROVIDER_SWITCH
-      })
-      changed = true
-    }
-  }
-  return changed
 }

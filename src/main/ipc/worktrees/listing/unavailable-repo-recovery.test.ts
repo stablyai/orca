@@ -130,11 +130,11 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
         expect.objectContaining({ path: linkedPath })
       ])
     })
-    const removeWorkspaceSessionStateForWorktree = vi.fn()
+    const removeWorkspaceSessionStateForWorktrees = vi.fn()
     dropWorkspacesTheListingInvalidates(
       {
         getRepos: () => [repo],
-        getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+        getAllWorkspaceSessionPartitionIds: () => [LOCAL_EXECUTION_HOST_ID],
         getWorkspaceSession: () => ({
           activeRepoId: repo.id,
           activeWorktreeId: linkedId,
@@ -142,11 +142,11 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
           tabsByWorktree: { [linkedId]: [] },
           terminalLayoutsByTabId: {}
         }),
-        removeWorkspaceSessionStateForWorktree
+        removeWorkspaceSessionStateForWorktrees
       },
       initial
     )
-    expect(removeWorkspaceSessionStateForWorktree).not.toHaveBeenCalled()
+    expect(removeWorkspaceSessionStateForWorktrees).not.toHaveBeenCalled()
 
     // An empty mount point can remain visible while the filesystem is offline.
     await mkdir(repoPath, { recursive: true })

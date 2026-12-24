@@ -12,7 +12,9 @@ import {
 } from '../../wsl/discovery/wsl-default-distro'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
+  beforeUsage,
   fetchAntigravityReadingForTarget,
+  finishAccountRead,
   stampAttributedAntigravityReading
 } from './antigravity-reading-fetch'
 import { toErrorMessage } from './service-types'
@@ -42,7 +44,6 @@ export type AntigravityTargetUsageExecutionContext = {
   fetchLiveLane: (force: boolean) => Promise<void>
   readLiveLaneSnapshot: () => AntigravityTargetUsageRead
   recorder: AntigravityAccountUsageRecorder | null
-  accountSwitchingEnabled: () => boolean
   networkProxySettings?: NetworkProxySettings
 }
 
@@ -134,14 +135,25 @@ export async function executeAntigravityTargetUsageRead(
   if (timeoutSignal.aborted) {
     return timeoutErrorRead()
   }
+  const isStillValid = () => !isAborted() && !timeoutSignal.aborted
+  const read =
+    ctx.recorder && beforeSnapshot
+      ? {
+          ...beforeSnapshot,
+          readDirect: ctx.target.runtime === 'wsl' ? beforeSnapshot.readDirect : undefined,
+          recorder: ctx.recorder,
+          isStillValid
+        }
+      : null
   const rawReading = await raceDeadline(
     fetchAntigravityReadingForTarget({
       signal: combinedSignal,
+      beforeUsage: beforeUsage(read),
       target: ctx.target,
       targetKey: ctx.targetKey,
       networkProxySettings: ctx.networkProxySettings,
-      accountSwitchingEnabled: ctx.accountSwitchingEnabled,
-      isStillValid: () => !isAborted() && !timeoutSignal.aborted
+      refreshProxy: ctx.explicit,
+      isStillValid
     }),
     combinedSignal
   ).catch(() => null)
@@ -154,14 +166,14 @@ export async function executeAntigravityTargetUsageRead(
   if (!rawReading) {
     return EMPTY_READ
   }
-  if (!ctx.recorder || !beforeSnapshot?.login) {
+  if (!read) {
     return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
   try {
     finish =
       (await raceDeadline(
-        ctx.recorder.finish(ctx.target, beforeSnapshot.login, rawReading, combinedSignal),
+        finishAccountRead(read, ctx.target, rawReading, combinedSignal),
         combinedSignal
       )) ?? null
   } catch (error) {
@@ -178,11 +190,11 @@ export async function executeAntigravityTargetUsageRead(
     return EMPTY_READ
   }
   // Never pair an unverified reading with pre-fetch accounts; a concurrent switch may have changed logins.
-  if (!finish) {
-    return { reading: null, accounts: [], switched: true }
+  if (!finish && !read.login) {
+    return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
   }
-  if (finish.switched) {
-    return { reading: null, accounts: finish.accounts, switched: true }
+  if (!finish || finish.switched) {
+    return { reading: null, accounts: finish?.accounts ?? [], switched: true }
   }
   return {
     reading: finish.account

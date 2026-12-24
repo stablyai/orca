@@ -8,7 +8,12 @@ import { normalizeSearchResult } from './search-match-count'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
-import { splitSearchGlobPatterns, toGitGlobPathspecs } from './text-search-glob-patterns'
+import {
+  splitSearchGlobPatterns,
+  toGitGlobPathspecs,
+  toRgExcludeGlobs,
+  toRgIncludeGlobs
+} from './text-search-glob-patterns'
 import {
   joinSearchRoot,
   normalizeRelativePath,
@@ -50,29 +55,20 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--no-config',
     '--json',
     '--hidden',
-    '--glob',
-    '!.git',
     '--max-filesize',
-    `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`
+    `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
+    ...(!opts.caseSensitive ? ['--ignore-case'] : []),
+    ...(opts.wholeWord ? ['--word-regexp'] : []),
+    ...ripgrepPatternModeArgs(query, opts.useRegex),
+    ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    ...toRgExcludeGlobs(opts.excludePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
+    '--glob',
+    '!{.git,.jj}',
+    '--',
+    query,
+    target
   ]
-  if (!opts.caseSensitive) {
-    args.push('--ignore-case')
-  }
-  if (opts.wholeWord) {
-    args.push('--word-regexp')
-  }
-  args.push(...ripgrepPatternModeArgs(query, opts.useRegex))
-  if (opts.includePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.includePattern, 'rg')) {
-      args.push('--glob', pat)
-    }
-  }
-  if (opts.excludePattern) {
-    for (const pat of splitSearchGlobPatterns(opts.excludePattern, 'rg')) {
-      args.push('--glob', `!${pat}`)
-    }
-  }
-  args.push('--', query, target)
   return args
 }
 
@@ -155,21 +151,14 @@ export function buildGitGrepArgs(query: string, opts: SearchOptionsLike): string
     '--null',
     '--no-color',
     '--untracked',
-    '--no-recurse-submodules'
+    '--no-recurse-submodules',
+    ...(!opts.caseSensitive ? ['-i'] : []),
+    ...(opts.wholeWord ? ['-w'] : []),
+    opts.useRegex ? '--extended-regexp' : '--fixed-strings',
+    '-e',
+    query,
+    '--'
   ]
-  if (!opts.caseSensitive) {
-    gitArgs.push('-i')
-  }
-  if (opts.wholeWord) {
-    gitArgs.push('-w')
-  }
-  if (!opts.useRegex) {
-    gitArgs.push('--fixed-strings')
-  } else {
-    gitArgs.push('--extended-regexp')
-  }
-
-  gitArgs.push('-e', query, '--')
 
   let hasPathspecs = false
   let hasIncludePathspecs = false

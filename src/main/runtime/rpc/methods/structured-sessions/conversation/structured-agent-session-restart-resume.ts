@@ -29,6 +29,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
   defineMethod({
     name: 'agentSession.restartResumable',
     permission: 'workspace',
+    share: 'not-shared',
     params: RestartResumableParams,
     handler: async (_params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -45,6 +46,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // Explicit dismissal abandons markers; dialog close only snoozes so the status-bar offer remains.
     name: 'agentSession.restartResumableDismiss',
     permission: 'workspace',
+    share: 'not-shared',
     params: RestartResumableParams,
     handler: async (params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -67,6 +69,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // Reattach and ask agents to continue, for prompt/settings resume; legacy restartResume sends nothing.
     name: 'agentSession.restartContinue',
     permission: 'workspace',
+    share: 'not-shared',
     params: RestartResumeParams,
     handler: async (params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -84,11 +87,15 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // The runtime continues what a restart cut off; clients wait for it before offering the rest.
     name: 'agentSession.restartLaunchSettled',
     permission: 'workspace',
+    share: 'not-shared',
     params: RestartLaunchSettledParams,
     handler: async (params, ctx) => {
       const launch = ctx.runtime.structuredAgentSessionLaunchContinuation
+      const caller = structuredCallerFor(ctx).callerKey
       if (params.until === 'taken') {
-        const taken = await launch.taken
+        const taken = await (ctx.caller?.kind === 'paired-device'
+          ? launch.takenBy(caller)
+          : launch.taken)
         if (taken.length === 0) {
           return { sessions: [] }
         }
@@ -99,7 +106,12 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
         }
       }
       const { continued, answer } = await launch.done
-      launch.markAnswered()
+      // 'settled' is a paired client following along; the server's own window still gets the run.
+      if (params.until === 'settled') {
+        launch.markAnsweredFor(caller)
+      } else {
+        launch.markAnswered()
+      }
       if (!answer) {
         return { continuedSessionIds: [...continued] }
       }
@@ -120,6 +132,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // Continue the exact interrupted turn, separate from restart offers; clients negotiate its capability and name a readable chat.
     name: 'agentSession.continueInterrupted',
     permission: 'workspace',
+    share: 'not-shared',
     params: ContinueInterruptedParams,
     handler: async (params, ctx) => {
       await ensureStructuredHostInstalled(ctx)
@@ -131,6 +144,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // Keep published legacy reattach-only RPC answering no resume: agents now start only for work, and removal would break old clients.
     name: 'agentSession.restartResume',
     permission: 'workspace',
+    share: 'not-shared',
     params: RestartResumeParams,
     handler: async (_params, ctx) => {
       await ensureStructuredHostInstalled(ctx)

@@ -1,3 +1,4 @@
+import { isHostListAgentPane } from '../../runtime/terminal/records/pty-audience'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -78,9 +79,11 @@ export class AgentTransitionDetector {
   private readonly panes = new Map<string, TrackedPane>()
   // The first title for each PTY seeds state rather than reporting a transition.
   private readonly titlePanes = new Map<string, TitlePane>()
-  private readonly listeners = new Set<(change: AgentPaneChange) => void>()
+  /** In subscription order; `true` for a host-lists-only listener. */
+  private readonly listeners = new Map<(change: AgentPaneChange) => void, boolean>()
   private readonly freshnessListeners = new Set<(paneKey: string) => void>()
   private store: AgentTransitionStore | null = null
+  isOwnerWorkPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(
     private readonly deps: {
@@ -90,9 +93,19 @@ export class AgentTransitionDetector {
     }
   ) {}
 
-  /** Subscribe before attach to receive its initial statuses. */
+  /** Every pane's changes. Subscribe before attach to receive its initial statuses. */
   subscribe(listener: (change: AgentPaneChange) => void): () => void {
-    this.listeners.add(listener)
+    return this.listen(listener, false)
+  }
+
+  /** The host lists' panes alone: the owner's sidebar and notifications, which a teammate's own
+   *  terminal never reaches. */
+  subscribeHostLists(listener: (change: AgentPaneChange) => void): () => void {
+    return this.listen(listener, true)
+  }
+
+  private listen(listener: (change: AgentPaneChange) => void, hostListsOnly: boolean): () => void {
+    this.listeners.set(listener, hostListsOnly)
     return () => {
       this.listeners.delete(listener)
     }
@@ -290,8 +303,30 @@ export class AgentTransitionDetector {
     return latest
   }
 
+  isHostListPane = (paneKey: string, worktreeId: string | null | undefined): boolean =>
+    isHostListAgentPane(paneKey, worktreeId) &&
+    (this.isOwnerWorkPane?.(paneKey, worktreeId) ?? true)
+
+  /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
+  isHostListRow(
+    row: Pick<AgentStatusIpcPayload, 'paneKey' | 'worktreeId' | 'orchestration' | 'connectionId'>
+  ): boolean {
+    const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
+    return this.isHostListPane(row.paneKey, worktreeId)
+  }
+
   private emit(change: AgentPaneChange): void {
-    for (const listener of this.listeners) {
+    // Evaluate ownership only on phase changes that can notify, never on renewals or row removal.
+    const checkOwnership =
+      (change.kind === 'moved' && change.to !== 'rest') ||
+      (change.kind === 'seeded' && change.phase !== 'rest')
+    const hostList = checkOwnership
+      ? this.isHostListPane(change.paneKey, change.workspace?.worktreeId)
+      : isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
+    for (const [listener, hostListsOnly] of this.listeners) {
+      if (hostListsOnly && !hostList) {
+        continue
+      }
       try {
         listener(change)
       } catch (error) {

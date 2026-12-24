@@ -12,6 +12,7 @@ import { codexItemRunState } from '../../structured/items/codex-item-run-state'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { STATUS_TRACKED_TOOL_TYPES } from './codex-history-source-facts'
 import { generatedImageBlocks } from '../../../../shared/native-chat/transcript/images/native-chat-generated-image'
+import { savedAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export function preserveSavedHistoryPayload(
   item: CodexThreadItem,
@@ -76,6 +77,10 @@ export function preserveSavedHistoryPayload(
       translated.output = old.output
     }
   }
+  // The app is the host's own capture; Codex's history never names it.
+  if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
+    translated = { ...translated, mcpApp: old.mcpApp }
+  }
   return translated
 }
 
@@ -90,7 +95,7 @@ export function projectCodexHistoryItem(
   }
   let body =
     item.type === 'contextCompaction'
-      ? { kind: 'status' as const, text: 'Context compacted', presentation: 'compaction' as const }
+      ? savedAgentSessionCompactionRow(saved?.body)
       : codexJournalItem(item, helperName).body
   if (!body) {
     return null

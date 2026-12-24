@@ -54,6 +54,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const activeSessionTabIdRef = useRef<string | null>(null)
   // Preserve an explicit phone tab pick while a host snapshot is transiently incomplete.
   const selectedSessionTabIdRef = useRef<string | null>(null)
+  const tabSwitchSeqRef = useRef(0)
   const [markdownDocs, setMarkdownDocs] = useState<Map<string, MarkdownDocState>>(new Map())
   const markdownDocsRef = useRef<Map<string, MarkdownDocState>>(new Map())
   const [fileDocs, setFileDocs] = useState<Map<string, FileDocState>>(new Map())
@@ -65,7 +66,10 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [creating, setCreating] = useState(false)
   // Use a synchronous create id lock to block same-tick double taps and prevent old launches from releasing newer locks.
   const creatingTerminalRef = useRef<string | null>(null)
-  const [creatingBrowser, setCreatingBrowser] = useState(false)
+  const [creatingBrowser, setCreatingBrowser] = useState<{
+    pageId: string
+    isLink: boolean
+  } | null>(null)
   const [creatingMarkdown, setCreatingMarkdown] = useState(false)
   const [createError, setCreateError] = useState('')
   const [createWarningState, setCreateWarningState] = useState(() =>
@@ -84,7 +88,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [renameTarget, setRenameTarget] = useState<MobileSessionRenameTarget | null>(null)
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
-  const [smartRailEnabled, setSmartRailEnabled] = useState(false)
+  const [smartRailEnabled, setSmartRailEnabled] = useState(true)
+  const [toolbarItemIds, setToolbarItemIds] = useState<string[] | undefined>(undefined)
   const [visibleBuiltInIds, setVisibleBuiltInIds] = useState<string[]>(
     getDefaultTerminalAccessoryBuiltInIds
   )
@@ -138,6 +143,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setActiveSessionTabId,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
+    tabSwitchSeqRef,
     markdownDocs,
     setMarkdownDocs,
     markdownDocsRef,
@@ -153,7 +159,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     creating,
     setCreating,
     creatingTerminalRef,
-    creatingBrowser,
+    creatingBrowser: creatingBrowser !== null,
+    openingLinkPageId: creatingBrowser?.isLink ? creatingBrowser.pageId : null,
     setCreatingBrowser,
     creatingMarkdown,
     setCreatingMarkdown,
@@ -181,6 +188,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDirectionPadEnabled,
     smartRailEnabled,
     setSmartRailEnabled,
+    toolbarItemIds,
+    setToolbarItemIds,
     visibleBuiltInIds,
     setVisibleBuiltInIds,
     showCustomKeyModal,

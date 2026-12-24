@@ -138,15 +138,14 @@
   },
   "scripts": {
     "build": "tsx --conditions=orca-source scripts/build-dist.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=src/packages/process-host/tsconfig.json --project=src/packages/process-host/tsconfig.test.json",
     "test": "vitest run --config vitest.config.ts"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",
-    "proper-lockfile": "4.1.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=18"

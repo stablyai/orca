@@ -56,6 +56,9 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
  *  bot that left the thread; without it no bot leaves a thread on that cloud. */
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
+/** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
+export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE = 'answers.long'
@@ -72,18 +75,40 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
  *  constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
 
+/** The cloud attaches `choice: { postId, index }` on routed choice-button presses and honours
+ *  `clearChoices: true` on `edit` to drop kept buttons. Its own constant, as the cloud's contract
+ *  keeps it. */
+export const CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE = 'reply.choices.ref'
+
 /** The cloud takes a reply's `card` and posts it to Slack. Its own constant, as the cloud's
  *  contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
+
+/** The cloud takes a proactive Slack post's `card`. */
+export const CONNECTOR_CLOUD_POST_CARD_FEATURE = 'post.card'
 
 /** The cloud takes the `activity` event and shows what a running turn is doing. Its own constant,
  *  as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
 
+/** The cloud renders a quiet Slack worker status line from `{ open, active }` counts. Its own
+ *  constant, as the cloud's contract keeps it. */
+export const CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE = 'workers.status'
+
 /** The cloud keeps a bot's sharedWith, serves the shares routes and sends the share deliveries
  *  (cloud/packages/connector-contract/src/share-messages.ts); this Orca lists it once it takes them.
  *  Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
+
+/** Listed by this Orca, which names an existing teammate share from a repeat share_resolved's `name`;
+ *  the cloud backfills names only to a machine that lists it. Its own constant, as the cloud's
+ *  contract keeps it. */
+export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
+
+/** Listed by an Orca that keeps a phone's own share_accept to chat, and connected only while its signed
+ *  pass counts; the cloud takes such an accept only for a machine that lists it. Its own constant, as
+ *  the cloud's contract keeps it. */
+export const CONNECTOR_SHARE_PHONES_FEATURE = 'shares.phones'
 
 /** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events
  *  (design item 125). Its own constant, as the cloud's contract keeps it. */
@@ -101,3 +126,18 @@ export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 /** This Orca takes a send's `resume` (Resume on a failed turn's status). Its own constant, as the
  *  cloud's contract keeps it. */
 export const CONNECTOR_RESUME_FEATURE = 'resume'
+
+/** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
+ *  Kept unadvertised until activation. */
+export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+/** Listed by a host that periodically refreshes open Slack question cards and handles poll refills. */
+export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
+
+/** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
+export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
+
+/** Cloud feature flag required to leave threads on Slack or Discord. */
+export const leaveThreadCloudFeature = (source: 'slack' | 'discord'): string =>
+  source === 'discord'
+    ? CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE
+    : CONNECTOR_CLOUD_MENTIONED_FEATURE

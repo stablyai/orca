@@ -1,3 +1,4 @@
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // bots.tools.setHostMcpServers: whether a bot's sessions also take its host's MCP server list. The
 // choice lives on the bot's record, which the bot can't write (its home folder it can), and only a
 // person sets it from Orca or a phone: the transport names the caller, and any agent's `orca` CLI
@@ -14,6 +15,7 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
   defineMethod({
     name: 'bots.tools.setHostMcpServers',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: BotToolsSetHostMcpServers,
     handler: async (params, context) => {
       if (!context.caller || isAgentRpcCaller(context.caller)) {

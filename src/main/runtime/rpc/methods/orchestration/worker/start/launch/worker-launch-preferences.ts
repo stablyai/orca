@@ -22,7 +22,7 @@ export type OrchestrationWorkerLaunchSelection = {
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
-  effective: OrchestrationWorkerLaunchSelection | null
+  effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
 }
 
 export function createWorkerLaunchReceipt(args: {
@@ -87,7 +87,7 @@ export function createPendingWorkerLaunchReceipt(args: {
   }
 }
 
-export function formatDroppedRetryLaunchWarning(
+export function formatDroppedInheritedLaunchWarning(
   dropped: { model?: string; effort?: string },
   reason: string
 ): string {
@@ -96,7 +96,7 @@ export function formatDroppedRetryLaunchWarning(
     dropped.effort ? `effort ${dropped.effort}` : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
-  return `not carrying over ${parts.join(' / ')} from the retried worker: ${detail}`
+  return `not carrying over ${parts.join(' / ')} from the earlier worker: ${detail}`
 }
 
 export function joinWorkerStartWarnings(
@@ -132,7 +132,7 @@ export function settleWorkerLaunchPreferencesForMode(
     launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
     warning: joinWorkerStartWarnings(
       warning,
-      formatDroppedRetryLaunchWarning(launch.preferences, message)
+      formatDroppedInheritedLaunchWarning(launch.preferences, message)
     )
   }
 }
@@ -156,7 +156,7 @@ export function resolveWorkerLaunchPreferences(args: {
       return {
         preferences: undefined,
         receipt: createWorkerLaunchReceipt({ agent: args.agent }),
-        warning: formatDroppedRetryLaunchWarning(args, checked.refusal.message)
+        warning: formatDroppedInheritedLaunchWarning(args, checked.refusal.message)
       }
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
@@ -229,7 +229,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       if (!params.inheritedLaunchPreferences) {
         throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
       }
-      warning = formatDroppedRetryLaunchWarning({ model, effort }, checked.refusal.message)
+      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
       model = undefined
       effort = undefined
     }
@@ -241,7 +241,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     if (!params.inheritedLaunchPreferences) {
       assertWorkerLaunchPreferencesRuntimeSupported({ model, effort, capabilities, serverName })
     }
-    warning = formatDroppedRetryLaunchWarning(
+    warning = formatDroppedInheritedLaunchWarning(
       { model, effort },
       `Connected server ${serverName} does not support worker model or effort overrides.`
     )
@@ -272,6 +272,7 @@ export function resolveFederatedWorkerLaunchReceipt(
 const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
     agent: z.string().nullish(),
+    resolvedWorktreeId: z.string().nullish(),
     launch: z
       .looseObject({
         requested: z
@@ -291,12 +292,11 @@ export type RecordedWorkerLaunchOptions = {
   requestedAgent?: string
   model?: string
   effort?: string
+  resolvedWorktreeId?: string
 }
 
-function nonEmptyOption(value: string | null | undefined): string | undefined {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : undefined
-}
+const nonEmptyOption = (value: string | null | undefined): string | undefined =>
+  value?.trim() || undefined
 
 export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
   let decoded: unknown
@@ -315,6 +315,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
     requestedAgent,
     model: nonEmptyOption(requested?.model),
-    effort: nonEmptyOption(requested?.effort)
+    effort: nonEmptyOption(requested?.effort),
+    resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }

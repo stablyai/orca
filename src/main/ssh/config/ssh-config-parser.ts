@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
-import { splitOpenSshArguments } from './ssh-config-arguments'
+import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
 import { sshHostGlobRegExp } from './ssh-host-glob'
 
 export type SshConfigHost = {
@@ -29,12 +29,7 @@ export function parseSshConfig(content: string): SshConfigHost[] {
   let current: SshConfigHost[] = []
 
   for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) {
-      continue
-    }
-
-    const directive = parseConfigDirective(line)
+    const directive = parseSshConfigDirective(rawLine)
     if (!directive) {
       continue
     }
@@ -43,16 +38,18 @@ export function parseSshConfig(content: string): SshConfigHost[] {
 
     if (key === 'host') {
       const patterns = splitHostPatterns(rawValue)
-      const negatedMatchers = patterns
+      const negatedPatterns = patterns
         .filter((pattern) => pattern.startsWith('!'))
-        .map((pattern) => sshHostGlobRegExp(pattern.slice(1)))
+        .map((pattern) => pattern.slice(1))
+      const negatedAliases = new Set(negatedPatterns)
+      const negatedGlobs = negatedPatterns.filter(isHostGlob).map(sshHostGlobRegExp)
       // Why: OpenSSH skips the whole block for an alias that matches any negated pattern, case-sensitively.
       const concretePatterns = patterns.filter(
         (pattern) =>
           !pattern.startsWith('!') &&
-          !pattern.includes('*') &&
-          !pattern.includes('?') &&
-          !negatedMatchers.some((negated) => negated.test(pattern))
+          !isHostGlob(pattern) &&
+          !negatedAliases.has(pattern) &&
+          !negatedGlobs.some((negated) => negated.test(pattern))
       )
       if (concretePatterns.length === 0) {
         current = []
@@ -168,11 +165,7 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
   let hasMatchBlock = false
 
   for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) {
-      continue
-    }
-    const directive = parseConfigDirective(line)
+    const directive = parseSshConfigDirective(rawLine)
     if (!directive) {
       continue
     }
@@ -189,18 +182,6 @@ export function parseSshConfigAliasClaims(content: string): SshConfigAliasClaims
   }
 
   return { hostPatternGroups, hasMatchBlock }
-}
-
-function parseConfigDirective(line: string): { key: string; rawValue: string } | null {
-  const match = line.match(/^([^=\s]+)(?:\s*=\s*|\s+)(.*)$/)
-  if (!match) {
-    return null
-  }
-
-  return {
-    key: match[1].toLowerCase(),
-    rawValue: match[2].trim()
-  }
 }
 
 // ssh_config(5): HostName accepts only %% and %h (the alias given to ssh, which ssh lowercases); ssh rejects any other token.
@@ -222,24 +203,38 @@ function splitHostPatterns(input: string): string[] {
   return splitOpenSshArguments(input)
 }
 
-/** Read and parse the user's ~/.ssh/config file. Returns empty array if not found. */
-export function loadUserSshConfig(): SshConfigHost[] {
-  return loadUserSshConfigWithText().hosts
+function isHostGlob(pattern: string): boolean {
+  return pattern.includes('*') || pattern.includes('?')
 }
 
-/** The parsed hosts plus the Include-expanded text, which fingerprints the config for `ssh -G` caching. */
-export function loadUserSshConfigWithText(): { hosts: SshConfigHost[]; text: string } {
+/** Read and parse the user's ~/.ssh/config file. Returns empty array if not found. */
+export function loadUserSshConfig(): SshConfigHost[] {
+  return parseUserSshConfig(loadUserSshConfigText())
+}
+
+/** No hosts when the text cannot be parsed. */
+export function parseUserSshConfig(text: string): SshConfigHost[] {
+  try {
+    return parseSshConfig(text)
+  } catch {
+    // Why: a huge negated glob can exceed the RegExp size limit.
+    console.warn('[ssh] Failed to parse SSH config')
+    return []
+  }
+}
+
+/** The Include-expanded text, which fingerprints the config for `ssh -G` caching. Empty if missing or unreadable. */
+export function loadUserSshConfigText(): string {
   const configPath = join(homedir(), '.ssh', 'config')
   if (!existsSync(configPath)) {
-    return { hosts: [], text: '' }
+    return ''
   }
 
   try {
-    const text = expandSshConfigIncludes(configPath)
-    return { hosts: parseSshConfig(text), text }
+    return expandSshConfigIncludes(configPath)
   } catch {
     console.warn(`[ssh] Failed to read SSH config at ${configPath}`)
-    return { hosts: [], text: '' }
+    return ''
   }
 }
 

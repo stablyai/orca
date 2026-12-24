@@ -120,7 +120,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
       })
     )
     if (replaceDuringClaim && sessionId === ORIGINAL) {
-      reset = runtimeBotChats(context.runtime).withChat(bot.id, async () => {
+      reset = runtimeBotChats(context.runtime).withChat(bot.id, 'owner', async () => {
         chats.delete(ORIGINAL)
         retired.resolve()
         await successorReady.promise
@@ -147,11 +147,13 @@ it('claims an item answer for the chat it actually mails and replays the same an
     pairedDeviceId: 'owner-phone',
     runtime: {
       getOrchestrationDb: () => mail,
+      getExistingOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       publishStructuredAgentSessionTab: async () => {},
+      chatTabPersonOf: () => 'owner',
       notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot], assertEnabled: () => {} },
+      bots: { list: () => [bot], assertEnabled: () => {}, setHome: async () => bot },
       botItems: {
         store: () => items,
         openedStore: () => items,
@@ -430,10 +432,12 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises admitBotItemFiles against real item, attachment and mail stores.
   const context = {
     runtime: {
-      bots: { list: () => [bot] },
+      bots: { list: () => [bot], setHome: async () => bot },
       ensureStructuredAgentSessionHost: async () => undefined,
       publishStructuredAgentSessionTab: async () => undefined,
+      chatTabPersonOf: () => 'owner',
       getOrchestrationDb: () => mail,
+      getExistingOrchestrationDb: () => mail,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }
   } as unknown as RpcContext
@@ -505,7 +509,9 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
         },
         ensureStructuredAgentSessionHost: async () => undefined,
         publishStructuredAgentSessionTab: async () => undefined,
+        chatTabPersonOf: () => 'owner',
         getOrchestrationDb: () => mail,
+        getExistingOrchestrationDb: () => mail,
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
       }
     } as unknown as RpcContext

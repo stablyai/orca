@@ -24,6 +24,7 @@ import { ptySizes } from '../delivery/visibility-state'
 import { isValidPaneKey } from '../pane/key-state'
 import {
   declarePendingPaneSerializer,
+  deletePendingPtyIdIfUnowned,
   pendingPtyIdBySerializerGeneration,
   rendererSerializerReadiness,
   settlePendingPaneSerializer
@@ -31,6 +32,7 @@ import {
 
 export function installPtyInspectIpcHandlers(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
+  ptyRecordOf?: (ptyId: string) => { worktreeId: string } | undefined
 }): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyProviderStartupPromise } = deps
@@ -157,6 +159,7 @@ export function installPtyInspectIpcHandlers(deps: {
         id: string
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean
@@ -174,6 +177,9 @@ export function installPtyInspectIpcHandlers(deps: {
           ? { expectedIncarnationId: args.expectedIncarnationId }
           : {}),
         ...(args.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(args.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {}),
         ...(args.expectedIncarnationId &&
         typeof args.runningWorkSinceMs === 'number' &&
         Number.isSafeInteger(args.runningWorkSinceMs) &&
@@ -284,8 +290,8 @@ export function installPtyInspectIpcHandlers(deps: {
       }
       const ptyId = pendingPtyIdBySerializerGeneration.get(args.gen)
       const settledCurrentGeneration = settlePendingPaneSerializer(args.paneKey, args.gen)
-      // Keep generation-to-PTY binding through late teardown; reverse pane maps may already be gone.
-      pendingPtyIdBySerializerGeneration.delete(args.gen)
+      // Keep generation-to-PTY binding through late teardown without letting a stale pre-restart gen delete another pane's binding.
+      deletePendingPtyIdIfUnowned(args.gen)
       if (settledCurrentGeneration && ptyId) {
         rendererSerializerReadiness.markReady(ptyId)
       }
@@ -299,7 +305,7 @@ export function installPtyInspectIpcHandlers(deps: {
         return
       }
       settlePendingPaneSerializer(args.paneKey, args.gen)
-      pendingPtyIdBySerializerGeneration.delete(args.gen)
+      deletePendingPtyIdIfUnowned(args.gen)
     }
   )
 

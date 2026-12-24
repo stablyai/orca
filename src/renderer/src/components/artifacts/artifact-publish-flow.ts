@@ -27,9 +27,29 @@ export type ArtifactPublishPreparationErrorCode =
   | 'binary'
 
 export class ArtifactPublishPreparationError extends Error {
-  constructor(readonly code: ArtifactPublishPreparationErrorCode) {
-    super(code)
+  constructor(
+    readonly code: ArtifactPublishPreparationErrorCode,
+    options?: ErrorOptions
+  ) {
+    super(code, options)
+    this.name = 'ArtifactPublishPreparationError'
   }
+}
+
+const POSIX_ERRNO_RE =
+  /\b(ENOENT|EACCES|EPERM|EISDIR|ENOTDIR|ELOOP|ENAMETOOLONG|EIO|EBUSY|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH)\b/
+
+function describeErrorCause(cause: unknown): { name?: string; code?: string } | undefined {
+  if (cause === undefined) {
+    return undefined
+  }
+  if (cause instanceof Error) {
+    const explicitCode =
+      'code' in cause && typeof cause.code === 'string' && cause.code ? cause.code : undefined
+    const code = explicitCode ?? cause.message.match(POSIX_ERRNO_RE)?.[1]
+    return { name: cause.name, ...(code ? { code } : {}) }
+  }
+  return { name: typeof cause }
 }
 
 export function validateArtifactPublishRequest(
@@ -47,12 +67,24 @@ export function validateArtifactPublishRequest(
   return request
 }
 
+/** A request the sharer should hear about first: `notice` says what the shared copy leaves out. */
+export type PreparedArtifactRequest = { request: ArtifactWriteRequest; notice: string }
+
+export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
+
+/** With `hold`, a request that carries a notice goes to it instead of publishing, for the sharer to confirm. */
 export async function publishArtifactFromSurface(
-  createRequest: () => Promise<ArtifactWriteRequest>
+  createRequest: ArtifactRequestSource,
+  hold?: (prepared: PreparedArtifactRequest) => void
 ): Promise<ArtifactPublishResult | null> {
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
-    const request = validateArtifactPublishRequest(await createRequest())
+    const created = await createRequest()
+    const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    if ('notice' in created && hold) {
+      hold({ request, notice: created.notice })
+      return null
+    }
     if (!(await ensureArtifactAccountConnected())) {
       return null
     }
@@ -88,7 +120,15 @@ export async function publishArtifactFromSurface(
       return null
     }
   } catch (error) {
-    console.error('Failed to publish artifact:', error)
+    if (error instanceof ArtifactPublishPreparationError) {
+      const cause = describeErrorCause(error.cause)
+      console.error('Failed to publish artifact:', {
+        code: error.code,
+        ...(cause ? { cause } : {})
+      })
+    } else {
+      console.error('Failed to publish artifact:', error)
+    }
     toast.error(
       translate(
         'auto.components.artifacts.artifact-publish-flow.54b1805328',
@@ -140,7 +180,7 @@ function artifactPreparationErrorDescription(code: ArtifactPublishPreparationErr
     case 'unreadable':
       return translate(
         'auto.components.artifacts.artifact-publish-flow.e2ed5acd8c',
-        "Orca couldn't read this file. Open it from a workspace and try again."
+        "Orca couldn't read this file. Check that it still exists and you can open it, then try again."
       )
     case 'visual-unreadable':
       return translate(

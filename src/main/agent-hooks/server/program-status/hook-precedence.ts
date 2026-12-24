@@ -1,6 +1,8 @@
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
 import type { EnrichedAgentHookEventPayload } from '../server-types'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
@@ -60,12 +62,67 @@ export function isOpenCodeHookRow(
   return row.observation?.origin === 'hook' && isOpenCodeAgent(row.payload.agentType)
 }
 
+/** An open question or approval sends no hooks, so a live program's lease restating the hook row's state is the row's only liveness evidence. */
+export function programStatusLeaseRenewsHookRow(
+  previous: EnrichedAgentHookEventPayload,
+  {
+    payload,
+    renewsProgramStatusLease
+  }: { payload: ParsedAgentStatusPayload; renewsProgramStatusLease?: true }
+): boolean {
+  return (
+    renewsProgramStatusLease === true &&
+    previous.observation?.origin === 'hook' &&
+    previous.restoredUnconfirmed !== true &&
+    // OpenCode's report can describe another session sharing the folder.
+    !isOpenCodeAgent(previous.payload.agentType) &&
+    payload.agentType === previous.payload.agentType &&
+    payload.state === previous.payload.state &&
+    (payload.state === 'waiting' || payload.state === 'blocked')
+  )
+}
+
+/** Pi-family extensions withhold agent_end while children run, so a held hook row is working and lists them without a done lead. */
+function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): boolean {
+  return (
+    isPiCompatibleAgentType(payload.agentType) &&
+    payload.state === 'working' &&
+    (payload.subagents?.some((child) => child.state !== 'idle') ?? false)
+  )
+}
+
+/** Claude only: elsewhere a block here is a sign-in the user started (Pi) or a token refresh (agy). */
+function isClaudeIdleBoundary({
+  agentType,
+  state,
+  sessionBoundary
+}: ParsedAgentStatusPayload): boolean {
+  return agentType === 'claude' && state === 'done' && sessionBoundary === true
+}
+
+/** Claude's dialog report can land before its SessionStart hook, and nothing repeats it for 10 minutes.
+ *  A late process answer restates the row with its own payload, which says nothing about the block. */
+export function programBlockKeptByHook(
+  previous: EnrichedAgentHookEventPayload,
+  payload: ParsedAgentStatusPayload,
+  facet: ProgramStatusFacet | undefined
+): ParsedAgentStatusPayload | undefined {
+  return (payload === previous.payload || isClaudeIdleBoundary(payload)) &&
+    facet?.state === 'blocked' &&
+    previous.observation?.origin === 'osc' &&
+    previous.payload.state === 'blocked' &&
+    previous.payload.agentType === payload.agentType
+    ? { ...previous.payload, ...(payload.model ? { model: payload.model } : {}) }
+    : undefined
+}
+
 /** Hook precedence ends at this time; undefined means no yield, Infinity means silence cannot end it. */
 export function programStatusHookYieldEndsAt(
   previous: EnrichedAgentHookEventPayload | undefined,
   payload: ParsedAgentStatusPayload,
   programWorkingSince?: number,
-  antigravityHelpersIdleAt?: number
+  antigravityHelpersIdleAt?: number,
+  lapsesProgramStatusChildHold?: true
 ): number | undefined {
   if (previous?.observation?.origin !== 'hook' || previous.providerSessionOnly === true) {
     return undefined
@@ -84,6 +141,9 @@ export function programStatusHookYieldEndsAt(
   if (!sameAgent && previous.payload.state === 'done') {
     return undefined
   }
+  if (sameAgent && isClaudeIdleBoundary(previous.payload) && payload.state === 'blocked') {
+    return undefined
+  }
   // agy reports no end for a backgrounded command that never exits, so its hold lapses after hook silence.
   if (
     payload.state === 'done' &&
@@ -100,6 +160,10 @@ export function programStatusHookYieldEndsAt(
     return (
       Math.max(antigravityHelpersIdleAt, previous.receivedAt) + ANTIGRAVITY_PARENT_WAKE_GRACE_MS
     )
+  }
+  // A lapsed hold only means no child re-reported; a Pi roster still listing live children knows better.
+  if (lapsesProgramStatusChildHold === true && sameAgent && isPiHookRowHeldByChildren(previous)) {
+    return Infinity
   }
   // Hook and program child rosters cannot settle or reopen each other's turns.
   if (

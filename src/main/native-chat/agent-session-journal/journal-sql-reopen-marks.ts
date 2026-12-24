@@ -1,16 +1,56 @@
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
+
+const SLOTS = ['restart', 'held', 'lost'] as const
+type Slot = (typeof SLOTS)[number]
 
 /**
- * This handle's fallback reopen boundary, held only until its queue-reopen mark commits. It is
- * not the physical opening cursor: that one never changes, while this floor is usually null.
+ * This handle's fallback reopen boundaries, held only until their queue-reopen marks commit. It
+ * is not the physical opening cursor: that one never changes, while these floors are usually
+ * null. A restart, a close and a lost conversation each keep their own floor, so no write retires
+ * another's; all always belong to one epoch, the newest one a floor was set for.
  */
 export class SqlJournalReopenMarks {
-  private unmarked: AgentJournalCursor | null = null
+  private restart: AgentJournalCursor | null = null
+  private held: AgentJournalCursor | null = null
+  private lost: AgentJournalCursor | null = null
 
-  floor = (): AgentJournalCursor | null => this.unmarked && { ...this.unmarked }
+  /** The floors together; `held` is the part a restart release never lifts. */
+  floor = (): JournalReopenFloor | null => {
+    const { restart, held, lost } = this
+    const standing = restart ?? held ?? lost
+    if (!standing) {
+      return null
+    }
+    return {
+      epoch: standing.epoch,
+      sequence: Math.max(restart?.sequence ?? 0, held?.sequence ?? 0),
+      ...(held ? { held: held.sequence } : {}),
+      ...(lost ? { lost: lost.sequence } : {})
+    }
+  }
 
+  /** Open recovery's restart floor. */
   adopt(floor: AgentJournalCursor | null): void {
-    this.unmarked = floor && { ...floor }
+    this.restart = null
+    if (floor) {
+      this.set('restart', { ...floor })
+    }
+  }
+
+  /**
+   * A fork or epoch replacement that moves the chat to another physical epoch leaves no card these
+   * floors could hold. A context replacement keeps the epoch and its cards, so their floors stand.
+   */
+  keepEpoch(epoch: string): void {
+    for (const slot of SLOTS) {
+      if (this[slot]?.epoch !== epoch) {
+        this[slot] = null
+      }
+    }
   }
 
   /**
@@ -20,17 +60,31 @@ export class SqlJournalReopenMarks {
   async mark(
     owed: () => Promise<{ awaits: boolean; epoch: string; since: number }>,
     write: () => Promise<number | null>,
-    since?: number
+    since: number | undefined,
+    cause: JournalQueueReopenCause
   ): Promise<void> {
     const answer = await owed()
     if (!answer.awaits) {
       return
     }
-    const floor = { epoch: answer.epoch, sequence: since ?? answer.since }
-    this.unmarked = floor
-    const written = await write()
-    if (this.unmarked === floor && (written === null || written >= floor.sequence)) {
-      this.unmarked = null
+    const slot = cause === 'restart' ? 'restart' : cause === 'lost-conversation' ? 'lost' : 'held'
+    const standing = this[slot]
+    const sequence = since ?? answer.since
+    // A later, smaller mark must not narrow a floor whose own mark has not committed.
+    const floor = {
+      epoch: answer.epoch,
+      sequence: standing?.epoch === answer.epoch ? Math.max(standing.sequence, sequence) : sequence
     }
+    this.set(slot, floor)
+    const written = await write()
+    if (this[slot] === floor && (written === null || written >= floor.sequence)) {
+      this[slot] = null
+    }
+  }
+
+  /** A floor for another epoch replaces the other slots too: that epoch's cards are gone. */
+  private set(slot: Slot, floor: AgentJournalCursor): void {
+    this.keepEpoch(floor.epoch)
+    this[slot] = floor
   }
 }
