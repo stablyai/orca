@@ -94,7 +94,7 @@ export async function buildOrcadNode({ target, outputDir, sharedJavaScript, env 
       ORCAD_TEMPLATE_JAVASCRIPT: sharedJavaScript ?? '',
       ORCAD_BUILD_TARGET: target,
       ORCAD_OUT_DIR: outputDir,
-      ORCAD_PREBUILDS_DIR: ORCAD_PREBUILDS_DIR,
+      ORCAD_PREBUILDS_DIR,
       ...(runtimePath ? { ORCAD_NODE_RUNTIME_PATH: runtimePath } : {})
     },
     stdio: 'inherit',

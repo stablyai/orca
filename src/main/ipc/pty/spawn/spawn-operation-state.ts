@@ -11,6 +11,7 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 export type PtySpawnOperationState = Pick<
   RuntimePtySpawnState,
   | 'spawnOptions'
+  | 'applyTeamRules'
   | 'cwd'
   | 'provider'
   | 'result'
@@ -55,6 +56,7 @@ export type PtySpawnOperationState = Pick<
     attachOnlyView?: unknown
     launchToken?: unknown
     resumeOrigin?: unknown
+    replacesPtyId?: string
   }
   replacedPaneOwner?: ReplacedPaneOwner | null
   paneSpawnOperation?: PaneSpawnOperation

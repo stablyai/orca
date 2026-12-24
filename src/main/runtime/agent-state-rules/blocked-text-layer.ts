@@ -113,7 +113,7 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
     ).length
     if (decisionCount >= 2) {
       // Named choices identify no agent; retain the old codex-* alias for mixed-version receipts.
-      // Rule 1 additive member: RuntimeTerminalWaitBlockedReason has no exhaustive consumers (remote-wire-compatibility.md).
+      // Additive member: RuntimeTerminalWaitBlockedReason has no exhaustive consumers.
       candidates.push({ reason: 'agent-interactive-prompt', index: permissionPromptIndex })
     }
   }
