@@ -77,8 +77,13 @@ export const glApi = {
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:updateIssue', args),
 
-  addIssueComment: (args: GitLabRepoSelectorArgs & { number: number; body: string }) =>
-    ipcRenderer.invoke('gitlab:addIssueComment', args),
+  addIssueComment: (
+    args: GitLabRepoSelectorArgs & {
+      number: number
+      body: string
+      projectRef?: unknown
+    }
+  ) => ipcRenderer.invoke('gitlab:addIssueComment', args),
 
   listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }): Promise<string[]> =>
     ipcRenderer.invoke('gitlab:listLabels', args),

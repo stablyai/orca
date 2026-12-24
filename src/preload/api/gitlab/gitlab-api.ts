@@ -98,6 +98,7 @@ export type GitLabApi = {
     args: GitLabRepoSelectorArgs & {
       number: number
       body: string
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabCommentResult>
   listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => Promise<string[]>

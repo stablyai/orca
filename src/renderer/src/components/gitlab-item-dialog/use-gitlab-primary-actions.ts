@@ -184,7 +184,8 @@ export function useGitLabPrimaryActions(
           : await gitLabApiFor(repoSelector).addIssueComment({
               ...repoSelector,
               number: item.number,
-              body: bodyState.body
+              body: bodyState.body,
+              projectRef: item.projectRef ?? null
             })
       if (res.ok) {
         if (mountedRef.current) {
