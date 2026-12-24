@@ -101,3 +101,27 @@ it('keeps a refused reply, tries it ever less often, and does not slow other rep
   await vi.advanceTimersByTimeAsync(HOUR)
   expect(left()).toEqual([])
 })
+
+it('retries a newly refused reply soon, however long an older one has been refused', async () => {
+  const codes = new Map([['oc_muted', 230053]])
+  const { owed, drain, left } = owe(codes)
+  const refuseFor20s = async (chat: string) => {
+    codes.set(chat, 230018)
+    owed(chat)
+    await drain()
+    await vi.advanceTimersByTimeAsync(20_000)
+    codes.delete(chat)
+    await vi.advanceTimersByTimeAsync(30_000)
+  }
+  await drain()
+  await vi.advanceTimersByTimeAsync(6 * HOUR)
+  await refuseFor20s('oc_while_owed')
+  expect(left()).toEqual(['oc_muted'])
+
+  await vi.advanceTimersByTimeAsync(6 * HOUR)
+  codes.delete('oc_muted')
+  await drain()
+  expect(left()).toEqual([])
+  await refuseFor20s('oc_after_sent')
+  expect(left()).toEqual([])
+})

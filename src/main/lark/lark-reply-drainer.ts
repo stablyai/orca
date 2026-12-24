@@ -14,6 +14,7 @@ import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
+import { LarkOutboxRetry } from './lark-outbox-retry'
 import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
 import { isLarkLastingRefusal, runLarkOutboxSend } from './lark-send-permission'
@@ -23,46 +24,31 @@ import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-ca
 import { keptCardOf } from './lark-unsent-cards'
 
 const OUTBOX_PAGE_SIZE = 50
-const OUTBOX_RETRY_BASE_MS = 1_000
-const OUTBOX_RETRY_MAX_MS = 30_000
-// A refused try still calls Lark, whose monthly API quota per app is small.
-const OUTBOX_REFUSED_RETRY_MAX_MS = 30 * 60_000
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
 export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
-  private readonly retryBaseMs: number
+  private readonly retry: LarkOutboxRetry
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
-  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  private readonly retryAttempts = new Map<string, number>()
-  // Apps whose armed retry is only for lasting refusals, so any other failure may bring it forward.
-  private readonly refusedRetries = new Set<string>()
-  private readonly refusedAttempts = new Map<string, number>()
   private readonly drainTokens = new Map<string, object>()
-  private readonly perApp = [
-    this.drainTokens,
-    this.again,
-    this.retryTimers,
-    this.retryAttempts,
-    this.refusedRetries,
-    this.refusedAttempts
-  ]
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
-    this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
+    this.retry = new LarkOutboxRetry((appId) => void this.drain(appId), deps.retryBaseMs)
   }
 
   stop(): void {
-    this.retryTimers.forEach((timer) => clearTimeout(timer))
-    this.perApp.forEach((m) => m.clear())
+    this.retry.stop()
+    this.drainTokens.clear()
+    this.again.clear()
   }
 
   clearApp(appId: string): void {
-    clearTimeout(this.retryTimers.get(appId))
-    this.perApp.forEach((m) => m.delete(appId))
+    this.retry.clearApp(appId)
+    this.drainTokens.delete(appId)
+    this.again.delete(appId)
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -128,7 +114,7 @@ export class LarkReplyDrainer {
       } catch (error) {
         console.warn('[lark-bridge] could not read reply outbox', error)
         if (this.drainTokens.get(appId) === token) {
-          this.scheduleRetry(appId)
+          this.retry.schedule(appId)
         }
         return
       }
@@ -153,12 +139,16 @@ export class LarkReplyDrainer {
                   .recallStatusCard(client, first.conversation.externalId, ids)
                   .catch(() => {})
             })),
-        (error) => {
+        (error, first) => {
           if (isLarkQuotaExceededError(error)) {
             return
           }
           hadFailure = true
-          onlyRefused &&= isLarkLastingRefusal(error)
+          if (isLarkLastingRefusal(error)) {
+            this.retry.noteRefused(appId, first.deliveryId)
+          } else {
+            onlyRefused = false
+          }
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
         },
         (first, ids) => {
@@ -186,11 +176,10 @@ export class LarkReplyDrainer {
       return
     }
     if (hadFailure) {
-      this.scheduleRetry(appId, onlyRefused)
+      this.retry.schedule(appId, onlyRefused)
       return
     }
-    this.retryAttempts.delete(appId)
-    this.refusedAttempts.delete(appId)
+    this.retry.noteAllSent(appId)
   }
 
   private pauseIfQuota(appId: string, client: LarkRestClient): boolean {
@@ -198,8 +187,7 @@ export class LarkReplyDrainer {
     if (!delayMs) {
       return false
     }
-    clearTimeout(this.retryTimers.get(appId))
-    this.armTimer(appId, Math.max(1, delayMs), this.deps.onQuotaResume)
+    this.retry.arm(appId, Math.max(1, delayMs), this.deps.onQuotaResume)
     return true
   }
 
@@ -286,29 +274,5 @@ export class LarkReplyDrainer {
       clearAckReactions: this.deps.clearAckReactions,
       drainOutbox: journal ? () => this.drain(appId) : undefined
     })
-  }
-
-  private scheduleRetry(appId: string, onlyRefused = false): void {
-    if (this.retryTimers.has(appId) && (onlyRefused || !this.refusedRetries.has(appId))) {
-      return
-    }
-    clearTimeout(this.retryTimers.get(appId))
-    const attempts = onlyRefused ? this.refusedAttempts : this.retryAttempts
-    const maxMs = onlyRefused ? OUTBOX_REFUSED_RETRY_MAX_MS : OUTBOX_RETRY_MAX_MS
-    const attempt = attempts.get(appId) ?? 0
-    attempts.set(appId, attempt + 1)
-    this.armTimer(appId, Math.min(maxMs, this.retryBaseMs * 2 ** attempt))
-    void (onlyRefused && this.refusedRetries.add(appId))
-  }
-
-  private armTimer(appId: string, delayMs: number, onFire?: () => void): void {
-    this.refusedRetries.delete(appId)
-    const timer = setTimeout(() => {
-      this.retryTimers.delete(appId)
-      onFire?.()
-      void this.drain(appId)
-    }, delayMs)
-    timer.unref?.()
-    this.retryTimers.set(appId, timer)
   }
 }
