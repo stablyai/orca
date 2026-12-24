@@ -2,12 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import {
-  isPlainObject,
-  parseHooksJsonText
-} from '../../agent-hooks/installation/configuration/hooks-json-read'
+import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { withManagedHookInstallLock } from '../../agent-hooks/installation/locking/managed-hook-install-lock'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** What Orca replaced in one config dir's settings.json, so turning the sync off can put it back. */
 export type ClaudeThemeOwnership = {
@@ -40,9 +38,9 @@ export async function readClaudeThemeOwnership(): Promise<OwnershipByConfigDir |
   }
   const owned: OwnershipByConfigDir = new Map()
   for (const [dir, entry] of Object.entries(parsed)) {
-    const previous = isPlainObject(entry) ? entry.previousTheme : undefined
+    const previous = isPlainRecord(entry) ? entry.previousTheme : undefined
     if (
-      isPlainObject(entry) &&
+      isPlainRecord(entry) &&
       typeof entry.owner === 'string' &&
       (typeof previous === 'string' || previous === null)
     ) {

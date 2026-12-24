@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
-import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -105,7 +106,7 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
 }
 
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   switch (raw.kind) {
@@ -182,7 +183,7 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
 }
 
 export function parseBotOpenRequest(raw: unknown): BotOpenRequest | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const hostId = parseExactHostId(raw.hostId)
