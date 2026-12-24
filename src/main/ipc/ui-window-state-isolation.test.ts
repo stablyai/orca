@@ -297,7 +297,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false,
+        showWorkerProjectIcon: true,
         hideSleepingWorkers: true
       }
     },
