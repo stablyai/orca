@@ -1,12 +1,16 @@
-// A successful archive hook is a precondition for stop/delete mutations (#19334).
+import { MAX_TIMER_DELAY_MS } from '../../concurrency/timer-delay'
 
-/** Clients must wait beyond this deadline; otherwise they report failure while the host can still finish the hook and delete (#19334). */
 export const ARCHIVE_HOOK_TIMEOUT_MS = 120_000
+export const MAX_ARCHIVE_HOOK_TIMEOUT_SECONDS = 900
 
 /** Allow unbounded Git deletion and the host’s two-at-a-time queue after any hook deadline. A client timeout is not proof removal failed; settle from host listings. */
 /** A nested delete removes each listed worktree in turn before replying. */
 export function worktreeRemovalReplyTimeoutMs(runsArchiveHook: boolean, worktreeCount = 1): number {
-  return ((runsArchiveHook ? ARCHIVE_HOOK_TIMEOUT_MS : 0) + 180_000) * Math.max(1, worktreeCount)
+  return Math.min(
+    MAX_TIMER_DELAY_MS,
+    ((runsArchiveHook ? MAX_ARCHIVE_HOOK_TIMEOUT_SECONDS * 1000 : 0) + 180_000) *
+      Math.max(1, worktreeCount)
+  )
 }
 
 /** RPC/CLI error code for a removal refused because the repo's archive hook did not succeed. */
