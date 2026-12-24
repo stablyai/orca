@@ -20,6 +20,7 @@ import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import type { WindowsPowerShellStartupCommandStaging } from '../../providers/shell-launch/windows/shell-args'
 import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
@@ -43,6 +44,7 @@ export function createDaemonPtySubprocessHandle(args: {
   spawnCwd: string
   env: Record<string, string>
   startupCommandDeliveredInShellArgs: boolean
+  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
   reportsChildExitStatus: boolean
   requestedCwd?: string
   sessionId: string
@@ -123,6 +125,7 @@ export function createDaemonPtySubprocessHandle(args: {
   const acceptExit = ({ exitCode, signal }: { exitCode: number; signal?: number }): void => {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
+    args.startupCommandStaging?.cleanup()
     clearMasterRetiredTimer()
     foreground.markDead()
     // Neutralize kill before an async socket-close SIGHUP can target a recycled PID.
@@ -309,6 +312,7 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       disposed = true
       dead = true
+      args.startupCommandStaging?.cleanup()
       clearMasterRetiredTimer()
       inputClosedListener = null
       exitSubscription.dispose()
