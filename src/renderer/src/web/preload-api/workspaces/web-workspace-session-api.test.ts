@@ -102,4 +102,61 @@ describe('createWebWorkspaceSessionApi', () => {
     expect(reloaded.activeRepoId).toBe('repo-1')
     expect(reloaded.activeWorktreeId).toBe('repo-1::/srv/repo')
   })
+
+  it('keeps emptied tabsByWorktree rows across reload while stripping persisted terminal tabs', async () => {
+    saveStoredWebRuntimeEnvironment({
+      id: 'web-env-1',
+      name: 'Orca Server',
+      createdAt: 1,
+      updatedAt: 1,
+      lastUsedAt: null,
+      runtimeId: null,
+      preferredEndpointId: 'ws-1',
+      endpoints: [
+        {
+          id: 'ws-1',
+          kind: 'websocket',
+          label: 'WebSocket',
+          endpoint: 'ws://127.0.0.1:1',
+          deviceToken: 'token',
+          publicKeyB64: 'key'
+        }
+      ]
+    })
+    const sessionApi = createWebWorkspaceSessionApi().session!
+    const emptiedWorktreeId = 'repo-1::/srv/emptied'
+    const liveWorktreeId = 'repo-1::/srv/live'
+    const persistedTab = {
+      id: 'web-terminal-1',
+      ptyId: 'remote-pty-1',
+      worktreeId: liveWorktreeId,
+      title: 'Terminal 1',
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    }
+
+    await sessionApi.set({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        [emptiedWorktreeId]: [],
+        [liveWorktreeId]: [persistedTab]
+      }
+    })
+    const reloaded = await sessionApi.get()
+    expect(reloaded.tabsByWorktree).toEqual({ [emptiedWorktreeId]: [] })
+
+    await sessionApi.patch(
+      {
+        tabsByWorktree: {
+          [emptiedWorktreeId]: [],
+          [liveWorktreeId]: [persistedTab]
+        }
+      },
+      REMOTE_HOST_ID
+    )
+    const reloadedRemote = await sessionApi.get(REMOTE_HOST_ID)
+    expect(reloadedRemote.tabsByWorktree).toEqual({ [emptiedWorktreeId]: [] })
+  })
 })

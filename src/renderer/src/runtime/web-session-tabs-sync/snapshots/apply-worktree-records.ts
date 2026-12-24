@@ -1,3 +1,4 @@
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { applyBrowserRecordUpdates } from './apply-browser-records'
 import { withWorktreeEntry } from './state-equality-core'
 import { withWorktreeTabEntry } from './presentation-record-drafts'
@@ -11,6 +12,7 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     state,
     batchContext,
     worktreeId,
+    hostRetiredTerminals,
     nextTerminalTabs,
     nextBrowserTabs,
     nextUnifiedTabs,
@@ -23,12 +25,23 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     nextTabBarOrder
   } = context
 
+  const sameTerminalTabsWithRetirement = (
+    previous: readonly TerminalTab[] | undefined,
+    next: readonly TerminalTab[] | null
+  ): boolean =>
+    !(
+      previous === undefined &&
+      next !== null &&
+      next.length === 0 &&
+      hostRetiredTerminals !== null
+    ) && sameTerminalTabs(previous, next)
+
   const nextTabsByWorktree = withWorktreeTabEntry(
     state,
     'tabsByWorktree',
     worktreeId,
     nextTerminalTabs,
-    sameTerminalTabs,
+    sameTerminalTabsWithRetirement,
     batchContext
   )
   const nextBrowserTabsByWorktree = withWorktreeEntry(

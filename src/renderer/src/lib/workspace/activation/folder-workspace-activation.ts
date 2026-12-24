@@ -22,6 +22,8 @@ import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { structuredChatTabForWorktreeActivation } from './structured-chat-activation-surface'
+import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import type {
   FolderWorkspaceActivationOptions,
   WorkspaceActivationOutcome
@@ -67,20 +69,41 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     return { refused: { reason: 'path-blocked', failureNotified: true } }
   }
 
+  const hasActivationWork = Boolean(opts?.startup || opts?.setup)
+  const structuredChatTab =
+    !activationProvidesInitialSurface(opts) &&
+    !hasActivationWork &&
+    !opts?.backendStartupTerminalSpawned &&
+    opts?.agent === undefined
+      ? structuredChatTabForWorktreeActivation(state, {
+          id: workspaceKey,
+          hostId: folderWorkspaceHostId
+        })
+      : null
+  const providesInitialSurface =
+    activationProvidesInitialSurface(opts) || structuredChatTab !== null
+  const seedUserDefaultSurface =
+    activationSeedsUserDefaultSurface(opts) && structuredChatTab === null
   const previousActive = readPreviousActive(state)
   const isPlainAlreadyActiveFolder =
-    !opts?.startup &&
-    !opts?.setup &&
+    !hasActivationWork &&
     !opts?.backendStartupTerminalSpawned &&
     state.activeWorktreeId === workspaceKey &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
   if (
-    state.setActiveFolderWorkspace(
-      folderWorkspaceId,
-      opts?.executionHostId,
-      opts?.fromOwnerRouting ? { fromOwnerRouting: true } : undefined
-    ) === false
+    state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
+      ...(structuredChatTab
+        ? {
+            stateTransition: () => ({
+              activate: true,
+              preferredActiveUnifiedTabId: structuredChatTab.id,
+              patch: {}
+            })
+          }
+        : {}),
+      ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
+    }) === false
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
@@ -89,8 +112,6 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     state.setActiveView('terminal')
   }
 
-  const providesInitialSurface = activationProvidesInitialSurface(opts)
-  const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
   if (isPlainAlreadyActiveFolder) {
     noteUserWorkspaceOpen(workspaceKey, opts?.navigationIntent)
   } else {
@@ -101,8 +122,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
   const shouldGateAgentActivation =
-    !opts?.startup &&
-    !opts?.setup &&
+    !hasActivationWork &&
     !opts?.backendStartupTerminalSpawned &&
     (workspaceHasSleepingAgentSessions(state, workspaceKey) ||
       (canInspectAgentActivationInventory() &&
@@ -113,18 +133,27 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     resumeSleepingAgentSessionsForWorktree(workspaceKey)
   } else {
     gateAndReseedEmptyWorkspace(workspaceKey, {
-      callerProvidesSurface: opts?.providesInitialSurface === true,
+      callerProvidesSurface: opts?.providesInitialSurface === true || structuredChatTab !== null,
       seedUserDefaultSurface,
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
   }
-  const primaryTabId = shouldGateAgentActivation
-    ? null
-    : ensureFolderWorkspaceInitialTerminal(folderWorkspace, opts?.startup, providesInitialSurface, {
-        seedUserDefaultSurface,
-        setup: opts?.setup,
-        backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
-      })
+  const primaryTabId =
+    shouldGateAgentActivation || (providesInitialSurface && !hasActivationWork)
+      ? null
+      : ensureFolderWorkspaceInitialTerminal(
+          folderWorkspace,
+          opts?.startup,
+          providesInitialSurface,
+          {
+            seedUserDefaultSurface,
+            setup: opts?.setup,
+            backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
+          }
+        )
+  if (structuredChatTab) {
+    activateStructuredAgentSessionTab({ worktreeId: workspaceKey, tabId: structuredChatTab.id })
+  }
 
   if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
@@ -137,7 +166,11 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     })
   }
 
-  if (opts?.providesInitialSurface !== true && !opts?.backendStartupTerminalSpawned) {
+  if (
+    opts?.providesInitialSurface !== true &&
+    !opts?.backendStartupTerminalSpawned &&
+    structuredChatTab === null
+  ) {
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
