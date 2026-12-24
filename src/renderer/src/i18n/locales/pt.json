@@ -694,7 +694,28 @@
         "installLockWaitGivesUp_one": "Aguardando outra instalação do Orca nesta distribuição terminar. Se não terminar, o Orca para de esperar em cerca de {{count}} minuto.",
         "installLockWaitGivesUp_other": "Aguardando outra instalação do Orca nesta distribuição terminar. Se não terminar, o Orca para de esperar em cerca de {{count}} minutos.",
         "installLockWaitGivesUp_many": "Aguardando outra instalação do Orca nesta distribuição terminar. Se não terminar, o Orca para de esperar em cerca de {{count}} minutos.",
-        "installLockWaitHolderGone": "A outra instalação do Orca nesta distribuição parou. O Orca assume em alguns segundos."
+        "installLockWaitHolderGone": "A outra instalação do Orca nesta distribuição parou. O Orca assume em alguns segundos.",
+        "setAsideServerRunning": "Um servidor do Orca ainda está em execução em {{distro}} (processo {{pid}}). Feche o Orca em qualquer outro lugar em que ele esteja conectado a {{distro}}. Se o servidor continuar em execução, pare-o com `kill {{pid}}` em {{distro}}. Isso também encerra os terminais e agentes abertos dele. Depois, tente novamente.",
+        "setAsidePortHere": "Um programa em {{distro}} está usando a porta {{port}}. Feche-o e tente novamente.",
+        "setAsidePortOtherDistro": "Um programa em outra distribuição do WSL está usando a porta {{port}}. Feche-o e tente novamente.",
+        "setAsidePortInUse": "Um programa em {{distro}} ou em outra distribuição do WSL está usando a porta {{port}}. Feche-o e tente novamente.",
+        "setAsideHolderUnproven": "O Orca não consegue confirmar que o último servidor que usou estes dados parou. Feche o Orca em qualquer outro lugar em que ele esteja conectado a {{distro}} e tente novamente.",
+        "setAsideOtherDisk": "Os dados do Orca para {{distro}} estão em um disco separado que outra distribuição pode estar usando. Mova {{folder}} para o disco da própria distribuição e tente novamente.",
+        "setAsideNoNetworkList": "O Orca não conseguiu verificar {{distro}}: não foi possível ler as conexões de rede. Nada foi alterado. Se isso continuar acontecendo, tente `wsl --shutdown` no Windows e conecte novamente. Isso também encerra todas as outras distribuições e o Docker Desktop.",
+        "setAsideNoProcessList": "O Orca não conseguiu verificar {{distro}}: não foi possível ler os programas em execução. Nada foi alterado. Se isso continuar acontecendo, tente `wsl --shutdown` no Windows e conecte novamente. Isso também encerra todas as outras distribuições e o Docker Desktop.",
+        "setAsideContainer": "O Orca não conseguiu verificar {{distro}}: o Orca também está em execução em um contêiner lá. Nada foi alterado. Feche-o no contêiner e tente novamente.",
+        "setAsideUnanswered": "O Orca não conseguiu verificar {{distro}}: o servidor anterior não deu uma resposta clara. Nada foi alterado. Feche o Orca em qualquer outro lugar em que esteja conectado a {{distro}} e tente novamente. Se isso continuar acontecendo, execute `wsl --shutdown` no Windows e conecte novamente. Isso também encerra todas as outras distribuições e o Docker Desktop.",
+        "setAsideMoveFailed": "O Orca não conseguiu verificar {{distro}}: não foi possível mover os arquivos antigos. Nada foi alterado. Verifique se o disco não está cheio nem é somente leitura e tente novamente.",
+        "setAsideUnfinished": "O Orca não conseguiu verificar {{distro}}: algo mudou durante a verificação. Nada foi alterado. Tente novamente."
+      },
+      "setAside": {
+        "button": "Separar arquivos antigos do servidor…",
+        "accessibleLabel": "Separar arquivos antigos do servidor em {{distro}}…",
+        "needed": "O Orca não consegue saber se um servidor anterior em {{distro}} parou.",
+        "title": "Separar arquivos antigos do servidor?",
+        "description": "O Orca não consegue saber se um servidor anterior em {{distro}} parou. Se parou, o Orca separa os arquivos deixados por esse servidor e se conecta. Nada é excluído e nada em execução é interrompido.",
+        "cancel": "Cancelar",
+        "action": "Separar e conectar"
       }
     },
     "agentSummary": {
@@ -35052,6 +35073,7 @@
       "sortSmartDescription": "Bots que precisam de você, depois atividade mais recente.",
       "manualSortSwitchDescription": "Com a ordenação “Manual”, os bots ficam onde você os solta.",
       "hidePaused": "Ocultar bots pausados",
+      "workerDisplay": "Exibição de workers",
       "hideSleepingWorkers": "Ocultar workers inativos",
       "hideSleepingWorkersAria": "Ocultar os espaços de trabalho de workers de um bot que não têm nada em execução",
       "hideShared": "Ocultar agentes compartilhados",
