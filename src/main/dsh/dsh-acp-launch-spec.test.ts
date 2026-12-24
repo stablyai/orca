@@ -126,6 +126,34 @@ describe('DSH ACP environment isolation (#58846)', () => {
 })
 
 describe('DSH local gateway', () => {
+  it.each(['host', 'agent'])(
+    'keeps the validated %s key through project env merging',
+    async (source) => {
+      const inheritedEnv = { ORCA_DSH_GATEWAY_API_KEY: '  host-key  ' }
+      const launch = await resolveDshLaunch({
+        root: tempDir('dsh-project-env-'),
+        sessionId: 'project-env',
+        inheritedEnv,
+        launchEnv: source === 'agent' ? { ORCA_DSH_GATEWAY_API_KEY: '  agent-key  ' } : {},
+        sessionEnv: { ORCA_DSH_GATEWAY_API_KEY: 'project-key', PROJECT_KEEP: 'yes' },
+        gateway: {
+          enabled: true,
+          baseUrl: 'http://localhost:8080/v1',
+          model: 'test',
+          api: 'openai-completions'
+        }
+      })
+      try {
+        assertAcpLaunchAllowed(launch)
+        const child = resolveProviderChildEnv(launch, inheritedEnv)
+        expect(child.ORCA_DSH_GATEWAY_API_KEY).toBe(`${source}-key`)
+        expect(child.PROJECT_KEEP).toBe('yes')
+      } finally {
+        await launch.release?.()
+      }
+    }
+  )
+
   it('drops a key cleared while retrying a missing DSH command', async () => {
     const root = tempDir('dsh-retry-')
     let refreshed = false

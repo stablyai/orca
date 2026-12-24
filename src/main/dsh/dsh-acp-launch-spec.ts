@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import {
   isValidEnvironmentVariableName,
   readEnvironmentVariable
@@ -247,10 +248,11 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     const gateway = normalizeDshLocalGateway(settings?.dshLocalGateway)
     if (gateway?.enabled) {
       env.ORCA_DSH_GATEWAY = JSON.stringify(gateway)
+      // Pin the checked key before project variables merge, including when it came from the host.
+      const key = readDshGatewayKey(env, inherited)
+      deleteEnvKeys(env, [GATEWAY_KEY])
       // pi-ai requires a nonempty bearer token even for unauthenticated local servers.
-      if (!readDshGatewayKey(env, inherited)) {
-        env[GATEWAY_KEY] = 'local'
-      }
+      env[GATEWAY_KEY] = key || 'local'
     } else {
       delete env.ORCA_DSH_GATEWAY
       removed.push('ORCA_DSH_GATEWAY')
