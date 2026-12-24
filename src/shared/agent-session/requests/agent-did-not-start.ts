@@ -7,7 +7,8 @@ import { agentJournalSubmissionProvenUnwritten } from './agent-session-queued-su
 const HOST_SIDE_REFUSALS: ReadonlySet<string> = new Set([
   'hostStopped',
   'providerExited',
-  'hostFault'
+  'hostFault',
+  'hostDiskFull'
 ])
 
 /** A refused send its agent never saw because the agent did not start: the rejection is a start

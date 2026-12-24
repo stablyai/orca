@@ -25671,6 +25671,8 @@
           "noWorkspaces": "未找到工作區。",
           "fallbackRepository": "一個存放庫",
           "gitListFailed": "Git 無法列出工作樹",
+          "sharedReasonWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
+          "sharedReasonWithMore_one": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）：{{reason}}。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsWithMore_other": "無法檢查 {{count}} 個存放庫（{{names}}，另有 {{moreCount}} 個）。部分工作區可能未顯示。請重新整理後再試一次。",
           "multipleErrorsCount_other": "無法檢查 {{count}} 個存放庫（{{names}}）。部分工作區可能未顯示。請重新整理後再試一次。",
           "readyCount_other": "找到 {{count}} 個工作區。",
@@ -29194,7 +29196,7 @@
       "rateLimitedInMinutesSignedOut_other": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
       "teamUpdatePolicy": "你的團隊管理 Orca 更新。",
       "automaticInstallCheckpointFailed": "Orca 無法在重新啟動前儲存目前的視窗。請再次嘗試安裝更新。",
-      "automaticInstallTerminalBusy": "重新啟動會結束部分終端機工作階段。Orca 會在之後檢查更新時重試。",
+      "automaticInstallTerminalBusy": "現在重新啟動會中斷進行中的工作。Orca 會在之後檢查更新時重試。",
       "macStagingTimeout": "macOS 仍在準備更新。如果此狀態持續，請結束並重新開啟 Orca。",
       "rateLimitedInMinutes_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試。",
       "rateLimitedInMinutesSignedOut_one": "已達 GitHub 速率限制。請約 {{count}} 分鐘後再試，或執行 `gh auth login`，讓 Orca 使用你帳戶的較高額度。",
@@ -30940,6 +30942,9 @@
       "firstUse": "選擇第一部裝置。Orca 會記住在此電腦上成功選取的裝置。",
       "missingOnServer": "已儲存的裝置不在 {{host}} 上了。請選擇其他裝置。",
       "firstUseOnServer": "請選擇你的第一個裝置。Orca 會記住你在 {{host}} 上成功選擇的裝置。"
+    },
+    "menu": {
+      "chooseDevice": "選擇模擬器裝置…"
     },
     "picker": {
       "choose": "選擇模擬器",
@@ -34969,6 +34974,7 @@
         "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。",
         "manualGeneric": "無法連線至 {{service}}。請再試一次。",
         "apiRefused": "{{service}} 拒絕了連線：{{reason}}",
+        "invalidEndpointSetting": "{{reason}} 請在 {{host}} 上修正或移除此環境變數，然後重新啟動 Orca。",
         "platformPolicy": "{{service}} 已封鎖此應用程式（平台政策）。",
         "botFeatureDisabled": "請在 {{service}} 開發者後台為此應用程式開啟機器人功能。",
         "network": "無法連線至 {{service}}（網路或代理）。"

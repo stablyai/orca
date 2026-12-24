@@ -1,3 +1,8 @@
+import { EmulatorError } from '../../emulator/emulator-errors'
+import {
+  normalizeEmulatorKeyName,
+  unknownEmulatorKeyMessage
+} from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
 import {
@@ -6,6 +11,7 @@ import {
   listHostSimulators
 } from './runtime-emulator-inventory'
 import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
+import type { AxOrientation } from '../../emulator/serve-sim-ax-normalization'
 import type { EmulatorGesturePoint } from '../../emulator/emulator-gesture-sender'
 import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulator-pane-input-check'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from '../../emulator/emulator-types'
@@ -43,20 +49,18 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private static readonly OK = { ok: true as const }
 
   async emulatorTap(
-    params: EmulatorTargetParams & { x: number; y: number }
+    params: EmulatorTargetParams & { x: number; y: number; axOrientation?: AxOrientation }
   ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
-    await bridge.tap(params.x, params.y, { device: params.device ?? params.emulator, worktreeId })
+    const target = { device: params.device ?? params.emulator, worktreeId }
+    await bridge.tap(params.x, params.y, target, params.axOrientation)
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorGesture(params: {
-    points: EmulatorGesturePoint[]
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorGesture(
+    params: EmulatorTargetParams & { points: EmulatorGesturePoint[] }
+  ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.gesture(params.points, { device: params.device ?? params.emulator, worktreeId })
@@ -77,12 +81,18 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorButton(params: {
-    name: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorKey(params: EmulatorTargetParams & { key: string }): Promise<{ ok: true }> {
+    const key = normalizeEmulatorKeyName(params.key)
+    if (!key) {
+      throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(params.key))
+    }
+    const bridge = this.requireEmulatorBridge()
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    await bridge.key(key, { device: params.device ?? params.emulator, worktreeId })
+    return RuntimeEmulatorCommands.OK
+  }
+
+  async emulatorButton(params: EmulatorTargetParams & { name: string }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.button(params.name, { device: params.device ?? params.emulator, worktreeId })

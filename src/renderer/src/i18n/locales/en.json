@@ -422,7 +422,8 @@
     "workspaceDelete": {
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
-    }
+    },
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
   },
   "app": {
     "saving": {
@@ -3958,7 +3959,8 @@
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
           "removeProjectHostUnreachable": "Its server can’t be reached. Remove it from this desktop now, and Orca removes it from the server when it reconnects.",
           "removeProjectLocallyNow": "Remove from this desktop now",
-          "removeProjectHostDisconnected": "Its server is disconnected. Remove it from this desktop now, and Orca removes it from the server when you reconnect."
+          "removeProjectHostDisconnected": "Its server is disconnected. Remove it from this desktop now, and Orca removes it from the server when you reconnect.",
+          "actionNotLoaded": "Try again. If that fails, restart Orca."
         },
         "settings": {
           "e12dab333b": "Failed to switch servers"
@@ -23289,6 +23291,7 @@
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
         "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
         "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
@@ -23346,6 +23349,7 @@
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "hostFault": "Orca ran into a problem, so this didn't go through.",
         "hostFaultTryAgain": "Orca ran into a problem, so this didn't go through. Try again.",
+        "hostDiskFull": "{{agent}} stopped because the disk on the computer running this chat was full.",
         "hostStopped": "{{agent}} never finished starting, so Orca stopped it.",
         "providerRateLimited": "{{agent}} is rate-limited and retrying.",
         "providerRetrying": "{{agent}} hit a temporary problem and is retrying.",
@@ -25752,6 +25756,8 @@
           "noWorkspaces": "No workspaces found.",
           "fallbackRepository": "a repository",
           "gitListFailed": "Git could not list worktrees",
+          "sharedReasonWithMore_one": "Could not check {{count}} repository ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.",
+          "sharedReasonWithMore_other": "Could not check {{count}} repositories ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsWithMore_one": "Could not check {{count}} repository ({{names}}, +{{moreCount}} more). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsWithMore_other": "Could not check {{count}} repositories ({{names}}, +{{moreCount}} more). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",
@@ -27237,6 +27243,8 @@
     "title": "Agents",
     "total": "{{count}} total",
     "close": "Close dashboard",
+    "overWorkspace": "Over your workspace",
+    "escClose": "Close",
     "settings": {
       "showIdle": "Show idle agents",
       "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default."
@@ -28802,6 +28810,9 @@
         "keyring": "API key saved by Vibe in the system keyring",
         "oidc": "Vibe browser sign-in"
       }
+    },
+    "switchSessions": {
+      "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
     }
   },
   "fileSearch": {
@@ -29286,7 +29297,7 @@
     "wslMoveInstallHeld": "A project is moving to its WSL host. Install the update once the move finishes.",
     "wslMoveUndoInstallHeld": "A project is coming back from its WSL host. Install the update once that finishes.",
     "failure": {
-      "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
+      "automaticInstallTerminalBusy": "Restarting now would interrupt active work. Orca will try again on a later update check.",
       "macStagingTimeout": "macOS is still preparing the update. If this persists, quit and reopen Orca.",
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
@@ -29451,6 +29462,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "folder",
     "table": {
       "lastActive": "Last active",
       "actions": "Actions"
@@ -29482,7 +29494,8 @@
       "moreErrors": "{{value0}} more scan errors"
     },
     "status": {
-      "notManaged": "Not managed"
+      "notManaged": "Not managed",
+      "keepFolder": "Keep: folder"
     },
     "chart": {
       "folderSizes": "Folder sizes",
@@ -29509,6 +29522,7 @@
     "delete": {
       "pending": "Deletion is in progress.",
       "main": "The main worktree is protected.",
+      "folder": "Folder projects are protected.",
       "unmanaged": "This workspace is no longer managed by Orca.",
       "unavailable": "This workspace is protected or unavailable."
     },
@@ -31135,6 +31149,9 @@
     },
     "settings": {
       "availabilityCheckFailed": "Could not check emulator availability."
+    },
+    "menu": {
+      "chooseDevice": "Choose Emulator Device…"
     },
     "picker": {
       "choose": "Choose emulator",
@@ -35157,6 +35174,7 @@
         "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.",
         "manualGeneric": "Could not connect to {{service}}. Try again.",
         "apiRefused": "{{service}} refused the connection: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Correct or remove this environment variable on {{host}}, then restart Orca.",
         "platformPolicy": "{{service}} blocked this app (platform policy).",
         "botFeatureDisabled": "Turn on the bot feature for this app in the {{service}} developer console.",
         "network": "Couldn't reach {{service}} (network or proxy)."
@@ -36429,5 +36447,8 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "links": {
+    "openRequestFailed": "Orca couldn't open that. Try again."
   }
 }

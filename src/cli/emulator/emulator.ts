@@ -1,4 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { pressEmulatorKey } from './emulator-key-command'
+import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
@@ -148,21 +150,20 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
       return `Attached to ${udid}${stream ? ` (preview: ${stream})` : ''}`
     })
   },
-  'emulator tap': async ({ flags, client, cwd, json }) => {
+  'emulator tap': async (context) => {
+    const { flags, client, cwd, json } = context
+    if (flags.has('label')) {
+      return tapEmulatorLabel(context)
+    }
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const x = getRequiredFiniteNumber(flags, 'x')
     const y = getRequiredFiniteNumber(flags, 'y')
     assertNormalizedCoordinate(x, 'x')
     assertNormalizedCoordinate(y, 'y')
-    const res = await client.call('emulator.tap', {
-      x,
-      y,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call('emulator.tap', { x, y, ...target })
     printResult(res, json, () => `Tapped (${x}, ${y})`)
   },
+  'emulator wait': waitForEmulatorLabel,
   'emulator type': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const text = getRequiredStringFlag(flags, 'text')
@@ -174,6 +175,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(res, json, () => 'Typed text')
   },
+  'emulator key': pressEmulatorKey,
   'emulator gesture': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const points = parseEmulatorGesturePoints(getRequiredStringFlag(flags, 'points'))
@@ -188,12 +190,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   'emulator button': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const name = getRequiredStringFlag(flags, 'name')
-    const res = await client.call('emulator.button', {
-      name,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call('emulator.button', { name, ...target })
     printResult(res, json, () => `Pressed ${name}`)
   },
   'emulator rotate': async ({ flags, client, cwd, json }) => {
