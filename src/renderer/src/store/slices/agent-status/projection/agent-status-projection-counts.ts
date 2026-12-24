@@ -59,7 +59,10 @@ export function stageProjectionCounts(
     previous !== null &&
     previous.repos === state.repos &&
     selectWorktreesByRepo(previous) === selectWorktreesByRepo(state) &&
-    selectFolderWorkspaces(previous) === selectFolderWorkspaces(state)
+    selectFolderWorkspaces(previous) === selectFolderWorkspaces(state) &&
+    previous.projectGroups === state.projectGroups &&
+    previous.settings === state.settings &&
+    previous.runtimeEnvironments === state.runtimeEnvironments
   const countUpdates = new Map<string, CountedRow | undefined>()
   const ownerCounts = new Map<string, Record<DashboardBucket, number>>()
   const adjust = (row: CountedRow, delta: number) => {

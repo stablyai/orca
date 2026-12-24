@@ -205,7 +205,7 @@ export function useBotSidebarArrangement(
           entries.map((entry, index) => ({ ...entry, index })),
           effectiveVisibleHostIds,
           isShared,
-          ignoreFilters ? undefined : hiddenHostIds
+          hiddenHostIds
         ),
         effectiveView,
         (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)

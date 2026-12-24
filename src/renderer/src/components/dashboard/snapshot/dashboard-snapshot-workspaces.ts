@@ -186,13 +186,11 @@ export function collectActiveDashboardWorkspaces(
     }
     const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
     const folderHostId =
-      worktree.hostId ??
+      folderWorkspace.executionHostId ??
+      (folderWorkspace.connectionId ? toSshExecutionHostId(folderWorkspace.connectionId) : null) ??
       projectGroup?.executionHostId ??
-      (folderWorkspace.connectionId
-        ? toSshExecutionHostId(folderWorkspace.connectionId)
-        : projectGroup?.connectionId
-          ? toSshExecutionHostId(projectGroup.connectionId)
-          : undefined)
+      (projectGroup?.connectionId ? toSshExecutionHostId(projectGroup.connectionId) : null) ??
+      worktree.hostId
     if (hiddenHostIds && isExecutionHostHidden(folderHostId, hiddenHostIds)) {
       continue
     }

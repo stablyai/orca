@@ -140,6 +140,27 @@ describe('hidden-remote-hosts', () => {
     expect(afterUnhide).toEqual([])
   })
 
+  it('transitively expands multiple managed environments sharing an SSH target regardless of array order', () => {
+    const sharedSshEnvironments = [
+      { id: 'env-first', orcadDeployment: { kind: 'ssh' as const, sshTargetId: 'shared-box' } },
+      { id: 'env-second', orcadDeployment: { kind: 'ssh' as const, sshTargetId: 'shared-box' } }
+    ]
+
+    expect(expandHiddenToggleHostIds('runtime:env-second', sharedSshEnvironments)).toEqual([
+      'runtime:env-second',
+      'ssh:shared-box',
+      'runtime:env-first'
+    ])
+
+    const hidden = getHiddenExecutionHostIdSet(
+      { hiddenExecutionHostIds: ['runtime:env-second'] },
+      { runtimeEnvironments: sharedSshEnvironments }
+    )
+    expect(isExecutionHostHidden('runtime:env-first', hidden)).toBe(true)
+    expect(isExecutionHostHidden('ssh:shared-box', hidden)).toBe(true)
+    expect(isExecutionHostHidden('runtime:env-second', hidden)).toBe(true)
+  })
+
   it('filters repos, project groups, folders, worktrees, and bots belonging to hidden hosts', () => {
     const hidden = getHiddenExecutionHostIdSet(
       { hiddenExecutionHostIds: ['runtime:env-prod'] },

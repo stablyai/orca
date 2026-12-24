@@ -73,19 +73,27 @@ export function WslHostsSection({
     environment: PublicKnownRuntimeEnvironment,
     hidden: boolean
   ): void => {
-    void setRemoteHostHidden(toRuntimeExecutionHostId(environment.id), hidden).then(() => {
-      toast.success(
-        hidden
-          ? t(
-              'settings.remoteHosts.hiddenToast',
-              '{{name}} is hidden. Re-enable it anytime in Settings.',
-              { name: environment.name }
-            )
-          : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
-              name: environment.name
-            })
-      )
-    })
+    void setRemoteHostHidden(toRuntimeExecutionHostId(environment.id), hidden).then(
+      () => {
+        toast.success(
+          hidden
+            ? t(
+                'settings.remoteHosts.hiddenToast',
+                '{{name}} is hidden. Re-enable it anytime in Settings.',
+                { name: environment.name }
+              )
+            : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
+                name: environment.name
+              })
+        )
+      },
+      (err: unknown) => {
+        toast.error(
+          readIpcErrorDetail(err) ??
+            t('settings.remoteHosts.toggleFailed', 'Failed to update host visibility')
+        )
+      }
+    )
   }
   // The switch stays reachable while off; disabled hosts stay listed so projects cannot appear to vanish.
   if (!wslHostsAvailable()) {

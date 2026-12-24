@@ -198,16 +198,14 @@ export function useVisibleSidebarWorktrees(args: {
   )
   const hiddenHostIds = useMemo(
     () =>
-      ignoreHiddenProjects
-        ? undefined
-        : getHiddenExecutionHostIdSet(
-            { hiddenExecutionHostIds },
-            {
-              runtimeEnvironments,
-              relayedWslHosts: relayedWslSnapshot.size > 0 ? readRelayedWslHosts() : undefined
-            }
-          ),
-    [ignoreHiddenProjects, hiddenExecutionHostIds, runtimeEnvironments, relayedWslSnapshot]
+      getHiddenExecutionHostIdSet(
+        { hiddenExecutionHostIds },
+        {
+          runtimeEnvironments,
+          relayedWslHosts: relayedWslSnapshot.size > 0 ? readRelayedWslHosts() : undefined
+        }
+      ),
+    [hiddenExecutionHostIds, runtimeEnvironments, relayedWslSnapshot]
   )
   const preserveLineageParentOrder = sortBy === 'manual'
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)

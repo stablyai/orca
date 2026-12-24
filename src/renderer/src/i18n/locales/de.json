@@ -3497,7 +3497,9 @@
       "hideHost": "Host ausblenden",
       "showHost": "Host einblenden",
       "hiddenToast": "{{name}} ist ausgeblendet. Sie können ihn jederzeit in den Einstellungen wieder einblenden.",
-      "shownToast": "{{name}} ist wieder sichtbar."
+      "shownToast": "{{name}} ist wieder sichtbar.",
+      "toggleFailed": "Host-Sichtbarkeit konnte nicht aktualisiert werden",
+      "hiddenRelayedTitle": "Ausgeblendete WSL-Hosts auf gekoppelten Servern"
     }
   },
   "menu": {
@@ -17179,11 +17181,11 @@
             "a1f2c8d901": "Anzeigen"
           },
           "SourceControl": {
+            "1406954883": "Alle Notizen löschen…",
             "memberPushSkipped": "Lokaler Commit erstellt. Ein anderer Vorgang läuft noch. Danach pushen.",
             "memberReviewChanged": "Das Repository hat sich geändert. Vor dem nächsten Versuch die Ansicht aktualisieren und die Änderungen prüfen.",
             "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
             "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
-            "1406954883": "Alle Notizen löschen…",
             "conflictsSection": "Konflikte",
             "cc05b2d088": "In File Explorer öffnen",
             "03194cfff4": "Lokaler Sitzungsstatus, abgeleitet von einem hier geöffneten Konflikt.",

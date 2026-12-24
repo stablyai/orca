@@ -248,7 +248,7 @@ describe('hidden remote host integration across notifications, unread badge, act
   })
 
   it('switches away from an active workspace on a newly hidden host and persists hide/unhide', async () => {
-    const updateSettings = vi.fn(async (updates: Partial<GlobalSettings>) => {
+    const updateSettingsOrThrow = vi.fn(async (updates: Partial<GlobalSettings>) => {
       const current = useAppStore.getState().settings ?? createGlobalSettingsFixture()
       useAppStore.setState({
         settings: {
@@ -270,19 +270,19 @@ describe('hidden remote host integration across notifications, unread badge, act
       worktreesByRepo: { 'repo-remote': [remoteWorktree] },
       activeWorktreeId: remoteWorktree.id,
       activeWorkspaceExecutionHostId: 'runtime:env-prod',
-      updateSettings,
+      updateSettingsOrThrow,
       setActiveWorktree
     })
 
     await setRemoteHostHidden('runtime:env-prod', true)
-    expect(updateSettings).toHaveBeenCalledWith({
+    expect(updateSettingsOrThrow).toHaveBeenCalledWith({
       hiddenExecutionHostIds: ['runtime:env-prod']
     })
     expect(setActiveWorktree).toHaveBeenCalledWith(null)
     expect(useAppStore.getState().activeWorktreeId).toBeNull()
 
     await setRemoteHostHidden('runtime:env-prod', false)
-    expect(updateSettings).toHaveBeenLastCalledWith({
+    expect(updateSettingsOrThrow).toHaveBeenLastCalledWith({
       hiddenExecutionHostIds: []
     })
 
@@ -295,5 +295,57 @@ describe('hidden remote host integration across notifications, unread badge, act
     setActiveWorktree.mockClear()
     reconcileActiveWorkspaceForHiddenHosts()
     expect(setActiveWorktree).not.toHaveBeenCalled()
+  })
+
+  it('serializes concurrent hide/show toggles and skips reconciliation when persistence throws', async () => {
+    let releaseFirst: () => void = () => {}
+    let callCount = 0
+    const updateSettingsOrThrow = vi.fn(async (updates: Partial<GlobalSettings>) => {
+      callCount += 1
+      if (callCount === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve
+        })
+      }
+      const current = useAppStore.getState().settings ?? createGlobalSettingsFixture()
+      useAppStore.setState({
+        settings: {
+          ...current,
+          ...updates
+        }
+      })
+    })
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ hiddenExecutionHostIds: [] }),
+      repos: [remoteRepo],
+      worktreesByRepo: { 'repo-remote': [remoteWorktree] },
+      updateSettingsOrThrow
+    })
+
+    const first = setRemoteHostHidden('runtime:env-prod', true)
+    const second = setRemoteHostHidden('ssh:staging-box', true)
+    await Promise.resolve()
+    releaseFirst()
+    await Promise.all([first, second])
+
+    expect(useAppStore.getState().settings?.hiddenExecutionHostIds).toEqual([
+      'runtime:env-prod',
+      'ssh:staging-box'
+    ])
+
+    const setActiveWorktree = vi.fn(() => true)
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ hiddenExecutionHostIds: [] }),
+      activeWorktreeId: remoteWorktree.id,
+      activeWorkspaceExecutionHostId: 'runtime:env-prod',
+      updateSettingsOrThrow: vi.fn(async () => {
+        throw new Error('disk full')
+      }),
+      setActiveWorktree
+    })
+
+    await expect(setRemoteHostHidden('runtime:env-prod', true)).rejects.toThrow('disk full')
+    expect(setActiveWorktree).not.toHaveBeenCalled()
+    expect(useAppStore.getState().activeWorktreeId).toBe(remoteWorktree.id)
   })
 })

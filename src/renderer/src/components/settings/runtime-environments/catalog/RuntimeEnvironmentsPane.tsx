@@ -21,6 +21,8 @@ import { RuntimeDefaultHostFallback } from './runtime-default-host-fallback'
 import { RuntimeInstallServerDialog } from '../managed-servers/runtime-install-server-dialog'
 import { RuntimeServerList } from '../server-rows/runtime-server-list'
 import { RuntimeServerListHeader } from '../server-rows/runtime-server-list-header'
+import { HiddenRelayedWslHostsSection } from '../server-rows/HiddenRelayedWslHostsSection'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { RuntimeShareComputerSection } from '../pairing/runtime-share-computer-section'
 import { useRuntimeServersPage } from '../runtime-servers-page-context'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
@@ -201,22 +203,33 @@ export function RuntimeEnvironmentsPane({
     environment: PublicKnownRuntimeEnvironment,
     hidden: boolean
   ): void => {
-    void setRemoteHostHidden(toRuntimeExecutionHostId(environment.id), hidden).then(() => {
-      if (!mountedRef.current) {
-        return
+    void setRemoteHostHidden(toRuntimeExecutionHostId(environment.id), hidden).then(
+      () => {
+        if (!mountedRef.current) {
+          return
+        }
+        toast.success(
+          hidden
+            ? t(
+                'settings.remoteHosts.hiddenToast',
+                '{{name}} is hidden. Re-enable it anytime in Settings.',
+                { name: environment.name }
+              )
+            : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
+                name: environment.name
+              })
+        )
+      },
+      (err: unknown) => {
+        if (!mountedRef.current) {
+          return
+        }
+        toast.error(
+          readIpcErrorDetail(err) ??
+            t('settings.remoteHosts.toggleFailed', 'Failed to update host visibility')
+        )
       }
-      toast.success(
-        hidden
-          ? t(
-              'settings.remoteHosts.hiddenToast',
-              '{{name}} is hidden. Re-enable it anytime in Settings.',
-              { name: environment.name }
-            )
-          : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
-              name: environment.name
-            })
-      )
-    })
+    )
   }
 
   return (
@@ -292,6 +305,8 @@ export function RuntimeEnvironmentsPane({
 
       {/* Why gated on the managed API: WSL hosts, like managed servers, need the desktop. */}
       {managedCatalog.api ? <WslHostsSection onChanged={reloadAll} /> : null}
+
+      <HiddenRelayedWslHostsSection />
 
       <EphemeralVmRuntimesSection />
 

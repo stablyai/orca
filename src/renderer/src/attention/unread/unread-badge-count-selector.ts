@@ -27,23 +27,16 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { sameHiddenExecutionHostIds } from '../../../../shared/execution-host/hidden-remote-hosts'
 import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
+import { relayedWslHostsSnapshot } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 
 /** Inputs both counts read: which hosts the sidebar shows. */
 function sameHostScope(previous: AppState, next: AppState): boolean {
-  const prevHidden = previous.settings?.hiddenExecutionHostIds
   const nextHidden = next.settings?.hiddenExecutionHostIds
-  if (!sameHiddenExecutionHostIds(prevHidden, nextHidden)) {
-    return false
-  }
-  // Why gated on hidden hosts: a catalog edit when nothing is hidden cannot change hidden host expansion.
-  if (
-    nextHidden &&
-    nextHidden.length > 0 &&
-    previous.runtimeEnvironments !== next.runtimeEnvironments
-  ) {
-    return false
-  }
   return (
+    sameHiddenExecutionHostIds(previous.settings?.hiddenExecutionHostIds, nextHidden) &&
+    (!(nextHidden && nextHidden.length > 0) ||
+      previous.runtimeEnvironments === next.runtimeEnvironments) &&
     previous.workspaceHostScope === next.workspaceHostScope &&
     previous.visibleWorkspaceHostIds === next.visibleWorkspaceHostIds &&
     previous.settings?.activeRuntimeEnvironmentId === next.settings?.activeRuntimeEnvironmentId &&
@@ -99,9 +92,11 @@ function samePairings(
 /** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; addressed worktree writes update only the changed repo keys. */
 export function createUnreadBadgeCountSelector(): (
   state: AppState,
-  relayedWslCopies?: RelayedWslCopies
+  relayedWslCopies?: RelayedWslCopies,
+  relayedWslHosts?: ReadonlyMap<string, RelayedWslHostView>
 ) => number {
   let previousCopies: RelayedWslCopies | undefined
+  let previousRelayedHosts: ReadonlyMap<string, RelayedWslHostView> | undefined
   let previousState: AppState | undefined
   let pairingSlot: PairedDeviceIds | null = null
   let pairings: ReadonlyMap<string, string> | null = null
@@ -114,7 +109,7 @@ export function createUnreadBadgeCountSelector(): (
   let keptParentCount = 0
   let folderCount = 0
 
-  return (state, relayedWslCopies) => {
+  return (state, relayedWslCopies, relayedWslHosts) => {
     const previous = previousState
     const statePairingSlot = state.hideWorkspacesFromOtherDevices
       ? state.pairedDeviceIdByEnvironmentId
@@ -127,12 +122,16 @@ export function createUnreadBadgeCountSelector(): (
       pairingSlot = statePairingSlot
       pairings = next
     }
+    const hasHiddenHosts = (state.settings?.hiddenExecutionHostIds?.length ?? 0) > 0
+    const relayedHosts = hasHiddenHosts ? (relayedWslHosts ?? relayedWslHostsSnapshot()) : undefined
     const scopeStale =
       previous === undefined ||
       pairingsChanged ||
       previousCopies !== relayedWslCopies ||
+      previousRelayedHosts !== relayedHosts ||
       !sameHostScope(previous, state)
     previousCopies = relayedWslCopies
+    previousRelayedHosts = relayedHosts
     const reposStale = previous === undefined || scopeStale || previous.repos !== state.repos
     const worktreesStale =
       previous === undefined ||

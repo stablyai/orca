@@ -302,6 +302,9 @@ export function createNotificationDeliveryService(
                 ) {
                   return { delivered: false, reason: 'already-read' } as const
                 }
+                if (deps.isHostHidden?.(request) === true) {
+                  return { delivered: false, reason: 'host-muted' } as const
+                }
                 if (authorization === 'denied' || authorization === 'not-determined') {
                   deps.recordDeliveryOutcome('failed')
                   return { delivered: false, reason: 'blocked-by-system' } as const

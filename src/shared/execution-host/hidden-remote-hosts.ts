@@ -57,6 +57,37 @@ export function sameHiddenExecutionHostIds(
   return left.length === right.length && left.every((id, index) => id === right[index])
 }
 
+function expandManagedHostPairs(
+  ids: Set<ExecutionHostId>,
+  runtimeEnvironments: readonly ManagedOrcadEnvironmentSummary[] | undefined
+): void {
+  if (!runtimeEnvironments || runtimeEnvironments.length === 0) {
+    return
+  }
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const environment of runtimeEnvironments) {
+      const sshTargetId = getManagedOrcadSshTargetId(environment)
+      if (!sshTargetId) {
+        continue
+      }
+      const runtimeHostId = toRuntimeExecutionHostId(environment.id.trim())
+      const sshHostId = toSshExecutionHostId(sshTargetId)
+      if (ids.has(runtimeHostId) || ids.has(sshHostId)) {
+        if (!ids.has(runtimeHostId)) {
+          ids.add(runtimeHostId)
+          changed = true
+        }
+        if (!ids.has(sshHostId)) {
+          ids.add(sshHostId)
+          changed = true
+        }
+      }
+    }
+  }
+}
+
 /** Expand saved hidden IDs across managed SSH ↔ Orca server pairs and relayed WSL children. */
 export function getHiddenExecutionHostIdSet(
   settings: Pick<HiddenRemoteHostSettings, 'hiddenExecutionHostIds'> | null | undefined,
@@ -79,18 +110,7 @@ export function getHiddenExecutionHostIdSet(
   if (hidden.size === 0) {
     return EMPTY_HIDDEN_HOST_ID_SET
   }
-  for (const environment of options?.runtimeEnvironments ?? []) {
-    const sshTargetId = getManagedOrcadSshTargetId(environment)
-    if (!sshTargetId) {
-      continue
-    }
-    const runtimeHostId = toRuntimeExecutionHostId(environment.id.trim())
-    const sshHostId = toSshExecutionHostId(sshTargetId)
-    if (hidden.has(runtimeHostId) || hidden.has(sshHostId)) {
-      hidden.add(runtimeHostId)
-      hidden.add(sshHostId)
-    }
-  }
+  expandManagedHostPairs(hidden, options?.runtimeEnvironments)
   for (const relayed of options?.relayedWslHosts ?? []) {
     const parentHostId = toRuntimeExecutionHostId(relayed.pairedEnvironmentId)
     if (hidden.has(parentHostId)) {
@@ -143,18 +163,7 @@ export function expandHiddenToggleHostIds(
     return []
   }
   const ids = new Set<ExecutionHostId>([canonical])
-  for (const environment of runtimeEnvironments ?? []) {
-    const sshTargetId = getManagedOrcadSshTargetId(environment)
-    if (!sshTargetId) {
-      continue
-    }
-    const runtimeHostId = toRuntimeExecutionHostId(environment.id.trim())
-    const sshHostId = toSshExecutionHostId(sshTargetId)
-    if (ids.has(runtimeHostId) || ids.has(sshHostId)) {
-      ids.add(runtimeHostId)
-      ids.add(sshHostId)
-    }
-  }
+  expandManagedHostPairs(ids, runtimeEnvironments)
   return [...ids]
 }
 

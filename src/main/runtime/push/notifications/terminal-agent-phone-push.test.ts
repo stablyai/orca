@@ -150,4 +150,51 @@ describe('TerminalAgentPhonePush approval titles', () => {
     expect(fallback.dispatched).toHaveLength(1)
     expect(fallback.dispatched[0].body).toBe('repo · Captured title')
   })
+
+  it('suppresses mobile pushes when the workspace host is hidden', () => {
+    const dispatched: MobileNotificationDispatchEvent[] = []
+    let currentRow: AgentStatusIpcPayload = { ...doneRow(), connectionId: 'prod-box' }
+    const push = new TerminalAgentPhonePush({
+      hasWindow: () => false,
+      readNotificationSettings: () => ({
+        ...getDefaultNotificationSettings(),
+        enabled: true,
+        agentNeedsInput: true,
+        agentTaskComplete: true
+      }),
+      readWorkspaceLabels: () => ({ repoLabel: 'repo', worktreeLabel: 'wt' }),
+      isWorkspaceMuted: () => false,
+      isHostHidden: (hostId) => hostId === 'ssh:prod-box',
+      readOrchestration: () => undefined,
+      readTerminalTitle: () => APPROVAL_TITLE,
+      readHookRow: () => currentRow,
+      dispatch: (event) => dispatched.push(event),
+      onClientEvent: () => () => {},
+      setTimer: () => ({ cancel: () => {} }),
+      now: () => 1_000_000
+    })
+
+    push.observe({
+      kind: 'moved',
+      paneKey: PANE_KEY,
+      workspace: { worktreeId: WORKTREE_ID, sshHostId: 'ssh:prod-box' },
+      from: 'working',
+      to: 'done',
+      at: 1_000_000,
+      transition: 'turn-finished'
+    })
+    expect(dispatched).toHaveLength(0)
+
+    currentRow = doneRow()
+    push.observe({
+      kind: 'moved',
+      paneKey: PANE_KEY,
+      workspace: { worktreeId: WORKTREE_ID, sshHostId: null },
+      from: 'working',
+      to: 'done',
+      at: 1_000_000,
+      transition: 'turn-finished'
+    })
+    expect(dispatched).toHaveLength(1)
+  })
 })

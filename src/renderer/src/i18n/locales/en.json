@@ -3559,7 +3559,9 @@
       "shownToast": "{{name}} is visible again.",
       "showHost": "Show host",
       "hideHost": "Hide host",
-      "hiddenChip": "Hidden"
+      "hiddenChip": "Hidden",
+      "toggleFailed": "Failed to update host visibility",
+      "hiddenRelayedTitle": "Hidden WSL hosts on paired servers"
     }
   },
   "menu": {

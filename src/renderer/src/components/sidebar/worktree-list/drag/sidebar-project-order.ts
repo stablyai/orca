@@ -12,11 +12,6 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-commit'
-import {
-  filterProjectGroupsForHiddenHosts,
-  filterReposForHiddenHosts,
-  useHiddenExecutionHostIds
-} from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 type Catalog = Pick<RepoSlice, 'repos' | 'projectGroups'>
 type Drop =
@@ -74,17 +69,8 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
 }
 
 export function useSidebarProjectOrder() {
-  const rawRepos = useAppStoreKey('repos')
-  const rawProjectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
-  const hiddenHostIds = useHiddenExecutionHostIds()
-  const repos = useMemo(
-    () => filterReposForHiddenHosts(rawRepos, hiddenHostIds),
-    [rawRepos, hiddenHostIds]
-  )
-  const projectGroups = useMemo(
-    () => filterProjectGroupsForHiddenHosts(rawProjectGroups, hiddenHostIds),
-    [rawProjectGroups, hiddenHostIds]
-  )
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
   const catalog = useMemo(() => ({ repos, projectGroups }), [repos, projectGroups])
   // Keep the save queue's rollback snapshots free of unconfirmed ranks.
   const [shown, show] = useOptimistic(catalog, previewOrder)

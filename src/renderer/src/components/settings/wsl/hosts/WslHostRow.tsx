@@ -246,7 +246,6 @@ export function WslHostRow({
             type="button"
             size="xs"
             variant="outline"
-            disabled={connectingId !== null}
             onClick={() => onToggleHidden(environment, false)}
           >
             {t('settings.remoteHosts.showHost', 'Show host')}
@@ -318,10 +317,7 @@ export function WslHostRow({
             </DropdownMenuItem>
           )}
           {onToggleHidden ? (
-            <DropdownMenuItem
-              disabled={connectingId !== null}
-              onSelect={() => onToggleHidden(environment, !isHidden)}
-            >
+            <DropdownMenuItem onSelect={() => onToggleHidden(environment, !isHidden)}>
               {isHidden ? <Eye /> : <EyeOff />}
               {isHidden
                 ? t('settings.remoteHosts.showHost', 'Show host')

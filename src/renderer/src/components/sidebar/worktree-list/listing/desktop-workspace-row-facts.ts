@@ -1,6 +1,7 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import {
   getWorktreeExecutionHostId,
+  normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -53,7 +54,10 @@ export function buildDesktopWorkspaceRowFactReader(
 ): WorkspaceRowFactReader<Worktree> {
   const hostId = (worktree: Worktree): ExecutionHostId | null => {
     const repo = inputs.repoMap.get(worktree.repoId)
-    return repo ? getWorktreeExecutionHostId(worktree, repo, inputs.defaultHostId) : null
+    if (repo) {
+      return getWorktreeExecutionHostId(worktree, repo, inputs.defaultHostId)
+    }
+    return normalizeExecutionHostId(worktree.hostId)
   }
   const ownership = inputs.windowOwnership
   const thisWindowKey = inputs.thisWindowKey ?? MAIN_WINDOW_KEY

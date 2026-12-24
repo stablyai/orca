@@ -25,6 +25,7 @@ import { botItemsInNeedsYou } from './activity-inbox-bot-item-reads'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -40,6 +41,7 @@ export type ActivityInboxBotSources = {
   /** Bots with items in Needs you; their items are read, since read items stay listed until cleared. */
   bots: ActivityInboxBot[]
   requests: readonly HostAccessRequest[]
+  hiddenHostIds: ReadonlySet<ExecutionHostId>
 }
 
 const NO_REQUESTS: readonly HostAccessRequest[] = []
@@ -59,7 +61,7 @@ export function useActivityInboxBotSources(): ActivityInboxBotSources {
     [botsEnabled, botsKey, allBots, hiddenHostIds]
   )
   const requests = useLiveAccessRequests()
-  return { bots, requests: botsEnabled ? requests : NO_REQUESTS }
+  return { bots, requests: botsEnabled ? requests : NO_REQUESTS, hiddenHostIds }
 }
 
 /**

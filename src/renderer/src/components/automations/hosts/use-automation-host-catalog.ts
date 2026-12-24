@@ -4,8 +4,13 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
+import {
+  ALL_AUTOMATION_HOSTS_FILTER,
+  automationHostFilterStableKey,
+  type AutomationHostFilter
+} from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import { buildAutomationHostCatalog } from './automation-host-catalog'
 import { subscribeAutomationHostInvalidation } from './automation-host-invalidation-window-events'
 import { buildAutomationHostCatalogSource } from './automation-host-catalog-source'
@@ -24,8 +29,11 @@ import type {
   AutomationHostCatalog,
   AutomationHostCatalogEntry
 } from './automation-host-catalog-types'
-import { automationHostFilterStableKey } from '../../../../../shared/automations/ownership/automation-host-filter'
-import { automationHostKeysWithRows } from './automation-host-filter-entries'
+import {
+  automationHostKeysWithRows,
+  filterAutomationHostCatalogForHiddenHosts,
+  isAutomationCatalogRefHidden
+} from './automation-host-filter-entries'
 import {
   foldDesktopHostFilter,
   resolveAutomationHostFilter,
@@ -85,6 +93,7 @@ export function useAutomationHostCatalog(
   const settings = useAppStoreKey('settings')
   const repos = useAppStoreKey('repos')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const automationHostFilter = useAppStoreKey('automationHostFilter')
   const setAutomationHostFilter = appStoreActions.setAutomationHostFilter
   const openSettingsPage = appStoreActions.openSettingsPage
@@ -139,10 +148,16 @@ export function useAutomationHostCatalog(
     desktopSshGenerations,
     runtimeEnvironments
   })
-  const hostFilter = useMemo(
-    () => foldDesktopHostFilter(automationHostFilter, sourceState.desktopAliasEnvironmentId),
-    [automationHostFilter, sourceState.desktopAliasEnvironmentId]
-  )
+  const hostFilter = useMemo(() => {
+    const folded = foldDesktopHostFilter(
+      automationHostFilter,
+      sourceState.desktopAliasEnvironmentId
+    )
+    if (folded.kind === 'host' && isAutomationCatalogRefHidden(folded.host, hiddenHostIds)) {
+      return ALL_AUTOMATION_HOSTS_FILTER
+    }
+    return folded
+  }, [automationHostFilter, hiddenHostIds, sourceState.desktopAliasEnvironmentId])
   const selectedStableKey = automationHostFilterStableKey(hostFilter)
   // Include the persisted selection so a removed-but-selected host remains projected until resolution decides its fate.
   const referencedStableKeys = useMemo(
@@ -156,16 +171,27 @@ export function useAutomationHostCatalog(
   const languageRevision = useUiLanguageRevision()
   const queryCatalog = useMemo(
     () =>
-      buildAutomationHostCatalog(
-        buildAutomationHostCatalogSource({
-          ...sourceState,
-          desktopLabel,
-          orphanCount,
-          referencedStableKeys
-        })
+      filterAutomationHostCatalogForHiddenHosts(
+        buildAutomationHostCatalog(
+          buildAutomationHostCatalogSource({
+            ...sourceState,
+            desktopLabel,
+            orphanCount,
+            referencedStableKeys
+          })
+        ),
+        hiddenHostIds
       ),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- cacheVersion is the cache's change signal: orphan counts only exist in committed answers, so the catalog re-reads them when the cache moves. Ordering collates in the UI language.
-    [cacheVersion, desktopLabel, orphanCount, referencedStableKeys, sourceState, languageRevision]
+    [
+      cacheVersion,
+      desktopLabel,
+      hiddenHostIds,
+      orphanCount,
+      referencedStableKeys,
+      sourceState,
+      languageRevision
+    ]
   )
 
   // Apply by complete generation/scheduler signature, not catalog identity; label/health changes must not cancel work.

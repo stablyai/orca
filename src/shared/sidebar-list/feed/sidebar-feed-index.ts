@@ -7,6 +7,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
+import { isExecutionHostHidden } from '../../execution-host/hidden-remote-hosts'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../repository/repo-types'
 import {
@@ -109,7 +110,7 @@ export function buildFeedHostOptions(
     hostLabelOverrides: view.hostLabelOverrides,
     localHostLabel: view.localHostLabel,
     localHostLabelIsDefault: true
-  })
+  }).filter((host) => !view.hiddenHostIds || !isExecutionHostHidden(host.id, view.hiddenHostIds))
 }
 
 /** The feed's workspaces indexed the way the builder reads them; one read serves order and plan. */

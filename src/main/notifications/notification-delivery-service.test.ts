@@ -147,3 +147,44 @@ it('silences notifications, tray attention, and mobile fanout for hidden remote 
   expect(setTrayAttention).toHaveBeenCalledWith(true)
   expect(deliverNative).toHaveBeenCalledOnce()
 })
+
+it('suppresses macOS native delivery if the host becomes hidden while awaiting authorization', async () => {
+  let hostHidden = false
+  let resolveAuth: (status: 'authorized') => void = () => {}
+  const deliverNative = vi.fn(() => ({ delivered: true }) as const)
+  const recordDeliveryOutcome = vi.fn()
+  const service = createNotificationDeliveryService({
+    readNotificationSettings: () => getDefaultNotificationSettings(),
+    isHostHidden: () => hostHidden,
+    findActiveWindow: () => null,
+    isWindowVisible: () => false,
+    isAppFocused: () => false,
+    setTrayAttention: () => {},
+    isNotificationSupported: () => true,
+    dispatchMobileNotification: () => {},
+    readAuthorizationStatus: () =>
+      new Promise((resolve) => {
+        resolveAuth = resolve
+      }),
+    recordDeliveryOutcome,
+    deliverNative,
+    platform: 'darwin',
+    now: () => 200
+  })
+
+  const pendingDelivery = service.dispatch({
+    source: 'agent-task-complete',
+    agentState: 'done',
+    executionHost: 'runtime:env-prod',
+    workspaceExecutionHostId: 'runtime:env-prod',
+    notificationSourceId: 'runtime:env-prod',
+    worktreeId: 'repo-remote::/srv/wt'
+  })
+
+  hostHidden = true
+  resolveAuth('authorized')
+
+  await expect(pendingDelivery).resolves.toEqual({ delivered: false, reason: 'host-muted' })
+  expect(deliverNative).not.toHaveBeenCalled()
+  expect(recordDeliveryOutcome).not.toHaveBeenCalled()
+})

@@ -131,15 +131,23 @@ export function HostSectionHeaderMenuBody({
 
   const handleHide = useCallback(() => {
     const label = translateHostDisplayLabel(row)
-    void setRemoteHostHidden(row.hostId, true).then(() => {
-      toast.success(
-        translate(
-          'settings.remoteHosts.hiddenToast',
-          '{{name}} is hidden. Re-enable it anytime in Settings.',
-          { name: label }
+    void setRemoteHostHidden(row.hostId, true).then(
+      () => {
+        toast.success(
+          translate(
+            'settings.remoteHosts.hiddenToast',
+            '{{name}} is hidden. Re-enable it anytime in Settings.',
+            { name: label }
+          )
         )
-      )
-    })
+      },
+      (err: unknown) => {
+        toast.error(
+          readIpcErrorDetail(err) ??
+            translate('settings.remoteHosts.toggleFailed', 'Failed to update host visibility')
+        )
+      }
+    )
   }, [row])
 
   const runSshAction = useCallback(

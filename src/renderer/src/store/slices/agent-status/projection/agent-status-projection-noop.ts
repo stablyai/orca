@@ -72,7 +72,9 @@ export function isAgentStatusProjectionNoop(
     state.repos !== previous.repos ||
     selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous) ||
     selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
-    state.projectGroups !== previous.projectGroups
+    state.projectGroups !== previous.projectGroups ||
+    state.settings !== previous.settings ||
+    state.runtimeEnvironments !== previous.runtimeEnvironments
   ) {
     return false
   }

@@ -75,6 +75,8 @@ export type SidebarFeedView = {
   localHostLabel: string
   /** The desktop window's own saved host order, which it writes; a phone reads the host's. */
   workspaceHostOrder?: readonly ExecutionHostId[]
+  /** Remote hosts hidden on this client; not a sidebar filter, so Clear filters never lifts it. */
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 }
 
 /** The catalog the feed does not carry: every host's repos (repo.list), groups and projects. */
@@ -173,6 +175,7 @@ export function planSidebarFeedRows(
     facts: {
       isArchived: (worktree) => worktree.isArchived,
       ...hiddenProjectRowFacts(hiddenProjects),
+      hiddenHostIds: view.hiddenHostIds,
       isFolderWorkspace: () => false,
       repoId: (worktree) => worktree.repoId,
       hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),
@@ -210,9 +213,12 @@ export function planSidebarFeedRows(
     view.workspaceHostScope
   )
   const pendingCreations = feedPendingCreations(domains, index, projectWindowScope)
-  const scopedRepos = projectWindowScope
-    ? filterReposForProjectWindow(repos, projectWindowScope)
-    : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  const scopedRepos = filterReposForVisibleHosts(
+    projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos,
+    projectWindowScope ? null : visibleHostIdSet,
+    defaultHostId,
+    view.hiddenHostIds
+  )
   const visibleRepos = ownershipFilter.filterRepos(
     scopedRepos,
     () => ({
@@ -229,6 +235,7 @@ export function planSidebarFeedRows(
     scopedRepos: visibleRepos,
     botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
     visibleHostIdSet,
+    hiddenHostIds: view.hiddenHostIds,
     defaultHostId,
     hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
     pairedDeviceIdsByEnvironment
@@ -292,6 +299,9 @@ export function planSidebarFeedRows(
     filterRepoIds: effectiveFilters.filterRepoIds,
     hiddenProjects
   })
+  const hostOrder = normalizeExecutionHostOrder(
+    view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder
+  )
   return {
     visibleWorktrees,
     plan,
@@ -300,14 +310,11 @@ export function planSidebarFeedRows(
     placeholderRepoIds,
     visibleProjectGroups,
     visibleFolderWorkspaces,
-    orderedHostOptions: orderHostSectionOptions(
-      hostOptions,
-      normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
-    ),
-    hostScoped: projectWindowScope
-      ? false
-      : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-        view.visibleWorkspaceHostIds !== null,
+    orderedHostOptions: orderHostSectionOptions(hostOptions, hostOrder),
+    hostScoped:
+      !projectWindowScope &&
+      (view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
+        view.visibleWorkspaceHostIds !== null),
     ...(projectWindowScope ? { projectWindowScope } : {})
   }
 }

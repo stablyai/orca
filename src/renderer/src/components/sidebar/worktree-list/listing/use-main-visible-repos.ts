@@ -22,6 +22,7 @@ export function useMainVisibleRepos(args: {
   repos: readonly Repo[]
   filterState: SidebarWorktreeFilters['filterState']
   defaultHostId: ExecutionHostId
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   index: SidebarFeedIndex
   domains: SidebarFeedDomains
   botListedWorktreeIdentities: ReadonlySet<string>
@@ -32,6 +33,7 @@ export function useMainVisibleRepos(args: {
   const {
     repos,
     defaultHostId,
+    hiddenHostIds,
     index,
     domains,
     botListedWorktreeIdentities,
@@ -45,9 +47,10 @@ export function useMainVisibleRepos(args: {
       filterReposForVisibleHosts(
         repos,
         getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
-        defaultHostId
+        defaultHostId,
+        hiddenHostIds
       ),
-    [repos, visibleWorkspaceHostIds, workspaceHostScope, defaultHostId]
+    [repos, visibleWorkspaceHostIds, workspaceHostScope, defaultHostId, hiddenHostIds]
   )
   return useReusedArrayIdentity(
     useMemo(

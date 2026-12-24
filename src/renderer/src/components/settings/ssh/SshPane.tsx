@@ -257,22 +257,35 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   }
 
   const handleToggleHidden = (target: SshTarget, hidden: boolean): void => {
-    void setRemoteHostHidden(toSshExecutionHostId(target.id), hidden).then(() => {
-      if (!mountedRef.current) {
-        return
+    void setRemoteHostHidden(toSshExecutionHostId(target.id), hidden).then(
+      () => {
+        if (!mountedRef.current) {
+          return
+        }
+        toast.success(
+          hidden
+            ? t(
+                'settings.remoteHosts.hiddenToast',
+                '{{name}} is hidden. Re-enable it anytime in Settings.',
+                { name: target.label }
+              )
+            : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
+                name: target.label
+              })
+        )
+      },
+      (err: unknown) => {
+        if (!mountedRef.current) {
+          return
+        }
+        toast.error(
+          extractIpcErrorMessage(
+            err,
+            t('settings.remoteHosts.toggleFailed', 'Failed to update host visibility')
+          )
+        )
       }
-      toast.success(
-        hidden
-          ? t(
-              'settings.remoteHosts.hiddenToast',
-              '{{name}} is hidden. Re-enable it anytime in Settings.',
-              { name: target.label }
-            )
-          : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
-              name: target.label
-            })
-      )
-    })
+    )
   }
 
   const cancelForm = (): void => {

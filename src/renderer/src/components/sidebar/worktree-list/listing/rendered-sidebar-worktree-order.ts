@@ -126,7 +126,7 @@ export function computeRenderedSidebarRows(
   const effectiveCollapsedGroups = projectWindowScope
     ? filterCollapsedGroupsForProjectWindow(collapsedGroups, projectWindowScope)
     : collapsedGroups
-  const hiddenHostIds = projectWindowScope ? undefined : readHiddenExecutionHostIdSet(state)
+  const hiddenHostIds = readHiddenExecutionHostIdSet(state)
   const hostVisibleRepos = filterReposForVisibleHosts(
     effectiveRepos,
     visibleHostIdSet,
@@ -222,7 +222,7 @@ export function computeRenderedSidebarRows(
     worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
     projectGroups: projectWindowScope
-      ? scopedProjectGroups
+      ? filterProjectGroupsForVisibleHosts(scopedProjectGroups, null, defaultHostId, hiddenHostIds)
       : withoutPoppedOutProjectGroups(
           filterProjectGroupsForVisibleHosts(
             projectGroups,
