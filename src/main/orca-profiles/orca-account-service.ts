@@ -1,7 +1,7 @@
 import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
 import type {
   AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+  DesktopAccountDeletionStartResult
 } from '../../shared/orca-profiles/account-deletion'
 import type {
   ConnectCurrentOrcaProfileResult,
@@ -167,7 +167,10 @@ export class OrcaAccountService {
     return previewCurrentOrcaAccountDeletion(this.userDataPath())
   }
 
-  accountDeletionStart(email: string, expectedUserId: string): Promise<AccountDeletionStartResult> {
+  accountDeletionStart(
+    email: string,
+    expectedUserId: string
+  ): Promise<DesktopAccountDeletionStartResult> {
     return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
   }
 

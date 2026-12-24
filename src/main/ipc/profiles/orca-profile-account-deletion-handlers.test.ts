@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import type {
   AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+  DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
 
@@ -64,7 +64,9 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   let getAuthStatus: ReturnType<typeof vi.fn<() => OrcaProfileAuthStatus>>
   let accountDeletionPreview: ReturnType<typeof vi.fn<() => Promise<AccountDeletionPreviewResult>>>
   let accountDeletionStart: ReturnType<
-    typeof vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>
+    typeof vi.fn<
+      (email: string, expectedUserId: string) => Promise<DesktopAccountDeletionStartResult>
+    >
   >
 
   beforeEach(() => {
@@ -84,7 +86,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
     getAuthStatus = vi.fn<() => OrcaProfileAuthStatus>(() => SIGNED_IN_AUTH_STATUS)
     accountDeletionPreview = vi.fn<() => Promise<AccountDeletionPreviewResult>>()
     accountDeletionStart =
-      vi.fn<(email: string, expectedUserId: string) => Promise<AccountDeletionStartResult>>()
+      vi.fn<(email: string, expectedUserId: string) => Promise<DesktopAccountDeletionStartResult>>()
     registerOrcaProfileAccountDeletionHandlers(
       { getAuthStatus, accountDeletionPreview, accountDeletionStart },
       {
