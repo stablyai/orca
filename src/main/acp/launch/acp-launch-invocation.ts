@@ -67,7 +67,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     hostMcpConfigAbsent?: true
     /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
     appBoundGrants?: true
-    /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
+    /** Orca-delivered MCP server identity, plus the gateway identity for DSH relays. */
     toolsKey?: string
     /** The saved model the launch line carries. */
     launchModel?: string

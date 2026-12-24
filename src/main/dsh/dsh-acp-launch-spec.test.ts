@@ -16,6 +16,8 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
 import { assertAcpLaunchAllowed } from '../acp/launch/acp-launch-invocation'
+import { acpKeptLaunchStale, acpRelayLaunchIdentity } from '../acp/process/acp-kept-agent'
+import { splitAccountNote } from '../acp/session/start/acp-restart-account'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import {
   acpPermissionModeRequiresAcquisition,
@@ -126,6 +128,46 @@ describe('DSH ACP environment isolation (#58846)', () => {
 })
 
 describe('DSH local gateway', () => {
+  it('replaces a reattached DSH process when its gateway or credential has changed', async () => {
+    const gateway: DshLocalGateway = {
+      enabled: true,
+      baseUrl: 'http://localhost:8080/v1',
+      api: 'openai-completions',
+      model: 'test'
+    }
+    const prepare = async (route: DshLocalGateway, key: string) => {
+      const launch = await resolveDshLaunch({
+        root: tempDir('dsh-kept-'),
+        sessionId: 'kept',
+        gateway: route,
+        inheritedEnv: {},
+        launchEnv: { ORCA_DSH_GATEWAY_API_KEY: key }
+      })
+      await launch.release?.()
+      return launch
+    }
+    const original = await prepare(gateway, 'relay-test-secret')
+    const { note } = acpRelayLaunchIdentity(DSH_LAUNCH_SPEC, original)
+    expect(note).not.toMatch(/relay-test-secret|localhost/)
+    const kept = splitAccountNote(note).note
+    const stale = async (route: DshLocalGateway, key = 'relay-test-secret') =>
+      acpKeptLaunchStale(await prepare(route, key), true, kept)
+    expect(await stale(gateway, '  relay-test-secret  ')).toBe(false)
+    expect(await stale(gateway, 'rotated-test')).toBe(true)
+    expect(await stale(gateway, '')).toBe(true)
+    expect(await stale({ ...gateway, baseUrl: 'http://localhost:9000/v1' })).toBe(true)
+    expect(await stale({ ...gateway, model: 'other' })).toBe(true)
+    expect(await stale({ ...gateway, api: 'openai-responses' })).toBe(true)
+    const disabled = await prepare({ ...gateway, enabled: false }, '')
+    const offNote = splitAccountNote(acpRelayLaunchIdentity(DSH_LAUNCH_SPEC, disabled).note).note
+    expect(acpKeptLaunchStale(disabled, true, kept)).toBe(true)
+    expect(acpKeptLaunchStale(disabled, true, offNote)).toBe(false)
+    expect(acpKeptLaunchStale(disabled, true, 'ask tools=none')).toBe(true)
+    expect(acpKeptLaunchStale(original, true, offNote)).toBe(true)
+    expect(acpKeptLaunchStale(original, true, 'ask tools=none')).toBe(true)
+    expect(acpKeptLaunchStale(original, false, undefined)).toBe(false)
+  })
+
   it.each(['host', 'agent'])(
     'keeps the validated %s key through project env merging',
     async (source) => {

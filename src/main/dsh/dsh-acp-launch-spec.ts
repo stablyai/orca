@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import {
   isValidEnvironmentVariableName,
   readEnvironmentVariable

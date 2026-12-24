@@ -144,7 +144,8 @@ export async function acpChildKeptLaunchOutgrown(
   // agent, or the host's tools changed since launch) and it owes no work that would keep it.
   if (kept && (kept.freshOwed || toolsOutdated)) {
     if (await owesWork()) {
-      return false
+      // Keep the old turn alive without sending a new one to a potentially retired gateway.
+      return session?.spec.agent === 'dsh' && kept.freshOwed ? 'pending' : false
     }
     await kept.replaySettled()
     if (session && ompHasUnknownBackgroundWork(session)) {

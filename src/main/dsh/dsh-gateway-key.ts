@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import {
   DSH_GATEWAY_KEY_ENV,
   dshGatewayInheritsShellKey,
@@ -5,6 +6,7 @@ import {
 } from '#shared/settings/dsh-local-gateway'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { mcpServerSetKeySecret } from '../mcp-servers/mcp-server-set-key-secret'
 import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { cachedLoginShellVariable } from '../startup/shell-environment/login-shell-environment-cache'
 
@@ -15,6 +17,18 @@ type GatewayKeySettings = Pick<
 
 export function gatewayKeyOverride(settings: GatewayKeySettings): string | undefined {
   return readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
+}
+
+/** A kept process reads its original patch. Keep both the route and the credential out of its note. */
+export async function dshGatewayRelayKey(env: Readonly<Record<string, string>>): Promise<string> {
+  const route = env.ORCA_DSH_GATEWAY
+  if (!route) {
+    return 'off'
+  }
+  return createHmac('sha256', await mcpServerSetKeySecret())
+    .update(JSON.stringify(['dsh-gateway', route, env[DSH_GATEWAY_KEY_ENV]]))
+    .digest('hex')
+    .slice(0, 32)
 }
 
 /** Compare the prepared key at dispatch without starting another shell capture. */
