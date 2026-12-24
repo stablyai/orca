@@ -137,7 +137,7 @@ async function interruptFlood(
     session,
     events,
     'flood',
-    `sh -c 'trap "printf ZZ\\"\\"INT; exit" INT; printf ZZ\\"\\"GO; while :; do cat ${path}; done'\r`,
+    `sh -c 'trap "printf ZZ\\"\\"INT; exit" INT; printf ZZ""GO; while :; do cat ${path}; done'\r`,
     'ZZGO'
   )
   await started
