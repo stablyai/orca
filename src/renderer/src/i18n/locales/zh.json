@@ -6806,7 +6806,6 @@
             "earlierReading": "较早的读数：{{time}}",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
-            "resetsNow": "现在重置",
             "refreshProvider": "刷新 {{provider}} 用量",
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6974,8 +6973,6 @@
             "accounts": "账户"
           },
           "InlineUsageBars": {
-            "now": "现在",
-            "resetsNow": "现在重置",
             "resetsIn": "{{duration}}后重置"
           },
           "UsageDisplayToggle": {
@@ -30971,6 +30968,16 @@
       "keywordClipboard": "剪贴板",
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android 图形",
+      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“AVD 设置”始终遵循各设备自身的图形模式。“自动”也是如此，但在 macOS 上，如果设备的模式为自动或未设置，则使用主机 GPU。",
+      "gpuAuto": "自动",
+      "gpuHost": "主机 GPU",
+      "gpuAvd": "AVD 设置",
+      "androidGpuSearch": "选择是否使用主机 GPU 渲染 Android 虚拟设备。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "渲染器"
     },
     "iosClipboard": {
       "label": "从 iOS Simulator 复制到此计算机",
