@@ -2,7 +2,10 @@ import {
   getStandardEmojiShortcodeEntries,
   type StandardEmojiShortcodeEntry
 } from '../../../../../shared/text/emoji-shortcode-catalog'
-import { isWorkspaceEmojiShortcodeDatasetLoaded } from './workspace-emoji-shortcode-dataset'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset
+} from './workspace-emoji-shortcode-dataset'
 
 export type ActiveWorkspaceEmojiShortcode = {
   end: number
@@ -27,6 +30,9 @@ function exactShortcodeIndex(): ReadonlyMap<string, StandardEmojiShortcodeEntry>
   )
   return exactShortcode
 }
+
+// Shortcodes the user finished while the dataset was loading; any other literal shortcode stays text.
+const typedBeforeLoad = new Set<string>()
 
 // Lower tiers rank first, so `korea` surfaces `south_korea` above `dishwasher`-style incidental hits.
 const MATCH_TIER = { exact: 0, prefix: 1, wordStart: 2, substring: 3 } as const
@@ -99,17 +105,15 @@ export function replaceCompletedWorkspaceEmojiShortcode(
   value: string,
   cursor: number | null
 ): WorkspaceEmojiReplacement | null {
-  // Callers re-run this once the dataset loads so a shortcode typed meanwhile still completes.
-  if (
-    cursor === null ||
-    cursor < 0 ||
-    cursor > value.length ||
-    !isWorkspaceEmojiShortcodeDatasetLoaded()
-  ) {
+  if (cursor === null || cursor < 0 || cursor > value.length) {
     return null
   }
   const match = value.slice(0, cursor).match(/(^|\s):([a-z0-9_+-]{1,40}):$/i)
   if (!match) {
+    return null
+  }
+  if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+    typedBeforeLoad.add(match[2].toLowerCase())
     return null
   }
   const suggestion = exactShortcodeIndex().get(match[2].toLowerCase())
@@ -118,6 +122,74 @@ export function replaceCompletedWorkspaceEmojiShortcode(
   }
   const start = cursor - match[2].length - 2
   return replaceWorkspaceEmojiRange(value, start, cursor, suggestion.emoji)
+}
+
+const COMPLETE_SHORTCODES = /(^|\s):([a-z0-9_+-]{1,40}):/gi
+const SAVE_WAIT_MS = 3_000
+
+/** Completes the shortcodes finished before the dataset loaded, wherever the caret is now. */
+export function completeWorkspaceEmojiShortcodesTypedBeforeLoad(
+  value: string,
+  cursor: number | null = null
+): WorkspaceEmojiReplacement | null {
+  if (typedBeforeLoad.size === 0 || !isWorkspaceEmojiShortcodeDatasetLoaded()) {
+    return null
+  }
+  let nextCursor = cursor ?? value.length
+  let shift = 0
+  const nextValue = value.replace(
+    COMPLETE_SHORTCODES,
+    (literal, lead: string, name: string, index: number) => {
+      const shortcode = name.toLowerCase()
+      const emoji = typedBeforeLoad.has(shortcode)
+        ? exactShortcodeIndex().get(shortcode)?.emoji
+        : undefined
+      if (!emoji) {
+        return literal
+      }
+      const start = index + lead.length + shift
+      const end = index + literal.length + shift
+      const delta = emoji.length - (end - start)
+      if (nextCursor >= end) {
+        nextCursor += delta
+      } else if (nextCursor > start) {
+        nextCursor = start + emoji.length
+      }
+      shift += delta
+      return `${lead}${emoji}`
+    }
+  )
+  return nextValue === value ? null : { value: nextValue, cursor: nextCursor }
+}
+
+/** True while saving `value` would keep a shortcode as text only because the dataset is still loading. */
+export function isAwaitingWorkspaceEmojiShortcodes(value: string): boolean {
+  return (
+    !isWorkspaceEmojiShortcodeDatasetLoaded() &&
+    Array.from(value.matchAll(COMPLETE_SHORTCODES)).some(([, , name]) =>
+      typedBeforeLoad.has(name.toLowerCase())
+    )
+  )
+}
+
+/** Resolves when the dataset lands, its load fails, or a stalled load has held a save long enough. */
+export async function waitForWorkspaceEmojiShortcodes(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stalled = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SAVE_WAIT_MS)
+  })
+  await Promise.race([loadWorkspaceEmojiShortcodeDataset(), stalled])
+  clearTimeout(timer)
+}
+
+/** The name to save: waits for a shortcode the user typed, unless its emoji would pass `maxLength`. */
+export async function resolveAwaitedWorkspaceEmojiShortcodes(
+  value: string,
+  maxLength = Infinity
+): Promise<string> {
+  await waitForWorkspaceEmojiShortcodes()
+  const completed = completeWorkspaceEmojiShortcodesTypedBeforeLoad(value)
+  return completed && completed.value.length <= maxLength ? completed.value : value
 }
 
 export function applyWorkspaceEmojiSuggestion(

@@ -14,6 +14,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import {
+  isAwaitingWorkspaceEmojiShortcodes,
+  resolveAwaitedWorkspaceEmojiShortcodes
+} from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import { useWorktreeMetaWorkspace } from './use-worktree-meta-workspace'
 import {
   getScreenSubmitShortcutLabel,
@@ -122,10 +126,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     setSaveError(null)
     await runWithFinally(
       async () => {
+        const displayName = (
+          displayNameEdited && isAwaitingWorkspaceEmojiShortcodes(displayNameInput)
+            ? await resolveAwaitedWorkspaceEmojiShortcodes(displayNameInput)
+            : displayNameInput
+        ).trim()
         const updates = {
-          ...(displayNameEdited || displayNameInput.trim() !== initial.displayName
-            ? { displayName: displayNameInput.trim() }
-            : {}),
+          ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
           ...buildWorkspaceAttachmentEdits({
             initial: initial.items,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
+  completeWorkspaceEmojiShortcodesTypedBeforeLoad,
   getActiveWorkspaceEmojiShortcode,
   replaceCompletedWorkspaceEmojiShortcode,
   searchWorkspaceEmojiShortcodes,
@@ -54,7 +55,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const { mode: sourceMode } = search
   // Why: the composer's value handler changes identity per keystroke; a stable wrapper lets the memoized emoji button skip re-renders.
   const handleEmojiPickerValueChange = useLatestHandler(props.onValueChange)
-  const { emojiCursor, emojiCommandValue } = focus
+  const { emojiCursor, emojiCommandValue, localInputRef } = focus
   const activeEmojiShortcode = useMemo(
     () => getActiveWorkspaceEmojiShortcode(value, emojiCursor),
     [emojiCursor, value]
@@ -132,11 +133,12 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       return
     }
     skippedEmojiCompletionRef.current = false
-    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, emojiCursor)
+    const completedEmoji = completeWorkspaceEmojiShortcodesTypedBeforeLoad(value, emojiCursor)
     if (completedEmoji) {
-      applyEmojiReplacement(completedEmoji)
+      // The dataset can land after the user moved on; do not pull focus back.
+      applyEmojiReplacement(completedEmoji, document.activeElement === localInputRef.current)
     }
-  }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
+  }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, localInputRef, value])
   useJiraUrlAutoSelect({
     value,
     completedValue,

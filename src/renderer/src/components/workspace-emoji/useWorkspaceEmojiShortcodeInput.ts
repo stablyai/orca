@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   applyWorkspaceEmojiSuggestion,
+  completeWorkspaceEmojiShortcodesTypedBeforeLoad,
   getActiveWorkspaceEmojiShortcode,
   replaceCompletedWorkspaceEmojiShortcode,
   searchWorkspaceEmojiShortcodes,
@@ -65,7 +66,7 @@ export function useWorkspaceEmojiShortcodeInput({
   useEffect(() => cancelFocusFrame, [cancelFocusFrame])
 
   const applyReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement): boolean => {
+    (replacement: WorkspaceEmojiReplacement, restoreCaret = true): boolean => {
       // Why: cutting the result to fit would drop the user's text after the shortcode, or half an emoji.
       if (maxLength !== undefined && replacement.value.length > maxLength) {
         return false
@@ -73,6 +74,9 @@ export function useWorkspaceEmojiShortcodeInput({
       onValueChange(replacement.value)
       setCursor(null)
       cancelFocusFrame()
+      if (!restoreCaret) {
+        return true
+      }
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null
         inputRef.current?.focus({ preventScroll: true })
@@ -90,11 +94,12 @@ export function useWorkspaceEmojiShortcodeInput({
       return
     }
     skippedCompletionRef.current = false
-    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, cursor)
+    const completedEmoji = completeWorkspaceEmojiShortcodesTypedBeforeLoad(value, cursor)
     if (completedEmoji) {
-      applyReplacement(completedEmoji)
+      // The dataset can land after the user moved on; do not pull focus back.
+      applyReplacement(completedEmoji, document.activeElement === inputRef.current)
     }
-  }, [applyReplacement, cursor, datasetReady, value])
+  }, [applyReplacement, cursor, datasetReady, inputRef, value])
 
   const handleValueChange = useCallback(
     (

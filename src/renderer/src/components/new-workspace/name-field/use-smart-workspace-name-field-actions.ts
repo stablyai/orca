@@ -130,9 +130,12 @@ export function useSmartWorkspaceNameFieldActions(
     }
   }, [selectedSource?.url])
   const applyEmojiReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement): void => {
+    (replacement: WorkspaceEmojiReplacement, restoreCaret = true): void => {
       onValueChange(replacement.value)
       setEmojiCursor(null)
+      if (!restoreCaret) {
+        return
+      }
       cancelLocalInputFocusFrame()
       scheduleEmojiInputFocus(localInputFocusFrameRef, localInputRef, replacement)
     },
