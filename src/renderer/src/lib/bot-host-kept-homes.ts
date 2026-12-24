@@ -6,9 +6,8 @@ import {
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { Bot } from '../../../shared/bot-types'
 import { indexBotHomes, isBotHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
-import { groupedBy } from '../../../shared/collections/grouped-by'
 import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
-import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function keptHome(workspace: FolderWorkspace): KeptBotHome {
   const { id, name, folderPath, executionHostId, projectGroupId, sortOrder } = workspace
@@ -52,28 +51,53 @@ function restoredHome(home: KeptBotHome): FolderWorkspace {
   }
 }
 
+type HomeBot = Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>
+
+function sharedBotsByHost(
+  hostIds: readonly ExecutionHostId[],
+  bots: readonly HomeBot[]
+): Map<ExecutionHostId, HomeBot[]> {
+  const ids = hostIds.filter(isSharedBotHost)
+  const byHost = new Map<ExecutionHostId, HomeBot[]>()
+  if (ids.length === 1) {
+    const host = ids[0]!
+    byHost.set(
+      host,
+      bots.filter((bot) => bot.hostId === host)
+    )
+  } else if (ids.length > 1) {
+    for (const id of ids) {
+      byHost.set(id, [])
+    }
+    for (const bot of bots) {
+      byHost.get(bot.hostId)?.push(bot)
+    }
+  }
+  return byHost
+}
+
 /** `folderWorkspaces` with each listed server's kept homes the store doesn't hold, as after a restart
  *  while it is away; and a shared agent's, until its host's own is loaded, so its row from Accept on
  *  never waits for the host's workspace list. */
 export function withKeptBotHomes(
   folderWorkspaces: readonly FolderWorkspace[],
   hostIds: readonly ExecutionHostId[],
-  bots: readonly Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>[]
+  bots: readonly HomeBot[]
 ): readonly FolderWorkspace[] {
   const candidates: (BotHomeOwner & { home: KeptBotHome })[] = []
-  let botsByHost: Map<ExecutionHostId, (typeof bots)[number][]> | undefined
+  const byHost = sharedBotsByHost(hostIds, bots)
   for (const hostId of hostIds) {
     const kept = readKeptBotHostList(hostId)?.homes ?? []
     for (const home of kept) {
       candidates.push({ hostId, folderWorkspaceId: home.id, home })
     }
-    if (!sharedBotHostOf(hostId)) {
+    const shared = byHost.get(hostId)
+    if (!shared?.length) {
       continue
     }
 
-    botsByHost ??= groupedBy(bots, (bot) => bot.hostId)
     const known = kept.length ? new Set(kept.map((home) => home.id)) : undefined
-    for (const bot of botsByHost.get(hostId) ?? []) {
+    for (const bot of shared) {
       if (!known?.has(bot.folderWorkspaceId)) {
         candidates.push({
           hostId,
