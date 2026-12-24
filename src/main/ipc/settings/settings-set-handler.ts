@@ -1,10 +1,8 @@
 import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
 import {
-  isHookStartupQuitting,
   loadAgentHookEdit,
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
-import { reportAgentHookFailure } from '../../agent-hooks/installation/agent-hook-failure-sink'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -171,15 +169,9 @@ export async function handleSettingsSet(
   }
   const enablingRailAndInbox =
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
-  const onHookSaveError = (error: unknown): never => {
-    if (hooks && !isHookStartupQuitting(store)) {
-      reportAgentHookFailure('save', 'none', error)
-    }
-    throw error
-  }
   let result: GlobalSettings
   if (saveConsent) {
-    result = await saveConsent(event.sender.id, hooks?.deriveUpdates).catch(onHookSaveError)
+    result = await saveConsent(event.sender.id, hooks?.deriveUpdates)
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()
@@ -220,7 +212,7 @@ export async function handleSettingsSet(
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {
-    result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions).catch(onHookSaveError)
+    result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }

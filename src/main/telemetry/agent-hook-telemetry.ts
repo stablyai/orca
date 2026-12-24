@@ -18,11 +18,7 @@ import {
   pendingAgentHookBirthProof
 } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookHostSettings } from '../agent-hooks/installation/agent-hook-host-settings'
-import {
-  hookSetupFromStatus,
-  readCodexHookSetupOutcome,
-  setAgentHookFailureSink
-} from '../agent-hooks/installation/agent-hook-failure-sink'
+import { setAgentHookFailureSink } from '../agent-hooks/installation/agent-hook-failure-sink'
 import { lastHookOutcome } from '../agent-hooks/installation/managed-agent-hook-status-report'
 import type { Store } from '../persistence/loading-store/store'
 
@@ -82,14 +78,22 @@ export function bindAgentHookTelemetrySession(
   firstStart = null
   firstStartChecked = false
   sentFailures.clear()
-  session = store && trackEvent ? { store, track: trackEvent, isEnabled } : null
+  const current = store && trackEvent ? { store, track: trackEvent, isEnabled } : null
+  session = current
   setAgentHookFailureSink(
-    session
-      ? (step, agent, reason) => {
+    current
+      ? (step, agent, reason, expectEnabled) => {
+          if (
+            expectEnabled !== undefined &&
+            agent !== 'none' &&
+            isAgentStatusHooksEnabledForAgent(current.store.getSettings(), agent) !== expectEnabled
+          ) {
+            return
+          }
           const key = `${step}:${agent}:${reason}`
           if (
             !sentFailures.has(key) &&
-            session?.track('agent_hook_failed', { step, agent, reason })
+            current.track('agent_hook_failed', { step, agent, reason })
           ) {
             sentFailures.add(key)
           }
@@ -142,9 +146,11 @@ export function buildTerminalAgentStartHookTelemetry(
         ? ('on' as const)
         : ('off' as const)
   const outcome = host === 'local' ? lastHookOutcome(target) : undefined
-  const hook_setup =
-    (host === 'local' && target === 'codex' ? readCodexHookSetupOutcome() : undefined) ??
-    hookSetupFromStatus(outcome)
+  const hook_setup = !outcome
+    ? ('unknown' as const)
+    : outcome.state === 'skipped'
+      ? (outcome.skipReason ?? ('unknown' as const))
+      : outcome.state
   return {
     props: {
       ...(pending ? {} : { hook_profile: agentHookProfile(settings) }),

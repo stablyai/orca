@@ -11,7 +11,13 @@ import type { CodexHookPassEffects } from './codex-hook-install-effects'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
 import type { CodexHookPassRequest } from './codex-hook-pass-worker'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
+import { reportAgentHookFailure } from '../../../agent-hooks/installation/agent-hook-failure-sink'
+import { isLaunchAccountFenced } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
+
+const nonHookStatuses = new WeakSet<AgentHookInstallStatus>()
+export const isNonHookCodexStatus = (status: AgentHookInstallStatus): boolean =>
+  nonHookStatuses.has(status)
 
 /**
  * Runs a hook pass's file effects on the Codex project trust worker. The caller holds the
@@ -45,6 +51,9 @@ export async function runCodexHookPassEffectsOffMain(
   // Settled above, so this only returns the mirror's result or rethrows its error.
   const configComplete = configPreparation?.run() ?? true
   if (result.effectsError) {
+    if (request.mode === 'install') {
+      reportAgentHookFailure('setup', 'codex', result.effectsError, true)
+    }
     throw result.effectsError
   }
   const effects = result.effects
@@ -73,6 +82,15 @@ async function recoverAfterWorkerFailure(
   const unavailable: CodexHookPassEffects = {
     kind: 'status',
     status: hookPassUnavailable(request.runtimeHomePath, failure)
+  }
+  const msg = failure instanceof Error ? failure.message : ''
+  if (
+    isLaunchAccountFenced(failure) ||
+    msg === 'Worker request aborted' ||
+    msg === 'Worker request queue disposed' ||
+    msg === 'The requested Codex sign-in changed'
+  ) {
+    nonHookStatuses.add(unavailable.status)
   }
   if (request.mode !== 'strip' && !configMirror) {
     return unavailable

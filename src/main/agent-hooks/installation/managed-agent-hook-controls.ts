@@ -1,5 +1,4 @@
 import {
-  isAgentHookInstallFailure,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -30,7 +29,7 @@ import {
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
-import { reportAgentHookFailure, runHookRemovers } from './agent-hook-failure-sink'
+import * as hookFailure from './agent-hook-failure-sink'
 import {
   pluginAgents,
   installPluginAgents,
@@ -168,11 +167,8 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
-    if (
-      !options.shouldContinue ||
-      installers.some(([agent]) => !disabled.has(agent) && options.shouldContinue!(agent))
-    ) {
-      reportAgentHookFailure('setup', 'none', error)
+    if (installers.some(([a]) => !disabled.has(a) && options.shouldContinue?.(a) !== false)) {
+      hookFailure.reportAgentHookFailure('setup', 'none', error)
     }
     const detail = errorMessage(error)
     const skipped = installers.map(([agent]) =>
@@ -186,11 +182,6 @@ async function installHooks(
 
   const { shouldContinue } = options
   const results = installPluginAgents(plugins, shouldContinue)
-  for (const status of results) {
-    if (isAgentHookInstallFailure(status) && shouldContinue?.(status.agent) !== false) {
-      reportAgentHookFailure('setup', status.agent, status)
-    }
-  }
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -198,24 +189,14 @@ async function installHooks(
       continue
     }
     if (shouldContinue && !shouldContinue(agent)) {
-      results.push(
-        skippedStatus(
-          agent,
-          'hooks_disabled',
-          'Agent status hooks were disabled before install completed.'
-        )
-      )
+      const msg = 'Agent status hooks were disabled before install completed.'
+      results.push(skippedStatus(agent, 'hooks_disabled', msg))
       continue
     }
     const presence = presenceByAgent[agent]
     if (presence?.state !== 'found' && !options.skipCliCheck) {
-      results.push(
-        skippedStatus(
-          agent,
-          presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found',
-          'CLI not found; managed hook install skipped.'
-        )
-      )
+      const why = presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found'
+      results.push(skippedStatus(agent, why, 'CLI not found; managed hook install skipped.'))
       continue
     }
     const cliVersion =
@@ -249,16 +230,38 @@ export function removeManagedAgentHooks(
 async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStatus[]> {
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
-  return await runHookRemovers(MANAGED_AGENT_HOOK_REMOVERS, allowed, {
-    launchSettings: options.launchSettings
-  })
+  const results: AgentHookInstallStatus[] = []
+  const removeOpts = { launchSettings: options.launchSettings }
+  for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
+    if (allowed !== null && !allowed.has(agent)) {
+      continue
+    }
+    try {
+      results.push(hookFailure.observeRemoveStatus(agent, await remove(removeOpts), false))
+    } catch (error) {
+      hookFailure.reportAgentHookFailure('remove', agent, error, false)
+      results.push(errorStatus(agent, error))
+    }
+  }
+  return results
 }
 
 export async function removeManagedAgentHooksAsync(
   options: RemoveOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
   const allowed = options.agents ? new Set(options.agents) : null
-  return await runHookRemovers(MANAGED_AGENT_HOOK_ASYNC_REMOVERS, allowed, undefined, true)
+  return await Promise.all(
+    MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
+      ([agent]) => allowed === null || allowed.has(agent)
+    ).map(async ([agent, remove]) => {
+      try {
+        return hookFailure.observeRemoveStatus(agent, await remove())
+      } catch (error) {
+        hookFailure.reportAgentHookFailure('remove', agent, error)
+        return errorStatus(agent, error)
+      }
+    })
+  )
 }
 
 export async function getManagedAgentHookStatuses(

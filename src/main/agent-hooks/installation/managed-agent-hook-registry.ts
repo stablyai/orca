@@ -192,7 +192,11 @@ export async function runInstaller(
   const [agent, install] = entry
   try {
     const status = await install(options)
-    if (isAgentHookInstallFailure(status) && options.shouldContinue?.() !== false) {
+    if (
+      isAgentHookInstallFailure(status) &&
+      status.failureKind !== 'version' &&
+      options.shouldContinue?.() !== false
+    ) {
       reportAgentHookFailure('setup', agent, status)
     }
     return status

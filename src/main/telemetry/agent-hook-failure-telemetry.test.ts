@@ -10,21 +10,27 @@ import {
   startAgentHookBirthProof,
   type BirthProofStore
 } from '../agent-hooks/installation/agent-hook-birth-proof'
-import { reportCodexHookOutcome } from '../agent-hooks/installation/agent-hook-failure-sink'
+import { setAgentHookFailureSink } from '../agent-hooks/installation/agent-hook-failure-sink'
 import { recordManagedHookInstallFailure } from '../agent-hooks/installation/install-telemetry'
 import * as cliPresence from '../agent-hooks/installation/local-agent-cli-presence'
 import {
   installManagedAgentHooks,
-  removeManagedAgentHooks
+  removeManagedAgentHooks,
+  removeManagedAgentHooksAsync
 } from '../agent-hooks/installation/managed-agent-hook-controls'
-import {
-  clearManagedAgentHookOutcomes,
-  lastHookOutcome
-} from '../agent-hooks/installation/managed-agent-hook-status-report'
+import { clearManagedAgentHookOutcomes } from '../agent-hooks/installation/managed-agent-hook-status-report'
 import { claudeHookService } from '../claude/hook-service'
+import {
+  CodexHookLaunchPreparation,
+  type CodexLaunchConfigPreparation
+} from '../codex/hooks/installation/codex-hook-launch-preparation'
+import * as codexReconcile from '../codex/hooks/reconciliation/codex-hook-reconcile'
+import * as codexRealHome from '../codex/hooks/reconciliation/codex-real-home-hook-install'
+import * as codexHashLookup from '../codex/trust/hooks/codex-hook-hash-lookup'
+import * as codexTrustWorker from '../codex/trust/project-trust/codex-project-trust-worker-client'
+import { grokHookService } from '../grok/hook-service'
 import { registerTelemetryHandlers } from '../ipc/telemetry'
 import { Store } from '../persistence/loading-store/store'
-import { buildTerminalAgentStartHookTelemetry } from './agent-hook-telemetry'
 import { initTelemetry, setOptIn, shutdownTelemetry } from './client'
 
 type Captured = { event: string; properties: Record<string, unknown> }
@@ -95,11 +101,14 @@ beforeEach(() => {
   }
   testHome = mkTemp()
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
+  vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
   captured.length = 0
   ipcHandlers.clear()
   clearManagedAgentHookOutcomes()
+  codexReconcile._internals.resetForTesting()
 })
 afterEach(async () => {
+  codexReconcile._internals.resetForTesting()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await shutdownTelemetry()
@@ -109,7 +118,7 @@ afterEach(async () => {
 })
 
 describe('agent_hook_failed', () => {
-  it('routes throws, returned errors, discovery, retried saves, skips, dedup, and Codex setup', async () => {
+  it('routes real installer, remover, supersession, throwing sink, Codex, and save failures', async () => {
     const store = await startStore()
     const opts = {
       agents: ['claude'] as const,
@@ -131,26 +140,168 @@ describe('agent_hook_failed', () => {
     expect(events('agent_hook_install_failed')).toHaveLength(1)
     expectFailed({ step: 'setup', agent: 'claude', reason: 'invalid_file' })
 
+    // Distinct failure after choice flipped off mid-install must not count.
     captured.length = 0
+    let installWanted = true
+    const installStarted = Promise.withResolvers<void>()
+    let finishInstall!: (status: ReturnType<typeof claudeHookService.install>) => void
+    vi.spyOn(claudeHookService, 'install').mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finishInstall = r
+          installStarted.resolve()
+        }) as unknown as ReturnType<typeof claudeHookService.install>
+    )
+    const supersededInstall = installManagedAgentHooks(store.getSettings(), {
+      ...opts,
+      shouldContinue: () => installWanted
+    })
+    await installStarted.promise
+    installWanted = false
+    finishInstall({
+      agent: 'claude',
+      state: 'error',
+      configPath: '',
+      managedHooksPresent: false,
+      errorCode: 'ENOSPC',
+      detail: 'full'
+    })
+    await supersededInstall
+    expectFailed()
+
     vi.spyOn(cliPresence, 'detectLocalManagedAgentCliPresence').mockRejectedValueOnce(
       Object.assign(new Error('probe timed out'), { code: 'ETIMEDOUT' })
     )
     await installManagedAgentHooks(store.getSettings(), { ...opts, agents: ['claude', 'gemini'] })
-    await installManagedAgentHooks(store.getSettings(), { ...opts, shouldContinue: () => false })
     await installManagedAgentHooks({ ...store.getSettings(), disabledTuiAgents: ['claude'] }, opts)
     expectFailed({ step: 'setup', agent: 'none', reason: 'timeout' })
 
+    // Real remover counts while off, skips distinct failure after choice turns back on, and async remover ignores installed peers.
     captured.length = 0
+    store.updateSettings({ agentStatusHooksEnabled: false })
     await removeManagedAgentHooks({ agents: ['claude'] })
     expectFailed({ step: 'remove', agent: 'claude', reason: 'invalid_file' })
-    reportCodexHookOutcome('installed')
-    expect(lastHookOutcome('codex')).toBeUndefined()
-    const start = buildTerminalAgentStartHookTelemetry(
-      { settings: store.getSettings(), host: 'local', paneKey: 'p1', freshStart: true },
-      'codex'
-    )
-    expect(start?.props).toMatchObject({ hook_setup: 'installed' })
 
+    captured.length = 0
+    const removeStarted = Promise.withResolvers<void>()
+    let finishRemove!: (status: ReturnType<typeof claudeHookService.remove>) => void
+    vi.spyOn(claudeHookService, 'remove').mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finishRemove = r
+          removeStarted.resolve()
+        }) as unknown as ReturnType<typeof claudeHookService.remove>
+    )
+    const supersededRemove = removeManagedAgentHooks({ agents: ['claude'] })
+    await removeStarted.promise
+    store.updateSettings({ agentStatusHooksEnabled: true })
+    finishRemove({
+      agent: 'claude',
+      state: 'error',
+      configPath: '',
+      managedHooksPresent: false,
+      errorCode: 'EACCES',
+      detail: 'denied'
+    })
+    await supersededRemove
+    expectFailed()
+
+    vi.spyOn(grokHookService, 'removeAsync')
+      .mockResolvedValueOnce({
+        agent: 'grok',
+        state: 'installed',
+        configPath: '',
+        managedHooksPresent: true,
+        detail: null
+      })
+      .mockResolvedValueOnce({
+        agent: 'grok',
+        state: 'error',
+        configPath: '',
+        managedHooksPresent: false,
+        errorCode: 'EACCES',
+        detail: 'denied'
+      })
+    await removeManagedAgentHooksAsync({ agents: ['grok'] })
+    expectFailed()
+    await removeManagedAgentHooksAsync({ agents: ['grok'] })
+    expectFailed({ step: 'remove', agent: 'grok', reason: 'permission' })
+
+    // Real Codex launch-preparation effectsError and reconcile error; mirror error and refused version excluded.
+    captured.length = 0
+    const prep = new CodexHookLaunchPreparation()
+    const managedHome = join(testHome, 'codex-managed')
+    mkdirSync(managedHome, { recursive: true })
+    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswerForLaunch').mockResolvedValue({
+      kind: 'hashes',
+      codexVersion: '0.1.0',
+      hashes: {}
+    })
+    vi.spyOn(codexTrustWorker, 'runCodexHookPassOnTrustWorker').mockResolvedValueOnce({
+      effectsError: Object.assign(new Error('script denied'), { code: 'EACCES' })
+    })
+    await expect(prep.installForLaunchPrep(managedHome, true, () => true)).rejects.toThrow(
+      'script denied'
+    )
+    expectFailed({ step: 'setup', agent: 'codex', reason: 'permission' })
+
+    captured.length = 0
+    const mirrorErr = Object.assign(new Error('mirror disk full'), { code: 'ENOSPC' })
+    let mirrorOutcome: { value: boolean } | { error: Error } | undefined
+    const mirrorPrep: CodexLaunchConfigPreparation = {
+      pendingMirror: () => ({
+        runtimeHomePath: managedHome,
+        systemHomePath: join(testHome, '.codex')
+      }),
+      settle: (res) => void (mirrorOutcome = res),
+      run: () => {
+        if (mirrorOutcome && 'error' in mirrorOutcome) {
+          throw mirrorOutcome.error
+        }
+        return true
+      },
+      complete: () => {}
+    }
+    vi.spyOn(codexTrustWorker, 'runCodexHookPassOnTrustWorker').mockResolvedValueOnce({
+      config: { error: mirrorErr }
+    })
+    await expect(
+      prep.installForLaunchPrep(managedHome, true, () => true, mirrorPrep)
+    ).rejects.toThrow('mirror disk full')
+    expectFailed()
+
+    vi.spyOn(codexHashLookup, 'resolveAppCodexPath').mockResolvedValue('/usr/bin/codex')
+    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValueOnce({
+      kind: 'refused',
+      codexVersion: '0.1.0',
+      failure: 'old codex'
+    })
+    let codexOn = true
+    codexReconcile.startCodexHooks({
+      pathReady: Promise.resolve(),
+      isEnabled: () => codexOn,
+      resolveLaunchHome: () => null
+    })
+    await codexReconcile._internals.settledForTesting()
+    expectFailed()
+
+    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValueOnce({
+      kind: 'hashes',
+      codexVersion: '0.1.0',
+      hashes: {}
+    })
+    vi.spyOn(codexRealHome, 'reconcileRealHomeCodexHookEntries').mockResolvedValueOnce({
+      agent: 'codex',
+      state: 'error',
+      configPath: '',
+      managedHooksPresent: false,
+      errorCode: 'ENOSPC',
+      detail: 'full'
+    })
+    await codexReconcile.reconcileCodexHooks()
+    expectFailed({ step: 'setup', agent: 'codex', reason: 'disk_full' })
+
+    // Birth proof saves report attempt 1 only.
     captured.length = 0
     let attempt = 0
     let admission: Record<string, unknown> = {}
@@ -171,10 +322,33 @@ describe('agent_hook_failed', () => {
     })
     await advanceAgentHookAdmission(birthStore, 2)
     expectFailed({ step: 'save', agent: 'none', reason: 'disk_full' })
+
+    // Opt-out silences reporting, and a throwing sink never breaks hook setup.
     await setOptIn('settings', false)
     captured.length = 0
-    reportCodexHookOutcome('version')
+    codexOn = true
+    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValueOnce({
+      kind: 'hashes',
+      codexVersion: '0.1.0',
+      hashes: {}
+    })
+    vi.spyOn(codexRealHome, 'reconcileRealHomeCodexHookEntries').mockResolvedValueOnce({
+      agent: 'codex',
+      state: 'error',
+      configPath: '',
+      managedHooksPresent: false,
+      errorCode: 'ETIMEDOUT',
+      detail: 'slow'
+    })
+    await codexReconcile.reconcileCodexHooks()
     expectFailed()
+
+    setAgentHookFailureSink(() => {
+      throw new Error('sink boom')
+    })
+    await expect(installManagedAgentHooks(store.getSettings(), opts)).resolves.toEqual([
+      expect.objectContaining({ agent: 'claude', state: 'error' })
+    ])
   })
 
   it('rejects paths, unknown agents, and renderer IPC forgery', async () => {

@@ -1,28 +1,14 @@
-import {
-  isAgentHookInstallFailure,
-  type AgentHookWriteTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { hasAgentHooksOnDisk } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorStatus } from './managed-agent-hook-status-report'
+import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 
-type Step = 'save' | 'setup' | 'remove'
-type Agent = AgentHookWriteTarget | 'none'
-type Reason =
-  | 'permission'
-  | 'disk_full'
-  | 'not_found'
-  | 'invalid_file'
-  | 'changed_meanwhile'
-  | 'timeout'
-  | 'unknown'
-type Outcome =
-  | Exclude<AgentHookInstallStatus['state'], 'skipped'>
-  | NonNullable<AgentHookInstallStatus['skipReason']>
-  | 'unknown'
-type FailureSink = (step: Step, agent: Agent, reason: Reason) => void
+type Failed = EventProps<'agent_hook_failed'>
+type FailureSink = (
+  step: Failed['step'],
+  agent: Failed['agent'],
+  reason: Failed['reason'],
+  expectEnabled?: boolean
+) => void
 
-const ERRNO_REASONS: Readonly<Record<string, Reason>> = {
+const ERRNO_REASONS: Readonly<Record<string, Failed['reason']>> = {
   EACCES: 'permission',
   EPERM: 'permission',
   EROFS: 'permission',
@@ -36,21 +22,12 @@ const ERRNO_REASONS: Readonly<Record<string, Reason>> = {
 
 // Empty until the desktop telemetry session binds it, so CLI loads stay silent.
 let failureSink: FailureSink | null = null
-let codexSetupOutcome: Outcome | undefined
 
-export function setAgentHookFailureSink(sink: FailureSink | null): void {
+export const setAgentHookFailureSink = (sink: FailureSink | null): void => {
   failureSink = sink
-  codexSetupOutcome = undefined
 }
 
-export const readCodexHookSetupOutcome = (): Outcome | undefined => codexSetupOutcome
-
-export const hookSetupFromStatus = (
-  status: Pick<AgentHookInstallStatus, 'state' | 'skipReason'> | undefined
-): Outcome =>
-  !status ? 'unknown' : status.state === 'skipped' ? (status.skipReason ?? 'unknown') : status.state
-
-export function hookFailureReason(source: unknown): Reason {
+function hookFailureReason(source: unknown): Failed['reason'] {
   if (typeof source !== 'object' || source === null) {
     return 'unknown'
   }
@@ -62,67 +39,29 @@ export function hookFailureReason(source: unknown): Reason {
   return kind === 'parse' ? 'invalid_file' : kind === 'race' ? 'changed_meanwhile' : 'unknown'
 }
 
-export function reportAgentHookFailure(step: Step, agent: Agent, source: unknown): void {
+export function reportAgentHookFailure(
+  step: Failed['step'],
+  agent: Failed['agent'],
+  source: unknown,
+  expectEnabled?: boolean
+): void {
   if (!failureSink) {
     return
   }
   try {
-    failureSink(step, agent, hookFailureReason(source))
+    failureSink(step, agent, hookFailureReason(source), expectEnabled)
   } catch {
     // Telemetry errors never affect hook setup, saving, or removal.
   }
 }
 
-export function reportCodexHookOutcome(
-  result: AgentHookInstallStatus | 'installed' | 'cli_not_found' | 'version' | undefined
-): void {
-  if (!failureSink) {
-    return
+export function observeRemoveStatus<T extends { state: string }>(
+  agent: Failed['agent'],
+  status: T,
+  expectEnabled?: boolean
+): T {
+  if (status.state === 'error') {
+    reportAgentHookFailure('remove', agent, status, expectEnabled)
   }
-  if (result === undefined || typeof result === 'string') {
-    codexSetupOutcome = result === 'version' ? 'not_installed' : result
-    if (result === 'version') {
-      reportAgentHookFailure('setup', 'codex', undefined)
-    }
-    return
-  }
-  codexSetupOutcome = hookSetupFromStatus(result)
-  if (isAgentHookInstallFailure(result)) {
-    reportAgentHookFailure('setup', 'codex', result)
-  }
-}
-
-export async function runHookRemovers<T>(
-  entries: readonly (readonly [
-    AgentHookWriteTarget,
-    (options?: T) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
-  ])[],
-  allowed: ReadonlySet<string> | null,
-  options?: T,
-  parallel = false
-): Promise<AgentHookInstallStatus[]> {
-  const selected = allowed ? entries.filter(([agent]) => allowed.has(agent)) : entries
-  const run = async ([agent, remove]: (typeof entries)[number]) => {
-    if (agent === 'codex') {
-      reportCodexHookOutcome(undefined)
-    }
-    try {
-      const status = await remove(options)
-      if (status.state === 'error' || hasAgentHooksOnDisk(status)) {
-        reportAgentHookFailure('remove', agent, status)
-      }
-      return status
-    } catch (error) {
-      reportAgentHookFailure('remove', agent, error)
-      return errorStatus(agent, error)
-    }
-  }
-  if (parallel) {
-    return await Promise.all(selected.map(run))
-  }
-  const results: AgentHookInstallStatus[] = []
-  for (const entry of selected) {
-    results.push(await run(entry))
-  }
-  return results
+  return status
 }
