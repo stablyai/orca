@@ -190,14 +190,11 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
         'UPDATE bot_requests SET record = json_patch(record, \'{"fromWorker":true}\') WHERE message_id = ?'
       )
       .run(asked.message.id)
+    const status = { to: 'bot:Ranger', type: 'status', subject: 'PR is ready', body: 'done' }
+    await expect(mail.sent(DOCS_CHAT, status)).rejects.toMatchObject({ code: 'bot_ask_waiting' })
     await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'answer' })
 
-    const receipt = await mail.sent(DOCS_CHAT, {
-      to: 'bot:Ranger',
-      type: 'status',
-      subject: 'PR is ready',
-      body: 'done'
-    })
+    const receipt = await mail.sent(DOCS_CHAT, status)
     expect(receipt.recorded).toBeDefined()
     expect(comments(uid)).toHaveLength(1)
     expect(messageCount()).toEqual({ n: 2 })
