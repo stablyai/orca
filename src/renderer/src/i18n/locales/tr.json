@@ -2138,6 +2138,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock simgesinde okunmamış sayısı",
+        "taskbarLabel": "Görev çubuğu simgesinde okunmamış sayısı",
         "description": "Okunmamış etkinliği olan çalışma alanlarını sayın. Varsayılan olarak kapalıdır.",
         "search": {
           "dock": "dock",
