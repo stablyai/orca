@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} · guardado para más tarde",
+      "moreOptions": "Más opciones",
+      "notNow": "Ahora no"
+    },
     "botContext": {
       "soulUpdated": "Alma actualizada",
       "bothUpdated": "Alma y memoria actualizadas",
@@ -983,7 +988,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Error temporal · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Error temporal · reintentando en {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Error temporal · reintentando ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} alcanzó su límite de uso.",
@@ -1009,6 +1015,14 @@
       "providerAccounts": "Cuenta de {{agent}}",
       "providerAccountsNote": "Cambia la cuenta de todos los chats de {{agent}} en este equipo.",
       "accountOutUntil": "Sin cuota hasta {{time}}",
+      "continuesAt": "Se reanudará · {{time}}",
+      "continueAt": "Continuar · {{time}}",
+      "continueOnReset": "Continuar al restablecerse el límite",
+      "sessionReached": "Límite de la sesión alcanzado",
+      "weeklyReached": "Límite semanal alcanzado",
+      "weeklyModelReached": "Límite semanal del modelo alcanzado",
+      "creditsReached": "Límite de uso adicional alcanzado",
+      "limitReached": "Límite de uso alcanzado",
       "accountPercentUsed": "{{value}} % usado"
     },
     "useImageUpload": {
@@ -1120,6 +1134,14 @@
       "hint": "Añade el texto seleccionado al mensaje como cita"
     },
     "botCards": {
+      "step": {
+        "asks": "Esperándote",
+        "done": "Completado",
+        "current": "En curso",
+        "stopped": "En pausa",
+        "failed": "Falló",
+        "todo": "Sin iniciar"
+      },
       "request": {
         "notSentTo": "No enviado a",
         "asked": "Le preguntó a",
@@ -1774,6 +1796,9 @@
       "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
       "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
       "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
+    },
+    "question": {
+      "openInItems": "Abrir en Elementos"
     }
   },
   "common": {
@@ -8830,6 +8855,8 @@
       "generic": "Algo salió mal. Vuelve a intentarlo."
     },
     "firstScreen": {
+      "settingUp": "Configurando {{name}}",
+      "fewMoments": "Esto tardará unos instantes.",
       "stepCreate": "Crear bot",
       "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",

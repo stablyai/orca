@@ -408,6 +408,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} · сохранено на потом",
+      "moreOptions": "Дополнительные параметры",
+      "notNow": "Не сейчас"
+    },
     "botContext": {
       "soulUpdated": "Душа обновлена",
       "bothUpdated": "Душа и память обновлены",
@@ -1024,7 +1029,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Временная ошибка · повтор через {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Временная ошибка · повтор через {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -1050,6 +1056,14 @@
       "providerAccounts": "Учётная запись {{agent}}",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
       "accountOutUntil": "Лимит исчерпан до {{time}}",
+      "continuesAt": "Продолжится · {{time}}",
+      "continueAt": "Продолжить · {{time}}",
+      "continueOnReset": "Продолжить после сброса лимита",
+      "sessionReached": "Достигнут лимит на сессию",
+      "weeklyReached": "Достигнут лимит на неделю",
+      "weeklyModelReached": "Достигнут недельный лимит для модели",
+      "creditsReached": "Достигнут лимит дополнительного использования",
+      "limitReached": "Достигнут лимит использования",
       "accountPercentUsed": "Использовано {{value}} %"
     },
     "useImageUpload": {
@@ -1278,6 +1292,14 @@
       "finishedWith": "Вход завершён · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Ждём вас",
+        "done": "Готово",
+        "current": "В работе",
+        "stopped": "На паузе",
+        "failed": "Ошибка",
+        "todo": "Ещё не начато"
+      },
       "request": {
         "notSentTo": "Не отправлено",
         "asked": "Спросили",
@@ -1825,6 +1847,9 @@
       "waitingOnTasks_other": "Ожидание завершения {{count}} фоновой задачи",
       "waitingOnTasks_few": "Ожидание завершения {{count}} фоновых задач",
       "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
+    },
+    "question": {
+      "openInItems": "Открыть в «Элементах»"
     }
   },
   "common": {
@@ -8821,6 +8846,8 @@
       "generic": "Что-то пошло не так. Попробуйте ещё раз."
     },
     "firstScreen": {
+      "settingUp": "Настройка {{name}}",
+      "fewMoments": "Это займёт немного времени.",
       "stepCreate": "Создать бота",
       "stepReply": "Первое сообщение",
       "retryFailed": "Не удалось повторить. Попробуйте чуть позже.",

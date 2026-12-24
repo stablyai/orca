@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} · enregistré pour plus tard",
+      "moreOptions": "Plus d’options",
+      "notNow": "Pas maintenant"
+    },
     "botContext": {
       "soulUpdated": "Âme mise à jour",
       "bothUpdated": "Âme et mémoire mises à jour",
@@ -1000,7 +1005,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Erreur temporaire · nouvelle tentative dans {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Erreur temporaire · nouvelle tentative dans {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Erreur temporaire · nouvelle tentative ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Erreur temporaire · nouvelle tentative (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Erreur temporaire · nouvelle tentative (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} a atteint sa limite d’utilisation.",
@@ -1026,6 +1032,14 @@
       "providerAccounts": "Compte {{agent}}",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
       "accountOutUntil": "Quota épuisé jusqu’à {{time}}",
+      "continuesAt": "Reprise prévue · {{time}}",
+      "continueAt": "Reprendre · {{time}}",
+      "continueOnReset": "Reprendre à la réinitialisation",
+      "sessionReached": "Limite de la session atteinte",
+      "weeklyReached": "Limite hebdomadaire atteinte",
+      "weeklyModelReached": "Limite hebdomadaire du modèle atteinte",
+      "creditsReached": "Limite d’utilisation supplémentaire atteinte",
+      "limitReached": "Limite d’utilisation atteinte",
       "accountPercentUsed": "{{value}} % utilisés"
     },
     "useImageUpload": {
@@ -1146,6 +1160,14 @@
       "hint": "Ajoute le texte sélectionné au message sous forme de citation"
     },
     "botCards": {
+      "step": {
+        "asks": "En attente de votre action",
+        "done": "Terminé",
+        "current": "En cours",
+        "stopped": "En pause",
+        "failed": "Échec",
+        "todo": "Pas encore commencé"
+      },
       "request": {
         "notSentTo": "Non envoyé à",
         "asked": "Demandé à",
@@ -1774,6 +1796,9 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "question": {
+      "openInItems": "Ouvrir dans Éléments"
     }
   },
   "common": {
@@ -8830,6 +8855,8 @@
       "generic": "Une erreur s’est produite. Réessayez."
     },
     "firstScreen": {
+      "settingUp": "Configuration de {{name}}",
+      "fewMoments": "Cela prend quelques instants.",
       "stepCreate": "Créer le bot",
       "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",

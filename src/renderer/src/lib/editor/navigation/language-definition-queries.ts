@@ -148,6 +148,9 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (indexer_declaration "this" @outline_name)
+  (operator_declaration ["+" "-" "*" "/" "%" "&" "|" "^" "<<" ">>" ">>>" "==" "!=" ">" "<" ">=" "<=" "!" "~" "++" "--" "true" "false"] @outline_name)
+  (conversion_operator_declaration type: (_) @outline_name)
   (namespace_declaration name: (_) @outline_name)
   (file_scoped_namespace_declaration name: (_) @outline_name)
 `
@@ -176,6 +179,7 @@ export const PHP_DEFINITIONS = `
   (const_element (name) @name)
   (namespace_definition name: (namespace_name) @outline_name)
   (property_declaration (property_element (variable_name) @outline_name))
+  (property_promotion_parameter name: (variable_name) @outline_name)
   (namespace_use_declaration) @import
   (use_declaration) @import
 `

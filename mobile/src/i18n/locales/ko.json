@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} · 나중에 볼 수 있도록 저장됨",
+      "moreOptions": "추가 옵션",
+      "notNow": "나중에"
+    },
     "botContext": {
       "soulUpdated": "소울 업데이트됨",
       "bothUpdated": "소울과 메모리 업데이트됨",
@@ -405,6 +410,14 @@
       "changes_other": "변경 {{count}}개"
     },
     "botCards": {
+      "step": {
+        "asks": "내 차례",
+        "done": "완료",
+        "current": "진행 중",
+        "stopped": "일시 중지됨",
+        "failed": "실패",
+        "todo": "시작 전"
+      },
       "request": {
         "notSentTo": "전달되지 않은 대상",
         "asked": "질문 대상",
@@ -1299,7 +1312,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "일시적 오류 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "일시적 오류 · {{duration}} 후 재시도 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "일시적 오류 · 재시도 중 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "일시적 오류 · 재시도 중 (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "일시적 오류 · 재시도 중 (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}}이(가) 사용 한도에 도달했습니다.",
@@ -1325,6 +1339,14 @@
       "providerAccounts": "{{agent}} 계정",
       "providerAccountsNote": "이 컴퓨터의 모든 {{agent}} 채팅에서 사용하는 계정이 변경됩니다.",
       "accountOutUntil": "한도 소진 · {{time}}부터 사용 가능",
+      "continuesAt": "{{time}}에 재개 예정",
+      "continueAt": "{{time}}에 재개",
+      "continueOnReset": "한도 초기화 시 재개",
+      "sessionReached": "세션 한도 도달",
+      "weeklyReached": "주간 한도 도달",
+      "weeklyModelReached": "모델별 주간 한도 도달",
+      "creditsReached": "추가 사용량 한도 도달",
+      "limitReached": "사용량 한도 도달",
       "accountPercentUsed": "{{value}}% 사용"
     },
     "useImageUpload": {
@@ -1719,6 +1741,9 @@
       "waitingOnCommands_other": "명령어 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_one": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중"
+    },
+    "question": {
+      "openInItems": "항목에서 열기"
     }
   },
   "common": {
@@ -9162,6 +9187,8 @@
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
     "firstScreen": {
+      "settingUp": "{{name}} 설정 중",
+      "fewMoments": "잠시만 기다려 주세요.",
       "stepCreate": "봇 만들기",
       "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",

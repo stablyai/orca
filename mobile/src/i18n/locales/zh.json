@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "已保存“{{what}}”，供稍后查看",
+      "moreOptions": "更多选项",
+      "notNow": "暂不"
+    },
     "botContext": {
       "soulUpdated": "灵魂已更新",
       "bothUpdated": "灵魂与记忆已更新",
@@ -955,7 +960,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "临时错误 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} 已达到使用上限",
@@ -981,6 +987,14 @@
       "providerAccounts": "{{agent}} 账户",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
       "accountOutUntil": "额度已用完，{{time}} 恢复",
+      "continuesAt": "将于 {{time}} 继续",
+      "continueAt": "在 {{time}} 继续",
+      "continueOnReset": "重置后继续",
+      "sessionReached": "已达会话上限",
+      "weeklyReached": "已达每周上限",
+      "weeklyModelReached": "已达模型每周上限",
+      "creditsReached": "已达额外用量上限",
+      "limitReached": "已达用量上限",
       "accountPercentUsed": "已用 {{value}}%"
     },
     "useImageUpload": {
@@ -1193,6 +1207,14 @@
       "hint": "将所选文本作为引用添加到消息中"
     },
     "botCards": {
+      "step": {
+        "asks": "等待你处理",
+        "done": "已完成",
+        "current": "进行中",
+        "stopped": "已暂停",
+        "failed": "失败",
+        "todo": "未开始"
+      },
       "request": {
         "notSentTo": "未发送给",
         "asked": "已询问",
@@ -1719,6 +1741,9 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "question": {
+      "openInItems": "在“事项”中打开"
     }
   },
   "common": {
@@ -8666,6 +8691,8 @@
       "generic": "出了点问题，请重试"
     },
     "firstScreen": {
+      "settingUp": "正在设置 {{name}}",
+      "fewMoments": "这需要一点时间。",
       "stepCreate": "创建 bot",
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",

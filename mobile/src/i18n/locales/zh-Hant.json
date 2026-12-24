@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "已儲存「{{what}}」，供稍後查看",
+      "moreOptions": "更多選項",
+      "notNow": "暫時不要"
+    },
     "botContext": {
       "soulUpdated": "靈魂已更新",
       "bothUpdated": "靈魂與記憶已更新",
@@ -956,7 +961,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
-      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）"
+      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
+      "retryWithAttemptNumber": "{{label}}（#{{attempt}}）"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",
@@ -982,6 +988,14 @@
       "providerAccounts": "{{agent}} 帳戶",
       "providerAccountsNote": "這會變更此電腦上所有 {{agent}} 聊天使用的帳戶。",
       "accountOutUntil": "已用完，{{time}} 恢復",
+      "continuesAt": "將於 {{time}} 繼續",
+      "continueAt": "於 {{time}} 繼續",
+      "continueOnReset": "重設後繼續",
+      "sessionReached": "已達工作階段上限",
+      "weeklyReached": "已達每週上限",
+      "weeklyModelReached": "已達模型每週上限",
+      "creditsReached": "已達額外用量上限",
+      "limitReached": "已達用量上限",
       "accountPercentUsed": "已用 {{value}}%"
     },
     "useImageUpload": {
@@ -1152,6 +1166,14 @@
       "hint": "將所選文字作為引用加入訊息"
     },
     "botCards": {
+      "step": {
+        "asks": "等待你處理",
+        "done": "已完成",
+        "current": "進行中",
+        "stopped": "已暫停",
+        "failed": "失敗",
+        "todo": "尚未開始"
+      },
       "request": {
         "notSentTo": "未傳送給",
         "asked": "已詢問",
@@ -1736,6 +1758,9 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "question": {
+      "openInItems": "在「項目」中開啟"
     }
   },
   "common": {
@@ -8739,6 +8764,8 @@
       "generic": "出了點問題。請重試。"
     },
     "firstScreen": {
+      "settingUp": "正在設定 {{name}}",
+      "fewMoments": "這需要一點時間。",
       "stepCreate": "建立 bot",
       "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",

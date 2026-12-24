@@ -1,3 +1,4 @@
+import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
 import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
@@ -34,7 +35,7 @@ import { appStoreActions } from '@/store/actions'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
-type EditorPanelHeaderProps = {
+type EditorPanelHeaderProps = GitExecutableBitChange & {
   activeFile: OpenFile
   copiedPathVisible: boolean
   isSingleDiff: boolean
@@ -97,6 +98,7 @@ export function EditorPanelHeader({
   markdownFrontmatterVisible,
   sideBySide,
   openFileState,
+  executableBitChange,
   onCopyPath,
   onOpenDiffTargetFile,
   onOpenPreview,
@@ -172,6 +174,7 @@ export function EditorPanelHeader({
         canShowMarkdownPreview={canShowMarkdownPreview}
         onCopyPath={onCopyPath}
         onOpenMarkdownPreview={onOpenMarkdownPreview}
+        executableBitChange={executableBitChange}
       />
       {isSingleDiff && (
         <SendNotesSlot className="ml-1">
