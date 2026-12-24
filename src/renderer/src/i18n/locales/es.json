@@ -36533,6 +36533,8 @@
       "selected_many": "{{count}} de {{total}}",
       "selected_other": "{{count}} de {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca no pudo vincular algunos archivos fuera de Git entre distintas unidades. Ábrelos en la carpeta del proyecto o crea un espacio de trabajo en la misma unidad que el proyecto.",
+    "looseFilesUnavailable": "Orca no pudo vincular algunos archivos fuera de Git a este espacio de trabajo. Ábrelos en la carpeta del proyecto.",
     "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
   },
   "orchestration": {
