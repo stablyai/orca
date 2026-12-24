@@ -10,16 +10,16 @@ import {
   type BotAgentSkillsFolder
 } from '../../shared/bots/bot-package'
 import type { BotOwnSkillsView } from '../../shared/bots/bot-skill-projects'
-import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
   normalizeManagedAgentSkills,
   pruneOrphanedSkillCopies,
   recoverPendingSkillCopyBackups,
   syncManagedAgentSkillsFolder
 } from './bot-own-skill-copies'
+import { readOwnSkillsDir, resolveSkillFolder, type OwnSkillsDir } from './bot-own-skill-source'
 import { readManagedSkillCopies, writeManagedSkillCopies } from './bot-skill-copy-manifest'
 import { readAdmittedOwnSkillFast } from './bot-skill-copy-stat-cache'
-import { inspectPathState, normalizeSkillEntryKey } from './bot-skill-copy-tree'
+import { normalizeSkillEntryKey, sameSkillPath } from './bot-skill-copy-tree'
 import {
   createSkillLink,
   pruneDanglingSkillLinks,
@@ -60,35 +60,42 @@ const AGENT_FOLDERS: readonly (readonly [BotAgentSkillsFolder, string])[] = [
   ['agents', BOT_AGENT_SKILLS_FOLDERS.agents]
 ]
 
-/** skills/'s own skills: real folders right under it (never links) holding a SKILL.md. */
+/** skills/'s own skills: folders right under it, or off Windows links there to one, holding a SKILL.md.
+ *  Null when skills/ links to a folder Orca may not list, such as a protected one on macOS. */
 async function ownSkillEntries(
-  home: string,
-  realHome: string,
+  skillsDir: OwnSkillsDir,
   platform: NodeJS.Platform = process.platform,
-  verifiedReal = false,
   onUnreadable?: () => void
-): Promise<BotOwnSkills['skills']> {
-  if (
-    !verifiedReal &&
-    (await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER])) !== 'real'
-  ) {
+): Promise<BotOwnSkills['skills'] | null> {
+  if (skillsDir.state !== 'found') {
     return []
   }
-  const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
-  const dirs = (await readdir(skillsDir, { withFileTypes: true })).filter(
-    (entry) => entry.isDirectory() && !entry.name.startsWith('.')
+  const { folder: skillsFolder, linked } = skillsDir
+  const entries = await readdir(skillsFolder, { withFileTypes: true }).catch((error: unknown) => {
+    if (!linked) {
+      throw error
+    }
+    console.warn('[bots] the folder skills/ links to could not be listed', error)
+    onUnreadable?.()
+    return null
+  })
+  if (!entries) {
+    return null
+  }
+  const dirs = entries.filter(
+    (entry) =>
+      (entry.isDirectory() || (platform !== 'win32' && entry.isSymbolicLink())) &&
+      !entry.name.startsWith('.')
   )
   const skills: BotOwnSkills['skills'] = []
   for (let i = 0; i < dirs.length; i += 8) {
     const batch = await Promise.all(
       dirs.slice(i, i + 8).map(async (entry) => {
-        const expected = join(skillsDir, entry.name)
-        const skill = await readAdmittedOwnSkillFast(
-          join(expected, 'SKILL.md'),
-          expected,
-          platform,
-          onUnreadable
-        )
+        const path = join(skillsFolder, entry.name)
+        const folder = entry.isDirectory() ? path : await resolveSkillFolder(path, onUnreadable)
+        const skill =
+          folder &&
+          (await readAdmittedOwnSkillFast(join(folder, 'SKILL.md'), folder, platform, onUnreadable))
         return skill ? [{ ...skill, entry: entry.name }] : []
       })
     )
@@ -100,7 +107,10 @@ async function ownSkillEntries(
 /** skills/'s own skill folders, resolved, for an agent that is handed them rather than reading the
  *  links: Pi loads a folder's .agents/skills only once the user trusts it, which a chat can't ask. */
 export async function botOwnSkillFolders(home: string): Promise<string[]> {
-  return (await ownSkillEntries(home, await realpath(home))).map((skill) => skill.folder)
+  const skills = await ownSkillEntries(
+    await readOwnSkillsDir(await realpath(home), process.platform)
+  )
+  return (skills ?? []).map((skill) => skill.folder)
 }
 
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's
@@ -111,7 +121,7 @@ export async function readBotOwnSkills(
   platform: NodeJS.Platform = process.platform
 ): Promise<BotOwnSkills> {
   const realHome = await realpath(home)
-  const skills = await ownSkillEntries(home, realHome, platform)
+  const skills = (await ownSkillEntries(await readOwnSkillsDir(realHome, platform), platform)) ?? []
   const agentFound: BotOwnSkills['agentFound'] = []
   for (const [found, folder] of AGENT_FOLDERS) {
     const scanned = await scanSkillsFolder(join(home, folder), signal)
@@ -145,10 +155,11 @@ export async function botOwnSkillsView(
       own.agentFound.filter((skill) => skill.folder === folder).map((skill) => skill.found)
     )
   ]
-  const ownFolders = new Set(own.skills.map((skill) => skill.folder))
+  // Two links in skills/ can reach one folder.
+  const ownByFolder = new Map(own.skills.map((skill) => [skill.folder, skill]))
   const agentOnly = new Map<string, BotOwnSkillsView['agentOnly'][number]>()
   for (const skill of own.agentFound) {
-    if (!ownFolders.has(skill.folder) && !agentOnly.has(skill.folder)) {
+    if (!ownByFolder.has(skill.folder) && !agentOnly.has(skill.folder)) {
       agentOnly.set(skill.folder, {
         name: skill.name,
         description: skill.description,
@@ -164,7 +175,7 @@ export async function botOwnSkillsView(
       : own.skillsDir
   return {
     skillsDir: opens,
-    skills: own.skills.map(({ name, description, folder }) => ({
+    skills: [...ownByFolder.values()].map(({ name, description, folder }) => ({
       name,
       description,
       folder,
@@ -196,12 +207,11 @@ export async function linkBotOwnSkills(
   }
   return coalescedLink(lockKey, home, realHome, platform, request, async (req) => {
     const notifyIncomplete = () => req.onIncomplete.forEach((cb) => cb())
-    const skillsPathState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER))
-    if (skillsPathState.state === 'unreadable') {
+    const skillsDir = await readOwnSkillsDir(realHome, platform)
+    if (skillsDir.state === 'unreadable') {
       notifyIncomplete()
       return
     }
-    const skillsState = await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER])
     const manifest = await readManagedSkillCopies(home, realHome)
     const recorded = manifest.status === 'ok' ? manifest.entries : null
     if (
@@ -211,7 +221,7 @@ export async function linkBotOwnSkills(
       (await trySyncScopedOwnSkillCopies({
         home,
         realHome,
-        skillsState,
+        skillsState: skillsDir.state === 'found' ? 'real' : skillsDir.state,
         recorded,
         changedEntries: req.changedEntries,
         platform,
@@ -220,11 +230,11 @@ export async function linkBotOwnSkills(
     ) {
       return
     }
-    const skills =
-      skillsState === 'real'
-        ? await ownSkillEntries(home, realHome, platform, true, notifyIncomplete)
-        : []
-    if (skillsState === 'missing' && req.createMissingSkillsDir) {
+    const skills = await ownSkillEntries(skillsDir, platform, notifyIncomplete)
+    if (!skills) {
+      return
+    }
+    if (skillsDir.state === 'missing' && req.createMissingSkillsDir) {
       await mkdir(join(realHome, BOT_OWN_SKILLS_FOLDER)).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'EEXIST') {
           throw error
@@ -242,6 +252,10 @@ export async function linkBotOwnSkills(
         continue
       }
       const targetDir = join(realHome, ...folder.split('/'))
+      if (skillsDir.state === 'found' && sameSkillPath(skillsDir.folder, targetDir, platform)) {
+        // skills/ links here: replacing this folder with a link back would lose it.
+        continue
+      }
       let manifestDirty = false
       if (found === 'agents' && recorded && recorded.size > 0) {
         const base = {
@@ -256,7 +270,7 @@ export async function linkBotOwnSkills(
         manifestDirty = (await pruneOrphanedSkillCopies({ ...base, activeKeys })) || recovered
       }
       const { state, linked: dirLinked } = await syncSkillsDirLink(home, realHome, folder, {
-        canLink: skillsState !== 'other',
+        canLink: skillsDir.state !== 'other',
         useCopies: found === 'agents' && req.copy,
         keepReal: found === 'agents' && recorded !== null && recorded.size > 0,
         platform,

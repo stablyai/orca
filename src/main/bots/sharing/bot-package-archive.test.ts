@@ -8,6 +8,7 @@ import { planBotFromPackage } from '../../../shared/bots/bot-package'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../bot.test-fixture'
+import { linkBotOwnSkills } from '../bot-own-skills'
 import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
 import {
@@ -368,6 +369,47 @@ describe('what a bot export may read', () => {
       name: '.claude/skills',
       why: 'linked'
     })
+  })
+
+  // Windows skips links in skills/, so it finds nothing behind one.
+  it.skipIf(process.platform === 'win32').each([
+    { linked: 'skills', to: '.' },
+    { linked: 'skills/client-roster', to: 'client-roster' }
+  ])('never shares a skill behind a linked $linked', async ({ linked, to }) => {
+    const home = join(root, 'home')
+    const outside = join(root, 'outside')
+    const skill = (name: string) => `---\nname: ${name}\ndescription: About ${name}\n---\n`
+    for (const [path, text] of [
+      [join(home, 'SOUL.md'), '# Release notes\n'],
+      [join(home, '.agents/skills/triage/SKILL.md'), skill('triage')],
+      [join(outside, 'client-roster/SKILL.md'), skill('client-roster')]
+    ]) {
+      await mkdir(join(path, '..'), { recursive: true })
+      await writeFile(path, text)
+    }
+    await mkdir(join(home, linked, '..'), { recursive: true })
+    await symlink(join(outside, to), join(home, linked))
+
+    await linkBotOwnSkills(home)
+    expect(await readFile(join(home, '.agents/skills/client-roster/SKILL.md'), 'utf8')).toBe(
+      skill('client-roster')
+    )
+    const sharedPaths = async (): Promise<string[]> => {
+      const shareable = await readBotShareable({ bot, home, automations: [] })
+      const candidates = new BotShareCandidates(join(root, 'candidates'))
+      const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
+      return (await candidates.prepare(input)).files.map((file) => file.path)
+    }
+    const triageOnly = ['SOUL.md', 'dev.orca.bot-sharing/bot.json', 'skills/triage/SKILL.md']
+    expect(await sharedPaths()).toEqual(triageOnly)
+
+    // A link can lead to a folder Orca may enter but not list; the bot's other skills still go out.
+    await chmod(outside, 0o311)
+    try {
+      expect(await sharedPaths()).toEqual(triageOnly)
+    } finally {
+      await chmod(outside, 0o755)
+    }
   })
 
   // File links need the Windows symlink privilege, which stock hosts lack.
