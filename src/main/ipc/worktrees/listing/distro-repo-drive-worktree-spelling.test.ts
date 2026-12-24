@@ -116,10 +116,19 @@ it('merges tabs, chats, edits and layout saved under both, dropping neither side
   ])
 })
 
-it('merges nothing while both hold different unsaved edits of one file', async () => {
+it.each([
+  ['in their tabs', file(listedId, 'a.ts', 'listed edit')],
+  [
+    'waiting for recovery',
+    {
+      ...file(listedId, 'a.ts', 'slashed edit'),
+      strandedDrafts: [file(listedId, 'a.ts', 'listed edit')]
+    }
+  ]
+])('merges nothing while both hold different unsaved edits of one file: %s', async (_name, row) => {
   const openFilesByWorktree = {
     [slashedId]: [file(slashedId, 'a.ts', 'slashed edit')],
-    [listedId]: [file(listedId, 'a.ts', 'listed edit')]
+    [listedId]: [row]
   }
   const session = await restarted({
     openFilesByWorktree,

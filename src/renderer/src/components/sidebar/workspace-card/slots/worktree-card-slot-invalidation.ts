@@ -6,7 +6,7 @@ import {
   getLiveTabIdToWorktreeId,
   getTabIdToWorktreeId
 } from '../activity/worktree-agent-row-selectors'
-import { liveEntryWorktreeId } from '../activity/worktree-agent-live-index-patch'
+import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
 import { createFreshnessDeadlines, forEachPaneDisplayer } from './worktree-card-slot-pane-index'
 import { selectWorktreeAgentOrchestrationIndex } from '../activity/worktree-agent-orchestration-index'
 import {

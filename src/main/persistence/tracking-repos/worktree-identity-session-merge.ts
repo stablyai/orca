@@ -3,6 +3,10 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  foldRepeatedEditorFiles,
+  unsavedDraftFiles
+} from '../../../shared/workspace-session/repeated-editor-files'
 import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   Tab,
@@ -46,43 +50,31 @@ function idsOf(list: unknown): Set<unknown> {
   return new Set(Array.isArray(list) ? list.map(rowId) : [])
 }
 
-function mergeEditorFiles(
-  kept: PersistedOpenFile[] = [],
-  moved: PersistedOpenFile[] = []
-): PersistedOpenFile[] {
-  const files = new Map<string, PersistedOpenFile>()
-  for (const file of [...kept, ...moved]) {
-    const key = editorFileKey(file)
-    const existing = files.get(key)
-    // A clean tab must not displace the only unsaved copy.
-    if (
-      !existing ||
-      (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined)
-    ) {
-      files.set(key, file)
+function unsavedTextsByFile(files: PersistedOpenFile[] = []): Map<string, Set<string | undefined>> {
+  const texts = new Map<string, Set<string | undefined>>()
+  for (const file of files) {
+    const held = texts.get(editorFileKey(file)) ?? new Set()
+    unsavedDraftFiles([file]).forEach((draft) => held.add(draft.dirtyDraftContent))
+    if (held.size > 0) {
+      texts.set(editorFileKey(file), held)
     }
   }
-  return [...files.values()]
+  return texts
 }
 
-/** Both ids hold different unsaved text of one file, which a merge into one tab would lose. */
+/** Both ids hold different unsaved text of one file: merging would strand one, which older builds drop. */
 export function holdsClashingDrafts(
   session: WorkspaceSessionState | undefined,
   oneWorktreeId: string,
   otherWorktreeId: string
 ): boolean {
-  const drafts = new Map(
-    (session?.openFilesByWorktree?.[oneWorktreeId] ?? []).map((file) => [
-      editorFileKey(file),
-      file.dirtyDraftContent
-    ])
-  )
-  return (session?.openFilesByWorktree?.[otherWorktreeId] ?? []).some((file) => {
-    const draft = drafts.get(editorFileKey(file))
+  const one = unsavedTextsByFile(session?.openFilesByWorktree?.[oneWorktreeId])
+  const other = unsavedTextsByFile(session?.openFilesByWorktree?.[otherWorktreeId])
+  return [...one].some(([key, texts]) => {
+    const others = other.get(key)
     return (
-      draft !== undefined &&
-      file.dirtyDraftContent !== undefined &&
-      file.dirtyDraftContent !== draft
+      others !== undefined &&
+      new Set([...texts, ...others]).size > Math.min(texts.size, others.size)
     )
   })
 }
@@ -141,7 +133,10 @@ export function foldWorktreeSessionDestination(
     }
     let merged: unknown[]
     if (field === 'openFilesByWorktree') {
-      merged = mergeEditorFiles(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
+      merged = foldRepeatedEditorFiles([
+        ...(session[field]?.[newWorktreeId] ?? []),
+        ...(session[field]?.[oldWorktreeId] ?? [])
+      ])
     } else if (field === 'tabGroups') {
       merged = mergeTabGroups(
         session[field]?.[newWorktreeId],
