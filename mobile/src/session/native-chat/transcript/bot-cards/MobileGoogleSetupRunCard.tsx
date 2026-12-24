@@ -131,12 +131,9 @@ export function MobileGoogleSetupRunCard({
         ]
       : [])
   ]
-  /** What gets a stuck setup going, from the `from`th button. */
+  /** What gets a stuck setup going, from the `from`th button. Signing in is the setup's own last step. */
   const repairs = (from: number): MobileSetupSheetChoice[] =>
-    (stuck?.actions.slice(from) ?? []).map((action) => ({
-      ...action,
-      afterClose: action.onPress === signIn
-    }))
+    stuck?.actions.slice(from).filter((action) => action.onPress !== signIn) ?? []
   const ways = (modes: readonly (typeof GOOGLE_SETUP_MODES)[number][]): MobileSetupSheetChoice[] =>
     modes.map((mode) => ({
       label: googleSetupPathTitle(t, mode),
