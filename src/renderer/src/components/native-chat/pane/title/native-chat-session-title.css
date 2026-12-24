@@ -5,6 +5,11 @@
   display: none;
 }
 
+/* The find bar opens over the same strip. */
+[data-native-chat-dock-transcript]:has([data-native-chat-find-bar]) > [data-native-chat-title] {
+  display: none;
+}
+
 /* At the top of the conversation, older history and the first message start below the title. */
 [data-native-chat-dock-transcript]:has(> [data-native-chat-title]):not(
     .pane-title-bar:has(> [data-bot-home-banner]) ~ *
