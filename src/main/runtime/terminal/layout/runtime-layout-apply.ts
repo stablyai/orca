@@ -67,7 +67,7 @@ export async function applyWindowLayoutCommand(
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
   followUps: WindowLayoutCommandFollowUps = {},
-  /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
+  /** Main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {

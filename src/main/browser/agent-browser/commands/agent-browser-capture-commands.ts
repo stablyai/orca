@@ -1,48 +1,67 @@
+import { BrowserError } from '../../browser-error'
+import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
+import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
+import { withTimeout, SCREENSHOT_TIMEOUT_MS } from '../../cdp/commands/cdp-screenshot'
+import { type WebContents, app, nativeImage } from 'electron'
 import type { BrowserScreenshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { app, nativeImage, type WebContents } from 'electron'
 import type {
   BrowserScreenshotResult,
-  BrowserEvalResult
+  BrowserEvalResult,
+  BrowserPdfResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { BrowserError } from '../../browser-error'
-import { SCREENSHOT_TIMEOUT_MS, withTimeout } from '../../cdp/commands/cdp-screenshot'
 import { captureFullPageScreenshot } from '../../cdp/commands/cdp-full-page-screenshot'
 import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
 } from '../observation/agent-browser-screenshot-arguments'
 import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
-import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
-import { AgentBrowserBridgePageMenuCommands } from './agent-browser-bridge-page-menu-commands'
-import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
+import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
-export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBridgePageMenuCommands {
+export class AgentBrowserCaptureCommands {
+  constructor(
+    private readonly executor: Pick<
+      AgentBrowserCommandExecutor,
+      | 'browserManager'
+      | 'createPageUnavailableError'
+      | 'enqueueTargetedCommand'
+      | 'execAgentBrowser'
+      | 'getWebContents'
+      | 'requireTargetWebContents'
+      | 'resolveCommandTarget'
+    >
+  ) {}
+
   async screenshot(
     options: BrowserScreenshotOptions,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScreenshotResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      const raw = await this.execAgentBrowser(
-        sessionName,
-        agentBrowserScreenshotArgs(options, { outputDir: app.getPath('temp') }),
-        { cliArgv: true }
-      )
-      const format = options.format ?? 'png'
-      return readAgentBrowserScreenshot(raw, format, (bytes) =>
-        encodeInCssPixels(bytes, format, wc)
-      )
-    })
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        const wc = this.executor.requireTargetWebContents(target)
+        const raw = await this.executor.execAgentBrowser(
+          sessionName,
+          agentBrowserScreenshotArgs(options, { outputDir: app.getPath('temp') }),
+          { cliArgv: true }
+        )
+        const format = options.format ?? 'png'
+        return readAgentBrowserScreenshot(raw, format, (bytes) =>
+          encodeInCssPixels(bytes, format, wc)
+        )
+      }
+    )
   }
 
   async fullPageScreenshot(
@@ -50,16 +69,20 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScreenshotResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      try {
-        return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-          this.browserManager.holdPaintForScreenshot(target.webContentsId)
-        )
-      } catch (error) {
-        throw new BrowserError('browser_error', (error as Error).message)
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (_sessionName, target) => {
+        const wc = this.executor.requireTargetWebContents(target)
+        try {
+          return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
+            this.executor.browserManager.holdPaintForScreenshot(target.webContentsId)
+          )
+        } catch (error) {
+          throw new BrowserError('browser_error', (error as Error).message)
+        }
       }
-    })
+    )
   }
 
   async evaluate(
@@ -70,12 +93,12 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
   ): Promise<BrowserEvalResult> {
     // Capture the host's scope before the queue can run this command elsewhere.
     const bound = captureRemoteCliBrowserWorkBound()
-    return this.enqueueTargetedCommand(
+    return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
-        const wc = this.requireTargetWebContents(target)
+        const wc = this.executor.requireTargetWebContents(target)
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release
@@ -102,7 +125,7 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
             )
           }
 
-          const currentTarget = this.resolveCommandTarget(worktreeId, target.browserPageId)
+          const currentTarget = this.executor.resolveCommandTarget(worktreeId, target.browserPageId)
           if (currentTarget.webContentsId !== target.webContentsId) {
             throw new BrowserError(
               'browser_tab_changed',
@@ -122,8 +145,8 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
           if (error instanceof BrowserError) {
             throw error
           }
-          if (!this.getWebContents(target.webContentsId)) {
-            throw this.createPageUnavailableError(
+          if (!this.executor.getWebContents(target.webContentsId)) {
+            throw this.executor.createPageUnavailableError(
               `${ORCA_TAB_SESSION_PREFIX}${target.browserPageId}`
             )
           }
@@ -136,6 +159,24 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
         }
       },
       { ensureSession: false }
+    )
+  }
+
+  async pdf(worktreeId?: string, browserPageId?: string): Promise<BrowserPdfResult> {
+    // Native printing avoids helper CDP hangs and lays out undrawn pages without a paint hold.
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (_sessionName, target) => {
+        const wc = this.executor.getWebContents(target.webContentsId)
+        if (!wc) {
+          throw new BrowserError('browser_no_tab', 'Tab is no longer available')
+        }
+        const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
+          wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
+        )
+        return { data: buffer.toString('base64') }
+      }
     )
   }
 }
