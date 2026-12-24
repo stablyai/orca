@@ -7,6 +7,8 @@ import {
   type AutomationRunAgentEvidence
 } from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
+import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import { awaitTerminalOutcome } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
 
 const SENT_AT = 1_000_000
 const HELD_MS = 30_000
@@ -140,17 +142,34 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
     { status: 'dispatch_failed', errorCode: 'agentInterrupted' }
   )
 
-  // Automatic account switching goes on with the limited turn's work.
-  let rows = limited
-  const switched: AutomationRunAgentEvidence = {
-    ...makeEvidence([]),
-    getAgentStatusRowsForPane: () => rows,
-    awaitLimitSwitch: async () => {
-      rows = succeeded
-      return { outcome: 'moved', continued: true }
+  // Another turn follows the limited one; only the account switch's own continuation is this run.
+  const followedBy = (switched: TerminalLimitSwitchOutcome): AutomationRunAgentEvidence => {
+    let rows = limited
+    return {
+      ...makeEvidence([]),
+      getAgentStatusRowsForPane: () => rows,
+      awaitLimitSwitch: (_paneKey, turnEndedAt) => {
+        rows = succeeded
+        return awaitTerminalOutcome(
+          {
+            stateStartedAt: turnEndedAt,
+            turnEndedAt,
+            superseded: true,
+            promise: Promise.resolve(switched)
+          },
+          turnEndedAt
+        )
+      }
     }
   }
-  expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
+  expect(await settle(followedBy({ outcome: 'moved', continued: true }))).toMatchObject({
+    status: 'completed',
+    error: null
+  })
+  expect(await settle(followedBy({ outcome: 'unmoved' }))).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentStoppedOnError'
+  })
 })
 
 it('does not complete a switched run before its restarted agent reports', async () => {

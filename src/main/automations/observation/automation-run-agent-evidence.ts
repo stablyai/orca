@@ -22,6 +22,7 @@ import {
   type AgentTurnStatusRow
 } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import { isLimitSwitchContinued } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
 
 type AutomationRunStatusRow = AgentTurnStatusRow &
   Partial<
@@ -218,9 +219,8 @@ export async function failedTurnContinuedFrom(
   const switched = await switching
   // A quit leaves the run to the next start instead of closing it on a switch it cut off.
   signal.throwIfAborted()
-  return switched.outcome === 'superseded' || (switched.outcome === 'moved' && switched.continued)
-    ? turn.doneAt
-    : null
+  // A superseding turn may be the user's own, so only the switch's continuation is still this run.
+  return isLimitSwitchContinued(switched) ? turn.doneAt : null
 }
 
 /** A proven agent exit's verdict: exit 0 completes the run unless its latest turn was cut off. */
