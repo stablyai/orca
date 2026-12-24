@@ -57,8 +57,6 @@ export type BotOpenFileTarget = {
   readonly destination?: 'editor' | 'orca-browser'
 }
 
-export type BotOpenTargetKind = BotOpenTarget['kind']
-
 /** Cross-window request to open a surface of a bot in the window owning its home. */
 export type BotOpenRequest = {
   readonly hostId: ExecutionHostId

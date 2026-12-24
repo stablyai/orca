@@ -23,7 +23,6 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
-import type { MobileSessionController } from './use-mobile-session-controller'
 import { hostBotsKey } from '../bots/host-bots-read'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenMobileSession } from './use-open-mobile-session'
@@ -40,10 +39,15 @@ import { useOpenMobileAutomations } from '../automations/use-open-mobile-automat
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
 import { useMobileConnectSignIn } from './use-mobile-connect-sign-in'
+import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
 
 /** The bot's Items page as its session publishes it (see bot-items-page-host), and a Connect's sign-in
  *  sheet, which shows over the session once the page has gone. */
-export function MobileSessionBotItemsHost({ controller }: { controller: MobileSessionController }) {
+export function MobileSessionBotItemsHost({
+  controller
+}: {
+  controller: MobileSessionBotItemsHostController
+}) {
   const {
     routeBot,
     client,
