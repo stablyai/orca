@@ -32473,6 +32473,10 @@
         "placeholder": "搜索事项…",
         "noMatches": "没有与“{{query}}”匹配的事项"
       },
+      "edit": {
+        "rename": "重命名事项",
+        "titleLabel": "事项标题"
+      },
       "commentWait": {
         "working": "正在处理…",
         "busy": "正在完成其他工作…",

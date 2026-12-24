@@ -34508,6 +34508,10 @@
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
       },
+      "edit": {
+        "rename": "Rename item",
+        "titleLabel": "Item title"
+      },
       "commentWait": {
         "working": "Working on this…",
         "busy": "Finishing something else…",
