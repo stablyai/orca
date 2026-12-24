@@ -386,7 +386,7 @@ export function HtmlDocPreview({
           currentUrl={history.currentUrl}
           toolSwitch={guestTools.toolSwitch}
           canPickElements={state === 'ready' && !isUnavailable}
-          showPaletteKeyHints={true}
+          showPaletteKeyHints
           isActive={isActive}
         />
         {state === 'loading' && failureReason === null ? (

@@ -1,5 +1,9 @@
 import type { WebContents } from 'electron'
-import { initializeClaimedBrowserRouteGuest } from './browser-route-guest-initialization'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
+import {
+  initializeClaimedBrowserRouteGuest,
+  whenRouteGuestExtensionsReady
+} from './browser-route-guest-initialization'
 import type {
   BrowserRouteGuestLifecycleClaim,
   BrowserRoutePageAuthorityRetirement,
@@ -58,13 +62,14 @@ export class BrowserRouteWebContentsRegistry {
   private readonly destroyedGuests = new Map<number, DestroyedBrowserRouteGuest>()
   private readonly pageAvailability = new BrowserRoutePageAvailability()
   private readonly popupStates = new BrowserRoutePopupStateNotifier()
-  private readonly popupAccess = createBrowserRoutePopupRegistryAccess(
-    this.guests,
-    (state, registration) =>
-      this.registrationMatchesGuest(state, registration) && this.hasLivePageAuthority(state)
+  private readonly popupAccess = createBrowserRoutePopupRegistryAccess(this.guests, (state, reg) =>
+    this.isCurrentGuest(state, reg)
   )
   readonly watchPageAvailability = this.pageAvailability.watch
   readonly watchPopupState = this.popupStates.watch.bind(this.popupStates)
+  readonly listPopups = this.popupAccess.listPopups
+  readonly hasPopup = this.popupAccess.hasPopup
+  readonly closePopup = this.popupAccess.closePopup
 
   constructor(private readonly dependencies: BrowserRouteWebContentsRegistryDependencies) {
     this.maxGuests = dependencies.maxGuests ?? 256
@@ -91,11 +96,9 @@ export class BrowserRouteWebContentsRegistry {
       existing,
       guestCount: this.guests.size,
       maxGuests: this.maxGuests,
-      quarantine: {
-        ...this.dependencies,
-        isPopupNavigationAllowed: (url) => this.navigationAllowed(state, url, false),
-        onPopupState: (event) => this.popupStates.emit(state.registration, event)
-      },
+      dependencies: this.dependencies,
+      isPopupNavigationAllowed: (url) => this.navigationAllowed(state, url, false),
+      onPopupState: (event) => this.popupStates.emit(state.registration, event),
       release: (guestState) => this.releaseGuest(guestState)
     })
     if (!admitted) {
@@ -179,16 +182,22 @@ export class BrowserRouteWebContentsRegistry {
     })
   }
 
-  async navigateGuest(claim: BrowserRouteGuestLifecycleClaim, rawUrl: string): Promise<boolean> {
-    const registration = claim.registration
-    const state = this.guests.get(registration.webContentsId)
-    const isCurrent = Boolean(
-      state &&
-      state.guestAuthority === claim.guestAuthority &&
-      this.registrationMatchesGuest(state, registration) &&
-      this.hasLivePageAuthority(state)
+  /** `history` takes the place of loading `rawUrl` when the guest has not loaded anything yet. */
+  async navigateGuest(
+    claim: BrowserRouteGuestLifecycleClaim,
+    rawUrl: string,
+    history?: History
+  ): Promise<boolean> {
+    return navigateBrowserRouteGuest(
+      claim.registration,
+      rawUrl,
+      this.currentGuestState(claim),
+      history
     )
-    return navigateBrowserRouteGuest(registration, rawUrl, state, () => isCurrent)
+  }
+
+  whenGuestExtensionsReady(claim: BrowserRouteGuestLifecycleClaim): Promise<void> | null {
+    return whenRouteGuestExtensionsReady(this.guests.get(claim.registration.webContentsId))
   }
 
   initializeGuest(
@@ -196,26 +205,9 @@ export class BrowserRouteWebContentsRegistry {
     url: string,
     signal: AbortSignal
   ): Promise<string> {
-    return initializeClaimedBrowserRouteGuest(
-      claim,
-      url,
-      signal,
-      this.guests,
-      (state) =>
-        this.registrationMatchesGuest(state, claim.registration) && this.hasLivePageAuthority(state)
+    return initializeClaimedBrowserRouteGuest(claim, url, signal, this.guests, (state) =>
+      this.isCurrentGuest(state, claim.registration)
     )
-  }
-
-  listPopups(claim: BrowserRouteGuestLifecycleClaim) {
-    return this.popupAccess.listPopups(claim)
-  }
-
-  hasPopup(claim: BrowserRouteGuestLifecycleClaim, popupPageId: string): boolean {
-    return this.popupAccess.hasPopup(claim, popupPageId)
-  }
-
-  closePopup(claim: BrowserRouteGuestLifecycleClaim, popupPageId: string): boolean {
-    return this.popupAccess.closePopup(claim, popupPageId)
   }
 
   beginGuestRetirement(claim: BrowserRouteGuestLifecycleClaim): Promise<void> | null {
@@ -258,6 +250,18 @@ export class BrowserRouteWebContentsRegistry {
     })
   }
 
+  private currentGuestState(claim: BrowserRouteGuestLifecycleClaim): GuestState | undefined {
+    const state = this.guests.get(claim.registration.webContentsId)
+    return state?.guestAuthority === claim.guestAuthority &&
+      this.isCurrentGuest(state, claim.registration)
+      ? state
+      : undefined
+  }
+
+  private isCurrentGuest(state: GuestState, registration: GuestIdentity): boolean {
+    return this.registrationMatchesGuest(state, registration) && this.hasLivePageAuthority(state)
+  }
+
   private createGuestState(guest: WebContents, partition: string): GuestState {
     return createBrowserRouteGuestState(guest, partition, {
       navigationAllowed: (state, url) => this.navigationAllowed(state, url),
@@ -271,9 +275,7 @@ export class BrowserRouteWebContentsRegistry {
 
   private navigationAllowed(state: GuestState, url: string, allowBlank = true): boolean {
     const isCurrent = () =>
-      state.registration !== null &&
-      this.registrationMatchesGuest(state, state.registration) &&
-      this.hasLivePageAuthority(state)
+      state.registration !== null && this.isCurrentGuest(state, state.registration)
     return isBrowserRouteGuestNavigationAllowed(state, url, isCurrent, allowBlank)
   }
 

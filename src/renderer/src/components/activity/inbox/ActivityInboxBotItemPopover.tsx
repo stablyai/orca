@@ -18,7 +18,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotItemView } from '@/components/bots/items/BotItemView'
 import type { BotItemCommentBoxHandle } from '@/components/bots/items/use-bot-item-comment-box-handle'
 import {

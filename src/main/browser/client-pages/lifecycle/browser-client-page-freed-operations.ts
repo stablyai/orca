@@ -6,6 +6,7 @@ import {
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type {
   BrowserClientPageAuthorityIdentity,
@@ -57,6 +58,7 @@ export async function recreateFreedBrowserClientPage(input: {
   authority: BrowserClientPageAuthorityIdentity
   signal: AbortSignal
   targetRendererWebContentsId?: number
+  restoresHistory?: boolean
   assertAvailable(): void
   retireSupersededExecutionHostPages(route: BrowserClientPageNetworkRoute): Promise<void>
 }): Promise<BrowserClientRetainedPage> {
@@ -79,6 +81,7 @@ export async function recreateFreedBrowserClientPage(input: {
         selectRenderer: () =>
           pickPageRenderer(deps.selectRenderer, freed.rendererWebContentsId, targetId),
         initialMetadataRevision: freed.metadataRevision,
+        restoresHistory: input.restoresHistory,
         retireSupersededExecutionHostPages: input.retireSupersededExecutionHostPages
       },
       event,
@@ -110,6 +113,7 @@ export function commitFreedLivePage(input: {
   page: BrowserClientRetainedPage
   guest: Electron.WebContents
   currentUrl?: string
+  history?: History | null
   pages: Map<string, BrowserClientRetainedPage>
   freedPages: Map<string, FreedPage>
   failedPages: Map<string, BrowserClientHostedPageInventory>
@@ -138,6 +142,7 @@ export function commitFreedLivePage(input: {
   const freed: FreedPage = {
     inventory: Object.freeze({ ...page.inventory, currentUrl }),
     createEvent: page.createEvent,
+    ...(input.history ? { history: input.history } : {}),
     ...(page.metadataRevision ? { metadataRevision: page.metadataRevision } : {}),
     rendererWebContentsId: page.renderer.rendererWebContentsId,
     retiring: input.cleanupPage(page)
@@ -236,8 +241,27 @@ export async function settleFreedPageCommand(input: {
   }
 }
 
-export {
-  createFallbackReopen,
-  startFreedPageReopen,
-  type WakeEntry
-} from './browser-client-page-freed-reopen'
+export type WakeEntry = {
+  promise: Promise<void>
+  needsReopen: boolean
+  reopened: boolean
+  targetRendererWebContentsId?: number
+  reopen?: Promise<void>
+  published?: { page: BrowserClientRetainedPage; freed: FreedPage }
+}
+
+export function createFallbackReopen(
+  browserPageId: string,
+  entry: WakeEntry,
+  pages: ReadonlyMap<string, BrowserClientRetainedPage>,
+  reopen: (page: BrowserClientRetainedPage, freed: FreedPage) => Promise<void> | undefined
+): () => void {
+  return () => {
+    entry.needsReopen = true
+    const pub = entry.published
+    if (!entry.reopened && pub && pages.get(browserPageId) === pub.page) {
+      entry.reopened = true
+      entry.reopen = reopen(pub.page, pub.freed)
+    }
+  }
+}

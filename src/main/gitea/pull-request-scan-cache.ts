@@ -140,6 +140,13 @@ export function invalidateGiteaPullRequestScan(repoKey: string): void {
   }
 }
 
+/** New credentials can turn any earlier listing around. */
+export function invalidateGiteaPullRequestScans(): void {
+  for (const repoKey of new Set([...scanCache.keys(), ...inFlightScans.keys()])) {
+    invalidateGiteaPullRequestScan(repoKey)
+  }
+}
+
 export function _resetGiteaPullRequestScanCache(): void {
   for (const repoKey of scanCache.keys()) {
     removeScanCacheEntry(repoKey)
@@ -147,8 +154,4 @@ export function _resetGiteaPullRequestScanCache(): void {
   inFlightScans.clear()
   scanGenerations.clear()
   activeScanCounts.clear()
-}
-
-export function _getGiteaPullRequestScanCacheSize(): number {
-  return scanCache.size
 }

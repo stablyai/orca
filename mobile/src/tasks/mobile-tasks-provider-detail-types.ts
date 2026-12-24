@@ -81,10 +81,6 @@ export type GitHubRepoSources = {
   upstreamCandidate: GitHubOwnerRepo | null
 }
 
-export type TaskRuntimeStatus = {
-  capabilities?: string[]
-}
-
 export type TasksSupportState =
   | { kind: 'unknown'; client: RpcClient | null }
   | { kind: 'supported'; client: RpcClient }

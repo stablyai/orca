@@ -145,7 +145,7 @@ async function startBrowserClientPage(
             workspaceId: worktree.id,
             browserProfileId,
             executionHostKey: browserNetworkExecutionHostKey(executionHost),
-            placement: placement,
+            placement,
             pairedDeviceId: caller.pairedDeviceId,
             url: 'about:blank',
             loading: url !== 'about:blank',
