@@ -37,8 +37,8 @@ import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolv
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 /** Main's refusal text without Electron's invoke wrapper, so the dialog can show it. */
 function saveErrorText(err: unknown): string {
@@ -47,8 +47,8 @@ function saveErrorText(err: unknown): string {
 }
 
 export function createUpdateWorktreeMeta(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeMeta'] {
   const update: WorktreeSlice['updateWorktreeMeta'] = async (worktreeId, updates, options) => {
     const shouldApplyUpdate = options?.shouldApply
@@ -200,7 +200,7 @@ export function createUpdateWorktreeMeta(
       mutationUpdates.firstAgentMessageRenameError === null &&
       mutationUpdates.displayName === undefined
     let didApply = false
-    const buildUpdate = (s: ReturnType<WorktreeSliceGet>) => {
+    const buildUpdate = (s: AppState) => {
       if (
         shouldApplyUpdate &&
         !shouldApplyUpdate(findKnownWorktreeById(s, worktreeId, executionHostId))

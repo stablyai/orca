@@ -1184,6 +1184,7 @@
       "unchecked": "Changes could not be checked",
       "ignoredNamesMore": "{{names}} and more",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml.",
       "ignoredUnchecked": "Ignored files could not be fully checked",
       "removeTitle": "Remove workspace",
       "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
@@ -2097,7 +2098,8 @@
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAutoDescription": "Reviews approval requests for you",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
+        "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
         "clearDescription": "Clear conversation context",
@@ -2483,7 +2485,6 @@
       "passed_other": "{{count}} passed",
       "neutral_one": "{{count}} neutral",
       "neutral_other": "{{count}} neutral",
-      "unavailable": "Checks unavailable",
       "stateOpen": "Open",
       "stateMerged": "Merged",
       "stateDraft": "Draft",
@@ -3380,7 +3381,7 @@
       "goal": "Set a goal"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continue in terminal"
+      "continueInTerminal": "Open a copy in terminal"
     },
     "nativeChatRenderData": {
       "notFoundTitle": "Can't find this conversation yet",
@@ -4010,7 +4011,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Another chat or terminal is opening. Wait, then try again.",
-      "continueInChat": "Continue in chat",
+      "continueInChat": "Resume in new chat",
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
@@ -4020,11 +4021,6 @@
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
       "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat text",
-      "size": "Size",
-      "moreChat": "More text settings"
     },
     "terminalToolbar": {
       "directionPad": "D-pad",
@@ -9778,6 +9774,7 @@
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
       "blocked": {
         "trustWorkspace": "The agent is waiting for you to trust this folder.",
@@ -10663,6 +10660,18 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
     }
   }
 }

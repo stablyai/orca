@@ -17,23 +17,25 @@ import {
 } from '../../provider-accounts/agent-account-pin/use-host-agent-accounts'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function getRepositoryAgentAccountSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('settings.repository.agentAccount.title', 'Account'),
     description: t(
       'settings.repository.agentAccount.description',
       'New Claude and Codex terminals, chats, automations and workers in this project use this account, whatever account is active elsewhere. A workspace can choose its own in its details.'
     ),
-    keywords: [
-      ...translateSearchKeyword('settings.repository.agentAccount.keywordAccount', 'account'),
-      ...translateSearchKeyword('settings.repository.agentAccount.keywordClaude', 'claude'),
-      ...translateSearchKeyword('settings.repository.agentAccount.keywordCodex', 'codex')
-    ]
+    keywords: searchKeywords(
+      [
+        ['settings.repository.agentAccount.keywordAccount', 'account'],
+        ['settings.repository.agentAccount.keywordClaude', 'claude'],
+        ['settings.repository.agentAccount.keywordCodex', 'codex']
+      ],
+      t
+    )
   }
 }
 

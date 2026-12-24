@@ -1,4 +1,4 @@
-// Keep evaluation aligned with the canonical src/shared/protocol-compat.ts implementation and tests.
+// Keep evaluation aligned with the canonical src/shared/remote-runtime/protocol/protocol-compat.ts implementation and tests.
 import { MIN_COMPATIBLE_DESKTOP_VERSION, MOBILE_PROTOCOL_VERSION } from './protocol-version'
 
 export type CompatVerdict =
