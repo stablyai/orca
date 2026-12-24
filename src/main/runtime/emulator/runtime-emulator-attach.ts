@@ -8,6 +8,8 @@ import {
   resolveEmulatorOpeningPreference
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
+import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
 import { assertEmulatorEnabled } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import {
@@ -24,6 +26,7 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
+  split?: EmulatorSplitRequest
 }
 type Result = {
   attached: boolean
@@ -62,7 +65,8 @@ export class RuntimeEmulatorAttach {
       worktreeId: string,
       info: EmulatorSessionInfo,
       focus?: boolean,
-      openTab?: boolean
+      openTab?: boolean,
+      split?: EmulatorTabSplit
     ) => void
   ) {}
 
@@ -72,9 +76,10 @@ export class RuntimeEmulatorAttach {
     params: RuntimeEmulatorAttachParams,
     { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
   ): Promise<Result> {
+    let split: EmulatorTabSplit | undefined
     const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
       showsHostWindow
-        ? this.notify(worktreeId, info, focus)
+        ? this.notify(worktreeId, info, focus, true, split)
         : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
@@ -124,6 +129,11 @@ export class RuntimeEmulatorAttach {
         ? await this.host.resolveEmulatorWorkspaceId(params.worktree)
         : undefined
       assertCurrent()
+      const tabs = this.host.getEmulatorTabs?.()
+      if (params.split && worktreeId && showsHostWindow && tabs) {
+        split = await resolveEmulatorTabSplit(tabs, worktreeId, params.split)
+        assertCurrent()
+      }
       let device = params.device
       if (!device && worktreeId) {
         // Another backend's session is someone else's (an agent's attach, say), streaming or not;

@@ -32940,7 +32940,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "whoCanAsk": {
@@ -34864,6 +34865,7 @@
         "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App.",
         "manualGeneric": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut.",
         "apiRefused": "{{service}} hat die Verbindung abgelehnt: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Korrigiere oder entferne diese Umgebungsvariable auf {{host}} und starte Orca dann neu.",
         "platformPolicy": "{{service}} hat diese App blockiert (Plattformrichtlinie).",
         "botFeatureDisabled": "Aktiviere die Bot-Funktion für diese App in der {{service}} Developer Console.",
         "network": "{{service}} konnte nicht erreicht werden (Netzwerk oder Proxy)."

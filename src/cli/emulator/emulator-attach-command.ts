@@ -3,6 +3,7 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { readAndroidGpuFlag } from './emulator-gpu-flag'
+import { getAttachSplitParam } from './emulator-tabs'
 
 type EmulatorAttachResult = {
   info?: {
@@ -20,7 +21,7 @@ export async function attachEmulator({ flags, client, cwd, json }: HandlerContex
   // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
   const res = await client.call(
     'emulator.attach',
-    { device, worktree, focus, gpu: gpuFlag?.gpu },
+    { device, worktree, focus, gpu: gpuFlag?.gpu, ...(await getAttachSplitParam(flags, client)) },
     { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS, preflightRuntimeId: gpuFlag?.preflightRuntimeId }
   )
   printResult(res, json, (r: unknown) => {

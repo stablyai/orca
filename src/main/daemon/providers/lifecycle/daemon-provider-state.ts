@@ -152,8 +152,6 @@ export function getDaemonEndpointFacts() {
   }
 }
 
-export type DaemonEndpointFacts = NonNullable<ReturnType<typeof getDaemonEndpointFacts>>
-
 /** Read the daemon's build from its record: it may outlive the app version now running. */
 export const readDaemonPidRecord = (): ParsedDaemonPid | null =>
   readDaemonPidRecordAt(getDaemonEndpointFacts()?.pidPath ?? null)
@@ -241,7 +239,7 @@ export async function listLiveDaemonSessions(): Promise<SessionInfo[] | null> {
 }
 
 /** Like listLiveDaemonSessions, with the protocol of the daemon generation owning each session. */
-export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
+async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
   return adapter
     ? listEveryDaemonGeneration(adapter, async (a) =>
         (await a.listSessions()).map((session) => ({
