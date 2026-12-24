@@ -8,6 +8,7 @@ import { DaemonPtyAdapter } from './daemon-pty-adapter'
 
 const openedSockets: Socket[] = []
 let supportsWatch = true
+let emptyInventory = false
 
 const legacySession: SessionInfo = {
   sessionId: 'fixture-terminal',
@@ -53,7 +54,7 @@ vi.mock('../../transport/client/daemon-client-socket-connect', async (importOrig
               id: message.id,
               ok: true,
               payload: {
-                sessions: [legacySession],
+                sessions: emptyInventory ? [] : [legacySession],
                 ...(supportsWatch &&
                 'payload' in message &&
                 message.payload &&
@@ -82,6 +83,7 @@ it.each([true, false])(
   'v23 inventory is current only with an explicit exit watch ack (%s) on its authenticated transport',
   async (supported) => {
     supportsWatch = supported
+    emptyInventory = false
     const adapter = new DaemonPtyAdapter({
       socketPath: 'fixture-socket',
       tokenPath: 'fixture-token',
@@ -94,6 +96,7 @@ it.each([true, false])(
 
       const first = observe()
       expect(await first.sessions).toEqual([legacySession])
+      expect(first.isActive()).toBe(supported)
       expect(first.isCurrent(legacySession)).toBe(supported)
 
       const stream = openedSockets.at(-1)
@@ -109,6 +112,12 @@ it.each([true, false])(
       const second = observe()
       expect(await second.sessions).toEqual([legacySession])
       expect(second.isCurrent(legacySession)).toBe(supported)
+      emptyInventory = true
+      const empty = observe()
+      expect(await empty.sessions).toEqual([])
+      expect(empty.isActive()).toBe(supported)
+      empty.dispose()
+      expect(empty.isActive()).toBe(false)
     } finally {
       cancellation.abort()
       adapter.dispose()

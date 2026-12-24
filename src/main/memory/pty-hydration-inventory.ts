@@ -14,8 +14,16 @@ type HydrationCandidate = {
   isCurrent: () => boolean
 }
 
+type AdapterInventory = {
+  adapter: ReturnType<typeof getAllDaemonAdapters>[number]
+  complete: boolean
+  isActive: () => boolean
+  sessions: HydrationCandidate[]
+}
+
 type DaemonInventory = {
   complete: boolean
+  adapters: AdapterInventory[]
   sessions: HydrationCandidate[]
   dispose: () => void
 }
@@ -27,7 +35,7 @@ export async function collectPtyHydrationInventory(
 ): Promise<DaemonInventory> {
   const cleanup: (() => void)[] = []
   const results = await Promise.all(
-    getAllDaemonAdapters(provider).map(async (adapter) => {
+    getAllDaemonAdapters(provider).map(async (adapter): Promise<AdapterInventory> => {
       try {
         throwIfSignalAborted(signal)
         const observation = connectedOnly ? adapter.observeConnectedSessions(signal) : null
@@ -40,7 +48,9 @@ export async function collectPtyHydrationInventory(
         )
         throwIfSignalAborted(signal)
         return {
-          complete: true,
+          adapter,
+          complete: observation?.isActive() ?? true,
+          isActive: () => observation?.isActive() ?? true,
           sessions: sessions.map((info) => ({
             info,
             isCurrent: () => observation?.isCurrent(info) ?? true
@@ -52,7 +62,7 @@ export async function collectPtyHydrationInventory(
           '[memory] listSessions failed for one adapter during hydration:',
           errorMessage(error)
         )
-        return { complete: false, sessions: [] }
+        return { adapter, complete: false, isActive: () => false, sessions: [] }
       }
     })
   )
@@ -64,7 +74,50 @@ export async function collectPtyHydrationInventory(
   }
   return {
     complete: results.length > 0 && results.every((result) => result.complete),
+    adapters: results,
     sessions,
     dispose: () => cleanup.forEach((dispose) => dispose())
   }
+}
+
+/** Compare complete observations, without making the fresh rows eligible for publication. */
+export function sameCurrentPtyHydrationInventory(
+  provider: DaemonProvider,
+  initial: DaemonInventory,
+  refreshed: DaemonInventory
+): boolean {
+  const adapters = getAllDaemonAdapters(provider)
+  if (
+    !initial.complete ||
+    !refreshed.complete ||
+    initial.adapters.length !== refreshed.adapters.length ||
+    adapters.length !== refreshed.adapters.length
+  ) {
+    return false
+  }
+  return adapters.every((adapter) => {
+    const before = initial.adapters.find((entry) => entry.adapter === adapter)
+    const after = refreshed.adapters.find((entry) => entry.adapter === adapter)
+    if (
+      !before?.isActive() ||
+      !after?.isActive() ||
+      before.sessions.length !== after.sessions.length
+    ) {
+      return false
+    }
+    const remaining = new Map(after.sessions.map((row) => [row.info.sessionId, row]))
+    return (
+      remaining.size === after.sessions.length &&
+      before.sessions.every((row) => {
+        const next = remaining.get(row.info.sessionId)
+        return (
+          next !== undefined &&
+          row.info.incarnationId === next.info.incarnationId &&
+          row.isCurrent() &&
+          next.isCurrent() &&
+          remaining.delete(row.info.sessionId)
+        )
+      })
+    )
+  })
 }

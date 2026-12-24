@@ -15,7 +15,10 @@ import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
-import { collectPtyHydrationInventory } from './pty-hydration-inventory'
+import {
+  collectPtyHydrationInventory,
+  sameCurrentPtyHydrationInventory
+} from './pty-hydration-inventory'
 import { listRegisteredPtys } from './pty-registry'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -205,6 +208,20 @@ async function hydrateLocalPtyRegistry(
           })
         : inventory.sessions
     )
+    if (connectedOnly && complete) {
+      // The first observation and Git proofs authorized only the rows already published.
+      // A fresh inventory is a completeness check, never a second publication pass.
+      const refreshed = await collectPtyHydrationInventory(provider, signal, true)
+      try {
+        throwIfSignalAborted(signal)
+        return (
+          provider === getDaemonProvider() &&
+          sameCurrentPtyHydrationInventory(provider, inventory, refreshed)
+        )
+      } finally {
+        refreshed.dispose()
+      }
+    }
     return complete
 
     function rememberGraph(

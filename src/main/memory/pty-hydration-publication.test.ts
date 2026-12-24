@@ -107,6 +107,7 @@ it('publishes only rows with current folder authority and current lifecycle evid
     const observation = tracker.beginReadObservation()
     return {
       sessions,
+      isActive: () => tracker.isActiveObservation(observation),
       isCurrent: (info: SessionInfo) =>
         tracker.isCurrentObservation(observation, info.sessionId, info.incarnationId),
       dispose: () => tracker.end(observation)

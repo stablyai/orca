@@ -2,6 +2,7 @@ import type { SessionInfo } from '../../protocol/daemon-session-info'
 
 export type ConnectedSessionObservation = {
   sessions: Promise<SessionInfo[]>
+  isActive: () => boolean
   isCurrent: (session: SessionInfo) => boolean
   dispose: () => void
 }
@@ -72,16 +73,20 @@ export class DaemonPtyInventoryObservation {
     this.pending.delete(request)
   }
 
+  isActiveObservation(request: InventoryRequest): boolean {
+    return (
+      this.pending.has(request) &&
+      request.transportEpoch === this.transportEpoch &&
+      request.sequence > this.committedSequence
+    )
+  }
+
   isCurrentObservation(
     request: InventoryRequest,
     id: string,
     incarnation: string | undefined
   ): boolean {
-    if (
-      !this.pending.has(request) ||
-      request.transportEpoch !== this.transportEpoch ||
-      request.sequence <= this.committedSequence
-    ) {
+    if (!this.isActiveObservation(request)) {
       return false
     }
     const current = this.currentIncarnation(id)

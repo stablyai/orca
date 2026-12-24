@@ -20,6 +20,7 @@ const inventory = vi.hoisted(() => {
     listConnectedSessions,
     observeConnectedSessions: () => ({
       sessions: listConnectedSessions(),
+      isActive: () => true,
       isCurrent: () => true,
       dispose: () => {}
     })
@@ -175,11 +176,13 @@ it('reports incomplete CLI diagnostics before and after a boot timeout, then acc
   await invoke(false)
   expect(inventory.listConnectedSessions).toHaveBeenCalledTimes(2)
 
-  finishRecovery([
+  const stableRows = [
     session(retainedId, process.pid),
     session(missingPidId),
     session(unknownWorkspaceId, process.pid)
-  ])
+  ]
+  inventory.listConnectedSessions.mockResolvedValueOnce(stableRows)
+  finishRecovery(stableRows)
   await vi.advanceTimersByTimeAsync(0)
   await invoke(true)
   const recovered = cliSnapshot.parse(JSON.parse(output.mock.lastCall?.[0] ?? ''))

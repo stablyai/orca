@@ -77,18 +77,22 @@ export function observePtyInventory(
       throw error
     }
   })()
+  const isActive = () =>
+    !disposed &&
+    confirmed &&
+    !signal.aborted &&
+    currentTransport() &&
+    inventory.isActiveObservation(pending)
   return {
     sessions,
+    isActive,
     isCurrent: (row) => {
       const exits = retired.get(row.sessionId)
       const ended =
         exits &&
         (row.incarnationId === undefined || exits.has(row.incarnationId) || exits.has(undefined))
       return (
-        !disposed &&
-        confirmed &&
-        !signal.aborted &&
-        currentTransport() &&
+        isActive() &&
         !ended &&
         inventory.isCurrentObservation(pending, row.sessionId, row.incarnationId)
       )
