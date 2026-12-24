@@ -62,7 +62,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
-  'agent_hook_first_start',
+  'agent_started',
   'agent_hook_setup_ended',
   'agent_hook_first_heard'
 ])

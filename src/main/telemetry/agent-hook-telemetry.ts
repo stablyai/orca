@@ -1,6 +1,8 @@
 import {
+  agentHookSettingsForOtherHost,
   normalizeAgentHookWriteTarget,
-  readAgentHookAdmissionPhase
+  readAgentHookAdmissionPhase,
+  type AgentHookWriteTarget
 } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
@@ -8,144 +10,150 @@ import {
   type AgentStatusHooksSettings
 } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import { agentKindToTuiAgent } from '../../shared/agent-status/identity/agent-kind'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type {
-  AgentHookFirstHeardHost,
-  AgentHookFirstHeardProps,
-  AgentHookFirstStartProps,
-  AgentHookProfile,
-  AgentHookSetup,
-  AgentHookSetupEndedProps,
-  AgentHookStartHost,
-  AgentHookState,
-  AgentHookSurface,
-  AgentHookTelemetryAgent
-} from '../../shared/telemetry/schemas/telemetry-agent-hook-event-schemas'
+import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import {
+  agentHookBirthCheckResult,
+  pendingAgentHookBirthProof
+} from '../agent-hooks/installation/agent-hook-birth-proof'
+import { agentHookHostSettings } from '../agent-hooks/installation/agent-hook-host-settings'
 import { lastHookOutcome } from '../agent-hooks/installation/managed-agent-hook-status-report'
 import type { Store } from '../persistence/loading-store/store'
 
-type TrackHookEvent = {
-  (name: 'agent_hook_first_start', props: AgentHookFirstStartProps): boolean
-  (name: 'agent_hook_setup_ended', props: AgentHookSetupEndedProps): boolean
-  (name: 'agent_hook_first_heard', props: AgentHookFirstHeardProps): boolean
+type TrackHookEvent = <N extends 'agent_hook_setup_ended' | 'agent_hook_first_heard'>(
+  name: N,
+  props: EventProps<N>
+) => boolean
+
+export type TerminalAgentStartHookContext = {
+  settings: GlobalSettings | undefined
+  host: NonNullable<EventProps<'agent_started'>['host']>
+  launchAgent?: TuiAgent
+  paneKey: string | null
+  freshStart: boolean
 }
 
-type HookTelemetrySession = {
-  store: Store
-  track: TrackHookEvent
-}
+let session: { store: Store; track: TrackHookEvent; isEnabled: () => boolean } | null = null
+let unsubscribeAvailable: (() => void) | null = null
+let firstStart: { paneKey: string; agent: AgentHookWriteTarget } | null = null
+let firstStartChecked = false
 
-let session: HookTelemetrySession | null = null
-let unsubscribeTelemetryAvailable: (() => void) | null = null
-let firstTerminalStartPaneKey: string | null = null
-let firstTerminalStartRecorded = false
-let firstHookHeardSettledThisSession = false
+// Hot hook paths read only this reference; non-null exclusively while waiting for first heard.
+export const firstHookHeardObserver: {
+  onHook:
+    | ((
+        agentType: string | null | undefined,
+        host: EventProps<'agent_hook_first_heard'>['host'],
+        paneKey: string
+      ) => void)
+    | null
+} = { onHook: null }
+
+function syncFirstHookHeardListener(): void {
+  firstHookHeardObserver.onHook =
+    session?.isEnabled() &&
+    session.store.getSettings().telemetry?.agentHookMilestones?.firstHookHeard !== true
+      ? handleFirstHookHeard
+      : null
+}
 
 export function bindAgentHookTelemetrySession(
-  store: Store,
-  trackEvent: TrackHookEvent,
-  onTelemetryAvailable?: (listener: () => void) => () => void
+  store: Store | null,
+  trackEvent?: TrackHookEvent,
+  onTelemetryAvailable?: (listener: () => void) => () => void,
+  isEnabled: () => boolean = () => true
 ): void {
-  unsubscribeTelemetryAvailable?.()
-  session = { store, track: trackEvent }
-  firstTerminalStartPaneKey = null
-  firstTerminalStartRecorded = false
-  firstHookHeardSettledThisSession = false
-  unsubscribeTelemetryAvailable = onTelemetryAvailable?.(onAgentHookTelemetryEnabled) ?? null
-}
-
-export function onAgentHookTelemetryEnabled(): void {
-  if (session?.store.getSettings().telemetry?.agentHookMilestones?.firstHookHeard !== true) {
-    firstHookHeardSettledThisSession = false
+  unsubscribeAvailable?.()
+  unsubscribeAvailable = null
+  firstStart = null
+  firstStartChecked = false
+  firstHookHeardObserver.onHook = null
+  session = store && trackEvent ? { store, track: trackEvent, isEnabled } : null
+  if (session) {
+    unsubscribeAvailable = onTelemetryAvailable?.(syncFirstHookHeardListener) ?? null
+    syncFirstHookHeardListener()
   }
 }
 
-export function agentHookProfile(settings: AgentStatusHooksSettings): AgentHookProfile {
-  return readAgentHookAdmissionPhase(settings) !== null ? 'new' : 'not_new'
-}
+export const agentHookProfile = (settings: AgentStatusHooksSettings) =>
+  readAgentHookAdmissionPhase(settings) !== null ? ('new' as const) : ('not_new' as const)
 
-export function agentHookSurface(
+export const agentHookSurface = (
   settings: Partial<Pick<GlobalSettings, 'agentDefaultSurface'>> | null | undefined
-): AgentHookSurface {
-  return settings?.agentDefaultSurface === 'chat' ? 'chat' : 'terminal'
+) => (settings?.agentDefaultSurface === 'chat' ? ('chat' as const) : ('terminal' as const))
+
+export const agentHookState = (settings: AgentStatusHooksSettings, pendingBirthProof = false) =>
+  pendingBirthProof || readAgentHookAdmissionPhase(settings) === 'waiting'
+    ? ('waiting' as const)
+    : isAgentStatusHooksEnabled(settings)
+      ? ('on' as const)
+      : ('off' as const)
+
+export function buildTerminalAgentStartHookTelemetry(
+  { settings, host, launchAgent, paneKey, freshStart }: TerminalAgentStartHookContext,
+  agentKind: EventProps<'agent_started'>['agent_kind']
+) {
+  const tuiAgent = launchAgent ?? agentKindToTuiAgent(agentKind)
+  const target = tuiAgent ? normalizeAgentHookWriteTarget(tuiAgent) : null
+  if (!target || !tuiAgent) {
+    return undefined
+  }
+  if (!settings) {
+    return { props: { host }, firstStart: undefined }
+  }
+  const pending = host === 'local' && pendingAgentHookBirthProof() !== null
+  const hostSettings =
+    host === 'wsl'
+      ? agentHookHostSettings(settings, true)
+      : host === 'ssh'
+        ? agentHookSettingsForOtherHost(settings)
+        : settings
+  const hooks =
+    host === 'local' && (pending || readAgentHookAdmissionPhase(settings) === 'waiting')
+      ? ('waiting' as const)
+      : isAgentStatusHooksEnabledForAgent(hostSettings, tuiAgent)
+        ? ('on' as const)
+        : ('off' as const)
+  const outcome = host === 'local' ? lastHookOutcome(target) : undefined
+  const hook_setup = !outcome
+    ? ('unknown' as const)
+    : outcome.state === 'skipped'
+      ? (outcome.skipReason ?? ('unknown' as const))
+      : outcome.state
+  return {
+    props: {
+      ...(pending ? {} : { hook_profile: agentHookProfile(settings) }),
+      hooks,
+      hook_setup,
+      host
+    },
+    ...(host !== 'ssh' && hooks === 'on' && freshStart && paneKey
+      ? { firstStart: { paneKey, agent: target } }
+      : {})
+  }
 }
 
-export function agentHookState(
-  settings: AgentStatusHooksSettings,
-  pendingBirthProof = false
-): AgentHookState {
-  if (pendingBirthProof || readAgentHookAdmissionPhase(settings) === 'waiting') {
-    return 'waiting'
-  }
-  return isAgentStatusHooksEnabled(settings) ? 'on' : 'off'
-}
-
-export function toAgentHookTelemetryAgent(
-  agent: string | null | undefined
-): AgentHookTelemetryAgent {
-  if (!agent) {
-    return 'other'
-  }
-  return normalizeAgentHookWriteTarget(agent) ?? 'other'
-}
-
-export function agentHookSetupForLaunch(
-  host: AgentHookStartHost,
-  agent: TuiAgent | null
-): AgentHookSetup {
-  if (host !== 'local' || !agent) {
-    return 'unknown'
-  }
-  const target = normalizeAgentHookWriteTarget(agent)
-  if (!target) {
-    return 'unknown'
-  }
-  const outcome = lastHookOutcome(target)
-  if (!outcome) {
-    return 'unknown'
-  }
-  if (outcome.state === 'skipped') {
-    return outcome.skipReason ?? 'unknown'
-  }
-  return outcome.state
-}
-
-export function agentHookStartHooksState(
-  settings: AgentStatusHooksSettings,
-  effectiveHostSettings: AgentStatusHooksSettings,
-  host: AgentHookStartHost,
-  agent: TuiAgent | null,
-  pendingBirthProof: boolean
-): AgentHookState {
-  if (
-    host === 'local' &&
-    (pendingBirthProof || readAgentHookAdmissionPhase(settings) === 'waiting')
-  ) {
-    return 'waiting'
-  }
-  const enabled = agent
-    ? isAgentStatusHooksEnabledForAgent(effectiveHostSettings, agent)
-    : isAgentStatusHooksEnabled(effectiveHostSettings)
-  return enabled ? 'on' : 'off'
-}
-
-export function recordAgentHookFirstStart(
-  result: AgentHookFirstStartProps['result'],
-  reason: AgentHookFirstStartProps['reason']
-): boolean {
-  if (!session) {
-    return false
+function persistMilestone(key: 'firstTerminalStartSeen' | 'firstHookHeard'): void {
+  const telemetry = session?.store.getSettings().telemetry
+  if (!telemetry || telemetry.agentHookMilestones?.[key] === true) {
+    return
   }
   try {
-    return session.track('agent_hook_first_start', { result, reason })
-  } catch {
-    return false
+    session?.store.updateSettings({
+      telemetry: {
+        ...telemetry,
+        agentHookMilestones: { ...telemetry.agentHookMilestones, [key]: true }
+      }
+    })
+  } catch (err) {
+    console.warn(`[telemetry] failed to persist ${key} cursor`, err)
   }
 }
 
 export function recordAgentHookSetupEnded(
   store: Pick<Store, 'getSettings'>,
-  outcome: AgentHookSetupEndedProps['outcome'],
+  outcome: EventProps<'agent_hook_setup_ended'>['outcome'],
   pendingBirthProof: boolean
 ): boolean {
   if (!session) {
@@ -153,104 +161,71 @@ export function recordAgentHookSetupEnded(
   }
   try {
     const settings = store.getSettings()
-    const undecided = pendingBirthProof || readAgentHookAdmissionPhase(settings) === 'waiting'
-    const hooks: AgentHookSetupEndedProps['hooks'] = undecided
-      ? 'undecided'
-      : isAgentStatusHooksEnabled(settings)
-        ? 'on'
-        : 'off'
+    const state = agentHookState(settings, pendingBirthProof)
+    const birthCheck =
+      agentHookBirthCheckResult(store) ??
+      (readAgentHookAdmissionPhase(settings) !== null
+        ? ({ check: 'new', check_reason: 'clean' } as const)
+        : ({ check: 'pending' } as const))
     return session.track('agent_hook_setup_ended', {
       outcome,
       surface: agentHookSurface(settings),
-      hooks
+      hooks: state === 'waiting' ? 'undecided' : state,
+      ...birthCheck
     })
   } catch {
     return false
   }
 }
 
-export function noteFirstTerminalAgentStart(paneKey: string | null | undefined): void {
-  if (firstTerminalStartRecorded || !session || !paneKey) {
+export function noteFirstTerminalAgentStart(paneKey: string, agent: AgentHookWriteTarget): void {
+  if (firstStartChecked || !session) {
     return
   }
-  firstTerminalStartRecorded = true
+  firstStartChecked = true
   try {
-    const telemetry = session.store.getSettings().telemetry
-    if (telemetry?.agentHookMilestones?.firstTerminalStartSeen === true) {
+    if (session.store.getSettings().telemetry?.agentHookMilestones?.firstTerminalStartSeen) {
       return
     }
-    firstTerminalStartPaneKey = paneKey
-    if (!telemetry) {
-      return
-    }
-    session.store.updateSettings({
-      telemetry: {
-        ...telemetry,
-        agentHookMilestones: {
-          ...telemetry.agentHookMilestones,
-          firstTerminalStartSeen: true
-        }
-      }
-    })
+    firstStart = { paneKey, agent }
+    persistMilestone('firstTerminalStartSeen')
   } catch (err) {
-    console.warn('[telemetry] failed to persist first terminal start cursor', err)
+    console.warn('[telemetry] failed to persist firstTerminalStartSeen cursor', err)
   }
 }
 
-export function recordAgentHookFirstHeard(
+function handleFirstHookHeard(
   agentType: string | null | undefined,
-  host: AgentHookFirstHeardHost,
+  host: EventProps<'agent_hook_first_heard'>['host'],
   paneKey: string
-): boolean {
-  // Hot hook path: one boolean check once settled for this session.
-  if (firstHookHeardSettledThisSession) {
-    return false
-  }
-  firstHookHeardSettledThisSession = true
+): void {
+  firstHookHeardObserver.onHook = null
   if (!session) {
-    return false
+    return
   }
   try {
     const settings = session.store.getSettings()
-    const milestones = settings.telemetry?.agentHookMilestones
-    if (milestones?.firstHookHeard === true) {
-      return false
+    if (settings.telemetry?.agentHookMilestones?.firstHookHeard === true) {
+      return
     }
-    const first_run: AgentHookFirstHeardProps['first_run'] =
-      firstTerminalStartPaneKey !== null
-        ? paneKey === firstTerminalStartPaneKey
+    const target = agentType ? normalizeAgentHookWriteTarget(agentType) : null
+    const first_run =
+      firstStart === null
+        ? 'unknown'
+        : paneKey === firstStart.paneKey && target === firstStart.agent
           ? 'yes'
           : 'no'
-        : milestones?.firstTerminalStartSeen === true
-          ? 'unknown'
-          : 'no'
-    const accepted = session.track('agent_hook_first_heard', {
-      agent: toAgentHookTelemetryAgent(agentType),
-      host,
-      hook_profile: agentHookProfile(settings),
-      first_run
-    })
-    if (!accepted) {
-      return false
+    if (
+      session.track('agent_hook_first_heard', {
+        agent: target ?? 'other',
+        host,
+        hook_profile: agentHookProfile(settings),
+        first_run
+      })
+    ) {
+      persistMilestone('firstHookHeard')
     }
-    const telemetry = session.store.getSettings().telemetry
-    if (telemetry) {
-      try {
-        session.store.updateSettings({
-          telemetry: {
-            ...telemetry,
-            agentHookMilestones: {
-              ...telemetry.agentHookMilestones,
-              firstHookHeard: true
-            }
-          }
-        })
-      } catch (err) {
-        console.warn('[telemetry] failed to persist first hook heard cursor', err)
-      }
-    }
-    return true
   } catch {
-    return false
+    // Telemetry errors never reach hook ingestion.
   }
 }

@@ -12,7 +12,15 @@ import type {
   LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
-import { recordAgentHookFirstStart } from '../../telemetry/agent-hook-telemetry'
+
+export type AgentHookBirthCheckResult =
+  | { check: 'new'; check_reason: 'clean' }
+  | { check: 'existing'; check_reason: 'orca_trace' | 'hooks_found' }
+  | { check: 'unknown'; check_reason: 'unreadable' | 'timeout' | 'trace_unknown' }
+
+const birthCheckResults = new WeakMap<object, AgentHookBirthCheckResult>()
+export const agentHookBirthCheckResult = (store: object): AgentHookBirthCheckResult | undefined =>
+  birthCheckResults.get(store)
 
 // Only a first launch pays this, and those are often busy.
 const FOOTPRINT_WAIT_MS = 5_000
@@ -232,9 +240,11 @@ export function startAgentHookBirthProof(
   }
   const rootTrace = options.rootTrace ?? orcaRootTraceAtEntry()
   if (rootTrace !== 'absent') {
-    recordAgentHookFirstStart(
-      rootTrace === 'present' ? 'existing' : 'unknown',
-      rootTrace === 'present' ? 'orca_trace' : 'trace_unknown'
+    birthCheckResults.set(
+      store,
+      rootTrace === 'present'
+        ? { check: 'existing', check_reason: 'orca_trace' }
+        : { check: 'unknown', check_reason: 'trace_unknown' }
     )
     return null
   }
@@ -244,13 +254,16 @@ export function startAgentHookBirthProof(
       if (isHookStartupQuitting(store)) {
         return
       }
+      birthCheckResults.set(
+        store,
+        footprint === 'absent'
+          ? { check: 'new', check_reason: 'clean' }
+          : footprint === 'present'
+            ? { check: 'existing', check_reason: 'hooks_found' }
+            : { check: 'unknown', check_reason: timedOut ? 'timeout' : 'unreadable' }
+      )
       if (footprint === 'absent') {
-        recordAgentHookFirstStart('new', 'clean')
         await commitAdmission(store, true)
-      } else if (footprint === 'present') {
-        recordAgentHookFirstStart('existing', 'hooks_found')
-      } else {
-        recordAgentHookFirstStart('unknown', timedOut ? 'timeout' : 'unreadable')
       }
     })
   )

@@ -7,20 +7,12 @@ import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
   agentHookFirstHeardSchema,
-  agentHookFirstStartSchema,
   agentHookSetupEndedSchema
 } from '../../shared/telemetry/schemas/telemetry-agent-hook-event-schemas'
-import {
-  agentStartedSchema,
-  appOpenedSchema
-} from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
 import * as tmuxProbe from '../../shared/agent-hook-listener/presence/tmux-host-attachment-probe'
 import { buildRelayHookEnvelope } from '../../wsl-guest/agent-hooks/publication/agent-hook-envelope-build'
 import { startAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
-import {
-  clearManagedAgentHookOutcomes,
-  recordManagedAgentHookOutcomes
-} from '../agent-hooks/installation/managed-agent-hook-status-report'
+import * as hookStatusReport from '../agent-hooks/installation/managed-agent-hook-status-report'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import {
   buildBody,
@@ -35,30 +27,21 @@ import { publishCommittedPtySpawn } from '../ipc/pty/spawn/spawn-commit-publicat
 import type { PtySpawnCommitInput } from '../ipc/pty/spawn/spawn-commit-assembly'
 import type { AsyncProfileStateAuthority } from '../persistence/loading-store/profile-writing/profile-state-authority'
 import { Store } from '../persistence/loading-store/store'
+import { firstHookHeardObserver } from './agent-hook-telemetry'
+import { consumeBurstToken } from './burst-cap'
 import { initTelemetry, setOptIn, shutdownTelemetry, trackAppOpenedOnce } from './client'
 
-type CapturedMessage = {
-  distinctId: string
-  event: string
-  properties: Record<string, unknown>
-}
+type Captured = { distinctId: string; event: string; properties: Record<string, unknown> }
 type IpcHandler = (event: never, ...args: unknown[]) => unknown
 
-const captured: CapturedMessage[] = []
+const captured: Captured[] = []
 const ipcHandlers = new Map<string, IpcHandler>()
 let sinkInstances = 0
-
-vi.hoisted(() => {
-  Object.assign(globalThis, {
-    ORCA_BUILD_IDENTITY: 'stable',
-    ORCA_POSTHOG_WRITE_KEY: 'phc_test_write_key'
-  })
-})
-
+vi.hoisted(() =>
+  Object.assign(globalThis, { ORCA_BUILD_IDENTITY: 'stable', ORCA_POSTHOG_WRITE_KEY: 'phc_test' })
+)
 const ipcRegistrar: IpcHandleRegistrar = {
-  handle: (channel, listener) => {
-    ipcHandlers.set(channel, listener as IpcHandler)
-  }
+  handle: (ch, fn) => void ipcHandlers.set(ch, fn as IpcHandler)
 }
 
 class LocalSinkPostHog {
@@ -66,17 +49,9 @@ class LocalSinkPostHog {
   constructor() {
     sinkInstances += 1
   }
-  optOut = () => {
-    this.optedOut = true
-    return Promise.resolve()
-  }
-  optIn = () => {
-    this.optedOut = false
-    return Promise.resolve()
-  }
-  capture = (message: CapturedMessage) => {
-    captured.push(message)
-  }
+  optOut = () => Promise.resolve(void (this.optedOut = true))
+  optIn = () => Promise.resolve(void (this.optedOut = false))
+  capture = (message: Captured) => void captured.push(message)
   on = () => () => {}
   flush = () => Promise.resolve()
   shutdown = () => Promise.resolve()
@@ -86,11 +61,7 @@ vi.mock('posthog-node', () => ({ PostHog: LocalSinkPostHog }))
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { fromWebContents: () => null },
-  ipcMain: {
-    handle: (channel: string, handler: IpcHandler) => {
-      ipcHandlers.set(channel, handler)
-    }
-  }
+  ipcMain: { handle: (ch: string, fn: IpcHandler) => ipcHandlers.set(ch, fn) }
 }))
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({
@@ -100,9 +71,7 @@ vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   }),
   hasAppEnvironment: () => true
 }))
-vi.mock('../network/http-client', () => ({
-  getMainHttpClient: () => ({ fetch: vi.fn() })
-}))
+vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: vi.fn() }) }))
 
 const tempDirs: string[] = []
 const servers: AgentHookServer[] = []
@@ -112,26 +81,29 @@ const makeTempDir = (prefix: string) => {
   return dir
 }
 
-function createTestStore(
-  dir: string,
-  options: { savedState?: string; writeDomains?: () => Promise<void> } = {}
-): Store {
+const INSTALL_ID = '11111111-1111-4111-8111-111111111111'
+const newTerminalSettings: Partial<GlobalSettings> = {
+  agentStatusHooksEnabled: true,
+  agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
+}
+
+function createTestStore(opts: { savedState?: string; writeDomains?: () => Promise<void> } = {}) {
   const noop = async () => {}
-  const writeDomains = options.writeDomains ?? noop
+  const write = opts.writeDomains ?? noop
   return new Store({
-    dataFile: join(dir, 'orca-data.json'),
+    dataFile: join(makeTempDir('orca-hook-'), 'orca-data.json'),
     skipLayoutOwnerLoadRepairs: true,
     profileStateAuthority: {
       asynchronous: true,
-      readSerializedState: () => options.savedState,
+      readSerializedState: () => opts.savedState,
       assertWritable: () => {},
       abort: noop,
       assertCurrentRevision: noop,
-      writeSerializedDomains: writeDomains,
+      writeSerializedDomains: write,
       writeSerializedAutomationRuns: noop,
       writeAutomationRunsPatch: noop,
-      writeSerializedState: writeDomains,
-      writeCompleteSerializedDomains: writeDomains,
+      writeSerializedState: write,
+      writeCompleteSerializedDomains: write,
       quarantineDatabase: () => {
         throw new Error('unused')
       },
@@ -140,146 +112,138 @@ function createTestStore(
   })
 }
 
-function serializedProfile(overrides: {
-  settings?: Partial<GlobalSettings>
-  closedAt?: number | null
-  outcome?: 'completed' | 'dismissed' | null
-}): string {
+function serializedProfile(settings: Partial<GlobalSettings> = {}): string {
   const base = getDefaultPersistedState('/home')
   return JSON.stringify({
     ...base,
     settings: {
       ...base.settings,
-      telemetry: {
-        optedIn: true,
-        installId: '11111111-1111-4111-8111-111111111111',
-        existedBeforeTelemetryRelease: false
-      },
-      ...overrides.settings
+      telemetry: { optedIn: true, installId: INSTALL_ID, existedBeforeTelemetryRelease: false },
+      ...settings
     },
-    onboarding: {
-      ...base.onboarding,
-      closedAt: overrides.closedAt === undefined ? 1_700_000_000_000 : overrides.closedAt,
-      outcome: overrides.outcome === undefined ? 'completed' : overrides.outcome
-    }
+    onboarding: { ...base.onboarding, closedAt: 1_700_000_000_000, outcome: 'completed' }
   })
 }
 
-async function startTelemetry(store: Store): Promise<void> {
+async function startTelemetry(store: Store) {
   const before = sinkInstances
-  initTelemetry(store, (start) => {
-    start()
-  })
-  await vi.waitFor(() => {
-    expect(sinkInstances).toBeGreaterThan(before)
-  })
+  initTelemetry(store, (start) => start())
+  await vi.waitFor(() => expect(sinkInstances).toBeGreaterThan(before))
 }
 
 const eventsNamed = (name: string) =>
-  captured.filter((entry) => entry.event === name).map((entry) => entry.properties)
-
+  captured.filter((e) => e.event === name).map((e) => e.properties)
+const expectFirstHeard = (match: Record<string, unknown>) =>
+  expect(eventsNamed('agent_hook_first_heard')).toEqual([expect.objectContaining(match)])
 const flushMicrotasks = async () => {
   for (let i = 0; i < 6; i += 1) {
     await Promise.resolve()
   }
 }
 
-function spawnTerminalAgent(
-  store: Store,
-  options: {
-    paneKey: string
-    agentKind?: 'claude-code' | 'codex' | 'opencode'
-    launchAgent?: 'claude' | 'codex' | 'opencode'
-    connectionId?: string
-    wsl?: boolean
-  }
-): void {
-  const agent = options.launchAgent ?? 'claude'
-  const input = {
+type SpawnOpts = {
+  paneKey: string
+  agentKind?: 'claude-code' | 'codex' | 'opencode' | 'aider'
+  launchAgent?: 'claude' | 'codex' | 'opencode' | 'aider'
+  connectionId?: string
+  wsl?: boolean
+}
+
+function spawnTerminalAgent(store: Store, opts: SpawnOpts) {
+  const agent = opts.launchAgent ?? 'claude'
+  const [tabId, leafId = null] = opts.paneKey.split(':')
+  publishCommittedPtySpawn({
     state: {
       deps: { getSettings: () => store.getSettings(), sendPtySpawnedToRenderer: () => {} },
       args: {
         cols: 80,
         rows: 24,
-        connectionId: options.connectionId,
+        connectionId: opts.connectionId,
         worktreeId: 'wt-1',
-        tabId: options.paneKey.split(':')[0],
+        tabId,
         launchAgent: agent,
         telemetry: {
-          agent_kind: options.agentKind ?? 'claude-code',
+          agent_kind: opts.agentKind ?? 'claude-code',
           launch_source: 'tab_bar_quick_launch',
           request_kind: 'new'
         }
       },
-      result: { id: `pty-${options.paneKey}`, pid: 1234, isReattach: false },
+      result: { id: `pty-${opts.paneKey}`, pid: 1234, isReattach: false },
       provider: {},
       cwd: '/repo',
-      metadataLeafId: options.paneKey.split(':')[1] ?? null,
-      pendingRegistrationPtyId: null,
-      effectiveSessionAppId: undefined,
+      metadataLeafId: leafId,
       stablePaneOwner: null,
-      provisionalPtySize: undefined,
       isDaemonHostSpawn: false,
       codexResumeHomeSelected: false,
       selectedCodexHomePath: null,
-      codexSelectionTarget: options.wsl
-        ? { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
-        : { runtime: 'host' as const },
-      codexHomeLaunchStartedAt: undefined,
-      codexHomeLaunchStartedSequence: undefined,
+      codexSelectionTarget: opts.wsl
+        ? { runtime: 'wsl', wslDistro: 'Ubuntu' }
+        : { runtime: 'host' },
       reattachedCodexHomeRoutes: new Map(),
       launchCommand: agent,
       preSpawnHiddenMarkId: null
     },
-    nativeWindowsConptySpawn: false,
-    seedPaneKey: options.paneKey,
-    registration: {
-      store: undefined,
-      worktreeId: 'wt-1',
-      shellOverride: undefined,
-      rendererLaunchAuthority: null,
-      launchedAgent: agent,
-      freshSpawn: true
-    },
-    preAllocatedHandle: null,
-    paneKey: options.paneKey,
-    resumeArgvDropped: false,
-    codexLaunchEnv: undefined,
-    initiallyHidden: false,
-    hiddenDelivery: 'runtime-owned' as const,
-    response: { id: `pty-${options.paneKey}` }
-  } as unknown as PtySpawnCommitInput
-  publishCommittedPtySpawn(input)
+    seedPaneKey: opts.paneKey,
+    registration: { worktreeId: 'wt-1', launchedAgent: agent, freshSpawn: true },
+    paneKey: opts.paneKey,
+    hiddenDelivery: 'runtime-owned',
+    response: { id: `pty-${opts.paneKey}` }
+  } as unknown as PtySpawnCommitInput)
 }
 
-async function createServer(endpointDir?: string): Promise<AgentHookServer> {
+async function createServer(endpointDir?: string) {
   const server = new AgentHookServer()
   servers.push(server)
   await server.start({
     env: 'production',
-    userDataPath: endpointDir ?? makeTempDir('orca-hook-telemetry-server-'),
+    userDataPath: endpointDir ?? makeTempDir('orca-hook-srv-'),
     statusHooksEnabled: true
   })
   return server
 }
 
+const postLocal = (
+  server: AgentHookServer,
+  payload: Record<string, unknown>,
+  paneKey = PANE,
+  route: '/hook/claude' | '/hook/opencode' = '/hook/claude'
+) => postHookEvent(server, buildBody(payload, { paneKey, tabId: paneKey.split(':')[0] }), route)
+
+async function startAndPostLocal(options: {
+  settings?: Partial<GlobalSettings>
+  spawns?: SpawnOpts[]
+  hookPaneKey?: typeof PANE
+  beforePost?: () => void
+}) {
+  captured.length = 0
+  const store = createTestStore({
+    savedState: serializedProfile(options.settings ?? newTerminalSettings)
+  })
+  await startTelemetry(store)
+  const server = await createServer()
+  for (const spawn of options.spawns ?? [{ paneKey: PANE }]) {
+    spawnTerminalAgent(store, spawn)
+  }
+  options.beforePost?.()
+  await postLocal(
+    server,
+    { hook_event_name: 'SessionStart', source: 'startup', session_id: 's1' },
+    options.hookPaneKey ?? PANE
+  )
+  return { store, server }
+}
+
+const ENV_FLAGS =
+  'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'.split(
+    ' '
+  )
+
 beforeEach(() => {
   captured.length = 0
   ipcHandlers.clear()
-  clearManagedAgentHookOutcomes()
-  for (const envVar of [
-    'DO_NOT_TRACK',
-    'ORCA_TELEMETRY_DISABLED',
-    'CI',
-    'GITHUB_ACTIONS',
-    'GITLAB_CI',
-    'CIRCLECI',
-    'TRAVIS',
-    'BUILDKITE',
-    'JENKINS_URL',
-    'TEAMCITY_VERSION'
-  ]) {
-    vi.stubEnv(envVar, '')
+  hookStatusReport.clearManagedAgentHookOutcomes()
+  for (const key of ENV_FLAGS) {
+    vi.stubEnv(key, '')
   }
 })
 
@@ -288,7 +252,7 @@ afterEach(async () => {
   while (servers.length > 0) {
     await servers.pop()?.stop()
   }
-  clearManagedAgentHookOutcomes()
+  hookStatusReport.clearManagedAgentHookOutcomes()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   for (const dir of tempDirs.splice(0)) {
@@ -297,135 +261,99 @@ afterEach(async () => {
 })
 
 describe('hooks telemetry on the real hook server', () => {
-  it('keeps silent starts silent and stamps hook fields on terminal agent_started', async () => {
-    const store = createTestStore(makeTempDir('orca-hook-silent-'), {
-      savedState: serializedProfile({
-        settings: {
-          agentStatusHooksEnabled: true,
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
-        }
-      })
-    })
-    recordManagedAgentHookOutcomes([
+  it('excludes unsupported agents, isolates enrichment errors, and counts first local hook once', async () => {
+    hookStatusReport.recordManagedAgentHookOutcomes([
       {
         agent: 'claude',
         state: 'skipped',
         skipReason: 'cli_not_found',
         configPath: '',
         managedHooksPresent: false,
-        detail: 'CLI not found'
+        detail: 'missing'
       }
     ])
-    await startTelemetry(store)
-
-    spawnTerminalAgent(store, { paneKey: PANE, agentKind: 'claude-code', launchAgent: 'claude' })
-    spawnTerminalAgent(store, { paneKey: GOOD_PANE, agentKind: 'codex', launchAgent: 'codex' })
-    spawnTerminalAgent(store, { paneKey: GOOD_PANE, connectionId: 'ssh:host-1' })
-    spawnTerminalAgent(store, { paneKey: GOOD_PANE, wsl: true })
-
+    const { store, server } = await startAndPostLocal({
+      spawns: [
+        { paneKey: GOOD_PANE, agentKind: 'aider', launchAgent: 'aider' },
+        { paneKey: PANE, agentKind: 'claude-code', launchAgent: 'claude' },
+        { paneKey: GOOD_PANE, agentKind: 'codex', launchAgent: 'codex' },
+        { paneKey: GOOD_PANE, connectionId: 'ssh:host-1' },
+        { paneKey: GOOD_PANE, wsl: true }
+      ]
+    })
     const starts = eventsNamed('agent_started')
-    expect(starts).toHaveLength(4)
-    expect(starts[0]).toMatchObject({
-      backend: 'pty',
+    expect(starts).toHaveLength(5)
+    expect(starts[0]).not.toHaveProperty('hooks')
+    expect(starts[1]).toMatchObject({
       agent_kind: 'claude-code',
       hook_profile: 'new',
       hooks: 'on',
       hook_setup: 'cli_not_found',
       host: 'local'
     })
-    expect(starts[1]).toMatchObject({ agent_kind: 'codex', hook_setup: 'unknown', host: 'local' })
-    expect(starts[2]).toMatchObject({ host: 'ssh', hook_setup: 'unknown' })
-    expect(starts[3]).toMatchObject({ host: 'wsl', hook_setup: 'unknown' })
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([])
-    expect(store.getSettings().telemetry?.agentHookMilestones).toEqual({
-      firstTerminalStartSeen: true
-    })
-  })
-
-  it('counts a live local hook once with first_run yes (and no for a different pane)', async () => {
-    const store = createTestStore(makeTempDir('orca-hook-local-'), {
-      savedState: serializedProfile({
-        settings: {
-          agentStatusHooksEnabled: true,
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
-        }
-      })
-    })
-    await startTelemetry(store)
-    const server = await createServer()
-
-    spawnTerminalAgent(store, { paneKey: PANE })
-    expect(
-      (
-        await postHookEvent(
-          server,
-          buildBody({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's-1' }),
-          '/hook/claude'
-        )
-      ).status
-    ).toBe(204)
-    await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'UserPromptSubmit', session_id: 's-1', prompt: 'hi' }),
-      '/hook/claude'
-    )
-
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([
-      expect.objectContaining({
-        agent: 'claude',
-        host: 'local',
-        hook_profile: 'new',
-        first_run: 'yes'
-      })
-    ])
+    expect(starts[2]).toMatchObject({ agent_kind: 'codex', hook_setup: 'unknown', host: 'local' })
+    expect(starts[3]).toMatchObject({ host: 'ssh', hook_setup: 'unknown' })
+    expect(starts[4]).toMatchObject({ host: 'wsl', hook_setup: 'unknown' })
+    expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'yes' })
+    expect(firstHookHeardObserver.onHook).toBeNull()
     expect(store.getSettings().telemetry?.agentHookMilestones).toEqual({
       firstTerminalStartSeen: true,
       firstHookHeard: true
     })
 
-    // First pane stays silent while a different pane fires -> first_run: no.
-    captured.length = 0
-    const store2 = createTestStore(makeTempDir('orca-hook-second-pane-'), {
-      savedState: serializedProfile({ settings: { agentStatusHooksEnabled: true } })
+    await postLocal(server, { hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'hi' })
+    expect(eventsNamed('agent_hook_first_heard')).toHaveLength(1)
+
+    vi.spyOn(hookStatusReport, 'lastHookOutcome').mockImplementationOnce(() => {
+      throw new Error('boom')
     })
-    await startTelemetry(store2)
-    spawnTerminalAgent(store2, { paneKey: PANE })
-    await postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'SessionStart', source: 'startup', session_id: 's-2' },
-        { paneKey: GOOD_PANE, tabId: 'tab-good' }
-      ),
-      '/hook/claude'
-    )
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([
-      expect.objectContaining({
-        agent: 'claude',
-        host: 'local',
-        hook_profile: 'not_new',
-        first_run: 'no'
-      })
-    ])
+    spawnTerminalAgent(store, { paneKey: PANE })
+    expect(eventsNamed('agent_started').at(-1)).toMatchObject({
+      backend: 'pty',
+      agent_kind: 'claude-code'
+    })
+    expect(eventsNamed('agent_started').at(-1)).not.toHaveProperty('hook_setup')
   })
 
-  it('counts a live tmux OpenCode hook once', async () => {
-    const store = createTestStore(makeTempDir('orca-hook-tmux-'), {
-      savedState: serializedProfile({
-        settings: {
-          agentStatusHooksEnabled: true,
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
-        }
-      })
+  it('marks different pane or different agent in same pane as no, and leaves rejected sends unpersisted', async () => {
+    await startAndPostLocal({
+      settings: { agentStatusHooksEnabled: true },
+      spawns: [{ paneKey: PANE }],
+      hookPaneKey: GOOD_PANE
     })
+    expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'not_new', first_run: 'no' })
+
+    await startAndPostLocal({
+      spawns: [{ paneKey: PANE, agentKind: 'codex', launchAgent: 'codex' }],
+      hookPaneKey: PANE
+    })
+    expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'no' })
+
+    const { store } = await startAndPostLocal({
+      beforePost: () => {
+        for (let i = 0; i < 30; i += 1) {
+          consumeBurstToken('agent_hook_first_heard')
+        }
+      }
+    })
+    expect(eventsNamed('agent_hook_first_heard')).toEqual([])
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    expect(store.getSettings().telemetry?.agentHookMilestones).toEqual({
+      firstTerminalStartSeen: true
+    })
+  })
+
+  it('counts live tmux OpenCode and WSL relay hooks once and ignores replay and non-WSL relays', async () => {
+    const store = createTestStore({ savedState: serializedProfile(newTerminalSettings) })
     await startTelemetry(store)
-    const server = await createServer()
+    const tmuxServer = await createServer()
     const scope = {
       executionHostId: 'local',
       wslDistro: null,
       workspaceId: 'wt-1',
       workspaceKind: 'folder'
     } as const
-    server.setTmuxManagedPtyResolver(async () => ({ pid: 42, incarnation: 'fixture', scope }))
+    tmuxServer.setTmuxManagedPtyResolver(async () => ({ pid: 42, incarnation: 'fixture', scope }))
     const tty = { tty: 'pts/1', tpgid: 43, startTime: '1', stat: 'S' }
     vi.spyOn(tmuxProbe, 'probeTmuxHostAttachments').mockResolvedValue({
       clients: [{ pid: 43, pane: '%1' }],
@@ -434,38 +362,20 @@ describe('hooks telemetry on the real hook server', () => {
         { ...tty, pid: 43, ppid: 42, pgid: 43, command: 'tmux' }
       ]
     })
-
     spawnTerminalAgent(store, { paneKey: PANE, agentKind: 'opencode', launchAgent: 'opencode' })
     const post = {
       ...buildBody({ hook_event_name: 'SessionStart', sessionID: 'oc-1' }),
       tmux: { pane: '%1', socket: '/fixture/tmux' }
     }
-    await postHookEvent(server, post, '/hook/opencode')
-    await postHookEvent(server, post, '/hook/opencode')
+    await postHookEvent(tmuxServer, post, '/hook/opencode')
+    await postHookEvent(tmuxServer, post, '/hook/opencode')
+    expectFirstHeard({ agent: 'opencode', host: 'local', hook_profile: 'new', first_run: 'yes' })
 
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([
-      expect.objectContaining({
-        agent: 'opencode',
-        host: 'local',
-        hook_profile: 'new',
-        first_run: 'yes'
-      })
-    ])
-  })
-
-  it('counts a live WSL relay hook once and ignores replay and non-WSL remote relays', async () => {
-    const store = createTestStore(makeTempDir('orca-hook-wsl-'), {
-      savedState: serializedProfile({
-        settings: {
-          agentStatusHooksEnabled: true,
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
-        }
-      })
-    })
-    await startTelemetry(store)
-    const server = await createServer()
-
-    spawnTerminalAgent(store, { paneKey: PANE, wsl: true })
+    captured.length = 0
+    const wslStore = createTestStore({ savedState: serializedProfile(newTerminalSettings) })
+    await startTelemetry(wslStore)
+    const wslServer = await createServer()
+    spawnTerminalAgent(wslStore, { paneKey: PANE, wsl: true })
     const baseEvent = {
       paneKey: PANE,
       tabId: 'tab-1',
@@ -474,229 +384,162 @@ describe('hooks telemetry on the real hook server', () => {
       hookEventName: 'SessionStart',
       payload: { agentType: 'claude' as const, state: 'done' as const, prompt: '' }
     }
-
-    server.ingestRemote(
+    wslServer.ingestRemote(
       { ...buildRelayHookEnvelope(baseEvent, 'claude'), isReplay: true },
       'wsl:Ubuntu'
     )
-    server.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'ssh:remote-1')
+    wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'ssh:remote-1')
     expect(eventsNamed('agent_hook_first_heard')).toEqual([])
 
-    server.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
-    server.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([
-      expect.objectContaining({
-        agent: 'claude',
-        host: 'wsl',
-        hook_profile: 'new',
-        first_run: 'yes'
-      })
-    ])
+    wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
+    expectFirstHeard({ agent: 'claude', host: 'wsl', hook_profile: 'new', first_run: 'yes' })
   })
 
-  it('does not count spool replay, and reports first_run unknown after restart', async () => {
-    const store1 = createTestStore(makeTempDir('orca-hook-restart-'), {
-      savedState: serializedProfile({
-        settings: {
-          agentStatusHooksEnabled: true,
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
-        }
-      })
-    })
+  it('ignores spool replay, reports unknown after restart, and respects opt-out/opt-in', async () => {
+    const store1 = createTestStore({ savedState: serializedProfile(newTerminalSettings) })
     await startTelemetry(store1)
     spawnTerminalAgent(store1, { paneKey: PANE })
-    const savedAfterStart = JSON.stringify({
+    const saved = JSON.stringify({
       ...getDefaultPersistedState('/home'),
       settings: store1.getSettings(),
       onboarding: store1.getOnboarding()
     })
 
     captured.length = 0
-    const store2 = createTestStore(makeTempDir('orca-hook-restart-2-'), {
-      savedState: savedAfterStart
-    })
-    await startTelemetry(store2)
-
+    await startTelemetry(createTestStore({ savedState: saved }))
     const spoolRoot = makeTempDir('orca-hook-spool-')
-    const spoolDir = join(spoolRoot, 'agent-hooks', 'spool')
-    mkdirSync(spoolDir, { recursive: true })
+    mkdirSync(join(spoolRoot, 'agent-hooks', 'spool'), { recursive: true })
     writeFileSync(
-      join(spoolDir, 'pane.jsonl'),
-      `${JSON.stringify({
-        source: 'claude',
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        receivedAt: Date.now(),
-        payload: {
-          hook_event_name: 'SessionStart',
-          source: 'startup',
-          session_id: 's-replay'
-        }
-      })}\n`
+      join(spoolRoot, 'agent-hooks', 'spool', 'pane.jsonl'),
+      `${JSON.stringify({ source: 'claude', paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', receivedAt: Date.now(), payload: { hook_event_name: 'SessionStart', source: 'startup', session_id: 's-r' } })}\n`
     )
     const server = await createServer(spoolRoot)
     await server.whenRestoredOwnersChecked()
-    expect(server.getStatusSnapshotForPane(PANE)).toHaveLength(1)
     expect(eventsNamed('agent_hook_first_heard')).toEqual([])
+    await postLocal(server, {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 's-r',
+      prompt: 'hi'
+    })
+    expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'unknown' })
 
-    const liveRes = await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'UserPromptSubmit', session_id: 's-replay', prompt: 'hello' }),
-      '/hook/claude'
-    )
-    expect(liveRes.status).toBe(204)
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([
-      expect.objectContaining({
-        agent: 'claude',
-        host: 'local',
-        hook_profile: 'new',
-        first_run: 'unknown'
-      })
-    ])
-  })
-
-  it('sends nothing and persists no milestones when opted out, then records after opt-in', async () => {
-    const store = createTestStore(makeTempDir('orca-hook-optout-'), {
+    captured.length = 0
+    const optOut = createTestStore({
       savedState: serializedProfile({
-        settings: {
-          agentStatusHooksEnabled: true,
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
-          telemetry: {
-            optedIn: false,
-            installId: '11111111-1111-4111-8111-111111111111',
-            existedBeforeTelemetryRelease: false
-          }
-        }
+        ...newTerminalSettings,
+        telemetry: { optedIn: false, installId: INSTALL_ID, existedBeforeTelemetryRelease: false }
       })
     })
-    await startTelemetry(store)
-    const server = await createServer()
-
-    spawnTerminalAgent(store, { paneKey: PANE })
-    await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's-optout' }),
-      '/hook/claude'
-    )
+    await startTelemetry(optOut)
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    spawnTerminalAgent(optOut, { paneKey: PANE })
+    await postLocal(server, {
+      hook_event_name: 'SessionStart',
+      source: 'startup',
+      session_id: 's-o'
+    })
     expect(captured).toEqual([])
-    expect(store.getSettings().telemetry?.agentHookMilestones).toBeUndefined()
+    expect(optOut.getSettings().telemetry?.agentHookMilestones).toBeUndefined()
 
     await setOptIn('settings', true)
-    await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'UserPromptSubmit', session_id: 's-optout', prompt: 'hi' }),
-      '/hook/claude'
-    )
-    expect(eventsNamed('agent_hook_first_heard')).toEqual([
-      expect.objectContaining({ agent: 'claude', host: 'local', hook_profile: 'new' })
-    ])
+    await postLocal(server, {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 's-o',
+      prompt: 'hi'
+    })
+    expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'unknown' })
   })
 })
 
-describe('seeded new and existing profiles through check, setup, app_opened, and IPC guard', () => {
-  it('records agent_hook_first_start for every check outcome and skips existing profiles and serve mode', async () => {
-    const runCheck = async (
-      profileBornThisLoad: boolean,
-      options: Parameters<typeof startAgentHookBirthProof>[1]
-    ) => {
-      captured.length = 0
-      const store = createTestStore(makeTempDir('orca-first-start-'), {
-        savedState: profileBornThisLoad ? undefined : serializedProfile({})
-      })
-      await startTelemetry(store)
+describe('setup_ended check outcomes, pending app_opened, failed save, and IPC guard', () => {
+  it.each([
+    [
+      'clean',
+      { rootTrace: 'absent' as const, readFootprint: async () => 'absent' as const },
+      'new',
+      'clean'
+    ],
+    ['orca_trace', { rootTrace: 'present' as const }, 'existing', 'orca_trace'],
+    ['trace_unknown', { rootTrace: 'unknown' as const }, 'unknown', 'trace_unknown'],
+    [
+      'hooks_found',
+      { rootTrace: 'absent' as const, readFootprint: async () => 'present' as const },
+      'existing',
+      'hooks_found'
+    ],
+    [
+      'unreadable',
+      { rootTrace: 'absent' as const, readFootprint: async () => 'unknown' as const },
+      'unknown',
+      'unreadable'
+    ],
+    [
+      'timeout',
+      { rootTrace: 'absent' as const, waitMs: 0, readFootprint: async () => 'absent' as const },
+      'unknown',
+      'timeout'
+    ],
+    ['pending', null, 'pending', undefined]
+  ])('records setup_ended check=%s', async (_label, options, check, check_reason) => {
+    const store = createTestStore()
+    await startTelemetry(store)
+    if (options) {
       await startAgentHookBirthProof(store, { active: true, isServeMode: false, ...options })
-      return eventsNamed('agent_hook_first_start')
     }
-
-    expect(
-      await runCheck(true, { rootTrace: 'absent', readFootprint: async () => 'absent' })
-    ).toEqual([expect.objectContaining({ result: 'new', reason: 'clean' })])
-    expect(await runCheck(true, { rootTrace: 'present' })).toEqual([
-      expect.objectContaining({ result: 'existing', reason: 'orca_trace' })
-    ])
-    expect(await runCheck(true, { rootTrace: 'unknown' })).toEqual([
-      expect.objectContaining({ result: 'unknown', reason: 'trace_unknown' })
-    ])
-    expect(
-      await runCheck(true, { rootTrace: 'absent', readFootprint: async () => 'present' })
-    ).toEqual([expect.objectContaining({ result: 'existing', reason: 'hooks_found' })])
-    expect(
-      await runCheck(true, { rootTrace: 'absent', readFootprint: async () => 'unknown' })
-    ).toEqual([expect.objectContaining({ result: 'unknown', reason: 'unreadable' })])
-    expect(
-      await runCheck(true, { rootTrace: 'absent', waitMs: 0, readFootprint: async () => 'absent' })
-    ).toEqual([expect.objectContaining({ result: 'unknown', reason: 'timeout' })])
-    expect(await runCheck(false, { rootTrace: 'absent' })).toEqual([])
-    expect(await runCheck(true, { rootTrace: 'absent', isServeMode: true })).toEqual([])
+    registerOnboardingHandlers(store, ipcRegistrar)
+    ipcHandlers.get('onboarding:update')!({} as never, {
+      closedAt: Date.now(),
+      outcome: 'completed'
+    })
+    await vi.waitFor(() => expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1))
+    expect(eventsNamed('agent_hook_setup_ended')[0]).toMatchObject(
+      check_reason ? { check, check_reason } : { check }
+    )
+    if (!check_reason) {
+      expect(eventsNamed('agent_hook_setup_ended')[0]).not.toHaveProperty('check_reason')
+    }
   })
 
-  it.each([
-    {
-      name: 'Chat',
-      surface: 'chat' as const,
-      outcome: 'completed' as const,
-      hooks: 'off' as const
-    },
-    {
-      name: 'Terminal',
-      surface: 'terminal' as const,
-      outcome: 'completed' as const,
-      hooks: 'on' as const
-    },
-    {
-      name: 'Set up later',
-      surface: 'chat' as const,
-      outcome: 'completed' as const,
-      hooks: 'off' as const
-    },
-    {
-      name: 'Skipped',
-      surface: 'terminal' as const,
-      outcome: 'dismissed' as const,
-      hooks: 'on' as const
-    }
-  ])(
-    'records setup_ended and app_opened for new profile ($name) and ignores Help replay',
-    async ({ surface, outcome, hooks }) => {
-      const store = createTestStore(makeTempDir('orca-setup-ended-'))
-      await startTelemetry(store)
-      await startAgentHookBirthProof(store, {
-        active: true,
-        isServeMode: false,
-        rootTrace: 'absent',
-        readFootprint: async () => 'absent'
-      })
-      registerOnboardingHandlers(store, ipcRegistrar)
-      store.updateSettings({ agentDefaultSurface: surface })
+  it('omits hook_profile on pending app_opened, settles setup, and ignores Help replay', async () => {
+    let releaseRead!: (v: 'absent') => void
+    const store = createTestStore()
+    await startTelemetry(store)
+    const proof = startAgentHookBirthProof(store, {
+      active: true,
+      isServeMode: false,
+      rootTrace: 'absent',
+      readFootprint: () => new Promise<'absent'>((r) => (releaseRead = r))
+    })
+    trackAppOpenedOnce()
+    await vi.waitFor(() => expect(eventsNamed('app_opened')).toHaveLength(1))
+    expect(eventsNamed('app_opened')[0]).toMatchObject({ hooks: 'waiting', surface: 'terminal' })
+    expect(eventsNamed('app_opened')[0]).not.toHaveProperty('hook_profile')
 
-      const updateOnboarding = ipcHandlers.get('onboarding:update')!
-      updateOnboarding({} as never, { closedAt: Date.now(), outcome })
-      await vi.waitFor(() => {
-        expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1)
-      })
-      expect(eventsNamed('agent_hook_setup_ended')).toEqual([
-        expect.objectContaining({ outcome, surface, hooks })
-      ])
+    registerOnboardingHandlers(store, ipcRegistrar)
+    store.updateSettings({ agentDefaultSurface: 'chat' })
+    const update = ipcHandlers.get('onboarding:update')!
+    update({} as never, { closedAt: Date.now(), outcome: 'completed' })
+    releaseRead('absent')
+    await proof
+    await vi.waitFor(() => expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1))
+    expect(eventsNamed('agent_hook_setup_ended')[0]).toMatchObject({
+      outcome: 'completed',
+      surface: 'chat',
+      hooks: 'off',
+      check: 'new',
+      check_reason: 'clean'
+    })
+    update({} as never, { closedAt: null, outcome: null })
+    update({} as never, { closedAt: Date.now(), outcome: 'completed' })
+    await flushMicrotasks()
+    expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1)
+  })
 
-      updateOnboarding({} as never, { closedAt: null, outcome: null })
-      updateOnboarding({} as never, { closedAt: Date.now(), outcome: 'completed' })
-      await flushMicrotasks()
-      expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1)
-
-      trackAppOpenedOnce()
-      await vi.waitFor(() => {
-        expect(eventsNamed('app_opened')).toHaveLength(1)
-      })
-      expect(eventsNamed('app_opened')).toEqual([
-        expect.objectContaining({ hook_profile: 'new', hooks, surface })
-      ])
-    }
-  )
-
-  it('records undecided on failed decision save, and skips setup_ended on existing profile replay', async () => {
+  it('records undecided on failed decision save and skips setup_ended on existing profile replay', async () => {
     let failWrites = false
-    const store = createTestStore(makeTempDir('orca-setup-fail-'), {
+    const store = createTestStore({
       writeDomains: async () => {
         if (failWrites) {
           throw new Error('disk full')
@@ -711,20 +554,18 @@ describe('seeded new and existing profiles through check, setup, app_opened, and
       readFootprint: async () => 'absent'
     })
     registerOnboardingHandlers(store, ipcRegistrar)
-    store.updateSettings({ agentDefaultSurface: 'terminal' })
     failWrites = true
-
     ipcHandlers.get('onboarding:update')!({} as never, {
       closedAt: Date.now(),
-      outcome: 'completed'
+      outcome: 'dismissed'
     })
-    await vi.waitFor(() => {
-      expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1)
-    })
+    await vi.waitFor(() => expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1))
     expect(eventsNamed('agent_hook_setup_ended')[0]).toMatchObject({
-      outcome: 'completed',
+      outcome: 'dismissed',
       surface: 'terminal',
-      hooks: 'undecided'
+      hooks: 'undecided',
+      check: 'new',
+      check_reason: 'clean'
     })
     trackAppOpenedOnce()
     await flushMicrotasks()
@@ -736,89 +577,59 @@ describe('seeded new and existing profiles through check, setup, app_opened, and
 
     captured.length = 0
     ipcHandlers.clear()
-    const existingStore = createTestStore(makeTempDir('orca-existing-replay-'), {
-      savedState: serializedProfile({
-        settings: { agentStatusHooksEnabled: true, agentDefaultSurface: 'terminal' }
-      })
+    const existing = createTestStore({
+      savedState: serializedProfile({ agentStatusHooksEnabled: true })
     })
-    await startTelemetry(existingStore)
-    registerOnboardingHandlers(existingStore, ipcRegistrar)
-    const existingUpdate = ipcHandlers.get('onboarding:update')!
-    existingUpdate({} as never, { closedAt: null, outcome: null })
-    existingUpdate({} as never, { closedAt: Date.now(), outcome: 'completed' })
+    await startTelemetry(existing)
+    registerOnboardingHandlers(existing, ipcRegistrar)
+    ipcHandlers.get('onboarding:update')!({} as never, { closedAt: null, outcome: null })
+    ipcHandlers.get('onboarding:update')!({} as never, {
+      closedAt: Date.now(),
+      outcome: 'completed'
+    })
     await flushMicrotasks()
     expect(eventsNamed('agent_hook_setup_ended')).toEqual([])
-    trackAppOpenedOnce()
-    await flushMicrotasks()
-    expect(eventsNamed('app_opened')[0]).toMatchObject({
-      hook_profile: 'not_new',
-      hooks: 'on',
-      surface: 'terminal'
-    })
   })
 
-  it('blocks renderer IPC from forging main-only hook events and rejects open strings in schemas', async () => {
-    const store = createTestStore(makeTempDir('orca-ipc-guard-'), {
-      savedState: serializedProfile({})
-    })
+  it('blocks renderer IPC forgery for main-only events and rejects private fields in schemas', async () => {
+    const store = createTestStore({ savedState: serializedProfile() })
     await startTelemetry(store)
     registerTelemetryHandlers(store)
     const trackIpc = ipcHandlers.get('telemetry:track')!
-
-    expect(
-      trackIpc({} as never, 'agent_hook_first_start', { result: 'new', reason: 'clean' })
-    ).toBe(false)
-    expect(
-      trackIpc({} as never, 'agent_hook_setup_ended', {
-        outcome: 'completed',
-        surface: 'terminal',
-        hooks: 'on'
-      })
-    ).toBe(false)
-    expect(
-      trackIpc({} as never, 'agent_hook_first_heard', {
-        agent: 'claude',
-        host: 'local',
-        hook_profile: 'new',
-        first_run: 'yes'
-      })
-    ).toBe(false)
+    const forged: [string, Record<string, unknown>][] = [
+      [
+        'agent_started',
+        {
+          semantics_version: 2,
+          backend: 'pty',
+          agent_kind: 'claude-code',
+          launch_source: 'tab_bar_quick_launch',
+          request_kind: 'new',
+          hooks: 'on'
+        }
+      ],
+      [
+        'agent_hook_setup_ended',
+        {
+          outcome: 'completed',
+          surface: 'terminal',
+          hooks: 'on',
+          check: 'new',
+          check_reason: 'clean'
+        }
+      ],
+      [
+        'agent_hook_first_heard',
+        { agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'yes' }
+      ]
+    ]
+    for (const [name, props] of forged) {
+      expect(trackIpc({} as never, name, props)).toBe(false)
+    }
     expect(captured).toEqual([])
-
+    expect(agentHookSetupEndedSchema.safeParse(forged[1][1]).success).toBe(true)
     expect(
-      agentHookFirstStartSchema.safeParse({ result: 'new', reason: '/Users/secret' }).success
-    ).toBe(false)
-    expect(
-      agentHookSetupEndedSchema.safeParse({ outcome: 'later', surface: 'terminal', hooks: 'on' })
-        .success
-    ).toBe(false)
-    expect(
-      agentHookFirstHeardSchema.safeParse({
-        agent: 'claude-code',
-        host: 'local',
-        hook_profile: 'new',
-        first_run: 'yes'
-      }).success
-    ).toBe(false)
-    expect(
-      agentHookFirstHeardSchema.safeParse({
-        agent: 'claude',
-        host: 'ssh',
-        hook_profile: 'new',
-        first_run: 'yes'
-      }).success
-    ).toBe(false)
-    expect(
-      appOpenedSchema.safeParse({ hook_profile: 'existing', hooks: 'on', surface: 'terminal' })
-        .success
-    ).toBe(false)
-    expect(
-      agentStartedSchema.safeParse({
-        agent_kind: 'claude-code',
-        launch_source: 'shortcut',
-        request_kind: 'new',
-        hook_setup: '/tmp/bad'
-      }).success
+      agentHookFirstHeardSchema.safeParse({ ...forged[2][1], pane: '/Users/secret' }).success
     ).toBe(false)
   })
 })

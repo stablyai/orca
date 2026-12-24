@@ -17,6 +17,7 @@ import {
 import { isValidPiProviderSessionOnly } from './server-status-identity'
 import {
   normalizeRemoteEnvelopeFields,
+  observeLiveWslHook,
   resolveRemoteEvidenceObservedAt,
   resolveStatedPayload,
   type RemoteAgentStatusEnvelope
@@ -309,6 +310,6 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       'hook',
       evidenceObservedAt
     )
-    this.noteLiveRemoteHook(applied, previousStatus, event.isReplay, trimmedConnectionId)
+    observeLiveWslHook(applied, previousStatus, event.isReplay, trimmedConnectionId)
   }
 }
