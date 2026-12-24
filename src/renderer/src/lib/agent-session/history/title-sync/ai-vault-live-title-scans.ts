@@ -52,3 +52,27 @@ export function createLiveTitleScans() {
     }
   }
 }
+
+/** When to run again: a full pass once any session's refresh is due, else a retitled-only one. */
+export function nextTitlePass(
+  requests: AiVaultTitleRequest[],
+  lastAttemptAt: ReadonlyMap<string, number>,
+  retitled: { has: (key: string) => boolean },
+  refreshInterval: (request: AiVaultTitleRequest) => number
+): { full: boolean; delay: number } | null {
+  const now = Date.now()
+  let fullAt = Infinity
+  let retitledAt = Infinity
+  for (const request of requests) {
+    const key = aiVaultTitleRequestKey(request)
+    const last = lastAttemptAt.get(key) ?? now
+    fullAt = Math.min(fullAt, last + refreshInterval(request))
+    if (retitled.has(key)) {
+      retitledAt = Math.min(retitledAt, last + LIVE_TITLE_SCAN_INTERVAL_MS)
+    }
+  }
+  const nextAt = Math.min(fullAt, retitledAt)
+  return nextAt === Infinity
+    ? null
+    : { full: fullAt <= retitledAt, delay: Math.max(0, nextAt - now) }
+}
