@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: install refusals and the post-install review notice.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type {

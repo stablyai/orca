@@ -61,9 +61,16 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
     expect(await matchesByFile(query, 'tail.txt')).toEqual([['tail.txt', [[1, 2, 1]]]])
   }
-  for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d']) {
+  for (const query of ['\\x0D', '\\x{0d}', '\\u000D', '\\U{D}', '(?x)\\x 0 d', '\\cM', '\\o{15}']) {
     expect(await matchesByFile(`1;${query}$`)).toEqual([['win.txt', [[1, 5, 3]]]])
   }
+})
+
+it('matches look-around, which needs PCRE2, and still matches $ before CRLF', async () => {
+  expect(await matchesByFile('(?<=a = )1(?=;$)')).toEqual([
+    ['unix.txt', [[1, 5, 1]]],
+    ['win.txt', [[1, 5, 1]]]
+  ])
 })
 
 it('keeps an include filter for a folder whose name starts with #', async () => {
@@ -90,6 +97,23 @@ it('searches every folder named in the include, at any depth, and matches nothin
     'unix.txt',
     'win.txt'
   ])
+})
+
+it('applies a typed (NFC) include or exclude to a folder name stored decomposed (NFD)', async () => {
+  const folder = 'café'
+  mkdirSync(join(root, folder))
+  writeFileSync(join(root, folder, 'menu.txt'), 'a = 1;\n')
+  const files = async (includePattern?: string, excludePattern?: string) =>
+    (
+      await runBundledRipgrepTextSearch({
+        options: { query: '1;$', rootPath: root, useRegex: true, includePattern, excludePattern },
+        rootPath: root,
+        resultRootPath: root,
+        onSpawn: () => () => undefined
+      })
+    ).files.map((file) => file.relativePath.normalize('NFC'))
+  expect(await files('café')).toEqual(['café/menu.txt'])
+  expect(await files(undefined, 'café')).toEqual(['unix.txt', 'win.txt'])
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

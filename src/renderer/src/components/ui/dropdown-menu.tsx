@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
-import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react'
 import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
 import { useControllableState } from 'radix-ui/internal'
 
@@ -71,6 +71,7 @@ function DropdownMenuTrigger({
 }
 
 function DropdownMenuContent({
+  children,
   className,
   sideOffset = 4,
   portalContainer,
@@ -118,7 +119,9 @@ function DropdownMenuContent({
               {...pointerHighlight}
               ref={focusScopeRef}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-            />
+            >
+              {children}
+            </DropdownMenuPrimitive.Content>
           </MenuDensityProvider>
         </OverlayFocusScope>
       </DropdownMenuPrimitive.Portal>
@@ -191,7 +194,11 @@ function DropdownMenuCheckboxItem({
     >
       <span className={MENU_ITEM_INDICATOR_CLASS}>
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="size-3.5" />
+          {checked === 'indeterminate' ? (
+            <MinusIcon className="size-3.5" />
+          ) : (
+            <CheckIcon className="size-3.5" />
+          )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -301,6 +308,8 @@ function DropdownMenuSubTrigger({
   hideChevron,
   variant = 'default',
   density,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
   inset?: boolean
@@ -323,6 +332,8 @@ function DropdownMenuSubTrigger({
         }),
         className
       )}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     >
       {hideChevron ? (
@@ -351,6 +362,7 @@ function DropdownMenuSubContent({
   style,
   alignOffset,
   scrollable = false,
+  skipOpenAnimation = false,
   variant = 'default',
   density,
   ...props
@@ -359,6 +371,7 @@ function DropdownMenuSubContent({
   /** Defaults to the parent menu's density. */
   density?: MenuDensity
   scrollable?: boolean
+  skipOpenAnimation?: boolean
   variant?: 'default' | 'picker'
 }) {
   const container = usePortalContainer(portalContainer)
@@ -380,6 +393,7 @@ function DropdownMenuSubContent({
                 'z-[70] min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden',
                 MENU_SURFACE_CLASS,
                 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
+                skipOpenAnimation && 'data-[state=open]:animate-none',
                 dropdownMenuContentVariants({ density: subDensity, variant }),
                 scrollable &&
                   'max-h-(--radix-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek',

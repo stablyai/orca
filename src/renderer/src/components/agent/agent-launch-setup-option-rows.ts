@@ -1,5 +1,6 @@
 import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -123,7 +124,9 @@ export function agentLaunchSetupOptionRows(
       const liveModel = models.find((model) => model.id === currentModel)
       const current =
         argumentsView.choices.options?.[option.id] ??
-        (currentModel && !defaultsPending && !draft.delegated?.includes(option.id)
+        (currentModel &&
+        !defaultsPending &&
+        (!draft.delegated?.includes(option.id) || option.id === 'serviceTier')
           ? option.kind.type === 'boolean'
             ? String(option.kind.defaultValue)
             : option.id === 'effort'
@@ -159,7 +162,8 @@ export function agentLaunchSetupOptionRows(
                             }
                           ]
                         : []),
-                      ...(entry.textGeneration.defaultLabel !== undefined
+                      ...(entry.textGeneration.defaultLabel !== undefined ||
+                      (option.id === 'effort' && liveModel && !liveModel.defaultEffort)
                         ? [textEffortDefaultChoice(option.kind, t)]
                         : []),
                       ...option.kind.choices
@@ -261,8 +265,8 @@ export function agentLaunchSetupCatalogState(
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 
-/** Visible model rows, the expanded legacy rows above their toggle, and the model the list starts on. */
 export function agentLaunchSetupModelRows(
+  agent: string,
   models: readonly AgentPickerModel[],
   currentModel: string | undefined,
   query: string,
@@ -281,7 +285,11 @@ export function agentLaunchSetupModelRows(
   // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps
   // its identity, so the highlight stays on it instead of jumping to the first model.
   if (currentModel && !models.some((model) => model.id === currentModel)) {
-    rows.push({ id: currentModel, label: currentModel, unlisted: true })
+    rows.push({
+      id: currentModel,
+      label: savedModelLabel(agent, currentModel),
+      unlisted: true
+    })
   }
   // An Arguments-owned text action has no current model row, so it starts on its default as before.
   const start =

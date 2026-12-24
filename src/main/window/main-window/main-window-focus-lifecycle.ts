@@ -5,11 +5,7 @@ import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/l
 import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
 import { installRendererFocusMirror } from '../renderer-focus-mirror'
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
-import { browserRouteWebContentsRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
-import {
-  attachBrowserClientPageRenderer,
-  retireBrowserClientPageRenderer
-} from '../../browser/client-pages/renderer/browser-client-page-renderer-runtime'
+import { installBrowserClientPagesWhenHubLoads } from '../../browser/hub/browser-hub-loader'
 import { registerRendererDocumentNavigation } from '../security/renderer-document-navigation'
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
@@ -56,20 +52,9 @@ export function installMainWindowFocusLifecycle(args: {
     focusMirror.reset()
   }
   let rendererProcessGone = false
+  installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
-    const frame = rendererWebContents.mainFrame
-    retireBrowserClientPageRenderer(rendererWebContents)
     resetAllFocus()
-    return () => {
-      if (
-        rendererProcessGone ||
-        rendererWebContents.isDestroyed() ||
-        rendererWebContents.mainFrame !== frame
-      ) {
-        return
-      }
-      attachBrowserClientPageRenderer(rendererWebContents)
-    }
   })
   let rendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null
   // Bound deterministic renderer crash loops with a rolling recovery breaker.
@@ -121,6 +106,7 @@ export function installMainWindowFocusLifecycle(args: {
       void watchdogReady
         .then((watchdog) => {
           if (
+            !watchdog ||
             disposed ||
             recoveryEpoch !== epoch ||
             isWindowClosing() ||
@@ -166,16 +152,22 @@ export function installMainWindowFocusLifecycle(args: {
           watchdog.issue(details, recovery.recentRecoveryCount)
         })
         .catch((error: unknown) =>
-          console.error('[window] Failed to load renderer recovery watchdog:', error)
+          console.error('[window] Failed to run renderer recovery:', error)
         )
     }, launchRetryDelayMs ?? 250)
   }
+  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
+  // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
+  const unsubscribeRecoveryResume = opts?.subscribeRendererRecoveryResume?.(() => {
+    if (!disposed && rendererProcessGone && lastGoneDetails && !mainWindow.isDestroyed()) {
+      scheduleRendererRecovery(lastGoneDetails)
+    }
+  })
   const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true
-    retireBrowserClientPageRenderer(rendererWebContents)
-    browserRouteWebContentsRegistry.retireRenderer(rendererWebContentsId)
+    lastGoneDetails = details
     resetAllFocus()
     // Why: the dead renderer can no longer correct the count; hand off to another full window or clear to 0.
     dropUnreadDockBadgeWindow(rendererWebContentsId)
@@ -190,13 +182,11 @@ export function installMainWindowFocusLifecycle(args: {
     scheduleRendererRecovery(details)
   })
   rendererWebContents.on('destroyed', () => {
-    retireBrowserClientPageRenderer(rendererWebContents)
     resetAllFocus()
   })
   rendererWebContents.on('did-finish-load', () => {
     rendererProcessGone = false
     recoveryEpoch += 1
-    attachBrowserClientPageRenderer(rendererWebContents)
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
     recoveryReloadWatchdog.notifyDocumentLoaded()
@@ -204,6 +194,7 @@ export function installMainWindowFocusLifecycle(args: {
 
   const dispose = (): void => {
     disposed = true
+    unsubscribeRecoveryResume?.()
     recoveryEpoch += 1
     resetAllFocus()
     clearRendererRecoveryTimer()

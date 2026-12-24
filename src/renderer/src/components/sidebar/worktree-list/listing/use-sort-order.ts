@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   persistWorktreeSortOrderByHost,
@@ -39,8 +40,8 @@ function useSettledSidebarWorktreeSortOrder(args: {
   // repoMap is only consulted by the 'repo' comparator; gate it so unrelated repo updates do not re-sort.
   const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   // Coalesce sort bumps so bursts cannot make rows jump.
-  const settledSortEpoch = useAppStore((s) => s.settledSortEpoch)
-  const sortOrderEpoch = useAppStore((s) => s.sortOrderEpoch)
+  const settledSortEpoch = useAppStoreKey('settledSortEpoch')
+  const sortOrderEpoch = useAppStoreKey('sortOrderEpoch')
 
   // Why a latching ref: a live signal makes Smart authoritative for the session, even after that activity ends.
   const sessionHasHadLiveSmartSignal = useRef(false)
