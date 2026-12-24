@@ -123,7 +123,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 }
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
-  // Closed macOS windows leave the app running; keep polling while headless or any full window stays open (F6).
+  // Closed macOS windows leave the app running; keep polling while headless or any full window stays open.
   const candidates = isParkedOnClosedWindow(watch)
     ? []
     : watch.store.getRepos().filter(isUpgradeCandidate)

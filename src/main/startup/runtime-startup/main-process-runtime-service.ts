@@ -153,7 +153,7 @@ export function initializeMainProcessRuntime(
   deps.registerCleanup(disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
-  // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired (N1).
+  // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired.
   setWindowOwnershipReader(runtime.windowOwnership)
   deps.registerCleanup(() => setWindowOwnershipReader(null))
   providePairedDesktopComputerName(() => runtime.readMachineName())

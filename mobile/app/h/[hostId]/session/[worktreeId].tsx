@@ -34,6 +34,8 @@ export default function MobileSessionScreen() {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     executionHost?: string | string[]
+    expectedBotRuntimeId?: string | string[]
+    expectedBotSourceId?: string | string[]
     worktreeId?: string | string[]
     name?: string | string[]
     created?: string | string[]
@@ -53,24 +55,50 @@ export default function MobileSessionScreen() {
   const executionHost = readWorkspaceRouteExecutionHost(params.executionHost)
   const router = useRouter()
   const paneKey = firstParam(params.paneKey) ?? ''
+  const paneIntent = firstParam(params.paneIntent)
   const botItem = firstParam(params.botItem) ?? ''
   const homeDraft = firstParam(params.homeDraft) ?? ''
+  const expectedBotRuntimeId = firstParam(params.expectedBotRuntimeId)
   const openIntent = firstParam(params.openIntent) ?? ''
   // Clear only the consumed request; a newer tap must survive.
   const eraseRequest = useCallback(
     (param: BridgeClearableRouteParam, value: string) => {
       const held: Partial<Record<BridgeClearableRouteParam, string>> = {
         paneKey,
+        paneIntent,
         botItem,
         homeDraft,
+        expectedBotRuntimeId,
         openIntent
       }
       if (value === '' || value !== held[param]) {
         return
       }
-      router.setParams({ [param]: '' })
+      if (param === 'paneIntent') {
+        if (expectedBotRuntimeId) {
+          router.setParams({
+            expectedBotRuntimeId: '',
+            expectedBotSourceId: '',
+            paneKey: '',
+            paneIntent: ''
+          })
+        }
+        return
+      }
+      if (
+        expectedBotRuntimeId &&
+        paneIntent &&
+        (param === 'expectedBotRuntimeId' || param === 'paneKey')
+      ) {
+        return
+      }
+      router.setParams(
+        param === 'expectedBotRuntimeId'
+          ? { expectedBotRuntimeId: '', expectedBotSourceId: '' }
+          : { [param]: '' }
+      )
     },
-    [botItem, homeDraft, openIntent, paneKey, router]
+    [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneIntent, paneKey, router]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.
