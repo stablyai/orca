@@ -25544,8 +25544,8 @@
         "expand": "Mostrar objetivo completo",
         "pause": "Pausar objetivo",
         "resume": "Retomar objetivo",
-        "pursuing": "Buscando o objetivo",
-        "set": "Objetivo definido",
+        "pursuing": "Objetivo",
+        "set": "Objetivo",
         "paused": "Objetivo pausado",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
@@ -35922,7 +35922,8 @@
       "unreadable": "O Orca não conseguiu ler estas pastas de espaço de trabalho: {{paths}}. Verifique se a unidade está disponível e tente novamente.",
       "otherRepo": "Estas pastas de espaço de trabalho agora pertencem a outro repositório: {{paths}}. Corrija-as ou remova-as com o git em um terminal WSL e tente novamente."
     },
-    "reviewWorktreeLinks": "O Orca pausa os terminais deste projeto, reinicia e o reabre em {{drivePath}}. Abas, terminais com histórico, chats e configurações são mantidos."
+    "reviewWorktreeLinks": "O Orca pausa os terminais deste projeto, reinicia e o reabre em {{drivePath}}. Abas, terminais com histórico, chats e configurações são mantidos.",
+    "reviewSiblings": "Os outros repositórios do projeto também reabrem nos seus caminhos do Windows: {{paths}}."
   },
   "plugins": {
     "catalogWindowsGitMissing": "O Orca não encontra o Git no Windows. Ter o Git apenas no WSL não basta. Instale o Git para Windows ou adicione o Git ao PATH do Windows; depois, reinicie o Orca e atualize.",

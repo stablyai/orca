@@ -24305,8 +24305,8 @@
         "expand": "顯示完整目標",
         "pause": "暫停目標",
         "resume": "恢復目標",
-        "pursuing": "正在追求目標",
-        "set": "目標已設定",
+        "pursuing": "目標",
+        "set": "目標",
         "paused": "目標已暫停",
         "blocked": "目標受阻",
         "limited": "目標受限",
@@ -30034,7 +30034,8 @@
       "unreadable": "Orca 無法讀取這些工作區資料夾：{{paths}}。請確認其所在磁碟機可用，然後再試一次。",
       "otherRepo": "這些工作區資料夾現在屬於另一個存放庫：{{paths}}。請在 WSL 終端機中用 git 修正或移除它們，然後再試一次。"
     },
-    "reviewWorktreeLinks": "Orca 會暫停此專案的終端機、重新啟動，並在 {{drivePath}} 重新開啟它。分頁、含歷史記錄的終端機、聊天和設定都會保留。"
+    "reviewWorktreeLinks": "Orca 會暫停此專案的終端機、重新啟動，並在 {{drivePath}} 重新開啟它。分頁、含歷史記錄的終端機、聊天和設定都會保留。",
+    "reviewSiblings": "此專案的其他存放庫也會在各自的 Windows 路徑重新開啟：{{paths}}。"
   },
   "native": {
     "about": {

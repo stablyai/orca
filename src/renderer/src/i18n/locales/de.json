@@ -24260,9 +24260,9 @@
         "expand": "Vollständiges Ziel anzeigen",
         "pause": "Ziel pausieren",
         "resume": "Ziel fortsetzen",
-        "pursuing": "Ziel wird verfolgt",
-        "set": "Ziel festgelegt",
-        "paused": "Pausiertes Ziel",
+        "pursuing": "Ziel",
+        "set": "Ziel",
+        "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel eingeschränkt",
         "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
@@ -30260,7 +30260,8 @@
       "unreadable": "Orca konnte diese Workspace-Ordner nicht lesen: {{paths}}. Prüfe, ob ihr Laufwerk verfügbar ist, und versuche es dann erneut.",
       "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit git in einem WSL-Terminal und versuche es dann erneut."
     },
-    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen."
+    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen.",
+    "reviewSiblings": "Auch die anderen Repositorys des Projekts werden unter ihren Windows-Pfaden wieder geöffnet: {{paths}}."
   },
   "native": {
     "about": {

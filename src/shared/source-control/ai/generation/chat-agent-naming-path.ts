@@ -21,6 +21,7 @@ const SKIPPED = new Set([
   'devin',
   'codebuddy',
   'mistral-vibe',
+  'muse',
   'dsh',
   'qoder-cn'
 ])

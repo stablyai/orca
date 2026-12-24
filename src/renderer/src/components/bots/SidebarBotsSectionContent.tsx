@@ -351,6 +351,7 @@ export function SidebarBotsSectionContent({
                           home: entry.home,
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),
+                          isPreviewed: keyboardPreview?.botEntryKey === entry.id,
                           onOpen: onOpenBot,
                           dragIndex,
                           alwaysExpanded: tabScoped,
