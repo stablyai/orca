@@ -12,12 +12,22 @@ type RouteSettings = AgentModelRouteSettings & {
   agentCmdOverrides?: Partial<Record<string, string>>
 }
 
-function namesShadow(modelId: string, route: AgentModelRoute): boolean {
+function namesShadow(agent: string, modelId: string, route: AgentModelRoute): boolean {
+  const source = route.source
+  if (agent === 'pi' && source && !modelId.startsWith(`${source}/`)) {
+    return false
+  }
+  const custom = agent === 'hermes' ? /^custom:([^:]+):/.exec(modelId)?.[1] : undefined
+  const sourceOwnsCustom =
+    source &&
+    custom &&
+    (source === custom || source.startsWith(`${custom}-`) || custom.startsWith(`${source}-`))
   return (route.shadows ?? []).some(
     (shadow) =>
       modelId === shadow ||
-      (route.source !== undefined &&
-        (modelId === `${route.source}:${shadow}` || modelId === `${route.source}/${shadow}`))
+      (source !== undefined &&
+        (modelId === `${source}:${shadow}` || modelId === `${source}/${shadow}`)) ||
+      (sourceOwnsCustom && modelId === `custom:${custom}:${shadow}`)
   )
 }
 
@@ -66,7 +76,7 @@ export function withAgentModelRouteModels(
     catalog.origin === 'unknown'
       ? []
       : catalog.models
-          .filter((model) => !routes.some((route) => namesShadow(model.id, route)))
+          .filter((model) => !routes.some((route) => namesShadow(agent, model.id, route)))
           .map((model) => {
             const route = routeById.get(model.id)
             if (!route) {

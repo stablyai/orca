@@ -121,7 +121,7 @@ export function MobileLookAroundSection(props: {
           value={
             modelChoices?.model?.label ??
             effective.launch?.model ??
-            t('bots.settings.default', 'Default')
+            t('bots.settings.modelDefault', 'Default')
           }
           detail
           disabled={props.disabled || !modelChoices?.models.length}
