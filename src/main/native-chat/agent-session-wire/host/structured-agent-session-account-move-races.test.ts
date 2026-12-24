@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { bindOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import { TerminalUpdateAdmission } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { ask, busy, rig } from './structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
@@ -204,3 +206,22 @@ it.each(['once', 'repeatedly'])(
     }
   }
 )
+
+it('refuses a working move before stopping while update admission is closed', async () => {
+  const input = await (await busy())()
+  const admission = new TerminalUpdateAdmission()
+  bindOrcadStopTerminalAdmission(admission)
+  admission.close(60_000, 'update')
+  try {
+    expect(await rig.host.moveAccount(input)).toEqual({
+      outcome: 'refused',
+      reason: 'update-in-progress'
+    })
+  } finally {
+    admission.close(0, 'update')
+  }
+  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.starts).toHaveBeenCalledTimes(1)
+  expect(rig.dispatch).toHaveBeenCalledTimes(1)
+  expect(await rig.journal().stopMarks.latest()).toBeNull()
+})
