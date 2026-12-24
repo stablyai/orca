@@ -29,7 +29,13 @@ import {
   refreshClaudeAgentView,
   removeClaudeAgentView
 } from './agent-view/agent-view-install'
-import * as winHooks from './hooks/windows-hook-files'
+import {
+  getWindowsClaudeHookExecutablePath,
+  getWindowsClaudeHookFileStatus,
+  installWindowsClaudeHookExecutable,
+  installWindowsClaudeHookFiles,
+  refreshWindowsClaudeHookFiles
+} from './hooks/windows-hook-files'
 
 import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
@@ -52,6 +58,7 @@ import {
   removeManagedStatusLine,
   type ClaudeCompatibleHookSettings
 } from './hooks/hook-settings'
+import { claudeAcceptsExecFormHooks } from './cli-capabilities/claude-hook-event-versions'
 import {
   getInstalledManagedEventHookForms,
   getManagedEventHook,
@@ -74,7 +81,6 @@ type ClaudeHookServiceOptions = {
 type ClaudeHookInstallOptions = {
   claudeVersion?: string
   spoolClaudeToolEvents?: boolean
-  windowsNativeHook?: winHooks.WindowsClaudeHookHelperState
 }
 
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & { configDir?: string }
@@ -135,9 +141,7 @@ export class ClaudeHookService {
     }
 
     // Count either Windows launcher form: installation falls back to .cmd when the exe cannot be placed.
-    const exePath = this.usesWindowsEntry
-      ? winHooks.getWindowsClaudeHookExecutablePath(scriptPath)
-      : null
+    const exePath = this.usesWindowsEntry ? getWindowsClaudeHookExecutablePath(scriptPath) : null
     const events = this.managedHookPlan(options).install.map((event) => event.eventName)
     const { missing, matchedForms } = findManagedEventHookForms(config, events, (eventName) =>
       getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
@@ -156,7 +160,7 @@ export class ClaudeHookService {
     }
     const exeRegistered = matchedForms.some((form) => form > 0)
     return this.usesWindowsEntry
-      ? winHooks.getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
+      ? getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
       : status
   }
 
@@ -174,7 +178,7 @@ export class ClaudeHookService {
     const scriptPath = getManagedScriptPath(this.options.settings)
     const payload = this.managedScript()
     await (this.usesWindowsEntry
-      ? winHooks.refreshWindowsClaudeHookFiles(scriptPath, payload)
+      ? refreshWindowsClaudeHookFiles(scriptPath, payload)
       : refreshManagedScriptIfPresent(scriptPath, payload))
     // Refresh existing statusline scripts without creating new installs.
     await refreshManagedScriptIfPresent(
@@ -196,27 +200,22 @@ export class ClaudeHookService {
     }
 
     const plan = this.managedHookPlan(options)
-    const { exePath, form } = winHooks.resolveWindowsClaudeHookTarget(
-      this.usesWindowsEntry,
-      config,
-      scriptPath,
-      this.options.settings,
-      plan,
-      options
-    )
+    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
+    const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
     let nextConfig = applyManagedHooks(
       config,
       (eventName) =>
-        getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, form),
+        getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, { execForm }),
       getManagedScriptFileName(this.options.settings),
       plan,
       process.platform !== 'win32'
     )
     const payload = this.managedScript()
-    ;(this.usesWindowsEntry ? winHooks.installWindowsClaudeHookFiles : writeManagedScript)(
-      scriptPath,
-      payload
-    )
+    if (this.usesWindowsEntry) {
+      installWindowsClaudeHookFiles(scriptPath, payload)
+    } else {
+      writeManagedScript(scriptPath, payload)
+    }
     if (options.configDir === undefined) {
       const merged = nextConfig.hooks ?? {}
       // applyManagedHooks appends Orca's entry last per event; reuse it so a user's async choice carries over.

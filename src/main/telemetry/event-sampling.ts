@@ -1,8 +1,4 @@
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
-import {
-  WINDOWS_CLAUDE_HOOK_HELPER_CHECK_RESULTS,
-  type WindowsClaudeHookHelperCheckResult
-} from '../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 
@@ -43,27 +39,16 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
-let windowsClaudeHookHelperCheckedThisSession = false
 
-function stringProp(
-  props: unknown,
-  key: 'fallback_reason' | 'reason' | 'result'
-): string | undefined {
+function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
   if (props === null || typeof props !== 'object') {
     return undefined
   }
   const value =
     key === 'fallback_reason'
       ? 'fallback_reason' in props && props.fallback_reason
-      : key === 'reason'
-        ? 'reason' in props && props.reason
-        : 'result' in props && props.result
+      : 'reason' in props && props.reason
   return typeof value === 'string' ? value : undefined
-}
-
-function helperCheckResult(props: unknown): WindowsClaudeHookHelperCheckResult | undefined {
-  const value = stringProp(props, 'result')
-  return WINDOWS_CLAUDE_HOOK_HELPER_CHECK_RESULTS.find((candidate) => candidate === value)
 }
 
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
@@ -98,13 +83,6 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
-  if (name === 'windows_claude_hook_helper_checked') {
-    if (windowsClaudeHookHelperCheckedThisSession) {
-      return 0
-    }
-    const result = stringProp(props, 'result')
-    return result === 'ok' && savedTelemetry()?.windowsClaudeHookHelperResult === 'ok' ? 0 : 1
-  }
   return 1
 }
 
@@ -117,22 +95,6 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
-    return
-  }
-  if (name === 'windows_claude_hook_helper_checked') {
-    windowsClaudeHookHelperCheckedThisSession = true
-    const result = helperCheckResult(props)
-    const telemetry = store.getSettings().telemetry
-    if (!result || !telemetry || telemetry.windowsClaudeHookHelperResult === result) {
-      return
-    }
-    try {
-      store.updateSettings({
-        telemetry: { ...telemetry, windowsClaudeHookHelperResult: result }
-      })
-    } catch (err) {
-      console.warn('[telemetry] failed to persist Windows hook helper check result', err)
-    }
     return
   }
   if (name !== 'native_chat_message_sent') {
@@ -163,5 +125,4 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
-  windowsClaudeHookHelperCheckedThisSession = false
 }

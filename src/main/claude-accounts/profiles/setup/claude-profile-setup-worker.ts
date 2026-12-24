@@ -5,7 +5,6 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
-import type { WindowsClaudeHookHelperState } from '../../../claude/hooks/windows-hook-files'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from './claude-profile-setup'
 
@@ -18,7 +17,7 @@ export type ClaudeProfileSetupJob = {
   skipManagedHooks?: boolean
   resumeHooksOnly?: boolean
   claudeVersion: string | undefined
-  windowsNativeHook?: WindowsClaudeHookHelperState
+  windowsHookHelperBlocked?: boolean
 }
 
 const WORKER_FILENAME = 'claude-profile-setup-worker-entry.js'

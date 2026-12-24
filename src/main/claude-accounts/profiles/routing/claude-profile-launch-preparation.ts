@@ -6,8 +6,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
-import { CLAUDE_HOOK_SETTINGS, getManagedScriptPath } from '../../../claude/hooks/hook-settings'
-import { checkWindowsClaudeHookExecutable } from '../../../claude/hooks/windows-hook-files'
+import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-files'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
@@ -178,14 +177,9 @@ export class ClaudeProfileSetup {
     if (proof) {
       void proof.then(() => this.resumeDeferredHooks())
     }
-    const [claudeVersion, windowsNativeHook] = hooks
-      ? await Promise.all([
-          resolveClaudeCommandAsync().then((command) => probeRecentClaudeCliVersion(command)),
-          process.platform === 'win32' && profile.target.runtime !== 'wsl'
-            ? checkWindowsClaudeHookExecutable(getManagedScriptPath(CLAUDE_HOOK_SETTINGS), 250)
-            : undefined
-        ])
-      : [null, undefined]
+    const claudeVersion = hooks
+      ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
+      : null
     if (
       resumeHooksOnly &&
       (!hooks ||
@@ -206,7 +200,7 @@ export class ClaudeProfileSetup {
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
         claudeVersion: claudeVersion ?? undefined,
-        ...(windowsNativeHook && { windowsNativeHook })
+        windowsHookHelperBlocked: isWindowsClaudeHookHelperBlocked()
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {
