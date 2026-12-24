@@ -30179,6 +30179,7 @@
       "blockedOtherRepo": "{{path}}（文件夹中现在是另一仓库的工作树）",
       "blockedWindowsGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在项目目录中用 Git for Windows 执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
       "blockedWslGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在 WSL 的项目目录中执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
+      "partial": "部分工作树链接已修复，但以下链接未修复：{{paths}}。请再次选择“修复”。",
       "done": "工作树链接已修复。",
       "failed": "Orca 无法修复这些工作树。未删除任何内容。请用 git worktree list 检查后重试。"
     },
