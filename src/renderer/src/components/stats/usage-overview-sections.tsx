@@ -254,11 +254,14 @@ export function ProviderUsageRow({
   provider,
   totalTokens,
   onEnable,
+  onDisable,
   stateKnown = true
 }: {
   provider: UsageProviderOverview
   totalTokens: number
   onEnable: () => void
+  /** For providers without their own pane, where tracking is otherwise turned off. */
+  onDisable?: () => void
   stateKnown?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -288,6 +291,10 @@ export function ProviderUsageRow({
         {!provider.enabled ? (
           <Button variant="outline" size="xs" onClick={onEnable} disabled={!stateKnown}>
             {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
+          </Button>
+        ) : onDisable ? (
+          <Button variant="outline" size="xs" onClick={onDisable} disabled={!stateKnown}>
+            {t('auto.store.slices.worktrees.localBaseRefRefreshDisable', 'Disable')}
           </Button>
         ) : null}
       </div>

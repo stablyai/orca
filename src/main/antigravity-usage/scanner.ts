@@ -4,11 +4,15 @@ import { join } from 'node:path'
 import { isSafeAntigravityConversationId } from '../antigravity/transcripts/antigravity-brain-paths'
 import { indexAntigravityHistory } from '../ai-vault/scanners/antigravity/antigravity-history-prompt'
 import { ANTIGRAVITY_INDEX_MAX_BYTES } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-metadata'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import {
+  NodeFileReadTooLargeError,
+  readNodeFileWithinLimit
+} from '../../shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { record } from '../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import { extractString } from '../../shared/text/trimmed-string'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
@@ -127,7 +131,8 @@ async function listTranscripts(homes: string[]): Promise<Transcript[]> {
   return [...byId.values()].sort((left, right) => left.path.localeCompare(right.path))
 }
 
-async function readHistoryWorkspaces(home: string): Promise<Map<string, string | null>> {
+/** Null when the read failed; an absent or oversized history is a settled empty index. */
+async function readHistoryWorkspaces(home: string): Promise<Map<string, string | null> | null> {
   try {
     const read = await readNodeFileWithinLimit(
       join(home, 'history.jsonl'),
@@ -135,19 +140,22 @@ async function readHistoryWorkspaces(home: string): Promise<Map<string, string |
       { regularFileOnly: true }
     )
     return indexAntigravityHistory(read.buffer.toString('utf8')).byId
-  } catch {
-    return new Map()
+  } catch (error) {
+    return isDefinitiveAbsence(error) || error instanceof NodeFileReadTooLargeError
+      ? new Map()
+      : null
   }
 }
 
-async function readAcpCwd(home: string, id: string): Promise<string | null> {
+/** Undefined when the metadata exists but could not be read. */
+async function readAcpCwd(home: string, id: string): Promise<string | null | undefined> {
   try {
     const meta = record(
       JSON.parse(await readFile(join(home, 'conversations', `${id}.meta`), 'utf8'))
     )
     return extractString(meta?.cwd)
-  } catch {
-    return null
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? null : undefined
   }
 }
 
@@ -161,13 +169,14 @@ export async function scanAntigravityUsageFiles(
   const transcripts = await listTranscripts(await listAntigravityHomes(roots, userHome))
   const previousByPath = new Map(previousFiles.map((file) => [file.path, file]))
   const resolveWorktree = await createUsageWorktreeResolver(worktrees)
-  const historyByHome = new Map<string, Promise<Map<string, string | null>>>()
+  const historyByHome = new Map<string, ReturnType<typeof readHistoryWorkspaces>>()
   const processedFiles: AntigravityUsagePersistedFile[] = []
   for (const transcript of transcripts) {
     const previous = previousByPath.get(transcript.path)
     if (
       previous?.mtimeMs === transcript.mtimeMs &&
       previous.size === transcript.size &&
+      !previous.attributionIncomplete &&
       Array.isArray(previous.sessions) &&
       Array.isArray(previous.dailyAggregates)
     ) {
@@ -187,21 +196,24 @@ export async function scanAntigravityUsageFiles(
       historyByHome.set(transcript.home, readHistoryWorkspaces(transcript.home))
     }
     const history = await historyByHome.get(transcript.home)!
-    const cwd = history.get(transcript.id) ?? (await readAcpCwd(transcript.home, transcript.id))
+    const resolvedCwd =
+      history?.get(transcript.id) ?? (await readAcpCwd(transcript.home, transcript.id))
+    const cwd = resolvedCwd ?? null
     // A step rewritten after streaming keeps only its final counters.
     const byStep = new Map<string | number, AntigravityUsageAttributedEvent>()
     let ordinal = 0
-    for await (const { line } of readJsonlLinesFromOffset(transcript.path, 0)) {
+    await visitJsonlLinesFromOffset(transcript.path, 0, (line) => {
       const parsed = parseAntigravityUsageLine(line, transcript.id, cwd)
       const attributed = parsed && attributeUsageEvent(parsed, resolveWorktree)
       if (attributed) {
         byStep.set(attributed.stepIndex ?? `line:${ordinal++}`, attributed)
       }
-    }
+    })
     return {
       path: transcript.path,
       mtimeMs: transcript.mtimeMs,
       size: transcript.size,
+      ...(history === null || resolvedCwd === undefined ? { attributionIncomplete: true } : {}),
       ...aggregation.aggregate([...byStep.values()])
     }
   }

@@ -18,10 +18,10 @@ import {
   filterUsageDaily,
   filterUsageSessions
 } from '../usage/reporting/range-query/usage-scope-filters'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import {
   buildMuseUsageBreakdownRows,
   buildMuseUsageDailyPoints,
-  buildMuseUsageRecentSessions,
   buildMuseUsageSummary
 } from '../muse-usage/snapshot-rollups'
 import type {
@@ -99,7 +99,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
       daily: buildMuseUsageDailyPoints(daily),
       modelBreakdown: buildMuseUsageBreakdownRows('model', scope, daily, sessions),
       projectBreakdown: buildMuseUsageBreakdownRows('project', scope, daily, sessions),
-      recentSessions: buildMuseUsageRecentSessions(sessions, recentSessionLimit)
+      recentSessions: buildScopedUsageRecentSessions(scope, sessions, recentSessionLimit)
     }
   }
 
@@ -127,7 +127,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
 
   async getRecentSessions(scope: AntigravityUsageScope, range: AntigravityUsageRange, limit = 10) {
     await this.refresh(false)
-    return buildMuseUsageRecentSessions(this.filtered(scope, range)[1], limit)
+    return buildScopedUsageRecentSessions(scope, this.filtered(scope, range)[1], limit)
   }
 
   private buildSummary(

@@ -41,6 +41,8 @@ function defaultWorkerFactory(): Worker {
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
+// A stalled scan retires its whole worker, so Antigravity runs apart from the other providers.
+let antigravityClient: UsageScanWorkerClient | null = null
 
 function getSharedClient(): UsageScanWorkerClient {
   sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
@@ -104,12 +106,9 @@ export function scanAntigravityUsageFilesViaWorker(
   sourceCache: UsageSourceCacheRef,
   roots: Parameters<typeof scanAntigravityUsageOnWorker>[3]
 ): ReturnType<typeof scanAntigravityUsageOnWorker> {
-  return scanAntigravityUsageOnWorker(
-    (body) => getSharedClient().scan(body),
-    worktrees,
-    sourceCache,
-    roots
-  )
+  antigravityClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
+  const client = antigravityClient
+  return scanAntigravityUsageOnWorker((body) => client.scan(body), worktrees, sourceCache, roots)
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
@@ -120,7 +119,8 @@ export function splitUsageCacheFileViaWorker(
 }
 
 export async function stopUsageScanWorker(): Promise<void> {
-  const client = sharedClient
+  const clients = [sharedClient, antigravityClient]
   sharedClient = null
-  await client?.dispose()
+  antigravityClient = null
+  await Promise.all(clients.map(async (client) => client?.dispose()))
 }
