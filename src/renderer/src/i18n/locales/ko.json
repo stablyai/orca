@@ -30238,6 +30238,7 @@
       "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
       "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows를 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
       "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "partial": "일부 워크트리 링크는 복구했지만 다음은 복구하지 못했습니다: {{paths}}. ‘복구’를 다시 선택하세요.",
       "done": "워크트리 링크를 복구했습니다.",
       "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
     },

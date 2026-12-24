@@ -30835,6 +30835,7 @@
       "blockedOtherRepo": "{{path}} (son dossier contient désormais un worktree d’un autre dépôt)",
       "blockedWindowsGit": "Tous les worktrees doivent pouvoir être réparés. Ce n’est pas le cas des suivants : {{list}}. Si le dossier d’un worktree a disparu, exécutez dans le projet avec Git pour Windows git worktree remove --force suivi de son chemin. Dans les autres cas, consultez au même endroit la sortie de git worktree list. Choisissez ensuite de nouveau « Réparer ».",
       "blockedWslGit": "Tous les worktrees doivent pouvoir être réparés. Ce n’est pas le cas des suivants : {{list}}. Si le dossier d’un worktree a disparu, exécutez dans le projet depuis WSL git worktree remove --force suivi de son chemin. Dans les autres cas, consultez au même endroit la sortie de git worktree list. Choisissez ensuite de nouveau « Réparer ».",
+      "partial": "Certains liens de worktrees ont été réparés, mais pas ceux-ci : {{paths}}. Choisissez de nouveau « Réparer ».",
       "done": "Les liens des worktrees ont été réparés.",
       "failed": "Orca n’a pas pu réparer ces worktrees. Rien n’a été supprimé. Vérifiez-les avec git worktree list, puis réessayez."
     },
