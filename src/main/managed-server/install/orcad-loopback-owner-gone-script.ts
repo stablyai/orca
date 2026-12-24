@@ -1,5 +1,5 @@
 /**
- * Defines `look(port, connected)` for the inline socket probe, whose `fs`, `pt`, `X`,
+ * Defines `look(port, connected, ownListener)` for the inline socket probe, whose `fs`, `pt`, `X`,
  * `m` and `src` (the file naming the endpoint) it uses. WSL's mirrored networking can drop a connect to a closed loopback port instead of
  * refusing it (#80537), so this reads the kernel's own tables. It returns "" (the owner is gone)
  * only when all of these hold, else the first doubt; anything missing or unreadable is a doubt:
@@ -7,13 +7,13 @@
  * - no TCP socket has the port as its local port, on any address, except in TIME_WAIT. WSL distros
  *   share one network namespace, so another distro's server shows here too;
  * - the data folder and the file naming the endpoint are on the distro's own disk;
- * - the tables show the probe's own connect, so they are real and cover this network;
+ * - the tables show the probe's own connect or listener, so they are real and cover this network;
  * - no Orca process of this user or root is in another network namespace, whose sockets those
  *   tables leave out.
  */
 const OWNER_LOOK_SCRIPT =
   'const R=(f)=>fs.readFileSync(f,"utf8"),pids=()=>fs.readdirSync("/proc").filter((d)=>/^\\d+$/.test(d));' +
-  'function look(p,up){let no="X:container";try{const D=(f)=>fs.statSync(f).dev,N=(d)=>fs.readlinkSync(d+"/ns/net"),e=process.env;' +
+  'function look(p,up,q){let no="X:processes";try{const D=(f)=>fs.statSync(f).dev,N=(d)=>fs.readlinkSync(d+"/ns/net"),e=process.env;' +
   'if(!(X("/proc/sys/fs/binfmt_misc/WSLInterop")||e.WSL_DISTRO_NAME||e.WSL_INTEROP))return no;' +
   'if(!/^NSpid:[ \\t]*\\d+[ \\t]*$/m.test(R("/proc/self/status")))return no;' +
   'no="X:network";let own=false;for(const f of ["/proc/net/tcp","/proc/net/tcp6"]){let r;try{r=R(f);}catch(x){if(f.endsWith("6")&&x.code==="ENOENT")continue;return no;}' +
@@ -21,7 +21,7 @@ const OWNER_LOOK_SCRIPT =
   'for(const l of ls){const c=/^\\s*\\d+: [\\dA-F]+:([\\dA-F]{4}) [\\dA-F]+:([\\dA-F]{4}) ([\\dA-F]{2}) /i.exec(l);' +
   'if(!c)return no;if(parseInt(c[1],16)===p&&c[3]!=="06"){const w=l.trim().split(/\\s+/);return "H:"+w[9]+":"+w[7];}' +
   // 08 is CLOSE_WAIT: whatever accepted the connect has closed its end.
-  'if(parseInt(c[2],16)===p&&(c[3]==="02"||(up&&(c[3]==="01"||c[3]==="08"))))own=true;}}' +
+  'if(parseInt(c[2],16)===p&&(c[3]==="02"||(up&&(c[3]==="01"||c[3]==="08")))||parseInt(c[1],16)===q&&c[3]==="0A")own=true;}}' +
   'if(D(pt.dirname(m))!==D("/"))return "D:data";if(D(src)!==D("/"))return "D:slot";if(!own)return no;' +
   // Without PID 1 in the list, /proc hides other users' processes.
   'no="X:processes";const me=N("/proc/self"),ids=pids();if(!ids.includes("1"))return no;' +
@@ -30,14 +30,14 @@ const OWNER_LOOK_SCRIPT =
   'return "";}catch{return no;}}'
 
 /** `gone(port)`: a timed-out connect to `port` reached nothing. */
-export const LOOPBACK_OWNER_GONE_SCRIPT = `${OWNER_LOOK_SCRIPT}const gone=(p)=>look(p,false)==="",settle=(v)=>v,sock=settle;`
+export const LOOPBACK_OWNER_GONE_SCRIPT = `${OWNER_LOOK_SCRIPT}const gone=(p)=>look(p,false)==="",settle=(v,_c,_h,_p,_u,out)=>out(v),sock=(v)=>v;`
 
 /**
  * For the user's "Set aside old server files" only: the same proof, also for a connect something
  * accepted without a usable answer, and a doubt that says what the user can do about it:
  * `S:<pid>` a running Orca server, `P:<port>:<here|other|either>` another program on the port,
  * `D:<data|slot>` that folder is on another disk, `X:<why>` something could not be read.
- * `settle(answer, clear, host, port, connected)` and `sock(answer)` replace an unclear answer.
+ * `settle(answer, clear, host, port, connected, out)` and `sock(answer)` replace an unclear answer.
  */
 export const LEFTOVER_OWNER_SCRIPT =
   `${OWNER_LOOK_SCRIPT}const gone=()=>false;` +
@@ -46,8 +46,12 @@ export const LEFTOVER_OWNER_SCRIPT =
   'function who(ino,uid){let hid=ino==="0";try{for(const i of pids()){const d="/proc/"+i;try{for(const n of fs.readdirSync(d+"/fd")){let k="";try{k=fs.readlinkSync(d+"/fd/"+n);}catch{continue;}' +
   'if(k==="socket:["+ino+"]"){if(srv(R(d+"/cmdline").split("\\0")))try{process.kill(Number(i),0);return "S:"+i;}catch{}return "here";}}}' +
   'catch{try{if(uid===undefined||fs.statSync(d).uid===Number(uid))hid=true;}catch{}}}}catch{hid=true;}return hid?"either":"other";}' +
-  'function settle(v,clear,h,p,up){if(v!=="UNKNOWN"&&v!=="BUSY")return v;if(!loop(h))return "HELD:X:unanswered";const k=look(p,up);if(k.startsWith("H:")){const [,ino,uid]=k.split(":"),o=who(ino,uid);return "HELD:"+(o.startsWith("S:")?o:"P:"+p+":"+o);}' +
-  'if(v==="BUSY")return "HELD:P:"+p+":either";return k?"HELD:"+k:clear+"@"+p.toString(16).toUpperCase().padStart(4,"0");}' +
+  'function settle(v,clear,h,p,up,out){if(v!=="UNKNOWN"&&v!=="BUSY")return out(v);if(!loop(h))return out("HELD:X:unanswered");' +
+  'const end=(k)=>{if(k.startsWith("H:")){const [,ino,uid]=k.split(":"),o=who(ino,uid);return out("HELD:"+(o.startsWith("S:")?o:"P:"+p+":"+o));}' +
+  'if(v==="BUSY")return out("HELD:P:"+p+":either");out(k?"HELD:"+k:clear+"@"+p.toString(16).toUpperCase().padStart(4,"0"));},k=look(p,up);' +
+  // A connect that was accepted, then reset, has left the tables; a listener of our own proves them instead.
+  'if(!up||k!=="X:network")return end(k);const o=net.createServer();o.on("error",()=>end(k));' +
+  'o.listen(0,"127.0.0.1",()=>{const q=o.address().port;end(q===p?"X:changed":look(p,up,q));});}' +
   'function sock(v){try{for(const l of R("/proc/net/unix").split("\\n")){const c=l.trim().split(/\\s+/);if(c.slice(7).join(" ")===s){const o=who(c[6]);if(o.startsWith("S:"))return "HELD:"+o;}}}catch{}' +
   'try{if(v==="BUSY"&&w)return "HELD:P:"+Number(new URL(w).port||80)+":either";}catch{}return "HELD:X:unanswered";}'
 

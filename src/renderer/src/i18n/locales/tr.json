@@ -195,11 +195,11 @@
         "setAsidePortInUse": "{{distro}} veya başka bir WSL dağıtımındaki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
         "setAsideHolderUnproven": "Orca, bu verileri kullanan son sunucunun durduğunu doğrulayamıyor. Orca’yı {{distro}} ile bağlantılı olduğu diğer her yerde kapatıp yeniden deneyin.",
         "setAsideOtherDisk": "Orca’nın {{distro}} verileri, başka bir dağıtımın kullanıyor olabileceği ayrı bir diskte. {{folder}} klasörünü dağıtımın kendi diskine taşıyıp yeniden deneyin.",
-        "setAsideNoNetworkList": "Orca {{distro}} dağıtımını denetleyemedi: ağ bağlantıları okunamadı. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
-        "setAsideNoProcessList": "Orca {{distro}} dağıtımını denetleyemedi: çalışan programları okunamadı. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
-        "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
-        "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
-        "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Yeniden deneyin.",
+        "setAsideNoNetworkList": "Orca {{distro}} dağıtımını denetleyemedi: ağ bağlantıları okunamadı. Hiçbir şey değiştirilmedi. Yine de bağlanmak için Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideNoProcessList": "Orca {{distro}} dağıtımını denetleyemedi: çalışan programları okunamadı. Hiçbir şey değiştirilmedi. Yine de bağlanmak için Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Orca’yı kapsayıcıda kapatıp yeniden deneyin.",
+        "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Orca’yı {{distro}} dağıtımına bağlı olduğu diğer her yerde kapatıp yeniden deneyin. Sorun sürerse Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Diskin dolu veya salt okunur olmadığından emin olup yeniden deneyin.",
         "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin."
       },
       "setAside": {

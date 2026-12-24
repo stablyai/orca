@@ -26867,11 +26867,11 @@
         "setAsidePortInUse": "{{distro}} または別の WSL ディストリビューションのプログラムがポート {{port}} を使用しています。閉じてから、もう一度お試しください。",
         "setAsideHolderUnproven": "このデータを最後に使用したサーバーが停止したことを Orca が確認できません。{{distro}} に接続しているほかの Orca をすべて閉じてから、もう一度お試しください。",
         "setAsideOtherDisk": "{{distro}} の Orca データは、別のディストリビューションが使用している可能性のある別のディスクにあります。{{folder}} をディストリビューション自身のディスクに移動してから、もう一度お試しください。",
-        "setAsideNoNetworkList": "Orca は {{distro}} を確認できませんでした: ネットワーク接続を読み取れませんでした。何も変更されていません。もう一度お試しください。",
-        "setAsideNoProcessList": "Orca は {{distro}} を確認できませんでした: 実行中のプログラムを読み取れませんでした。何も変更されていません。もう一度お試しください。",
-        "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。もう一度お試しください。",
-        "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。もう一度お試しください。",
-        "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。もう一度お試しください。",
+        "setAsideNoNetworkList": "Orca は {{distro}} を確認できませんでした: ネットワーク接続を読み取れませんでした。何も変更されていません。それでも接続するには、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
+        "setAsideNoProcessList": "Orca は {{distro}} を確認できませんでした: 実行中のプログラムを読み取れませんでした。何も変更されていません。それでも接続するには、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
+        "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。コンテナ内の Orca を閉じてから、もう一度お試しください。",
+        "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。{{distro}} に接続している他の Orca をすべて閉じてから、もう一度お試しください。それでも解決しない場合は、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
+        "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。ディスクに空きがあり、読み取り専用でないことを確認してから、もう一度お試しください。",
         "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。"
       },
       "setAside": {

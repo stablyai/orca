@@ -57,7 +57,7 @@ export const orcadProbeMode = (wslHost: boolean, setAside = false): OrcadProbeMo
   wslHost ? (setAside ? 'wsl-set-aside' : 'wsl') : 'ssh'
 
 const OWNER_SCRIPTS: Record<OrcadProbeMode, string> = {
-  ssh: 'const gone=()=>false,settle=(v)=>v,sock=settle;',
+  ssh: 'const gone=()=>false,settle=(v,_c,_h,_p,_u,out)=>out(v),sock=(v)=>v;',
   wsl: LOOPBACK_OWNER_GONE_SCRIPT,
   'wsl-set-aside': LEFTOVER_OWNER_SCRIPT
 }
@@ -78,7 +78,7 @@ export const crossNsNodeSocketProbe = (mode: OrcadProbeMode): string =>
   'loop=(h)=>net.isIPv4(h)?h.startsWith("127.")||h==="0.0.0.0":/^(::1?|::ffff:(0:0|7f[\\da-f]{2}:[\\da-f]{1,4}))$/i.test(h);' +
   'function tcp(er){try{const u=new URL(w);if(u.protocol!=="ws:")return false;' +
   'const h=u.hostname.replace(/^\\[|\\]$/g,""),p=Number(u.port||80);let buf=Buffer.alloc(0),sent=false,fin=false,up=false;' +
-  'const done=(v)=>{if(!fin){fin=true;clearTimeout(tm);v=settle(v,free(er),h,p,up);t.destroy();E(v);}};' +
+  'const done=(v)=>{if(!fin){fin=true;clearTimeout(tm);settle(v,free(er),h,p,up,(a)=>{t.destroy();E(a);});}};' +
   'const late=()=>done(!up&&loop(h)&&gone(p)?free(er)+"@"+p.toString(16).toUpperCase().padStart(4,"0"):"UNKNOWN");' +
   'const t=net.createConnection({host:h,port:p});const tm=setTimeout(late,1000);t.setTimeout(1000);' +
   't.on("connect",()=>{up=true;t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
@@ -93,7 +93,8 @@ export const crossNsNodeSocketProbe = (mode: OrcadProbeMode): string =>
   'if((b[0]&15)===8)return done(f.includes("Invalid e2ee_hello")?"BUSY":"UNKNOWN");' +
   'try{const j=JSON.parse(f);done(j&&j.type==="e2ee_ready"?(!kp||j.desktopPublicKeyB64===kp?"BUSY":typeof j.desktopPublicKeyB64==="string"?er:"UNKNOWN"):"UNKNOWN");}catch{done("UNKNOWN");}});' +
   't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",late);' +
-  't.on("error",(te)=>done(te&&te.code==="ECONNREFUSED"?er:"UNKNOWN"));return true;}catch{return false;}}' +
+  // Only an accepted connect is reset; it can be before "connect" fires.
+  't.on("error",(te)=>{if(te&&te.code==="ECONNRESET")up=true;done(te&&te.code==="ECONNREFUSED"?er:"UNKNOWN");});return true;}catch{return false;}}' +
   'if(!s){if(w&&tcp(X(l)?"MISSING_SOCK":"CLEAN"))return;E(X(l)||X(m)?"BAD_META":"CLEAN");}' +
   'const c=net.createConnection(s);c.setTimeout(1000);' +
   'c.on("connect",()=>{c.destroy();E(sock("BUSY"));});c.on("timeout",()=>{c.destroy();E(sock("UNKNOWN"));});' +

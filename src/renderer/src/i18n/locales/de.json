@@ -202,11 +202,11 @@
         "setAsidePortInUse": "Ein Programm in {{distro}} oder einer anderen WSL-Distribution verwendet Port {{port}}. Schließen Sie es und versuchen Sie es dann erneut.",
         "setAsideHolderUnproven": "Orca kann nicht bestätigen, dass der letzte Server mit diesen Daten beendet wurde. Schließen Sie Orca überall sonst, wo es mit {{distro}} verbunden ist, und versuchen Sie es dann erneut.",
         "setAsideOtherDisk": "Die Orca-Daten für {{distro}} liegen auf einem separaten Datenträger, den möglicherweise eine andere Distribution verwendet. Verschieben Sie {{folder}} auf den eigenen Datenträger der Distribution und versuchen Sie es dann erneut.",
-        "setAsideNoNetworkList": "Orca konnte {{distro}} nicht prüfen: Die Netzwerkverbindungen konnten nicht gelesen werden. Es wurde nichts geändert. Versuchen Sie es erneut.",
-        "setAsideNoProcessList": "Orca konnte {{distro}} nicht prüfen: Die laufenden Programme konnten nicht gelesen werden. Es wurde nichts geändert. Versuchen Sie es erneut.",
-        "setAsideContainer": "Orca konnte {{distro}} nicht prüfen: Orca läuft dort auch in einem Container. Es wurde nichts geändert. Versuchen Sie es erneut.",
-        "setAsideUnanswered": "Orca konnte {{distro}} nicht prüfen: Der frühere Server hat keine eindeutige Antwort gegeben. Es wurde nichts geändert. Versuchen Sie es erneut.",
-        "setAsideMoveFailed": "Orca konnte {{distro}} nicht prüfen: Die alten Dateien konnten nicht verschoben werden. Es wurde nichts geändert. Versuchen Sie es erneut.",
+        "setAsideNoNetworkList": "Orca konnte {{distro}} nicht prüfen: Die Netzwerkverbindungen konnten nicht gelesen werden. Es wurde nichts geändert. Um trotzdem eine Verbindung herzustellen, führen Sie in Windows `wsl --shutdown` aus und verbinden Sie sich erneut. Das beendet auch alle anderen Distributionen und Docker Desktop.",
+        "setAsideNoProcessList": "Orca konnte {{distro}} nicht prüfen: Die laufenden Programme konnten nicht gelesen werden. Es wurde nichts geändert. Um trotzdem eine Verbindung herzustellen, führen Sie in Windows `wsl --shutdown` aus und verbinden Sie sich erneut. Das beendet auch alle anderen Distributionen und Docker Desktop.",
+        "setAsideContainer": "Orca konnte {{distro}} nicht prüfen: Orca läuft dort auch in einem Container. Es wurde nichts geändert. Schließen Sie Orca im Container und versuchen Sie es dann erneut.",
+        "setAsideUnanswered": "Orca konnte {{distro}} nicht prüfen: Der frühere Server hat keine eindeutige Antwort gegeben. Es wurde nichts geändert. Schließen Sie Orca überall sonst, wo es mit {{distro}} verbunden ist, und versuchen Sie es dann erneut. Wenn das weiterhin passiert, führen Sie in Windows `wsl --shutdown` aus und verbinden Sie sich erneut. Das beendet auch alle anderen Distributionen und Docker Desktop.",
+        "setAsideMoveFailed": "Orca konnte {{distro}} nicht prüfen: Die alten Dateien konnten nicht verschoben werden. Es wurde nichts geändert. Stellen Sie sicher, dass der Datenträger weder voll noch schreibgeschützt ist, und versuchen Sie es dann erneut.",
         "setAsideUnfinished": "Orca konnte {{distro}} nicht prüfen: Während der Prüfung hat sich etwas geändert. Es wurde nichts geändert. Versuchen Sie es erneut."
       },
       "setAside": {

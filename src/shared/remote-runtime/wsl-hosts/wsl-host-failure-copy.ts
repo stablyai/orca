@@ -56,15 +56,15 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   setAsideOtherDisk:
     'Orca’s data for {{distro}} is on a separate disk that another distro may be using. Move {{folder}} to the distro’s own disk, then try again.',
   setAsideNoNetworkList:
-    'Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. Try again.',
+    'Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. To connect anyway, run `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
   setAsideNoProcessList:
-    'Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. Try again.',
+    'Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. To connect anyway, run `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
   setAsideContainer:
-    'Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Try again.',
+    'Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.',
   setAsideUnanswered:
-    'Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Try again.',
+    'Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.',
   setAsideMoveFailed:
-    'Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Try again.',
+    'Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.',
   setAsideUnfinished:
     'Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.'
 } as const

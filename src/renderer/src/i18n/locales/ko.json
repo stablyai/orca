@@ -26867,11 +26867,11 @@
         "setAsidePortInUse": "{{distro}} 또는 다른 WSL 배포판의 프로그램이 포트 {{port}}을(를) 사용 중입니다. 프로그램을 닫은 후 다시 시도하세요.",
         "setAsideHolderUnproven": "이 데이터를 마지막으로 사용한 서버가 중지되었는지 Orca가 확인할 수 없습니다. {{distro}}에 연결된 다른 모든 Orca를 닫은 후 다시 시도하세요.",
         "setAsideOtherDisk": "{{distro}}의 Orca 데이터가 다른 배포판에서 사용 중일 수 있는 별도의 디스크에 있습니다. {{folder}}을(를) 배포판 자체 디스크로 옮긴 후 다시 시도하세요.",
-        "setAsideNoNetworkList": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 네트워크 연결을 읽을 수 없습니다. 변경된 내용은 없습니다. 다시 시도하세요.",
-        "setAsideNoProcessList": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 실행 중인 프로그램을 읽을 수 없습니다. 변경된 내용은 없습니다. 다시 시도하세요.",
-        "setAsideContainer": "Orca가 {{distro}}을(를) 확인하지 못했습니다. Orca가 컨테이너에서도 실행 중입니다. 변경된 내용은 없습니다. 다시 시도하세요.",
-        "setAsideUnanswered": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 서버가 명확한 응답을 주지 않았습니다. 변경된 내용은 없습니다. 다시 시도하세요.",
-        "setAsideMoveFailed": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 파일을 옮길 수 없습니다. 변경된 내용은 없습니다. 다시 시도하세요.",
+        "setAsideNoNetworkList": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 네트워크 연결을 읽을 수 없습니다. 변경된 내용은 없습니다. 그래도 연결하려면 Windows에서 `wsl --shutdown`을 실행한 후 다시 연결하세요. 다른 모든 배포판과 Docker Desktop도 중지됩니다.",
+        "setAsideNoProcessList": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 실행 중인 프로그램을 읽을 수 없습니다. 변경된 내용은 없습니다. 그래도 연결하려면 Windows에서 `wsl --shutdown`을 실행한 후 다시 연결하세요. 다른 모든 배포판과 Docker Desktop도 중지됩니다.",
+        "setAsideContainer": "Orca가 {{distro}}을(를) 확인하지 못했습니다. Orca가 컨테이너에서도 실행 중입니다. 변경된 내용은 없습니다. 컨테이너에서 Orca를 닫은 후 다시 시도하세요.",
+        "setAsideUnanswered": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 서버가 명확한 응답을 주지 않았습니다. 변경된 내용은 없습니다. {{distro}}에 연결된 다른 Orca를 모두 닫은 후 다시 시도하세요. 문제가 계속되면 Windows에서 `wsl --shutdown`을 실행한 후 다시 연결하세요. 다른 모든 배포판과 Docker Desktop도 중지됩니다.",
+        "setAsideMoveFailed": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 이전 파일을 옮길 수 없습니다. 변경된 내용은 없습니다. 디스크가 가득 찼거나 읽기 전용이 아닌지 확인한 후 다시 시도하세요.",
         "setAsideUnfinished": "Orca가 {{distro}}을(를) 확인하지 못했습니다. 확인하는 동안 무언가 바뀌었습니다. 변경된 내용은 없습니다. 다시 시도하세요."
       },
       "setAside": {

@@ -50,6 +50,7 @@ type Host = {
   otherDisk: string[]
   env: Record<string, string>
   connects: boolean
+  resets?: 'before connect' | 'after connect'
 }
 
 function errno(code: string): Error {
@@ -117,15 +118,33 @@ async function probe(host: Host, mode: OrcadProbeMode = 'wsl'): Promise<string> 
     })
     if (typeof target === 'string') {
       queueMicrotask(() => socket.emit('error', errno('ENOENT')))
+    } else if (host.resets) {
+      queueMicrotask(() => {
+        if (host.resets === 'after connect') {
+          socket.emit('connect')
+        }
+        socket.emit('error', errno('ECONNRESET'))
+      })
     } else if (host.connects) {
       queueMicrotask(() => socket.emit('connect'))
     }
     return socket
   }
+  const createServer = (): unknown => ({
+    on: () => {},
+    address: () => ({ port: 50_001 }),
+    listen: (_port: number, _address: string, listening: () => void) => {
+      if (host.files['/proc/net/tcp'] !== undefined) {
+        // 50001 is 0xC351.
+        host.files['/proc/net/tcp'] += row('0100007F:C351', '0A')
+      }
+      queueMicrotask(listening)
+    }
+  })
   const answers: string[] = []
   const modules: Record<string, unknown> = {
     'node:fs': fs,
-    'node:net': { ...net, createConnection },
+    'node:net': { ...net, createConnection, createServer },
     'node:path': path.posix
   }
   runInNewContext(crossNsNodeSocketProbe(mode), {
@@ -258,6 +277,15 @@ describe('setting aside the files of an earlier server', () => {
     host.files['/proc/net/tcp'] = HEADER + OWN_CONNECT.replace(' 02 ', ' 01 ')
     expect(await setAside(host)).toBe('REFUSED@1A90')
   })
+
+  it.each(['before connect', 'after connect'] as const)(
+    'accepts a connect reset %s when nothing in WSL holds the port',
+    async (resets) => {
+      const host = { ...stoppedServer(), resets }
+      host.files['/proc/net/tcp'] = HEADER
+      expect(await setAside(host)).toBe('REFUSED@1A90')
+    }
+  )
 
   it('names a server that is still running', async () => {
     const orcad = '/home/u/.orca-remote/orcad-1/orcad\0--json\0--bind\x00127.0.0.1\0'
