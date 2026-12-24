@@ -9,6 +9,7 @@ import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rp
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
@@ -129,7 +130,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     context?: RpcMessageContext
   ): void | Promise<void> {
     const fail = (error: unknown): void => {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       let id = 'unknown'
       try {
         const parsed = JSON.parse(msg) as { id?: unknown }

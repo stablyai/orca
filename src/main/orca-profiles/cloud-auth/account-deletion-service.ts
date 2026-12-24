@@ -3,6 +3,7 @@ import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { ensureActiveOrcaProfile, type ActiveOrcaProfileState } from '../profile-index-store'
 import {
   runWithFreshOrcaCloudSession,
@@ -96,7 +97,7 @@ export async function previewCurrentOrcaAccountDeletion(
     }
     return { status: 'failed', error: result.error.errorCode ?? result.error.message }
   } catch (error) {
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+    return { status: 'failed', error: errorMessage(error) }
   }
 }
 
@@ -177,7 +178,7 @@ export async function startCurrentOrcaAccountDeletion(
     // Without an HTTP verdict after sending POST, the server may already have frozen the account.
     return {
       status: 'failed',
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       ...(startSent ? { errorCode: 'unknown_outcome' } : {})
     }
   }

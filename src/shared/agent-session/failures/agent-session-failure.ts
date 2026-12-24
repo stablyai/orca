@@ -66,6 +66,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'launchPreparationFailed',
   'conversationOpenInTerminal',
   'conversationOpenElsewhere',
+  /** Orca's own Codex server never let go of the conversation's file; only its exit does. */
+  'conversationHeldByOrcaServer',
   'providerExited',
   'restartFailed',
   'providerRejected',
