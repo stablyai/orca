@@ -5545,6 +5545,7 @@
       "discardButton": "放弃",
       "discardConfirmMessage": "放弃对“{{path}}”的更改？此操作无法撤销",
       "discardTitle": "放弃更改",
+      "loadBranchesFailed": "无法加载分支",
       "openPrMessage": "在浏览器中打开？",
       "openPrWithWarning": "在浏览器中打开？\n\n{{warning}}",
       "prCreatedTitle": "PR 已创建",
@@ -6464,6 +6465,7 @@
     "listErrors": {
       "connectJiraFailed": "连接 Jira 失败",
       "connectLinearFailed": "连接 Linear 失败",
+      "createIssueUnconfirmed": "未能确认创建。请先查看 Issue 再重试。",
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",
