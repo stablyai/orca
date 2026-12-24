@@ -31536,6 +31536,12 @@
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "Copiar del iOS Simulator a este equipo",
+      "description": "Sincroniza con este equipo el texto copiado en los simuladores que se abran a partir de ahora.",
+      "searchDescription": "Pone el texto copiado en un simulador de iOS en el portapapeles de este equipo.",
+      "keywordIos": "simulador ios"
+    },
     "control": {
       "updateServer": "Actualiza Orca en {{host}} para usar esto.",
       "updateOrca": "Reinicia Orca para usar esto."
@@ -32670,6 +32676,7 @@
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
       "manualSortSwitchDescription": "Con el orden «Manual», los bots se quedan donde los sueltas.",
       "hidePaused": "Ocultar bots en pausa",
+      "workerDisplay": "Visualización de trabajadores",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
       "hideShared": "Ocultar agentes compartidos",
