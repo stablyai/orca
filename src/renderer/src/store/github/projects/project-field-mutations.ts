@@ -11,7 +11,11 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { projectViewCacheKeyTarget, projectViewSourceScope } from '../cache/cache-identity'
 import { applyRowPatch, optimisticFieldValueFromMutation } from './project-cache'
-import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import {
+  githubProjectHost,
+  githubProjectIdentityKey
+} from '../../../../../shared/github/projects/project-identity'
+import { inflightProjectViewRequests } from '../requests/request-coordination'
 
 export function createProjectFieldActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -93,6 +97,27 @@ export function createProjectFieldActions(
     }
     if (result.ok) {
       write.confirmed = next ?? undefined
+      const projectScope = `${projectViewSourceScope(target)}:${githubProjectIdentityKey(table.project)}:`
+      for (const key of inflightProjectViewRequests.keys()) {
+        if (key.startsWith(projectScope)) {
+          inflightProjectViewRequests.delete(key)
+        }
+      }
+      set((state) => {
+        let updated: AppState['projectViewCache'] | undefined
+        for (const [key, entry] of Object.entries(state.projectViewCache)) {
+          if (
+            key !== cacheKey &&
+            key.startsWith(`github-project:${projectScope}`) &&
+            entry.data &&
+            !entry.error
+          ) {
+            updated ??= { ...state.projectViewCache }
+            updated[key] = { ...entry, fetchedAt: 0 }
+          }
+        }
+        return updated ? { projectViewCache: updated } : state
+      })
     } else {
       const currentTable = get().projectViewCache[cacheKey]?.data
       const current = currentTable?.rows.find((item) => item.id === rowId)

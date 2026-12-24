@@ -28661,8 +28661,21 @@
     "empty": {
       "repoSelection": "GitHub에서 가져온 항목 중 Orca에서 선택한 저장소와 일치하는 항목이 없습니다."
     },
+    "calendar": {
+      "mode": "캘린더 보기",
+      "week": "주",
+      "previousWeek": "이전 주",
+      "nextWeek": "다음 주",
+      "jump": "날짜로 이동",
+      "more": "{{value0}}개 더 보기",
+      "emptyRange": "이 기간에 예정된 항목이 없습니다.",
+      "noDates": "날짜가 있는 항목이 없습니다. GitHub에서 날짜나 반복 주기를 추가하세요.",
+      "scopeAll": "GitHub 필터 없음",
+      "scopeQuery": "GitHub 필터: {{query}}"
+    },
     "layout": {
       "board": "보드",
+      "calendar": "캘린더",
       "roadmap": "로드맵",
       "table": "테이블"
     },
@@ -28700,6 +28713,9 @@
       "chooseProject": "프로젝트 선택"
     },
     "error": {
+      "filterClearUnsupported": "저장된 필터를 지우려면 Orca 서버를 업데이트하거나 검색어를 입력하세요.",
+      "tooManyMatches": "{{total}}개 항목이 일치합니다. 위의 GitHub 프로젝트 검색에서 결과를 500개 이하로 좁히세요.",
+      "tooManyMatchesUnknown": "500개가 넘는 항목이 일치합니다. 위의 GitHub 프로젝트 검색에서 결과를 좁히세요.",
       "notFoundState": "이 프로젝트 또는 보기를 찾을 수 없습니다.",
       "schemaDrift": "이 프로젝트 보기를 읽을 수 없습니다.",
       "projectOrViewNotFound": "프로젝트 또는 보기를 찾을 수 없습니다.",

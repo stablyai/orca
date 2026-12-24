@@ -47,6 +47,7 @@ export function ProjectViewTabStrip({
           {index === insertAfter && (
             <button
               type="button"
+              data-project-calendar-tab
               onClick={onCalendar}
               aria-pressed={calendarActive}
               className={tabClass(calendarActive)}
@@ -180,7 +181,7 @@ export function ProjectViewErrorState({
   error: GitHubProjectViewError
   totalCount?: number
   host?: string
-  onOpenInGitHub: () => void
+  onOpenInGitHub?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (error.type === 'auth_required' || error.type === 'scope_missing') {
@@ -190,20 +191,34 @@ export function ProjectViewErrorState({
           error={error as GitHubProjectViewError & { type: 'auth_required' | 'scope_missing' }}
           host={host}
         />
-        <OpenInGitHubButton onClick={onOpenInGitHub} />
+        {onOpenInGitHub ? <OpenInGitHubButton onClick={onOpenInGitHub} /> : null}
       </div>
     )
   }
-  const copy =
-    error.type === 'not_found'
-      ? t('projectViews.error.notFoundState', 'Could not find this project or view.')
-      : error.type === 'schema_drift'
-        ? t('projectViews.error.schemaDrift', 'Could not read this project view.')
-        : projectViewErrorMessage(error, { host, totalCount }, t)
+  let copy: string
+  if (error.type === 'too_large') {
+    copy =
+      totalCount === undefined
+        ? t(
+            'projectViews.error.tooManyMatchesUnknown',
+            'More than 500 items match. Use GitHub project search above to narrow the results.'
+          )
+        : t(
+            'projectViews.error.tooManyMatches',
+            '{{total}} items match. Use GitHub project search above to narrow the results to 500 items or fewer.',
+            { total: totalCount }
+          )
+  } else if (error.type === 'not_found') {
+    copy = t('projectViews.error.notFoundState', 'Could not find this project or view.')
+  } else if (error.type === 'schema_drift') {
+    copy = t('projectViews.error.schemaDrift', 'Could not read this project view.')
+  } else {
+    copy = projectViewErrorMessage(error, { host, totalCount }, t)
+  }
   return (
     <div className="flex flex-1 flex-col items-start gap-3 p-6 text-sm">
       <div className="text-muted-foreground">{copy}</div>
-      <OpenInGitHubButton onClick={onOpenInGitHub} />
+      {onOpenInGitHub ? <OpenInGitHubButton onClick={onOpenInGitHub} /> : null}
     </div>
   )
 }

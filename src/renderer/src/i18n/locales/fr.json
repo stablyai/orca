@@ -29320,8 +29320,21 @@
     "empty": {
       "repoSelection": "Aucun des éléments renvoyés par GitHub ne correspond aux dépôts sélectionnés dans Orca."
     },
+    "calendar": {
+      "mode": "Vue calendrier",
+      "week": "Semaine",
+      "previousWeek": "Semaine précédente",
+      "nextWeek": "Semaine suivante",
+      "jump": "Aller à la date",
+      "more": "+{{value0}} autres",
+      "emptyRange": "Aucun élément prévu pour ces dates.",
+      "noDates": "Aucun élément daté. Ajoutez une date ou une itération dans GitHub pour planifier un élément.",
+      "scopeAll": "Aucun filtre GitHub",
+      "scopeQuery": "Filtre GitHub : {{query}}"
+    },
     "layout": {
       "board": "Board",
+      "calendar": "Calendrier",
       "roadmap": "Feuille de route",
       "table": "Tableau"
     },
@@ -29359,6 +29372,9 @@
       "chooseProject": "Choisir un projet"
     },
     "error": {
+      "filterClearUnsupported": "Mettez à jour le serveur Orca pour effacer le filtre enregistré ou saisissez une recherche.",
+      "tooManyMatches": "{{total}} résultats. Utilisez la recherche du projet GitHub ci-dessus pour limiter les résultats à 500 éléments.",
+      "tooManyMatchesUnknown": "Plus de 500 résultats. Affinez la recherche du projet GitHub ci-dessus.",
       "notFoundState": "Impossible de trouver ce projet ou cette vue.",
       "schemaDrift": "Impossible de lire cette vue de projet.",
       "projectOrViewNotFound": "Projet ou vue introuvable.",

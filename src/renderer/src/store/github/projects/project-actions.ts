@@ -44,7 +44,7 @@ export const createProjectActions = (
       : null
     if (!options?.force && maybeKnownKey) {
       const cached = get().projectViewCache[maybeKnownKey]
-      if (cached?.data && Date.now() - cached.fetchedAt < WORK_ITEMS_CACHE_TTL) {
+      if (cached?.data && !cached.error && Date.now() - cached.fetchedAt < WORK_ITEMS_CACHE_TTL) {
         return { ok: true, data: cached.data }
       }
     }
@@ -71,7 +71,7 @@ export const createProjectActions = (
     const request = (async (): Promise<GetProjectViewTableResult> => {
       await acquireWorkItemSlot()
       try {
-        const envelope =
+        let envelope =
           target.kind === 'environment'
             ? await callRuntimeRpc<GetProjectViewTableResult>(
                 target,
@@ -80,16 +80,30 @@ export const createProjectActions = (
                 { timeoutMs: 60_000 }
               )
             : await window.api.gh.getProjectViewTable(args)
-        if (envelope.ok) {
-          // Board rows are partial and unversioned: they can only ask task records to verify.
-          get().githubTaskCache.observeProject(envelope.data, target)
+        if (
+          envelope.ok &&
+          args.queryOverride === '' &&
+          envelope.data.selectedView.filter &&
+          !envelope.data.viewFilterCleared
+        ) {
+          envelope = {
+            ok: false,
+            error: {
+              type: 'unknown',
+              message: translate(
+                'projectViews.error.filterClearUnsupported',
+                'Update the Orca server to clear the saved filter, or enter a search query.'
+              )
+            }
+          }
         }
-        // Bounded waits may overlap stronger requests; late non-OK results must not overwrite their newer data/errors.
+        // Field edits and stronger reads can invalidate an outstanding project snapshot.
         if (!ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
           return envelope
         }
         if (envelope.ok) {
           const table = envelope.data
+          get().githubTaskCache.observeProject(table, target)
           const key = projectViewCacheKey(
             table.project.ownerType,
             table.project.owner,
@@ -111,7 +125,8 @@ export const createProjectActions = (
             projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
               data: s.projectViewCache[maybeKnownKey]?.data ?? null,
               fetchedAt: Date.now(),
-              error: envelope.error
+              error: envelope.error,
+              totalCount: envelope.totalCount
             })
           }))
         }

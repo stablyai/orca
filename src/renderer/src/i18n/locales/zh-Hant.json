@@ -28698,8 +28698,21 @@
     "empty": {
       "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Orca 中選取的存放庫相符。"
     },
+    "calendar": {
+      "mode": "日曆檢視",
+      "week": "週",
+      "previousWeek": "上一週",
+      "nextWeek": "下一週",
+      "jump": "跳至日期",
+      "more": "另有 {{value0}} 項",
+      "emptyRange": "這些日期內沒有已排程的項目。",
+      "noDates": "沒有項目設有日期。請在 GitHub 中新增日期或迭代來排程。",
+      "scopeAll": "未使用 GitHub 篩選條件",
+      "scopeQuery": "GitHub 篩選條件：{{query}}"
+    },
     "layout": {
       "board": "看板",
+      "calendar": "日曆",
       "roadmap": "路線圖",
       "table": "表格"
     },
@@ -28737,6 +28750,9 @@
       "chooseProject": "選擇專案"
     },
     "error": {
+      "filterClearUnsupported": "請更新 Orca 伺服器以清除已儲存的篩選條件，或輸入搜尋條件。",
+      "tooManyMatches": "符合 {{total}} 項。請使用上方的 GitHub 專案搜尋將結果縮小至 500 項以內。",
+      "tooManyMatchesUnknown": "符合超過 500 項。請使用上方的 GitHub 專案搜尋縮小範圍。",
       "notFoundState": "找不到此專案或檢視。",
       "schemaDrift": "無法讀取此專案檢視。",
       "projectOrViewNotFound": "找不到專案或檢視。",

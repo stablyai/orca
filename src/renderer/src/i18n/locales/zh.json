@@ -28642,6 +28642,18 @@
     "empty": {
       "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
     },
+    "calendar": {
+      "mode": "日历视图",
+      "week": "周",
+      "previousWeek": "上一周",
+      "nextWeek": "下一周",
+      "jump": "跳转到日期",
+      "more": "另有 {{value0}} 项",
+      "emptyRange": "这些日期内没有已排期的事项",
+      "noDates": "没有设置日期的事项。请在 GitHub 中添加日期或迭代来排期",
+      "scopeAll": "未使用 GitHub 筛选条件",
+      "scopeQuery": "GitHub 筛选条件：{{query}}"
+    },
     "layout": {
       "board": "看板",
       "calendar": "日历",
@@ -28682,6 +28694,9 @@
       "chooseProject": "选择项目"
     },
     "error": {
+      "filterClearUnsupported": "请更新 Orca 服务器以清除已保存的筛选条件，或输入搜索条件",
+      "tooManyMatches": "匹配到 {{total}} 项。请用上方的 GitHub 项目搜索将结果缩小到 500 项以内",
+      "tooManyMatchesUnknown": "匹配超过 500 项。请用上方的 GitHub 项目搜索缩小范围",
       "notFoundState": "找不到此项目或视图",
       "schemaDrift": "无法读取此项目视图",
       "projectOrViewNotFound": "未找到项目或视图",

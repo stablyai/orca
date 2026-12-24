@@ -177,6 +177,7 @@ export async function getProjectViewTable(
       url: project.url
     },
     selectedView,
+    ...(args.queryOverride === '' ? { viewFilterCleared: true } : {}),
     rows: items.rows,
     totalCount: items.totalCount,
     parentFieldDropped: items.parentFieldDropped

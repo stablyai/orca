@@ -5,21 +5,18 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectViewCacheKey, projectViewSourceScope } from '@/store/github/cache/cache-identity'
+import { WORK_ITEMS_CACHE_TTL } from '@/store/github/cache/cache-policy'
 import type {
   GitHubProjectSettings,
   GitHubProjectViewSummary
 } from '../../../../../shared/github/projects/project-types'
-import type {
-  GetProjectViewTableResult,
-  GitHubProjectViewError
-} from '../../../../../shared/github/projects/project-result-types'
+import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
 import {
   githubProjectHost,
   githubProjectIdentityKey
 } from '../../../../../shared/github/projects/project-identity'
-import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
 import {
@@ -31,61 +28,26 @@ import {
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { appStoreActions } from '@/store/actions'
 
+type TabRequest = { queryOverride: string | undefined } & (
+  | { status: 'loading' | 'ready' }
+  | { status: 'failed'; failure: Extract<GetProjectViewTableResult, { ok: false }> }
+)
+
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
   sourceTarget: RuntimeClientTarget
 ) {
   const settings = useAppStoreKey('settings')
-  const projectViewCache = useAppStoreKey('projectViewCache')
-  const fetchProjectViewTable = appStoreActions.fetchProjectViewTable
   const activeProject = settings?.githubProjects?.activeProject ?? null
   const lastViewByProject = settings?.githubProjects?.lastViewByProject ?? {}
   const { lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()
   const mountedRef = useMountedRef()
   const sourceScope = projectViewSourceScope(sourceTarget)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<{ error: GitHubProjectViewError; totalCount?: number } | null>(
-    null
-  )
+  const [requests, setRequests] = useState<Record<string, TabRequest>>({})
   const [viewListByProject, setViewListByProject] = useState<
     Record<string, GitHubProjectViewSummary[]>
   >({})
-  const [appliedQueryByView, setAppliedQueryByView] = useState<Record<string, string>>({})
   const parentDroppedToastedRef = useRef<Set<string>>(new Set())
-  const fetchRunIdRef = useRef(0)
-
-  const doFetch = useCallback(
-    async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
-      const runId = ++fetchRunIdRef.current
-      setLoading(true)
-      setError(null)
-      try {
-        const result: GetProjectViewTableResult = await fetchProjectViewTable(
-          sourceTarget,
-          {
-            owner: selection.owner,
-            ownerType: selection.ownerType,
-            projectNumber: selection.projectNumber,
-            host: githubProjectHost(selection.host),
-            ...(selection.viewId ? { viewId: selection.viewId } : {}),
-            ...(queryOverride !== undefined ? { queryOverride } : {})
-          },
-          { force }
-        )
-        if (!mountedRef.current || fetchRunIdRef.current !== runId) {
-          return
-        }
-        if (!result.ok) {
-          setError({ error: result.error, totalCount: result.totalCount })
-        }
-      } finally {
-        if (mountedRef.current && fetchRunIdRef.current === runId) {
-          setLoading(false)
-        }
-      }
-    },
-    [fetchProjectViewTable, mountedRef, sourceTarget]
-  )
 
   const projectIdentity = activeProject ? githubProjectIdentityKey(activeProject) : null
   const viewId = projectIdentity ? lastViewByProject[projectIdentity]?.viewId : undefined
@@ -93,12 +55,12 @@ export function useProjectViewTable(
     projectIdentity && viewId ? `${sourceScope}:${projectIdentity}:${viewId}` : null
   const [calendarKey, setCalendarKey] = useState<string | null>(null)
   const calendarActive = calendarKey !== null && calendarKey === currentProjectViewKey
-  // The calendar needs all dates, not the underlying tab's saved filter.
-  const currentAppliedOverride = calendarActive
-    ? ''
-    : currentProjectViewKey
-      ? appliedQueryByView[currentProjectViewKey]
-      : undefined
+  const [selectionRevision, setSelectionRevision] = useState(0)
+  const loadedSelection = useRef(selectionRevision)
+  const loadedTab = useRef<string | null>(null)
+  const tabKey = calendarActive ? `calendar:${currentProjectViewKey}` : currentProjectViewKey
+  const request = tabKey ? requests[tabKey] : undefined
+  const currentAppliedOverride = request?.queryOverride ?? (calendarActive ? '' : undefined)
   const currentCacheKey =
     activeProject && viewId
       ? projectViewCacheKey(
@@ -111,27 +73,73 @@ export function useProjectViewTable(
           activeProject.host
         )
       : null
+  const cached = useAppStoreEntry('projectViewCache', currentCacheKey)
   const table = useGitHubTaskProjectTable(
-    currentCacheKey ? (projectViewCache[currentCacheKey]?.data ?? null) : null,
+    cached?.error && request?.status !== 'ready' ? null : (cached?.data ?? null),
     sourceTarget
+  )
+  const error =
+    request?.status === 'failed'
+      ? request.failure
+      : !request && cached?.error
+        ? { error: cached.error, totalCount: cached.totalCount }
+        : null
+  const needsFetch = !!currentCacheKey && !cached && !error && request?.status !== 'loading'
+  const loading = needsFetch || request?.status === 'loading'
+
+  const load = useCallback(
+    async (query: string | undefined, force: boolean) => {
+      if (!activeProject || !viewId || !tabKey) {
+        return
+      }
+      const queryOverride = calendarActive ? (query ?? '') : query
+      const pending: TabRequest = { status: 'loading', queryOverride }
+      setRequests((previous) => ({ ...previous, [tabKey]: pending }))
+      const result = await appStoreActions.fetchProjectViewTable(
+        sourceTarget,
+        {
+          owner: activeProject.owner,
+          ownerType: activeProject.ownerType,
+          projectNumber: activeProject.number,
+          host: githubProjectHost(activeProject.host),
+          viewId,
+          ...(queryOverride !== undefined ? { queryOverride } : {})
+        },
+        { force }
+      )
+      if (!mountedRef.current) {
+        return
+      }
+      setRequests((previous) => {
+        if (previous[tabKey] !== pending) {
+          return previous
+        }
+        const next: TabRequest = result.ok
+          ? { status: 'ready', queryOverride }
+          : { status: 'failed', queryOverride, failure: result }
+        return { ...previous, [tabKey]: next }
+      })
+    },
+    [activeProject, calendarActive, mountedRef, sourceTarget, tabKey, viewId]
   )
 
   useEffect(() => {
-    if (!activeProject || !viewId || !currentCacheKey || projectViewCache[currentCacheKey]?.data) {
-      return
+    const picked = loadedSelection.current !== selectionRevision
+    const activated = loadedTab.current !== tabKey
+    loadedSelection.current = selectionRevision
+    loadedTab.current = tabKey
+    const stale =
+      cached &&
+      !cached.error &&
+      (cached.fetchedAt === 0 ||
+        (activated && Date.now() - cached.fetchedAt >= WORK_ITEMS_CACHE_TTL))
+    if (
+      needsFetch ||
+      (request?.status !== 'loading' && (picked || (stale && request?.status !== 'failed')))
+    ) {
+      void load(currentAppliedOverride, picked)
     }
-    void doFetch(
-      {
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId
-      },
-      false,
-      currentAppliedOverride
-    )
-  }, [activeProject, currentAppliedOverride, currentCacheKey, doFetch, projectViewCache, viewId])
+  }, [cached, currentAppliedOverride, load, needsFetch, request, selectionRevision, tabKey])
 
   useEffect(() => {
     if (!activeProject) {
@@ -226,7 +234,7 @@ export function useProjectViewTable(
     }
     const freshSettings = useAppStore.getState().settings
     const previous = freshSettings?.githubProjects ?? EMPTY_PROJECT_SETTINGS
-    await useAppStore.getState().updateSettings({
+    await appStoreActions.updateSettings({
       githubProjects: {
         ...previous,
         lastViewByProject: {
@@ -234,13 +242,6 @@ export function useProjectViewTable(
           [githubProjectIdentityKey(activeProject)]: { viewId: nextViewId }
         }
       }
-    })
-    await doFetch({
-      owner: activeProject.owner,
-      ownerType: activeProject.ownerType,
-      projectNumber: activeProject.number,
-      host: githubProjectHost(activeProject.host),
-      viewId: nextViewId
     })
   }
 
@@ -261,9 +262,13 @@ export function useProjectViewTable(
     views: activeProject
       ? (viewListByProject[`${sourceScope}:${githubProjectIdentityKey(activeProject)}`] ?? [])
       : [],
-    appliedQueryByView,
-    setAppliedQueryByView,
-    doFetch,
+    tabKey,
+    onSelectProject: () => {
+      setCalendarKey(null)
+      setSelectionRevision((revision) => revision + 1)
+    },
+    applyQuery: (query: string | undefined) => void load(query, true),
+    refresh: () => void load(currentAppliedOverride, true),
     switchView
   }
 }

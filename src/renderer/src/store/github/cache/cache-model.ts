@@ -51,4 +51,5 @@ export type ProjectViewCacheEntry<T> = {
   data: T | null
   fetchedAt: number
   error?: GitHubProjectViewError
+  totalCount?: number
 }
