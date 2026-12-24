@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
+  INBOX_HISTORY_PAGE_DEFAULT_SIZE,
+  INBOX_HISTORY_PAGE_MAX_SIZE
+} from '../../orchestration/inbox-history-page'
+import {
   OptionalBoolean,
   OptionalFiniteNumber,
   OptionalString,
@@ -115,15 +119,33 @@ export const ReplyParams = lazyZodSchema(() =>
 )
 
 export const InboxParams = lazyZodSchema(() =>
-  z.object({
-    limit: OptionalFiniteNumber,
-    // Filter inbox by handle to agree with check --all.
-    terminal: OptionalString,
-    // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
-    run: OptionalString,
-    // Only worker questions no one has answered yet, even ones check already returned.
-    pendingQuestions: OptionalBoolean
-  })
+  z
+    .object({
+      limit: OptionalFiniteNumber,
+      // Filter inbox by handle to agree with check --all.
+      terminal: OptionalString,
+      // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
+      run: OptionalString,
+      pendingQuestions: OptionalBoolean,
+      page: z
+        .object({
+          size: z
+            .number()
+            .int()
+            .min(1)
+            .max(INBOX_HISTORY_PAGE_MAX_SIZE)
+            .default(INBOX_HISTORY_PAGE_DEFAULT_SIZE),
+          cursor: z.string().min(1).max(4_096).optional()
+        })
+        .strict()
+        .optional()
+    })
+    .refine((params) => params.page === undefined || params.limit === undefined, {
+      message: 'Use --page-size instead of --limit for paginated inbox history.'
+    })
+    .refine((params) => !params.page || !params.pendingQuestions, {
+      message: 'Use --pending-questions without --cursor or --page-size.'
+    })
 )
 
 export const ORCHESTRATION_PROGRESS_NOTE_MAX = 500

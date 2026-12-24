@@ -130,14 +130,17 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Show messages across recipients, or one Run with --run'
     },
     usage:
-      'orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--pending-questions] [--full] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'terminal', 'run', 'pending-questions', 'full'],
+      'orca orchestration inbox [--limit <n> | --page-size <1..1000>] [--cursor <cursor>] [--terminal <handle>] [--run <run_id>] [--pending-questions] [--full] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'page-size', 'cursor', 'terminal', 'run', 'pending-questions', 'full'],
     identityFlagRoles: { terminal: 'target' },
     notes: [
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
       'With --json, result.messages[] uses from, optional to, and boolean handled. The from field omits the dispatch: prefix. With --full --json, read from_handle, optional to_handle, and SQLite integer read (0 or 1).',
       'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.',
-      '--pending-questions keeps worker questions no one has answered, even after a check handled them. A worker question shows questionStatus (pending, answered or closed); askerTold means its worker was already told to decide itself, and a pending one still takes your reply.'
+      '--pending-questions keeps worker questions no one has answered, even after a check handled them. A worker question shows questionStatus (pending, answered or closed); askerTold means its worker was already told to decide itself, and a pending one still takes your reply.',
+      'Use --pending-questions without --page-size or --cursor.',
+      '--page-size starts non-consuming history pagination, newest first; continue with --cursor and the same --terminal/--run. A cursor defaults to 100 rows per page. Each page is also limited to 1 MiB of compact JSON (UTF-8); a single larger record fails without skipping it. Bodies are never shortened in --full.',
+      'pagination.hasMore and pagination.nextCursor explicitly identify the last page. throughSequence excludes newer arrivals. This is a bounded live read, not a frozen snapshot: delivery/read fields and routing can change, deleted history cannot be recovered, and cursor anchors removed by cleanup/reset expire. History reads never acknowledge mail.'
     ]
   },
   {
