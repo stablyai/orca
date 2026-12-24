@@ -30901,7 +30901,15 @@
       "openUrl": "打开 URL…",
       "shakeFailed": "无法摇动设备",
       "screenshotFailed": "无法截图",
-      "openUrlFailed": "无法打开链接"
+      "openUrlFailed": "无法打开链接",
+      "failed": "设备没有响应，请重试",
+      "back": "返回",
+      "recentApps": "最近使用的应用",
+      "rotateLeft": "向左旋转",
+      "rotateRight": "向右旋转",
+      "volumeUp": "调高音量",
+      "volumeDown": "调低音量",
+      "power": "电源键（锁屏或唤醒）"
     },
     "openUrl": {
       "label": "网页链接或深层链接",

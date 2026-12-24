@@ -1,15 +1,28 @@
 import { useRef, useState } from 'react'
-import { Camera, Ellipsis, Link, Loader2, Vibrate } from 'lucide-react'
+import {
+  Camera,
+  Ellipsis,
+  Link,
+  Loader2,
+  Power,
+  RotateCcw,
+  RotateCw,
+  Vibrate,
+  Volume1,
+  Volume2
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import type { EmulatorPlatform, EmulatorRotateDirection } from '../session/emulator-rotation'
 import { EmulatorOpenUrlForm } from './emulator-open-url-form'
 
 export type EmulatorDeviceActions = {
@@ -18,15 +31,22 @@ export type EmulatorDeviceActions = {
   /** Undefined where the device can't be shaken, such as a physical phone. */
   onShake?: () => void
   onScreenshot: () => void
+  onRotate: (direction?: EmulatorRotateDirection) => void
+  onButton: (name: string) => void
   onOpenUrl: (url: string) => Promise<string | null>
 }
 
 type EmulatorMoreActionsMenuProps = {
+  platform: EmulatorPlatform
   disabled: boolean
   actions: EmulatorDeviceActions
 }
 
-export function EmulatorMoreActionsMenu({ disabled, actions }: EmulatorMoreActionsMenuProps) {
+export function EmulatorMoreActionsMenu({
+  platform,
+  disabled,
+  actions
+}: EmulatorMoreActionsMenuProps) {
   const t = useTranslate()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -79,11 +99,37 @@ export function EmulatorMoreActionsMenu({ disabled, actions }: EmulatorMoreActio
             <Link />
             {t('emulator.actions.openUrl', 'Open URL…')}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => actions.onRotate('left')}>
+            <RotateCcw />
+            {t('emulator.actions.rotateLeft', 'Rotate left')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => actions.onRotate('right')}>
+            <RotateCw />
+            {t('emulator.actions.rotateRight', 'Rotate right')}
+          </DropdownMenuItem>
           {actions.onShake && (
             <DropdownMenuItem onSelect={actions.onShake}>
               <Vibrate />
               {t('emulator.actions.shake', 'Shake')}
             </DropdownMenuItem>
+          )}
+          {platform === 'android' && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => actions.onButton('volume_up')}>
+                <Volume2 />
+                {t('emulator.actions.volumeUp', 'Volume up')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.onButton('volume_down')}>
+                <Volume1 />
+                {t('emulator.actions.volumeDown', 'Volume down')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.onButton('power')}>
+                <Power />
+                {t('emulator.actions.power', 'Power button (lock or wake)')}
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
