@@ -61,4 +61,26 @@ describe('getGitCloneFailureMessage', () => {
       'fatal: Could not read from remote repository. The clone runs non-interactively (BatchMode=yes) on the machine that will hold the repository, using the SSH keys and agent on that machine rather than the ones on this computer. A passphrase-protected key cannot prompt there, so load it into an agent on that machine (ssh-add) and retry.'
     )
   })
+
+  it.each([
+    [
+      'the requested clone path',
+      { clonePath: '  /srv/my repo  ' },
+      'Destination already exists and is not empty: /srv/my repo. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    ],
+    [
+      'the path Git reported',
+      {},
+      'Destination already exists and is not empty: orca. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    ]
+  ])('explains an existing destination using %s', (_label, options, expected) => {
+    const stderr = "fatal: destination path 'orca' already exists and is not an empty directory.\n"
+    expect(getGitCloneFailureMessage(stderr, options)).toBe(expected)
+  })
+
+  it('explains an existing destination without a path', () => {
+    expect(getGitCloneFailureMessage('fatal: repository exists\n')).toBe(
+      'Destination already exists and is not empty. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'
+    )
+  })
 })
