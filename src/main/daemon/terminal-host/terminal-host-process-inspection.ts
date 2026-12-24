@@ -59,6 +59,7 @@ export async function inspectTerminalHostProcess(args: {
   session: Session | null
   currentSession?: () => Session | undefined
   expectedIncarnationId?: string
+  releaseCompletedAgent?: PtyProcessInspectionOptions['releaseCompletedAgent']
   foregroundOnly?: boolean
   runningWorkSinceMs?: number
   signal?: AbortSignal
@@ -231,7 +232,7 @@ export async function inspectTerminalHostProcess(args: {
     try {
       const activity = paneActivity(session)
       const snapshot = await getStrictProcessTableSnapshotWithAge(
-        args.runningWorkSinceMs,
+        args.runningWorkSinceMs ?? (args.releaseCompletedAgent ? Date.now() : undefined),
         args.signal
       )
       // A shared capture that started before the pane's latest input or output may predate a child it started.

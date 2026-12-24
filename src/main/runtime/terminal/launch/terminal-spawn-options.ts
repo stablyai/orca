@@ -64,6 +64,7 @@ export function terminalSpawnOptions({
     terminalKittyKeyboardProtocol: launchOpts.terminalKittyKeyboardProtocol,
     ...(launchOpts.agentSessionClaim
       ? {
+          agentSessionRequestedAtMs: launchOpts.agentSessionRequestedAtMs,
           agentSessionEnsure: {
             claim: launchOpts.agentSessionClaim,
             surface: {
