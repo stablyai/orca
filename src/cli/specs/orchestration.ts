@@ -1,7 +1,11 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
-import { ORCHESTRATION_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
+import {
+  AGENT_MAIL_QUOTING_RULE,
+  ORCHESTRATION_STATUS_RULE
+} from '../../shared/orchestration/mailbox/agent-status-rule'
+import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-task-cancellation'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
@@ -28,6 +32,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      'This binds the selected Run to you and unbinds you from every other Run you coordinate. To inspect a Run without changing its coordinator, use run-show --id <run_id>.',
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
     ]
   },
@@ -79,8 +84,10 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'timeout-ms',
       'retry-request'
     ],
+    booleanFlags: ['peek', 'format'],
     identityFlagRoles: { terminal: 'caller' },
     notes: [
+      'Valid --types values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.',
       'On Windows PowerShell, quote comma-separated type filters, e.g. --types "worker_done,escalation".',
       '--types is the wake condition for --wait; a returned Delivery is always the whole FIFO batch, so it is never filtered by type. Without --wait it has no effect on consuming checks. Only --peek and --all filter their rows.',
       '--format renders the returned rows as local text only; it never writes to another terminal.',
@@ -96,6 +103,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, ...REPLY_FLAGS],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      AGENT_MAIL_QUOTING_RULE,
       'A reply to mail from an agent on another server goes back to that server by itself; no flag is needed.'
     ]
   },
@@ -108,6 +116,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { terminal: 'target' },
     notes: [
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
+      'With --json, result.messages[] uses from and optional to. The from field omits the dispatch: prefix. With --full --json, read from_handle and optional to_handle for the original handles.',
       'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
     ]
   },
@@ -136,6 +145,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration task-list [--status <status>] [--ready] [--brief] [--run <run_id>] [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'status', 'ready', 'brief', 'run', 'from'],
+    booleanFlags: ['brief'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'Rows show id, status, and title; --full adds each spec and result, where --brief collapses whitespace and caps each spec at 160 characters.'
@@ -163,7 +173,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       ORCHESTRATION_STATUS_RULE,
       '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
       'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
-      'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
+      `To cancel a Task, stop or abandon its worker, then set --status failed --result ${CANCELLED_TASK_RESULT}; a later worker-start --retry-of reopens it.`
     ]
   },
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,
@@ -203,6 +213,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration dispatch-show --task <task_id> [--preamble] [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'task', 'preamble', 'from'],
+    booleanFlags: ['preamble'],
     identityFlagRoles: { from: 'target' }
   },
   {
@@ -232,36 +243,6 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { from: 'caller' },
     notes: [
       'From a worker, a new question goes to its coordinator and ask returns at once: end your turn, and Orca wakes you with the answer as mail. A worker that already finished waits for the answer instead. --wait and --resume block until the answer instead; --timeout-ms accepts 1 to 1800000 ms per wait (default 600000 = 10 minutes, max 30 minutes), and a timeout leaves the question pending.'
-    ]
-  },
-  {
-    path: ['orchestration', 'coordinator-start'],
-    aliases: [['orchestration', 'run']],
-    summary: 'Retired: load the current orchestration skill',
-    usage:
-      'orca orchestration coordinator-start --spec <text> [--from <handle>] [--poll-interval-ms <n>] [--max-concurrent <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'spec',
-      'from',
-      'poll-interval-ms',
-      'max-concurrent',
-      'worktree'
-    ],
-    identityFlagRoles: { from: 'caller' },
-    notes: [
-      'This command performs no effects and returns the exact `skills get orchestration --full` recovery action.',
-      'Use the lightweight Run, Task, and worker-start primitives described by the current skill.'
-    ]
-  },
-  {
-    path: ['orchestration', 'coordinator-stop'],
-    aliases: [['orchestration', 'run-stop']],
-    summary: 'Retired: load the current orchestration skill',
-    usage: 'orca orchestration coordinator-stop [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
-    notes: [
-      'This command performs no effects and returns the exact `skills get orchestration --full` recovery action.'
     ]
   },
   ...ORCHESTRATION_GATE_COMMAND_SPECS,

@@ -1,3 +1,4 @@
+import type { MobileDiffReviewMutation } from '../../../../shared/file-review/diff-comment-types'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { GitPushTarget, WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -42,7 +43,7 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
     /** Write only while the current parent is this workspace key; else refuse, so a newer move stands. */
     ifParentWorkspace?: string
   }
-}
+} & MobileDiffReviewMutation
 
 type Ports = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -178,7 +179,10 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   if (handedOverBotOwner) {
-    metadataUpdates.botOwner = { ...handedOverBotOwner, how: 'handed-over' }
+    const { installationId, botId } = handedOverBotOwner
+    metadataUpdates.botOwner = { installationId, botId, how: 'handed-over' }
+  } else if (lineage?.noParent === true) {
+    metadataUpdates.botOwner = undefined
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {

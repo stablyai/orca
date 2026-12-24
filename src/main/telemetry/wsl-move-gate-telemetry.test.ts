@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   wslMoveHostHealthSchema,
-  wslMoveSchema,
-  wslMoveUndoSchema
+  wslMoveSchema
 } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
 import { createWslMovedHostHealthObserver } from './wsl-move-host-health-telemetry'
 import { runTrackedWslMove } from './wsl-move-telemetry'
-import { runTrackedWslMoveUndo } from './wsl-move-undo-telemetry'
 
 vi.mock('./client', () => ({ track: vi.fn(() => true), isTelemetryEnabled: () => true }))
 
@@ -29,15 +27,23 @@ afterEach(() => {
 })
 
 describe('wsl_move initiator', () => {
-  it('tags every row and the driver deps, so the journal keeps it for the undo', async () => {
+  it('tags every row, progress event and the driver deps, so the journal keeps it for the undo', async () => {
+    const progress = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tracker reads only now and progress.
-    const deps = { now: () => new Date(NOW), progress: () => {} } as unknown as WslMoveDriverDeps
+    const deps = { now: () => new Date(NOW), progress } as unknown as WslMoveDriverDeps
     const seen: (string | undefined)[] = []
     await runTrackedWslMove(deps, 'auto', async (tracked) => {
       seen.push(tracked.initiator)
+      tracked.progress({ distro: 'Ubuntu', step: 'preparing' })
       return { outcome: 'moved', migrationId: 'm1', phase: 'retained', reloadRequired: true }
     })
     expect(seen).toEqual(['auto'])
+    // The window keeps Orca's own move out of the move dialog by this tag.
+    expect(progress).toHaveBeenCalledWith({
+      distro: 'Ubuntu',
+      step: 'preparing',
+      initiator: 'auto'
+    })
     const sent = rows('wsl_move')
     expect(sent).toEqual([
       expect.objectContaining({ outcome: 'started', initiator: 'auto' }),
@@ -49,39 +55,29 @@ describe('wsl_move initiator', () => {
   })
 })
 
-describe('wsl_move_undo initiator and age', () => {
-  it("reports the undone move's initiator and a bucketed age, never its timestamp", async () => {
-    await runTrackedWslMoveUndo(
-      () => 0,
-      async (noteMove) => {
-        noteMove({ startedAt: ago(3 * DAY), initiator: 'auto' })
-        return { released: true, distro: 'Ubuntu', repoIds: ['r1'], folderWorkspaceIds: [] }
-      },
-      { wallNow: () => NOW }
-    )
-    await runTrackedWslMoveUndo(
-      () => 0,
-      async () => ({ released: false, reason: 'not-moved' }),
-      { wallNow: () => NOW, kind: 'restore' }
-    )
-    const expected = {
-      outcome: 'released',
-      duration_bucket: 'lt_5s',
-      initiator: 'auto',
-      since_move_bucket: '1d_7d',
-      undo_kind: 'use_here'
-    }
-    const [found, none] = rows('wsl_move_undo')
-    expect(found).toEqual(expected)
-    expect(none).toMatchObject({
-      initiator: 'unknown',
-      since_move_bucket: 'none',
-      undo_kind: 'restore'
+describe('wsl_move chats paused without proof', () => {
+  it('counts each chat once on the final row', async () => {
+    const sleepWorkspaces = vi.fn(async () => ({
+      failedWorktreeIds: [],
+      unprovenChatIds: ['chat-a']
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tracker reads only these.
+    const deps = {
+      now: () => new Date(NOW),
+      progress: () => {},
+      quiesce: { sleepWorkspaces }
+    } as unknown as WslMoveDriverDeps
+    await runTrackedWslMove(deps, 'user', async (tracked) => {
+      await tracked.quiesce.sleepWorkspaces(['w1'], ['w2'])
+      await tracked.quiesce.sleepWorkspaces([], [])
+      return { outcome: 'moved', migrationId: 'm1', phase: 'retained', reloadRequired: true }
     })
-    expect(wslMoveUndoSchema.safeParse(expected).success).toBe(true)
-    expect(wslMoveUndoSchema.safeParse({ ...expected, since_move_bucket: ago(DAY) }).success).toBe(
-      false
-    )
+    expect(sleepWorkspaces).toHaveBeenNthCalledWith(1, ['w1'], ['w2'])
+    const [started, finished] = rows('wsl_move')
+    expect(started).not.toHaveProperty('unproven_chats_bucket')
+    expect(finished).toMatchObject({ outcome: 'finished', unproven_chats_bucket: '1' })
+    expect(wslMoveSchema.parse(finished)).toEqual(finished)
+    expect(JSON.stringify(finished)).not.toContain('chat-a')
   })
 })
 

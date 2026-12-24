@@ -1,5 +1,6 @@
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findNativeChatPasteField } from '@/components/native-chat/paste/native-chat-paste-request'
+import { pasteNativeChatPlainTextOnMacChord } from '@/components/native-chat/paste/native-chat-plain-text-paste-chord'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import {
   shouldFocusNativeChatComposerFromEditingKey,
@@ -33,22 +34,22 @@ export function routeNativeChatRootKeyToInput(
     return
   }
   // Resolve an editing card before the primary input so the native paste keeps its owner.
-  const isMac = getShortcutPlatform() === 'darwin'
-  if (shouldFocusNativeChatInputForPaste(event, isMac)) {
+  const platform = getShortcutPlatform()
+  if (shouldFocusNativeChatInputForPaste(event, platform)) {
     const field = findNativeChatPasteField(event.target)
     if (field) {
       field.focus({ preventScroll: true })
     } else {
       ;(composer ?? questionAnswerInput)?.focus()
     }
+    pasteNativeChatPlainTextOnMacChord(event)
     return
   }
-  if (!shouldRedirectNativeChatTyping(event, isMac)) {
+  if (!shouldRedirectNativeChatTyping(event, platform === 'darwin')) {
     return
   }
-  if (!composer?.insertTypedText(event.key)) {
-    return
+  // Let Chromium deliver the first character or IME composition to the newly focused editor.
+  if (composer?.focus()) {
+    event.stopPropagation()
   }
-  event.preventDefault()
-  event.stopPropagation()
 }

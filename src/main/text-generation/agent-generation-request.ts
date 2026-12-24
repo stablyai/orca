@@ -46,6 +46,7 @@ export function commandBackslashMode(
 export async function runGenerationRequest(input: {
   params: GenerateParams
   prompt: string
+  systemPrompt?: string
   target: CommitMessageGenerationTarget
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
@@ -54,7 +55,8 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-suggestion',
+    ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {})
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -143,7 +145,12 @@ export async function runGenerationRequest(input: {
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
     run: (attempt): Promise<InternalTextGenerationResult> => {
-      if (attempt.strictMcp && !attempt.legacyToolPolicy && !attempt.omitEffort) {
+      if (
+        attempt.strictMcp &&
+        !attempt.legacyToolPolicy &&
+        !attempt.omitEffort &&
+        !attempt.omitSessionPersistence
+      ) {
         return execute(plan)
       }
       // Old CLIs can't deny MCP tools by pattern, so a tool-free task stops rather than load them.

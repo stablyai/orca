@@ -1,6 +1,10 @@
-import { credentialFileExists, inCredentialFileOrder } from '../../credentials/credential-file-io'
+import {
+  credentialFileExists,
+  inCredentialFileOrder,
+  replaceCredentialMetadataFile
+} from '../../credentials/credential-file-io'
 // Keep account metadata readable without decrypting tokens or triggering keychain prompts.
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import {
   LEGACY_WORKSPACE_ID,
   ensureOrcaDir,
@@ -115,10 +119,7 @@ export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<voi
       selectedWorkspaceId,
       workspaces: persistedWorkspaces
     }
-    await writeFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600
-    })
+    await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
     workspaceFileCache.invalidate()
   })
 }

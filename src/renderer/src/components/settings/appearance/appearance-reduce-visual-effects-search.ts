@@ -8,7 +8,7 @@ export const getReduceVisualEffectsEntries = createLocalizedCatalog((): Settings
     title: translate('settings.appearance.reduceVisualEffects.08c854149e', 'Reduce visual effects'),
     description: translate(
       'settings.appearance.reduceVisualEffects.description',
-      'Turn off blur behind dialogs and menus, and window translucency after a restart. Helps remote desktops and machines without a GPU.'
+      'Disable menu and dialog blur to improve performance. Window transparency turns off after restart.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.appearance.reduceVisualEffects.keywords.blur', 'blur'),

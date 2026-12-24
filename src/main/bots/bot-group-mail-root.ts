@@ -89,8 +89,8 @@ function operationRoot(
       }
 }
 
-/** The group request a mail to this member continues: a member's peer request, a reply to a
- *  cross-machine ask this member sent, a report from a worker one of this member's turns started,
+/** The group request a mail to this member continues: a member's peer request, a reply to mail
+ *  this member sent from a room turn, a report from a worker one of this member's turns started,
  *  or a new request (a change to its items, or a late reply/report after Stop). */
 export function mailRoot(
   groups: BotGroupRuntime,
@@ -111,10 +111,7 @@ export function mailRoot(
     )
     return scope.success ? scope.data : null
   }
-  // Replies to cross-machine peer asks (and unpair notices on their threads) follow the turn that asked.
-  const peerOperationId =
-    (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
-    (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
+  const peerOperationId = peerAskTurn(groups, mail)
   if (peerOperationId) {
     return operationRoot(groups, groupId, member, mail.id, peerOperationId)
   }
@@ -131,22 +128,34 @@ export function mailRoot(
         .find((id) => id !== null) ?? null)
     : null
   if (!operationId) {
-    warnUnboundWorkerMail(mail.id, dispatch)
+    warnUnboundMail(mail.id, dispatch)
   }
   return operationRoot(groups, groupId, member, mail.id, operationId)
 }
 
+/** The room turn whose sent mail this mail answers: its reply, or the unpair notice on its
+ *  thread. Such mail follows the turn that asked. */
+export function peerAskTurn(
+  groups: BotGroupRuntime,
+  mail: Pick<MessageRow, 'thread_id' | 'reply_to'>
+): string | null {
+  return (
+    (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
+    (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
+  )
+}
+
 const warnedUnboundMail = new Set<string>()
 
-/** Held worker mail would otherwise wait silently; say so once per mail. */
-function warnUnboundWorkerMail(mailId: string, dispatchId: string | undefined): void {
+/** Held mail would otherwise wait silently; say so once per mail. */
+function warnUnboundMail(mailId: string, dispatchId: string | undefined): void {
   // Past the cap, stay quiet rather than re-warn a backlog on every pass.
   if (warnedUnboundMail.has(mailId) || warnedUnboundMail.size >= 1000) {
     return
   }
   warnedUnboundMail.add(mailId)
   console.warn(
-    `[bot-groups] holding worker mail ${mailId}: Dispatch ${dispatchId ?? '(none)'} serves no room request`
+    `[bot-groups] holding mail ${mailId}: ${dispatchId ? `Dispatch ${dispatchId} serves no room request` : 'it answers no room turn and came from no Dispatch'}`
   )
 }
 

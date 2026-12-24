@@ -4,6 +4,10 @@ import { getEditorFileOperationContext } from '@/lib/editor/file-operations/edit
 import type { FileExplorerOperationRoute } from '../navigation/file-explorer-operation-owner'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  requestEditorFileSave,
+  requestEditorSaveQuiesce
+} from '@/components/editor/autosave/editor-autosave'
 
 export type FileExplorerDeletionEditor = Pick<
   OpenFile,
@@ -39,4 +43,13 @@ export function getFileExplorerDeletionEditors(
       return false
     }
   })
+}
+
+/** Saves edited tabs, then drains their autosaves so none can write the path back once it is deleted. */
+export async function settleDeletionEditors(files: FileExplorerDeletionEditor[]): Promise<void> {
+  // Quiescing alone would discard edits, and a failed save must stop the delete.
+  await Promise.all(
+    files.filter((file) => file.isDirty).map((file) => requestEditorFileSave({ fileId: file.id }))
+  )
+  await Promise.all(files.map((file) => requestEditorSaveQuiesce({ fileId: file.id })))
 }
