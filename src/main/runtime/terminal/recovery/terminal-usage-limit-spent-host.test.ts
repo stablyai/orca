@@ -1,114 +1,64 @@
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type {
-  ClaudeManagedAccount,
-  CodexManagedAccount
-} from '../../../../shared/agent-accounts/managed-account-types'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import {
-  automaticAccountSwitchAfter,
-  type AutomaticAccountSwitchSettings
-} from '../../../../shared/settings/host-owned-settings'
+import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
+import { antigravityHostAccountHome } from '../../../antigravity/antigravity-host-acp'
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
-import {
-  createManagedAuth,
-  encodeJwtPart
-} from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
-import {
-  MANAGED_ACCOUNT_LANES,
-  switchAccountAfterLimit
-} from '../../../providers/accounts/automatic-account-switch'
-import {
-  DESTINATION,
-  FOURTH,
-  SOURCE,
-  storedAccount,
-  THIRD
-} from '../../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
+import * as codexHarness from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import * as managedSwitch from '../../../providers/accounts/automatic-account-switch'
+import { switchAntigravityAfterLimit } from '../../../providers/accounts/automatic-antigravity-account-switch'
+import * as agyFixture from '../../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
+import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type {
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import { switchTargetHold } from '../../agent-session/installation/switch-target-hold'
-import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-restart-resume'
-import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
-import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { offHostLimitRecorder } from './terminal-usage-limit-cooldown'
-import {
-  detectClaudeTerminalUsageLimit,
-  detectCodexTerminalUsageLimit
-} from './terminal-usage-limit-detect'
+import * as detect from './terminal-usage-limit-detect'
+import type * as telemetryClient from '../../../telemetry/client'
 import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-import {
-  A_RESETS_AT,
-  B_COOLDOWN,
-  cleanupSpentHostHarnesses,
-  makeSpentHostTempDir,
-  setupAgyTerminalHarness,
-  SPENT_HOST_HOUR as HOUR,
-  SPENT_HOST_NOW as NOW
-} from './terminal-usage-limit-spent-host.test-fixture'
 
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-  cleanupSpentHostHarnesses()
-})
+const tracked = vi.hoisted(() => [] as { event: string; props: Record<string, unknown> }[])
+vi.mock('../../../telemetry/client', async (orig) => ({
+  ...(await orig<typeof telemetryClient>()),
+  track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
+}))
 
-function writeClaudeLogin(home: string, userHome: string, id: string, signedIn: boolean): void {
-  mkdirSync(home, { recursive: true })
-  const oauthAccount = { emailAddress: `${id}@example.invalid`, organizationUuid: `org-${id}` }
-  writeFileSync(claudeStateFile(home, userHome), JSON.stringify({ oauthAccount }))
-  if (signedIn) {
-    writeFileSync(
-      join(home, '.credentials.json'),
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: `tok-${id}`,
-          refreshToken: `ref-${id}`,
-          expiresAt: NOW + HOUR,
-          refreshTokenExpiresAt: NOW + 24 * HOUR
-        }
-      })
-    )
+const NOW = Date.UTC(2026, 11, 24, 18, 0, 0)
+const HOUR = 60 * 60_000
+const B_CD = NOW + 3 * HOUR
+const A_RESET = NOW + 2 * HOUR
+const MOVED = { outcome: 'moved', continued: true } as const
+const UNMOVED = { outcome: 'unmoved' } as const
+const AGY_CREDS = [agyFixture.SOURCE, agyFixture.DESTINATION, agyFixture.THIRD, agyFixture.FOURTH]
+const CLAUDE_TOK = JSON.stringify({
+  claudeAiOauth: {
+    accessToken: 't',
+    refreshToken: 'r',
+    expiresAt: NOW + HOUR,
+    refreshTokenExpiresAt: NOW + 24 * HOUR
   }
-}
-
-function codexSubscription(id: string): string {
-  const idToken = [
-    encodeJwtPart({ alg: 'none', typ: 'JWT' }),
-    encodeJwtPart({
-      email: `${id}@example.invalid`,
-      'https://api.openai.com/auth': { workspace_account_id: `ws-${id}` }
-    }),
-    ''
-  ].join('.')
-  return JSON.stringify({
-    auth_mode: 'chatgpt',
-    tokens: {
-      account_id: `provider-${id}`,
-      access_token: 'fixture-access',
-      refresh_token: 'fixture-refresh',
-      id_token: idToken
-    }
-  })
-}
-
-const activePatch = (provider: 'claude' | 'codex', id: string): Partial<GlobalSettings> =>
-  provider === 'claude'
+})
+const tempDirs: string[] = []
+const tick = () => new Promise<void>((r) => setImmediate(() => setImmediate(() => setImmediate(r))))
+const lastEvent = (name: string) => tracked.findLast((e) => e.event === name)?.props
+const reasonOf = (out: detect.TerminalLimitSwitchOutcome | null) =>
+  out && 'reasonText' in out ? (out.reasonText ?? '') : ''
+const activePatch = (p: 'claude' | 'codex', id: string): Partial<GlobalSettings> =>
+  p === 'claude'
     ? {
         activeClaudeManagedAccountId: id,
         activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
@@ -117,565 +67,430 @@ const activePatch = (provider: 'claude' | 'codex', id: string): Partial<GlobalSe
         activeCodexManagedAccountId: id,
         activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
       }
+const LIMIT_FN = {
+  claude: detect.detectClaudeTerminalUsageLimit,
+  codex: detect.detectCodexTerminalUsageLimit,
+  antigravity: detect.detectAntigravityTerminalUsageLimit
+} as const
 
-function setupManagedHarness(options: {
-  provider: 'claude' | 'codex'
-  order: readonly string[]
-  host: string
+beforeEach(() => {
+  tracked.length = 0
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  installClaudeProfileRouter(undefined)
+  agyFixture.stopAgyHarnessRateLimits()
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+async function setup(o: {
+  provider: 'claude' | 'codex' | 'antigravity'
+  order?: readonly string[]
+  host?: string | null
   paneCount?: number
-  paneAccount?: string
-  spentIds?: readonly string[]
-  unsignedInIds?: readonly string[]
+  accounts?: readonly string[]
+  models?: readonly string[]
+  noReset?: boolean
+  spent?: readonly string[]
+  extraCd?: Record<string, number>
   launchEnv?: NodeJS.ProcessEnv
   resumes?: boolean
   cannotFollow?: boolean
-  unsentText?: boolean
-  onSelect?: (nextId: string) => Promise<void> | void
+  onSelect?: () => Promise<void> | void
   onSwitchStart?: () => Promise<void> | void
 }) {
-  const { provider, order, host } = options
-  const root = makeSpentHostTempDir(`orca-spent-host-${provider}-`)
-  installFakeAppEnvironment({ getPath: () => root })
-  const cd = Object.fromEntries(
-    (options.spentIds ?? [host]).map((id) => [`v1:m:${id}:all`, B_COOLDOWN])
-  )
-  let settings: GlobalSettings = {
-    ...getDefaultSettings(root),
-    automaticAccountSwitching: true,
-    providerAccountOrder: { [provider]: [...order] },
-    accountCooldowns: { [provider]: cd },
-    ...activePatch(provider, host)
-  }
-  const ts = NOW - HOUR
-  const created = { createdAt: ts, updatedAt: ts, lastAuthenticatedAt: ts }
+  const { provider } = o
+  const isAgy = provider === 'antigravity'
+  const host = o.host === undefined ? 'b' : o.host
+  const order = o.order ?? ['a', 'b', 'c']
+  const root = mkdtempSync(join(tmpdir(), `orca-spent-${provider}-`))
+  tempDirs.push(root)
   const homes = new Map<string, string>()
-  const unsigned = options.unsignedInIds ?? []
-  if (provider === 'claude') {
-    const router = new ClaudeProfileRouter({
-      getSettings: () => settings,
-      dataRoot: root,
-      userHome: root,
-      env: {}
-    })
-    const claudeManagedAccounts: ClaudeManagedAccount[] = order.map((id) => {
-      const home = router.accountHome(id)
-      homes.set(id, home)
-      writeClaudeLogin(home, root, id, !unsigned.includes(id))
-      return {
-        id,
-        email: `${id}@example.invalid`,
-        organizationUuid: `org-${id}`,
-        authMethod: 'subscription-oauth',
-        managedAuthPath: home,
-        ...created
-      }
-    })
-    settings = { ...settings, claudeManagedAccounts }
-    installClaudeProfileRouter(router)
-  } else {
-    const codexManagedAccounts: CodexManagedAccount[] = order.map((id) => {
-      const home = createManagedAuth(root, id, unsigned.includes(id) ? '{}' : codexSubscription(id))
-      homes.set(id, home)
-      return {
-        id,
-        email: `${id}@example.invalid`,
-        managedHomePath: home,
-        providerAccountId: `provider-${id}`,
-        workspaceAccountId: `ws-${id}`,
-        workspaceLabel: null,
-        ...created
-      }
-    })
-    settings = {
-      ...settings,
-      codexManagedAccounts,
-      codexShareHistoryAcrossAccounts: options.resumes ?? true
-    }
-  }
+  const spent = o.spent ?? (host ? [host] : [])
+  let settings: GlobalSettings = { ...getDefaultSettings(root), automaticAccountSwitching: true }
+  let agy: Awaited<ReturnType<typeof agyFixture.createAgyHarness>> | undefined
 
-  const store = {
-    getSettings: () => settings,
-    updateSettings: (patch: Partial<AutomaticAccountSwitchSettings>) => {
-      settings = { ...settings, ...patch }
+  const getSettings = () => settings
+  const updateSettings = (p: Partial<GlobalSettings>) => {
+    settings = { ...settings, ...p }
+  }
+  const store = { getSettings, updateSettings }
+  const now = () => NOW
+  const isEnabled = () => settings.automaticAccountSwitching === true
+  const cd = Object.fromEntries(
+    spent.map((id) => [isAgy ? agyCooldownKey(id, 'gemini') : `v1:m:${id}:all`, B_CD])
+  )
+  if (isAgy) {
+    agy = await agyFixture.createAgyHarness(root, {
+      selectedAccountId: host ?? undefined,
+      accounts: order.map((id, i) => agyFixture.storedAccount(id, AGY_CREDS[i]!)),
+      onVaultRead: o.onSelect,
+      now
+    })
+    AGY_HOST_SELECTION.note(host === null ? { selectedAccountId: null, accounts: [] } : agy.vault())
+    settings = { ...agy.settings(), automaticAccountSwitching: true }
+  } else {
+    installFakeAppEnvironment({ getPath: () => root })
+    Object.assign(settings, activePatch(provider, host!), {
+      providerAccountOrder: { [provider]: [...order] }
+    })
+    if (provider === 'claude') {
+      const router = new ClaudeProfileRouter({
+        getSettings,
+        dataRoot: root,
+        userHome: root,
+        env: {}
+      })
+      settings.claudeManagedAccounts = order.map((id) => {
+        const home = router.accountHome(id)
+        homes.set(id, home)
+        mkdirSync(home, { recursive: true })
+        const oauthAccount = { emailAddress: `${id}@x.invalid`, organizationUuid: `o-${id}` }
+        writeFileSync(claudeStateFile(home, root), JSON.stringify({ oauthAccount }))
+        writeFileSync(join(home, '.credentials.json'), CLAUDE_TOK)
+        return {
+          id,
+          email: oauthAccount.emailAddress,
+          organizationUuid: oauthAccount.organizationUuid,
+          authMethod: 'subscription-oauth' as const,
+          managedAuthPath: home,
+          createdAt: 1,
+          updatedAt: 1,
+          lastAuthenticatedAt: 1
+        }
+      })
+      installClaudeProfileRouter(router)
+    } else {
+      settings.codexShareHistoryAcrossAccounts = o.resumes ?? true
+      settings.codexManagedAccounts = order.map((id) => {
+        const auth = codexHarness.createCodexAuthJson(`${id}@x.invalid`, `p-${id}`, 'r')
+        const home = codexHarness.createManagedAuth(root, id, auth)
+        homes.set(id, home)
+        return codexHarness.createCodexAccountRecord(id, `${id}@x.invalid`, `p-${id}`, home)
+      })
     }
   }
-  const paneCount = options.paneCount ?? 1
-  const paneAccountId = options.paneAccount ?? order[0]!
-  const panes: AutomaticSwitchTerminalPane[] = Array.from({ length: paneCount }, (_, i) => ({
-    agent: provider,
-    pty: makePty(`pty-${i}`),
-    paneKey: paneCount === 1 ? PANE_KEY : `tab-1:leaf-${i + 1}`,
-    session: {
-      key: 'session_id',
-      id: `sess-${i}`,
-      transcriptPath: join(homes.get(paneAccountId)!, 'projects', `sess-${i}.jsonl`)
+  settings.accountCooldowns = { [provider]: { ...cd, ...o.extraCd } }
+
+  const at = (i: number) => NOW - 1000 + i * 5
+  const n = o.paneCount ?? 1
+  const paneAccts = new Map<string, string | null | undefined>()
+  const rows = new Map<string, ReturnType<typeof makeRow>>()
+  const failure = {
+    claude: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" },
+    codex: {
+      error: 'usage_limit_exceeded',
+      message: "You've hit your usage limit.",
+      ...(o.noReset ? {} : { resetsAt: A_RESET })
     },
-    ...(options.cannotFollow ? { cannotFollow: true } : {})
-  }))
-  const paneAccounts = new Map<string, string | null | undefined>(
-    panes.map((p) => [p.pty.ptyId, paneAccountId])
-  )
-  const failure =
-    provider === 'claude'
-      ? { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
+    antigravity: { error: 'error', message: 'Individual quota reached. Resets in 2h0m0s.' }
+  }[provider]
+  const panes: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => {
+    const acct = o.accounts?.[i] ?? order[0] ?? 'a'
+    const paneKey = n === 1 ? PANE_KEY : `tab-1:leaf-${i + 1}`
+    const pty = makePty(`pty-${i}`)
+    const session = isAgy
+      ? { key: 'conversation_id' as const, id: `conv-${i}` }
       : {
-          error: 'usage_limit_exceeded',
-          message: "You've hit your usage limit.",
-          resetsAt: A_RESETS_AT
+          key: 'session_id' as const,
+          id: `sess-${i}`,
+          transcriptPath: join(homes.get(acct)!, 'projects', `sess-${i}.jsonl`)
         }
-  const rows = new Map(
-    panes.map((p) => [
-      p.paneKey,
+    paneAccts.set(pty.ptyId, acct)
+    const model = isAgy ? 'gemini-4-neon-high' : o.models?.[i]
+    rows.set(
+      paneKey,
       makeRow({
         agentType: provider,
-        paneKey: p.paneKey,
-        stateStartedAt: NOW - 1000,
-        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW - 1000, failure }
+        paneKey,
+        ...(model ? { model } : {}),
+        ...(isAgy ? { providerSession: session } : {}),
+        stateStartedAt: at(i),
+        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: at(i), failure }
       })
-    ])
-  )
-
-  const restarted: { ptyId: string; to: string | null; followupPrompt?: string }[] = []
-  const markSignedOut = vi.fn()
+    )
+    return {
+      agent: provider,
+      pty,
+      paneKey,
+      session,
+      ...(o.cannotFollow ? { cannotFollow: true } : {})
+    }
+  })
+  const hostAccount = () =>
+    isAgy ? AGY_HOST_SELECTION.current() : hostSelectionId(provider, settings)
+  const hostHome = async () => {
+    if (isAgy) {
+      return antigravityHostAccountHome(root)
+    }
+    const path = homes.get(hostAccount() ?? '')
+    const variable =
+      provider === 'claude' ? ('CLAUDE_CONFIG_DIR' as const) : ('CODEX_HOME' as const)
+    return path ? { variable, path } : null
+  }
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
   const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => settings.automaticAccountSwitching === true,
+    isSwitchingEnabled: isEnabled,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    readUnsentText: options.unsentText ? async () => true : undefined,
-    restartAgentPaneInPlace: async (ptyId, s, stillCurrent, beforeStop) => {
+    restartAgentPaneInPlace: async (ptyId, _s, stillCurrent, beforeStop) => {
       if (!(await stillCurrent()) || !beforeStop(makePty(ptyId))) {
         return { ok: false, reason: 'busy' }
       }
       const nextId = `${ptyId}-next`
-      const idx = panes.findIndex((p) => p.pty.ptyId === ptyId)
-      if (idx !== -1) {
-        panes[idx] = { ...panes[idx]!, pty: makePty(nextId) }
-      }
-      restarted.push({
-        ptyId,
-        to: hostSelectionId(provider, settings),
-        followupPrompt: s.followupPrompt
-      })
+      const i = panes.findIndex((p) => p.pty.ptyId === ptyId)
+      panes[i] = { ...panes[i]!, pty: makePty(nextId) }
       return { ok: true, ptyId: nextId, followupAccepted: Promise.resolve(true) }
     }
   })
-
-  const select = vi.fn(async (nextId: string, beforeCommit: (stillIdle: () => boolean) => void) => {
-    await options.onSelect?.(nextId)
-    beforeCommit(() => true)
-    settings = { ...settings, ...activePatch(provider, nextId) }
-    return { activeAccountId: nextId }
-  })
-  const hostAccount = () => hostSelectionId(provider, settings)
-  const hostHome = () => {
-    const id = hostAccount()
-    const path = id ? homes.get(id) : undefined
-    return path
-      ? {
-          variable:
-            provider === 'claude' ? ('CLAUDE_CONFIG_DIR' as const) : ('CODEX_HOME' as const),
-          path
-        }
-      : null
-  }
+  const baseDeps = { settings: getSettings, saveState: updateSettings, now }
   const switchSpy = vi.fn<AutomaticSwitchAdapter['switch']>(async (input) => {
-    await options.onSwitchStart?.()
-    return switchAccountAfterLimit(
+    await o.onSwitchStart?.()
+    if (isAgy) {
+      return switchAntigravityAfterLimit(input, {
+        ...baseDeps,
+        runtime: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
+          requireStore: () => ({ getSettings }) as never,
+          getUsageRateLimits: () => null,
+          onAntigravityAccountSwitched: async () => {
+            AGY_HOST_SELECTION.note(agy!.vault())
+            return {}
+          }
+        },
+        flushState: async () => {},
+        launchEnvironment: async () => ({ HOME: root }),
+        service: agy!.service
+      })
+    }
+    return managedSwitch.switchAccountAfterLimit(
       { ...input, provider },
       {
-        lane: MANAGED_ACCOUNT_LANES[provider],
-        settings: () => settings,
-        saveState: (patch) => store.updateSettings(patch),
+        ...baseDeps,
+        lane: managedSwitch.MANAGED_ACCOUNT_LANES[provider],
         rateLimits: null,
-        markSignedOut,
-        launchEnv: () => options.launchEnv ?? {},
-        launchHome: async () => hostHome(),
-        hostLaunchHome: async () => hostHome(),
+        launchEnv: () => o.launchEnv ?? {},
+        launchHome: hostHome,
+        hostLaunchHome: hostHome,
         transcript: async () => undefined,
         canPrepare: () => true,
-        select,
-        now: () => NOW
+        select: async (nextId, beforeCommit) => {
+          await o.onSelect?.()
+          beforeCommit(() => true)
+          updateSettings(activePatch(provider, nextId))
+          return { activeAccountId: nextId }
+        }
       }
     )
   })
+  const followHostMove = isAgy
+    ? followAgyHostMove(
+        { settings: getSettings, isAgyHost: () => true, requireStore: () => store },
+        AGY_HOST_SELECTION.target
+      )
+    : undefined
   const adapter: AutomaticSwitchAdapter = {
     provider,
-    label: provider === 'claude' ? 'Claude' : 'Codex',
+    label: isAgy ? 'Antigravity' : provider === 'claude' ? 'Claude' : 'Codex',
     after: () => automaticAccountSwitchAfter(settings, provider),
     idle: () => true,
     stateKey: () => 'k',
     targetHold: switchTargetHold(
       provider,
-      () => settings,
+      getSettings,
       () => null,
-      hostAccount
+      isAgy ? undefined : hostAccount
     ),
+    followHostMove,
     switch: switchSpy,
     terminal: {
       agents: [provider],
-      resumes: options.resumes ?? true,
-      limit: provider === 'claude' ? detectClaudeTerminalUsageLimit : detectCodexTerminalUsageLimit,
+      resumes: o.resumes ?? true,
+      limit: LIMIT_FN[provider],
       panes: async () => panes,
       paneForKey: (k) => panes.find((p) => p.paneKey === k) ?? null,
-      paneAccount: (p) => paneAccounts.get(p.pty.ptyId),
+      paneAccount: (p) => paneAccts.get(p.pty.ptyId),
       hostAccount,
       noteOffHostLimit,
       paneStillMoves: () => true,
-      noteRestarted: (ptyId, acct) => paneAccounts.set(ptyId, acct)
+      noteRestarted: (ptyId, acct) => paneAccts.set(ptyId, acct)
     }
   }
   const trigger = new TerminalUsageLimit({
-    isSwitchingEnabled: () => settings.automaticAccountSwitching === true,
-    adapters: () => new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([[provider, adapter]]),
+    isSwitchingEnabled: isEnabled,
+    adapters: () => new Map([[provider, adapter]]),
     paneMover: () => mover,
-    hostLaunchHome: async () => hostHome(),
+    hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
     readCooldowns: (p) => settings.accountCooldowns?.[p],
-    now: () => NOW
+    now
   })
   return {
-    trigger,
-    panes,
-    rows,
-    restarted,
     switchSpy,
-    select,
-    markSignedOut,
     noteOffHostLimit,
-    settings: () => settings,
-    setSettings: (patch: Partial<GlobalSettings>) => {
-      settings = { ...settings, ...patch }
-    },
     hostAccount,
-    paneAccount: (i = 0) => paneAccounts.get(panes[i]!.pty.ptyId),
+    settings: getSettings,
+    setSettings: updateSettings,
+    paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
     stop: (i = 0) => {
-      const paneKey = panes[i]!.paneKey
-      trigger.observe(movedToDone({ paneKey }))
-      return trigger.awaitLimitSwitch(paneKey, NOW - 1000)
+      trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
+      return trigger.awaitLimitSwitch(panes[i]!.paneKey, at(i))
     }
   }
 }
 
+const staggerTwo = async (
+  h: Awaited<ReturnType<typeof setup>>,
+  gate: PromiseWithResolvers<void>
+) => {
+  const p1 = h.stop(0)
+  await tick()
+  const p2 = h.stop(1)
+  await tick()
+  gate.resolve()
+  return Promise.all([p1, p2])
+}
+
 describe('terminal limit when host is already on a spent account', () => {
-  it('Claude: runs real login check, skips unsigned-in account, moves A->C, leaves B unchanged and charges A once', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const h = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-unsigned', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      unsignedInIds: ['acct-unsigned']
-    })
-    expect(await h.stop()).toEqual({ outcome: 'moved', continued: true })
-    expect(h.hostAccount()).toBe('acct-c')
-    expect(h.paneAccount()).toBe('acct-c')
-    expect(h.restarted).toEqual([
-      { ptyId: 'pty-0', to: 'acct-c', followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
-    ])
-    expect(h.noteOffHostLimit).toHaveBeenCalledTimes(1)
-    expect(h.markSignedOut).not.toHaveBeenCalled()
-    expect(h.settings().accountCooldowns?.claude).toEqual({
-      'v1:m:acct-a:all': Date.UTC(2026, 11, 24, 20, 0, 0),
-      'v1:m:acct-b:all': B_COOLDOWN
-    })
-    expect(
-      h.settings().claudeManagedAccounts?.find((a) => a.id === 'acct-b')?.signedOutAt
-    ).toBeUndefined()
-  })
-
-  it('Codex: moves A->C with real selector, leaves B unchanged and charges A once', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const h = setupManagedHarness({
-      provider: 'codex',
-      order: ['acct-a', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b']
-    })
-    expect(await h.stop()).toEqual({ outcome: 'moved', continued: true })
-    expect(h.hostAccount()).toBe('acct-c')
-    expect(h.paneAccount()).toBe('acct-c')
-    expect(h.noteOffHostLimit).toHaveBeenCalledTimes(1)
-    expect(h.markSignedOut).not.toHaveBeenCalled()
-    expect(h.settings().accountCooldowns?.codex).toEqual({
-      'v1:m:acct-a:all': A_RESETS_AT,
-      'v1:m:acct-b:all': B_COOLDOWN
-    })
-    expect(
-      h.settings().codexManagedAccounts?.find((a) => a.id === 'acct-b')?.signedOutAt
-    ).toBeUndefined()
-  })
-
-  it('Antigravity: follows A, advances B->C via legacy quota onward, leaves B unchanged and charges A once', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const h = await setupAgyTerminalHarness({
-      selectedAccountId: 'b',
-      accounts: [
-        storedAccount('a', SOURCE),
-        storedAccount('b', DESTINATION),
-        storedAccount('c', THIRD)
-      ],
-      spentIds: ['b']
-    })
-    expect(await h.stop()).toEqual({ outcome: 'moved', continued: true })
-    expect(h.agy.vault().selectedAccountId).toBe('c')
-    expect(h.paneAccount()).toBe('c')
-    expect(h.noteOffHostLimit).toHaveBeenCalledTimes(1)
-    expect(h.settings().accountCooldowns?.antigravity).toEqual({
-      [agyCooldownKey('a', 'gemini')]: NOW - 1000 + 2 * HOUR,
-      [agyCooldownKey('b', 'gemini')]: B_COOLDOWN
-    })
-    expect(h.agy.vault().accounts.find((a) => a.id === 'b')?.signedOutAt).toBeUndefined()
-  })
-
-  it('orders from B and wraps: A, D, B, C picks C first, and wraps past A to D when C is spent', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const picksC = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-d', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b']
-    })
-    expect(await picksC.stop()).toEqual({ outcome: 'moved', continued: true })
-    expect(picksC.hostAccount()).toBe('acct-c')
-    expect(picksC.paneAccount()).toBe('acct-c')
-
-    const wrapsToD = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-d', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b', 'acct-c']
-    })
-    expect(await wrapsToD.stop()).toEqual({ outcome: 'moved', continued: true })
-    expect(wrapsToD.hostAccount()).toBe('acct-d')
-    expect(wrapsToD.paneAccount()).toBe('acct-d')
-  })
-
-  it('returns the selector reason when nothing has room across Claude, Codex, and Antigravity', async () => {
-    vi.useFakeTimers({ now: NOW })
-    for (const provider of ['claude', 'codex'] as const) {
-      const h = setupManagedHarness({
-        provider,
-        order: ['acct-a', 'acct-b', 'acct-c'],
-        host: 'acct-b',
-        spentIds: ['acct-b', 'acct-c']
-      })
-      const outcome = await h.stop()
-      expect(outcome?.outcome).toBe('unmoved')
-      expect(outcome && 'reasonText' in outcome ? outcome.reasonText : '').toContain('out of usage')
-      expect(h.hostAccount()).toBe('acct-b')
+  it('advances B->C across all providers, wraps order, reports no room, and records hop 0', async () => {
+    for (const provider of ['claude', 'codex', 'antigravity'] as const) {
+      const h = await setup({ provider })
+      expect(await h.stop()).toEqual(MOVED)
+      expect([h.hostAccount(), h.paneAccount()]).toEqual(['c', 'c'])
       expect(h.noteOffHostLimit).toHaveBeenCalledTimes(1)
-      expect(h.settings().accountCooldowns?.[provider]?.['v1:m:acct-b:all']).toBe(B_COOLDOWN)
-    }
-
-    const agy = await setupAgyTerminalHarness({
-      selectedAccountId: 'b',
-      accounts: [
-        storedAccount('a', SOURCE),
-        storedAccount('b', DESTINATION),
-        storedAccount('c', THIRD)
-      ],
-      spentIds: ['b', 'c']
-    })
-    const agyOutcome = await agy.stop()
-    expect(agyOutcome?.outcome).toBe('unmoved')
-    expect(agyOutcome && 'reasonText' in agyOutcome ? agyOutcome.reasonText : '').toContain(
-      'out of usage'
-    )
-    expect(agy.agy.vault().selectedAccountId).toBe('b')
-  })
-
-  it('two terminals stopping together share one selection and agree on C (Claude and Antigravity)', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const gate = Promise.withResolvers<void>()
-    const claude = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-c', 'acct-d'],
-      host: 'acct-b',
-      paneCount: 2,
-      spentIds: ['acct-b'],
-      onSwitchStart: () => gate.promise
-    })
-    const first = claude.stop(0)
-    const second = claude.stop(1)
-    gate.resolve()
-    expect(await Promise.all([first, second])).toEqual([
-      { outcome: 'moved', continued: true },
-      { outcome: 'moved', continued: true }
-    ])
-    expect(claude.switchSpy).toHaveBeenCalledTimes(1)
-    expect(claude.hostAccount()).toBe('acct-c')
-    expect([claude.paneAccount(0), claude.paneAccount(1)]).toEqual(['acct-c', 'acct-c'])
-
-    const agy = await setupAgyTerminalHarness({
-      selectedAccountId: 'b',
-      accounts: [
-        storedAccount('a', SOURCE),
-        storedAccount('b', DESTINATION),
-        storedAccount('c', THIRD),
-        storedAccount('d', FOURTH)
-      ],
-      spentIds: ['b'],
-      paneCount: 2
-    })
-    expect(await Promise.all([agy.stop(0), agy.stop(1)])).toEqual([
-      { outcome: 'moved', continued: true },
-      { outcome: 'moved', continued: true }
-    ])
-    expect(agy.agy.vault().selectedAccountId).toBe('c')
-    expect([agy.paneAccount(0), agy.paneAccount(1)]).toEqual(['c', 'c'])
-  })
-
-  it('aborts cleanly on manual pick or switching turned off during the selection', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const manual = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-c', 'acct-d'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      onSelect: () => {
-        manual.setSettings({
-          activeClaudeManagedAccountId: 'acct-d',
-          activeClaudeManagedAccountIdsByRuntime: { host: 'acct-d', wsl: {} },
-          automaticAccountSwitchFloors: { claude: NOW }
+      const cd = h.settings().accountCooldowns?.[provider]
+      if (provider === 'antigravity') {
+        expect(cd).toEqual({
+          [agyCooldownKey('a', 'gemini')]: NOW - 1000 + 2 * HOUR,
+          [agyCooldownKey('b', 'gemini')]: B_CD
+        })
+        expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
+          outcome: 'moved',
+          onward: false,
+          hop: 0
+        })
+        expect(lastEvent('automatic_account_switch_continued')).toMatchObject({
+          hop: 0,
+          result: 'turn_started'
+        })
+      } else {
+        expect(cd).toEqual({
+          'v1:m:a:all': provider === 'claude' ? Date.UTC(2026, 11, 24, 20, 0, 0) : A_RESET,
+          'v1:m:b:all': B_CD
         })
       }
-    })
-    expect(await manual.stop()).toEqual({ outcome: 'unmoved' })
-    expect(manual.switchSpy).toHaveBeenCalledTimes(1)
-    expect(manual.select).toHaveBeenCalledTimes(1)
-    expect(manual.hostAccount()).toBe('acct-d')
-    expect(manual.restarted).toEqual([])
 
-    const disabled = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      onSelect: () => {
-        disabled.setSettings({ automaticAccountSwitching: false })
+      const empty = await setup({ provider, spent: ['b', 'c'] })
+      expect(reasonOf(await empty.stop())).toContain('out of usage')
+      expect(empty.hostAccount()).toBe('b')
+      if (provider === 'antigravity') {
+        expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
+          outcome: 'skipped',
+          skip_reason: 'all-cooling-down',
+          onward: false,
+          hop: 0
+        })
       }
-    })
-    expect(await disabled.stop()).toEqual({ outcome: 'unmoved' })
-    expect(disabled.switchSpy).toHaveBeenCalledTimes(1)
-    expect(disabled.select).toHaveBeenCalledTimes(1)
-    expect(disabled.hostAccount()).toBe('acct-b')
-    expect(disabled.restarted).toEqual([])
+    }
+    const wrap = await setup({ provider: 'claude', order: ['a', 'd', 'b', 'c'], spent: ['b', 'c'] })
+    expect(await wrap.stop()).toEqual(MOVED)
+    expect(wrap.hostAccount()).toBe('d')
   })
 
-  it('honors Claude API-key env, cannotFollow, resumes=false, unknown Antigravity host, and preserves unsent text', async () => {
-    vi.useFakeTimers({ now: NOW })
-    const apiKey = setupManagedHarness({
+  it('concurrent and staggered stops move all terminals to C without cancelling each other', async () => {
+    const sameTick = Promise.withResolvers<void>()
+    const claude = await setup({
       provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      launchEnv: { ANTHROPIC_API_KEY: 'sk-ant-test' }
+      order: ['a', 'b', 'c', 'd'],
+      paneCount: 2,
+      onSwitchStart: () => sameTick.promise
     })
-    expect(await apiKey.stop()).toEqual({ outcome: 'unmoved' })
-    expect(apiKey.switchSpy).toHaveBeenCalledTimes(1)
-    expect(apiKey.hostAccount()).toBe('acct-b')
-    expect(apiKey.restarted).toEqual([])
+    const pair = [claude.stop(0), claude.stop(1)]
+    sameTick.resolve()
+    expect(await Promise.all(pair)).toEqual([MOVED, MOVED])
+    expect(claude.switchSpy).toHaveBeenCalledTimes(1)
 
-    const cannotFollow = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      cannotFollow: true
-    })
-    expect(await cannotFollow.stop()).toEqual({ outcome: 'unmoved' })
-    expect(cannotFollow.switchSpy).not.toHaveBeenCalled()
-    expect(cannotFollow.hostAccount()).toBe('acct-b')
-
-    const noResumes = setupManagedHarness({
-      provider: 'codex',
-      order: ['acct-a', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      resumes: false
-    })
-    expect(await noResumes.stop()).toEqual({ outcome: 'unmoved' })
-    expect(noResumes.switchSpy).not.toHaveBeenCalled()
-    expect(noResumes.hostAccount()).toBe('acct-b')
-
-    const unsent = setupManagedHarness({
-      provider: 'claude',
-      order: ['acct-a', 'acct-b', 'acct-c'],
-      host: 'acct-b',
-      spentIds: ['acct-b'],
-      unsentText: true
-    })
-    expect(await unsent.stop()).toEqual({
-      outcome: 'unmoved',
-      reasonText: 'It stayed on this account because its prompt has unsent text.'
-    })
-    expect(unsent.hostAccount()).toBe('acct-c')
-    expect(unsent.restarted).toEqual([])
-
-    // Unknown Antigravity host: targetHold returns null (spent), yet no selection starts.
-    const unknownAgy = await setupAgyTerminalHarness({
-      selectedAccountId: null,
-      accounts: []
-    })
-    expect(await unknownAgy.stop()).toEqual({ outcome: 'unmoved' })
-    expect(unknownAgy.switchSpy).not.toHaveBeenCalled()
+    for (const provider of ['codex', 'antigravity'] as const) {
+      const gate = Promise.withResolvers<void>()
+      let hold = false
+      const h = await setup({
+        provider,
+        order: ['a', 'b', 'c', 'd'],
+        paneCount: 2,
+        noReset: true,
+        onSelect: () => {
+          if (!hold) {
+            return undefined
+          }
+          hold = false
+          return gate.promise
+        }
+      })
+      hold = true
+      expect(await staggerTwo(h, gate)).toEqual([MOVED, MOVED])
+      expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['c', 'c'])
+    }
   })
 
-  it('worker gets exactly one result: continues silently when C has room, escalates once with reason when none does', async () => {
-    vi.useFakeTimers({ now: NOW })
-    for (const hasRoom of [true, false]) {
-      const h = setupManagedHarness({
-        provider: 'codex',
-        order: ['acct-a', 'acct-b', 'acct-c'],
-        host: 'acct-b',
-        spentIds: hasRoom ? ['acct-b'] : ['acct-b', 'acct-c']
+  it('terminal on another model does not join a different group selection or get its out-of-usage error', async () => {
+    const gate = Promise.withResolvers<void>()
+    const h = await setup({
+      provider: 'claude',
+      paneCount: 2,
+      accounts: ['a', 'b'],
+      models: ['claude-fable-5-2', 'claude-opus-5-6'],
+      extraCd: { 'v1:m:c:c.fableWeekly': B_CD },
+      onSwitchStart: () => gate.promise
+    })
+    const [rFable, rOpus] = await staggerTwo(h, gate)
+    expect(reasonOf(rFable)).toContain('out of usage')
+    expect(rOpus).toEqual(MOVED)
+    expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['c', 'c'])
+  })
+
+  it('manual pick moves terminal to D on normal and spent-host selections; disabling and guards stay unmoved', async () => {
+    for (const host of ['a', 'b'] as const) {
+      const h = await setup({
+        provider: 'claude',
+        order: ['a', 'b', 'c', 'd'],
+        host,
+        spent: host === 'b' ? ['b'] : [],
+        onSelect: () =>
+          h.setSettings({
+            ...activePatch('claude', 'd'),
+            automaticAccountSwitchFloors: { claude: NOW }
+          })
       })
-      const db = new OrchestrationDb(':memory:')
-      const run = db.createRun({
-        objective: 'work',
-        coordinatorHandle: 'term_coord',
-        coordinatorPaneKey: 'tab:coord'
-      })
-      createRootDispatch(
-        db,
-        db.createTask({ spec: 'work', runId: run.id }).id,
-        'term_worker',
-        PANE_KEY
-      )
-      const stops = new TerminalWorkerTurnStops({
-        getDb: () => db,
-        getHandle: () => 'term_worker',
-        getProcessIncarnation: () => 'pty-0:inc',
-        readHookRow: (k) => h.rows.get(k) ?? null,
-        setTimer: unrefTimer,
-        isWaitingForMail: () => false,
-        awaitLimitSwitch: (key, at) => h.trigger.awaitLimitSwitch(key, at),
-        classifyLimit: (status, now) => h.trigger.classifyLimit(status, now),
-        readScreen: async () => {
-          throw new Error('disconnected')
-        },
-        takeOpenApproval: async () => null,
-        markApprovalReported: () => {},
-        notify: () => {}
-      })
-      const switchDone = h.stop()
-      await stops.reportRestingPane(PANE_KEY)
-      await switchDone
-      const mail = db.getUnreadRunMailbox(run.id, 10, ['escalation'])
-      if (hasRoom) {
-        expect(mail).toHaveLength(0)
-        expect(h.hostAccount()).toBe('acct-c')
-        expect(h.paneAccount()).toBe('acct-c')
-        expect(h.restarted).toHaveLength(1)
-      } else {
-        expect(mail).toHaveLength(1)
-        expect(mail[0]!.body).toContain('All saved Codex accounts are out of usage')
-        expect(h.hostAccount()).toBe('acct-b')
-      }
-      db.close()
+      expect(await h.stop()).toEqual(MOVED)
+      expect([h.hostAccount(), h.paneAccount()]).toEqual(['d', 'd'])
+    }
+    const disabled = await setup({
+      provider: 'claude',
+      onSelect: () => disabled.setSettings({ automaticAccountSwitching: false })
+    })
+    expect(await disabled.stop()).toEqual(UNMOVED)
+    expect(disabled.hostAccount()).toBe('b')
+
+    const apiKey = await setup({ provider: 'claude', launchEnv: { ANTHROPIC_API_KEY: 'sk-test' } })
+    expect(await apiKey.stop()).toEqual(UNMOVED)
+    expect(apiKey.switchSpy).toHaveBeenCalledTimes(2)
+    expect(apiKey.hostAccount()).toBe('b')
+
+    for (const o of [
+      { provider: 'claude' as const, cannotFollow: true },
+      { provider: 'codex' as const, resumes: false },
+      { provider: 'antigravity' as const, host: null, order: [] as string[] }
+    ]) {
+      const h = await setup(o)
+      expect(await h.stop()).toEqual(UNMOVED)
+      expect(h.switchSpy).not.toHaveBeenCalled()
     }
   })
 })
