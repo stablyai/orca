@@ -86,24 +86,27 @@ export function foldBotGroupPeerExchanges(
 
   const byId = new Map(rows.map((row) => [row.id, row]))
   const placed = new Set(inPlace.map(({ id }) => id))
-  const leadsOut = new Set<BotGroupTurn>()
   /** Members that read each other's replies go round in a loop, whose lines all stay. */
-  function loops(row: BotGroupRoomRow, turn: BotGroupTurn): boolean {
-    const passed = new Set([turn])
-    let seat = next({ row, turn })
-    while (seat && !passed.has(seat.turn) && !leadsOut.has(seat.turn)) {
-      passed.add(seat.turn)
+  const looped = new Set<BotGroupTurn>()
+  const walked = new Set<BotGroupTurn>()
+  for (const row of rows) {
+    const turn = peerMailTurn(row)
+    const way: BotGroupTurn[] = []
+    let seat: Seat | undefined = turn && { row, turn }
+    while (seat && !walked.has(seat.turn)) {
+      walked.add(seat.turn)
+      way.push(seat.turn)
       seat = next(seat)
     }
-    if (!seat || leadsOut.has(seat.turn)) {
-      passed.forEach((each) => leadsOut.add(each))
+    const back = seat ? way.indexOf(seat.turn) : -1
+    if (back !== -1) {
+      way.slice(back).forEach((each) => looped.add(each))
     }
-    return seat?.turn === turn
   }
   const staying = new Set(
     rows.filter((row) => {
       const turn = peerMailTurn(row)
-      return !turn || placed.has(row.id) || loops(row, turn)
+      return !turn || placed.has(row.id) || looped.has(turn)
     })
   )
   /** Reads of a request that stays: one running, failed, or on a page not loaded yet. */

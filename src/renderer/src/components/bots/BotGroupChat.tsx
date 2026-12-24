@@ -159,7 +159,7 @@ export function BotGroupChat({
     isVisible,
     disableReaderAnchor: true
   })
-  const fold = nextBotGroupFold(lastFold, messages, follow.showJump)
+  const fold = nextBotGroupFold(lastFold, messages, !follow.following)
   if (fold !== lastFold) {
     setLastFold(fold)
   }

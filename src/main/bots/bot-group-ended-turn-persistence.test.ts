@@ -135,6 +135,111 @@ function seedGroup(groups: ReturnType<typeof openRuntime>['groups'], id = 'room-
   })
 }
 
+const said = (text: string): AgentJournalItemBody => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text }]
+})
+
+/** The owner's post `open`, on which Scout asked Peer and now reads its reply. */
+function seedExchange(groups: ReturnType<typeof openRuntime>['groups']) {
+  const groupId = 'room-1'
+  seedGroup(groups)
+  const PEER = 'bot-group-member-peer'
+  const room = groups.store.get(groupId)
+  groups.store.put({ ...room, members: [...room.members, { botId: 'bot-1', sessionId: PEER }] })
+  const post = (id: string) =>
+    groups.store.append({
+      id,
+      groupId,
+      author: { kind: 'owner' },
+      text: 'Plan the release',
+      createdAt: 10,
+      turns: [{ ...TURN, operationId: id }]
+    })
+  const { sequence } = post('open')
+  const runId = db.createRun({
+    objective: 'o',
+    coordinatorHandle: 'term_c',
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: null
+  }).id
+  const message = { runId, subject: 'When?', from: `orca_session_id:${SESSION}` }
+  const scope = { id: groupId, rootRequestId: 'open', rootSequence: sequence }
+  const asked = db.admitBotRequest({
+    rootKey: 'open',
+    fromBotId: 'bot-0',
+    toBotId: 'bot-1',
+    purpose: 'question',
+    depth: 1,
+    record: JSON.stringify({
+      purpose: 'question',
+      fromBotId: 'bot-0',
+      fromBotName: 'Scout',
+      toBotId: 'bot-1',
+      toBotName: 'Peer',
+      askers: [{ kind: 'owner' }],
+      request: 'Plan the release',
+      conversation: null,
+      group: { ...scope, sourceSessionId: SESSION, targetSessionId: PEER }
+    }),
+    message: { ...message, to: `orca_session_id:${PEER}`, type: 'question' }
+  })
+  if (asked.kind !== 'sent') {
+    throw new Error('The request was not admitted.')
+  }
+  const deliver = (sessionId: string, operationId: string, messageId: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only the notice's session, operation and mail ids.
+    reserveGroupMailTurn(groups, {
+      sessionId,
+      operationId,
+      body: { from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } } }
+    } as never)
+  deliver(PEER, 'asked', asked.message.id)
+  const line = groups.store.operationMessage('asked')!
+  groups.store.update({
+    ...line,
+    turns: [{ ...line.turns[0]!, reply: null, answer: 'Thursday', outcome: 'success' }]
+  })
+  const reply = db.insertMessage({
+    ...message,
+    from: `orca_session_id:${PEER}`,
+    to: `orca_session_id:${SESSION}`,
+    threadId: asked.message.id,
+    replyTo: asked.message.id,
+    payload: botAnswerPayload(db, asked.message)
+  })
+  deliver(SESSION, 'read', reply.id)
+  return post
+}
+
+function steer(
+  snapshot: ReturnType<typeof turnSnapshot>,
+  clientMessageId: string,
+  row: number,
+  turnItemId: string
+) {
+  snapshot.submissions.push(
+    journalSubmission({
+      clientMessageId,
+      providerItemId: snapshot.items[row]!.itemId,
+      answeredInTurn: { via: 'steer', turnItemId }
+    })
+  )
+}
+
+/** The room as a reader opens it after a restart. */
+function reopenedRoom() {
+  db.close()
+  return foldBotGroupPeerExchanges(readBotGroup(openRuntime().groups, 'room-1').messages).map(
+    ({ id, turns, exchanges }) => ({
+      operation: turns[0]!.operationId,
+      reply: turns[0]!.reply,
+      folded: exchanges?.get(id)?.map((row) => row.turns[0]?.operationId)
+    })
+  )
+}
+
 describe('ended group turn persistence and bounded room reads', () => {
   it('recovers each follow-up boundary when the turn ended before its reply was saved', async () => {
     const { groups } = openRuntime()
@@ -231,81 +336,9 @@ describe('ended group turn persistence and bounded room reads', () => {
 
   it('folds a peer exchange into the answer that read it, by links saved as mail lands and turns end', async () => {
     const { groups } = openRuntime()
-    seedGroup(groups)
-    const groupId = 'room-1'
-    const PEER = 'bot-group-member-peer'
-    const room = groups.store.get(groupId)
-    groups.store.put({ ...room, members: [...room.members, { botId: 'bot-1', sessionId: PEER }] })
-    const post = (id: string) =>
-      groups.store.append({
-        id,
-        groupId,
-        author: { kind: 'owner' },
-        text: 'Plan the release',
-        createdAt: 10,
-        turns: [{ ...TURN, operationId: id }]
-      })
-    const { sequence } = post('open')
-    const runId = db.createRun({
-      objective: 'o',
-      coordinatorHandle: 'term_c',
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: null
-    }).id
-    const message = { runId, subject: 'When?', from: `orca_session_id:${SESSION}` }
-    const scope = { id: groupId, rootRequestId: 'open', rootSequence: sequence }
-    const asked = db.admitBotRequest({
-      rootKey: 'open',
-      fromBotId: 'bot-0',
-      toBotId: 'bot-1',
-      purpose: 'question',
-      depth: 1,
-      record: JSON.stringify({
-        purpose: 'question',
-        fromBotId: 'bot-0',
-        fromBotName: 'Scout',
-        toBotId: 'bot-1',
-        toBotName: 'Peer',
-        askers: [{ kind: 'owner' }],
-        request: 'Plan the release',
-        conversation: null,
-        group: { ...scope, sourceSessionId: SESSION, targetSessionId: PEER }
-      }),
-      message: { ...message, to: `orca_session_id:${PEER}`, type: 'question' }
-    })
-    if (asked.kind !== 'sent') {
-      throw new Error('The request was not admitted.')
-    }
-    const deliver = (sessionId: string, operationId: string, messageId: string) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only the notice's session, operation and mail ids.
-      reserveGroupMailTurn(groups, {
-        sessionId,
-        operationId,
-        body: { from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } } }
-      } as never)
-    deliver(PEER, 'asked', asked.message.id)
-    const line = groups.store.operationMessage('asked')!
-    groups.store.update({
-      ...line,
-      turns: [{ ...line.turns[0]!, reply: null, answer: 'Thursday', outcome: 'success' }]
-    })
-    const reply = db.insertMessage({
-      ...message,
-      from: `orca_session_id:${PEER}`,
-      to: `orca_session_id:${SESSION}`,
-      threadId: asked.message.id,
-      replyTo: asked.message.id,
-      payload: botAnswerPayload(db, asked.message)
-    })
-    deliver(SESSION, 'read', reply.id)
+    const post = seedExchange(groups)
     post('lunch')
-
     // Scout answers with the reply it read, then its owner's next post joins the same turn.
-    const said = (text: string): AgentJournalItemBody => ({
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text }]
-    })
     const snapshot = turnSnapshot(
       'open',
       { outcome: 'success' },
@@ -314,30 +347,61 @@ describe('ended group turn persistence and bounded room reads', () => {
       said('And lunch?'),
       say('Noon')
     )
-    for (const [clientMessageId, row] of [
-      ['read', 2],
-      ['lunch', 4]
-    ] as const) {
-      snapshot.submissions.push(
-        journalSubmission({
-          clientMessageId,
-          providerItemId: snapshot.items[row]!.itemId,
-          answeredInTurn: { via: 'steer', turnItemId: 'open' }
-        })
-      )
-    }
+    steer(snapshot, 'read', 2, 'open')
+    steer(snapshot, 'lunch', 4, 'open')
     journal.mockResolvedValueOnce({ snapshot })
     await noteBotGroupMemberReply(groups.runtime, SESSION, 'open')
 
-    db.close()
-    const shown = foldBotGroupPeerExchanges(readBotGroup(openRuntime().groups, groupId).messages)
-    expect(shown.map(({ id, turns }) => [id, turns[0]?.reply])).toEqual([
-      ['open', 'Release on Thursday'],
-      ['lunch', 'Noon']
+    expect(reopenedRoom()).toEqual([
+      { operation: 'open', reply: 'Release on Thursday', folded: ['asked', 'read'] },
+      { operation: 'lunch', reply: 'Noon', folded: undefined }
     ])
-    expect(shown[0]?.exchanges?.get('open')?.map(({ turns }) => turns[0]?.operationId)).toEqual([
-      'asked',
-      'read'
+  })
+
+  it('leaves a peer exchange in the room when the asker said nothing after reading the reply', async () => {
+    const { groups } = openRuntime()
+    seedExchange(groups)
+    const snapshot = turnSnapshot(
+      'open',
+      { outcome: 'success' },
+      say('Friday, I think'),
+      said('Peer replied')
+    )
+    steer(snapshot, 'read', 3, 'open')
+    journal.mockResolvedValueOnce({ snapshot })
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'open')
+
+    expect(reopenedRoom()).toEqual([
+      { operation: 'open', reply: 'Friday, I think', folded: undefined },
+      { operation: 'asked', reply: null, folded: undefined },
+      { operation: 'read', reply: null, folded: undefined }
+    ])
+  })
+
+  it('folds a peer exchange into an answer that was cut after reading it and carried on', async () => {
+    const { groups } = openRuntime()
+    seedExchange(groups)
+    const cut = turnSnapshot(
+      'open',
+      { outcome: 'failure' },
+      say('Asking Peer'),
+      said('Peer replied')
+    )
+    steer(cut, 'read', 3, 'open')
+    journal.mockResolvedValueOnce({ snapshot: cut })
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'open')
+
+    const carriedOn = turnSnapshot('go-on', { outcome: 'success' }, say('Release on Thursday'))
+    const [send] = carriedOn.submissions
+    const snapshot = {
+      items: [...cut.items, ...carriedOn.items],
+      submissions: [...cut.submissions, { ...send!, origin: 'host' as const }]
+    }
+    journal.mockResolvedValueOnce({ snapshot })
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'go-on')
+
+    expect(reopenedRoom()).toEqual([
+      { operation: 'open', reply: 'Release on Thursday', folded: ['asked', 'read'] }
     ])
   })
 

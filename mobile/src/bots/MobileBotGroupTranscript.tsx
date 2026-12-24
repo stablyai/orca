@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -64,9 +64,21 @@ export function MobileBotGroupTranscript({
   const t = useMobileTranslation()
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
-  const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
-  const { showJumpToTail: away, releaseFollow: leaveTail } = tail
-  const reader = useMemo(() => ({ away, leaveTail }), [away, leaveTail])
+  const [following, setFollowing] = useState(true)
+  const tail = useMobileNativeChatTailFollow({
+    scopeKey: roomId,
+    hasItems,
+    onFollowingChange: setFollowing
+  })
+  const { releaseFollow } = tail
+  const { isFollowing } = tail.pageListProps
+  // A discussion opened by hand stopped the follow, so closing it at the end takes it up again.
+  const heldByDiscussion = useRef(false)
+  const leaveTail = useCallback(() => {
+    heldByDiscussion.current ||= isFollowing()
+    releaseFollow()
+  }, [isFollowing, releaseFollow])
+  const reader = useMemo(() => ({ away: !following, leaveTail }), [following, leaveTail])
   const attach = tail.listProps.ref
   // Where the view last was, to place its end again when the room grows without a scroll.
   const view = useRef({ offset: 0, height: 0 })
@@ -133,9 +145,13 @@ export function MobileBotGroupTranscript({
             onContentSizeChange={(width, height) => {
               tail.pinToTailAfterContentResize(width, height)
               // A discussion opened by hand pushes the end away under a reader who stays put.
-              if (!tail.pageListProps.isFollowing()) {
+              if (!isFollowing()) {
                 const { offset, height: shown } = view.current
-                tail.pageListProps.onEndDistance(height - offset - shown, false)
+                const fromEnd = height - offset - shown
+                tail.pageListProps.onEndDistance(fromEnd, heldByDiscussion.current && fromEnd <= 1)
+              }
+              if (isFollowing()) {
+                heldByDiscussion.current = false
               }
             }}
             onLayout={(event) => {
