@@ -6730,10 +6730,6 @@
             "remaining": "残り {{value0}}%",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "使用量がコンパクト表示になりました",
-            "compactBody": "プロバイダーごとに主要な指標を1つ表示します。より多くの上限を表示するには、使用量メニューで「<detailed>詳細</detailed>」を選択してください。"
-          },
           "usageUnitLabel": {
             "used": "使用済み",
             "remaining": "残り"
@@ -6755,13 +6751,9 @@
             "loadingUsage": "使用量を読み込み中…",
             "usageUnavailable": "使用量を取得できません",
             "noUsageData": "使用量データなし",
-            "detailed": "詳細",
-            "compact": "コンパクト",
             "notChecked": "使用量データはまだありません",
             "earlierReading": "{{time}} 時点の以前の値",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
-            "resetsIn": "{{duration}}後にリセット",
-            "resetsNow": "今リセット",
             "refreshProvider": "{{provider}} の使用状況を更新",
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
@@ -6966,8 +6958,7 @@
             "title": "使用量オプション",
             "machine": "マシン",
             "unreachable": "接続できません",
-            "show": "表示",
-            "view": "表示形式"
+            "show": "表示"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "アクティブ",

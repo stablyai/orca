@@ -8284,13 +8284,9 @@
             "loadingUsage": "Загрузка данных об использовании…",
             "usageUnavailable": "Данные об использовании недоступны",
             "noUsageData": "Нет данных об использовании",
-            "detailed": "Подробно",
-            "compact": "Компактно",
             "notChecked": "Данных пока нет",
             "earlierReading": "Более ранние данные: {{time}}",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
-            "resetsIn": "Сброс через {{duration}}",
-            "resetsNow": "Сброс сейчас",
             "refreshProvider": "Обновить данные об использовании {{provider}}",
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
@@ -8389,10 +8385,6 @@
             "checkLabelCount_other": "Нужно проверить {{count}} агента",
             "checkLabelCount_few": "Нужно проверить {{count}} агента",
             "checkLabelCount_many": "Нужно проверить {{count}} агентов"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Вид данных об использовании стал компактным",
-            "compactBody": "Один основной показатель на провайдера. Выберите <detailed>Подробно</detailed> в меню использования, чтобы увидеть больше лимитов."
           },
           "usageUnitLabel": {
             "used": "Использовано",
@@ -8527,8 +8519,7 @@
             "title": "Параметры использования",
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",
-            "show": "Показать",
-            "view": "Вид"
+            "show": "Показать"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Активный",

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
 import { UsageRosterPanel } from './UsageRosterPanel'
@@ -16,7 +16,16 @@ vi.mock('./usage-meter', () => ({
   UsageBar: () => null,
   UsageValue: () => null
 }))
-afterEach(cleanup)
+const HOUR = 3_600_000
+const NOW = Date.UTC(2026, 11, 24, 12)
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 it('does not mount account drill-ins while the owner cannot provide account actions', () => {
   function Panel({ available }: { available: boolean }) {
@@ -172,8 +181,7 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
   expect(document.querySelector('[data-switcher="antigravity"]')).not.toBeNull()
 })
 
-const HOUR = 3_600_000
-const RESET = Date.now() + 40.5 * HOUR
+const RESET = NOW + 40.5 * HOUR
 const limit = (usedPercent: number, windowMinutes: number, resetsAt = RESET): RateLimitWindow => ({
   usedPercent,
   windowMinutes,
@@ -188,7 +196,7 @@ const agent = (
   status: 'ok',
   session: null,
   weekly: null,
-  updatedAt: Date.now(),
+  updatedAt: NOW,
   error: null,
   ...extra
 })
