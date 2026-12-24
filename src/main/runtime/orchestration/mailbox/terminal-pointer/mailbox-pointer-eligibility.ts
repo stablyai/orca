@@ -118,6 +118,7 @@ export function selectOrchestrationPointerOwnership(
   input: PointerSelection & {
     /** Only these types, by the typed inbox index. */
     types?: MessageType[]
+    urgentOnly?: boolean
     /** The previous page's last sequence. */
     afterSequence?: number
   }
@@ -128,6 +129,7 @@ export function selectOrchestrationPointerOwnership(
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
   return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
     ...pointerExclusions(input, held?.messageIds),
+    urgentOnly: input.urgentOnly,
     afterSequence: input.afterSequence,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })

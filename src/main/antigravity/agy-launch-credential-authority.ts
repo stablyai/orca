@@ -8,6 +8,7 @@ import { open, realpath as realpathAsync } from 'node:fs/promises'
 import { isAbsolute, posix, win32 } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
+  antigravityStoreFollowsKeychainLock,
   antigravityUsesFileStoreAsync,
   forcesAntigravityFileStore
 } from './native-file-credentials'
@@ -203,6 +204,8 @@ export function agySharesHostCredentialInputs(
     homePath === vaultHome &&
     forcesAntigravityFileStore(env, platform) ===
       forcesAntigravityFileStore(process.env, platform) &&
+    antigravityStoreFollowsKeychainLock(env, platform) ===
+      antigravityStoreFollowsKeychainLock(process.env, platform) &&
     antigravityUnifiedLoginEnabled(env, platform) ===
       antigravityUnifiedLoginEnabled(process.env, platform) &&
     (platform !== 'linux' ||

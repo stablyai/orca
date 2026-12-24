@@ -7,7 +7,6 @@ import {
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -30,6 +29,7 @@ import {
 } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 import { PairedServerUpdateRequiredRemovalError } from '../../../../../../shared/worktree/removal/removal'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
 type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
@@ -63,7 +63,7 @@ export async function capturePairedRemoval(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   hostId: ExecutionHostId | null,
   worktreeId: string,
-  get?: WorktreeSliceGet
+  get?: AppStoreGet
 ) {
   const id = runtimeEnvironmentPairingId(target.environmentId)
   if (!hostId || !id) {
@@ -112,7 +112,7 @@ export async function capturePairedRemoval(
 
 /** The row on the confirmed host only — a same-id row elsewhere must not stand in for it. */
 export function findWorktreeOnConfirmedHost(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null
 ): PreservedBranchWorktree {
@@ -133,8 +133,8 @@ export function findWorktreeOnConfirmedHost(
 
 /** Prune only confirmed host row when a twin survives, retaining its branch follow-up. Still destroy the deleted workspace’s unshared VM or billing continues; no terminal teardown here races relay disposal. */
 export async function completeSameIdHostScopedRemoval(args: {
-  set: WorktreeSliceSet
-  get: WorktreeSliceGet
+  set: AppStoreSet
+  get: AppStoreGet
   worktreeId: string
   requiredExecutionHostId: ExecutionHostId
   removalResult: RemoveWorktreeResult | undefined
