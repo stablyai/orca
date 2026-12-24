@@ -8737,7 +8737,7 @@
         "card": {
           "byYou": "sizin tarafınızdan",
           "byAnotherAgent": "başka bir ajan tarafından",
-          "inChat": "{{chat}} sohbetinde",
+          "inChat": "Sohbet: {{chat}}",
           "newStatus": "Yeni · {{status}}",
           "forOwner": "{{name}} için",
           "commented": "Yorum eklendi · {{status}}",

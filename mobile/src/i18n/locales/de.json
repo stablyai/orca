@@ -8116,6 +8116,7 @@
         "card": {
           "byYou": "von dir",
           "byAnotherAgent": "von einem anderen Agenten",
+          "inChat": "Chat: {{chat}}",
           "newStatus": "Neu · {{status}}",
           "forOwner": "für {{name}}",
           "commented": "Kommentiert · {{status}}",

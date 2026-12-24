@@ -8487,7 +8487,7 @@
           "byAnotherAgent": "изменено другим агентом",
           "inChat": "в чате «{{chat}}»",
           "newStatus": "Новый · {{status}}",
-          "forOwner": "для {{name}}",
+          "forOwner": "владелец: {{name}}",
           "commented": "Добавлен комментарий · {{status}}",
           "linkedTo": "Добавлена связь с «{{name}}» · {{status}}",
           "linked": "Добавлена связь · {{status}}",
