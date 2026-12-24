@@ -3,6 +3,8 @@ import { listEnvironments } from '../../../../shared/remote-runtime/host-store/r
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
 import { watchFileAcrossReplacement } from '../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
+import { onRuntimeEnvironmentRemoved } from './runtime-environment-removal-hooks'
+import { readSavedRuntimeEnvironmentIds } from './runtime-environment-saved-ids'
 
 type PreferenceStore = Pick<Store, 'getSettings' | 'updateSettings'>
 
@@ -38,6 +40,17 @@ export async function readSettingsWithRuntimeEnvironmentPreference(
   return reconcileRuntimeEnvironmentPreference(store, environments)
 }
 
+function pruneDirectPreferences(store: PreferenceStore, keep: (id: string) => boolean): void {
+  const ids = store.getSettings()?.pairedRuntimeDirectServerIds
+  if (!Array.isArray(ids) || !ids.length) {
+    return
+  }
+  const retained = ids.filter(keep)
+  if (retained.length !== ids.length) {
+    store.updateSettings({ pairedRuntimeDirectServerIds: retained }, { notifyListeners: true })
+  }
+}
+
 // Bound renderer staleness when the registry is created or replaced without a native watch event.
 const REGISTRY_REBIND_SWEEP_MS = 30_000
 
@@ -47,9 +60,21 @@ export function watchRuntimeEnvironmentPreference(
   // Renderers cache the catalog; CLI edits reach them only through this watch.
   onRegistryChanged: () => void = () => {}
 ): () => void {
+  const stopRemoval = onRuntimeEnvironmentRemoved((removed) => {
+    pruneDirectPreferences(store, (id) => id !== removed)
+  })
+  let stopped = false
   const repairPreference = async (): Promise<void> => {
     try {
       await readSettingsWithRuntimeEnvironmentPreference(store, userDataPath)
+      // CLI removals have no in-process event. Never apply an old registry to a newer selection.
+      const ids = store.getSettings()?.pairedRuntimeDirectServerIds
+      if (ids?.length) {
+        const saved = await readSavedRuntimeEnvironmentIds(userDataPath)
+        if (!stopped && saved && ids === store.getSettings().pairedRuntimeDirectServerIds) {
+          pruneDirectPreferences(store, (id) => saved.has(id))
+        }
+      }
     } catch (error) {
       console.warn('[runtime-environments] Active Server preference repair failed:', error)
     }
@@ -65,6 +90,8 @@ export function watchRuntimeEnvironmentPreference(
     'Active Server preference'
   )
   return () => {
+    stopped = true
+    stopRemoval()
     clearImmediate(initialCheck)
     stopRegistryWatch()
   }
