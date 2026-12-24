@@ -32,7 +32,8 @@ type ClearFloorState = {
  * A sent /clear fades the transcript at once: the host stops the old agent before its divider lands. */
 export function useNativeChatContextClearFloor(
   epoch: string | null,
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  liveWhileHistorical?: readonly AgentJournalRenderItem[]
 ): {
   rows: readonly AgentJournalRenderItem[]
   clearing: boolean
@@ -45,6 +46,11 @@ export function useNativeChatContextClearFloor(
   // A streaming reply never moves the /clear floor, so its text revisions keep this memo.
   const clearRows = rowsBesideStreamedText(items)
   const latest = useMemo(() => latestAgentSessionContextClearSequence(clearRows), [clearRows])
+  const liveRows = liveWhileHistorical ? rowsBesideStreamedText(liveWhileHistorical) : undefined
+  const liveLatest = useMemo(
+    () => (liveRows ? latestAgentSessionContextClearSequence(liveRows) : undefined),
+    [liveRows]
+  )
   const [state, setState] = useState<ClearFloorState>(() => ({
     epoch,
     floor: latest,
@@ -70,7 +76,16 @@ export function useNativeChatContextClearFloor(
     // A new journal (first read, rewind, or chat swap) starts with its own clear floor and 0 live clears.
     current = { epoch, floor: latest, fading: null, fadedSince: null, clears: 0, sent: null }
     setState(current)
-  } else if (latest > (state.fading ?? state.floor)) {
+  } else if (liveLatest !== undefined && liveLatest > state.floor) {
+    current = {
+      ...state,
+      floor: liveLatest,
+      fading: null,
+      fadedSince: null,
+      sent: state.sent && liveLatest > state.sent.tail ? null : state.sent
+    }
+    setState(current)
+  } else if (liveLatest === undefined && latest > (state.fading ?? state.floor)) {
     // A divider past the press answers it, so the press stops hiding anything.
     const { sent } = state
     const answered = sent !== null && latest > sent.tail
@@ -122,7 +137,7 @@ export function useNativeChatContextClearFloor(
     }, [fadedSince, fading])
   )
 
-  const floor = current.floor
+  const floor = liveLatest === undefined ? current.floor : latest
   const rows = useMemo(() => streamedRowsFromFloor(items, floor), [floor, items])
   const conversationKey = useNativeChatConversationKey(epoch, current.clears)
   return {
