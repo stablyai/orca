@@ -3408,8 +3408,8 @@
           "cleanup": {
             "9d6e531da6": "L'espace de travail n'existe plus.",
             "changedSinceConfirmation": "L'espace de travail a changé après confirmation. Actualisez pour le passer en revue avant de le supprimer.",
-            "hostCollisionUpdateNamedServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour le supprimer en toute sécurité, mettez à jour Orca sur {{server}}.",
-            "hostCollisionUpdateServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour le supprimer en toute sécurité, mettez à jour Orca sur le serveur associé.",
+            "hostCollisionUpdateNamedServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour supprimer cet espace de travail en toute sécurité, mettez à jour Orca sur {{server}}.",
+            "hostCollisionUpdateServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour supprimer cet espace de travail en toute sécurité, mettez à jour Orca sur le serveur associé.",
             "hostCollision": "Erreur : cet espace de travail existe sur plusieurs hôtes au même chemin",
             "hostUnresolved": "Orca ne peut pas déterminer quel hôte possède cet espace de travail. Actualisez les projets et examinez-le à nouveau.",
             "gitStatusUnavailable": "Orca n'a pas pu vérifier le statut git de cet espace de travail. Réessayez, ou supprimez-le depuis la barre latérale propre à son hôte ou depuis la liste des projets.",
