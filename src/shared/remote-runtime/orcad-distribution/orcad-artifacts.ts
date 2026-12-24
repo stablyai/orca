@@ -90,7 +90,7 @@ export const ORCAD_NODE_PTY_JS_ARTIFACTS = [
   'lib/worker/conoutSocketWorker.js'
 ].map((file) => `${ORCAD_NODE_PTY_DIR}/${file}`)
 
-/** The prebuild slot's files (config/scripts/orcad-prebuild-slot-contents.mjs), relative to build/Release. */
+/** The prebuild slot's files (config/scripts/orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs), relative to build/Release. */
 export function orcadNodePtySlotFiles(target: string): string[] {
   if (isWindowsTarget(target)) {
     return [

@@ -2,7 +2,7 @@ const { readdirSync, openSync, readSync, closeSync, statSync } = require('node:f
 const { spawnSync } = require('node:child_process')
 const { join, relative } = require('node:path')
 
-// Gate bundled Linux binaries against Ubuntu 20.04 symbol floors to prevent native load crashes (#9902); see docs/reference/linux-glibc-compatibility.md.
+// Gate bundled Linux binaries against Ubuntu 20.04 symbol floors to prevent native load crashes (#9902).
 const MIN_GLIBC = Object.freeze([2, 31])
 
 // Gate glibc plus system libstdc++ ABI families; Orca bundles no C++ runtime for desktop.

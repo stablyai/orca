@@ -24,8 +24,7 @@ import type { MigrationUnsupportedPtyEntry } from '../../agent-status/contracts/
 import { parsePaneKey } from '../../workspace-layout/stable-pane-id'
 
 /** Attention priority: 1 Needs you; 2 recent unrequested Done; 3 Working; 4 stale evidence with a live PTY;
- * 5 Idle (including stopped/aged Done or stale without live PTY). Lower wins; ties use attention timestamps.
- * See docs/smart-worktree-order-redesign.md. */
+ * 5 Idle (including stopped/aged Done or stale without live PTY). Lower wins; ties use attention timestamps. */
 export type SmartClass = 1 | 2 | 3 | 4 | 5
 
 /** Per-sort resolution. Timestamps: needs-you entry start; Done completion; Working latest prior attention
