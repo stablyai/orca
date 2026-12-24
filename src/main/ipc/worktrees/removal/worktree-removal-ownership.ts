@@ -15,6 +15,7 @@ import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
 import { pruneWorktreePRRefreshAliases } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../../../runtime/workspaces/removal/worktree-removal-agent-trust-cleanup'
+import { maybePruneReviewHeadRefsAfterWorktreeDelete } from '../../../workspaces/removal/worktree-review-head-prune'
 import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
@@ -121,7 +122,8 @@ export function removeDeletedCheckoutMetadataAndTransientState(
   hostId?: ExecutionHostId,
   snapshotPruneBatchId?: string
 ): Promise<void> {
-  return removeWorktreeMetadataAndTransientState(
+  const meta = context.store.getWorktreeMeta(worktreeId)
+  const removal = removeWorktreeMetadataAndTransientState(
     context,
     worktreeId,
     hostId,
@@ -130,4 +132,6 @@ export function removeDeletedCheckoutMetadataAndTransientState(
       dropAgentTrust: true
     }
   )
+  const prune = maybePruneReviewHeadRefsAfterWorktreeDelete(context.store, worktreeId, meta, hostId)
+  return Promise.all([removal, prune]).then(() => {})
 }
