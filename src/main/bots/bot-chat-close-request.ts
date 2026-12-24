@@ -130,7 +130,6 @@ export async function closeBotChatOnRequest(
   } catch {
     return refused('Orca could not read its items. Try again.')
   }
-  // Read without loading the chat: loaded after a restart, it never counts as idle.
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
   }

@@ -16,10 +16,10 @@ import {
 } from './acp-provisional-failure-notices'
 import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import {
-  discardedCompactionFailures,
+  compactionResult,
+  resolveCompactionNotice,
   isAcpStatusOnly429,
-  recordCompactionFailure,
-  settleCompactionFailures
+  recordCompactionFailure
 } from '../turns/acp-compaction-failures'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -58,9 +58,13 @@ export class AcpPromptTurns {
   ) {}
 
   dispose(): void {
-    this.current?.compaction?.notices.dispose()
-    this.current?.compaction?.messageOrder?.clear()
-    this.current?.compaction?.endById?.clear()
+    const command = this.current?.compaction
+    if (command) {
+      command.notices.dispose()
+      command.messageOrder?.clear()
+      command.endById?.clear()
+      command.reports = undefined
+    }
   }
 
   failure(
@@ -148,48 +152,62 @@ export class AcpPromptTurns {
     const { extension, update } = input
     const mapped = extension?.disposition === 'map' ? extension : undefined
     const { compaction } = prompt
-    const { notices, completedId } = compaction
+    const { notices } = compaction
+    const result = compactionResult(compaction)
+    const distinct =
+      mapped?.commitOnlyOnFailure &&
+      update?.sessionUpdate === 'agent_message_chunk' &&
+      update.messageId &&
+      !compaction.messageOrder?.has(update.messageId)
     if (
       consumeEarlierCompactionChunk(compaction, update, mapped, this.dialect) ||
       (mapped?.provisionalFailure && notices.repeats(prompt.turn, update))
     ) {
       return []
     }
-    if (mapped?.provisionalFailure) {
-      compaction.completionAtNotice = completedId ?? null
+    const commit = (): [] => {
+      compaction.noticeOrder = undefined
+      for (const entry of notices.take(prompt.turn)) {
+        resolveCompactionNotice(compaction, entry.extension.failure, 'confirm')
+      }
+      return []
     }
     const { handled, held } = notices.resolve(
       { ...input, turn: prompt.turn },
       (entry) => {
+        if (!resolveCompactionNotice(compaction, entry.extension.failure, 'quote')) {
+          return []
+        }
         compaction.noticeOrder = undefined
         const appended = this.appendCompactionNoticeText(prompt, entry)
         notices.observeEmitted(prompt.turn, entry.standard.update, appended)
         return []
       },
-      () => {
-        this.settleCompactionNotices(prompt, true)
-        return []
-      }
+      commit
     )
-    if (handled) {
-      // Older OMP rejects with a status alone, even after streaming additional details.
-      if (held && mapped?.commitOnlyOnFailure && mapped.failure) {
-        recordCompactionFailure(compaction, mapped.failure, 'onRejection')
-      }
+    if (handled && mapped?.failure) {
+      const pending = mapped.commitOnlyOnFailure ? 'onRejection' : 'provisional'
+      // Only OMP's status-only 429 can confirm a new diagnostic inside an open line.
+      const inline = distinct ? 'inline' : 'quoted'
+      recordCompactionFailure(compaction, mapped.failure, held ? pending : inline)
       return []
     }
     if (
       (update?.sessionUpdate === 'compaction_update' && update.status === 'failed') ||
       (mapped?.end && acpStopReasonFailed(mapped.end.stopReason))
     ) {
-      this.settleCompactionNotices(prompt, true)
+      commit()
     }
     const consumed = absorbAcpCompactionFrame(prompt, mapped, update, this.dialect)
-    if (compaction.completedId !== completedId) {
-      const discarded = notices.take(prompt.turn)
+    const completed = compactionResult(compaction)
+    if (
+      completed &&
+      completed !== 'cancelled' &&
+      result !== completed &&
+      completed.reports === (compaction.reports?.length ?? 0)
+    ) {
+      compaction.noticeOrder = undefined
       notices.clearTurn(prompt.turn)
-      compaction.beforeCompletion = discardedCompactionFailures(discarded, compaction)
-      compaction.onRejection = undefined
     }
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
@@ -213,26 +231,6 @@ export class AcpPromptTurns {
     return absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
   }
 
-  private settleCompactionNotices(prompt: AcpPromptTurn, failed: boolean): void {
-    const compaction = prompt.compaction
-    if (!compaction) {
-      return
-    }
-    compaction.noticeOrder = undefined
-    for (const entry of compaction.notices.take(prompt.turn)) {
-      const { extension, standard } = entry
-      // A status-only rejection already includes these notices in arrival order.
-      if (extension.commitOnlyOnFailure && compaction.statusOnly429) {
-        continue
-      }
-      if (extension.commitOnlyOnFailure && !failed) {
-        this.appendCompactionNoticeText(prompt, entry)
-        continue
-      }
-      absorbAcpCompactionFrame(prompt, extension, standard.update, this.dialect)
-    }
-  }
-
   endCompaction(
     turn: string,
     ending: AcpTurnEnding,
@@ -242,9 +240,13 @@ export class AcpPromptTurns {
     if (!prompt?.compaction) {
       return undefined
     }
-    const failed = acpStopReasonFailed(ending.stopReason)
-    settleCompactionFailures(prompt.compaction, failed)
-    this.settleCompactionNotices(prompt, failed)
+    if (!acpStopReasonFailed(ending.stopReason)) {
+      for (const entry of prompt.compaction.notices.take(turn)) {
+        if (entry.extension.commitOnlyOnFailure) {
+          this.appendCompactionNoticeText(prompt, entry)
+        }
+      }
+    }
     return acpCompactionEnd({
       ...prompt,
       ...ending,

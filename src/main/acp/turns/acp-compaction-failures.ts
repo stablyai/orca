@@ -1,6 +1,6 @@
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { isProviderBillingRefusal } from '../acp-dialects/provider-billing-refusal'
-import type { PendingAcpFailureNotice } from '../timeline/acp-provisional-failure-notices'
+import type { CompactionUpdate } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
 import {
   mergeAcpTurnFailureEvidence,
@@ -8,14 +8,59 @@ import {
   type AcpTurnFailureReport
 } from './acp-turn-failure-evidence'
 
-type CompactionEvidence = {
-  failure?: AcpTurnFailureEvidence
-  onRejection?: AcpTurnFailureEvidence
+type Completion = { messages: number; reports: number }
+type Condition = 'confirmed' | 'provisional' | 'onRejection' | 'statusOnly429' | 'inline'
+type Report = { failure: AcpTurnFailureReport; condition: Condition }
+
+export type AcpCompactionFailures = {
+  startedId?: string
+  unopposed?: Completion
+  endById?: Map<string, Completion | 'cancelled'>
+  messageOrder?: Map<string, number>
+  completedThrough?: number
+  noticeOrder?: number
+  reports?: (Report | undefined)[]
+  pending?: WeakMap<AcpTurnFailureReport, number>
+  noticeThrough?: number
+  confirmedThrough?: number
+  textThrough?: number
+  statusOnly429?: true
 }
 
-export type AcpCompactionFailures = CompactionEvidence & {
-  statusOnly429?: true
-  beforeCompletion?: CompactionEvidence & { onSuccess?: AcpTurnFailureEvidence }
+export function compactionResult(
+  compaction: AcpCompactionFailures
+): Completion | 'cancelled' | undefined {
+  return compaction.startedId === undefined
+    ? compaction.unopposed
+    : compaction.endById?.get(compaction.startedId)
+}
+
+/** A completion may precede the start that identifies it as this command. */
+export function observeCompactionResult(
+  compaction: AcpCompactionFailures,
+  { status, compactionId }: CompactionUpdate
+): void {
+  if (status === 'in_progress') {
+    compaction.startedId = compactionId
+  } else if (status === 'cancelled' || status === 'completed') {
+    const ends = (compaction.endById ??= new Map())
+    if (status === 'cancelled') {
+      ends.set(compactionId, 'cancelled')
+    } else {
+      const completion = {
+        messages: compaction.messageOrder?.size ?? 0,
+        reports: compaction.reports?.length ?? 0
+      }
+      compaction.unopposed ??= completion
+      if (!ends.has(compactionId)) {
+        ends.set(compactionId, completion)
+      }
+    }
+  }
+  const result = compactionResult(compaction)
+  if (result && result !== 'cancelled') {
+    compaction.completedThrough = Math.max(compaction.completedThrough ?? 0, result.messages)
+  }
 }
 
 /** Older OMP sends the 429 status on the RPC and the provider's words in a reply. */
@@ -28,81 +73,89 @@ export function isAcpStatusOnly429(error: Error): boolean {
   )
 }
 
-// An explicit billing refusal supersedes a resetting quota and vice versa.
+// Keep a retry timer with its own diagnostic. A real permission or billing refusal supersedes it.
 export function mergeCompactionFailure(
   previous: AcpTurnFailureEvidence | undefined,
   report: AcpTurnFailureReport
 ): AcpTurnFailureEvidence {
-  const changedCause =
+  const replace =
     previous &&
-    (previous.usageLimited
-      ? report.stopReason === 'error' && isProviderBillingRefusal(report.failureDetail ?? '')
-      : !previous.notSignedIn &&
-        report.stopReason === 'rate_limit' &&
-        isProviderBillingRefusal(previous.text))
-  return mergeAcpTurnFailureEvidence(changedCause ? undefined : previous, report)
+    !previous.notSignedIn &&
+    !previous.modelNotSelected &&
+    (report.stopReason === 'rate_limit'
+      ? (report.usageLimit?.resetsAt !== undefined && report.failureDetail) ||
+        previous.predictionPermissionDenied ||
+        isProviderBillingRefusal(previous.text)
+      : previous.usageLimited &&
+        report.stopReason === 'error' &&
+        (report.predictionPermissionDenied || isProviderBillingRefusal(report.failureDetail ?? '')))
+  return mergeAcpTurnFailureEvidence(replace ? undefined : previous, report)
 }
 
-/** Track both possible outcomes until the final command ID is known. */
 export function recordCompactionFailure(
   compaction: AcpCompactionFailures,
-  report: AcpTurnFailureReport,
-  mode: 'confirmed' | 'onRejection' = 'confirmed'
+  failure: AcpTurnFailureReport,
+  condition: Condition | 'quoted' = 'confirmed'
 ): void {
-  function record(evidence: CompactionEvidence): void {
-    if (mode === 'onRejection' || (evidence.onRejection && !compaction.statusOnly429)) {
-      evidence.onRejection = mergeCompactionFailure(
-        evidence.onRejection ?? evidence.failure,
-        report
-      )
-    }
-    if (mode === 'confirmed') {
-      evidence.failure = mergeCompactionFailure(evidence.failure, report)
-    }
+  const reports = (compaction.reports ??= [])
+  if (condition === 'provisional' || condition === 'onRejection') {
+    const pending = (compaction.pending ??= new WeakMap())
+    pending.set(failure, reports.length)
+  } else if (condition === 'confirmed') {
+    compaction.confirmedThrough = reports.length
   }
-  record(compaction)
-  if (compaction.beforeCompletion) {
-    record(compaction.beforeCompletion)
-    if (mode === 'confirmed') {
-      compaction.beforeCompletion.onSuccess = compaction.beforeCompletion.failure
-    }
+  reports.push(condition === 'quoted' ? undefined : { failure, condition })
+  if (condition !== 'confirmed') {
+    compaction.noticeThrough = reports.length
   }
 }
 
-/** A later start can prove that a completion belonged to a different command. */
-export function discardedCompactionFailures(
-  notices: PendingAcpFailureNotice[],
-  { failure, onRejection }: CompactionEvidence
-): AcpCompactionFailures['beforeCompletion'] {
-  if (!notices.length && !onRejection) {
-    return undefined
+/** Quotes are text. A failed command confirms any still-pending provider diagnostics. */
+export function resolveCompactionNotice(
+  compaction: AcpCompactionFailures,
+  failure: AcpTurnFailureReport | undefined,
+  action: 'quote' | 'confirm'
+): boolean {
+  const index = failure && compaction.pending?.get(failure)
+  const { reports } = compaction
+  if (index === undefined || !reports) {
+    return true
   }
-  let onSuccess = failure
-  for (const { extension } of notices) {
-    if (!extension.failure) {
+  const result = compactionResult(compaction)
+  if (result && result !== 'cancelled' && index < result.reports) {
+    return false
+  }
+  const report = reports[index]
+  if (report && action === 'confirm') {
+    report.condition = 'confirmed'
+  } else if (report?.condition === 'onRejection') {
+    report.condition = 'statusOnly429'
+  } else {
+    reports[index] = undefined
+  }
+  return true
+}
+
+/** Settle in wire order once the matching command and actual RPC result are known. */
+export function settleCompactionFailures(
+  compaction: AcpCompactionFailures,
+  failed: boolean
+): AcpTurnFailureEvidence | undefined {
+  const result = compactionResult(compaction)
+  const recovered = result && result !== 'cancelled' ? result.reports : 0
+  let evidence: AcpTurnFailureEvidence | undefined
+  for (const [index, report] of (compaction.reports ?? []).entries()) {
+    if (
+      !report ||
+      (report.condition !== 'confirmed' && index < recovered) ||
+      (report.condition === 'statusOnly429' && !compaction.statusOnly429) ||
+      (report.condition === 'inline' &&
+        (!compaction.statusOnly429 || index < (compaction.textThrough ?? 0))) ||
+      (report.condition === 'onRejection' && !failed && index >= (compaction.confirmedThrough ?? 0))
+    ) {
       continue
     }
-    const previous = failure
-    failure = mergeCompactionFailure(previous, extension.failure)
-    if (!extension.commitOnlyOnFailure) {
-      onSuccess =
-        onSuccess === previous ? failure : mergeCompactionFailure(onSuccess, extension.failure)
-    }
+    evidence = mergeCompactionFailure(evidence, report.failure)
   }
-  return { onSuccess, failure, onRejection }
-}
-
-export function settleCompactionFailures(
-  compaction: AcpCompactionFailures & { startedId?: string; completedId?: string },
-  failed: boolean
-): void {
-  const { beforeCompletion, startedId, completedId, statusOnly429 } = compaction
-  compaction.beforeCompletion = undefined
-  if (beforeCompletion && startedId !== undefined && startedId !== completedId) {
-    compaction.failure = failed ? beforeCompletion.failure : beforeCompletion.onSuccess
-    compaction.onRejection = beforeCompletion.onRejection
-  }
-  if (statusOnly429 && compaction.onRejection) {
-    compaction.failure = compaction.onRejection
-  }
+  return evidence
 }

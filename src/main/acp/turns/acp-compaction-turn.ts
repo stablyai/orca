@@ -24,7 +24,10 @@ import {
 } from './acp-turn-failure-evidence'
 import type { AcpTurnFailures } from '../timeline/acp-turn-failures'
 import {
+  compactionResult,
   mergeCompactionFailure,
+  observeCompactionResult,
+  settleCompactionFailures,
   recordCompactionFailure,
   type AcpCompactionFailures
 } from './acp-compaction-failures'
@@ -38,15 +41,7 @@ export function acpCompactPrompt(instructions?: string, command?: string): Conte
 
 export type AcpCompaction = AcpCompactionFailures & {
   reply: string
-  startedId?: string
-  completedId?: string
-  endById?: Map<string, 'completed' | 'cancelled'>
-  // null means the notice preceded the first completion.
-  completionAtNotice?: string | null
-  messageOrder?: Map<string, number>
-  completedThrough?: number
-  continuedReply?: true
-  noticeOrder?: number
+  replayedText?: true
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -77,27 +72,33 @@ export function consumeEarlierCompactionChunk(
   if (!mapped?.provisionalFailure && (mapped?.failure || mapped?.failureDetail)) {
     return false
   }
+  if (
+    compaction.reports &&
+    !mapped?.provisionalFailure &&
+    update.sessionUpdate === 'agent_message_chunk' &&
+    update.content.type === 'text' &&
+    update.content.text.trim()
+  ) {
+    compaction.textThrough = compaction.reports.length
+  }
   const id = update.messageId
   const messages = (compaction.messageOrder ??= new Map())
   const order = id ? (messages.get(id) ?? messages.size) : messages.size
   if (id && order === messages.size) {
     messages.set(id, order)
   }
-  if (order < (compaction.completedThrough ?? 0)) {
-    // A later start can invalidate the completion. Remember visible output without retaining replays.
-    if (
-      !compaction.continuedReply &&
-      dialect.compactCommandIsOptional &&
-      update.sessionUpdate === 'agent_message_chunk' &&
-      update.content.type === 'text' &&
-      update.content.text.trim()
-    ) {
-      compaction.continuedReply = true
+  if (order < Math.max(compaction.completedThrough ?? 0, compaction.noticeOrder ?? 0)) {
+    if (mapped?.provisionalFailure) {
+      // If a later start invalidates this completion, the reply still needs confirmation.
+      if (
+        order < (compaction.completedThrough ?? 0) &&
+        update.sessionUpdate === 'agent_message_chunk'
+      ) {
+        compaction.replayedText = true
+      }
+      return true
     }
-    return true
-  }
-  if (order < (compaction.noticeOrder ?? 0)) {
-    return mapped?.provisionalFailure || readAcpCompactionUpdate(compaction, update, dialect)
+    return readAcpCompactionUpdate(compaction, update, dialect)
   }
   if (mapped?.provisionalFailure) {
     compaction.noticeOrder = order
@@ -114,27 +115,7 @@ export function readAcpCompactionUpdate(
   const report =
     update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
   if (report) {
-    if (report.status === 'in_progress') {
-      compaction.startedId = report.compactionId
-    }
-    // A completion can be the first report. Later patches cannot settle a different command.
-    const activeId = compaction.startedId ?? compaction.completedId
-    if (
-      report.status === 'completed' &&
-      compaction.completedId !== report.compactionId &&
-      (activeId === undefined || activeId === report.compactionId)
-    ) {
-      compaction.completedId = report.compactionId
-      compaction.completedThrough = compaction.messageOrder?.size
-      compaction.noticeOrder = undefined
-    }
-    if (report.status === 'cancelled' || report.status === 'completed') {
-      // A late start can name a different command. Its result must not discard pending warnings.
-      const ends = (compaction.endById ??= new Map())
-      if (ends.get(report.compactionId) !== 'cancelled') {
-        ends.set(report.compactionId, report.status === 'cancelled' ? 'cancelled' : 'completed')
-      }
-    }
+    observeCompactionResult(compaction, report)
     // Agents report a failed compaction here and still end the prompt normally.
     if (report.status === 'failed') {
       recordCompactionFailure(compaction, {
@@ -228,22 +209,22 @@ export function acpCompactionEnd(
     ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
-  const matched =
-    compaction.startedId === undefined ? undefined : compaction.endById?.get(compaction.startedId)
+  const matched = compactionResult(compaction)
   const cancelled = matched === 'cancelled'
   const failed = acpStopReasonFailed(stopReason)
+  let evidence = settleCompactionFailures(compaction, failed)
   if (failed) {
     // After a matched cancellation only the RPC itself can establish a provider failure.
-    compaction.failure = mergeCompactionFailure(cancelled ? undefined : compaction.failure, input)
+    evidence = mergeCompactionFailure(cancelled ? undefined : evidence, input)
   }
   // A provider can report a failure in-band and still acknowledge the command normally.
   if (
     (failed || (stopReason === 'end_turn' && !cancelled)) &&
-    compaction.failure &&
-    acpProviderFailed(compaction.failure)
+    evidence &&
+    acpProviderFailed(evidence)
   ) {
     return [
-      ...input.failures.write(turn, compaction.failure, join, failed ? stopReason : 'error'),
+      ...input.failures.write(turn, evidence, join, failed ? stopReason : 'error'),
       end('failure')
     ]
   }
@@ -252,7 +233,7 @@ export function acpCompactionEnd(
   if (
     reply?.outcome === 'skipped' &&
     !cancelled &&
-    !isProviderBillingRefusal(compaction.failure?.text ?? '')
+    !isProviderBillingRefusal(evidence?.text ?? '')
   ) {
     const text = providerDiagnostic(reply.detail, 'person')?.text ?? 'Nothing to compact'
     return [
@@ -270,23 +251,18 @@ export function acpCompactionEnd(
       end('success')
     ]
   }
-  const words =
-    reply?.outcome === 'failed' ? reply.detail : compaction.failure?.text || input.failureDetail
+  const words = reply?.outcome === 'failed' ? reply.detail : evidence?.text || input.failureDetail
   const detail = words === undefined ? undefined : providerDiagnostic(words, 'person')
   const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
   const completed =
-    (matched === 'completed' && compaction.completionAtNotice === undefined) ||
-    (compaction.completedId !== undefined &&
-      compaction.completedId !== compaction.completionAtNotice &&
-      (compaction.startedId === undefined || compaction.completedId === compaction.startedId))
-  const endedNormally =
-    stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
+    matched && matched !== 'cancelled' && matched.reports >= (compaction.noticeThrough ?? 0)
+  const endedNormally = stopReason === 'end_turn' && reply === undefined && !evidence && !cancelled
   const unconfirmed =
     endedNormally &&
     !completed &&
     ((input.dialect.compactCommandIsOptional &&
-      (compaction.reply !== '' || compaction.continuedReply)) ||
-      (compaction.completionAtNotice !== undefined && !tokens))
+      (compaction.reply !== '' || compaction.replayedText)) ||
+      (compaction.noticeThrough !== undefined && !tokens))
   const verdict = structuredCompactionOutcome({
     compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,

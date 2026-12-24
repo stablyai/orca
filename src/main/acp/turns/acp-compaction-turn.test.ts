@@ -47,6 +47,8 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   const replay = { ...prose, messageId: warning.messageId }
   const newStart = { ...start, compactionId: 'new' }
   expect(finish([newStart, completed, start, prose]).at(-1)).toMatchObject(success)
+  expect(finish([newStart, warning, completed, start]).at(-1)).toMatchObject(success)
+  expect(finish([newStart, completed, warning, start])).toMatchObject(refusal)
   expect(
     finish([start, warning, completed, newStart], new AcpAgentError(-32603, 'admitted_turn_failed'))
   ).toMatchObject(refusal)
@@ -57,7 +59,15 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
     content: { type: 'text', text: warning.content.text.replace('30s', '60s') }
   }
   expect(finish([warning, later, completed, start, newStart])[0]).toMatchObject({
-    body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 60_002 } } }
+    body: {
+      failure: {
+        kind: 'usageLimitReached',
+        usageLimit: { resetsAt: 60_002 },
+        detail: {
+          text: 'RESOURCE_EXHAUSTED (code 429): You exceeded your current quota. Please retry in 60s.'
+        }
+      }
+    }
   })
   expect(finish([replay, next, replay])).toMatchObject(refusal)
   expect(
@@ -65,13 +75,13 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   ).toMatchObject(refusal)
 
   const denied = {
-    ...warning,
+    ...next,
     content: {
       type: 'text',
       text: "\n⚠ agent executor error: Error 403, Message: Permission 'aiplatform.endpoints.predict' denied, Status: PERMISSION_DENIED\n"
     }
   }
-  expect(finish([denied])[0]).toMatchObject({
+  expect(finish([warning, denied])[0]).toMatchObject({
     body: { providerFrame: { kind: 'antigravity-prediction-permission-denied' } }
   })
 
@@ -84,24 +94,31 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   )
 })
 
-it('replaces a resetting quota with a later OMP billing refusal on a status-only 429', () => {
-  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OMP_ACP_DIALECT })
-  lane.openPrompt('c', 1, 'compact:1')
+it('uses the provider diagnostic confirmed by an OMP status-only 429', () => {
+  const quota = '429 ChatGPT: usage limit reached retry-after-ms=30000'
   const billing =
     '429 OpenAI: insufficient_quota, please add or update your payment method to continue'
-  for (const [messageId, text] of [
-    ['m1', '429 ChatGPT: usage limit reached retry-after-ms=30000'],
-    ['m2', billing]
-  ]) {
-    const update = {
-      sessionUpdate: 'agent_message_chunk',
-      messageId,
-      content: { type: 'text', text }
+  function reject(parts: string[]) {
+    const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OMP_ACP_DIALECT })
+    lane.openPrompt('c', 1, 'compact:1')
+    for (const [index, text] of parts.entries()) {
+      const update = {
+        sessionUpdate: 'agent_message_chunk',
+        messageId: `m${index}`,
+        content: { type: 'text', text }
+      }
+      lane.notification('session/update', { sessionId: 's', update }, 2)
     }
-    lane.notification('session/update', { sessionId: 's', update }, 2)
+    const error = new AcpAgentError(-32603, 'Provider request failed', { httpStatus: 429 })
+    return lane.promptFailed('c', error, 3)[0]
   }
-  const error = new AcpAgentError(-32603, 'Provider request failed', { httpStatus: 429 })
-  expect(lane.promptFailed('c', error, 3)[0]).toMatchObject({
+  expect(reject(['Summarizing', quota])).toMatchObject({
+    body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 30_002 } } }
+  })
+  expect(reject(['For example, “', quota, '” is one error.'])).toMatchObject({
+    body: { failure: { kind: 'compactionFailed' } }
+  })
+  expect(reject([quota, billing])).toMatchObject({
     body: { failure: { kind: 'compactionFailed', detail: { text: billing } } }
   })
 })
