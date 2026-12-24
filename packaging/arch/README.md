@@ -35,7 +35,8 @@ Server = https://github.com/stablyai/orca/releases/download/arch-repo-$arch
 ## Publishing
 
 Run the **Arch Linux Repo Publish** workflow manually with a stable tag (`vX.Y.Z`) and a `pkgrel`
-(default `1`). It needs the signing secret described below.
+(default `1`). It needs the signing secret described below. It must be started from `main`, and the
+tag must be a published release, not a draft or prerelease.
 
 Published packages are never overwritten. If a package or `.sig` with the same name is already on
 either release, or if the new version is not higher than the published `VERSION`, the run stops
@@ -44,6 +45,18 @@ again with a higher `pkgrel`.
 
 If the database upload fails, the workflow restores the previous database, signatures, public key
 and `VERSION`, and exits with an error. Publishes run one at a time.
+
+If a release has a database but no `VERSION`, the run also stops. Upload a `VERSION` file holding the
+published `<pkgver>-<pkgrel>` (for example `1.4.321-1`), then start it again.
+
+### Known limits
+
+- GitHub cannot replace several release assets atomically. A `pacman -Sy` during the database upload
+  can see a missing file or a signature mismatch; it works again once the upload finishes. If the
+  runner dies during the upload, the automatic restore does not run: publish again with a higher
+  `pkgrel`.
+- The previous package is deleted after each publish. A client with the old database gets a 404 for
+  it until it refreshes with `pacman -Syu`.
 
 ## Updates
 
@@ -87,11 +100,19 @@ overrides so the target architecture is always honored, then checks the `arch` f
 ## Signing key
 
 The repository is signed with a dedicated CI key that has no passphrase. Its armored private half
-lives only in the `ARCH_GPG_PRIVATE_KEY` repository secret, and the optional `ARCH_GPG_KEY_ID`
+lives only in the `ARCH_GPG_PRIVATE_KEY` secret, and the optional `ARCH_GPG_KEY_ID`
 secret selects which key to use (short ID, long ID, or fingerprint). **Never commit the private
 key.** The public half is published as `orca-arch-key.asc` on each repo release, and the fingerprint
 appears in the release notes. If `ARCH_GPG_PRIVATE_KEY` is not set, the publish job logs that
 signing is not configured and exits successfully without publishing.
+
+Before adding the secret, create the `arch-repo-publish` environment in the repository settings,
+restrict its deployment branches to `main`, and add required reviewers if wanted. Store both secrets
+**in that environment**, not as repository secrets. Otherwise anyone with write access could run a
+modified workflow from another branch and use the key.
+
+Clients trust the key they imported, so changing it breaks updates for every existing user until
+they import and locally sign the new one. Announce the new fingerprint before switching keys.
 
 To create the key once:
 

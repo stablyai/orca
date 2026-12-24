@@ -127,12 +127,26 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     container: archlinux:base-devel
+    # Why: a dispatched branch can carry its own copy of this file, so the ref check below only
+    # stops mistakes. Restricting this environment to main and keeping the signing secret in it is
+    # the real boundary; see packaging/arch/README.md.
+    environment: arch-repo-publish
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
     steps:
+      - name: Require the default branch
+        env:
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$DEFAULT_REF" ]]; then
+            echo "::error::Publishing must be started from $DEFAULT_REF, not $GITHUB_REF" >&2
+            exit 1
+          fi
+
       - name: Resolve tag and version
         id: tag
         env:
@@ -174,6 +188,19 @@ jobs:
         run: |
           set -euo pipefail
           pacman -Syu --noconfirm --needed git github-cli gnupg pacman-contrib
+
+      # Why: a stable-looking tag can still be a draft or prerelease; sign published releases only.
+      - name: Check release status
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          state=$(gh release view "$TAG" --repo "$REPO" --json isDraft,isPrerelease -q '"\(.isDraft) \(.isPrerelease)"')
+          if [[ "$state" != "false false" ]]; then
+            echo "::error::$TAG is not a published stable release (draft, prerelease: $state)" >&2
+            exit 1
+          fi
 
       - name: Checkout orca
         if: steps.signing.outputs.configured == 'true'
@@ -231,8 +258,8 @@ jobs:
           PKGREL: ${{ steps.tag.outputs.pkgrel }}
         run: |
           set -euo pipefail
-          # Public release assets; curl fallback in build.sh needs no token, so none is passed.
-          runuser -u builder -- env HOME=/home/builder GNUPGHOME="$GNUPGHOME_BUILDER" \
+          # Public release assets; the curl fallback in build.sh needs no token, so drop the job's.
+          runuser -u builder -- env -u GH_TOKEN HOME=/home/builder GNUPGHOME="$GNUPGHOME_BUILDER" \
             GPGKEY="$FINGERPRINT_BUILDER" ORCA_REPO="$REPO" PKGREL="$PKGREL" \
             bash packaging/arch/build.sh "${VERSION}" /home/builder/out
           echo "OUT_DIR=/home/builder/out" >>"$GITHUB_ENV"
@@ -287,6 +314,9 @@ jobs:
                 echo "::error::$new is not newer than $published on $release; nothing was changed." >&2
                 collisions=1
               fi
+            elif grep -qE '^orca\.(db|files)(\.sig)?$' <<<"$names"; then
+              echo "::error::$release has a database but no VERSION, so a downgrade cannot be ruled out; nothing was changed. Restore VERSION (<pkgver>-<pkgrel> of the published package) first." >&2
+              collisions=1
             fi
           done
           if (( collisions )); then exit 1; fi
