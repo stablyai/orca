@@ -83,7 +83,7 @@ export async function startWslDriveUncConversion(
     return refused([stateConflict(error)])
   }
   const repos = state.repos.filter((repo) => repoIds.includes(repo.id) && isLocalRepo(repo))
-  const git = await windowsGitPlan(deps, repos, request.distro)
+  const git = await windowsGitPlan(deps, repos, request.distro, mounts)
   if (git.blockers.length > 0) {
     return refused(git.blockers)
   }
@@ -218,7 +218,8 @@ function checkScope(
 async function windowsGitPlan(
   deps: Pick<WslDriveUncConversionRunDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'>,
   repos: readonly PersistedState['repos'][number][],
-  distro: string
+  distro: string,
+  mounts: readonly WindowsDriveMount[]
 ): Promise<{ blockers: WslDriveUncConversionBlocker[]; links: WslDriveUncWorktreeLink[] }> {
   const gitRepos = repos.flatMap((repo) => {
     const path = repo.kind === 'folder' ? null : wslUncDrivePathToWindows(repo.path, distro)
@@ -233,7 +234,7 @@ async function windowsGitPlan(
   const blockers: WslDriveUncConversionBlocker[] = []
   const links: WslDriveUncWorktreeLink[] = []
   for (const { repoId, path } of gitRepos) {
-    const plan = await planWslDriveUncWorktreeLinks(deps, path)
+    const plan = await planWslDriveUncWorktreeLinks(deps, path, mounts)
     links.push(...plan.links)
     if (plan.blocked.length > 0) {
       blockers.push({

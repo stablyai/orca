@@ -171,6 +171,11 @@ export function completionDeadline(row: SavedThread) {
     : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
 }
 
+/** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
+export function closedDeadline(row: SavedThread) {
+  return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
@@ -211,13 +216,8 @@ export function pendingLaunchForPane(
     return
   }
   const pane = `launch-${tab.id}`
-  const key = JSON.stringify([
-    row.host,
-    row.workspace,
-    'terminal',
-    tab.launchAgent ?? row.agent,
-    pane
-  ])
+  const agent = tab.launchAgent ?? row.agent
+  const key = JSON.stringify([row.host, row.workspace, 'terminal', agent, pane])
   const launch = lookup(key)
   if (
     launch?.pane === pane &&
@@ -236,14 +236,15 @@ export function mergeThread(
   provisional: SavedThread | undefined,
   now: number,
   named: boolean,
-  standInTitle = false
+  standInTitle = false,
+  stopSettled = false
 ): SavedThread {
   const prior =
     provisional && old && provisional !== old
       ? reconcileCompletion(old, provisional)
       : (old ?? provisional)
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
-  const pendingClose = newTurn ? undefined : prior?.pendingClose
+  const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)
@@ -294,7 +295,11 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
   let rows: Map<string, SavedThread> | undefined
   const removed: string[] = []
   const updates = new Map<string, SavedThread>()
+  const pendingChats: SavedThread[] = []
   for (const row of original.values()) {
+    if (row.pendingClose?.kind === 'chat') {
+      pendingChats.push(row)
+    }
     if (!row.provider || saving.has(row.key)) {
       continue
     }
@@ -312,5 +317,5 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
       updates.set(key, next)
     }
   }
-  return { rows: rows ?? original, removed, updates }
+  return { rows: rows ?? original, removed, updates, pendingChats }
 }

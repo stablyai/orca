@@ -11,13 +11,13 @@ import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/bra
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree-body'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** The delete mark lands synchronously (callers leave the row right after); the heavy removal body loads on first use. */
 export function createRemoveWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   completeRemoval: CompleteWorktreeRemoval
 ): WorktreeSlice['removeWorktree'] {
   const admitted = new Map<string, object>()
