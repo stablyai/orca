@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { EditorTabView } from '../../editor/views/editor-tab-view-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 function baseEditorFileFields() {
   return {
@@ -33,14 +34,11 @@ const EDITOR_VIEW_MODES: ReadonlySet<unknown> = new Set<EditorTabView['mode']>([
   'pull-request'
 ])
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 function isEditorTabView(value: unknown): value is EditorTabView {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     EDITOR_VIEW_MODES.has(value.mode) &&
-    (value.mode !== 'edit' || isRecord(value.conflict))
+    (value.mode !== 'edit' || isPlainRecord(value.conflict))
   )
 }
 

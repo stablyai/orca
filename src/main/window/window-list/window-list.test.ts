@@ -59,6 +59,7 @@ import {
   type PersistedWindowRecord,
   type PlannedSecondaryRestoreWindow
 } from './window-list-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const DISPLAY_PRIMARY: FakeDisplay = {
   id: 1,
@@ -124,12 +125,8 @@ function asBrowserWindow(window: FakeBrowserWindow): BrowserWindow {
   return window as unknown as BrowserWindow
 }
 
-function isPayloadObject(payload: unknown): payload is Record<string, unknown> {
-  return typeof payload === 'object' && payload !== null && !Array.isArray(payload)
-}
-
 function readRecordField(payload: unknown, key: string): unknown {
-  if (!isPayloadObject(payload)) {
+  if (!isPlainRecord(payload)) {
     return undefined
   }
   return Object.hasOwn(payload, key) ? payload[key] : undefined
