@@ -233,8 +233,8 @@ export async function getGiteaPullRequestForBranch(
       ? await scanGiteaPullRequests(
           // Strict scans must not inherit an empty result produced by a failed lenient scan.
           throwOnFailure ? `${scanKey}::strict` : scanKey,
-          async (page) => {
-            const pageResult = await requestJsonPageAtBase<RawGiteaPullRequest[]>(
+          (page) =>
+            requestJsonPageAtBase<RawGiteaPullRequest>(
               apiBase,
               pullsPath,
               {
@@ -247,9 +247,7 @@ export async function getGiteaPullRequestForBranch(
                 timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
               },
               throwOnFailure
-            )
-            return pageResult ? { list: pageResult.data, hasMore: pageResult.hasMore } : null
-          },
+            ),
           PULL_REQUEST_PAGE_LIMIT,
           MAX_PULL_REQUEST_PAGES
         )

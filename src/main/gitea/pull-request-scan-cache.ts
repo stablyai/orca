@@ -102,14 +102,8 @@ export async function scanGiteaPullRequests(
         break
       }
       pullRequests.push(...pageResult.list)
-      // Self-hosted servers cap page size below our limit (Gitea MAX_RESPONSE_ITEMS),
-      // so a short page does not mean the scan saw everything — trust the Link header
-      // when the fetcher reports it, and only fall back to length heuristics otherwise.
-      if (pageResult.hasMore === false) {
-        status = 'complete'
-        break
-      }
-      if (pageResult.hasMore === undefined && pageResult.list.length < pageLimit) {
+      // A server can cap pages below our limit, so a short page proves the end only without a Link header.
+      if (!(pageResult.hasMore ?? pageResult.list.length >= pageLimit)) {
         status = 'complete'
         break
       }

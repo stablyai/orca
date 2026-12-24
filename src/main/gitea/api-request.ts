@@ -27,13 +27,12 @@ function apiUrl(
   return url
 }
 
-export async function requestJsonAtBase<T>(
+async function requestJsonResponseAtBase<T>(
   baseUrl: string,
   path: string,
-  options: GiteaRequestOptions = {},
-  // Creation needs transport/auth failures distinguished from confirmed absence.
-  throwOnFailure = false
-): Promise<T | null> {
+  options: GiteaRequestOptions,
+  throwOnFailure: boolean
+): Promise<{ data: T; headers: Headers } | null> {
   const config = options.authConfig ?? (await getGiteaAuthConfig())
   try {
     const response = await mainSessionFetch(apiUrl(baseUrl, path, options.searchParams), {
@@ -63,10 +62,13 @@ export async function requestJsonAtBase<T>(
       return null
     }
     const data: T | null = await response.json()
-    if (data === null && throwOnFailure) {
-      throw new Error('Gitea returned an empty response')
+    if (data === null) {
+      if (throwOnFailure) {
+        throw new Error('Gitea returned an empty response')
+      }
+      return null
     }
-    return data
+    return { data, headers: response.headers }
   } catch (error) {
     if (throwOnFailure) {
       throw error
@@ -75,50 +77,29 @@ export async function requestJsonAtBase<T>(
   }
 }
 
-/** Same as requestJsonAtBase but also reports whether the listing has a next page (Link header). */
+export async function requestJsonAtBase<T>(
+  baseUrl: string,
+  path: string,
+  options: GiteaRequestOptions = {},
+  // Creation needs transport/auth failures distinguished from confirmed absence.
+  throwOnFailure = false
+): Promise<T | null> {
+  const response = await requestJsonResponseAtBase<T>(baseUrl, path, options, throwOnFailure)
+  return response ? response.data : null
+}
+
+/** `hasMore` is undefined when the server sent no Link header. */
 export async function requestJsonPageAtBase<T>(
   baseUrl: string,
   path: string,
   options: GiteaRequestOptions = {},
   throwOnFailure = false
-): Promise<{ data: T; hasMore?: boolean } | null> {
-  const config = getGiteaAuthConfig()
-  try {
-    const response = await mainSessionFetch(apiUrl(baseUrl, path, options.searchParams), {
-      headers: {
-        Accept: 'application/json',
-        ...giteaAuthHeadersForBaseUrl(baseUrl, config)
-      },
-      signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
-    })
-    if (!response.ok) {
-      await cancelUnreadResponseBody(response)
-      if (throwOnFailure && !(options.allowNotFound === true && response.status === 404)) {
-        throw new Error(`Gitea request failed: HTTP ${response.status}`)
-      }
-      return null
+): Promise<{ list: T[]; hasMore?: boolean } | null> {
+  const response = await requestJsonResponseAtBase<T[]>(baseUrl, path, options, throwOnFailure)
+  return (
+    response && {
+      list: response.data,
+      hasMore: response.headers.get('link')?.includes('rel="next"')
     }
-    // A JSON null body keeps requestJsonAtBase's contract: a failed page (null
-    // in lenient mode, the empty-response error in strict), never a success
-    // wrapping null that a spread over the list would blow up on.
-    const data: T | null = await response.json()
-    if (data === null && throwOnFailure) {
-      throw new Error('Gitea returned an empty response')
-    }
-    if (data === null) {
-      return null
-    }
-    // An absent Link header (older servers never send one) keeps the length
-    // heuristic: hasMore undefined lets the scanner fall back to list.length.
-    const link = response.headers.get('link')
-    return {
-      data,
-      hasMore: link === null ? undefined : /rel="next"/.test(link)
-    }
-  } catch (error) {
-    if (throwOnFailure) {
-      throw error
-    }
-    return null
-  }
+  )
 }
