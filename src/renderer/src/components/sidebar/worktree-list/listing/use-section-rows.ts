@@ -16,10 +16,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import {
-  indexHiddenProjects,
-  NO_HIDDEN_PROJECTS
-} from '../../../../../../shared/project/catalog/hidden-projects'
+import { indexHiddenProjects, NO_HIDDEN_PROJECTS } from '#shared/project/catalog/hidden-projects'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
@@ -180,7 +177,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         hiddenProjects: args.ignoreHiddenProjects
           ? NO_HIDDEN_PROJECTS
           : indexHiddenProjects(repos, defaultHostId),
-        activityOnlyWorktrees: args.activityOnlyWorktrees
+        activityOnlyWorktrees: args.activityOnlyWorktrees,
+        hostScoped: hostScopedGroups
       }),
     [
       args.groupBy,
@@ -208,7 +206,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
       args.ignoreHiddenProjects,
-      args.activityOnlyWorktrees
+      args.activityOnlyWorktrees,
+      hostScopedGroups
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({

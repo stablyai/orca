@@ -5637,7 +5637,7 @@
               "ed04233b3e": "保存した項目はタブバーのメニューに表示され、ワンクリックで実行できます。",
               "dc921c17ee": "プロンプト",
               "5b3f634a55": "クイックコマンドを追加",
-              "f9b184fc16": "クイックコマンドの編集",
+              "f9b184fc16": "クイックコマンドを編集",
               "command_label": "コマンド",
               "agent_toolbar_hint": "/goal、スキル、パスをサポートします",
               "agent_footer_hint": "複数行のプロンプトも入力できます — 要点を絞って簡潔にしてください。",
@@ -5680,15 +5680,15 @@
             "6a3d9f2c71": "すべて復元する",
             "8c1a5e9f36": "デスクトップの入力は一時停止中です。出力はストリーミングを続けます。",
             "2f7b4d1e95": "すべて取り戻す",
-            "3a9c5f7e12": "最小化する"
+            "3a9c5f7e12": "最小化"
           },
           "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "コンテキストをコピーする",
+            "17fc841e59": "コンテキストをコピー",
             "0c8a8629b1": "フォークはネストされた子ではなく独立したワークスペースとして表示されます。フォーク先の Agent には、一定範囲のトランスクリプトが編集可能な下書きとして引き継がれます。",
             "620461df22": "トップレベルのフォーク",
             "619b5a35d2": "最上位のワークスペースフォークを作成し、キャプチャされたコンテキストを使用して新しい Agent タブを開始します。",
-            "64e292e8e3": "Agent セッションをフォークする",
-            "9d25de2920": "フォークの作成",
+            "64e292e8e3": "Agent セッションをフォーク",
+            "9d25de2920": "フォークを作成",
             "2b10412cfc": "作成中…"
           },
           "TerminalContextMenu": {
@@ -5696,10 +5696,10 @@
             "resetTerminal": "ターミナルをリセット",
             "8c17d6786d": "ペインを閉じる",
             "copyTerminalId": "ターミナル ID をコピー",
-            "2cf85a6a55": "ペインIDのコピー",
+            "2cf85a6a55": "ペイン ID をコピー",
             "39809d152f": "タイトルを設定…",
             "clearPaneTitle": "ペインタイトルをクリア",
-            "06c2b0f043": "ペインのサイズを均等化する",
+            "06c2b0f043": "ペインのサイズを均等にする",
             "98bccf4fa2": "ターミナルを下に分割",
             "20e565d865": "ターミナルを右に分割",
             "8a7ddb8b8a": "Agent セッションをフォーク…",
@@ -5711,7 +5711,7 @@
             "f3eeb1de13": "コピー",
             "selectAll": "すべて選択",
             "c2f0b72b8d": "挿入",
-            "925f49f210": "ペインを展開する",
+            "925f49f210": "ペインを展開",
             "df766809e0": "ペインを折りたたむ",
             "cff67afad1": "コンテキストをコピー",
             "15dd899676": "{{value0}} に追加…"
@@ -5748,7 +5748,7 @@
             "capacityTitle": "Git Bash のコンソール上限に達しました",
             "capacityDetail": "Git Bash がコンソール数の上限（128）に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
-            "endedDetail": "ターミナルは実行されていません。",
+            "endedDetail": "ターミナルはもう実行されていません。",
             "close": "閉じる",
             "restart": "再起動"
           },
@@ -5853,7 +5853,7 @@
               "pane": {
                 "context": {
                   "menu": {
-                    "a29b9faa01": "ペイン ID がコピーされました",
+                    "a29b9faa01": "ペイン ID をコピーしました",
                     "terminal": {
                       "id": {
                         "copied": "ターミナル ID をコピーしました",
@@ -5906,7 +5906,7 @@
             "signInButton": "サインイン",
             "serverRestartingTitle": "{{server}} が再起動中です",
             "serverRestartingBody": "サーバーが復帰すると Orca が再接続し、ターミナルも再開します。",
-            "streamStalledTitle": "ターミナルが応答していません",
+            "streamStalledTitle": "ターミナルが応答しなくなりました",
             "streamStalledBody": "{{server}} からこのターミナルの出力が届かなくなりました。Orca が自動的に再接続しています。",
             "sessionEndedTitle": "ターミナルを再接続しています",
             "sessionEndedBody": "{{server}} がこのターミナルのストリームを閉じました。Orca が自動的に再接続しています。",
@@ -10393,7 +10393,7 @@
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "API キーを追加",
           "ae2df8f511": "OpenAI APIキーの切断",
-          "a622bc3b37": "キーを置き換える",
+          "a622bc3b37": "キーを置き換え",
           "3b0ab3fc0b": "接続済み",
           "893790e13b": "クラウド音声テキスト変換モデルを選択する前に、OpenAI API キーを追加します。",
           "b59b9b2b51": "クラウド音声テキスト変換モデル用に API キーが設定されています。",
@@ -17225,7 +17225,7 @@
               "notice": {
                 "merge": "マージ",
                 "mergeDescription": "ローカルとリモートの両方が変更された場合にマージコミットを作成します。",
-                "rebase": "リベース (Rebase)",
+                "rebase": "リベース",
                 "rebaseDescription": "ローカルのコミットをリモートブランチの上に再適用します。",
                 "fastForwardOnly": "fast-forward のみ",
                 "fastForwardOnlyDescription": "マージやリベースが必要ない場合のみプルします。",
@@ -17242,7 +17242,7 @@
             "currentWorktree": "現在のワークツリー",
             "activeWorktree": "アクティブなワークツリー",
             "archivedWorktree": "アーカイブされたワークツリー",
-            "unavailableWorktree": "利用不可なワークツリー",
+            "unavailableWorktree": "利用できないワークツリー",
             "jumpToWorktree": "ワークツリーにジャンプ",
             "noRecordedWorktree": "このセッションに記録されたワークツリーはありません。",
             "archivedJumpUnavailable": "このセッションはアーカイブされたワークツリーにあります。",
@@ -17260,7 +17260,7 @@
             "viewLog": "ログを表示"
           },
           "aiVaultSessionLogOpen": {
-            "workspaceGone": "ログを開けませんでした。ワークスペースが利用できなくなっています。",
+            "workspaceGone": "ログを開けませんでした。ワークスペースはもう利用できません。",
             "alreadyEditable": "ログはすでに編集用に開かれています。"
           },
           "github": {
@@ -17313,7 +17313,7 @@
           "PluginPanel": {
             "unavailable": "このプラグインパネルは利用できなくなりました。",
             "loading": "プラグインパネルを読み込み中…",
-            "unresponsive": "プラグインパネルが応答しなくなったため停止しました。",
+            "unresponsive": "このプラグインパネルは応答しなくなったため、一時停止しました。",
             "loadFailed": "プラグインパネルを読み込めませんでした。",
             "needsDesktop": "このパネルは Orca デスクトップアプリでのみ動作します。",
             "needsIsolatedFrames": "このパネルは利用できません。分離されたプラグインフレームが必要ですが、オフになっています。"
@@ -17360,7 +17360,7 @@
             "29732f2fb0": "新規 PR"
           },
           "AiVaultSearchEvidence": {
-            "sourceUnverifiable": "トランスクリプトの利用可能性を確認できませんでした",
+            "sourceUnverifiable": "トランスクリプトの利用可否を確認できませんでした",
             "sourceMissing": "トランスクリプトは利用できなくなりました",
             "metadataMatch": "セッションメタデータ内の一致",
             "sourceActionsUnavailable": "トランスクリプトのソースが利用できません。"
@@ -17772,13 +17772,13 @@
           "b622eba64d": "戻る",
           "65b3f2e8bc": "生成中…",
           "27735e5f4e": "ペアリングQR",
-          "010dddcf27": "ペアリングコードをコピーする",
+          "010dddcf27": "ペアリングコードをコピー",
           "4c1df4eba7": "スキャンできない場合:",
           "85067b9e06": "ネットワークインターフェースを更新",
           "dfd2aa9d5d": "ネットワーク",
           "3960f5c339": "ステップ 2/2",
           "3241f3c26a": "インストール用 QR",
-          "aa97420ba4": "インストールリンクをコピーする",
+          "aa97420ba4": "インストールリンクをコピー",
           "ac1eb64952": "Android",
           "711e6f4b47": "iOS",
           "e75647ace0": "スマートフォンのカメラでこのダウンロード用QRコードをスキャンしてください。すでにOrca Mobileをお持ちですか？ステップ2に進むとペアリング用QRコードが表示されます。",
@@ -17795,8 +17795,8 @@
           "ec0607bf66": "サポートされているモバイルプラットフォーム",
           "b4ccce5cb7": "スマートフォンから Orca をコントロールします。デスクから離れていても、Agent の状況を確認し、変更を確認し、タスクを開始できます。",
           "cd4e5e816f": "ワークスペースをポケットに。",
-          "a6cffbbb0b": "コードを生成する",
-          "e59a252eca": "コードを再生成する",
+          "a6cffbbb0b": "コードを生成",
+          "e59a252eca": "コードを再生成",
           "d0b52871ce": "スマートフォンはペアリングされています。",
           "051978a785": "スマートフォンはペアリングされています。",
           "pairingQrError": "このペアリングコードを QR コードとして表示できませんでした。代わりに Orca Mobile にコピーしてください。",
@@ -17917,7 +17917,7 @@
           "public-description": "Orca Mobile からの接続を許可する前に、この信頼できる Wi-Fi ネットワークをプライベートに変更してください。",
           "missing-description": "Windows がペアリングサーバーをブロックする可能性があります。プライベートネットワークでこの Orca アプリと TCP ポート {{port}} を許可するルールを追加してください。",
           "open-settings": "ネットワーク設定を開く",
-          "waiting": "Windowsを待機中…",
+          "waiting": "Windows の応答を待っています…",
           "allow": "スマートフォンからの接続を許可",
           "repair-unverified": "Windows ファイアウォールのアクセスを確認できませんでした",
           "blocked-title": "Windows が Orca Mobile をブロックしている可能性があります",
@@ -17932,7 +17932,7 @@
           "retryingBody": "新規ペアリングコードを作成しています。リモート接続では少し時間がかかる場合があります。",
           "unavailableBody": "LAN を使用して、Tailscale または同じ Wi-Fi 経由でペアリングします。",
           "body": "再試行するか、LAN を使用して Tailscale または同じ Wi-Fi 経由でペアリングします。",
-          "useLan": "LANを使用する",
+          "useLan": "LAN を使用",
           "retrying": "再試行中…",
           "retry": "Relay を再試行",
           "copyDiagnostics": "診断情報をコピー",
@@ -17976,7 +17976,7 @@
         },
         "phoneRemoval": {
           "title": "{{deviceName}} を削除しますか？",
-          "description": "Orca からサインアウトされ、コンピューターを開けなくなります。",
+          "description": "Orca からサインアウトされ、コンピュータを開けなくなります。",
           "remove": "削除",
           "removedHere": "このコンピューターから削除しました",
           "stillSignedIn": "スマートフォンをまだサインアウトできていないため、ほかのコンピュータを引き続き開けます。Orca は再試行を続けます。",
@@ -28034,7 +28034,7 @@
       "apiKeyLabel": "Gemini API キー",
       "apiKeyPlaceholder": "API キーを貼り付け",
       "apiKeySave": "保存",
-      "apiKeyReplace": "キーを置き換える",
+      "apiKeyReplace": "キーを置き換え",
       "apiKeyRemove": "削除",
       "location": "ロケーション",
       "signInEllipsis": "サインイン…",
@@ -33231,7 +33231,8 @@
         "ask": "管理者に依頼",
         "asked": "Slack の管理者に通知しました。",
         "check": "再確認",
-        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
+        "noAnswer": "Slack の管理者からまだ回答がありません。"
       }
     },
     "whoCanAsk": {
@@ -33548,7 +33549,7 @@
         "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーします。",
         "mode": "シークレットの入手元",
         "modeGenerate": "Orca が作成",
-        "modePaste": "送信元のものを貼り付け",
+        "modePaste": "送信元のシークレットを貼り付け",
         "pasteNote": "送信元から独自のシークレットを渡されている場合に使います。",
         "paste": "{{sender}} のシークレット",
         "generate": "シークレットを生成",
@@ -33556,7 +33557,7 @@
         "change": "署名シークレット: {{sender}} · 変更…",
         "add": "署名シークレットを追加…"
       },
-      "paused": "Webhook は一時停止中",
+      "paused": "Webhook を一時停止しました",
       "resumed": "Webhook を再開しました",
       "copiedUrl": "URL をコピーしました",
       "copiedKey": "キーをコピーしました",
@@ -33601,7 +33602,7 @@
         "unavailable": "利用不可",
         "completed": "完了",
         "failed": "失敗",
-        "unverifiable": "検証できません",
+        "unverifiable": "検証不可",
         "unverifiableDetail": "{{bot}} のコンピュータに接続できません",
         "run": "実行 #{{number}}",
         "chat": "チャット",
@@ -33866,9 +33867,9 @@
         "placeholder": "キーを貼り付け",
         "cancel": "キャンセル",
         "checking": "確認中…",
-        "replace": "キーを置き換える",
+        "replace": "キーを置き換え",
         "add": "キーを追加",
-        "rejectedLine": "Composio は保存されたキーを受け付けなくなりました。新規キーを貼り付けてください。",
+        "rejectedLine": "Composio は保存されたキーをもう受け付けていません。新規キーを貼り付けてください。",
         "line": "Composio キー · 末尾 {{hint}}",
         "lineNoHint": "Composio キー",
         "purpose": "Composio のプロジェクトキーを使うと、ボットが Composio で接続したアプリを使用できます。キーはこのコンピュータに保存され、ボットからは見えません。",
@@ -33882,7 +33883,7 @@
         "step": "{{total}} ステップ中 {{index}} ステップ目",
         "keyRejectedTitle": "Composio のキーを置き換え",
         "keyTitle": "Composio のキーを追加",
-        "keyRejectedNote": "Composio は保存されたキーを受け付けなくなりました。Composio の Settings › API Keys で新規キーを作成してください。",
+        "keyRejectedNote": "Composio は保存されたキーをもう受け付けていません。Composio の Settings › API Keys で新規キーを作成してください。",
         "dismiss": "閉じる",
         "keyAdded": "✓ キーを追加しました",
         "declined": "閉じました",
@@ -35039,6 +35040,7 @@
         "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピュータで接続されています。そちらで切断するか、別のアプリを使用してください。",
         "manualGeneric": "{{service}} に接続できませんでした。もう一度お試しください。",
         "apiRefused": "{{service}} が接続を拒否しました: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} {{host}} でこの環境変数を修正または削除してから、Orca を再起動してください。",
         "platformPolicy": "{{service}} がこのアプリをブロックしました（プラットフォームポリシー）。",
         "botFeatureDisabled": "{{service}} Developer Console でこのアプリのボット機能を有効にしてください。",
         "network": "{{service}} に接続できませんでした（ネットワークまたはプロキシ）。"

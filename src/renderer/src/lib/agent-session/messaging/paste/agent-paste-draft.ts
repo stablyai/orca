@@ -172,13 +172,6 @@ export async function submitPromptToAgentPty(args: {
   })
 }
 
-export async function sendBracketedPasteToRunningAgent(args: {
-  ptyId: string
-  content: string
-}): Promise<boolean> {
-  return await sendBracketedPasteToAgent({ ...args, submit: true, inputKind: 'driving' })
-}
-
 async function sendBracketedPasteToAgent(args: {
   ptyId: string
   owner?: RemotePtyOwner

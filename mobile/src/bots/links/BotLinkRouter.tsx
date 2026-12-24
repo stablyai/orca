@@ -40,6 +40,7 @@ import {
 import { useBotLinkHostAnswers, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 
 type BotLinkOpen = {
+  runtimeId?: string
   computer: BotLinkComputerAnswer
   bot: BotLinkMatch['bot']
   botItem?: number
@@ -55,15 +56,12 @@ export function BotLinkRouter() {
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(
-    ({ computer, bot, botItem, hostBots }: BotLinkOpen) => {
+    ({ computer, bot, botItem, hostBots, runtimeId }: BotLinkOpen) => {
       // A newer link supersedes this open from the moment it is published, not once it opens something.
       const generation = botLinkPublishGeneration()
       const current = (): boolean => botLinkPublishGeneration() === generation
-      openBotHome(
-        computer,
-        bot,
-        botItem === undefined ? { current } : { item: botItem, hostBots, current }
-      )
+      const source = runtimeId ? { sourceId: computer.installationId, runtimeId } : undefined
+      openBotHome(computer, bot, { current, item: botItem, hostBots, source })
     },
     [openBotHome]
   )
@@ -180,7 +178,8 @@ function BotLinkResolver({
 }) {
   const t = useMobileTranslation()
   const { hosts, answers, computers, clientFor } = gate
-  const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
+  type Redeemed = BotLinkResolution & { runtimeId?: string }
+  const [redeemed, setRedeemed] = useState<Redeemed | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
   const redeemStartedRef = useRef(false)
@@ -257,12 +256,11 @@ function BotLinkResolver({
         return
       }
       // The request names the bot; open it on the host that took the request.
-      setRedeemed(
-        resolveBotLink(
-          redemption.botId,
-          answers.filter(({ hostId }) => hostId === redemption.hostId)
-        )
+      const resolution = resolveBotLink(
+        redemption.botId,
+        answers.filter(({ hostId }) => hostId === redemption.hostId)
       )
+      setRedeemed({ ...resolution, runtimeId: redemption.runtimeId })
     })
   }, [target, answers, computers, clientFor, onDone, t])
 
@@ -284,7 +282,7 @@ function BotLinkResolver({
         }
         const opening = toOpen(resolution.match)
         if (opening) {
-          onOpen(opening)
+          onOpen({ ...opening, runtimeId: redeemed?.runtimeId })
         }
         break
       }
@@ -314,6 +312,7 @@ function BotLinkResolver({
     onDone()
   }, [
     resolution,
+    redeemed,
     link,
     target,
     thread,

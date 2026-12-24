@@ -206,6 +206,8 @@ export function computeRenderedSidebarRows(
   }
   const rankingRows = (rows: Worktree[]): Worktree[] =>
     state.projectOrderBy === 'recent' ? withWorkspaceActivityStamps(rows, state) : rows
+  // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
+  const hostScoped = visibleHostIdSet !== null
   const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
@@ -251,11 +253,10 @@ export function computeRenderedSidebarRows(
         { repos: visibleRepos, worktreesByRepo, visibleWorktrees },
         defaultHostId
       )
-    )
+    ),
+    hostScoped
   })
 
-  // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped = visibleHostIdSet !== null
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(

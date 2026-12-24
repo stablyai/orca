@@ -7,7 +7,7 @@ import { subscribeReleasedLayoutInputs } from '@/components/terminal/workbench/r
 import { getMostUrgentPromptCacheStartedAt } from '@/components/sidebar/workspace-card/activity/prompt-cache-timer-selection'
 import { usePromptCacheCountdownStartedAt } from '@/components/sidebar/workspace-card/activity/CacheTimer'
 import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { useIsWorktreePickingSendTarget } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-send-targets'
 
 describe('surgical keyed subscription performance contracts', () => {
