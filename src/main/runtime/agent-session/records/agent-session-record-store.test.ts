@@ -553,7 +553,7 @@ describe('host and workspace isolation', () => {
 })
 
 describe('chat delete', () => {
-  it("never reuses a deleted chat's id, even after the store reopens", async () => {
+  it('keeps a deleted local chat id reserved across a provider switch and restart', async () => {
     const store = await open()
     const owned = await establishOwner(store)
     await store.evictProvenDeadOwner({
@@ -563,6 +563,16 @@ describe('chat delete', () => {
       now: owned.lease.leaseDeadlineAt + 60 * 60 * 1000
     })
 
+    await store.updateRecord('session-alpha', {
+      kind: 'commit-provider-switch',
+      commit: {
+        provider: 'codex',
+        accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
+        now: owned.lease.leaseDeadlineAt + 60 * 60 * 1000
+      }
+    })
+    expect(store.getRecord('session-alpha')?.provider).toBe('codex')
+
     expect(
       await store.forgetChat({
         chatId: 'session-alpha',
@@ -571,9 +581,11 @@ describe('chat delete', () => {
       })
     ).toBe(true)
     expect(store.getRecord('session-alpha')).toBeNull()
+    expect(store.deletedChats.hasLocalSession('session-alpha')).toBe(true)
     await closeTestAgentSessionDatabase(directory)
     const reopened = await open()
 
+    expect(reopened.deletedChats.hasLocalSession('session-alpha')).toBe(true)
     await expect(reopened.reserveOwner(reserveRequest())).rejects.toThrow('agent_session_deleted')
     expect(reopened.getRecord('session-alpha')).toBeNull()
   })

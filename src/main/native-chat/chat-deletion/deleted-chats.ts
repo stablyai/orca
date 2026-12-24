@@ -8,6 +8,8 @@ export type DeletedChat = {
   /** The first session of the chat's /clear lineage. */
   chatId: string
   sessionIds: string[]
+  /** Older tombstones lack host evidence. A session can switch providers without changing hosts. */
+  localSessionIds?: string[]
   conversations: DeletedChatConversation[]
 }
 
@@ -16,7 +18,7 @@ const conversationKey = (conversation: DeletedChatConversation): string =>
 
 /** The host's deleted chats, in memory: loaded with the store, added to by each delete's commit. */
 export class DeletedChats {
-  private readonly sessions = new Set<string>()
+  private readonly sessions = new Map<string, boolean>()
   private readonly conversations = new Set<string>()
 
   constructor(chats: readonly DeletedChat[] = []) {
@@ -24,13 +26,18 @@ export class DeletedChats {
   }
 
   add = (chat: DeletedChat): void => {
-    chat.sessionIds.forEach((id) => this.sessions.add(id))
+    const local = new Set(chat.localSessionIds)
+    for (const id of chat.sessionIds) {
+      this.sessions.set(id, local.has(id))
+    }
     chat.conversations.forEach((conversation) =>
       this.conversations.add(conversationKey(conversation))
     )
   }
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
+
+  hasLocalSession = (sessionId: string): boolean => this.sessions.get(sessionId) === true
 
   hasConversation = (conversation: DeletedChatConversation): boolean =>
     this.conversations.has(conversationKey(conversation))

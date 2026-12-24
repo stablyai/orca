@@ -180,6 +180,57 @@ capability kinds the user approved (such as `['storage:own']`), fixed when the w
 host still checks each call. In `agent.status.changed`, `state` and `mainAgent.state` are one of `working`, `blocked`, `waiting`
 and `done`. Every event's payload is in the [host API reference](plugin-host-api.md#events).
 
+To keep bookmarks in sync with native chat deletions, request `history:read` and
+`history:check-deletions` (host API 1.11). Call `agent.listSessions` with
+`{ includeChatIds: true }`. Keep the local `hostId` and verified `chatId` together.
+They stay the same when the user switches agents. To check a batch of 1–200 keys,
+send only these fields. The check itself needs only `history:check-deletions`.
+
+```ts
+const sessions: { hostId: 'local'; chatId: string }[] = []
+for (const { hostId, chatId } of bookmarks) {
+  if (hostId === 'local' && chatId) sessions.push({ hostId, chatId })
+}
+for (let start = 0; start < sessions.length; start += 200) {
+  const { deleted } = await orca.host.call('agent.checkSessionDeletions', {
+    sessions: sessions.slice(start, start + 200)
+  })
+  for (const { hostId, chatId } of deleted) removeBookmarksForChat(hostId, chatId)
+}
+```
+
+Only local journal rows that identify the same chat as the native owner supply `chatId`.
+A provider transcript can share an ID with a chat in a different account or WSL distribution.
+Never substitute a provider session ID. Keep bookmarks without a verified native owner or
+local deletion evidence, including older records. Retry on `unavailable`. A missing row or
+a deleted file cannot confirm chat deletion.
+
+#### Migrating saved Pi IDs
+
+Starting with host API 1.11, both forms of `agent.listSessions` replace a Pi ID containing
+a slash or backslash with an opaque key. The host also projects literal headers matching
+the reserved format (64 lowercase hex digits followed by `-pi`) so they cannot alias other
+rows. A plugin can migrate a pre-1.11 bookmark locally without reading the file or list.
+
+```ts
+import { createHash } from 'node:crypto'
+
+function piHistoryId(savedId: string) {
+  if (!/[\\/]/.test(savedId) && !/^[a-f0-9]{64}-pi$/.test(savedId)) return savedId
+  const digest = createHash('sha256')
+    .update(JSON.stringify(['pi', savedId]), 'utf8')
+    .digest('hex')
+  return `${digest}-pi`
+}
+```
+
+Apply this once to the original pre-1.11 ID. Track the key version with the bookmark.
+Never run it on a key returned by a 1.11 or later host. Do not infer the version from the
+key itself. Preserve case, separators and Unicode. Do not normalize
+the key or use just the filename. Keep the original key for older hosts. Moving a path-backed
+transcript can change its ID. A migrated key does not prove chat ownership. Never send a
+path or a derived session ID as a `chatId`.
+
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`
 `>=1.4.248`). When that action fires from its shortcut, the palette or a menu, Orca runs the

@@ -15,7 +15,7 @@ export function writeDeletedChat(db: Database.Database, chat: DeletedChat): void
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 
-function isDeletedChat(value: unknown): value is DeletedChat {
+function isDeletedChat(value: unknown): value is Omit<DeletedChat, 'localSessionIds'> {
   if (typeof value !== 'object' || value === null) {
     return false
   }
@@ -52,7 +52,20 @@ export function readDeletedChats(db: Database.Database): DeletedChat[] {
     .flatMap((row) => {
       try {
         const value: unknown = JSON.parse(String(row.value))
-        return isDeletedChat(value) ? [value] : []
+        if (!isDeletedChat(value)) {
+          return []
+        }
+        // Invalid optional host evidence must not release a deleted chat's ID.
+        if ('localSessionIds' in value && !isStringArray(value.localSessionIds)) {
+          return [
+            {
+              chatId: value.chatId,
+              sessionIds: value.sessionIds,
+              conversations: value.conversations
+            }
+          ]
+        }
+        return [value]
       } catch {
         return []
       }

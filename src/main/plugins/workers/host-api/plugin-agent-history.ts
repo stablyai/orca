@@ -1,11 +1,16 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { generatedSessionTitle } from '../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import {
   aiVaultSessionInScope,
   createAiVaultScopeCwdMatcher
 } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { pluginHistoryChatId } from '../../../../shared/plugins/workers/plugin-history-chat-id'
+import { pluginAgentSessionIdSchema } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
+import { pluginHistorySessionId } from '../../../../shared/plugins/workers/plugin-history-session-id'
+import { pluginSessionReferenceSchema } from '../../../../shared/plugins/workers/plugin-session-reference'
 import { PLUGIN_AGENT_SESSION_LIST_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api-agent-history'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { aiVaultSessionListCacheGeneration } from '../../../ai-vault/listing/cached-session-list'
@@ -32,6 +37,7 @@ const historyRow = lazyZodSchema(() =>
     modifiedAt: z.string(),
     messageCount: z.number(),
     totalTokens: z.number(),
+    structuredSession: z.object({ sessionId: z.string() }).optional(),
     subagent: z.unknown().nullable().optional()
   })
 )
@@ -47,6 +53,7 @@ const historyAnswer = lazyZodSchema(() =>
 export type PluginHistorySession = {
   agent: string
   sessionId: string
+  chatId?: string
   title: string
   cwd: string | null
   cwdAliases?: string[]
@@ -83,9 +90,11 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
     return null
   }
   const row = parsed.data
+  const chatId = pluginSessionReferenceSchema.shape.chatId.safeParse(pluginHistoryChatId(row)).data
   return {
     agent: row.agent,
     sessionId: row.sessionId,
+    ...(chatId ? { chatId } : {}),
     title: row.title,
     cwd: row.cwd,
     ...(row.cwdAliases ? { cwdAliases: row.cwdAliases } : {}),
@@ -98,6 +107,24 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
     messageCount: count(row.messageCount),
     totalTokens: count(row.totalTokens)
   }
+}
+
+// Resume and running-status matching use the original ID. Project only the public list.
+export function pluginHistoryListIdentity(
+  row: PluginHistorySession
+): { sessionId: string; title: string } | null {
+  const sessionId = pluginHistorySessionId(row)
+  if (!pluginAgentSessionIdSchema.safeParse(sessionId).success) {
+    return null
+  }
+  // A generated Pi title contains the first eight characters of the native transcript path.
+  const title =
+    row.agent === 'pi' &&
+    sessionId !== row.sessionId &&
+    row.title === generatedSessionTitle('pi', row.sessionId)
+      ? generatedSessionTitle('pi', sessionId)
+      : row.title
+  return { sessionId, title }
 }
 
 /** How long a read answers every plugin before the next call revalidates it. */
