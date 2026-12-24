@@ -1,4 +1,5 @@
 import { platform } from 'node:os'
+import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
@@ -217,6 +218,8 @@ export class EmulatorBridge {
     return this.sessionRegistry.getIosVideoStreamUrl(deviceUdid)
   }
 
+  getIosDeviceForStreamUrl = (url: string) => this.sessionRegistry.getIosDeviceForStreamUrl(url)
+
   async runCapability<T>(
     capability: keyof EmulatorBackendCapabilities,
     opts: EmulatorTargetOpts | undefined,
@@ -264,6 +267,7 @@ export class EmulatorBridge {
 
   async destroyAllSessions(): Promise<void> {
     this.tearingDown = true
+    stopSimulatorClipboardWatches()
     await Promise.allSettled(
       this.sessionRegistry.listSessions().map(async (session) => {
         const backend = this.backendForKind(session.backend)

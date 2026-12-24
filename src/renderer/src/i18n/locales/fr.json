@@ -31538,6 +31538,12 @@
       "keywordCopy": "copier",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "Copier de l'iOS Simulator vers cet ordinateur",
+      "description": "Synchronise avec cet ordinateur le texte copié dans les simulateurs ouverts à partir de maintenant.",
+      "searchDescription": "Place le texte copié sur un simulateur iOS dans le presse-papiers de cet ordinateur.",
+      "keywordIos": "simulateur ios"
+    },
     "control": {
       "updateServer": "Mettez à jour Orca sur {{host}} pour utiliser cette fonction.",
       "updateOrca": "Redémarrez Orca pour utiliser cette fonction."

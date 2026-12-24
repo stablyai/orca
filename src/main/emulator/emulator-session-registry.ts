@@ -85,6 +85,16 @@ export class EmulatorSessionRegistry {
     return session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
   }
 
+  /** The local simulator whose serve-sim stream this is; null for any other URL. */
+  getIosDeviceForStreamUrl(streamUrl: string): string | null {
+    for (const session of this.sessions.values()) {
+      if (session.backend === 'ios' && session.streamUrl === streamUrl) {
+        return session.deviceUdid
+      }
+    }
+    return null
+  }
+
   toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {
     return toSessionInfo(session)
   }

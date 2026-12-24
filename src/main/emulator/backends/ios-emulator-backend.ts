@@ -39,7 +39,7 @@ import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
-import { typeSimulatorText } from '../simulator-text-input'
+import { runSimulatorPasteCommand, typeSimulatorText } from '../simulator-text-input'
 import { checkIosToolsAvailability } from './ios-emulator-availability'
 import { toEmulatorDevice } from './ios-emulator-device'
 import type {
@@ -184,7 +184,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   async exec(deviceId: string, command: string): Promise<unknown> {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
-    return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+    const run = () => this.execServeSim([...rawArgs, '-d', udid], { json: true })
+    return rawArgs.includes('paste') ? runSimulatorPasteCommand(udid, run) : run()
   }
 
   async installApp(deviceId: string, appPath: string): Promise<void> {

@@ -30931,6 +30931,12 @@
       "keywordCopy": "コピー",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "iOS Simulator からこのコンピューターにコピー",
+      "description": "新しく開いたシミュレータでコピーしたテキストを、このコンピューターに同期します。",
+      "searchDescription": "iOS シミュレータでコピーしたテキストを、このコンピューターのクリップボードに入れます。",
+      "keywordIos": "ios シミュレータ"
+    },
     "control": {
       "updateServer": "この機能を使うには、{{host}} の Orca を更新してください。",
       "updateOrca": "この機能を使うには、Orca を再起動してください。"

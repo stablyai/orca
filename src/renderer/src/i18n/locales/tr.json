@@ -30804,6 +30804,12 @@
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "iOS Simulator'dan bu bilgisayara kopyala",
+      "description": "Bundan sonra açılan simülatörlerde kopyalanan metni bu bilgisayarla eşitler.",
+      "searchDescription": "iOS simülatöründe kopyalanan metni bu bilgisayarın panosuna koyar.",
+      "keywordIos": "ios simülatörü"
+    },
     "control": {
       "updateServer": "Bunu kullanmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "updateOrca": "Bunu kullanmak için Orca'yı yeniden başlatın."

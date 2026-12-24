@@ -30931,6 +30931,12 @@
       "keywordCopy": "복사",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "iOS Simulator에서 이 컴퓨터로 복사",
+      "description": "새로 여는 시뮬레이터에서 복사한 텍스트를 이 컴퓨터와 동기화합니다.",
+      "searchDescription": "iOS 시뮬레이터에서 복사한 텍스트를 이 컴퓨터의 클립보드에 넣습니다.",
+      "keywordIos": "ios 시뮬레이터"
+    },
     "control": {
       "updateServer": "이 기능을 사용하려면 {{host}}의 Orca를 업데이트하세요.",
       "updateOrca": "이 기능을 사용하려면 Orca를 다시 시작하세요."
