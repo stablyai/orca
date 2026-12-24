@@ -153,6 +153,7 @@ export type GitLabApi = {
     args: GitLabRepoSelectorArgs & {
       iid: number
       body: string
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<GitLabCommentResult>
   addMRInlineComment: (
