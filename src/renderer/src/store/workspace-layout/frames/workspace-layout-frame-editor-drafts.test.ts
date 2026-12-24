@@ -416,8 +416,11 @@ describe('layout-frame editor draft hydration across window moves', () => {
     }
   })
 
-  it('keeps the unsaved text of a paired-server file whose tab the server closed, not of a window that gave the workspace up', () => {
-    const typed = (): SimulatedWindow => {
+  describe('a tab with unsaved text that the server closed', () => {
+    const OTHER_WS = 'repo-b::/ws'
+    const OTHER_VIEW = `${OTHER_WS}::${FILE_A}`
+
+    function windowWithFiles(runtimeEnvironmentId?: string): SimulatedWindow {
       const win = createWindow('main')
       deliverOwnerTransfer(
         null,
@@ -428,27 +431,74 @@ describe('layout-frame editor draft hydration across window moves', () => {
         ])
       )
       win.store.setState((state) => ({
-        openFiles: state.openFiles.map((file) => ({ ...file, runtimeEnvironmentId: 'env-1' }))
+        openFiles: state.openFiles.map((file) => ({ ...file, runtimeEnvironmentId }))
       }))
+      return win
+    }
+
+    function windowWithUnsavedFile(runtimeEnvironmentId?: string): SimulatedWindow {
+      const win = windowWithFiles(runtimeEnvironmentId)
       win.store.getState().setEditorDraft(FILE_A, 'typed here')
       win.store.getState().markFileDirty(FILE_A, true)
       return win
     }
 
-    const closedByServer = typed()
-    deliverRecordsUpdate(
-      closedByServer,
-      buildMainSession([{ filePath: FILE_B, relativePath: 'config.ts' }])
-    )
-    expect(closedByServer.store.getState().openFiles.map((file) => file.id)).toEqual([FILE_B])
-    expect(closedByServer.store.getState().strandedEditorDrafts[WS_KEY]).toMatchObject([
-      { filePath: FILE_A, dirtyDraftContent: 'typed here' }
-    ])
+    const closeOnServer = (win: SimulatedWindow): void =>
+      deliverRecordsUpdate(win, buildMainSession([{ filePath: FILE_B, relativePath: 'config.ts' }]))
 
-    const gaveUp = typed()
-    deliverOwnerTransfer(gaveUp, createWindow('other'), buildMainSession([]))
-    expect(gaveUp.store.getState().openFiles).toEqual([])
-    expect(gaveUp.store.getState().strandedEditorDrafts).toEqual({})
+    it('keeps its text for a paired server, not for this computer or a workspace given up', () => {
+      const paired = windowWithUnsavedFile('env-1')
+      closeOnServer(paired)
+      expect(paired.store.getState().openFiles.map((file) => file.id)).toEqual([FILE_B])
+      expect(paired.store.getState().strandedEditorDrafts[WS_KEY]).toMatchObject([
+        { filePath: FILE_A, dirtyDraftContent: 'typed here' }
+      ])
+
+      const local = windowWithUnsavedFile()
+      closeOnServer(local)
+      expect(local.store.getState().openFiles.map((file) => file.id)).toEqual([FILE_B])
+      expect(local.store.getState().strandedEditorDrafts).toEqual({})
+
+      const gaveUp = windowWithUnsavedFile('env-1')
+      deliverOwnerTransfer(gaveUp, createWindow('other'), buildMainSession([]))
+      expect(gaveUp.store.getState().openFiles).toEqual([])
+      expect(gaveUp.store.getState().strandedEditorDrafts).toEqual({})
+    })
+
+    it('makes no copy while the file stays open in another workspace', () => {
+      const win = windowWithFiles('env-1')
+      win.store.setState((state) => ({
+        openFiles: [
+          ...state.openFiles,
+          {
+            ...state.openFiles.find((file) => file.id === FILE_A)!,
+            id: OTHER_VIEW,
+            worktreeId: OTHER_WS
+          }
+        ],
+        unifiedTabsByWorktree: {
+          ...state.unifiedTabsByWorktree,
+          [OTHER_WS]: [
+            {
+              ...state.unifiedTabsByWorktree[WS_KEY]!.find((tab) => tab.entityId === FILE_A)!,
+              id: 'tab-other',
+              entityId: OTHER_VIEW,
+              worktreeId: OTHER_WS
+            }
+          ]
+        }
+      }))
+      win.store.getState().setEditorDraft(FILE_A, 'typed here')
+      win.store.getState().markFileDirty(FILE_A, true)
+      closeOnServer(win)
+      const state = win.store.getState()
+      expect(state.openFiles.map((file) => file.id).toSorted()).toEqual(
+        [FILE_B, OTHER_VIEW].toSorted()
+      )
+      expect(state.openFiles.find((file) => file.id === OTHER_VIEW)?.isDirty).toBe(true)
+      expect(state.editorDrafts[OTHER_VIEW]).toBe('typed here')
+      expect(state.strandedEditorDrafts).toEqual({})
+    })
   })
 
   it('REVIEW-56106: editing a non-frame file creates no baseline entry and closing/pruning removes stale baselines', () => {

@@ -258,7 +258,8 @@ export function removeWorkspacesFromOverlayEntry(
         changed = true
       }
     }
-    if (isOverlayBucketEmpty(bucket)) {
+    // An empty staged bucket still waits for text first typed while a move commits.
+    if (isOverlayBucketEmpty(bucket) && !isStagedDraftsKey(winKey)) {
       delete entry.byWindow[winKey]
     }
   }
