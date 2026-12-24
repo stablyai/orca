@@ -169,7 +169,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
 
   resolveManagedFolderWorkspace(selector: string, requiredHostId?: ExecutionHostId) {
     const store = this.requireStore()
-    const projectGroups = store.getProjectGroups?.() ?? []
+    const projectGroups = store.getProjectGroups()
     const repos = store.getRepos()
     const selected = resolveKeyedFolderWorkspaceSelection(
       { folderWorkspaces: store.getFolderWorkspaces?.() ?? [], projectGroups, repos },
