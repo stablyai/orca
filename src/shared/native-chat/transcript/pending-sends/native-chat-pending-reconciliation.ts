@@ -259,7 +259,12 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       if (!rowIsAfterBoundary(row, entry, state.boundaryIndex, true)) {
         continue
       }
-      state.piece ??= prepareGluedPendingPiece(state.index, entry.text, state.pathPrefixes)
+      state.piece ??= prepareGluedPendingPiece(
+        state.index,
+        entry.text,
+        state.pathPrefixes,
+        entry.delivery === 'rejected'
+      )
       if (state.piece.text.length > 0 || state.piece.pathPrefixes.length > 0) {
         openPieces.push(state.piece)
       }

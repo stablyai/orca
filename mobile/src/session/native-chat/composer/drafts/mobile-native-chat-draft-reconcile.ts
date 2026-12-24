@@ -11,6 +11,7 @@ import {
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
 } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { skillInvocationTexts } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import {
   matchNativeChatPendingSends,
@@ -121,7 +122,8 @@ function foldedBoundaryIndex(
 // Carry phone-local preview URIs onto authoritative rows because host paths/marker-only turns cannot display those photos.
 export function findLandedImagePreviewEchoes(
   messages: readonly NativeChatMessage[],
-  entries: readonly PendingImagePreviewEcho[]
+  entries: readonly PendingImagePreviewEcho[],
+  matches?: ReturnType<typeof matchNativeChatPendingSends>
 ): LandedImagePreviewEcho[] {
   const normalized = normalizeImageTranscriptMessages(messages)
   const messageIndexById = new Map(normalized.map((message, index) => [message.id, index]))
@@ -143,7 +145,6 @@ export function findLandedImagePreviewEchoes(
   const landed: LandedImagePreviewEcho[] = []
 
   // An invocation can match a short or a qualified caption. Bind the photo to the same send as its echo.
-  let matches: ReturnType<typeof matchNativeChatPendingSends> | undefined
   for (const [index, entry] of entries.entries()) {
     if (!entry.images?.length) {
       continue
@@ -170,7 +171,7 @@ export function findLandedImagePreviewEchoes(
       }
       if (targetText) {
         const text = normalizedNativeChatUserMessageText(message)
-        if (text === null) {
+        if (text === null || (targetText.startsWith('/') && skillInvocationTexts(message, text))) {
           return false
         }
         // Adjacent TUI sends may concatenate; allow prefix matches only for proven image rows or image echoes can never retire.
