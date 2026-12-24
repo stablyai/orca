@@ -11,8 +11,14 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestAttachParams
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
@@ -25,15 +31,18 @@ const HOUR = 60 * 60_000
 afterEach(() => installClaudeProfileRouter(undefined))
 
 it.each([
-  ['codex', 'x.w.10080'],
-  ['codex', 'all'],
-  ['claude', 'c.7d']
+  ['codex', 'x.w.10080', 0, 0],
+  ['codex', 'all', 0, 0],
+  ['claude', 'c.7d', 0, 0],
+  ['codex', 'all', 1, 0],
+  ['codex', 'all', 1, 1000],
+  ['codex', 'all', 64, 0]
 ] as const)(
-  'continues once after selection evicts the %s %s renewal reading',
-  async (provider, bucket) => {
+  'continues once after selection evicts the %s %s renewal reading (%s stops on A beside one on B, dated %s ms earlier)',
+  async (provider, bucket, stops, offset) => {
     const root = mkdtempSync(join(tmpdir(), 'orca-renewal-'))
     try {
-      const ids = ['a', 'b']
+      const ids = stops ? ['a', 'b', 'c'] : ['a', 'b']
       const { settings, accounts, transcriptPath } = makeCodexFixture(root, ids)
       const key = `v1:m:b:${bucket}`
       const until = NOW + 24 * HOUR
@@ -57,8 +66,11 @@ it.each([
         providerAccountOrder: { [provider]: ids }
       }
       const getSettings = () => state
+      let movedToB: typeof state | undefined
+      let blockedAgain = false
       const updateSettings = (patch: Partial<typeof state>) => {
         state = { ...state, ...patch }
+        blockedAgain ||= movedToB !== undefined && !!state.accountCooldowns?.[provider]?.[key]
       }
       const store = { getSettings, updateSettings }
       const router = new ClaudeProfileRouter({
@@ -84,12 +96,14 @@ it.each([
       }
       const lane = MANAGED_ACCOUNT_LANES[provider]
       const active = () => lane.hostId(state)!
+      let attachingOn: string | undefined
+      const launchId = () => attachingOn ?? active()
       const selected = () =>
         provider === 'claude'
           ? { variable: 'CLAUDE_CONFIG_DIR' as const, path: router.accountHome(active()) }
           : {
               variable: 'CODEX_HOME' as const,
-              path: accounts.find((a) => a.id === active())!.managedHomePath
+              path: accounts.find((a) => a.id === launchId())!.managedHomePath
             }
       const rateLimits = new RateLimitService()
       rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
@@ -119,6 +133,12 @@ it.each([
         updatedAt: NOW,
         usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
       })
+      if (stops) {
+        cache.set('c', {
+          ...cache.get('b')!,
+          usageMetadata: { readingAccount: { accountId: 'c', runtime: 'host', wslDistro: null } }
+        })
+      }
       const selection =
         provider === 'claude'
           ? new ClaudeAccountSelection(store, rateLimits, {
@@ -200,6 +220,7 @@ it.each([
       expect(state.accountCooldowns?.[provider]?.[key]).toBe(until)
       expect(state.automaticAccountSwitchHandledCuts?.[provider]).toBeUndefined()
       state = initial
+      let seeded = false
       const adapter: AutomaticSwitchAdapter = {
         provider,
         label: provider,
@@ -212,7 +233,11 @@ it.each([
             { ...request, provider },
             {
               ...deps,
-              select: (id, commit) => selection.select(id, undefined, () => commit(() => true))
+              select: async (id, commit) => {
+                const result = await selection.select(id, undefined, () => commit(() => true))
+                movedToB ??= state
+                return result
+              }
             }
           )
       }
@@ -221,13 +246,13 @@ it.each([
         restartable: true,
         attach: { accountHome: selected() },
         acquiredAccountHome: selected,
-        accountKey: active,
+        accountKey: launchId,
         now,
         usageLimitAutoContinue: {
           ...usageLimitAutoContinueSwitchDeps(getSettings, () => rateLimits, updateSettings),
           launchAccountId: active,
           accountWitness: active,
-          isAccountSwitchingEnabled: () => true,
+          isAccountSwitchingEnabled: () => seeded,
           isWorkspaceAsleep: () => false,
           subscribe: () => () => {},
           automaticSwitchAdapters: new Map([[provider, adapter]])
@@ -243,13 +268,60 @@ it.each([
         const record = () => rig.store.getRecord(SESSION)!
         const thread = () => record().providerHandleChain.at(-1)!.handle.nativeId
         const original = thread()
+        if (stops) {
+          const attachStopped = async (sessionId: string, resetsAt: number) => {
+            const params = hostTestAttachParams(null, {
+              accountHome: selected(),
+              providerHandle: { kind: 'codex', threadId: crypto.randomUUID() },
+              envelope: { ...hostTestAttachParams(null).envelope, sessionId }
+            })
+            expect(await host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
+            await eventually(() =>
+              expect(host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe(
+                'ready'
+              )
+            )
+            await host.setSessionTabVisibility(sessionId, true)
+            const { journal } = await host.conversation(sessionId)
+            await appendUsageLimitedTurn(journal, {
+              fence: rig.store.getRecord(sessionId)!.lease.runtimeFence,
+              resetsAt,
+              at: NOW - 10
+            })
+          }
+          for (let i = 1; i < stops; i++) {
+            await attachStopped(`session-a-${i}`, NOW + HOUR)
+          }
+          attachingOn = 'b'
+          await attachStopped('session-b', until - offset)
+          attachingOn = undefined
+        }
         const { journal } = await host.conversation(SESSION)
         await appendUsageLimitedTurn(journal, {
           fence: record().lease.runtimeFence,
           resetsAt: NOW + HOUR,
           at: NOW + 10
         })
+        seeded = true
         await host.usageLimitContinue.tick()
+        if (stops) {
+          const sends = (id: string) =>
+            dispatch.mock.calls.filter(([input]) => input.sessionId === id).length
+          await eventually(() => {
+            expect(sends(SESSION)).toBe(1)
+            expect(sends('session-b')).toBe(1)
+          })
+          await host.usageLimitContinue.tick()
+          expect(sends(SESSION)).toBe(1)
+          expect(sends('session-b')).toBe(1)
+          expect(thread()).toBe(original)
+          expect(movedToB?.activeCodexManagedAccountId).toBe('b')
+          expect(blockedAgain).toBe(false)
+          expect(cache.has('b')).toBe(false)
+          // An earlier stop on B still looks for another account, even though B has room.
+          expect(active()).toBe('c')
+          return
+        }
         expect(active()).toBe('b')
         expect(rateLimits.cachedAccountUsage(provider, true).size).toBe(0)
         expect(targetHold('b', undefined, now())).toBeUndefined()

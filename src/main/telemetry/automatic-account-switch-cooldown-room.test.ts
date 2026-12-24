@@ -6,7 +6,7 @@ import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/
 import { indexAccountUsageObservations } from '../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type * as FallbackCooldowns from '../../shared/settings/account-fallback-cooldowns'
+import * as fallbackCooldowns from '../../shared/settings/account-fallback-cooldowns'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS,
@@ -149,15 +149,12 @@ describe('automatic account switch cooldown_room telemetry', () => {
 
   it('reports later_cycle independently when the renewal rule is disabled or broken', async () => {
     // Disable the renewal rule by returning raw cooldowns from effectiveProviderCooldowns.
-    vi.doMock('../../shared/settings/account-fallback-cooldowns', async () => {
-      const actual = await vi.importActual<typeof FallbackCooldowns>(
-        '../../shared/settings/account-fallback-cooldowns'
-      )
+    vi.doMock('../../shared/settings/account-fallback-cooldowns', () => {
       return {
-        ...actual,
+        ...fallbackCooldowns,
         effectiveProviderCooldowns: (
-          s: Parameters<typeof actual.effectiveProviderCooldowns>[0],
-          p: Parameters<typeof actual.effectiveProviderCooldowns>[1]
+          s: Parameters<typeof fallbackCooldowns.effectiveProviderCooldowns>[0],
+          p: Parameters<typeof fallbackCooldowns.effectiveProviderCooldowns>[1]
         ) => s.accountCooldowns?.[p]
       }
     })
