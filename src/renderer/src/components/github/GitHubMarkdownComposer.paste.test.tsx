@@ -80,6 +80,11 @@ it.each([
     'such a table inside a task',
     '- [ ] x\n\n  | A | B |\n  |---|---|\n  | 1 | 2 | 3 |',
     '\\- \\[ \\] x\n\n  | A | B |\n\n  |---|---|\n\n  | 1 | 2 | 3 |'
+  ],
+  [
+    'a tag GitHub would remove',
+    '- git checkout <branch>\n- <b>x</b><br>`git <x>`',
+    '- git checkout &lt;branch&gt;\n- <b>x</b><br>`git <x>`'
   ]
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)

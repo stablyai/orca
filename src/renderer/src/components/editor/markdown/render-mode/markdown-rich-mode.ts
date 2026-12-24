@@ -46,7 +46,7 @@ export type MarkdownRichModeEligibilityDecision = {
   unsupportedReason: MarkdownRichModeUnsupportedReason | null
 }
 
-const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
+export const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
 
 const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
   {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
-import type { Editor } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   getMarkdownRichModeUnsupportedReason,
+  KNOWN_MARKDOWN_HTML_TAG_NAMES,
   stripMarkdownCode
 } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
 import { hasRichMarkdownReferenceDefinition } from '@/components/editor/markdown/render-mode/markdown-round-trip'
@@ -125,6 +126,21 @@ function losesTableCells(token: unknown): boolean {
   return Object.values(token).some(losesTableCells)
 }
 
+/** GitHub removes tags it does not know, so `<branch>` must stay text; known tags stay raw HTML. */
+function showUnknownTags(node: JSONContent): JSONContent {
+  const isBlock = node.type === 'rawMarkdownHtmlBlock'
+  if (isBlock || node.type === 'rawMarkdownHtmlInline') {
+    const source = String(node.attrs?.value)
+    const tagName = /^\s*<\/?([A-Za-z][\w.:-]*)/.exec(source)?.[1]
+    if (!tagName || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())) {
+      return node
+    }
+    const text = { type: 'text', text: source }
+    return isBlock ? { type: 'paragraph', content: [text] } : text
+  }
+  return node.content ? { ...node, content: node.content.map(showUnknownTags) } : node
+}
+
 function parsePastedMarkdown(
   editor: Editor | null,
   codec: RichMarkdownEditorCodec,
@@ -145,7 +161,7 @@ function parsePastedMarkdown(
     if (source.includes('|') && losesTableCells(new codec.marked.Lexer().blockTokens(encoded))) {
       return null
     }
-    const document = schema.nodeFromJSON(editor.markdown.parse(encoded))
+    const document = schema.nodeFromJSON(showUnknownTags(editor.markdown.parse(encoded)))
     // The reader can return what the schema forbids, such as an item without a paragraph.
     document.check()
     content = document.content
