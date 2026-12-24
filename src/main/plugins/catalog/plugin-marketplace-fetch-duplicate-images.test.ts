@@ -49,9 +49,9 @@ function git(args: string[]): string {
     .trim()
 }
 
-it('loads one path per shared picture each round, and another only when the first fails', async () => {
+it('loads one path per shared picture, then every other path together once that one fails', async () => {
   const cover = paddedPng(800, 500, 0, 80)
-  const covers = Array.from({ length: 20 }, (_, index) => ({
+  const covers = Array.from({ length: 25 }, (_, index) => ({
     cover: {
       path: `assets/p${index}/cover.png`,
       alt: `Plugin ${index}`,
@@ -66,8 +66,8 @@ it('loads one path per shared picture each round, and another only when the firs
   )
   for (const [index, { cover: image }] of covers.entries()) {
     await mkdir(join(dir, `assets/p${index}`), { recursive: true })
-    // The first plugin's file is another picture than the hash it declares.
-    await writeFile(join(dir, image.path), index === 0 ? paddedPng(800, 500, 1, 80) : cover)
+    // Every file but the last is another picture than the hash it declares.
+    await writeFile(join(dir, image.path), index < 24 ? paddedPng(800, 500, 1 + index, 80) : cover)
   }
   git(['init', '--quiet'])
   git(['add', '.'])
@@ -84,13 +84,13 @@ it('loads one path per shared picture each round, and another only when the firs
     addedAt: 0
   })
 
-  const loaded = vi
+  const rounds = vi
     .mocked(readCatalogRound)
-    .mock.calls.flatMap(([, reads]) => reads.map((read) => read.path))
-  expect(loaded).toEqual(['assets/p0/cover.png', 'assets/p1/cover.png'])
-  expect(fetched.marketplace.plugins[0]?.releases?.[0]?.images).toBeUndefined()
+    .mock.calls.map(([, reads]) => reads.map((read) => read.path))
+  const paths = covers.map(({ cover: image }) => image.path)
+  expect(rounds).toEqual([paths.slice(0, 1), paths.slice(1)])
   expect(
-    fetched.marketplace.plugins.slice(1).map((plugin) => plugin.releases?.[0]?.images?.cover?.path)
-  ).toEqual(covers.slice(1).map(({ cover: image }) => image.path))
+    fetched.marketplace.plugins.map((plugin) => plugin.releases?.[0]?.images?.cover?.path)
+  ).toEqual([...Array.from({ length: 24 }), 'assets/p24/cover.png'])
   expect(fetched.images).toEqual([cover])
 })
