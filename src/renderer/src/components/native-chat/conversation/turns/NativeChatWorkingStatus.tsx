@@ -1,7 +1,7 @@
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import { BotAvatarTile } from '../../../bots/BotAvatar'
 import type { ReactNode } from 'react'
-import { translate } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -87,14 +87,14 @@ export function NativeChatWorkingStatus({
     tokenUsage && workedSeconds != null
       ? tokenUsage.turn === undefined
         ? t('components.native-chat.status.sessionTokens', '{{session}} session tokens', {
-            session: tokenUsage.session.toLocaleString()
+            session: tokenUsage.session.toLocaleString(getIntlLocale())
           })
         : t(
             'components.native-chat.status.turnTokens',
             '{{turn}} tokens this turn · {{session}} in session',
             {
-              turn: tokenUsage.turn.toLocaleString(),
-              session: tokenUsage.session.toLocaleString()
+              turn: tokenUsage.turn.toLocaleString(getIntlLocale()),
+              session: tokenUsage.session.toLocaleString(getIntlLocale())
             }
           )
       : null
