@@ -33637,7 +33637,7 @@
       "admin": {
         "isMe": "Yönetici benim",
         "ask": "Yöneticinize sorun",
-        "denied": "Slack yöneticiniz reddetti. Bunu yalnızca yönetici değiştirebilir.",
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
         "waiting": "Slack yöneticiniz bekleniyor…"
       }
     },

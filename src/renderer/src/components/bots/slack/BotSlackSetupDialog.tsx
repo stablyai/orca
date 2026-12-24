@@ -35,7 +35,6 @@ import {
 } from './SlackSetupProblem'
 import { SlackHandOffLines, SlackHandOffAside, SlackHandOffOfferStep } from './slack-hand-off-parts'
 import { SlackAdminStep } from './SlackAdminStep'
-import { slackSetupSettled } from './slack-setup-step'
 import { SlackApproveStep } from './SlackApproveStep'
 import { SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
 import { SlackSetupPrepare } from './SlackSetupPrepare'
@@ -124,7 +123,15 @@ function BotSlackSetupFlow({
   const problem = slackSetupProblem(step, outage)
   // Back from Slack's page in Orca's browser once the install ends, or needs the owner. Stepping aside
   // mounts this flow anew, which checks again before it waits again: that is not an end.
-  const settled = slackSetupSettled(step)
+  const settled =
+    step.kind === 'installed' ||
+    step.kind === 'uncertain' ||
+    step.kind === 'failed' ||
+    step.kind === 'token' ||
+    step.kind === 'prepare' ||
+    step.kind === 'admin' ||
+    step.kind === 'expired' ||
+    step.kind === 'other-user'
   const { away, comeBack } = aside
   useEffect(() => {
     if (away && settled) {
@@ -299,16 +306,7 @@ function BotSlackSetupFlow({
           />
         )
       case 'admin':
-        return (
-          <SlackAdminStep
-            botName={bot.name}
-            step={step}
-            onAsk={() => void setup.askAdmin(step.teamId)}
-            onRetry={() => void setUp(step.teamId)}
-            onOwn={() => void setup.connectOnly(step.teamId)}
-            onClose={onClose}
-          />
-        )
+        return <SlackAdminStep botName={bot.name} step={step} setup={setup} onClose={onClose} />
       case 'ready':
         return (
           <SlackApproveStep

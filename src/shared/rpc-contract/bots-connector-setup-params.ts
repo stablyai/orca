@@ -40,6 +40,7 @@ export const BotSlackSetUp = lazyZodSchema(() =>
     adminRequest: SlackAdminRequest
   })
 )
+export type BotSlackSetUp = z.infer<typeof BotSlackSetUp>
 export const BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD = 'bots.slack.setUpAppForAccount'
 export const BotSlackSetUpForAccount = lazyZodSchema(() =>
   z.object({

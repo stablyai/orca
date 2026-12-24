@@ -14,7 +14,6 @@ import {
   rememberSlackAdmin,
   settleSlackSetup,
   slackAdminAsked,
-  slackSetUpParams,
   type SlackOrcaStep
 } from '../../../../../shared/bots/slack-orca-setup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -50,8 +49,6 @@ export function useBotSlackSetup(
   // A dismissed or replaced dialog never opens Slack when a slow answer lands.
   const mounted = useRef<SetupMount | null>(null)
   useSetupMount(mounted)
-  // A press outruns a check still under way.
-  const lastSetUp = useRef<object | null>(null)
   const remember = useCallback(
     (teamId: string, link: SlackInstallLink): OpenedSlackPage => {
       const opened = { returnUrl: slackReturnUrl(link.authorizeUrl), link }
@@ -125,8 +122,6 @@ export function useBotSlackSetup(
       if (mount === null || mounted.current !== mount) {
         return
       }
-      const attempt = (lastSetUp.current = {})
-      const current = (): boolean => mounted.current === mount && lastSetUp.current === attempt
       const adding = (): void => {
         if (!quiet && !admin) {
           setStep({ kind: 'adding', teamId })
@@ -140,14 +135,15 @@ export function useBotSlackSetup(
         setStep(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
       const host = botSlackCalls(bot.hostId)
-      const args = slackSetUpParams(bot.id, teamId, { only, admin })
+      const viaOrca = only ? {} : { viaOrca: true as const, adminRequest: admin ?? 'offer' }
+      const args = { botId: bot.id, teamId, ...viaOrca }
       const result = await settleSlackSetup(
         teamId,
         () =>
           sharedAccountId
             ? host.setUpAppForAccount({ ...args, expectedAccountId: sharedAccountId })
             : host.setUpApp(args),
-        { current, onAdding: adding, unasked }
+        { current: () => mounted.current === mount, onAdding: adding, unasked }
       )
       if (result === null) {
         return

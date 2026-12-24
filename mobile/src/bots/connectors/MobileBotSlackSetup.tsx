@@ -201,14 +201,7 @@ export function MobileBotSlackSetup(props: {
         )
       case 'admin':
         return (
-          <SlackAdminStep
-            step={step}
-            botName={props.botName}
-            online={props.online}
-            onAsk={() => setup.askAdmin(step.teamId)}
-            onRetry={() => setup.setUp(step.teamId)}
-            onOwn={() => setup.connectOnly(step.teamId)}
-          />
+          <SlackAdminStep step={step} botName={props.botName} online={props.online} setup={setup} />
         )
       case 'prepare':
         return (

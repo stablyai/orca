@@ -1,27 +1,28 @@
 // An admin has to approve this bot by itself, as the desktop's SlackAdminStep draws it.
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator } from 'react-native'
 import type { SlackAdminStep as AdminStep } from '../../../../src/shared/bots/slack-orca-setup'
-import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
+import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { SlackConnectOnly } from './MobileSlackSetupSteps'
+import type { usePhoneSlackSetup } from './use-phone-slack-setup'
 
-export function SlackAdminStep(props: {
+export function SlackAdminStep({
+  step: { teamId, approval, busy },
+  botName,
+  online,
+  setup
+}: {
   step: AdminStep
   botName: string
   online: boolean
-  onAsk: () => void
-  onRetry: () => void
-  /** Slack's own page: an admin allows the bot there at once. */
-  onOwn: () => void
+  setup: Pick<ReturnType<typeof usePhoneSlackSetup>, 'askAdmin' | 'connectOnly' | 'setUp'>
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { step } = props
-  const disabled = !props.online || step.busy === true
-  if (step.approval === 'requested') {
+  const disabled = !online || busy === true
+  if (approval === 'requested') {
     return (
       <SettingsSection first>
         <ListRow
@@ -31,14 +32,17 @@ export function SlackAdminStep(props: {
       </SettingsSection>
     )
   }
-  const denied = step.approval === 'denied'
+  const denied = approval === 'denied'
   return (
     <>
       <SettingsNote>
         {denied
-          ? t('bots.slack.admin.denied', 'Your Slack admin said no. Only they can change that.')
+          ? t(
+              'bots.slack.admin.denied',
+              'Slack didn’t allow this. Only your Slack admin can change that.'
+            )
           : t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
-              name: props.botName
+              name: botName
             })}
       </SettingsNote>
       <SettingsSection>
@@ -50,24 +54,17 @@ export function SlackAdminStep(props: {
           }
           accent
           disabled={disabled}
-          onPress={denied ? props.onRetry : props.onAsk}
+          onPress={() => (denied ? setup.setUp(teamId) : setup.askAdmin(teamId))}
         />
       </SettingsSection>
       {denied ? null : (
-        // As "Connect only": the button pads its label by 4 pt, which lines up with the notes.
-        <View
-          style={{
-            alignSelf: 'flex-start',
-            marginTop: spacing.md,
-            paddingLeft: LIST_ROW_PADDING - spacing.xs
-          }}
-        >
-          <MobileBotTextButton
-            label={t('bots.slack.admin.isMe', 'I’m the admin')}
-            disabled={disabled}
-            onPress={props.onOwn}
-          />
-        </View>
+        // Slack's own page: an admin allows the bot there at once.
+        <SlackConnectOnly
+          botName={botName}
+          label={t('bots.slack.admin.isMe', 'I’m the admin')}
+          disabled={disabled}
+          onPress={() => setup.connectOnly(teamId)}
+        />
       )}
     </>
   )

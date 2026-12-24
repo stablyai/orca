@@ -84,17 +84,6 @@ export type BotSlackSetupStep =
       limit?: { teamId: string; sharedAccountId?: string }
     }
 
-/** The install ended, or needs the owner. */
-export const slackSetupSettled = ({ kind }: BotSlackSetupStep): boolean =>
-  kind === 'installed' ||
-  kind === 'uncertain' ||
-  kind === 'failed' ||
-  kind === 'token' ||
-  kind === 'prepare' ||
-  kind === 'admin' ||
-  kind === 'expired' ||
-  kind === 'other-user'
-
 /** How one setup is sent. */
 export type SlackSetUpOptions = {
   sharedAccountId?: string

@@ -142,6 +142,7 @@ export function SlackPrepareStep(props: {
 /** Today's way for this bot alone. */
 export function SlackConnectOnly(props: {
   botName: string
+  label?: string
   disabled: boolean
   onPress: () => void
 }) {
@@ -156,7 +157,9 @@ export function SlackConnectOnly(props: {
       }}
     >
       <MobileBotTextButton
-        label={t('bots.slack.orca.only', 'Connect only {{name}}', { name: props.botName })}
+        label={
+          props.label ?? t('bots.slack.orca.only', 'Connect only {{name}}', { name: props.botName })
+        }
         disabled={props.disabled}
         onPress={props.onPress}
       />

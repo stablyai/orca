@@ -9610,7 +9610,7 @@
       "admin": {
         "isMe": "Ich bin der Admin",
         "ask": "Admin fragen",
-        "denied": "Dein Slack-Admin hat abgelehnt. Nur der Admin kann das ändern.",
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "waiting": "Warten auf deinen Slack-Admin…"
       }
     },

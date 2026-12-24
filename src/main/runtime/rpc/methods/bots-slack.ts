@@ -7,8 +7,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   slackTeamState,
-  type BotSlackResult,
-  type SlackAdminRequest
+  type BotSlackResult
 } from '../../../../shared/connector-bot-slack-contract'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
@@ -53,12 +52,7 @@ export function withHostCloudClient<T>(
 
 async function setUpSlackApp(
   context: RpcContext,
-  {
-    botId,
-    teamId,
-    viaOrca,
-    adminRequest
-  }: { botId: string; teamId: string; viaOrca?: true; adminRequest?: SlackAdminRequest },
+  { botId, teamId, viaOrca, adminRequest }: BotSlackSetUp,
   expectedAccountId?: string
 ) {
   const { runtime } = context
@@ -83,7 +77,7 @@ async function setUpSlackApp(
       client.setUpSlackApp(
         botId,
         teamId,
-        mayUseOrca ? { viaOrca: true, ...(adminRequest ? { adminRequest } : {}) } : undefined,
+        mayUseOrca ? { viaOrca: true, adminRequest } : undefined,
         expectedAccountId === undefined
           ? undefined
           : () =>

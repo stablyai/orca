@@ -9112,7 +9112,7 @@
       "admin": {
         "isMe": "我是管理員",
         "ask": "請求管理員核准",
-        "denied": "你的 Slack 管理員拒絕了。只有管理員才能更改。",
+        "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
         "waiting": "正在等待你的 Slack 管理員…"
       }
     },

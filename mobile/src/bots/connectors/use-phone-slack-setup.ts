@@ -9,7 +9,6 @@ import {
   slackSetupTeamIds,
   rememberSlackAdmin,
   slackAdminAsked,
-  slackSetUpParams,
   type SlackOrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -75,8 +74,6 @@ export function usePhoneSlackSetup(props: {
       alive.current = false
     }
   }, [])
-  // A press outruns a check still under way.
-  const lastSetUp = useRef<object | null>(null)
   const show = (next: PhoneSlackSetupStep) => {
     if (alive.current) {
       setStep(next)
@@ -99,7 +96,6 @@ export function usePhoneSlackSetup(props: {
       if (!client || !alive.current) {
         return
       }
-      const attempt = (lastSetUp.current = {})
       const adding = () => {
         if (!quiet && !admin) {
           show({ kind: 'adding', teamId })
@@ -112,7 +108,8 @@ export function usePhoneSlackSetup(props: {
       } else {
         show(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
-      const params = slackSetUpParams(botId, teamId, { only, admin })
+      const viaOrca = only ? {} : { viaOrca: true as const, adminRequest: admin ?? 'offer' }
+      const params = { botId, teamId, ...viaOrca }
       const result = await settleSlackSetup(
         teamId,
         () =>
@@ -120,11 +117,7 @@ export function usePhoneSlackSetup(props: {
             () => slackSetUpApp.request(client, params, { failWhenDisconnected: true }),
             slackSetUpApp.interpret
           ),
-        {
-          current: () => alive.current && lastSetUp.current === attempt,
-          onAdding: adding,
-          unasked
-        }
+        { current: () => alive.current, onAdding: adding, unasked }
       )
       if (result === null) {
         return

@@ -9815,7 +9815,7 @@
       "admin": {
         "isMe": "Je suis l’administrateur",
         "ask": "Demander à l’administrateur",
-        "denied": "Votre administrateur Slack a refusé. Seul l’administrateur peut changer cela.",
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
         "waiting": "En attente de votre administrateur Slack…"
       }
     },

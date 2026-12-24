@@ -5,8 +5,7 @@ import {
   type BotSlackResult,
   type ConnectorBotSlackAppResponse,
   type ConnectorBotSlackStateResponse,
-  type ConnectorBotSlackViaOrcaResponse,
-  type SlackAdminRequest
+  type ConnectorBotSlackViaOrcaResponse
 } from '../connector-bot-slack-contract'
 
 type SlackOrcaWorkspace = NonNullable<ConnectorBotSlackStateResponse['viaOrca']>[number]
@@ -114,17 +113,6 @@ export function slackOrcaShown(
 export function slackOrcaLimit(reason: string | undefined): boolean {
   return reason === 'too_many_new_bots' || reason === 'too_many_bots'
 }
-
-/** What a setup asks of the cloud. `only`: today's way, for this bot alone. */
-export const slackSetUpParams = (
-  botId: string,
-  teamId: string,
-  { only, admin = 'offer' }: { only?: true; admin?: SlackAdminRequest }
-) => ({
-  botId,
-  teamId,
-  ...(only ? {} : { viaOrca: true as const, adminRequest: admin })
-})
 
 /** Bots whose admin was asked since the app started: their setup, opened again, goes on by itself. */
 const adminAsked = new Set<string>()

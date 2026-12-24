@@ -9815,7 +9815,7 @@
       "admin": {
         "isMe": "Soy el administrador",
         "ask": "Pedir al administrador",
-        "denied": "Tu administrador de Slack dijo que no. Solo el administrador puede cambiarlo.",
+        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "waiting": "Esperando a tu administrador de Slack…"
       }
     },
