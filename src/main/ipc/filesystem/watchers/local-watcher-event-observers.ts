@@ -3,7 +3,7 @@ import type { Event as WatcherEvent } from '@parcel/watcher'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { getLocalWatcherRoot } from './filesystem-watcher-paths'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import type { WatchedRoot } from './filesystem-watched-root'
 
 /** Observe existing renderer-driven subscriptions without starting or retaining watchers. */
 export type LocalWatcherEventObserver = {
