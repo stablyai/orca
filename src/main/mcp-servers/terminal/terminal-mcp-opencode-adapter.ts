@@ -16,9 +16,7 @@ import {
   withTokenReference,
   type TerminalMcpAdapter
 } from './terminal-mcp-delivery'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const opencode: TerminalMcpAdapter = {
   agent: 'opencode',
@@ -31,21 +29,21 @@ export const opencode: TerminalMcpAdapter = {
         ? undefined
         : process.env.OPENCODE_CONFIG_CONTENT)
     const config = readOpenCodeInlineConfig(given)
-    if (!config || (config.mcp !== undefined && !isRecord(config.mcp))) {
+    if (!config || (config.mcp !== undefined && !isPlainRecord(config.mcp))) {
       // JSONC or anything else a rewrite would lose: the user's inline config stays as it is.
       return skip('its OPENCODE_CONFIG_CONTENT isn’t plain JSON')
     }
     const isV2 =
       launch.env.ORCA_OPENCODE_PLUGIN_API === 'v2' ||
       isAgentExecutableToken(executable, ['opencode2'])
-    const existingMcp = isRecord(config.mcp) ? config.mcp : {}
-    if (isV2 && existingMcp.servers !== undefined && !isRecord(existingMcp.servers)) {
+    const existingMcp = isPlainRecord(config.mcp) ? config.mcp : {}
+    if (isV2 && existingMcp.servers !== undefined && !isPlainRecord(existingMcp.servers)) {
       return skip('its OPENCODE_CONFIG_CONTENT isn’t plain JSON')
     }
     // 2.x nests servers under `mcp.servers`; 1.x keys them straight under `mcp` (a 1.x server named
     // "servers" carries its own string `type`).
     const existingNested =
-      isRecord(existingMcp.servers) && typeof existingMcp.servers.type !== 'string'
+      isPlainRecord(existingMcp.servers) && typeof existingMcp.servers.type !== 'string'
         ? existingMcp.servers
         : null
     const useV2Schema = isV2 || existingNested !== null
@@ -57,7 +55,7 @@ export const opencode: TerminalMcpAdapter = {
         const flatEntry = Object.hasOwn(existingMcp, given.name) ? existingMcp[given.name] : null
         if (
           Object.hasOwn(ownServers, given.name) ||
-          (useV2Schema && isRecord(flatEntry) && typeof flatEntry.type === 'string')
+          (useV2Schema && isPlainRecord(flatEntry) && typeof flatEntry.type === 'string')
         ) {
           skipped.push(given.name)
           return []
