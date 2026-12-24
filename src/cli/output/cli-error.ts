@@ -24,6 +24,7 @@ import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/l
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
+import { reportBrowserOriginEvalError } from './browser-origin-eval-error'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -153,6 +154,9 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
+  if (reportBrowserOriginEvalError(context.commandPath, error)) {
+    return
+  }
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
   if (json) {

@@ -13,6 +13,7 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
     'reload',
     'forward',
     'eval',
+    'eval-origin',
     'scroll',
     'wait',
     'pdf',

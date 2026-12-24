@@ -5,7 +5,7 @@ import { redactBrowserMetadata } from '../../../../shared/browser/browser-metada
 import { actOnRuntimeBrowserInitialization } from './runtime-browser-page-initialization-action'
 import { isSameBrowserUrl } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
-import { BrowserError } from '../../../browser/browser-error'
+import { BrowserError, guardedBrowserEvalUnsupported } from '../../../browser/browser-error'
 import { stripWithheldActionEffectsPage } from '../../../browser/agent-browser/agent-browser-withheld-page-text'
 import { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import {
@@ -44,7 +44,7 @@ export async function routeRuntimeBrowserClientAutomation(
   options: ClientAutomationRoute
 ): Promise<ClientHostedBrowserRpcRoute> {
   const method = BrowserClientAutomationMethod.safeParse(options.method)
-  if (!method.success || !isRecord(options.params)) {
+  if ((!method.success && options.method !== 'browser.evalGuarded') || !isRecord(options.params)) {
     return { handled: false }
   }
   const page = await resolveTargetPage(
@@ -64,6 +64,9 @@ export async function routeRuntimeBrowserClientAutomation(
         : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
     }
     return { handled: false }
+  }
+  if (!method.success) {
+    throw guardedBrowserEvalUnsupported()
   }
   const requestParams =
     typeof options.params.page === 'string' && options.params.page !== page.browserPageId

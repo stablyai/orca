@@ -93,7 +93,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   protected async enqueueTargetedCommand<T>(
     worktreeId: string | undefined,
     browserPageId: string | undefined,
-    execute: (sessionName: string, target: ResolvedBrowserCommandTarget) => Promise<T>,
+    execute: (name: string, target: ResolvedBrowserCommandTarget, admit: () => void) => Promise<T>,
     options: EnqueueTargetedCommandOptions = {}
   ): Promise<T> {
     this.assertCommandAdmission()
@@ -123,7 +123,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     // A dialog blocks the page until it is answered. A command still waiting never runs; one
     // already running answers its caller now and keeps its turn until it ends, so nothing overtakes it.
     let running = false
-    let interrupted = false
+    let refusal: { reason: unknown } | undefined
     // A started command ends the lease when it finishes; a dropped one when it settles.
     let started = false
     let stopWatching = (): void => {}
@@ -143,14 +143,14 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
               pageId,
               (session, target) => {
                 const gate = (): void => assertNotRevoked(target.webContentsId)
-                gate()
-                if (interrupted) {
-                  throw new BrowserError(
-                    'browser_dialog_opened',
-                    'A dialog interrupted this command'
-                  )
+                const assertCanDispatch = (): void => {
+                  if (refusal) {
+                    throw refusal.reason
+                  }
+                  gate()
+                  assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
                 }
-                assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
+                assertCanDispatch()
                 if (target.webContentsId !== webContentsId) {
                   // The page got a replacement guest while this command waited.
                   const stopWatchingQueued = stopWatching
@@ -164,12 +164,11 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
                 // The effects baseline can take seconds, so the check sits inside it, next to the action.
                 const wc = blockFileChooser ? this.getWebContents(target.webContentsId) : null
                 // Only the input itself, so the user's own pickers work during the effects wait.
+                const deliverCommand = (): Promise<T> => execute(session, target, assertCanDispatch)
                 const deliver = (): Promise<T> =>
                   wc
-                    ? withFileChooserBlocked(wc, () => execute(session, target), {
-                        agent: agentCommand.agent
-                      })
-                    : execute(session, target)
+                    ? withFileChooserBlocked(wc, deliverCommand, { agent: agentCommand.agent })
+                    : deliverCommand()
                 const guarded = (): Promise<T> =>
                   expectedUrl === undefined
                     ? deliver()
@@ -200,7 +199,10 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
           )
         },
         resolve: resolve as (value: unknown) => void,
-        reject
+        reject: (reason: unknown) => {
+          refusal ??= { reason }
+          reject(reason)
+        }
       }
       const watch = (guestId: number): (() => void) =>
         onBrowserJavaScriptDialogOpened(guestId, (dialog) => {
@@ -208,18 +210,17 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
           if (waitingAt !== -1) {
             pageQueue.splice(waitingAt, 1)
           }
-          interrupted = true
           try {
             assertNotRevoked(guestId)
           } catch (error) {
-            reject(error)
+            entry.reject(error)
             return
           }
           const opened = `The page opened a JavaScript ${dialog.type}: ${quoteDialogMessage(dialog)}.`
           const effect = running
             ? "The command may already have taken effect, so don't repeat it."
             : 'The command did not run.'
-          reject(
+          entry.reject(
             new BrowserError(
               'browser_dialog_opened',
               `${opened} ${effect} ${dialogAnswerHint(dialog, pageId)}.`

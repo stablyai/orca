@@ -881,6 +881,8 @@
     "bots.upNext.unseen",
     "bots.work.forget",
     "bots.work.list",
+    "browser.evalAtOrigin",
+    "browser.evalGuarded",
     "browser.extensionList",
     "browser.extensionReload",
     "browser.identity.get",

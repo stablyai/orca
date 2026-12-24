@@ -2,6 +2,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { withBrowserPageTarget } from './browser-page-target'
 import { BROWSER_IDENTITY_SPECS } from './browser-identity'
+import { BROWSER_EVAL_ORIGIN_SPEC } from './browser-eval-origin'
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
 
 export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
@@ -110,12 +111,14 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     usage: 'orca browser reload [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
+  BROWSER_EVAL_ORIGIN_SPEC,
   {
     path: ['browser', 'eval'],
     retiredPaths: [['eval']],
     summary: 'Evaluate JavaScript in the browser page context',
-    usage: 'orca browser eval --expression <js> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'expression', 'worktree']
+    usage:
+      'orca browser eval --expression <js> [--worktree <selector>] [--expect-profile <id> --page <id> --expect-url <url>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'expression', 'worktree', 'expect-profile']
   },
   {
     path: ['browser', 'wait'],

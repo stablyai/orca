@@ -13,6 +13,8 @@ import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'agentTeams.tmuxCompat',
   'browser.eval',
+  'browser.evalAtOrigin',
+  'browser.evalGuarded',
   'google.docs.create',
   'google.drive.mkdir',
   'google.drive.move',
