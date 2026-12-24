@@ -4,6 +4,7 @@ import {
 } from '../usage/cache/usage-cache-protected-json'
 import {
   decodedUsageCacheText,
+  MAX_GZIP_PLAIN_BYTES,
   MIN_GZIP_PLAIN_BYTES,
   publishGzipUsageCache
 } from '../usage/cache/usage-cache-gzip'
@@ -12,11 +13,15 @@ import {
   type UsageSourceCacheRef
 } from '../usage/cache/usage-source-cache-file'
 
-// Builds before the shared gzip reader reject larger expansions, so keep their limit for downgrades.
-const MAX_COMPRESSED_BYTES = 128 * 1024 * 1024
+// Match the shared gzip path's plain-size bound, which the generic usage-source cache already uses.
+export const MAX_COMPRESSED_BYTES = MAX_GZIP_PLAIN_BYTES
 
 // Smaller histories can use more peak memory when an append triggers a rewrite.
 const MIN_BATCHED_SOURCE_BYTES = 24 * 1024 * 1024
+
+export function isClaudeUsageCacheCompressible(plainBytes: number): boolean {
+  return plainBytes >= MIN_GZIP_PLAIN_BYTES && plainBytes <= MAX_COMPRESSED_BYTES
+}
 
 export async function readClaudeUsageJson<T extends { usageIntegrity?: unknown }>(
   input: string | UsageSourceCacheRef,
@@ -44,8 +49,7 @@ export async function writeClaudeUsageJson(
   sealed: boolean
 ): Promise<void> {
   const material = protectedUsageCacheJson(value, domain, sealed)
-  const compressible =
-    material.bytes >= MIN_GZIP_PLAIN_BYTES && material.bytes <= MAX_COMPRESSED_BYTES
+  const compressible = isClaudeUsageCacheCompressible(material.bytes)
   if (
     !compressible ||
     !(await publishGzipUsageCache(ref.path, material.encode(), MAX_COMPRESSED_BYTES))

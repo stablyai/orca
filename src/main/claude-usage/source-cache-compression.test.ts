@@ -5,7 +5,13 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { sealUsageCacheJson, verifyUsageCacheJson } from '../usage/cache/usage-cache-json-integrity'
 import { readProtectedUsageCacheJson } from '../usage/cache/usage-cache-protected-json'
-import { readClaudeUsageJson, writeClaudeUsageJson } from './source-cache-compression'
+import { MAX_GZIP_PLAIN_BYTES, MIN_GZIP_PLAIN_BYTES } from '../usage/cache/usage-cache-gzip'
+import {
+  isClaudeUsageCacheCompressible,
+  MAX_COMPRESSED_BYTES,
+  readClaudeUsageJson,
+  writeClaudeUsageJson
+} from './source-cache-compression'
 
 let directory: string
 const domain = 'claude-usage-sources-v1'
@@ -40,6 +46,14 @@ it('cross-reads existing protected plain and gzip text and emits the same verifi
   expect(verifyUsageCacheJson(text, parsed.usageIntegrity, domain)).toBe(true)
   expect(parsed.sources).toEqual(source.sources)
   expect((await readClaudeUsageJson(ref().path, domain)).parsed).toEqual(parsed)
+})
+
+it('keeps compressing Claude usage caches past 128 MiB up to the shared gzip limit', () => {
+  expect(MAX_COMPRESSED_BYTES).toBe(MAX_GZIP_PLAIN_BYTES)
+  expect(isClaudeUsageCacheCompressible(128 * 1024 * 1024 + 1)).toBe(true)
+  expect(isClaudeUsageCacheCompressible(MAX_GZIP_PLAIN_BYTES)).toBe(true)
+  expect(isClaudeUsageCacheCompressible(MAX_GZIP_PLAIN_BYTES + 1)).toBe(false)
+  expect(isClaudeUsageCacheCompressible(MIN_GZIP_PLAIN_BYTES - 1)).toBe(false)
 })
 
 it('rejects corruption and partial generations before returning sources', async () => {
