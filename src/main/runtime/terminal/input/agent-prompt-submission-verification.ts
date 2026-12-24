@@ -164,6 +164,28 @@ export async function verifyAgentPromptSubmission(
   throw new Error(AGENT_PROMPT_STALLED_ERROR)
 }
 
+/** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
+export async function agentPromptSettledWithin(
+  held: Pick<AgentPromptVerificationOptions, 'baseline' | 'readActivity'>,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  pollMs?: number
+): Promise<boolean> {
+  try {
+    await verifyAgentPromptSubmission({
+      baseline: held.baseline,
+      readActivity: held.readActivity,
+      allowOutputEvidence: false,
+      timeoutMs,
+      pollMs,
+      signal
+    })
+    return true
+  } catch (error) {
+    return !isAgentPromptStalledError(error)
+  }
+}
+
 function agentPromptEffectAccepted(
   baseline: AgentPromptActivity,
   current: AgentPromptActivity,
