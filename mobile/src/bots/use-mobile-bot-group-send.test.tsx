@@ -99,6 +99,8 @@ async function openRoom(posts: Map<string, BotGroupMessage>) {
     photos: () => images.map(({ path }) => path),
     attach: (path: string) =>
       act(async () => changeImages((held) => [...held, { id: path, path, previewUri: path }])),
+    detach: (path: string) =>
+      act(async () => changeImages((held) => held.filter((image) => image.path !== path))),
     type: (text: string) => act(async () => draft.edit(text)),
     post: (text: string, reply: 'answered' | 'lost' = 'answered') =>
       act(async () => {
@@ -143,7 +145,7 @@ it('gives the bots one post when its reply was lost and it is sent again', async
   expect(texts().slice(3)).toEqual(['deploy staging', 'deploy production'])
 })
 
-it('takes a photo back out with its post only when the words were not edited', async () => {
+it('takes a photo back out with its post only when the draft was not edited', async () => {
   const room = await openRoom(new Map())
   await room.attach('/uploads/header.png')
   await room.post('fix this', 'lost')
@@ -155,4 +157,11 @@ it('takes a photo back out with its post only when the words were not edited', a
   expect([room.box(), room.photos()]).toEqual(['fix this header', ['/uploads/header.png']])
   await room.showPosts()
   expect([room.box(), room.photos()]).toEqual(['', []])
+
+  await room.attach('/uploads/wrong.png')
+  await room.post('fix this', 'lost')
+  await room.detach('/uploads/wrong.png')
+  await room.attach('/uploads/right.png')
+  await room.showPosts()
+  expect([room.box(), room.photos()]).toEqual(['fix this', ['/uploads/right.png']])
 })

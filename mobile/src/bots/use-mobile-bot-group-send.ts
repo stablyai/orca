@@ -53,10 +53,11 @@ export function useMobileBotGroupSend({
     if (!returned) {
       return
     }
-    // An edited draft is a message of its own, so it keeps its photos.
-    if (draft.clearReturned(returned.text)) {
-      const paths = new Set(returned.images.map(({ path }) => path))
-      photos.clearSent(photos.images.filter(({ path }) => paths.has(path)).map(({ id }) => id))
+    // A draft with other words or photos is a message of its own, so it stays whole.
+    const attached = photos.images.map(({ path }) => ({ path }))
+    const samePhotos = postKey({ text: returned.text, images: attached }) === postKey(returned)
+    if (samePhotos && draft.clearReturned(returned.text)) {
+      photos.clearSent(photos.images.map(({ id }) => id))
     }
     remember(undefined)
     setError(null)
