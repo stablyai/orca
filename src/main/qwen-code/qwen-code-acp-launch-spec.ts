@@ -56,13 +56,17 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'auto-edit', auto: 'auto', 'full-access': 'yolo' }
   },
-  // 1.0.0 previews added `--list-models` without opening a session; older releases list in chats.
+  // 1.0.0 previews added `--list-models` without opening a session; older releases list their
+  // configured models in a chat's `session/new` response, so their catalog reads one disposable
+  // session (0.29.x cannot delete a session and still lists only in chats).
   modelDiscovery: {
     kind: 'command',
     args: QWEN_CODE_MODEL_LISTING_ARGS,
     parse: parseQwenCodeModelListing,
     listingNamesConfiguredModel: false,
-    supportsVersion: (version) => hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION)
+    supportsVersion: (version) =>
+      hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION),
+    otherReleasesListInSession: true
   },
   // Project config is left out: one listing serves every folder, so it must not follow any one.
   modelConfigFiles: ({ env, homePath }) => {

@@ -3,8 +3,50 @@ import {
   createAcpModelCatalogProbe,
   type AcpModelCatalogProbeDeps
 } from '../acp/discovery/acp-model-catalog-probe'
+import { acpModelListingForRelease } from '../acp/discovery/acp-model-discovery-policy'
 import { QWEN_CODE_LAUNCH_SPEC } from './qwen-code-acp-launch-spec'
 import { parseQwenCodeModelListing } from './qwen-code-model-listing'
+
+function fakeQwenSessionConnection(options?: {
+  canDelete?: boolean
+  onStart?: (cwd: string) => void
+}) {
+  const deletes: string[] = []
+  const connection = {
+    initialize: async () => ({
+      protocolVersion: 1,
+      agentCapabilities: {
+        sessionCapabilities: options?.canDelete === false ? {} : { delete: {} }
+      }
+    }),
+    start: async ({ cwd }: { cwd: string }) => {
+      options?.onStart?.(cwd)
+      return {
+        kind: 'new' as const,
+        sessionId: 'qwen-listing-session',
+        response: {
+          sessionId: 'qwen-listing-session',
+          models: {
+            currentModelId: 'local-model(openai)',
+            availableModels: [
+              { modelId: 'local-model(openai)', name: 'Local Model', description: null }
+            ]
+          },
+          configOptions: []
+        }
+      }
+    },
+    setConfigOption: async () => ({ configOptions: [] }),
+    deleteSession: async (sessionId: string) => {
+      deletes.push(sessionId)
+      return {}
+    },
+    close: async () => true,
+    onExit: () => {},
+    pid: 12345
+  }
+  return { connection, deletes }
+}
 
 describe('parseQwenCodeModelListing', () => {
   it('parses Qwen --list-models rows, strips ANSI/headers, deduplicates, and drops invalid or truncated ids', () => {
@@ -58,7 +100,8 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
 
   function makeProbe(
     version: string,
-    runListing: NonNullable<AcpModelCatalogProbeDeps['runListing']>
+    runListing: NonNullable<AcpModelCatalogProbeDeps['runListing']>,
+    connectSession?: AcpModelCatalogProbeDeps['connectSession']
   ) {
     return createAcpModelCatalogProbe(QWEN_CODE_LAUNCH_SPEC, {
       dataDirectory: '/tmp/orca-qwen-test',
@@ -66,7 +109,8 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/qwen',
       probeVersion: async () => ({ version }),
-      runListing
+      runListing,
+      ...(connectSession ? { connectSession } : {})
     })
   }
 
@@ -90,16 +134,38 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
     }
   )
 
+  it('lists models from a session on releases before --list-models', async () => {
+    const runListing = vi.fn()
+    const fake = fakeQwenSessionConnection()
+    const probe = makeProbe('0.31.1', runListing, () => fake.connection)
+
+    const result = await probe(accountHome, { workspacePath: '/work/repo' })
+
+    expect(runListing).not.toHaveBeenCalled()
+    expect(result.models.map((m) => m.id)).toEqual(['local-model(openai)'])
+    expect(fake.deletes).toEqual(['qwen-listing-session'])
+  })
+
   it.each(['0.28.7', '0.29.0', '0.29.1', '0.29.1-nightly.20261201.1948bd1f'])(
-    'does not run --list-models on Qwen Code %s, which rejects the flag',
+    'keeps Qwen Code %s listing only in chats when it cannot delete a session',
     async (version) => {
       const runListing = vi.fn()
-      const probe = makeProbe(version, runListing)
+      const onStart = vi.fn()
+      const fake = fakeQwenSessionConnection({ canDelete: false, onStart })
+      const probe = makeProbe(version, runListing, () => fake.connection)
 
-      await expect(probe(accountHome)).rejects.toThrow('lists its models only through its chats')
+      await expect(probe(accountHome)).rejects.toThrow('cannot delete a session')
       expect(runListing).not.toHaveBeenCalled()
+      expect(onStart).not.toHaveBeenCalled()
     }
   )
+
+  it('falls back from --list-models to a session for unsupported releases', () => {
+    expect(acpModelListingForRelease(QWEN_CODE_LAUNCH_SPEC.modelDiscovery, '0.31.1')).toEqual({
+      kind: 'session',
+      listingNamesConfiguredModel: false
+    })
+  })
 
   it('fails cleanly when --list-models exits non-zero or returns no models', async () => {
     const failing = makeProbe('1.0.0-preview.2', vi.fn().mockRejectedValue(new Error('exit 1')))
