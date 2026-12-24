@@ -15,6 +15,8 @@ import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachmen
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type McpAppCaptureTarget = {
   server: string
@@ -27,17 +29,14 @@ export type McpAppCaptureTarget = {
 
 const SNAPSHOT_FILE = 'mcp-app'
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /** The first app document among a `resources/read` reply's contents, bounded before decoding. */
 export function readMcpAppDocument(
   reply: unknown,
   uri: string
 ): { html: string; meta: Record<string, unknown> } | null {
-  const contents = isRecord(reply) && Array.isArray(reply.contents) ? reply.contents : []
+  const contents = isPlainRecord(reply) && Array.isArray(reply.contents) ? reply.contents : []
   for (const content of contents) {
-    if (!isRecord(content) || (content.uri !== undefined && content.uri !== uri)) {
+    if (!isPlainRecord(content) || (content.uri !== undefined && content.uri !== uri)) {
       continue
     }
     const mimeType = typeof content.mimeType === 'string' ? content.mimeType : ''
@@ -57,7 +56,8 @@ export function readMcpAppDocument(
     if (html === null || html.trim() === '') {
       return null
     }
-    const meta = isRecord(content._meta) && isRecord(content._meta.ui) ? content._meta.ui : {}
+    const meta =
+      isPlainRecord(content._meta) && isPlainRecord(content._meta.ui) ? content._meta.ui : {}
     return { html, meta }
   }
   return null
@@ -141,25 +141,51 @@ export async function captureMcpAppSnapshot(
   }
 }
 
-/** Only this app's files inside this host's store; null for any other path or a gone file. */
-export async function readMcpAppSnapshot(
-  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
-): Promise<McpAppSnapshot | null> {
+type AppFiles = Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'>
+
+async function storedAppFiles(app: AppFiles): Promise<boolean> {
   const store = getAgentSessionAttachmentStore()
   const inStore = (path: string, extension: string): boolean =>
     store !== null &&
     parseAgentSessionAttachmentStorePath(store.rootDir, path)?.name ===
       `${SNAPSHOT_FILE}${extension}`
   if (!store || !inStore(app.snapshotPath, '.json') || !inStore(app.documentPath, '.html')) {
-    return null
+    return false
   }
   await Promise.all([store.whenWritten(app.snapshotPath), store.whenWritten(app.documentPath)])
+  return true
+}
+
+/** Check for a missing attachment without reading a multi-megabyte app on each replay. */
+export async function hasMcpAppFiles(app: AppFiles): Promise<boolean> {
+  if (!getAgentSessionAttachmentStore()) {
+    throw new Error('Attachment store is unavailable')
+  }
+  if (!(await storedAppFiles(app))) {
+    return false
+  }
+  try {
+    await Promise.all([access(app.snapshotPath), access(app.documentPath)])
+    return true
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Only this app's files inside this host's store; null for any other path or a gone file. */
+export async function readMcpAppSnapshot(app: AppFiles): Promise<McpAppSnapshot | null> {
+  if (!(await storedAppFiles(app))) {
+    return null
+  }
   try {
     const [call, html] = await Promise.all([
       readFile(app.snapshotPath, 'utf8').then((text): unknown => JSON.parse(text)),
       readFile(app.documentPath, 'utf8')
     ])
-    return isRecord(call)
+    return isPlainRecord(call)
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote it from a checked snapshot.
         { ...(call as Omit<McpAppSnapshot, 'html'>), html }
       : null

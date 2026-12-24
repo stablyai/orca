@@ -9,7 +9,7 @@ import {
   selectFolderWorkspaces
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { readRecordChanges } from '../../../record-transitions/keyed-record-change-reads'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import {

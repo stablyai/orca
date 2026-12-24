@@ -168,35 +168,35 @@
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Slack",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Discord",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Google",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Linear",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "GitHub",
     "dynamic": false,
@@ -475,5 +475,13 @@
     "text": "https://",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/emulator-pane/devices/emulator-open-url-form.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "myapp://path",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Shape of a deep link, not prose."
   }
 ]

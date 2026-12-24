@@ -94,6 +94,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       )
       return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
     }
+    if (args.isCurrent?.() === false) {
+      return this.relayPairingRequestSuperseded()
+    }
     const reach = args.reach ?? 'network'
     const offerArgs = { ...args, reach }
     if (args.connectionMode === 'local-only') {
@@ -108,7 +111,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       inFlight.address === address &&
       inFlight.reach === reach &&
       inFlight.createdByDeviceId === args.createdByDeviceId &&
-      (inFlight.rotate || !rotate)
+      (inFlight.rotate || (!rotate && args.rotateFromDeviceId == null))
     ) {
       return inFlight.request
     }
@@ -220,20 +223,17 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       reach: args.reach,
       createdByDeviceId: args.createdByDeviceId
     })
-    if (
-      (args.rotate || switchingPendingPolicy) &&
-      !this.queuePendingMobileRelayRevokes(args.createdByDeviceId)
-    ) {
+    const rotate =
+      args.rotate ||
+      switchingPendingPolicy ||
+      (pending != null && pending.deviceId === args.rotateFromDeviceId)
+    if (rotate && !this.queuePendingMobileRelayRevokes(args.createdByDeviceId)) {
       return pairingUnavailable(
         'device_registry_unavailable',
         'Could not persist Relay cleanup before rotating the pairing code.'
       )
     }
-    const direct = this.createPairingOffer({
-      ...args,
-      rotate: args.rotate || switchingPendingPolicy,
-      scope: 'mobile'
-    })
+    const direct = this.createPairingOffer({ ...args, rotate, scope: 'mobile' })
     if (!direct.available) {
       return direct
     }

@@ -16,7 +16,7 @@ import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
 import * as botChatSession from './bot-chat-session'
-import { mergeWorktree } from '../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../workspaces/catalog/worktree-metadata-merge'
 import { getBotHiddenWorktreeIdentities } from '../../shared/bots/bot-homes'
 import { buildBotWorkerOwners } from '../../shared/sidebar-list/sidebar-reveal-target'
 import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
@@ -797,7 +797,7 @@ describe('durable workspace botOwner (step 1)', () => {
             orchestrationProvenance: prov
           }),
           recordCreatedWorktreeLineage: () => ({}),
-          notifyActivateWorktree: () => {},
+          workspaceNavigation: { activate: () => {} },
           invalidateResolvedWorktreeCache: () => {},
           invalidateWorktreeScanCacheForRepo: () => {},
           notifyWorktreesChanged: () => {},
