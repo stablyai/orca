@@ -49,6 +49,28 @@ import {
 
 export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
 
+const previewSenderLifetimes = new Map<number, AbortSignal>()
+export const previewSenderAbortSignal = (senderId: number): AbortSignal | undefined =>
+  previewSenderLifetimes.get(senderId)
+
+function watchPreviewSenderLifetime(sender: PreviewSender): void {
+  if (previewSenderLifetimes.has(sender.id)) {
+    return
+  }
+  const lifetime = abortWhenRendererGone(sender)
+  previewSenderLifetimes.set(sender.id, lifetime.signal)
+  lifetime.signal.addEventListener(
+    'abort',
+    () => {
+      if (previewSenderLifetimes.get(sender.id) === lifetime.signal) {
+        previewSenderLifetimes.delete(sender.id)
+      }
+      lifetime.dispose()
+    },
+    { once: true }
+  )
+}
+
 function assertPreviewSenderAlive(sender: PreviewSender & { isDestroyed?: () => boolean }): void {
   if (sender.isDestroyed?.()) {
     throw new Error(RENDERER_GONE_MESSAGE)
@@ -71,6 +93,7 @@ export async function readLocalFilePreview(
   }
   assertPreviewSenderAlive(event.sender)
   if (streamsPreviewByRange(named)) {
+    watchPreviewSenderLifetime(event.sender)
     return mintPreviewUrl(event.sender, target, store, named)
   }
   if (!options.documents || target.connectionId) {
@@ -99,6 +122,7 @@ export async function readLocalFilePreview(
   } finally {
     lifetime.dispose()
   }
+  watchPreviewSenderLifetime(event.sender)
   return mintPreviewUrl(event.sender, target, store, preview, undefined, size)
 }
 
@@ -159,6 +183,7 @@ export async function grantRemoteFilePreview(
   } finally {
     lifetime.dispose()
   }
+  watchPreviewSenderLifetime(event.sender)
   return mintPreviewUrl(event.sender, { remote: pinned }, store, preview, snapshot)
 }
 
