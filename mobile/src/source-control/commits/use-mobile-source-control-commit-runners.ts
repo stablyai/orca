@@ -2,11 +2,11 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import { UnconfirmedCommitError } from './unconfirmed-commit'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
-import { UnconfirmedCommitError } from './unconfirmed-commit'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
@@ -123,10 +123,11 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           err instanceof Error
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
-        if (!didCommit && !(err instanceof UnconfirmedCommitError)) {
+        const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
+        if (!mayHaveCommitted) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
-        if (didCommit) {
+        if (mayHaveCommitted) {
           await loadStatus({
             clearActionErrorOnSuccess: false,
             force: true

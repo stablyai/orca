@@ -229,11 +229,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         }
       })
       if (!outcome.ok) {
-        tab.onCreateSettled?.({
-          created: null,
-          committed: outcome.committed === true,
-          unconfirmedCommit: outcome.unconfirmedCommit
-        })
+        tab.onCreateSettled?.({ created: null, committed: outcome.committed === true })
         triggerError()
         if (isMobileHostedReviewCommitFailure(outcome, progress)) {
           setCommitFailure({

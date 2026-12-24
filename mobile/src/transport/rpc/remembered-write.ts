@@ -35,7 +35,13 @@ export function isWriteUnconfirmed(error: unknown): boolean {
  */
 export async function sendRememberedWrite(
   client: RpcClient,
-  write: { method: string; repo?: string; options?: SendRequestOptions },
+  write: {
+    method: string
+    repo?: string
+    options?: SendRequestOptions
+    /** Shorter where the wait keeps a sheet open that can't be closed. */
+    reconnectWaitMs?: number
+  },
   send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
 ): Promise<RpcResponse> {
   // Fixed before the write: a client that routes by repo forgets its servers when the connection drops.
@@ -48,7 +54,7 @@ export async function sendRememberedWrite(
       throw lost
     }
     for (let asks = 0; asks < MAX_ASKS; asks += 1) {
-      if (!(await waitForRpcClientReconnected(host, RECONNECT_WAIT_MS))) {
+      if (!(await waitForRpcClientReconnected(host, write.reconnectWaitMs ?? RECONNECT_WAIT_MS))) {
         break
       }
       try {

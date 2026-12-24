@@ -29,7 +29,6 @@ import {
 import type { MobileGitStatusEntry } from './git/git-status-reply-schema'
 import { getMobileCommitFailureStagedEntries } from './commits/mobile-commit-failure-recovery'
 import { useMobileSourceControlCommitFailure } from './commits/use-mobile-source-control-commit-failure'
-import { useUnconfirmedCommit } from './commits/use-unconfirmed-commit'
 import { useMobileSourceControlAiEnabled } from './commits/use-mobile-source-control-ai-enabled'
 import {
   buildMobileGitStatusEntryViews,
@@ -54,9 +53,10 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const executionHost = useWorkspaceExecutionHost()
   // The message waits through leaving the screen and the app being killed; a commit clears it.
-  const commitDraftKey = workspaceDraftRowKey('commit', { hostId, executionHost, worktreeId }, '')
-  const [commitMessage, setCommitMessage] = useDurableDraftField(commitDraftKey, 'message')
-  const [sentCommit, setSentCommit] = useDurableDraftField(commitDraftKey, 'sent')
+  const [commitMessage, setCommitMessage] = useDurableDraftField(
+    workspaceDraftRowKey('commit', { hostId, executionHost, worktreeId }, ''),
+    'message'
+  )
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)
@@ -139,22 +139,10 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const upstream = status?.upstreamStatus
   const upstreamKnown = upstream !== undefined
 
-  const gitRequests = useMobileGitRequests({ client, connState, worktreeId })
-  const { sendGitRequest, runGitSyncSteps } = gitRequests
-  const sendCommitRequest = useUnconfirmedCommit({
-    hostId,
+  const { sendGitRequest, sendCommitRequest, runGitSyncSteps } = useMobileGitRequests({
     client,
-    worktreeId,
-    head: status?.head,
-    busy: busyAction !== null,
-    sentCommit,
-    setSentCommit,
-    sendCommitRequest: gitRequests.sendCommitRequest,
-    commitFailure: commitFailureRecovery,
-    recordCommitFailure,
-    actionError,
-    setActionError,
-    setCommitMessage
+    connState,
+    worktreeId
   })
 
   const runners = useMobileSourceControlRunners({
@@ -241,7 +229,6 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     busyAction,
     commitMessage,
     setCommitMessage,
-    setSentCommit,
     generatingMessage,
     commitMessageAiEnabled,
     showBranchPicker,

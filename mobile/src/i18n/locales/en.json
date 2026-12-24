@@ -5836,7 +5836,7 @@
     "commitRunners": {
       "commitFailed": "Commit failed",
       "actionFailed": "Source control action failed",
-      "unconfirmed": "Couldn't confirm the commit. Check Commits before trying again."
+      "unconfirmed": "Not confirmed. Check the commits before committing again."
     },
     "loaders": {
       "loadFailed": "Unable to load source control",

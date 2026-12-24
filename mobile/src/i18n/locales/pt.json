@@ -5443,7 +5443,7 @@
     "commitRunners": {
       "actionFailed": "Falha na ação de controle de versão",
       "commitFailed": "Falha no commit",
-      "unconfirmed": "Não foi possível confirmar o commit. Verifique Commits antes de tentar novamente."
+      "unconfirmed": "Não confirmado. Verifique os commits antes de fazer commit novamente."
     },
     "conflictAbort": {
       "abortMerge": "Abortar merge",

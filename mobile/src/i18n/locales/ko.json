@@ -5317,7 +5317,7 @@
     "commitRunners": {
       "actionFailed": "소스 제어 작업에 실패했습니다.",
       "commitFailed": "커밋 실패",
-      "unconfirmed": "커밋을 확인할 수 없습니다. 다시 시도하기 전에 커밋 목록을 확인하세요."
+      "unconfirmed": "확인되지 않았습니다. 다시 커밋하기 전에 커밋 목록을 확인하세요."
     },
     "conflictAbort": {
       "abortMerge": "병합 중단",

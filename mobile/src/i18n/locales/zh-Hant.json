@@ -5431,7 +5431,7 @@
     "commitRunners": {
       "actionFailed": "原始碼控制操作失敗",
       "commitFailed": "提交失敗",
-      "unconfirmed": "無法確認提交。重試前請先檢查提交記錄。"
+      "unconfirmed": "尚未確認提交。再次提交前請先檢查提交紀錄。"
     },
     "conflictAbort": {
       "abortMerge": "中止合併",

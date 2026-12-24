@@ -1,6 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { requestMobileCommitMessage } from '../../commits/mobile-commit-message-ai'
-import { sentCommitMark } from '../../commits/unconfirmed-commit'
 import { getStageablePaths } from '../../changes/mobile-git-status'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
@@ -15,6 +14,7 @@ import {
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
 import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
 export type MobileHostedReviewCreateIntentProgress =
@@ -33,8 +33,6 @@ type MobileHostedReviewCreateIntentFailure = {
   committed?: boolean
   status?: MobileGitStatusResult | null
   commitMessage?: string
-  /** The sentCommitMark of a commit whose reply was lost; `committed` is absent then. */
-  unconfirmedCommit?: string
 }
 
 export type MobileHostedReviewCreateIntentOutcome =
@@ -79,7 +77,7 @@ async function resolvePrefillFromStatus(
 }
 
 async function ensureLocalChangesCommitted(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: PrepareInput,
   currentStatus: MobileGitStatusResult | null
@@ -177,12 +175,8 @@ async function ensureLocalChangesCommitted(
   input.onProgress?.('committing')
   const committed = await commitMobileHostedReviewStagedChanges(client, worktreeId, message)
   if (!committed.ok && committed.unconfirmed) {
-    return {
-      ok: false,
-      error: committed.error,
-      status: currentStatus,
-      unconfirmedCommit: sentCommitMark(currentStatus?.head ?? '', message)
-    }
+    // Neither committed nor refused, so it offers no Fix and leaves the stage alone.
+    return { ok: false, error: committed.error, status: currentStatus }
   }
   if (!committed.ok) {
     // Hooks may rewrite files during a failed commit; restage them so a retry commits what they wrote.
@@ -224,7 +218,7 @@ async function ensureLocalChangesCommitted(
 }
 
 export async function prepareMobileHostedReviewCreateIntent(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: PrepareInput
 ): Promise<MobileHostedReviewCreateIntentOutcome> {

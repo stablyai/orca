@@ -5317,7 +5317,7 @@
     "commitRunners": {
       "actionFailed": "Kaynak kontrolü işlemi gerçekleştirilemedi",
       "commitFailed": "Commit'lenemedi",
-      "unconfirmed": "Commit doğrulanamadı. Yeniden denemeden önce Commit'ler ekranını kontrol edin."
+      "unconfirmed": "Doğrulanamadı. Tekrar commit yapmadan önce commit'leri kontrol edin."
     },
     "conflictAbort": {
       "abortMerge": "Merge'i iptal et",

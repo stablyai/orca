@@ -10,7 +10,7 @@ import {
   prepareMobileHostedReviewCreateIntent,
   type MobileHostedReviewCreateIntentProgress
 } from './mobile-hosted-review-create-intent'
-import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 type RunInput = {
   branch: string
@@ -38,7 +38,6 @@ export type MobileHostedReviewCreateIntentRunOutcome =
       committed?: boolean
       status?: MobileGitStatusResult | null
       commitMessage?: string
-      unconfirmedCommit?: string
     }
 
 export function isMobileHostedReviewCommitFailure(
@@ -51,7 +50,7 @@ export function isMobileHostedReviewCommitFailure(
 }
 
 export async function runMobileHostedReviewCreateIntent(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: RunInput
 ): Promise<MobileHostedReviewCreateIntentRunOutcome> {
