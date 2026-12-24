@@ -18,6 +18,7 @@ import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord, BotItemSource } from '../../../bots/bot-items-schema'
+import { isBotBackgroundRun } from '../../../bots/bot-background-run-records'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
 import {
   readAgentSessionRecordStore,
@@ -149,10 +150,22 @@ export async function resolveBotItemSetChat(
   const recordStore = readAgentSessionRecordStore()
   const running = recordStore ? resolveLineageRunningSession(recordStore, sid) : null
   const rec = running && running.kind !== 'unverifiable' ? running.record : null
-  if (!recordStore || !rec || !isBotOwnChat(rec, runtime.getOrchestrationDb(), recordStore)) {
+  const isBackground =
+    rec !== null &&
+    (runtime.lookAround.botOfLook(sid) !== null ||
+      runtime.lookAround.botOfTidyUp(sid) !== null ||
+      runtime.lookAround.botOfLook(rec.sessionId) !== null ||
+      runtime.lookAround.botOfTidyUp(rec.sessionId) !== null ||
+      isBotBackgroundRun(runtime.lookAround, rec))
+  if (
+    !recordStore ||
+    !rec ||
+    isBackground ||
+    !isBotOwnChat(rec, runtime.getOrchestrationDb(), recordStore)
+  ) {
     throw new BotItemError(
       'invalid_argument',
-      'Items can only be moved to a bot chat, never an ephemeral worker.'
+      'Items can only be moved to a bot chat, never an ephemeral worker or background run.'
     )
   }
   const { botItems } = runtime

@@ -21,6 +21,8 @@ import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsHost } from './bot-items-runtime'
 import { BotItemsStore } from './bot-items-store'
+import { LOOK_AROUND_PROMPT_OPENING } from './bot-look-around-prompt'
+import { TIDY_UP_PROMPT_OPENING } from './bot-memory-tidy-up'
 
 const BOT_A_HOME = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3300')
 const BOT_A_OLD = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3301')
@@ -28,6 +30,10 @@ const BOT_A_NEW = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3302')
 const BOT_A_WORKER = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3303')
 const BOT_A_CLEARED_ROOT = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3305')
 const BOT_A_CLEARED_TIP = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3306')
+const BOT_A_LOOK = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3307')
+const BOT_A_TIDY = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3308')
+const BOT_A_LEGACY_LOOK = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c3309')
+const BOT_A_LEGACY_TIDY = testOrcaSessionId('aa1c4c55-1f7e-4c55-9d43-1b1a8c3c330a')
 const BOT_B_HOME = testOrcaSessionId('bb1c4c55-1f7e-4c55-9d43-1b1a8c3c3304')
 
 const BOT_A: Bot = {
@@ -125,6 +131,38 @@ describe('bots.items.set --chat', () => {
           location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
         }),
         agentSessionRecordFixture({
+          sessionId: BOT_A_LOOK,
+          conversationName: 'Look around',
+          location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
+        }),
+        agentSessionRecordFixture({
+          sessionId: BOT_A_TIDY,
+          conversationName: 'Tidy-up',
+          location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
+        }),
+        agentSessionRecordFixture({
+          sessionId: BOT_A_LEGACY_LOOK,
+          conversationName: 'Look around',
+          lastTurn: {
+            state: 'settled',
+            prompt: `${LOOK_AROUND_PROMPT_OPENING} check PRs`,
+            reply: 'Quiet.',
+            at: 1
+          },
+          location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
+        }),
+        agentSessionRecordFixture({
+          sessionId: BOT_A_LEGACY_TIDY,
+          conversationName: 'Tidy-up',
+          lastTurn: {
+            state: 'settled',
+            prompt: `${TIDY_UP_PROMPT_OPENING} nightly`,
+            reply: 'Done.',
+            at: 1
+          },
+          location: { workspaceId: folderWorkspaceKey(BOT_A.folderWorkspaceId) }
+        }),
+        agentSessionRecordFixture({
           sessionId: BOT_B_HOME,
           conversationName: 'Beta Home',
           location: { workspaceId: folderWorkspaceKey(BOT_B.folderWorkspaceId) }
@@ -191,7 +229,10 @@ describe('bots.items.set --chat', () => {
       bots: { enabled: () => true, assertEnabled: () => {}, list: () => [BOT_A, BOT_B] },
       getExistingOrchestrationDb: () => db,
       getOrchestrationDb: () => db,
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      lookAround: {
+        botOfLook: (sessionId: string) => (sessionId === BOT_A_LOOK ? BOT_A.id : null),
+        botOfTidyUp: (sessionId: string) => (sessionId === BOT_A_TIDY ? BOT_A.id : null)
+      },
       notifyMessageArrived: (to: string) => woke.push(to),
       botItems: {
         store: () => store,
@@ -382,6 +423,14 @@ describe('bots.items.set --chat', () => {
     await expect(
       runSet({ item: itemNumber, chat: `chat:${BOT_A_WORKER}` }, BOT_A_NEW)
     ).rejects.toThrow(/never an ephemeral worker/)
+
+    // Look around and Tidy-up background runs (tracked in lookAround or legacy records) are refused.
+    for (const bgSessionId of [BOT_A_LOOK, BOT_A_TIDY, BOT_A_LEGACY_LOOK, BOT_A_LEGACY_TIDY]) {
+      await expect(
+        runSet({ item: itemNumber, chat: `chat:${bgSessionId}` }, BOT_A_NEW)
+      ).rejects.toThrow(/background run/)
+      expect(store.get(uid)!.chatId).toBe(BOT_A_OLD)
+    }
 
     // Another bot cannot move Alpha's item.
     await expect(runSet({ item: itemNumber, chat: 'here' }, BOT_B_HOME)).rejects.toThrow(
