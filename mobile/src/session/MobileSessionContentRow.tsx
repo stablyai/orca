@@ -12,6 +12,10 @@ import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import {
+  MobileLiveVoiceHost,
+  type MobileLiveVoiceHostController
+} from './native-chat/live-voice/MobileLiveVoiceHost'
+import {
   MobileSessionCommandDock,
   type MobileSessionCommandDockController
 } from './MobileSessionCommandDock'
@@ -48,7 +52,8 @@ export type MobileSessionContentRowController = Pick<
 > &
   MobileSessionActiveContentController &
   MobileSessionCommandDockController &
-  MobileSessionConnectionBannerController
+  MobileSessionConnectionBannerController &
+  MobileLiveVoiceHostController
 
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
@@ -130,10 +135,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
-              controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
-            />
+            <MobileLiveVoiceHost controller={controller}>
+              <MobileSessionActiveContent
+                controller={controller}
+                onTerminalHeightChange={setTerminalHeight}
+              />
+            </MobileLiveVoiceHost>
           </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
           <MobileSessionCommandDock

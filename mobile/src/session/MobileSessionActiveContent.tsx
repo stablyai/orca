@@ -342,6 +342,7 @@ export function MobileSessionActiveContent(props: {
                     onOpenFile={handleNativeChatFileTap}
                     images={nativeChatImages}
                     structuredComposer={nativeChatStructuredComposer}
+                    allowLiveVoice={controller.activeSessionTab?.type === 'agent-session'}
                     onMicPress={dictationEnabled ? handleDictationToggle : undefined}
                     micActive={dictation.isStarting || dictation.isRecording}
                     micStarting={dictation.isStarting}

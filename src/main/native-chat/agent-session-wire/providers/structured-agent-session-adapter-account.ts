@@ -4,6 +4,7 @@
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/structured-agent-session-idle-child-history-refresh'
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
+import type { StructuredAgentSessionVoiceAdapter } from './structured-agent-session-voice-adapter'
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 
 export type StructuredAgentSessionAdapterAccount = {
@@ -27,4 +28,5 @@ export type StructuredAgentSessionAdapterAccount = {
 /** How a provider stops, changes the permission mode of, and names the account of its children. */
 export type StructuredAgentSessionAdapterControls = StructuredAgentSessionAdapterStop &
   StructuredAgentSessionAdapterPermission &
+  StructuredAgentSessionVoiceAdapter &
   StructuredAgentSessionAdapterAccount

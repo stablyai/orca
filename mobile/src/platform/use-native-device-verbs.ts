@@ -22,6 +22,9 @@ import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
 import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
+import { BRIDGE_LIVE_VOICE_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-live-voice-verb'
+import { createNativeLiveVoiceServer, isNativeLiveVoiceBusy } from './live-voice/native-live-voice'
+import { useRouteShown } from '../navigation/route-shown'
 import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
 
 export type NativeDeviceVerb = Exclude<
@@ -59,6 +62,15 @@ export function useNativeDeviceVerbs(
     [sessionId]
   )
   useEffect(() => () => speech.dispose(), [speech])
+  const liveVoiceSessionId = useRouteShown() ? sessionId : null
+  const voice = useMemo(
+    () =>
+      recomputeOn([liveVoiceSessionId], () =>
+        createNativeLiveVoiceServer(liveVoiceSessionId !== null, audio.isBusy)
+      ),
+    [audio, liveVoiceSessionId]
+  )
+  useLayoutEffect(() => () => voice.dispose(), [voice])
   return useMemo(
     () => (verb, params) => {
       if (verb === 'native.clipboard.write' || verb === 'native.clipboard.read') {
@@ -66,6 +78,9 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.speech.act') {
         return speech.serve(params)
+      }
+      if (verb === BRIDGE_LIVE_VOICE_VERB) {
+        return voice.serve(params)
       }
       if (verb === 'native.a11y.announce') {
         return Promise.resolve(serveNativeAnnounceVerb(params))
@@ -81,7 +96,7 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.audio.start') {
         return speech.mayCapture().then((may) =>
-          may
+          may && !isNativeLiveVoiceBusy()
             ? audio.serve(verb, params)
             : {
                 started: false,
@@ -92,6 +107,6 @@ export function useNativeDeviceVerbs(
       }
       return verb.startsWith('native.audio.') ? audio.serve(verb, params) : serveMedia(verb, params)
     },
-    [audio, hostId, serveMedia, speech]
+    [audio, hostId, serveMedia, speech, voice]
   )
 }

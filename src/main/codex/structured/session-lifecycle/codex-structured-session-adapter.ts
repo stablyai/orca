@@ -33,11 +33,11 @@ import * as backgroundStops from '../background-work/codex-background-task-stops
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
-import * as codexRewind from '../threads/codex-structured-rewind'
+import { codexVoiceMembers } from './codex-structured-voice-members'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { codexSessionLaunchOutgrown } from '../launch/codex-background-compaction'
-import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
+import { openCodexStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
@@ -49,6 +49,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly acquisitions = new CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
+  private readonly voice = codexVoiceMembers(this.sessions, () => this.deps)
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
@@ -126,8 +127,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         ev.deliverCodexUnhandledFrame(id, this.sessions.get(id), kind, payload, (s, e) =>
           this.emit(s, e)
         ),
-      forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
-        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
+      forceCloseUnexpected: (...close) => this.teardown.forceCloseUnexpected(...close),
+      voice: this.voice.calls
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })
@@ -278,14 +279,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       ? { supported: false, reason: 'history-not-paginated' }
       : { supported: true }
 
-  prepareRewind: NonNullable<SessionAdapter['prepareRewind']> = (input) =>
-    codexRewind.prepareCodexRewind(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
-
-  rewind: NonNullable<SessionAdapter['rewind']> = (input) =>
-    codexRewind.rewindCodexSession(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
-
-  recoverRewind: NonNullable<SessionAdapter['recoverRewind']> = (input) =>
-    recoverCodexRewindAtStart(this.sessions, input, this.deps.requestTimeoutMs)
+  prepareRewind = this.voice.prepare
+  rewind = this.voice.rewind
+  recoverRewind = this.voice.recover
+  startVoice = this.voice.calls.start
+  confirmIdle = this.voice.calls.confirmIdle
 
   startupEnding = (id: string, generation: string) => this.acquisitions.endings.get(id, generation)
   retireStartup = (id: string, generation: string) =>

@@ -55,6 +55,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.item',
   // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
   'agentSession.sendRecorded',
+  'agentSession.voiceConversation',
   // Indexed lookup for accepted operations older than the currently loaded history window.
   'agentSession.earlierOperations',
   // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.

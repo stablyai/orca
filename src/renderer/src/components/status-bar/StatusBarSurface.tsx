@@ -11,6 +11,7 @@ import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
 import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
+import { LiveVoiceCallChip } from '../native-chat/live-voice/LiveVoiceCallChip'
 import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
@@ -190,6 +191,7 @@ export function StatusBarSurface({
       </div>
 
       {/* Why outside the scrolling strip: cleanup progress, resume and updates must stay in view at any width. */}
+      <LiveVoiceCallChip />
       <WorkspaceCleanupStatusChip />
       <StatusBarAttentionPill />
 

@@ -1,8 +1,8 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Orca'nın QR kodlarını taramak için kamerayı kullanmasına izin verin.",
+    "NSCameraUsageDescription": "Orca, QR kodlarını taramak ve sesli görüşmede fotoğraf çekmek için kamerayı kullanır. Gönderdiğiniz fotoğraflar OpenAI’a iletilir.",
     "NSLocalNetworkUsageDescription": "Orca, yerel ağınızdaki masaüstü uygulamasına bağlanır.",
-    "NSMicrophoneUsageDescription": "Orca’nın sesli dikte için mikrofonunuzu kullanmasına izin verin; konuşma bu telefonda veya eşlenmiş bilgisayarınızda yazıya dökülür.",
+    "NSMicrophoneUsageDescription": "Orca, bu telefonda veya eşlenmiş bilgisayarda dikte için mikrofonunuzu kullanır ve canlı sesli görüşmelerde sesi OpenAI’ye gönderir.",
     "NSPhotoLibraryAddUsageDescription": "Orca'nın oturumlarınızdaki görselleri Fotoğraflar'a kaydetmesine izin verin.",
     "NSPhotoLibraryUsageDescription": "Orca'nın arşivinizdeki fotoğrafları eşleştirdiğiniz masaüstü bilgisayardaki bir terminal oturumuna eklemesine izin verin."
   }

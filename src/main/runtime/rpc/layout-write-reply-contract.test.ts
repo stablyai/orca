@@ -468,6 +468,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.rewindCheckpoint',
   'agentSession.send',
   'agentSession.sendRecorded',
+  'agentSession.voiceConversation',
   'agentSession.setOption',
   'agentSession.setTargetSelection',
   'agentSession.signInEnv',

@@ -75,6 +75,7 @@ import {
   WorkspaceCleanupDialog,
   WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
+import { FloatingLiveVoice } from './root-surfaces/FloatingLiveVoice'
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
@@ -144,7 +145,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <StatusBar floatingTerminalOpen={floatingWorkspace.open} />
           </OverlayBoundary>
         </Suspense>
-      ) : null}
+      ) : (
+        <FloatingLiveVoice />
+      )}
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
           <NewWorkspaceComposerSurface />

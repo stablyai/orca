@@ -4,10 +4,10 @@ import { MobileNativeChatWaitingOnYouContext } from './transcript/turn-state/mob
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { useMobileBotQuestionAnswering } from './transcript/bot-questions/use-mobile-bot-question-answering'
 import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardContexts'
-import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
+import type { MobileNativeChatViewAllProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { useCallback, useContext, useMemo } from 'react'
+import { createElement, useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
@@ -41,11 +41,7 @@ import {
   MobileWorkerApprovalReceiptsContext,
   useMobileWorkerApprovalReceiptPlacement
 } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
-import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
-import {
-  NO_COMPOSER_TRAY,
-  type ComposerTrayProps
-} from './composer/menus/use-mobile-native-chat-composer-tray'
+import { NO_COMPOSER_TRAY } from './composer/menus/use-mobile-native-chat-composer-tray'
 import { MobileNativeChatScrollRootsBoundary } from './transcript/viewport/MobileNativeChatScrollRootsBoundary'
 import { MobileNativeChatRowList } from './transcript/MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobile-native-chat-row-renderer'
@@ -59,8 +55,6 @@ import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-
 import { useThemedStyles } from '../../theme/themed-styles'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
-
-type Props = ComposerTrayProps & MobileNativeChatMicProps & MobileNativeChatViewProps
 
 export function MobileNativeChatView({
   itemNavigation,
@@ -149,8 +143,9 @@ export function MobileNativeChatView({
   onRespondPermission,
   composerTray: { content: trayContent, composerInputRef: inputRef, ...tray } = NO_COMPOSER_TRAY,
   onOpenFile,
+  liveVoiceControls,
   keyboardInset = 0
-}: Props): React.JSX.Element {
+}: MobileNativeChatViewAllProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
@@ -336,6 +331,7 @@ export function MobileNativeChatView({
         {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
       />
+      {liveVoiceControls}
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
@@ -361,7 +357,7 @@ export function MobileNativeChatView({
   )
 
   if (readFailedFinally && emptyStateView) {
-    return <View style={rootStyle}>{emptyStateView}</View>
+    return createElement(View, { style: rootStyle }, emptyStateView, liveVoiceControls)
   }
 
   const body =

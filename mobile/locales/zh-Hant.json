@@ -1,8 +1,8 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "允許 Orca 使用相機掃描 QR 碼。",
+    "NSCameraUsageDescription": "Orca 使用相機掃描 QR 碼和在語音通話中拍照。你傳送的照片將傳送至 OpenAI。",
     "NSLocalNetworkUsageDescription": "Orca 會透過區域網路連線至桌面版應用程式。",
-    "NSMicrophoneUsageDescription": "允許 Orca 使用麥克風進行語音聽寫，在此手機或已配對的電腦上轉寫。",
+    "NSMicrophoneUsageDescription": "Orca 使用麥克風在此手機或配對的電腦上聽寫，並在即時語音通話期間將音訊傳送給 OpenAI。",
     "NSPhotoLibraryAddUsageDescription": "允許 Orca 將工作階段中的影像儲存到「照片」。",
     "NSPhotoLibraryUsageDescription": "允許 Orca 將圖庫中的照片附加至已配對電腦上的終端機工作階段。"
   }

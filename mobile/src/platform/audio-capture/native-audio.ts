@@ -85,11 +85,13 @@ type Capture = {
 export type NativeAudioCapture = {
   readonly serve: (verb: BridgeNativeVerb, params: unknown) => Promise<unknown>
   readonly dispose: () => void
+  readonly isBusy: () => boolean
 }
 
 type AudioDeviceOwner = {
   queue: Promise<void>
   stop: (() => boolean) | null
+  starting: number
 }
 
 const audioDeviceOwners = new WeakMap<NativeAudioEngine, AudioDeviceOwner>()
@@ -98,7 +100,8 @@ export function createNativeAudioCapture(engine: NativeAudioEngine): NativeAudio
   const screen = engine.screenLock
   const device: AudioDeviceOwner = audioDeviceOwners.get(engine) ?? {
     queue: Promise.resolve(),
-    stop: null
+    stop: null,
+    starting: 0
   }
   audioDeviceOwners.set(engine, device)
   let capture: Capture | null = null
@@ -214,7 +217,12 @@ export function createNativeAudioCapture(engine: NativeAudioEngine): NativeAudio
   return {
     serve: async (verb, params) => {
       if (verb === 'native.audio.start') {
-        return enqueue(() => start(params))
+        device.starting++
+        try {
+          return await enqueue(() => start(params))
+        } finally {
+          device.starting--
+        }
       }
       if (verb === 'native.audio.read') {
         return read(params)
@@ -231,6 +239,7 @@ export function createNativeAudioCapture(engine: NativeAudioEngine): NativeAudio
         }
       })
     },
+    isBusy: () => device.starting > 0 || device.stop !== null,
     dispose: () => {
       disposed = true
       end()

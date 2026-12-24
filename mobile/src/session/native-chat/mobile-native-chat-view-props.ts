@@ -1,3 +1,5 @@
+import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
+import type { ComposerTrayProps } from './composer/menus/use-mobile-native-chat-composer-tray'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
@@ -17,7 +19,7 @@ import type {
   NativeChatLiveTurnIndicator,
   NativeChatSettledTurns
 } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
@@ -103,5 +105,10 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     askRequiresTerminal?: boolean
     promptKey?: string | null
     onOpenFile?: (relativePath: string) => void
+    liveVoiceControls?: ReactNode
     keyboardInset?: number
   }
+
+export type MobileNativeChatViewAllProps = ComposerTrayProps &
+  MobileNativeChatMicProps &
+  MobileNativeChatViewProps
