@@ -2,7 +2,6 @@ import {
   agentSuppressesOscColorQueryReplies,
   isTuiAgent
 } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { recognizeAgentLaunchCommand } from '../../../../../../shared/agent-launch/startup/agent-command-line-intent'
 import { COMMAND_TOKEN_SCAN_MAX_CHARS } from '../../../../../../shared/shell/command-resolution/command-token-scanner'
 
@@ -16,7 +15,11 @@ export type PaneLaunchAgentPaneSlice = {
   worktreeId: string
   tabId: string
   paneKey: string
-  startup?: { command?: string; launchAgent?: string; initialAgentStatus?: { agent?: string } }
+  startup?: {
+    command?: string
+    launchAgent?: string
+    initialAgentStatus?: { agent?: string }
+  } | null
 }
 
 /** Share expected-agent precedence across finish confirmation and visible sampling; launch config may precede its identity. */
@@ -35,15 +38,6 @@ export function resolvePaneLaunchAgentCandidate(
       ? recognizeAgentLaunchCommand(command)?.agent
       : undefined)
   )
-}
-
-/** The same ladder, narrowed to a recognized TUI agent. */
-export function resolvePaneLaunchTuiAgent(
-  state: PaneLaunchAgentStoreSlice,
-  pane: PaneLaunchAgentPaneSlice
-): TuiAgent | null {
-  const candidate = resolvePaneLaunchAgentCandidate(state, pane)
-  return isTuiAgent(candidate) ? candidate : null
 }
 
 // Prefer this pane's own launch evidence over the tab's agent, which can name a different split (#51192).

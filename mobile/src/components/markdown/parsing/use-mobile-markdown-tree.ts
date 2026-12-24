@@ -1,9 +1,7 @@
 import type { Root } from 'mdast'
 import { useMemo, useRef } from 'react'
-import {
-  linkGitHubReferences,
-  type GitHubRepoReference
-} from '../../../../../src/shared/github/markdown/github-reference-links'
+import { linkGitHubReferences } from '../../../../../src/shared/github/markdown/github-reference-links'
+import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
 import {
   linkNativeChatFilePaths,
   type FileLinkExists
@@ -90,7 +88,7 @@ export type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string
-  githubRepo: GitHubRepoReference | null | undefined
+  githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
 }
@@ -137,7 +135,7 @@ export function useMobileMarkdownTree(
         linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
       }
       if (githubRepo) {
-        linkGitHubReferences(tree, githubRepo)
+        linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
     },
     [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
