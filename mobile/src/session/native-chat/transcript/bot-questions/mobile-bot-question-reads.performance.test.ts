@@ -1,4 +1,4 @@
-// Guards STA-33553 and STA-33554 (#79391): zero direct-host fallback RPCs, no stacked relayed polls, zero unchanged-poll re-renders.
+// Guards STA-33553, STA-33554 (#79391), and STA-33618: zero direct-host fallback RPCs, scoped direct-host retries, no stacked relayed polls, zero unchanged-poll re-renders.
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -271,5 +271,82 @@ describe('phone bot question refresh operation-count contracts (STA-33553 / STA-
     expect(renders).toBe(0)
     expect(mounted.states.get('item-steady')?.first).toBe(true)
     mounted.unmount()
+  })
+
+  it('retries only failed items on direct-host fallback ticks at N and 10N open questions (STA-33618)', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] })
+    const io = countIo()
+    let run = 0
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          run += 1
+          const client = createFakeRpcClient()
+          const hostKey = hostBotsKey(`mac-one-failed-${run}`)
+          const uids = Array.from({ length: size }, (_, i) => `item-f-${run}-${i}`)
+          const failingUid = uids[0]!
+          let failFirst = false
+          const retriedUids: string[] = []
+          const baseRequest = client.sendRequest.bind(client)
+          client.sendRequest = (method, params, options) => {
+            const promise = baseRequest(method, params, options)
+            const pending = client.requests.at(-1)
+            const uid =
+              typeof params === 'object' && params !== null && 'item' in params
+                ? String(params.item)
+                : ''
+            if (failFirst) {
+              retriedUids.push(uid)
+            }
+            if (failFirst && uid === failingUid) {
+              pending?.resolve({
+                id: `rpc-${client.requests.length}`,
+                ok: false,
+                error: { code: 'internal', message: 'transient' }
+              })
+            } else {
+              pending?.resolve(rpcSuccess(`rpc-${client.requests.length}`, openPayload(uid)))
+            }
+            return promise
+          }
+
+          const mounted = mountRows({ client, hostKey, uids })
+          const stream = client.streams.find((s) => s.method === 'runtime.clientEvents.subscribe')
+          act(() => stream?.emit({ type: 'ready' }))
+          await flushMicrotasks()
+
+          // Trigger one transient failure on item #1 via botsChanged.
+          failFirst = true
+          act(() =>
+            stream?.emit({
+              type: 'botsChanged',
+              botIds: ['b1'],
+              kinds: ['items'],
+              itemUids: { b1: [failingUid] }
+            })
+          )
+          await flushMicrotasks()
+          retriedUids.length = 0
+
+          io.spy('rpc', client, 'sendRequest')
+          return { ...mounted, failingUid, retriedUids }
+        },
+        async ({ failingUid, retriedUids }) => {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS * 3)
+          })
+          await flushMicrotasks()
+          expect(retriedUids).toEqual([failingUid, failingUid, failingUid])
+        },
+        {
+          n: 2,
+          ceiling: { fs: 0, rpc: 3, sql: 0 },
+          io,
+          cleanup: ({ unmount }) => unmount()
+        }
+      )
+    } finally {
+      io.restore()
+    }
   })
 })
