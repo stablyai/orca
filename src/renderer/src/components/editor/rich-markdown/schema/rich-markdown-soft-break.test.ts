@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import { describe, expect, it, vi } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
@@ -193,6 +194,56 @@ describe('rich markdown soft breaks', () => {
       vi.useRealTimers()
     }
   })
+
+  it.each([
+    {
+      side: 'line start',
+      needle: 'alpha one\n',
+      composed: [
+        { text: 'alpha one \u304bbeta two', caret: 11 },
+        { text: 'alpha one \u304b\u306abeta two', caret: 12 }
+      ],
+      saved: 'alpha one\n\u304b\u306abeta two'
+    },
+    {
+      side: 'line end',
+      needle: 'alpha one',
+      composed: [
+        { text: 'alpha one\u304b beta two', caret: 10 },
+        { text: 'alpha one\u304b\u306a beta two', caret: 11 }
+      ],
+      saved: 'alpha one\u304b\u306a\nbeta two'
+    }
+  ])(
+    'keeps the break when one composition follows another without a gap at a $side',
+    ({ needle, composed, saved }) => {
+      vi.useFakeTimers()
+      try {
+        withEditor('alpha one\nbeta two\n', (editor) => {
+          editor.commands.setTextSelection(positionAfter(editor, needle))
+          for (const { text, caret } of composed) {
+            editor.view.dom.dispatchEvent(
+              new CompositionEvent('compositionstart', { bubbles: true })
+            )
+            const node = editor.view.dom.querySelector('p')?.firstChild
+            if (!node) {
+              throw new Error('expected the paragraph text node')
+            }
+            node.nodeValue = text
+            readBack(editor, { node, offset: caret })
+            const { tr } = editor.state
+            tr.insertText(text, 1, tr.doc.resolve(1).end())
+            editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, 1 + caret)))
+            editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+          }
+          vi.advanceTimersByTime(1)
+          expect(editor.state.doc.firstChild?.textContent).toBe(saved)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
 
   it('drops a held composition when the document is replaced underneath it', () => {
     vi.useFakeTimers()
