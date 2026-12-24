@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
 import {
   createCommandDetailAuthority,
   type CommandDetailAuthority
@@ -17,6 +18,8 @@ import {
   structuredReadOwnerKey
 } from '../../../session/structured/read/structured-agent-session-read-owner-registry'
 import { NativeChatStructuredSessionStatus } from '../NativeChatStructuredSessionStatus'
+import type { WorkerDockRowView } from './WorkerDockRow'
+import { WorkerDockProviderDetailsDialog } from './WorkerDockProviderDetailsDialog'
 
 const hoisted = vi.hoisted(() => ({
   rpc: vi.fn<
@@ -340,5 +343,126 @@ describe('Worker Dock command dialog', () => {
     renderStrip()
     await openRow()
     expect(await screen.findByText('No output yet.')).toBeInTheDocument()
+  })
+})
+
+const historyReads = () =>
+  hoisted.rpc.mock.calls.filter(([, method]) => method === 'agentSession.history')
+
+function makeHistoryPage(blocks: NativeChatBackgroundTaskBlock[], hasOlder = false) {
+  return {
+    ok: true,
+    page: {
+      items: [{ id: 'item-1', body: { kind: 'message', role: 'system', blocks } }],
+      hasOlder,
+      window: hasOlder ? { oldest: { epoch: 'e', sequence: 1 } } : {}
+    }
+  }
+}
+
+function makeProviderRow(providerId: string | undefined): WorkerDockRowView {
+  return {
+    id: 'row-1',
+    dispatchId: 'child-1',
+    source: SESSION,
+    kind: 'command',
+    name: 'Command',
+    title: 'npm run watch',
+    model: null,
+    state: 'running',
+    changedAt: 1,
+    startedAt: 1,
+    reason: null,
+    settlement: null,
+    resultId: null,
+    stoppable: true,
+    ...(providerId !== undefined ? { providerId } : {}),
+    ownerActionsAvailable: true
+  }
+}
+
+function renderProviderDialog(providerId: string | undefined) {
+  const opener = document.createElement('button')
+  document.body.append(opener)
+  return render(
+    <TooltipProvider>
+      <WorkerDockProviderDetailsDialog
+        row={makeProviderRow(providerId)}
+        opener={opener}
+        sessionId={SESSION}
+        target={LOCAL}
+        onClose={vi.fn()}
+      />
+    </TooltipProvider>
+  )
+}
+
+describe('Worker Dock provider details background-task lookup', () => {
+  it('matches an ACP-prefixed providerId against an unprefixed journal block on the first history page', async () => {
+    const block: NativeChatBackgroundTaskBlock = {
+      type: 'background-task',
+      taskId: 'call_123',
+      kind: 'command',
+      label: 'npm run watch',
+      state: 'working',
+      summary: 'Watching 42 files for changes',
+      outputFile: '/tmp/acp-watch.log'
+    }
+    hoisted.rpc.mockImplementation(async (_target, method) =>
+      method === 'agentSession.history' ? makeHistoryPage([block], true) : { ok: false }
+    )
+    renderProviderDialog('acp-task:call_123')
+    expect(await screen.findByText('Watching 42 files for changes')).toBeInTheDocument()
+    expect(screen.getByText('Output: /tmp/acp-watch.log')).toBeInTheDocument()
+    expect(screen.queryByText('No output yet.')).toBeNull()
+    expect(historyReads()).toHaveLength(1)
+  })
+
+  it('keeps matching an unprefixed providerId against an identical journal block taskId', async () => {
+    const block: NativeChatBackgroundTaskBlock = {
+      type: 'background-task',
+      taskId: 'task_456',
+      kind: 'command',
+      label: 'pytest -q',
+      state: 'working',
+      summary: 'Running 18 tests',
+      outputFile: '/tmp/claude-task.log'
+    }
+    hoisted.rpc.mockImplementation(async (_target, method) =>
+      method === 'agentSession.history' ? makeHistoryPage([block], true) : { ok: false }
+    )
+    renderProviderDialog('task_456')
+    expect(await screen.findByText('Running 18 tests')).toBeInTheDocument()
+    expect(screen.getByText('Output: /tmp/claude-task.log')).toBeInTheDocument()
+    expect(screen.queryByText('No output yet.')).toBeNull()
+    expect(historyReads()).toHaveLength(1)
+  })
+
+  it('does not falsely match an unrelated ACP providerId', async () => {
+    const block: NativeChatBackgroundTaskBlock = {
+      type: 'background-task',
+      taskId: 'call_123',
+      kind: 'command',
+      label: 'npm run watch',
+      state: 'working',
+      summary: 'Watching 42 files for changes'
+    }
+    hoisted.rpc.mockImplementation(async (_target, method) =>
+      method === 'agentSession.history' ? makeHistoryPage([block], false) : { ok: false }
+    )
+    renderProviderDialog('acp-task:other')
+    await waitFor(() => expect(historyReads()).toHaveLength(1))
+    expect(screen.getByText('No output yet.')).toBeInTheDocument()
+    expect(screen.queryByText('Watching 42 files for changes')).toBeNull()
+  })
+
+  it.each([undefined, ''])('skips history RPC calls when providerId is %j', async (providerId) => {
+    hoisted.rpc.mockImplementation(async (_target, method) =>
+      method === 'agentSession.history' ? makeHistoryPage([], true) : { ok: false }
+    )
+    renderProviderDialog(providerId)
+    await act(async () => {})
+    expect(historyReads()).toHaveLength(0)
+    expect(screen.getByText('No output yet.')).toBeInTheDocument()
   })
 })
