@@ -81,6 +81,8 @@ export type RateLimitsApi = {
   consumeCodexResetCredit: () => Promise<CodexRateLimitResetResult>
   useClaudeResetGrant: (request: UseClaudeResetGrantRequest) => Promise<ClaudeRateLimitResetResult>
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
+  /** True on web where refreshClaudeForTarget already runs active and inactive Claude on the server. */
+  claudeTargetRefreshIncludesInactive?: boolean
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccounts: (force?: boolean) => Promise<void>
   fetchInactiveAntigravityAccounts: (force?: boolean) => Promise<void>

@@ -29,6 +29,9 @@ function startStream(client: RpcClient, entry: Entry): () => void {
   let stopped = false
   // A retained snapshot must not block a later list. Only a snapshot from this call's stream is newer.
   let sawStream = false
+  let refreshSequence = 0
+  let recovering = false
+  let unsubscribe = () => {}
   const publish = (snapshot: AccountsSnapshot): void => {
     entry.snapshot = snapshot
     for (const listener of entry.listeners) {
@@ -46,9 +49,10 @@ function startStream(client: RpcClient, entry: Entry): () => void {
     return true
   }
   const refreshFromList = (): void => {
+    const sequence = ++refreshSequence
     void client.sendRequest('accounts.list').then(
       (res) => {
-        if (!stopped && !sawStream && res.ok) {
+        if (!stopped && !sawStream && sequence === refreshSequence && res.ok) {
           accept(res.result)
         }
       },
@@ -56,20 +60,33 @@ function startStream(client: RpcClient, entry: Entry): () => void {
     )
   }
   // Delegate to the shared accounts stream decoder and fall back to accounts.list on error without dropping the last good snapshot.
-  const unsubscribe = subscribeAccountsSnapshots(client, {
-    onSnapshot: (snapshot) => {
-      sawStream = true
-      publish(snapshot)
-    },
-    onInvalidSnapshot: () => {
-      sawStream = false
-      refreshFromList()
-    },
-    onStreamError: () => {
-      sawStream = false
-      refreshFromList()
-    }
-  })
+  const subscribe = (): (() => void) =>
+    subscribeAccountsSnapshots(client, {
+      onSnapshot: (snapshot) => {
+        recovering = false
+        sawStream = true
+        publish(snapshot)
+      },
+      onInvalidSnapshot: () => {
+        if (recovering) {
+          return
+        }
+        recovering = true
+        sawStream = false
+        refreshFromList()
+        queueMicrotask(() => {
+          if (!stopped && recovering) {
+            unsubscribe()
+            unsubscribe = subscribe()
+          }
+        })
+      },
+      onStreamError: () => {
+        sawStream = false
+        refreshFromList()
+      }
+    })
+  unsubscribe = subscribe()
   // Hosts without the stream still answer the one-shot list; a streamed snapshot is never older.
   refreshFromList()
   return () => {

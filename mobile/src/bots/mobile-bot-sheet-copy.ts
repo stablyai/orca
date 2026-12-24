@@ -12,6 +12,7 @@ import { automationUnheardSources } from '../../../src/shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import { joinSentences } from '../../../src/shared/text/sentence-joining'
 import { translate, type Translate } from '../i18n/mobile-i18n'
+import { formatList } from '../i18n/list-format'
 import type { AgentDotState } from '../worktree/agent-lineage/agent-row-display'
 import type { BotAutomationView } from '../../../src/shared/bots/bot-activity-schema'
 
@@ -137,14 +138,17 @@ export function automationWontFireNote(
   if (!unheard) {
     return null
   }
-  const connectors = new Intl.ListFormat(intlLocale, { type: 'disjunction' }).format(
+  const connectors = formatList(
+    t,
     unheard.sources.map((source) =>
       isConnectorSource(source)
         ? CONNECTOR_SOURCE_NAMES[source]
         : source === 'webhook'
           ? 'webhook'
           : 'Google'
-    )
+    ),
+    intlLocale,
+    { type: 'disjunction' }
   )
   return unheard.scheduled
     ? t(
@@ -171,4 +175,17 @@ export function botSaveErrorMessage(error: unknown, hostName: string): string {
         : error instanceof Error
           ? error.message
           : translate('bots.saveFailed', 'Couldn’t save')
+}
+
+export function botItemsSummary(needsYou: number, working: number, t: Translate): string {
+  return [
+    needsYou > 0
+      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYou })
+      : null,
+    working > 0
+      ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
+      : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

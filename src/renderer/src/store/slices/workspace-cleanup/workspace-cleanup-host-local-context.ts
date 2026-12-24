@@ -3,7 +3,8 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
-  getWorkspaceCleanupCandidateIdentity
+  getWorkspaceCleanupCandidateIdentity,
+  resolveWorkspaceCleanupRemovalHostId
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -55,16 +56,31 @@ export type WorkspaceCleanupLocalContextIndex = {
   pairedWebHostId: ExecutionHostId | null
 }
 
+export function indexCleanupCandidateHosts(
+  candidates: readonly WorkspaceCleanupCandidate[],
+  candidateHostsByWorktreeId: Map<string, Set<ExecutionHostId>>,
+  hostFor: typeof resolveWorkspaceCleanupRemovalHostId = resolveWorkspaceCleanupRemovalHostId
+): void {
+  for (const candidate of candidates) {
+    const hosts = candidateHostsByWorktreeId.get(candidate.worktreeId) ?? new Set<ExecutionHostId>()
+    const host = hostFor(candidate)
+    if (host) {
+      hosts.add(host)
+    }
+    candidateHostsByWorktreeId.set(candidate.worktreeId, hosts)
+  }
+}
+
 export function buildWorkspaceCleanupLocalContextIndex(
   candidates: readonly WorkspaceCleanupCandidate[],
   state: AppState
 ): WorkspaceCleanupLocalContextIndex {
   const candidateHostsByWorktreeId = new Map<string, Set<ExecutionHostId>>()
-  for (const candidate of candidates) {
-    const hosts = candidateHostsByWorktreeId.get(candidate.worktreeId) ?? new Set<ExecutionHostId>()
-    hosts.add(getWorkspaceCleanupCandidateHostId(candidate))
-    candidateHostsByWorktreeId.set(candidate.worktreeId, hosts)
-  }
+  indexCleanupCandidateHosts(
+    candidates,
+    candidateHostsByWorktreeId,
+    getWorkspaceCleanupCandidateHostId
+  )
 
   const openFilesByWorktreeId = new Map<string, AppState['openFiles']>()
   for (const file of state.openFiles ?? []) {
@@ -188,7 +204,21 @@ function getKnownOwnerHosts(
   if (cached) {
     return cached
   }
-  const hosts = new Set<ExecutionHostId>(index.candidateHostsByWorktreeId.get(worktreeId) ?? [])
+  const hosts = collectCleanupOwnerHosts(
+    state,
+    worktreeId,
+    index.candidateHostsByWorktreeId.get(worktreeId)
+  )
+  index.ownerHostsByWorktreeId.set(worktreeId, hosts)
+  return hosts
+}
+
+export function collectCleanupOwnerHosts(
+  state: AppState,
+  worktreeId: string,
+  candidateHosts: Iterable<ExecutionHostId> | undefined
+): ReadonlySet<ExecutionHostId> {
+  const hosts = new Set(candidateHosts)
   for (const row of findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId)) {
     for (const host of worktreeOwnerHostIds(row)) {
       hosts.add(host)
@@ -202,7 +232,6 @@ function getKnownOwnerHosts(
       hosts.add(host)
     }
   }
-  index.ownerHostsByWorktreeId.set(worktreeId, hosts)
   return hosts
 }
 

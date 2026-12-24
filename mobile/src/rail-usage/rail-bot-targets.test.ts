@@ -61,8 +61,28 @@ describe('homeRailBotsSource', () => {
     const clientA = fakeClient()
     const clientB = fakeClient()
     const bots: HomeBots = {
-      rows: [],
-      needsYou: 3,
+      rows: [
+        {
+          kind: 'bot',
+          key: 'host-a\0bot-1',
+          placeKey: 'host-a',
+          computerKey: 'host-a\nlocal',
+          pairedHostId: 'host-a',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          hostLabel: 'Mac Studio',
+          bot: fakeBot('bot-1', 'Coordinator'),
+          title: 'Coordinator',
+          preview: '',
+          age: null,
+          unread: false,
+          needsYou: 3,
+          activityAt: 0,
+          dot: null,
+          line: null,
+          asking: true
+        }
+      ],
+      folderSource: { routes: [], rows: [], hostNames: new Map() },
       computers: [
         {
           key: 'host-a\nlocal',
@@ -127,7 +147,8 @@ describe('homeRailBotsSource', () => {
       unavailable: [],
       listable: true,
       awaiting: false,
-      activityByHost: new Map()
+      activityByHost: new Map(),
+      nextTimeChangeAt: Infinity
     }
 
     const source = homeRailBotsSource({

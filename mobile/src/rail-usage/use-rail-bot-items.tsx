@@ -153,11 +153,10 @@ export function useRailBotItems({
       return
     }
     const unsubscribes = uniqueClients.map((client) => {
-      // The subscription reports a reconnect's ready as a first ready, so remember the loss here.
       let lost = false
       return subscribeRuntimeClientEvents(client, {
-        onReady: () => {
-          if (!lost) {
+        onReady: (replayed) => {
+          if (!lost && !replayed) {
             return
           }
           lost = false

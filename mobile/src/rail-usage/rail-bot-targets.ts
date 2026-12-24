@@ -88,7 +88,7 @@ export function homeRailBotsSource(args: {
   const connected = Object.values(hostStates).some((state) => state === 'connected')
   return {
     targets,
-    needsYou: bots.needsYou,
+    needsYou: bots.rows.reduce((sum, row) => sum + row.needsYou, 0),
     loading: bots.awaiting && targets.length === 0,
     online: anyOnline || connected,
     hostName: firstHostName || fallbackHostName

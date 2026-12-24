@@ -1,6 +1,7 @@
 // Shared live worker-approval streams by coordinator chat, keyed per mounted publisher so unmounting
 // one list never drops a surviving sibling's stream snapshot.
 import type { WorkerApprovalAnswerDecision } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileWorkerApproval } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
 
 export type CoordinatorApprovals = {
@@ -94,3 +95,53 @@ export function openWorkerApprovalsForDispatch(
   }
   return approvals.open.filter(({ approval }) => approval.worker.dispatchId === dispatchId)
 }
+
+/** One list keeps a coordinator live while either a visible row or a held answer needs it. */
+export function createWorkerApprovalScope(client: RpcClient | null) {
+  let visible: ReadonlyMap<string, RpcClient | null> = new Map()
+  let held: readonly string[] = []
+  const clientByCoordinator = new Map<string, RpcClient | null>()
+  let nextKey = 0
+  let sessions: readonly { key: number; id: string; client: RpcClient | null }[] = []
+  const subscribers = new Set<() => void>()
+  function refresh() {
+    const ids = new Set([...visible.keys(), ...held])
+    const previousById = new Map(sessions.map((route) => [route.id, route]))
+    const next = [...ids].map((id) => {
+      const owner = clientByCoordinator.get(id) ?? client
+      const previous = previousById.get(id)
+      return previous?.client === owner ? previous : { key: nextKey++, id, client: owner }
+    })
+    if (
+      sessions.length === next.length &&
+      sessions.every((entry, index) => entry === next[index])
+    ) {
+      return
+    }
+    sessions = next
+    subscribers.forEach((notify) => notify())
+  }
+  return {
+    client,
+    getSnapshot: () => sessions,
+    setVisible(next: ReadonlyMap<string, RpcClient | null>) {
+      visible = next
+      for (const [id, owner] of visible) {
+        clientByCoordinator.set(id, owner)
+      }
+      refresh()
+    },
+    setHeld(next: readonly string[]) {
+      held = next
+      refresh()
+    },
+    subscribe(listener: () => void) {
+      subscribers.add(listener)
+      return () => {
+        subscribers.delete(listener)
+      }
+    }
+  }
+}
+
+export type WorkerApprovalScope = ReturnType<typeof createWorkerApprovalScope>

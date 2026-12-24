@@ -43,13 +43,15 @@ export function useBotScheduleSettings(
     locked: boolean
     page: SettingsRootPage | null
     setPage: (page: SettingsRootPage | null) => void
+    /** Where a page's header Back goes, and its name. */
+    back: { label: string; onPress: () => void }
     save: (updates: BotUpdateParams['updates']) => Promise<boolean>
   }
 ): SettingsFeature {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { bot, reads, activity } = settings.routeBot
-  const { banner, locked, page, setPage, save } = context
+  const { banner, locked, page, setPage, back: backToSettings, save } = context
   // A page drilled into from Look around or Memory upkeep; its Back returns there.
   const [lookPage, setLookPage] = useState<LookAroundPage | null>(null)
   const [tidyPage, setTidyPage] = useState<TidyUpPage | null>(null)
@@ -71,10 +73,6 @@ export function useBotScheduleSettings(
   }
   const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
-  const backToSettings = {
-    label: t('bots.lookAround.back', 'Back to Settings'),
-    onPress: () => setPage(null)
-  }
   const rows: SettingsFeature['rows'] = [
     ...(lookAround
       ? [
