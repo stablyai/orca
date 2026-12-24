@@ -21,7 +21,9 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     resolveLiveLeafForHandle: (handle) => this.resolveLiveLeafForHandle(handle),
     getPty: (ptyId) => this.ptysById.get(ptyId),
     getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId),
-    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector)
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    fileRead: (ptyId, request, result) =>
+      this.headlessTerminals.get(ptyId)?.placeholderImages.fileRead(request, result)
   })
 
   /** Keyed by the attachment that carries each one, so releasing it forgets the terminal. */
@@ -135,6 +137,11 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     // Why not await writeChain: a reveal must not wait for main to parse a flood backlog.
     // A lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's.
     return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
+  }
+
+  /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
+  readPlaceholderImageCommands(ptyId: string): string[] {
+    return this.headlessTerminals.get(ptyId)?.placeholderImages.replayCommands() ?? []
   }
 
   // An exited PTY's held model answers only while no live PTY has taken its id.
@@ -328,5 +335,9 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
 }
 
 function disposeHeadlessEmulator(state: RuntimeHeadlessTerminal): void {
-  state.writeChain.finally(() => state.emulator.dispose()).catch(() => state.emulator.dispose())
+  const dispose = (): void => {
+    state.placeholderImages.dispose()
+    state.emulator.dispose()
+  }
+  state.writeChain.finally(dispose).catch(dispose)
 }

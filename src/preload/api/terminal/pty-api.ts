@@ -243,6 +243,8 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       opts?: { scrollbackRows?: number }
     ) => Promise<PtyMainBufferSnapshot | null>
+    /** Commands that give a rebuilt view the Kitty images its placeholder cells refer to. */
+    getPlaceholderImages: (id: string) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number
       pendingChars: number

@@ -19,6 +19,7 @@ import {
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
+import { readPlaceholderImages } from './placeholder-image-restore'
 import { mainStartsPane } from '../spawn/main-starts-pane'
 import {
   fitReattachedPaneToGrid,
@@ -37,9 +38,14 @@ export function createReattachPayloadHandlers(
   fitAfterReattachRestore: () => Promise<void>
 } {
   const applyReattachPayload = async (): Promise<void> => {
+    const placeholderImages = ctx.shouldApplyStructuralPayload
+      ? await readPlaceholderImages(session.pane, ctx.ptyId)
+      : []
     if (!ctx.isCurrentReattachPayload()) {
       return
     }
+    // Why first: the addon wipes images added on the alternate screen when a program leaves it.
+    placeholderImages.forEach((command) => session.writeReplayData(command))
     if (ctx.connectResult?.snapshot) {
       const snapshotPrefixAnsi = ctx.connectResult.snapshotPrefixAnsi
       const snapshotFrameAnsi = ctx.connectResult.snapshotFrameAnsi
