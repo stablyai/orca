@@ -33,9 +33,14 @@ export type SlackAdminStep = {
   kind: 'admin'
   teamId: string
   approval: 'needed' | 'requested' | 'denied'
+  /** Check again was pressed, and the admin still hasn't answered. */
+  checked?: true
   /** Desktop: the Orca account the setup began with, which it stays on. */
   sharedAccountId?: string
 }
+
+/** What was pressed on SlackAdminStep: `ask` has Slack ask the admin, `check` looks for their answer. */
+export type SlackAdminPress = 'ask' | 'check'
 
 const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
@@ -125,7 +130,12 @@ export async function settleSlackSetup(
   teamId: string,
   send: () => Promise<BotSlackResult<ConnectorBotSlackViaOrcaResponse>>,
   /** `unasked`: nobody pressed, so a link is not opened. */
-  options: { current: () => boolean; onAdding: () => void; unasked?: true }
+  options: {
+    current: () => boolean
+    onAdding: () => void
+    unasked?: true
+    press?: SlackAdminPress
+  }
 ): Promise<
   | { step: SlackOrcaStep | OwnApprovalStep | { kind: 'installed'; teamId: string } }
   | { step: SlackAdminStep }
@@ -145,7 +155,9 @@ export async function settleSlackSetup(
     const { value } = result
     if (!('state' in value)) {
       if (value.adminApproval) {
-        return { step: { kind: 'admin', teamId, approval: value.adminApproval } }
+        const approval = value.adminApproval
+        const checked = options.press === 'check' && approval === 'requested'
+        return { step: { kind: 'admin', teamId, approval, ...(checked ? { checked } : {}) } }
       }
       return options.unasked ? { step: ownApproval(teamId) } : { app: value }
     }

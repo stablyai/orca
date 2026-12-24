@@ -37,7 +37,7 @@ import {
   SlackProblemStep,
   SlackUncertainStep
 } from './MobileSlackSetupSteps'
-import type { PhoneSlackView } from './use-phone-bot-slack'
+import { inSlackAnywhere, type PhoneSlackView } from './use-phone-bot-slack'
 import { usePhoneSlackSetup } from './use-phone-slack-setup'
 
 // Where Slack lists "Your App Configuration Tokens".
@@ -150,7 +150,7 @@ export function MobileBotSlackSetup(props: {
   const header = (
     <SheetHeader
       title={
-        props.inSlack && props.teamId === undefined
+        props.teamId === undefined && inSlackAnywhere(props.slack.view, props.inSlack)
           ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
           : t('bots.slack.setup.connect', 'Connect Slack')
       }

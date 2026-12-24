@@ -22,6 +22,12 @@ export type PhoneSlackView =
   | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
   | { status: 'failed'; error: string; detail?: string }
 
+/** `listed`: its record has an app, which it gets when the app is made, before it is in Slack. */
+export const inSlackAnywhere = (view: PhoneSlackView, listed: boolean): boolean =>
+  view.status === 'ready'
+    ? [view.slack, ...(view.slack.teams ?? [])].some((team) => team.state === 'installed')
+    : listed
+
 /** Null while the phone can't reach the host: the offline banner says so, and the reconnect reads again. */
 export async function readSlack(client: RpcClient, botId: string): Promise<PhoneSlackView | null> {
   try {
