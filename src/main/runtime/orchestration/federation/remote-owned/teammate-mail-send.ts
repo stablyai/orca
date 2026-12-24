@@ -191,7 +191,12 @@ export async function deliverTeammateMailHere(
   const deliverable =
     plan?.kind === 'start'
       ? { to: mail.to, runId: undefined }
-      : resolveDeliverableLocalDispatch(runtime, db, plan?.dispatchId ?? addressed)
+      : resolveDeliverableLocalDispatch(runtime, db, plan?.dispatchId ?? addressed, {
+          address: from,
+          terminalHandle: null,
+          paneKey: null,
+          orcaSessionId: null
+        })
   const row = db.insertMessage({
     id,
     from,
