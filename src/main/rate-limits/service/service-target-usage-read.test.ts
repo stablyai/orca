@@ -3,21 +3,28 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { RateLimitService } from './rate-limit-service'
 
-const { claudeFetch, codexFetch, antigravityFetch, copilotFetch, resolveWslDefaultDistro } =
-  vi.hoisted(() => ({
-    claudeFetch: vi.fn(),
-    codexFetch: vi.fn(),
-    antigravityFetch: vi.fn(),
-    copilotFetch: vi.fn(),
-    resolveWslDefaultDistro: vi.fn()
-  }))
+const {
+  claudeFetch,
+  codexFetch,
+  codexConsumeResetCredit,
+  antigravityFetch,
+  copilotFetch,
+  resolveWslDefaultDistro
+} = vi.hoisted(() => ({
+  claudeFetch: vi.fn(),
+  codexFetch: vi.fn(),
+  codexConsumeResetCredit: vi.fn(),
+  antigravityFetch: vi.fn(),
+  copilotFetch: vi.fn(),
+  resolveWslDefaultDistro: vi.fn()
+}))
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: claudeFetch
 }))
 vi.mock('../providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: codexFetch,
-  consumeCodexRateLimitResetCredit: vi.fn()
+  consumeCodexRateLimitResetCredit: codexConsumeResetCredit
 }))
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: antigravityFetch
@@ -458,4 +465,45 @@ it('reads WSL Copilot as System default across selection moves, keeps errors att
   policy = 'disabled'
   service.reconcileProviderUsage()
   expect(await pending).toEqual({ copilot: { accountId: null, reading: null } })
+})
+
+it('drops unverified host Antigravity target reads when saved accounts exist and guards Codex reset-credit switches', async () => {
+  antigravityFetch.mockReset().mockResolvedValue(ok('antigravity', 91))
+  const service = new RateLimitService()
+  const hostTarget = { runtime: 'host', wslDistro: null } as const
+  const saved = [
+    {
+      accountId: 'acc-1',
+      email: 'saved@example.test',
+      active: false,
+      selected: true,
+      rateLimits: null
+    }
+  ]
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockResolvedValue({ accounts: saved, login: null }),
+    finish: vi.fn().mockResolvedValue(null),
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  expect(await service.readAntigravityUsageForTarget(hostTarget)).toEqual({
+    reading: null,
+    accounts: [],
+    switched: true
+  })
+
+  // Shared Codex home: an account switch during reset-credit redemption must not overwrite the new account's live state.
+  const redeem = Promise.withResolvers<'reset'>()
+  codexConsumeResetCredit.mockReset().mockReturnValueOnce(redeem.promise)
+  codexFetch.mockReset().mockResolvedValue(ok('codex', 0))
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/shared-codex' }))
+  const pendingReset = service.consumeCodexRateLimitResetCredit({
+    idempotencyKey: 'reset-key-1',
+    target: hostTarget,
+    codexHomePath: '/shared-codex'
+  })
+  await vi.waitFor(() => expect(codexConsumeResetCredit).toHaveBeenCalledTimes(1))
+  await service.refreshForCodexAccountChange('acc-old', hostTarget, { skipFetch: true })
+  redeem.resolve('reset')
+  await pendingReset
+  expect((await service.getState()).codex).toBeNull()
 })

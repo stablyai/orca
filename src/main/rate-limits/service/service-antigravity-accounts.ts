@@ -282,28 +282,28 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
-    if (!read) {
-      return limits
-    }
-    const { signal, isStillValid, targetKey, snapshotGen } = read
-    const nameGeneration = this.displayNames.capture()
-    const finish = await readingFetch
-      .finishAccountRead(read, read.target, limits, signal)
-      .catch(() => null)
-    if (!isStillValid()) {
+    const nameGen = this.displayNames.capture()
+    const outcome = await readingFetch.resolveAntigravityReadingAttribution(
+      read,
+      limits,
+      this.antigravityAccounts.length
+    )
+    if (outcome.kind === 'drop') {
       return null
     }
-    if (!finish) {
-      return limits
+    if (read && outcome.accounts) {
+      this.publishReconciledAccounts(outcome.accounts, read.targetKey, nameGen, read.snapshotGen)
     }
-    this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
-    if (finish.switched) {
+    if (outcome.kind === 'retry') {
       const enabled = this.isProviderUsageEnabled('antigravity')
-      if (enabled && options?.switchRetry) {
+      if (enabled && (options?.switchRetry || outcome.unconfirmed)) {
         // No retry follows, so settle: a pending row would load forever with refresh disabled.
-        return antigravityAccountUnconfirmedUsage(limits.usageMetadata?.authProvenance)
+        const settled = antigravityAccountUnconfirmedUsage(limits.usageMetadata?.authProvenance)
+        this.trackActiveFailureStreak('antigravity', settled)
+        this.updateState({ ...this.state, antigravity: settled })
+        return null
       }
-      // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
+      // Login changed or could not be verified; drop the stale reading and queue one fresh read.
       this.antigravityFetchGeneration += 1
       this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot(enabled) })
       if (enabled) {
@@ -314,6 +314,6 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       return null
     }
-    return readingFetch.stampAttributedAntigravityReading(limits, read.target, finish.account)
+    return outcome.reading
   }
 }

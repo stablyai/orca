@@ -190,7 +190,11 @@ export async function executeAntigravityTargetUsageRead(
     return EMPTY_READ
   }
   // Never pair an unverified reading with pre-fetch accounts; a concurrent switch may have changed logins.
-  if (!finish && !read.login) {
+  if (
+    !finish &&
+    !read.login &&
+    (rawReading.status !== 'ok' || (read.accounts?.length ?? 0) === 0)
+  ) {
     return { reading: rawReading, accounts: beforeSnapshot?.accounts ?? [] }
   }
   if (!finish || finish.switched) {

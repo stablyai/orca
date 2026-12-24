@@ -133,6 +133,32 @@ export async function finishAccountRead(
   return finish ?? (mustVerify ? { switched: true, account: null, accounts: accounts ?? [] } : null)
 }
 
+export async function resolveAntigravityReadingAttribution(
+  read: AntigravityAccountRead | null,
+  limits: ProviderRateLimits,
+  savedAccountCount: number
+) {
+  const finish = read
+    ? await finishAccountRead(read, read.target, limits, read.signal).catch(() => null)
+    : null
+  if (read && !read.isStillValid()) {
+    return { kind: 'drop' as const }
+  }
+  if (finish) {
+    return finish.switched
+      ? { kind: 'retry' as const, accounts: finish.accounts, unconfirmed: finish.unconfirmed }
+      : {
+          kind: 'publish' as const,
+          accounts: finish.accounts,
+          reading: stampAttributedAntigravityReading(limits, read!.target, finish.account)
+        }
+  }
+  const mustVerify =
+    limits.status === 'ok' &&
+    (savedAccountCount > 0 || (read?.accounts?.length ?? 0) > 0 || (read?.login ?? null) !== null)
+  return mustVerify ? { kind: 'retry' as const } : { kind: 'publish' as const, reading: limits }
+}
+
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
 export async function seedAndReadAntigravitySwitchSnapshot(options: {
   recorder: AntigravityAccountUsageRecorder
