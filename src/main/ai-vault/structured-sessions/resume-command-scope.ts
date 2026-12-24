@@ -9,11 +9,7 @@ import {
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import {
-  readResumeInvocations,
-  resumeCommandOwners,
-  resumesOwnedSession
-} from './history-row-ownership-lookup'
+import { resumeCommandOwners, resumesOwnedSession } from './history-row-ownership-lookup'
 import {
   cwdScopeKeys,
   lexicalCwdScopeKeys,
@@ -21,6 +17,7 @@ import {
   resolveTerminalCwdCandidates
 } from './resume-command-cwd-keys'
 import { createOwnedChatDirectoryWaveResolver } from './resume-command-workspace-dirs'
+import { readResumeInvocations } from './resume-invocations'
 import { launcherChangesCwd } from './resume-launcher-cwd'
 
 export type ResumeCommandScope = {

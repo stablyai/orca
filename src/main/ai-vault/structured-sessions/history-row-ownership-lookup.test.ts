@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import { parseResumeInvocations, resumesOwnedSession } from './history-row-ownership-lookup'
+import { resumesOwnedSession } from './history-row-ownership-lookup'
+import { parseResumeInvocations } from './resume-invocations'
 
 const targets = (command: string) =>
   parseResumeInvocations(command).map(({ provider, target }) => ({ provider, target }))

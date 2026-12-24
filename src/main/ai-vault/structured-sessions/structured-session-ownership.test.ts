@@ -9,7 +9,7 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { createScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
 import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/catalog/store-workspace-directory-resolution'
-import { parseResumeInvocations } from './history-row-ownership-lookup'
+import { parseResumeInvocations } from './resume-invocations'
 import {
   assertLegacyAiVaultResumeCommandAllowed,
   OPENS_EVERY_STRUCTURED_CHAT,
