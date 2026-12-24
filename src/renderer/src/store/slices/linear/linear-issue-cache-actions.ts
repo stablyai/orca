@@ -1,11 +1,5 @@
 import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
-import type {
-  LinearIssueReadArgs,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet,
-  LinearFetchOptions
-} from './linear-slice-contract'
+import type { LinearIssueReadArgs, LinearSlice, LinearFetchOptions } from './linear-slice-contract'
 import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
 import './linear-issue-read'
 import { consumeLinearIssueRead } from './linear-issue-read-lifecycle'
@@ -14,10 +8,11 @@ import {
   normalizeListAttributeFilter,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearIssueCacheActions(
-  _set: LinearSliceSet,
-  get: LinearSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'getCachedLinearIssues' | 'prefetchLinearIssues'> {
   return {
     getCachedLinearIssues: (args: LinearIssueReadArgs, options) => {
