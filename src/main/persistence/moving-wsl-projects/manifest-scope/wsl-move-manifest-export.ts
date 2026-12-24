@@ -179,16 +179,12 @@ export function exportWslMoveManifest(
     }
   }
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
-  // Chats stay here with their records, so a tab for one on the host could never open. A folder
-  // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
+  // Chats stay here with their records, so a tab for one on the host could never open.
   const workspaceSession =
     inspection.payload.workspaceSession &&
     withoutDesktopFocus(
       withoutWindowsShellChoices(
-        withoutChatTabs(
-          withoutPtyBindings(inspection.payload.workspaceSession),
-          (owner) => parseWorkspaceKey(owner)?.type === 'folder'
-        )
+        withoutChatTabs(withoutPtyBindings(inspection.payload.workspaceSession))
       )
     )
   const dormantState = workspaceSession
