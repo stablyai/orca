@@ -92,7 +92,7 @@ export function UnlistedAccountUsage(
 ): React.JSX.Element {
   return (
     <div className="space-y-2 px-2.5 py-1 text-xs">
-      <div className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 *:col-span-full! **:data-usage-bar:w-2/3 **:data-usage-label:mr-auto">
+      <div className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 *:col-span-full! [&_[data-usage-limits]_[data-usage-bar]]:w-2/3 **:data-usage-label:mr-auto">
         <LiveAccountUsage {...usage} />
       </div>
     </div>
