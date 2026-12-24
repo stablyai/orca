@@ -154,6 +154,9 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (sortBy !== undefined) {
     out.sortBy = sortBy
   }
+  if (typeof raw.reverseWorkspaceSort === 'boolean') {
+    out.reverseWorkspaceSort = raw.reverseWorkspaceSort
+  }
   const projectOrderBy = parseProjectOrderBy(raw.projectOrderBy)
   if (projectOrderBy !== undefined) {
     out.projectOrderBy = projectOrderBy

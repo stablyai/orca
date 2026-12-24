@@ -43,6 +43,8 @@ export type UISlicePreferences = {
   setGroupBy: (g: UISlicePreferences['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   setSortBy: (s: UISlicePreferences['sortBy']) => void
+  reverseWorkspaceSort: boolean
+  setReverseWorkspaceSort: (value: boolean) => void
   projectOrderBy: ProjectOrderBy
   setProjectOrderBy: (p: ProjectOrderBy) => void
   showActiveOnly: boolean
