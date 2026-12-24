@@ -53,13 +53,12 @@ export function recordAgentHookRemovals(
   return statuses
 }
 
-/** Whether the agent's last removal failed on a file this read could not check. */
+/** Whether the last removal failed and this read fails too; a read that works forgets that removal. */
 export function removalStillFailed(live: AgentHookInstallStatus): boolean {
-  const last = lastRemovals.get(live.agent)
-  return (
-    last?.state === 'error' &&
-    (live.state === 'error' || !['', live.configPath].includes(last.configPath))
-  )
+  if (live.state !== 'error') {
+    lastRemovals.delete(live.agent)
+  }
+  return lastRemovals.get(live.agent)?.state === 'error'
 }
 
 /** Merge live disk hook status with settings and startup skip outcomes so `skipped` stays observable. */

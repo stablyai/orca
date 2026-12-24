@@ -294,7 +294,7 @@ export class KiroHookService {
   }
 
   remove(): AgentHookInstallStatus {
-    removeKiroStandaloneHooks()
+    const failed = removeKiroStandaloneHooks()
     const agentsDir = getKiroAgentsDir()
     const files = readLocalAgentFiles(agentsDir)
     if (files === null) {
@@ -313,7 +313,10 @@ export class KiroHookService {
         })
       }
     }
-    return this.getStatus()
+    const current = this.getStatus()
+    return failed && current.state !== 'error'
+      ? { ...failed, managedHooksPresent: current.managedHooksPresent }
+      : current
   }
 }
 

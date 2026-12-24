@@ -32,7 +32,7 @@ export async function readAgentHookRows(store: HookStore, args: unknown) {
   return agents.map((agent) => {
     const wanted = isAgentStatusHooksEnabledForAgent(settings, agent)
     const read = live.find((entry) => entry.agent === agent)
-    if (read && !wanted && removalStillFailed(read)) {
+    if (read && removalStillFailed(read) && !wanted) {
       return { agent, present: true }
     }
     const status = read ?? (wanted ? lastHookOutcome(agent) : undefined)

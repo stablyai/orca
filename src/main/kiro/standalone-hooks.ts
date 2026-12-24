@@ -111,9 +111,11 @@ export async function installKiroStandaloneHooksRemote(
   }
 }
 
-export function removeKiroStandaloneHooks(): AgentHookInstallStatus {
+/** Returns the error when the file could not be checked for Orca's hooks. */
+export function removeKiroStandaloneHooks(): AgentHookInstallStatus | null {
   const configPath = getKiroStandaloneHooksFilePath()
-  const { config } = readHooksJsonWithRaw(configPath)
+  const snapshot = readHooksJsonWithRaw(configPath)
+  const { raw, config, unparsable } = snapshot
   if (config && readManagedKiroStandaloneTriggers(config).size > 0) {
     if (getKiroStandaloneHooksFileConflict(config) === null) {
       unlinkSync(configPath)
@@ -121,7 +123,8 @@ export function removeKiroStandaloneHooks(): AgentHookInstallStatus {
       writeHooksJson(configPath, removeManagedKiroStandaloneHooks(config))
     }
   }
-  return getKiroStandaloneHooksStatus()
+  const unchecked = unparsable || (raw === null && !config)
+  return unchecked ? buildStandaloneHooksStatus(configPath, snapshot) : null
 }
 
 export function appendKiroStatusDetail(detail: string | null, extra: string): string {

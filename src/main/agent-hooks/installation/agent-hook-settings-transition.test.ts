@@ -62,6 +62,7 @@ beforeEach(() => {
   testState.dir = dir.path
   home.path = testState.dir
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home.path, '.claude'))
+  vi.stubEnv('KIRO_HOME', join(home.path, '.kiro'))
   vi.stubEnv('KIMI_CODE_HOME', join(home.path, '.kimi-code'))
   vi.stubEnv('ORCA_USER_DATA_PATH', join(home.path, 'orca'))
   return async () => {
@@ -805,11 +806,11 @@ it('removes leftover hooks on repeated online master off', async () => {
 
 it('reads only the agents a switch-off failed on as still hooked, and nothing puts hooks back', async () => {
   const store = installedKimiStore()
-  expect(await setAgentHookRow(store, { agents: ['gemini', 'cursor'], enabled: true })).toEqual([])
+  const names = ['gemini', 'cursor', 'kimi', 'kiro']
+  expect(await setAgentHookRow(store, { agents: names, enabled: true })).toEqual([])
   const file = geminiHookService.getStatus().configPath
   const hooked = readFileSync(file, 'utf8')
   writeFileSync(file, `${hooked} oops`)
-  const names = ['gemini', 'cursor', 'kimi']
   const present = async () =>
     (await readAgentHookRows(store, names)).flatMap((row) => (row.present ? [row.agent] : []))
 
@@ -833,5 +834,19 @@ it('reads only the agents a switch-off failed on as still hooked, and nothing pu
   })
   expect(readFileSync(file, 'utf8')).toBe(hooked)
   expect(await setAgentHookRow(store, retry)).toEqual([])
+  expect(await present()).toEqual(['cursor'])
+
+  // Kiro's own hooks file is separate from its agents, and failing to clear it is a failure too.
+  const kiroHooks = join(home.path, '.kiro', 'hooks', 'orca-agent-status.json')
+  writeFileSync(kiroHooks, '{ oops')
+  writeFileSync(file, '{')
+  const failed = await setAgentHookRow(store, { agents: ['gemini', 'kiro'], enabled: false })
+  expect(failed).toMatchObject([{ agent: 'gemini' }, { state: 'error', configPath: kiroHooks }])
+
+  // Repaired files read off, and a later error in one is not the old failure.
+  writeFileSync(kiroHooks, '{}')
+  writeFileSync(file, '{}')
+  expect(await present()).toEqual(['cursor'])
+  writeFileSync(file, '{')
   expect(await present()).toEqual(['cursor'])
 })
