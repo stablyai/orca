@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import type {
   ExtraUsageBalance,
   ProviderRateLimits
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
+import { StatusBarUsageArea } from '../StatusBarUsageArea'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { translate } from '@/i18n/i18n'
 import { formatUsageChipReading } from './usage-chip-title'
@@ -168,4 +169,26 @@ it('hides a disabled extra-usage balance on a balance-only chip', () => {
   const { container } = render(<ProviderSegment p={disabled} mode="compact" display="used" />)
   expect(container.textContent).not.toContain('bal')
   expect(chipReading(disabled)).toBe('OpenCode Go')
+})
+
+it('names a picked machine on hover without a meter and on the unit label', () => {
+  // Why: every width reads 0 here, which would collapse all chips and their unit label.
+  vi.stubGlobal('ResizeObserver', undefined)
+  const area = (rosterProviders: ProviderRateLimits[]) => {
+    const controller = {
+      hasVisibleUsageMeters: rosterProviders.length > 0,
+      remoteOwner: { label: 'Studio WSL' },
+      rosterProviders,
+      statusBarUsageMode: 'compact',
+      usageMenuOpen: false,
+      usagePercentageDisplay: 'used',
+      usageSurface: 'menu'
+    } as unknown as React.ComponentProps<typeof StatusBarUsageArea>['controller']
+    return <StatusBarUsageArea controller={controller} />
+  }
+  const { rerender } = render(area([]))
+  expect(screen.getByTitle('Studio WSL').textContent).toBe('Usage')
+  rerender(area([FABLE]))
+  expect(screen.getByTitle('Studio WSL').textContent).toBe('Used')
+  vi.unstubAllGlobals()
 })

@@ -164,10 +164,14 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                       .filter(Boolean)
                       .join('. ')}
                   </span>
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                  {showUnitLabel ? (
+                    <span className="inline-flex" title={remoteOwner?.label}>
+                      <UsageUnitLabel display={usagePercentageDisplay} />
+                    </span>
+                  ) : null}
                   {/* A picked machine with no usage still needs something to click. */}
                   {rosterProviders.length === 0 ? (
-                    <span className="text-muted-foreground">
+                    <span className="text-muted-foreground" title={remoteOwner?.label}>
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
                   ) : null}
