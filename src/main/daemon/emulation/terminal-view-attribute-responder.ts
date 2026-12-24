@@ -14,6 +14,7 @@ import {
   type TerminalOscSpecialColorSlot
 } from '../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
 import { installProgramStatusQueryResponder } from '../../../shared/program-status/query-responder'
+import { mode2031DecrqmReply } from '../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 type ViewAttributeParser = Pick<Terminal['parser'], 'registerOscHandler' | 'registerCsiHandler'>
 
@@ -134,6 +135,28 @@ export function installTerminalViewAttributeResponder(
   })
   deps.parser.registerOscHandler(112, () => {
     specialOverrides.set('cursor', null)
+    return true
+  })
+
+  // Hidden panes never reach the renderer handler. xterm still answers DECRQM 2031 as unrecognized.
+  let mode2031Subscribed = false
+  const rememberMode2031 = (params: (number | number[])[], subscribed: boolean): boolean => {
+    if (params.some((param) => param === 2031 || (Array.isArray(param) && param[0] === 2031))) {
+      mode2031Subscribed = subscribed
+    }
+    return false
+  }
+  deps.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (params) =>
+    rememberMode2031(params, true)
+  )
+  deps.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) =>
+    rememberMode2031(params, false)
+  )
+  deps.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
+    if (params.length !== 1 || params[0] !== 2031) {
+      return false
+    }
+    deps.emitReply(mode2031DecrqmReply(mode2031Subscribed))
     return true
   })
 

@@ -12,6 +12,7 @@ import { guardParserHandler } from './terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
 import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
+import { mode2031DecrqmReply } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 export const DEFAULT_DA1_RESPONSE = '\x1b[?1;2c'
 
@@ -38,6 +39,8 @@ type TerminalCapabilityRepliesDeps = {
   skipOscColorQueryReplies?: () => boolean
   /** False while the pane's execution host cannot read OSC 7501 (see PROGRAM_STATUS_RUNTIME_CAPABILITY). */
   answerProgramStatusQueries?: () => boolean
+  /** Live pane subscription; xterm's DECRQM has no 2031 case and would report unrecognized. */
+  mode2031Subscribed?: () => boolean
 }
 
 // Adds Sixel to a DA1 response so DA1-detecting image tools emit Sixel; idempotent.
@@ -262,6 +265,19 @@ export function installTerminalCapabilityReplyHandlers(
         }
         if (!deps.isReplaying()) {
           deps.sendInput(terminalThemeColorSchemeReport(deps.terminal.options.theme))
+        }
+        return true
+      })
+    ),
+    // xterm's requestMode has no 2031 case, so a probe gets "not recognized" and never subscribes.
+    deps.parser.registerCsiHandler(
+      { prefix: '?', intermediates: '$', final: 'p' },
+      guardParserHandler('csi-decrqm-2031', (params) => {
+        if (params.length !== 1 || params[0] !== 2031) {
+          return false
+        }
+        if (!deps.isReplaying()) {
+          deps.sendInput(mode2031DecrqmReply(deps.mode2031Subscribed?.() === true))
         }
         return true
       })

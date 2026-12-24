@@ -5,7 +5,10 @@ import {
   installTerminalCapabilityReplyHandlers,
   rescalePixelMouseReport
 } from './terminal-capability-replies'
-import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-options'
+import {
+  PANE_TERMINAL_VT_EXTENSIONS,
+  PANE_TERMINAL_WINDOW_OPTIONS
+} from '@/lib/pane-manager/pane-terminal-options'
 import { stub8x16PixelCell } from '../pty-connection/test-fixtures/pty-connection-test-pixel-cell'
 
 const writeToTerminal = (terminal: Terminal, data: string): Promise<void> =>
@@ -63,6 +66,41 @@ describe('installTerminalCapabilityReplyHandlers', () => {
 
     expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
     expect(scannedReplies).toEqual(parsedReplies)
+  })
+
+  it('reports Mode 2031 as reset until the pane is subscribed, and leaves other DECRQM answers alone', async () => {
+    const terminal = new Terminal({
+      cols: 80,
+      rows: 24,
+      allowProposedApi: true,
+      windowOptions: PANE_TERMINAL_WINDOW_OPTIONS,
+      ...PANE_TERMINAL_VT_EXTENSIONS
+    })
+    let subscribed = false
+    let replaying = false
+    const replies: string[] = []
+    const xtermReplies: string[] = []
+    terminal.onData((data) => xtermReplies.push(data))
+    installTerminalCapabilityReplyHandlers({
+      terminal,
+      parser: terminal.parser,
+      sendInput: (reply) => void replies.push(reply),
+      isReplaying: () => replaying,
+      mode2031Subscribed: () => subscribed
+    })
+
+    replaying = true
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    replaying = false
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    subscribed = true
+    await writeToTerminal(terminal, '\x1b[?2031$p')
+    await writeToTerminal(terminal, '\x1b[?25$p')
+
+    expect(replies).toEqual(['\x1b[?2031;2$y', '\x1b[?2031;1$y'])
+    expect(xtermReplies.join('')).not.toContain('2031')
+    expect(xtermReplies.join('')).toContain('\x1b[?25;')
+    terminal.dispose()
   })
 })
 
