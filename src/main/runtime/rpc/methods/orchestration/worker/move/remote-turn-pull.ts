@@ -71,11 +71,14 @@ function settleRestartedLease(
 ): void {
   const leases = federationLeases(runtime)
   const lease = leases?.getDispatchLease(dispatchId)
-  if (leases && lease?.state === 'restarted' && lease.resolution === null) {
-    // A worker the restart lost settles first (its failed state imports before its last mail).
-    if (!isRemoteDispatchTerminal(record)) {
-      leases.resolve(dispatchId, { kind: 'resumed', at: new Date().toISOString() })
-    }
+  // A worker the restart lost settles first (its failed state imports before its last mail).
+  if (
+    leases &&
+    lease?.state === 'restarted' &&
+    lease.resolution === null &&
+    !isRemoteDispatchTerminal(record)
+  ) {
+    leases.resolve(dispatchId, { kind: 'resumed', at: new Date().toISOString() })
   }
 }
 

@@ -99,13 +99,16 @@ export function useMobileFleet(
     let retry: ReturnType<typeof setTimeout> | undefined
     void read()
     const stop = client.subscribe('orchestration.fleetSubscribe', {}, (raw) => {
-      if (typeof raw === 'object' && raw !== null && 'type' in raw) {
-        if (raw.type === 'end' || raw.type === 'error') {
-          if (retry === undefined) {
-            retry = setTimeout(() => setAttempt((n) => n + 1), RESUBSCRIBE_MS)
-          }
-          return
+      if (
+        typeof raw === 'object' &&
+        raw !== null &&
+        'type' in raw &&
+        (raw.type === 'end' || raw.type === 'error')
+      ) {
+        if (retry === undefined) {
+          retry = setTimeout(() => setAttempt((n) => n + 1), RESUBSCRIBE_MS)
         }
+        return
       }
       frameRef.current?.(raw)
       reload()
