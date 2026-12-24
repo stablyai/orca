@@ -134,7 +134,8 @@ export async function spawnAcpStructuredConnection(input: {
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
           promptBusy: spec.dialect.promptBusy,
-          concurrentPrompts: spec.dialect.promptSteers === true,
+          concurrentPrompts:
+            spec.dialect.promptSteers === true || (!relayed && !!spec.dialect.promptSteering),
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
           onExtensionNotification: (method: string, params: unknown) =>

@@ -264,6 +264,7 @@ export async function acquireAcpStructuredSession(input: {
           deps,
           generation,
           launch: observedLaunch,
+          relayed: Boolean(relayed),
           connection,
           options,
           prompts,

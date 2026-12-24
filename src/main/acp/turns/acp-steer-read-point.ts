@@ -1,3 +1,4 @@
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps } from '../timeline/acp-plan-update'
 
@@ -80,13 +81,18 @@ export class AcpSteerReadPoint {
   }
 
   /** The first steer waiting sets the point; the agent reads later ones with it, never later. A
-   *  steer with none waiting before it sets it afresh. 'reached' at once when it is sent between
-   *  steps after assistant text, with nothing streamed since: `reached` then lets the held answer
-   *  of the running prompt end its turn. */
-  steerSent(first: boolean): void {
+   *  steer with none waiting before it sets it afresh. Between steps after assistant text,
+   *  release an actual held answer at once. An inferred answer waits for the next output. */
+  steerSent(first: boolean, dialect?: Pick<AcpDialect, 'steerReadEndsPrompt'>): void {
     if (first || this.point === 'none') {
       const midStep = this.generating && !this.quiet
-      this.point = !this.replyOpen && this.text ? 'reached' : midStep ? 'held' : 'anchored'
+      // An inferred read cannot end an unanswered prompt on send. A refusal may still follow.
+      this.point =
+        !dialect?.steerReadEndsPrompt && !this.replyOpen && this.text
+          ? 'reached'
+          : midStep
+            ? 'held'
+            : 'anchored'
       this.boundaryBeforeSteer = this.boundaryReady
       this.boundaryReady = false
     }

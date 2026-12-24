@@ -39,7 +39,6 @@ import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
-import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
 import * as cursorSync from '../../options/acp-resume-cursor-sync'
 import {
@@ -61,6 +60,7 @@ type AcpHandshakeInput = {
   generation: string
   launch: AcpStructuredLaunch
   connection: AcpStructuredConnection
+  relayed?: boolean
   options: AcpStructuredOptions
   prompts: AcpStructuredPrompts
   child: AcpStructuredChild
@@ -246,6 +246,9 @@ export async function initializeAcpStructuredSession(
   }
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   const steering = await confirmedAcpSteering(connection, spec.dialect, initialized)
+  // Single-prompt relays cannot replay overlapping requests after a restart.
+  const promptSteers =
+    input.relayed === false && spec.dialect.promptSteering?.supported(initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
@@ -286,14 +289,13 @@ export async function initializeAcpStructuredSession(
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
+    ...acpTurnsDialectDeps(launch, child, started.sessionId, now, promptSteers),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
     keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),
     cancelGraceMs: deps.stopGraceMs,
-    onCancelTimeout: input.onCancelTimeout,
-    modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
+    onCancelTimeout: input.onCancelTimeout
   })
   if (deferred !== undefined) {
     deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
@@ -305,7 +307,7 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live || promptSteers
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.modelListing.start(Boolean(connection.kept)),

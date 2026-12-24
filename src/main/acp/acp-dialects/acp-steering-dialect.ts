@@ -6,6 +6,18 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 /** `turnEndRequired`: goes out as its own prompt after the running turn, which is never cancelled for it. */
 export type AcpSteeringOutcome = 'injected' | 'promptRequired' | 'turnEndRequired' | 'failed'
 
+export type AcpPromptSteering = {
+  /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
+   *  requires the agent to reply to the active prompt before emitting the steered prompt's updates,
+   *  unless `steerReadEndsPrompt` ends the active turn at the steer read point. */
+  promptSteers?: true
+  /** Enables overlapping prompts on direct connections only after initialize confirms support. */
+  promptSteering?: { supported(initialized: InitializeResponse): boolean }
+  /** The agent answers every overlapping prompt only once the last is done, so the steers' read
+   *  point, not the active prompt's answer, ends the active turn. */
+  steerReadEndsPrompt?: true
+}
+
 type SteeringSupport =
   | { supported(initialized: InitializeResponse): boolean }
   /** Asks the running agent, for one whose initialize says nothing about steering. */

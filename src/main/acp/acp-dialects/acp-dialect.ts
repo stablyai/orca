@@ -21,7 +21,7 @@ import type { ProviderTimelineRequestBody } from '../../native-chat/agent-sessio
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
-import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpPromptSteering, AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -232,7 +232,7 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
-type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect
+type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpPromptSteering
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {
@@ -265,9 +265,6 @@ export type AcpDialect = AcpDialectBase & {
   childSessionStop?: { supported(initialized: InitializeResponse): boolean }
   backgroundTaskStop?: AcpBackgroundTaskStop
   injectedPromptIdentity?: true
-  /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
-   *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
-  promptSteers?: true
   /** An advertised /steer command answers independently of the running prompt. */
   steerCommand?: { receipt: (text: string) => string }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work

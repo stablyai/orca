@@ -1,6 +1,7 @@
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
+import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { askAcpContextReport } from '../../turns/acp-context-report'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 
@@ -10,16 +11,23 @@ export function acpTurnsDialectDeps(
   launch: AcpStructuredLaunch,
   child: AcpStructuredChild,
   sessionId: string,
-  now: () => number
+  now: () => number,
+  promptSteers?: boolean
 ): Pick<
   AcpStructuredTurnsDeps,
-  'dialect' | 'compactCommand' | 'compactSession' | 'onPromptsDone' | 'onQueueBoundary'
+  | 'dialect'
+  | 'compactCommand'
+  | 'compactSession'
+  | 'onPromptsDone'
+  | 'onQueueBoundary'
+  | 'modelRefusal'
 > {
   const { spec } = launch
   const compactSession = spec.compactSession
   return {
-    dialect: spec.dialect,
+    dialect: promptSteers ? { ...spec.dialect, promptSteers: true } : spec.dialect,
     compactCommand: spec.dialect.compactCommand,
+    modelRefusal: (error) => acpNoModelSelected(spec.dialect, child.options, error),
     onPromptsDone: () => {
       if (child.lane) {
         askAcpContextReport(child, child.lane, now)
