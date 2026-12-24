@@ -3,12 +3,13 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { prepareAutomationLaunchSetup } from './automation-capability-probe'
+import { prepareAutomationLaunchSetup, rethrowRerunError } from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
 } from '../../../../../shared/automations/automation-definition'
+import { canonicalAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -97,7 +98,9 @@ export function getAutomationOwnerTarget(
 export function toRuntimeAutomationCreateInput(
   input: AutomationCreateInput
 ): RuntimeAutomationCreateInput {
-  const { projectId, workspaceId, ...rest } = input
+  const { projectId, workspaceId, ...fields } = input
+  // Why: an older host's parser matches only uppercase keywords, so send the form the host stores.
+  const rest = { ...fields, rrule: canonicalAutomationSchedule(fields.rrule) }
   // A bot automation's folder comes from its bot, so it names no project or workspace.
   if (input.bot) {
     return rest
@@ -116,6 +119,7 @@ export function toRuntimeAutomationUpdateInput(
   const { projectId, workspaceId, ...rest } = input
   return {
     ...rest,
+    ...(rest.rrule !== undefined ? { rrule: canonicalAutomationSchedule(rest.rrule) } : {}),
     ...(projectId !== undefined ? { repo: `id:${projectId}` } : {}),
     ...(workspaceId !== undefined
       ? { workspace: workspaceId ? `id:${workspaceId}` : undefined }
@@ -268,5 +272,19 @@ export async function runAutomationNowForTarget(
     { id: automation.id },
     { timeoutMs: 15_000 }
   )
+  return result.run
+}
+
+export async function rerunAutomationForTarget(
+  automation: Pick<Automation, 'id' | 'runContext'>,
+  runId: string,
+  sourceTarget?: AutomationHostTarget | null
+): Promise<AutomationRun> {
+  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+    getAutomationOwnerTarget(automation, sourceTarget),
+    'automation.rerun',
+    { automationId: automation.id, runId },
+    { timeoutMs: 15_000 }
+  ).catch(rethrowRerunError)
   return result.run
 }

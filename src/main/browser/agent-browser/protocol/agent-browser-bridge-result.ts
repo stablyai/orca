@@ -1,6 +1,8 @@
 import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   parseAgentBrowserJsonOutput,
+  UnreadableAgentBrowserReply,
   type AgentBrowserEnvelope
 } from './agent-browser-batch-command'
 
@@ -12,13 +14,9 @@ export function translateResult(
   try {
     parsed = parseAgentBrowserJsonOutput(stdout, options)
   } catch {
-    return {
-      ok: false,
-      error: {
-        code: 'browser_error',
-        message: `Unexpected output from agent-browser: ${stdout.slice(0, 1000)}`
-      }
-    }
+    throw new UnreadableAgentBrowserReply(
+      `Unexpected output from agent-browser: ${sliceAtCodeUnitLimit(stdout, 1000)}`
+    )
   }
   if (parsed.success) {
     return { ok: true, result: parsed.data }

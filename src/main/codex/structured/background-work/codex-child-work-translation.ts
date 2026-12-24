@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/agent-hook-listener/tool-input-preview'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from '../items/codex-thread-item-identity'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 /** Raw provider text kept for a record; admission folds it to its own one-line bound. */
 export const CODEX_CHILD_WORK_TEXT_MAX_CHARS = 2_048
@@ -19,7 +20,7 @@ function bounded(text: string | null | undefined): string | undefined {
     return undefined
   }
   return text.length > CODEX_CHILD_WORK_TEXT_MAX_CHARS
-    ? ownRetainedString(text.slice(0, CODEX_CHILD_WORK_TEXT_MAX_CHARS))
+    ? ownRetainedString(sliceAtCodeUnitLimit(text, CODEX_CHILD_WORK_TEXT_MAX_CHARS))
     : text
 }
 

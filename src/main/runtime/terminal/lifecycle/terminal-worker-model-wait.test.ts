@@ -12,6 +12,12 @@ import {
   readWorkerModelWaitStall,
   workerModelWaitStallCount
 } from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import {
+  projectTerminalTailLines,
+  projectTerminalVisibleLines
+} from '../../../daemon/emulation/terminal-screen-projection'
+import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 const HANDLE = 'term_worker'
@@ -84,7 +90,7 @@ function observer(
     getTerminalHandleForPaneKey: (paneKey: string) => (paneKey === PANE ? HANDLE : null),
     resolveLeafForHandle: (handle: string) => (handle === HANDLE ? { ptyId: 'pty-1' } : null),
     // The same frame on every look: nothing is streaming.
-    readLiveTerminalScreenLines: () => [...screen]
+    readLiveTerminalLogicalScreenLines: () => [...screen]
   }) as RuntimeTerminalWorkerModelWait
 }
 
@@ -271,7 +277,7 @@ it('keeps a stalled pane recorded across narrow/wide resizes and repeated status
   let screenReads = 0
   let toolSeenCalls = 0
   const watcher = Object.assign(observer(db, wideScreen), {
-    readLiveTerminalScreenLines: () => {
+    readLiveTerminalLogicalScreenLines: () => {
       screenReads += 1
       return [...activeScreen]
     }
@@ -317,7 +323,7 @@ it('clears a terminal Claude stall only on owner teardown or event-side observer
   let clearOwner: (() => void) | undefined
   let resetCount = 0
   const watcher = Object.assign(observer(db, screen), {
-    readLiveTerminalScreenLines: () => [...screen]
+    readLiveTerminalLogicalScreenLines: () => [...screen]
   })
   const wait = {
     ...stalledStretch(),
@@ -342,7 +348,7 @@ it('clears a terminal Claude stall only on owner teardown or event-side observer
   expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
   let look = 0
   const streamingWatcher = Object.assign(observer(db, screen), {
-    readLiveTerminalScreenLines: () => {
+    readLiveTerminalLogicalScreenLines: () => {
       look += 1
       return [
         '⏺ Reading the config',
@@ -366,4 +372,192 @@ it('clears a terminal Claude stall only on owner teardown or event-side observer
   await observeStalledStretch(watcher, wait)
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
   expect(resetCount).toBe(2)
+})
+
+it('keeps one escalation key across an 80 -> 32 -> 80 resize inside one observer window and handles 24/35-col done lines', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  const spinner = '✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)'
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 20 })
+  try {
+    await emulator.write(`⏺ Reading the config\r\n${spinner}\r\n❯\r\n${FOOTER}\r\n`)
+    const widths = [80, 32, 80]
+    let lookIndex = 0
+    let resetCount = 0
+    let currentSince = Date.now() - 12 * MINUTE + LOOKS_MS
+    const watcher = Object.assign(observer(db, []), {
+      readLiveTerminalLogicalScreenLines: () => {
+        const cols = widths[lookIndex] ?? 80
+        lookIndex += 1
+        emulator.resize(cols, 20)
+        const proj = projectTerminalVisibleLines(emulator)
+        return unwrapTerminalLines(proj.lines, proj.tailRows)
+      }
+    })
+    const wait: TerminalModelWait = {
+      get since() {
+        return currentSince
+      },
+      turnKey: 'turn-resize',
+      toolMaybeOpen: false,
+      stillWaiting: () => true,
+      toolSeenRunning: () => {
+        resetCount += 1
+        currentSince = Date.now()
+      },
+      firstTranscriptLook: () => true
+    }
+
+    await observeStalledStretch(watcher, wait)
+    const initialStall = readWorkerModelWaitStall(dispatchId)
+    expect(initialStall).toBeDefined()
+    expect(resetCount).toBe(0)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+
+    // A second observer window with another 80 -> 32 -> 80 squeeze keeps the same stall and key.
+    lookIndex = 0
+    await observeStalledStretch(watcher, wait)
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+    expect(resetCount).toBe(0)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+
+    // At 24 and 35 columns, a wrapped done line with a trailing shell note clears the stall.
+    const doneLine = '✻ Cooked for 8m 52s · done 1:31 AM · 1 shell still running'
+    for (const cols of [24, 35]) {
+      const doneEmu = new HeadlessEmulator({ cols, rows: 20 })
+      try {
+        await doneEmu.write(`⏺ Reading the config\r\n${doneLine}\r\n❯\r\n${FOOTER}\r\n`)
+        const proj = projectTerminalVisibleLines(doneEmu)
+        const doneWatcher = Object.assign(observer(db, []), {
+          readLiveTerminalLogicalScreenLines: () => unwrapTerminalLines(proj.lines, proj.tailRows)
+        })
+        await observeStalledStretch(doneWatcher, wait)
+        expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+      } finally {
+        doneEmu.dispose()
+      }
+      // Re-record a stall before the next width check.
+      lookIndex = 0
+      await observeStalledStretch(watcher, wait)
+      expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+    }
+  } finally {
+    emulator.dispose()
+  }
+})
+
+it('clears a recorded stall when a partial reply freezes again between observer runs and gives the next stall a new key', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  let screen = ['⏺ Reading the config', '✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)', '❯', FOOTER]
+  let currentSince = Date.now() - 12 * MINUTE + LOOKS_MS
+  let clearOwner: (() => void) | undefined
+  let resetCount = 0
+  const watcher = Object.assign(observer(db, screen), {
+    readLiveTerminalLogicalScreenLines: () => [...screen]
+  })
+  const wait: TerminalModelWait = {
+    get since() {
+      return currentSince
+    },
+    turnKey: 'turn-partial',
+    toolMaybeOpen: false,
+    stillWaiting: () => true,
+    toolSeenRunning: () => {
+      resetCount += 1
+      clearOwner?.()
+      clearOwner = undefined
+      currentSince = Date.now()
+    },
+    firstTranscriptLook: () => true,
+    onCleared: (clear) => {
+      clearOwner = clear
+    }
+  }
+
+  // First stall is recorded with baseline screen and one escalation.
+  await observeStalledStretch(watcher, wait)
+  const firstStall = readWorkerModelWaitStall(dispatchId)
+  expect(firstStall).toBeDefined()
+  const firstMail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+  expect(firstMail).toHaveLength(1)
+
+  // Between observer runs, Claude streams part of a reply and freezes again before the next check.
+  screen = [
+    '⏺ Reading the config',
+    '⏺ Partial reply line that then froze',
+    '✻ Zigzagging… (20m 8s · ↓ 1.5k tokens)',
+    '❯',
+    FOOTER
+  ]
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  // Pure read does not mutate before the observer runs.
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual(firstStall)
+
+  // Observer detects the screen changed from its stall baseline, clears the stall, and resets `since`.
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  expect(resetCount).toBe(1)
+
+  // Frozen at the new partial reply for another stretch: records a new stall with a new `since` and key.
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  await observeStalledStretch(watcher, wait)
+  const secondStall = readWorkerModelWaitStall(dispatchId)
+  expect(secondStall).toBeDefined()
+  expect(secondStall?.since).not.toBe(firstStall?.since)
+  const allMail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+  expect(allMail).toHaveLength(2)
+  expect(allMail[1].id).not.toBe(allMail[0].id)
+})
+
+it('keeps one stall across 80 -> 32 -> 80 resize even when earlier reply lines scroll above the 20-row viewport', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, dispatchId } = localRoute(db)
+  const spinner = '✻ Zigzagging… (10m 8s · ↓ 1.2k tokens)'
+  const replyLines = Array.from(
+    { length: 18 },
+    (_, i) => `⏺ Line ${String(i + 1).padStart(2, '0')} ${'x'.repeat(48)}`
+  )
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 20 })
+  try {
+    await emulator.write(`${replyLines.join('\r\n')}\r\n${spinner}\r\n❯\r\n${FOOTER}\r\n`)
+    const widths = [80, 32, 80]
+    let lookIndex = 0
+    let resetCount = 0
+    const watcher = Object.assign(observer(db, []), {
+      readLiveTerminalLogicalScreenLines: () => {
+        const cols = widths[lookIndex] ?? 80
+        lookIndex += 1
+        emulator.resize(cols, 20)
+        // Exercise both tail projection and viewport clipping (visible-only at 32 cols clips top lines).
+        const proj =
+          cols === 32
+            ? projectTerminalVisibleLines(emulator)
+            : projectTerminalTailLines(emulator, 200)
+        return unwrapTerminalLines(proj.lines, proj.tailRows)
+      }
+    })
+    const wait: TerminalModelWait = {
+      ...stalledStretch(),
+      turnKey: 'turn-full-pane-resize',
+      toolSeenRunning: () => {
+        resetCount += 1
+      }
+    }
+
+    await observeStalledStretch(watcher, wait)
+    const initialStall = readWorkerModelWaitStall(dispatchId)
+    expect(initialStall).toBeDefined()
+    expect(resetCount).toBe(0)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+
+    // Second observer window with another 80 -> 32 -> 80 squeeze still keeps the same stall and key.
+    lookIndex = 0
+    await observeStalledStretch(watcher, wait)
+    expect(readWorkerModelWaitStall(dispatchId)).toEqual(initialStall)
+    expect(resetCount).toBe(0)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
+  } finally {
+    emulator.dispose()
+  }
 })

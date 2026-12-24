@@ -24,6 +24,7 @@ export type RemoteBrowserKeyboardProxyHandlers = {
 export type RemoteBrowserPageInputParams = {
   busy: boolean
   pickerAvailable: boolean
+  onGrabToggle?: () => void
   /** A page tool (the element picker) owns the pointer: right presses go to the page. */
   pagePointerOwned: boolean
   /** When the host reports page menus, right presses go to the page and its menu opens from the host's report. */
@@ -34,7 +35,7 @@ export type RemoteBrowserPageInputParams = {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   remoteCssViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
-  frameMetadata: BrowserScreencastFrameMetadata | null
+  frameMetadataRef: React.RefObject<BrowserScreencastFrameMetadata | null>
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string

@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
+import { verifyProductionTestSeamsInTarget } from '../../desktop-build/output-contracts/verify-production-test-seams.mjs'
 
 const root = join(import.meta.dirname, '../../..', '..')
 const require = createRequire(import.meta.url)
@@ -11,7 +12,7 @@ const require = createRequire(import.meta.url)
 const {
   ORCAD_SERVER_ENTRY_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
-const { turnedOnDarkBuildDefines } = require('../../../dark-build-switches.cjs')
+const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
 export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
@@ -23,6 +24,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
   watcher: 'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts',
   daemon: 'src/main/daemon/daemon-entry.ts',
+  daemonRelay: 'src/main/daemon/daemon-relay-entry.ts',
   writer: 'src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts',
   backup: 'src/main/persistence/profile-state/backup/profile-state-backup-worker-entry.ts',
   sessionSearch: 'src/main/ai-vault-search/worker/session-search-worker-entry.ts',
@@ -33,24 +35,34 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',
   orchestrationReader:
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
+  pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
-  commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
+  commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',
+  wslTranscriptFs:
+    'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts',
   workerThreadChildProcess:
     'src/main/worker-thread-child-process/worker-thread-child-process-entry.ts',
+  speechMigration: 'src/main/speech/speech-migration-worker-entry.ts',
   claudeProfileSetup:
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts',
   codexHistoryDiskUsage:
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts',
   codexAccountCopies: 'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts',
+  githubCacheWriter:
+    'src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts',
   codexRolloutHistoryReferences:
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts',
   codexProjectTrust: 'src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts',
   claudeConversationFork: 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts',
   usageScanWorker: 'src/main/usage/scan-worker/usage-scan-worker-entry.ts',
+  workspaceSpaceScanWorker:
+    'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
-  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts'
+  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  cookieSourceSites:
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
@@ -61,14 +73,25 @@ export function orcadChildOutputFilename(entryPoint) {
 export const ORCAD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher', 'fsevents']
 
 // Bundled ESM resolves from the deployed bundle, like CommonJS __filename.
+// Shipped orcad builds always fold e2e-only paths away; E2E builds pass ORCA_E2E_BUILD=1 without a release identity.
+const ORCAD_BUILD_MODE =
+  process.env.ORCA_E2E_BUILD === '1' && !process.env.ORCA_BUILD_IDENTITY ? 'e2e' : 'production'
+
+export const ORCAD_PRODUCTION_DEFINES = {
+  'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+  // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+  'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
+  // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
+  ...darkBuildDefines()
+}
+
 export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   banner: {
     js: 'var __orcadModuleUrl = require("node:url").pathToFileURL(__filename).href;'
   },
   define: {
     'import.meta.url': '__orcadModuleUrl',
-    // Why only when on: an undeclared switch already reads as off, so other builds keep their bytes.
-    ...turnedOnDarkBuildDefines()
+    ...ORCAD_PRODUCTION_DEFINES
   },
   logOverride: { 'empty-import-meta': 'error' }
 }
@@ -112,11 +135,38 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
+// undici's runtime feature table lazily probes node:sqlite for its unused cache store.
+const undiciDisableNodeSqliteProbe = {
+  name: 'undici-disable-node-sqlite-probe',
+  setup(pluginBuild) {
+    pluginBuild.onLoad(
+      { filter: /[\\/]undici[\\/]lib[\\/]util[\\/]runtime-features\.js$/ },
+      async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const probe = "'node:sqlite': () => require('node:sqlite')"
+        if (!source.includes(probe)) {
+          throw new Error(
+            `${path} no longer contains ${probe}; update undiciDisableNodeSqliteProbe`
+          )
+        }
+        return {
+          contents: source.replace(
+            probe,
+            "'node:sqlite': () => { const err = new Error('disabled'); err.code = 'ERR_UNKNOWN_BUILTIN_MODULE'; throw err }"
+          ),
+          resolveDir: dirname(path)
+        }
+      }
+    )
+  }
+}
+
 // Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
 export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
-  claudeSdkAsciiDeviceNames
+  claudeSdkAsciiDeviceNames,
+  undiciDisableNodeSqliteProbe
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.
@@ -184,6 +234,9 @@ export async function buildOrcadEntry(outfile) {
         `(line ${nonAscii.line}${module ? `, from ${module}` : ''}): ...${nonAscii.excerpt}... ` +
         'Write it as a \\uXXXX escape in the source regex or String.raw template.'
     )
+  }
+  if (ORCAD_BUILD_MODE === 'production') {
+    verifyProductionTestSeamsInTarget(outfile, 'orcad server bundle')
   }
   return result
 }

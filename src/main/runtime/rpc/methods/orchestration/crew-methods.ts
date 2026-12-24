@@ -1,14 +1,8 @@
 import {
-  CrewSubscribeParams,
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
 } from '../../../../../shared/orchestration/orchestration-crew'
-import { subscribeCrew } from '../../../orchestration/crew/crew-stream'
-import {
-  getOrchestrationCrewSnapshot,
-  subscribeOrchestrationWorkerApprovals,
-  watchOrchestrationCrew
-} from '../../../orchestration/crew/runtime-crew-read-model'
+import { subscribeOrchestrationWorkerApprovals } from '../../../orchestration/crew/runtime-crew-read-model'
 import type { RpcContext } from '../../core'
 import {
   defineOrchestrationMethod,
@@ -88,29 +82,10 @@ async function streamUntilClosed(
 
 export const ORCHESTRATION_CREW_METHODS = [
   defineOrchestrationStreamingMethod({
-    name: 'orchestration.crewSubscribe',
-    access: { kind: 'localOnly', targets: { party: 'party' } },
-    permission: 'workspace',
-    params: CrewSubscribeParams,
-    handler: ({ party, view, deltas }, context, emit) =>
-      streamUntilClosed(
-        'crew',
-        context,
-        () => emit({ type: 'end' }),
-        () =>
-          subscribeCrew(
-            () => getOrchestrationCrewSnapshot(context.runtime, party),
-            watchOrchestrationCrew(context.runtime, party),
-            emit,
-            view,
-            deltas
-          )
-      )
-  }),
-  defineOrchestrationStreamingMethod({
     name: 'orchestration.workerApprovalsSubscribe',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkerApprovalsSubscribeParams,
     handler: ({ party }, context, emit) =>
       streamUntilClosed(
@@ -124,6 +99,7 @@ export const ORCHESTRATION_CREW_METHODS = [
     name: 'orchestration.workerApprovalsUnsubscribe',
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkerApprovalsUnsubscribeParams,
     handler: ({ subscriptionId }, { runtime, connectionId }) => {
       runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)

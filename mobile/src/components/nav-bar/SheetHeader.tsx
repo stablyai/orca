@@ -11,11 +11,20 @@ import { useSheetPageTop } from './sheet-page-scroll'
 type SheetTextAction = { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }
 
 type SheetHeaderProps = {
-  title: string
+  /** Text, or Text-compatible nodes such as a fork's marked name. */
+  title: ReactNode
+  /** What a screen reader hears for a title that is not plain text. */
+  titleAccessibilityLabel?: string
   /** A small mark before the title, e.g. a group's faces, as NavBar's. */
   titleLeading?: ReactNode
   titleAboveActions?: boolean
   subtitle?: string
+  /** What a screen reader hears for the subtitle, e.g. a time in full. */
+  subtitleAccessibilityLabel?: string
+  /** A small mark before the subtitle, e.g. a status icon. */
+  subtitleLeading?: ReactNode
+  /** Tapping the title block, e.g. to scroll the page back to its top. */
+  onTitlePress?: () => void
   /** "Cancel" or "Reset"; omit for a plain list sheet. */
   leading?: SheetTextAction
   /** A back chevron instead of a leading text action, on a page pushed inside the sheet. */
@@ -39,7 +48,11 @@ function oneButton(node: ReactNode): boolean {
 export function SheetHeader({
   title,
   titleLeading,
+  titleAccessibilityLabel,
   subtitle,
+  subtitleAccessibilityLabel,
+  subtitleLeading,
+  onTitlePress,
   leading,
   onBack,
   leadingButton,
@@ -50,24 +63,34 @@ export function SheetHeader({
 }: SheetHeaderProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  useSheetPageTop(title)
+  useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
+  const hasTextAction = Boolean(leading || trailing)
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
-    !leading &&
-    !trailing &&
+    !hasTextAction &&
     (leadingButton === undefined || oneButton(leadingButton)) &&
     (trailingButtons === undefined || oneButton(trailingButtons))
-  const side = [styles.side, narrow && styles.sideNarrow]
+  const side = [styles.side, narrow && styles.sideNarrow, hasTextAction && styles.textSide]
+  const center = [styles.center, !hasTextAction && styles.centerFill]
   return (
-    <NavBarButtonOnSheetContext value={true}>
+    <NavBarButtonOnSheetContext value>
       <View>
         {titleAboveActions ? (
           <View style={styles.heading}>
-            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            <Text
+              style={styles.title}
+              numberOfLines={1}
+              accessibilityRole="header"
+              accessibilityLabel={titleAccessibilityLabel}
+            >
               {title}
             </Text>
             {subtitle !== undefined ? (
-              <Text style={styles.subtitle} numberOfLines={1}>
+              <Text
+                style={styles.subtitle}
+                numberOfLines={1}
+                accessibilityLabel={subtitleAccessibilityLabel}
+              >
                 {subtitle}
               </Text>
             ) : null}
@@ -90,7 +113,15 @@ export function SheetHeader({
             )}
           </View>
           {!titleAboveActions ? (
-            <View style={styles.center}>
+            // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
+            // one header (title and subtitle) that a double tap activates.
+            <Pressable
+              style={center}
+              onPress={onTitlePress}
+              disabled={!onTitlePress}
+              accessible={!!onTitlePress}
+              accessibilityRole={onTitlePress ? 'header' : undefined}
+            >
               {title && titleLeading ? (
                 <View style={styles.titleRow}>
                   {titleLeading}
@@ -98,23 +129,36 @@ export function SheetHeader({
                     style={[styles.title, styles.titleShrink]}
                     numberOfLines={1}
                     accessibilityRole="header"
+                    accessibilityLabel={titleAccessibilityLabel}
                   >
                     {title}
                   </Text>
                 </View>
               ) : title ? (
-                <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+                <Text
+                  style={styles.title}
+                  numberOfLines={1}
+                  accessibilityRole="header"
+                  accessibilityLabel={titleAccessibilityLabel}
+                >
                   {title}
                 </Text>
               ) : null}
               {subtitle !== undefined ? (
-                <Text style={styles.subtitle} numberOfLines={1}>
-                  {subtitle}
-                </Text>
+                <View style={styles.titleRow}>
+                  {subtitleLeading}
+                  <Text
+                    style={[styles.subtitle, styles.titleShrink]}
+                    numberOfLines={1}
+                    accessibilityLabel={subtitleAccessibilityLabel}
+                  >
+                    {subtitle}
+                  </Text>
+                </View>
               ) : null}
-            </View>
+            </Pressable>
           ) : (
-            <View style={styles.center} />
+            <View style={center} />
           )}
           <View style={[...side, styles.trailing]}>
             {trailing ? <TextAction action={trailing} emphasis /> : (trailingButtons ?? null)}
@@ -148,6 +192,7 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
         action.disabled && styles.actionDisabled
       ]}
     >
+      <View style={styles.actionPad} />
       {action.busy ? (
         <ActivityIndicator size="small" color={colors.textPrimary} />
       ) : (
@@ -155,6 +200,7 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
           {action.label}
         </Text>
       )}
+      <View style={styles.actionPad} />
     </Pressable>
   )
 }
@@ -173,12 +219,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  // Split the space the title leaves equally, even when only one side has a label.
+  textSide: { flexGrow: 1 },
   sideNarrow: { width: NAV_BAR_BUTTON_SIZE + spacing.sm },
   trailing: {
     justifyContent: 'flex-end'
   },
+  centerFill: { flex: 1 },
   center: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
     alignItems: 'center'
   },
@@ -197,9 +246,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...type.navSubtitle,
     color: colors.textSecondary
   },
+  // Give up the extra padding before truncating a long action.
+  actionPad: { width: spacing.sm, flexShrink: 1 },
   action: {
+    maxWidth: '100%',
     minHeight: 44,
-    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.xs,
     borderRadius: radii.control,
     justifyContent: 'center'
   },
@@ -212,6 +266,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   actionLabel: {
     ...type.navAction,
+    flexShrink: 0,
     color: colors.textPrimary
   },
   actionEmphasis: {

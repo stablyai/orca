@@ -1,3 +1,4 @@
+import { loadOrchestrationDbClass } from '../../db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import type { PeerMailRelay, PeerServerAnswerStatus } from './peer-mail-relay'
@@ -13,21 +14,27 @@ export class LazyPeerMailRelay {
     private readonly getTransport: () => OrchestrationEnvironmentTransport | null
   ) {}
 
-  ensure(environmentId?: string): void {
+  ensure(environmentId?: string, options?: { listen: true }): void {
+    const run = (relay: PeerMailRelay) =>
+      options?.listen ? relay.listen() : relay.ensure(environmentId)
     if (this.relay) {
-      this.relay.ensure(environmentId)
+      run(this.relay)
       return
     }
     const generation = this.generation
-    const load = (this.loadPromise ??= import('./peer-mail-relay').then(
-      ({ PeerMailRelay }) => (this.relay ??= new PeerMailRelay(this.runtime, this.getTransport))
+    // The relay reads and writes the orchestration database synchronously.
+    const load = (this.loadPromise ??= Promise.all([
+      import('./peer-mail-relay'),
+      loadOrchestrationDbClass()
+    ]).then(
+      ([{ PeerMailRelay }]) => (this.relay ??= new PeerMailRelay(this.runtime, this.getTransport))
     ))
     void load
       .then((relay) => {
         if (this.generation !== generation) {
           return
         }
-        relay.ensure(environmentId)
+        run(relay)
       })
       .catch((error: unknown) => {
         if (this.generation === generation && this.loadPromise === load) {

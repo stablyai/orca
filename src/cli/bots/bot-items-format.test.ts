@@ -69,4 +69,48 @@ describe('formatBotItemShow', () => {
     expect(rendered).toContain('e1  made "Header polish"')
     expect(rendered).toContain('e3  Orca: Wait on PR #48061 woke when CI finished · chat item-chat')
   })
+
+  it('counts one link past the shown 50 in the singular', () => {
+    const links = (count: number): BotItem['links'] =>
+      Array.from({ length: count }, (_, index) => ({ kind: 'file', ref: `notes/${index}.md` }))
+
+    expect(formatBotItemShow({ item: { ...item, links: links(51) }, events: [] }, 4_000)).toContain(
+      '  1 earlier link; --json lists them all'
+    )
+    expect(formatBotItemShow({ item: { ...item, links: links(52) }, events: [] }, 4_000)).toContain(
+      '  2 earlier links; --json lists them all'
+    )
+  })
+
+  it('prints the person name instead of Owner when actor.person is stored and falls back to Owner for old rows', () => {
+    const events: BotItemEvent[] = [
+      {
+        id: 'e1',
+        kind: 'commented',
+        actor: { kind: 'owner', person: { accountId: 'acct-dana', name: 'Dana Park' } },
+        data: { text: 'Hold until staging is green.' },
+        at: 1_000
+      },
+      {
+        id: 'e2',
+        kind: 'status',
+        actor: { kind: 'owner', person: { accountId: 'acct-dana', name: 'Dana\nPark' } },
+        data: { from: 'needs_you', to: 'working' },
+        at: 2_000
+      },
+      {
+        id: 'e3',
+        kind: 'commented',
+        actor: { kind: 'owner' },
+        data: { text: 'Legacy owner comment.' },
+        at: 3_000
+      }
+    ]
+
+    const rendered = formatBotItemShow({ item, events }, 4_000)
+
+    expect(rendered).toContain('e1  Dana Park: Hold until staging is green.')
+    expect(rendered).toContain('e2  Dana Park: Needs you → In progress')
+    expect(rendered).toContain('e3  Owner: Legacy owner comment.')
+  })
 })

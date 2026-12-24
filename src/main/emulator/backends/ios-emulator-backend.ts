@@ -3,14 +3,15 @@ import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import {
-  ensureSimulatorBooted,
   listSimulatorDevices,
   resolveSimulatorUdid,
-  shutdownSimulatorDevice,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
+  assertServeSimHostSupported,
   execServeSimCommand,
+  isMissingFramebufferError,
   parseServeSimCommandArgs,
   resolveServeSimExecutable,
   serveSimKillArgs,
@@ -34,7 +35,8 @@ import type {
   BackendAvailability,
   EmulatorBackend,
   EmulatorBackendCapabilities,
-  EmulatorDevice
+  EmulatorDevice,
+  EmulatorShutdownOptions
 } from './emulator-backend'
 
 export class IosEmulatorBackend implements EmulatorBackend {
@@ -50,6 +52,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   private cachedServeSimExecutable: ServeSimExecutable | undefined
   private readonly hardwareKeyboardSync = new SimulatorHardwareKeyboardSync()
+  private readonly bootOwnership = new SimulatorBootOwnership()
   private readonly waitForEndpointReady: (endpoint: string) => Promise<boolean>
 
   constructor(
@@ -97,6 +100,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async checkServeSimAvailable(): Promise<void> {
+    assertServeSimHostSupported()
     await this.execServeSim(['--help'], { timeoutMs: 10_000 })
   }
 
@@ -136,7 +140,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   async tap(deviceId: string, x: number, y: number): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
-    await this.execServeSim(['tap', x.toString(), y.toString(), '-d', udid])
+    // Why: like gestures, taps are in the native portrait frame; serve-sim 0.1.49+ remaps landscape without --raw.
+    await this.execServeSim(['tap', x.toString(), y.toString(), '--raw', '-d', udid])
   }
 
   async gesture(
@@ -202,8 +207,9 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
+    assertServeSimHostSupported() // Fail before booting a simulator the helper cannot drive.
     const udid = await this.resolveDeviceId(deviceId)
-    await ensureSimulatorBooted(udid)
+    await this.bootOwnership.boot(udid)
     const startDetachedHelper = async (): Promise<EmulatorSessionInfo> => {
       const raw = await this.execServeSim(['--detach', '-q', udid], { json: true })
       return parseServeSimDetachedSession(raw, udid)
@@ -243,8 +249,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
           return throwPersistentMissingFramebuffer(error)
         }
         didRecycleWedgedBoot = true
-        await shutdownSimulatorDevice(udid)
-        await ensureSimulatorBooted(udid)
+        await this.bootOwnership.reboot(udid)
         try {
           return await startDetachedHelper()
         } catch (retryError) {
@@ -283,8 +288,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await restoreKeyboardLayout
   }
 
-  async shutdownDevice(deviceId: string): Promise<void> {
-    await shutdownSimulatorDevice(deviceId)
+  async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
+    await this.bootOwnership.shutdown(deviceId, options)
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
@@ -313,16 +318,6 @@ export class IosEmulatorBackend implements EmulatorBackend {
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
   }
-}
-
-const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
-
-function isMissingFramebufferError(error: unknown): error is EmulatorError {
-  return (
-    error instanceof EmulatorError &&
-    error.code === 'emulator_error' &&
-    MISSING_FRAMEBUFFER_RE.test(error.message)
-  )
 }
 
 function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {

@@ -1,3 +1,4 @@
+import { retainLeadTimestamp } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
@@ -10,22 +11,43 @@ import type { AgentKind } from '../../../shared/telemetry/schemas/telemetry-prop
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import type { CodexRemoteRosterAuthority } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 
 export type HookServerStartOptions = {
   env?: string
   userDataPath?: string
   endpointNamespace?: string
   statusHooksEnabled?: boolean
+  allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
+  hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
+  /** Set only while a new profile awaits its first CLI hook; hears the pane of each live local status row applied. */
+  firstLocalHook?: (paneKey: string) => void
+  /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
+  holdIngress?: boolean
 }
 
 export type AgentStatusDispositionEvent = {
   source?: AgentHookSource
+  /** Distinguish absent legacy source from unknown or malformed wire values. */
   rawSource?: unknown
   hookEventName?: string
   isReplay?: boolean
   hasExplicitPrompt?: boolean
+  /** A new native turn id opened a turn ahead of its prompt event. */
+  opensTurn?: boolean
   launchToken?: string
+  /** Host/workspace provenance matched internally to a retained authority commitment. */
   retainedLaunchTokenHash?: string
+  /** Foreground argv proves a fresh agent command. */
+  processNewTurn?: boolean
+  /** Local hook sender process, checked against this host's cached pane-root verdict. */
+  localProcess?: AgentProcessIdentity
+  /** Execution host proved the sender is this pane's live foreground root agent process. */
+  processRooted?: boolean
+  /** This host could not read what binds the sender to its pane (e.g. on Windows), so a live SessionStart cannot prove root. */
+  rootEvidenceUnavailable?: boolean
+  /** Defers lifting a non-foreign restart fence until downstream admission commits the status row. */
+  onDeferTokenlessFenceLift?: (lift: () => void) => void
 }
 
 /** Ingest-only fields, stripped before the row is stored. */
@@ -34,6 +56,10 @@ export type IncomingAgentHookEvent = AgentHookEventPayload & {
   codexRosterAuthority?: CodexRemoteRosterAuthority
   /** The relay echoed this link's current binding for the pane on the owner it proved. */
   rooted?: true
+  /** Lifts a deferred tokenless restart fence once status admission commits the row. */
+  liftRestartTokenFence?: () => void
+  /** Guest-clock age of a spooled relay event handed over on attach. */
+  spooledAgeMs?: number
 }
 
 export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
@@ -65,11 +91,23 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   acceptedReply?: { text: string; leadTurnKey: number }
 }
 
+/** A row this server stamped; tracker callbacks see only the shared payload type. */
+export function isServerRow(row: AgentHookEventPayload): row is EnrichedAgentHookEventPayload {
+  return (
+    'receivedAt' in row &&
+    typeof row.receivedAt === 'number' &&
+    'stateStartedAt' in row &&
+    typeof row.stateStartedAt === 'number'
+  )
+}
+
 // Persist non-agent work too: mainAgent cannot describe shell/cron/notification work that affects hydration.
 export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
   | 'authorityRestartId'
   | 'statusAdmissionSession'
+  | 'continuesOwnerSession'
+  | 'continuesFromSession'
   | 'launchToken'
   | 'hostTurnRevision'
   | 'promptInteractionKey'
@@ -83,6 +121,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'acceptedReply'
   | 'replyCandidate'
 > & {
+  turnBootId?: string
   launchTokenHash?: string
 }
 
@@ -189,3 +228,31 @@ export type NormalizedLocalHook = {
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null
 export type ServerAgentStatusListener = ((payload: EnrichedAgentHookEventPayload) => void) | null
+
+export function stampReplayedHookTimestamp(
+  incoming: IncomingAgentHookEvent,
+  receivedAt: number | undefined,
+  previous?: AgentHookEventPayload
+): IncomingAgentHookEvent {
+  const mainAgent = incoming.payload.mainAgent
+  if (
+    !incoming.isReplay ||
+    !receivedAt ||
+    !Number.isFinite(receivedAt) ||
+    receivedAt <= 0 ||
+    !mainAgent
+  ) {
+    return incoming
+  }
+  if (
+    incoming.toolAgentId ||
+    incoming.hookEventName?.startsWith('Subagent') ||
+    incoming.teammateName
+  ) {
+    return retainLeadTimestamp(incoming, previous)
+  }
+  return {
+    ...incoming,
+    payload: { ...incoming.payload, mainAgent: { ...mainAgent, stateStartedAt: receivedAt } }
+  }
+}

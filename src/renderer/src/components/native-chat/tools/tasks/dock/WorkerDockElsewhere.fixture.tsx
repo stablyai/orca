@@ -103,10 +103,16 @@ export const ownAndElsewhereOpen320 = pane(
 )
 /** Two delegated chats, open. */
 export const twoChatsOpen320 = pane(320, true, [], five.slice(0, 2))
-/** E: five other chats: three rows and "+2 more chats"; the last one unnamed. */
+/** E: five other chats, every one a row; the last one unnamed. */
 export const fiveChatsOpen320 = pane(320, true, [], five)
 /** Four other chats show whole. */
 export const fourChatsOpen320 = pane(320, true, [], five.slice(1))
+/** Two of its own and seven other chats: past the card's height, the list scrolls. */
+export const sevenChatsOpen720 = pane(720, true, running.slice(0, 2), [
+  ...five,
+  chat('chat-deps', 2, 'Dependency bumps'),
+  chat('chat-flaky', 1, 'Flaky test hunt')
+])
 export const ownAndElsewhereOpen720 = pane(720, true, running.slice(0, 2), [scan])
 /** F: a chat whose place is unknown here: shown as text, not offered as a row to open. */
 export const unlocatedChatOpen320 = pane(

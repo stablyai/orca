@@ -6,6 +6,7 @@ import { basename, dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { captureProcessTable } from '../../shared/process-observation/tables/process-table-ps-capture'
+import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { readWindowsProcessTableFresh } from '../windows/windows-process-table'
 
 const SCAN_TIMEOUT_MS = 10_000
@@ -202,6 +203,7 @@ async function scanMac(folders: readonly string[], foreign: ReadonlySet<string>)
   const lsof = await runProcess({
     program: '/usr/sbin/lsof',
     args: [...LSOF_NONBLOCKING_ARGS, '-nP', '-F', 'n'],
+    env: psLocaleEnvironment(),
     timeoutMs: SCAN_TIMEOUT_MS,
     maxOutputBytes: 64 * 1024 * 1024
   })

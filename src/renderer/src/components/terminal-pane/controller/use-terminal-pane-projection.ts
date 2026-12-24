@@ -97,7 +97,9 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   } = useTerminalPaneChatProjection({
     applyNativeChatLeafRoute,
     canToggleChatForLeaf,
@@ -150,9 +152,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   }
 }
-
-export type TerminalPaneProjectionController = TerminalPaneMobileController &
-  ReturnType<typeof useTerminalPaneProjection>

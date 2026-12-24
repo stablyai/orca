@@ -31,55 +31,77 @@ export async function probeBranchUpstream(exec: GitExec): Promise<BranchUpstream
   }
 }
 
-async function localBranchExists(exec: GitExec, branch: string): Promise<boolean> {
+function sharedPrefix(a: string, b: string): string {
+  const limit = Math.min(a.length, b.length)
+  let index = 0
+  while (index < limit && a[index] === b[index]) {
+    index += 1
+  }
+  return a.slice(0, index)
+}
+
+async function listLocalBranchNames(exec: GitExec, pattern: string): Promise<Set<string>> {
   try {
-    await exec(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
-    return true
+    const { stdout } = await exec(['for-each-ref', '--format=%(refname)', pattern])
+    return new Set(
+      stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith('refs/heads/'))
+        .map((line) => line.slice('refs/heads/'.length))
+        .filter(Boolean)
+    )
   } catch {
-    return false
+    return new Set()
   }
 }
 
-/** Apply compute to suffixed leaves (-2, -3, …), excluding currentBranch from collisions. */
+/** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
 export async function resolveUniqueBranchName(
-  exec: GitExec,
+  execs: readonly GitExec[],
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
   maxAttempts = 100
 ): Promise<string | null> {
   const first = compute(leaf)
-  const hierarchical = leaf.includes('/')
-  if (hierarchical) {
-    let parent = first
-    while (parent.includes('/')) {
-      parent = parent.slice(0, parent.lastIndexOf('/'))
-      if (parent !== currentBranch && (await localBranchExists(exec, parent))) {
-        return null
+  if (first === currentBranch) {
+    return first
+  }
+  const caseInsensitive = process.platform === 'darwin' || process.platform === 'win32'
+  const normalize = (name: string): string => (caseInsensitive ? name.toLowerCase() : name)
+  const second = compute(`${leaf}-2`)
+  const prefix = sharedPrefix(first, second)
+  // A generated type/slug must also avoid an existing type ref or children of the slug.
+  const parent = leaf.includes('/') ? normalize(first.slice(0, first.lastIndexOf('/'))) : null
+  const pattern =
+    !parent && !caseInsensitive && prefix && !/[*?[\]\\]/.test(prefix)
+      ? `refs/heads/${prefix}*`
+      : 'refs/heads/'
+  const existing = new Set<string>()
+  for (const names of await Promise.all(execs.map((exec) => listLocalBranchNames(exec, pattern)))) {
+    for (const name of names) {
+      const key = normalize(name)
+      if (parent && name !== currentBranch) {
+        if (parent === key || parent.startsWith(`${key}/`)) {
+          return null
+        }
+        if (key.startsWith(`${parent}/`)) {
+          const child = key.indexOf('/', parent.length + 1)
+          if (child !== -1) {
+            existing.add(key.slice(0, child))
+          }
+        }
       }
+      existing.add(key)
     }
   }
-  const isAvailable = async (candidate: string): Promise<boolean> => {
-    if (!hierarchical) {
-      return candidate === currentBranch || !(await localBranchExists(exec, candidate))
-    }
-    const { stdout } = await exec([
-      'for-each-ref',
-      '--ignore-case',
-      '--count=2',
-      '--format=%(refname)',
-      `refs/heads/${candidate}`,
-      `refs/heads/${candidate}/**`
-    ])
-    return !stdout.split(/\r?\n/).some((ref) => ref && ref !== `refs/heads/${currentBranch}`)
-  }
-
-  if (await isAvailable(first)) {
+  if (!existing.has(normalize(first))) {
     return first
   }
   for (let suffix = 2; suffix <= maxAttempts; suffix += 1) {
     const candidate = compute(`${leaf}-${suffix}`)
-    if (await isAvailable(candidate)) {
+    if (candidate === currentBranch || !existing.has(normalize(candidate))) {
       return candidate
     }
   }
@@ -87,5 +109,5 @@ export async function resolveUniqueBranchName(
 }
 
 export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', newBranch])
+  await exec(['branch', '-m', '--', newBranch])
 }

@@ -2,6 +2,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -19,6 +21,7 @@ import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-ses
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
+import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
 import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
 import { AcpAgentError } from '../transport/acp-errors'
 import {
@@ -29,7 +32,11 @@ import {
   hasDeferredAcpPermissionMode,
   noteAcpDeferredPermissionActivity
 } from './acp-deferred-permission-mode'
-import { acpRunningPermission, type LivePermissionSession } from './acp-live-permission-mode'
+import {
+  acpModeTakesLive,
+  acpRunningPermission,
+  type LivePermissionSession
+} from './acp-live-permission-mode'
 import { settleAcpPermissionTransition } from '../turns/acp-structured-stop'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpStructuredOptions } from './acp-structured-options'
@@ -37,32 +44,53 @@ import { AcpStructuredOptions } from './acp-structured-options'
 const BUSY = 'Mode changes apply when the session is idle; try again after this turn.'
 const SESSION = 'hermes-native-1'
 
-function modeConfigOptions(currentValue: string) {
+const HERMES_SELECTOR = {
+  spec: HERMES_LAUNCH_SPEC,
+  id: 'edit_approval_policy',
+  choices: [
+    { value: 'ask', name: 'Ask' },
+    { value: 'workspace_session', name: 'Accept edits' },
+    { value: 'session', name: 'Full access' }
+  ]
+}
+
+const ANTIGRAVITY_SELECTOR = {
+  spec: ANTIGRAVITY_LAUNCH_SPEC,
+  id: 'mode',
+  choices: [
+    { value: 'default', name: 'Ask' },
+    { value: 'accept-edits', name: 'Accept edits' },
+    { value: 'auto', name: 'Auto' }
+  ]
+}
+
+const ANTIGRAVITY_SELECTOR_WITHOUT_AUTO = {
+  ...ANTIGRAVITY_SELECTOR,
+  choices: ANTIGRAVITY_SELECTOR.choices.filter((choice) => choice.value !== 'auto')
+}
+
+function modeConfigOptions(currentValue: string, selector = HERMES_SELECTOR) {
   return [
     {
-      id: 'edit_approval_policy',
+      id: selector.id,
       name: 'Edits',
       category: 'mode' as const,
       type: 'select' as const,
       currentValue,
-      options: [
-        { value: 'ask', name: 'Ask' },
-        { value: 'workspace_session', name: 'Accept edits' },
-        { value: 'session', name: 'Full access' }
-      ]
+      options: selector.choices
     }
   ]
 }
 
-function makeFakeSession(initialNativeMode: string) {
+function makeFakeSession(initialNativeMode: string, selector = HERMES_SELECTOR) {
   let busy = true
   let failWith: Error | null = null
   let handler:
     | ((value: string) => Promise<{ configOptions: ReturnType<typeof modeConfigOptions> }>)
     | null = null
   const writes: string[] = []
-  const options = new AcpStructuredOptions(HERMES_LAUNCH_SPEC.dialect)
-  options.adoptSession({ configOptions: modeConfigOptions(initialNativeMode) }, 'loaded')
+  const options = new AcpStructuredOptions(selector.spec.dialect)
+  options.adoptSession({ configOptions: modeConfigOptions(initialNativeMode, selector) }, 'loaded')
   const connection = {
     closed: false,
     exited: false,
@@ -79,15 +107,15 @@ function makeFakeSession(initialNativeMode: string) {
       if (busy) {
         throw new AcpAgentError(-32603, BUSY)
       }
-      return { configOptions: modeConfigOptions(next) }
+      return { configOptions: modeConfigOptions(next, selector) }
     }
   }
   const session: LivePermissionSession = {
-    spec: HERMES_LAUNCH_SPEC,
+    spec: selector.spec,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only setConfigOption, closed, exited, and kept are read by permission writes.
     connection: connection as unknown as LivePermissionSession['connection'],
     options,
-    permissionModes: HERMES_LAUNCH_SPEC.permissionModeConfig?.values,
+    permissionModes: selector.spec.permissionModeConfig?.values,
     permission: 'ask',
     launchArgsGrantFullAccess: false
   }
@@ -116,6 +144,66 @@ function makeFakeSession(initialNativeMode: string) {
 describe('deferred ACP permission mode lifecycle', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  function sharedAntigravitySession(
+    launchedFullAccess: boolean,
+    initialNativeMode = 'default',
+    selector = ANTIGRAVITY_SELECTOR
+  ) {
+    const fake = makeFakeSession(initialNativeMode, selector)
+    const launch = launchedFullAccess ? 'full-access' : 'ask'
+    const sharedSpec = {
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      sharedServer: { stripArgs: ['--dangerously-skip-permissions'] }
+    }
+    Object.assign(
+      fake.session,
+      { spec: sharedSpec },
+      acpLaunchPermission(sharedSpec, launchedFullAccess, launch)
+    )
+    Object.assign(fake.session.connection, { shared: true })
+    fake.setBusy(false)
+    return fake
+  }
+
+  it('confirms Auto on a shared Antigravity session whose process-wide full-access flag was stripped', async () => {
+    const fake = sharedAntigravitySession(true)
+    expect(acpRunningPermission(fake.session)).toBe('full-access')
+    expect(acpModeTakesLive(fake.session, 'auto')).toBe(true)
+    await applyAcpPermissionModeWithDeferral(fake.session, 'auto', { timeoutMs: 5000 })
+    expect(fake.writes).toEqual(['auto'])
+    expect(acpRunningPermission(fake.session)).toBe('auto')
+    expect(fake.session.permission).toBe('auto')
+    await applyAcpPermissionModeWithDeferral(fake.session, 'full-access', { timeoutMs: 5000 })
+    expect(fake.writes).toEqual(['auto', 'default'])
+    expect(acpRunningPermission(fake.session)).toBe('full-access')
+    Object.assign(fake.session.connection, { shared: undefined })
+    expect(acpModeTakesLive(fake.session, 'auto')).toBe(false)
+  })
+
+  it('keeps a shared Antigravity session launched in Ask from taking Full access live', async () => {
+    const fake = sharedAntigravitySession(false)
+    expect(acpRunningPermission(fake.session)).toBe('ask')
+    expect(acpModeTakesLive(fake.session, 'full-access')).toBe(false)
+    await applyAcpPermissionModeWithDeferral(fake.session, 'full-access', { timeoutMs: 5000 })
+    expect(fake.writes).toEqual([])
+    expect(acpRunningPermission(fake.session)).toBe('ask')
+    expect(fake.session.permission).toBe('ask')
+  })
+
+  it('refuses shared Auto when the selector omits it, including a matching cached value', async () => {
+    for (const initialMode of ['default', 'auto']) {
+      const fake = sharedAntigravitySession(true, initialMode, ANTIGRAVITY_SELECTOR_WITHOUT_AUTO)
+      await expect(
+        applyAcpPermissionModeWithDeferral(fake.session, 'auto', { timeoutMs: 5000 })
+      ).rejects.toThrow('did not offer auto')
+      await expect(
+        flushDeferredAcpPermissionMode(fake.session, { timeoutMs: 5000 })
+      ).rejects.toThrow('did not offer auto')
+      expect(fake.session.permissionModes).toEqual({ 'full-access': 'default' })
+      expect(fake.writes).toEqual([])
+    }
   })
 
   it('applies a deferred mode when idle via usage_update, bounded backoff, or prompt turn end', async () => {
@@ -442,7 +530,7 @@ describe('deferred ACP permission mode lifecycle', () => {
         get running() {
           return running
         },
-        holdsSteers: false,
+        holdsSteers: () => false,
         interruptForPermissionTransition: () => {
           // User picks a stricter mode while waiting for the turn to settle.
           void applyAcpPermissionModeWithDeferral(fake.session, 'ask', { timeoutMs: 5_000 }, hooks)
@@ -498,7 +586,11 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     }
   })
 
-  async function openReopenedHermes(initialNativeMode: string, wantedMode: 'ask' | 'full-access') {
+  async function openReopenedHermes(
+    initialNativeMode: string,
+    wantedMode: 'ask' | 'full-access',
+    adopted?: 'import' | 'repick'
+  ) {
     let busy = false
     let reopened = false
     let currentMode = initialNativeMode
@@ -529,6 +621,11 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
           typeof params.value === 'string'
             ? params.value
             : ''
+        if (adopted && reopened) {
+          order.push('rejected')
+          target.fail(request, -32603, 'Internal error')
+          return
+        }
         if (busy) {
           if (reopened) {
             order.push(`busy:${value}`)
@@ -560,12 +657,21 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
       envToDelete: [],
       fullAccess: input.permissionMode === 'full-access',
       resume: reopened
-        ? {
-            sessionId: SESSION,
-            key: 'hermes-resume-key',
-            mayBeUnsaved: async () => false,
-            lossKeys: []
-          }
+        ? await resolveAcpLaunchResume({
+            sessionId: HOST_TEST_SESSION,
+            agent: 'hermes',
+            dialect: HERMES_LAUNCH_SPEC.dialect,
+            providerHandleChain: ([adopted ? 'adopted' : 'created', 'resumed'] as const).map(
+              (origin, index) => ({
+                origin,
+                handle: { agent: 'hermes', nativeId: SESSION, transport: 'acp' },
+                linkId: `link-${index}`,
+                mintedAtFence: index + 1,
+                observedAt: index + 1
+              })
+            ),
+            savedSession: { hasProviderTurn: async () => true }
+          })
         : null
     })
     let host: StructuredAgentSessionHost | undefined
@@ -625,22 +731,33 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     reopened = true
     busy = true
     const restFence = rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
-    const setOp = hostTestOperationId()
-    const switched = await rig.host.setOption(QUEUED_RIG_CALLER, {
-      envelope: {
-        sessionId: HOST_TEST_SESSION,
-        clientOperationId: setOp,
-        expectedRuntimeFence: restFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.setOption',
+    const pick = async (value: string) => {
+      const switched = await rig.host.setOption(QUEUED_RIG_CALLER, {
+        envelope: {
           sessionId: HOST_TEST_SESSION,
-          fields: { key: 'permissionMode', value: wantedMode }
-        })
-      },
-      key: 'permissionMode',
-      value: wantedMode
-    })
-    expect(switched).toMatchObject({ ok: true })
+          clientOperationId: hostTestOperationId(),
+          expectedRuntimeFence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.setOption',
+            sessionId: HOST_TEST_SESSION,
+            fields: { key: 'permissionMode', value }
+          })
+        },
+        key: 'permissionMode',
+        value
+      })
+      expect(switched).toMatchObject({ ok: true })
+    }
+    await pick(wantedMode)
+    if (adopted === 'repick') {
+      const open = router.open
+      router.open = async (input) => {
+        const result = await open(input)
+        await pick('ask')
+        await pick('full-access')
+        return result
+      }
+    }
     const attach = await rig.host.attach(
       QUEUED_RIG_CALLER,
       hostTestAttachParams(restFence, {
@@ -671,6 +788,24 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
       }
     }
   }
+
+  it('sends in Ask without reapplying a stored grant to an adopted Hermes session', async () => {
+    const chat = await openReopenedHermes('ask', 'full-access', 'import')
+    expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.permissionMode).toBe('ask')
+    expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
+    const send = chat.rig.send('Next turn.', undefined, { fence: chat.fence })
+    expect(await send.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(await chat.rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
+    })
+    expect(chat.order).toEqual(['prompt'])
+  })
+
+  it('preserves a permission picked again while Hermes was opening the imported session', async () => {
+    const chat = await openReopenedHermes('ask', 'full-access', 'repick')
+    expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.permissionMode).toBe('full-access')
+    expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
+  })
 
   it('reopens mid-turn, reports the actual enforced mode, rejects sends while still busy, and flushes in-place before the next prompt without restarting', async () => {
     const chat = await openReopenedHermes('session', 'ask')

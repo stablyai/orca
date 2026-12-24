@@ -4,7 +4,7 @@ import {
   type OpenCodeCliCapabilities
 } from '../../../shared/agent-launch/startup/opencode-cli-version'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { probeOpenCodeCliVersion } from './opencode-cli-version'
 import {
@@ -32,7 +32,6 @@ export async function probeOpenCodeLaunchCapabilities(options: {
   cwd?: string
   wsl?: { distro?: string }
   hostIdentity?: string
-  resolveExecutable?: (executable: string) => Promise<string | null>
 }): Promise<OpenCodeCliCapabilities | null> {
   const executable = getOpenCodeLaunchExecutable(options.command, options.agent)
   if (!executable) {
@@ -83,12 +82,10 @@ export async function probeOpenCodeLaunchCapabilities(options: {
       }
     })
   }
-  const executablePath = options.resolveExecutable
-    ? await options.resolveExecutable(executable)
-    : await resolveCommandOnLocalPath(executable, {
-        env: options.env,
-        cwd: options.cwd
-      })
+  const executablePath = await resolveCommandOnLocalPath(executable, {
+    env: options.env,
+    cwd: options.cwd
+  })
   return executablePath
     ? probeOpenCodeCliVersion({
         executablePath,

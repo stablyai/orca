@@ -22,6 +22,8 @@ export type MessageView = {
   priority?: string
   readOnly?: true
   handled?: boolean
+  questionStatus?: 'pending' | 'answered' | 'closed'
+  askerTold?: 'unanswered' | 'dropped'
   /** What to do after a finished task's report, with its command; the runtime chooses it. */
   followUp?: string
   /** The open item a finished worker was started for, and how to update it. */
@@ -50,6 +52,8 @@ export function toMessageView(
       ? { readOnly: true as const }
       : {}),
     ...(options.recipient && message.read !== undefined ? { handled: message.read === 1 } : {}),
+    ...(message.question_status ? { questionStatus: message.question_status } : {}),
+    ...(message.question_told ? { askerTold: message.question_told } : {}),
     ...(message.follow_up && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
       ? { followUp: formatReportFollowUpLine(message.follow_up, orchestrationCliName()) }
       : {}),
@@ -100,7 +104,9 @@ export function formatMessageViewText(view: MessageView, actionLine?: string): s
       ? `[${view.priority.toUpperCase()}]`
       : '',
     view.readOnly ? '[legacy, read-only]' : '',
-    view.handled === false ? '[unhandled]' : ''
+    view.handled === false ? '[unhandled]' : '',
+    view.questionStatus ? `[${view.questionStatus}]` : '',
+    view.askerTold ? `[asker told: ${view.askerTold}]` : ''
   ].filter(Boolean)
   const lines = [
     `${view.id} ${view.type} from ${view.from}${view.to ? ` to ${view.to}` : ''}${flags.length ? ` ${flags.join(' ')}` : ''}`
@@ -146,7 +152,7 @@ function actionLineFor(message: OrchestrationMessageSummary, view: MessageView, 
   const target = message.to_handle ?? checked
   const from =
     target.startsWith('run:') || target.startsWith('dispatch:') ? '' : ` --from ${target}`
-  return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body "..."`
+  return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body '...'`
 }
 
 export type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }

@@ -141,17 +141,19 @@ export async function requireInstalledStructuredHost(
     : requireStructuredHost(ctx)
 }
 
-/** Naming reads no journal, so a client that asked only to rename chats (the paired CLI) may. */
+/** Naming reads no journal, so a paired runtime client that asked only to rename chats (the CLI) may. */
 export async function requireRenameStructuredHost(
   ctx: RpcContext,
   sessionId: string
 ): Promise<StructuredAgentSessionHost> {
   if (
     supportsStructuredSessions(ctx) ||
+    ctx.clientKind !== 'runtime' ||
     !ctx.clientCapabilities?.includes(AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY)
   ) {
     return requireInstalledStructuredHost(ctx, sessionId)
   }
+  assertBotGroupSessionAccess(ctx.runtime, sessionId)
   if (!getStructuredAgentSessionHost()) {
     await ctx.runtime.ensureStructuredAgentSessionHost()
   }
@@ -184,5 +186,13 @@ export function structuredCallerFor(ctx: RpcContext): StructuredAgentSessionCall
       ctx.caller?.kind === 'paired-device'
         ? rpcCallerOperationKey(ctx.caller)
         : ctx.clientId?.trim() || `trusted-local:${ctx.clientKind ?? 'runtime'}`
+  }
+}
+
+/** A message picked for another agent switches the chat to it, so this client must use it too. */
+export function structuredSendCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
+  return {
+    ...structuredCallerFor(ctx),
+    readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent)
   }
 }

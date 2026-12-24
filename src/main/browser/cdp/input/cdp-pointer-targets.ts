@@ -179,6 +179,8 @@ export function mobileTouchClickExpression(
       const clickY = clamp(inputY, rect.top + 1, rect.bottom - 1);
       const score = Math.hypot(clickX - inputX, clickY - inputY) + Math.hypot(dx, dy) * 0.25;
       if (!best || score < best.score) best = { score, x: clickX, y: clickY, target };
+      // Exact direct hit at [0, 0] has score 0 and cannot be beaten by any ring offset.
+      if (score === 0) break;
     }
     if (best && allowDomActivation && dispatchClick(best.target, best.x, best.y)) {
       return { x: best.x, y: best.y, adjusted: true, handled: true };

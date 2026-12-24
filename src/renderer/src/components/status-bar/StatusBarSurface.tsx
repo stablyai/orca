@@ -1,8 +1,8 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
-import React from 'react'
-import { useTranslation } from 'react-i18next'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import React, { useState } from 'react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context-menu-policy'
@@ -15,41 +15,43 @@ import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { useStatusBarController } from './composition/use-status-bar-controller'
 import { StatusBarUsageArea } from './StatusBarUsageArea'
-import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
-import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
-import { AntigravityUsageDisclaimerDialog } from './usage/AntigravityUsageDisclaimerDialog'
+import { attachSidewaysWheel } from '../tab-bar/strip/tab-strip-scroll-metrics'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 
-const PetStatusSegment = lazyWithRetry(() =>
+const PetStatusSegment = lazyWithPreload(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
 )
-const ResourceUsageStatusSegment = lazyWithRetry(() =>
+const ResourceUsageStatusSegment = lazyWithPreload(() =>
   import('./resources/ResourceUsageStatusSegment').then((module) => ({
     default: module.ResourceUsageStatusSegment
   }))
 )
-const PortsStatusSegment = lazyWithRetry(() =>
+// The right-click menu loads on first hover or focus of the bar, before the click that opens it.
+const StatusBarVisibilityMenu = lazyWithPreload(() =>
+  import('./composition/StatusBarVisibilityMenu').then((module) => ({
+    default: module.StatusBarVisibilityMenu
+  }))
+)
+const preloadVisibilityMenu = (): void => StatusBarVisibilityMenu.preload()
+const PortsStatusSegment = lazyWithPreload(() =>
   import('./host-connections/PortsStatusSegment').then((module) => ({
     default: module.PortsStatusSegment
   }))
 )
-const SshStatusSegment = lazyWithRetry(() =>
+const SshStatusSegment = lazyWithPreload(() =>
   import('./host-connections/SshStatusSegment').then((module) => ({
     default: module.SshStatusSegment
   }))
 )
 
-/** Vertical wheel scrolls the segments sideways, as the tab strip does; React's onWheel is passive. */
-function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | undefined {
-  if (!el) {
-    return undefined
-  }
-  const onWheel = (event: WheelEvent): void => {
-    scrollStripSidewaysOnWheel(el, event)
-  }
-  el.addEventListener('wheel', onWheel, { passive: false })
-  return () => el.removeEventListener('wheel', onWheel)
+function RemoteHostStatus(): React.JSX.Element | null {
+  const hasHosts = useAppStoreFields(
+    ['sshTargetLabels', 'runtimeEnvironments'],
+    ({ sshTargetLabels, runtimeEnvironments }) =>
+      sshTargetLabels.size > 0 || runtimeEnvironments.length > 0
+  )
+  return hasHosts ? <SshStatusSegment.WithFallback fallback={null} /> : null
 }
 
 export type StatusBarProps = {
@@ -60,11 +62,14 @@ export function StatusBarSurface({
   floatingTerminalOpen
 }: StatusBarProps): React.JSX.Element | null {
   const t = useTranslate()
-  // Memoized labels still need to follow language changes.
-  useTranslation()
   const controller = useStatusBarController(floatingTerminalOpen)
+  // Mounted from the first open on, so the menu keeps its close animation and focus return.
+  const [menuMounted, setMenuMounted] = useState(false)
   if (!controller) {
     return null
+  }
+  if (controller.menuOpen && !menuMounted) {
+    setMenuMounted(true)
   }
   const {
     floatingTerminalActionLabel,
@@ -83,7 +88,10 @@ export function StatusBarSurface({
     <div
       data-orca-status-bar=""
       // Why: one line at any width. overflow-clip (not hidden) so focus can't scroll the bar; the clip margin spares focus rings and badge dots.
-      className="flex items-center h-6 min-h-[24px] px-3 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap border-t border-border bg-[var(--bg-titlebar,var(--card))] text-xs select-none shrink-0 relative"
+      // bg-shell-frame: the bar continues the shell frame below the pane card, with or without the rail (AppWorkspaceShell).
+      className="flex items-center h-6 min-h-[24px] px-3.5 gap-4 overflow-clip [overflow-clip-margin:3px] whitespace-nowrap bg-shell-frame text-xs select-none shrink-0 relative"
+      onPointerEnter={preloadVisibilityMenu}
+      onFocusCapture={preloadVisibilityMenu}
       onContextMenuCapture={(event) => {
         if (!shouldOpenStatusBarContextMenu(event.target)) {
           return
@@ -96,6 +104,7 @@ export function StatusBarSurface({
         setMenuOpen(true)
       }}
     >
+      {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="left" /> : null}
       <StatusBarUsageArea controller={controller} />
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
@@ -107,17 +116,15 @@ export function StatusBarSurface({
         <div className="flex w-max items-center gap-3 px-1">
           {!isPairedWebClientWindow() ? (
             <>
-              <PluginStatusBarItems />
+              <PluginStatusBarItems alignment="right" />
               <CaffeinateStatusSegment />
             </>
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
-          <React.Suspense fallback={null}>
-            {petEnabled ? <PetStatusSegment /> : null}
-            {showResourceUsage ? <ResourceUsageStatusSegment /> : null}
-            {showPorts ? <PortsStatusSegment /> : null}
-            {showSsh ? <SshStatusSegment /> : null}
-          </React.Suspense>
+          {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
+          {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
+          {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
+          {showSsh ? <RemoteHostStatus /> : null}
           {showFloatingTerminalToggle && (
             <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">
               <Tooltip>
@@ -162,12 +169,9 @@ export function StatusBarSurface({
       <WorkspaceCleanupStatusChip />
       <StatusBarAttentionPill />
 
-      <StatusBarVisibilityMenu controller={controller} />
-      <AntigravityUsageDisclaimerDialog
-        open={controller.antigravityDisclaimerOpen}
-        onOpenChange={controller.setAntigravityDisclaimerOpen}
-        onConfirm={controller.handleConfirmEnableAntigravityUsage}
-      />
+      {menuMounted ? (
+        <StatusBarVisibilityMenu.WithFallback fallback={null} controller={controller} />
+      ) : null}
     </div>
   )
 }

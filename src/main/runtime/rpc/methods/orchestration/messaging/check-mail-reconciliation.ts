@@ -7,6 +7,7 @@ import type {
   MailboxDeliveryBatch,
   MailboxDeliveryParams
 } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import { resetRunMailboxAudienceCache } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { settleStructuredMailAttempt } from '../../../../orchestration/mailbox/structured-mail/structured-mail-custody'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -26,11 +27,10 @@ const UNKNOWN_MAIL: JournalMailObservation = {
 class ChangedMailReservation extends Error {}
 
 function reservationSet(rows: readonly StructuredMailSendRow[]): string {
-  return JSON.stringify(
-    rows
-      .map((row) => [row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  const keys = rows.map((row) =>
+    JSON.stringify([row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
   )
+  return keys.sort().join('\n')
 }
 
 /** One consuming invocation, including its later wake, owns one reconciliation allowance. */
@@ -256,7 +256,7 @@ export class CheckMailReconciliation {
     wake?: MessageWake
   }): Promise<MailboxDeliveryBatch | undefined> {
     this.assertCurrent(args.revalidate)
-    const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}`
+    const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}${args.mailbox.audienceScope ? `:${args.mailbox.audienceScope}` : ''}`
     const select = () => this.db.getOrCreateMailboxDelivery(args.mailbox)
     const claim = args.wake ? args.wake.claim(key, select) : select()
     if (!claim) {
@@ -278,8 +278,19 @@ export class CheckMailReconciliation {
           args.record?.(args.respond(shared))
           return shared
         }
+        const takeOrResetCache = () => {
+          try {
+            return take()
+          } catch (error) {
+            // `respond` may have cached this take's uncommitted reads; a changed reservation rolled back before it.
+            if (!(error instanceof ChangedMailReservation)) {
+              resetRunMailboxAudienceCache(this.db, args.mailbox.mailboxHandle)
+            }
+            throw error
+          }
+        }
         // Publish the shared result only after the take and its receipt have committed.
-        return args.wake ? args.wake.share(key, take) : take()
+        return args.wake ? args.wake.share(key, takeOrResetCache) : takeOrResetCache()
       },
       finalize: (messages) => {
         const batch = this.db.finalizeMailboxDelivery({

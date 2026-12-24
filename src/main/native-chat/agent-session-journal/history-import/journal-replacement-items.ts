@@ -58,7 +58,7 @@ export function legacyItemBody(
     kind: 'message',
     role: message.role,
     blocks: limits
-      ? message.blocks.map((block) => boundLegacyImportBlock(block, limits))
+      ? message.blocks.map((block) => boundLegacyImportBlock(block, limits, message.role))
       : message.blocks
   }
 }

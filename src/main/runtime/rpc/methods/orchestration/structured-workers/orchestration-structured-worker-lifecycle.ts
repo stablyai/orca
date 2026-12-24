@@ -1,4 +1,3 @@
-import type { StructuredAgentSessionCloseWork } from '../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 /** Use live/unverifiable/exited evidence like SSH: loss of host-generation contact never proves death, including a structured host not yet installed. */
 
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -35,6 +34,7 @@ import type { StructuredWorkerIdentity } from '../../../../orchestration/termina
 import { releaseStructuredWorkerSession } from './orchestration-structured-worker-session'
 import {
   closeStructuredAgentSessionChild,
+  type StructuredAgentSessionCloseOptions,
   type StructuredSessionSurfaceRuntime
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
@@ -66,9 +66,12 @@ export type StructuredWorkerStopOutcome = {
  * Re-resolve /clear successors after each close. Unverifiable sessions remain untouched and retained. */
 export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
-  runtime?: StructuredSessionSurfaceRuntime &
+  runtime: StructuredSessionSurfaceRuntime &
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
-  admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  closeOptions: Pick<
+    StructuredAgentSessionCloseOptions,
+    'evictedBy' | 'admitClose' | 'closesHeldTab'
+  >
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
@@ -89,8 +92,8 @@ export async function stopStructuredWorker(
     }
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
-      ...(runtime ? { runtime } : {}),
-      ...(admitClose ? { admitClose } : {}),
+      runtime,
+      ...closeOptions,
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
       afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
     })
@@ -158,21 +161,41 @@ export async function readStructuredWorkerJournal(args: {
       `The transcript for Dispatch ${args.dispatchId} could not be read; its session is not attached.`
     )
   }
-  // Identity of the PREFIX the caller already holds — see `structuredJournalPrefixIdentity`.
-  const identityAt = (position: number): string =>
-    structuredJournalPrefixIdentity({ identity: args.identity, page, position })
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (
-    cursor &&
-    (cursor.source !== 'transcript' || cursor.sourceIdentity !== identityAt(cursor.position))
-  ) {
+  if (cursor && cursor.source !== 'transcript') {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
     )
   }
+  const messages = projectStructuredItemsToNativeChat(page.items)
+  // Identity of the PREFIX the caller already holds — see `structuredJournalPrefixIdentity`.
+  const identityAt = (position: number): string =>
+    structuredJournalPrefixIdentity({ identity: args.identity, page, position })
+  if (cursor) {
+    // An initial read of an empty journal stamps `''` as its oldest item; accept it at p=0 before the window slides.
+    const matchesEmptyStart =
+      cursor.position === 0 &&
+      !page.hasOlder &&
+      cursor.sourceIdentity ===
+        createWorkerOutputSourceIdentity([
+          'structured-journal',
+          args.identity.processIncarnation,
+          args.identity.paneKey,
+          ''
+        ])
+    if (
+      cursor.position > messages.length ||
+      (!matchesEmptyStart && cursor.sourceIdentity !== identityAt(cursor.position))
+    ) {
+      throw new OrchestrationError(
+        'source_changed',
+        'The worker output source changed. Start a fresh worker-read without the old cursor.'
+      )
+    }
+  }
   return pageMessages({
-    messages: projectStructuredItemsToNativeChat(page.items),
+    messages,
     alreadyBounded: false,
     warnings: page.hasOlder ? ['Older journal items were omitted from this page.'] : [],
     limited: page.hasOlder,
@@ -180,7 +203,7 @@ export async function readStructuredWorkerJournal(args: {
     workerState: args.workerState,
     agent: args.agent,
     identityAt,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: args.archived ?? false,
     liveness: args.liveness
@@ -236,7 +259,12 @@ export function readArchivedStructuredJournal(args: {
     args.createdAt
   ])
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > args.archive.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
@@ -252,10 +280,10 @@ export function readArchivedStructuredJournal(args: {
     agent: args.archive.agent,
     // Frozen archives cannot revise under a cursor, so their identity is constant.
     identityAt: () => sourceIdentity,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }
@@ -271,7 +299,7 @@ function pageMessages(input: {
   agent: AgentType
   /** Identity of the prefix below a position; the returned cursor is stamped with its own end. */
   identityAt: (position: number) => string
-  start: number
+  start: number | undefined
   limit: number | undefined
   archived: boolean
   liveness: StructuredWorkerObservation['status']

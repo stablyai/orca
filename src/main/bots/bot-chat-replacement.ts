@@ -1,27 +1,61 @@
-// Closing the Chat a bot's `/new` or agent change replaces. Once it is proven stopped it will never
-// read for its Runs again, so they stop naming it and a later worker ask there is told at once.
+// Closing and replacing a bot's Home Chat (`/new` or agent change): active Runs hand over once
+// durable; finished Runs unbind cleanly.
+import type { Bot, BotAgent } from '../../shared/bot-types'
+import { botOnSetup } from '../../shared/bots/bot-agent-setup'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { restoreGoogleSetupCard } from '../google/google-setup-chat-cards'
+import { googleSetupRuns } from '../google/google-setup-runs'
+import { sameBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOutcome
-} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
+import { findLinkForSession } from '../external-conversations/external-conversation-links'
+import { handOverBotChatToHome } from './bot-side-chat-handover'
 
-type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
+export const closeReplacedBotChat = (runtime: OrcaRuntimeService, sessionId: string) =>
+  closeStructuredAgentSessionChild(sessionId, {
+    evictedBy: 'bot-chat-replaced',
+    runtime,
+    skipBotHandover: true
+  })
 
-export async function closeReplacedBotChat(
+export async function handOverReplacedBotChatRuns(
   runtime: OrcaRuntimeService,
-  sessionId: string,
-  close: (
-    sessionId: string,
-    options: { runtime: OrcaRuntimeService }
-  ) => Promise<Closed> = closeStructuredAgentSessionChild
-): Promise<Closed> {
-  const closed = await close(sessionId, { runtime })
-  if (closed.stopped) {
-    retireChatRuns(runtime, sessionId)
+  bot: Bot,
+  replacedSessionId: string | null,
+  nextSessionId: string,
+  homeOf?: BotHomeOf
+): Promise<void> {
+  if (!replacedSessionId || replacedSessionId === nextSessionId) {
+    return
   }
-  return closed
+  const chatTitle =
+    readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
+  await handOverBotChatToHome(runtime, bot, {
+    sessionIds: [replacedSessionId],
+    chatId: replacedSessionId,
+    chatTitle,
+    reason: 'replaced',
+    targetSessionId: nextSessionId,
+    ...(homeOf ? { homeOf } : {})
+  })
+  // After a handover no Run is bound here; if handover returned early, retire as before.
+  retireChatRuns(runtime, replacedSessionId)
+  if (homeOf) {
+    try {
+      const runs = googleSetupRuns()
+      await runs.load()
+      // A failed decision rolls back to the saved run, whose cards still belong in the new Home.
+      await runs.load(bot.id).catch(() => undefined)
+      const setup = runs.get(bot.id)
+      if (setup?.home && sameBotHome(setup.home, homeOf)) {
+        restoreGoogleSetupCard(nextSessionId, setup)
+      }
+    } catch (error) {
+      console.warn('[bots] failed to restore Google setup in the new Home', error)
+    }
+  }
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */
@@ -36,4 +70,37 @@ export async function dropReplacedChatMail(
       await import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
     await dropUnreadBotRequests(runtime, botId, 'new-chat', replaced)
   }
+}
+
+export function isBotSessionThreadLinked(
+  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'requireStore'>>,
+  sessionId: string
+): boolean {
+  if (runtime.getExternalConversationSeam?.()?.linkForSession(sessionId)) {
+    return true
+  }
+  try {
+    const store = runtime.requireStore?.()
+    return Boolean(store && findLinkForSession(store, sessionId))
+  } catch {
+    return false
+  }
+}
+
+/** The selector native chat resolves a bot's home folder workspace by. */
+export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
+  return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
+}
+
+/** Stops a bot's conversation and removes its tab; its history stays. */
+export const closeBotSession = (
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  evictedBy: 'bot-take-over-refused' | 'bot-request-refused'
+) => closeStructuredAgentSessionChild(sessionId, { evictedBy, runtime })
+
+/** The bot as a chat on `agent` runs it: another agent starts on its own defaults, since the bot's
+ *  launch belongs to its agent. */
+export function botOnAgent(bot: Bot, agent: BotAgent | undefined): Bot {
+  return agent && agent !== bot.agent ? botOnSetup(bot, { agent }) : bot
 }

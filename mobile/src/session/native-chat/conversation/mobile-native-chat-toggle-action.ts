@@ -13,11 +13,10 @@ export function getMobileNativeChatToggleActions(args: {
   tabs: readonly ToggleTab[]
   isTabChatView: (tabId: string) => boolean
   nativeChatTranscriptIsLocalReadable: boolean
-  onClose: () => void
   onToggle: (tabId: string) => void
   t: Translate
 }): ActionSheetAction[] {
-  const { terminalHandle, tabs, isTabChatView, onClose, onToggle } = args
+  const { terminalHandle, tabs, isTabChatView, onToggle } = args
   const tab = terminalHandle
     ? tabs.find((candidate) => candidate.terminal === terminalHandle)
     : null
@@ -33,7 +32,6 @@ export function getMobileNativeChatToggleActions(args: {
         : args.t('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
       icon: isChat ? SquareTerminal : MessageSquare,
       onPress: () => {
-        onClose()
         onToggle(tab.id)
       }
     }

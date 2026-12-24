@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { IssueInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -15,8 +14,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createIssueActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchIssue'> => ({
   fetchIssue: async (repoPath, number, options) => {
     const repo = findRepoForGitHubOwner(get(), options?.repoId, repoPath)
@@ -70,6 +69,13 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
+        if (issue === null && options?.background === true) {
+          // Retain the last shown issue without refreshing fetchedAt so explicit reads still revalidate.
+          const existing = get().issueCache[cacheKey]?.data ?? null
+          if (existing !== null) {
+            return existing
+          }
+        }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
             data: issue,
@@ -83,6 +89,12 @@ export const createIssueActions = (
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
+        if (options?.background === true) {
+          const existing = get().issueCache[cacheKey]?.data ?? null
+          if (existing !== null) {
+            return existing
+          }
+        }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
             data: null,

@@ -3,7 +3,11 @@ import { agentSessionCurrentContextRows } from '../../../../shared/agent-session
 // Include pending prompts and running child work while that evidence still reflects the pre-stop state.
 
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleRoot,
+  CLAUDE_STRUCTURED_HANDLE_NAMESPACE,
+  isAgentSessionProviderHandleInNamespace
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { latestStructuredAgentSessionUserItem } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -233,11 +237,21 @@ export async function structuredAgentSessionWorkingAtStop(input: {
   if (!work || !head) {
     return null
   }
+  const prompts = pendingPrompts(current.items, scope)
+  const claudeQuestionInterrupted =
+    isAgentSessionProviderHandleInNamespace(head.handle, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) &&
+    current.items.some(
+      (item) =>
+        item.body.kind === 'question' &&
+        item.body.resolution.state === 'pending' &&
+        scope.isCurrentItem(item.itemId)
+    )
   const activity: AgentSessionRestartActivity = {
     // Keep lead state separate from child tasks so the resume dialog can distinguish them.
     state: status.mainAgent.state,
-    prompts: pendingPrompts(current.items, scope),
-    tasks: liveTasks(childWork)
+    prompts,
+    tasks: liveTasks(childWork),
+    ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {})
   }
   return {
     sessionId,

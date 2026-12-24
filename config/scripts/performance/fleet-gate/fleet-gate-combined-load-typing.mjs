@@ -74,6 +74,9 @@ export function mergeMainSnapshots(snapshots) {
       n: sum((item) => item.in?.n),
       bytes: sum((item) => item.in?.bytes)
     },
+    ...(snapshots.some((item) => typeof item.chatStatusFrames === 'number')
+      ? { chatStatusFrames: sum((item) => item.chatStatusFrames) }
+      : {}),
     outByChannel: mergeChannelMaps(snapshots.map((item) => item.outByChannel)),
     inByChannel: mergeChannelMaps(snapshots.map((item) => item.inByChannel)),
     stalls100: sum((item) => item.stalls100),

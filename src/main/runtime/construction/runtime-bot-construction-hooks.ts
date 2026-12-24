@@ -6,11 +6,14 @@ import type {
   StructuredMailItemOwner,
   StructuredMailReportItem
 } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
+import type { StructuredAgentSessionHostRequest } from '../agent-session/installation/structured-agent-session-runtime'
 import { RuntimeConstructionServices } from './runtime-construction-services'
 
 /** Bot hooks the construction classes call; later runtime classes implement them. */
 export abstract class RuntimeBotConstructionHooks extends RuntimeConstructionServices {
-  abstract ensureStructuredAgentSessionHost(): Promise<void>
+  abstract ensureStructuredAgentSessionHost(
+    request?: StructuredAgentSessionHostRequest
+  ): Promise<void>
 
   // Group rules for group sessions' mail; read lazily, as the base builds its mail delivery first.
   protected structuredMailOwner?(): Parameters<typeof createStructuredMailboxPointerHost>[0]

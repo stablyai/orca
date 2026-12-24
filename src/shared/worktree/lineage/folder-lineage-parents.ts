@@ -123,15 +123,19 @@ export function readInlineFolderLineage(
   )
 }
 
-/** The record that places a row: its bucket record when that names this row's instance, else the
- * row's own reported edge, else a bucket record that names no instance. */
+/** The record that places a row: its own host-reported edge when present (preserving per-host
+ * folder parents across twin rows), else a bucket record matching this row's instance, else a
+ * bucket record that names no instance. */
 export function pickFolderLineageRecord(
   bucket: WorkspaceLineageEdge | null | undefined,
   row: InlineFolderLineageRow
 ): WorkspaceLineageEdge | null | undefined {
+  const inline = readInlineFolderLineage(row)
+  if (inline) {
+    return inline
+  }
   if (bucket?.childInstanceId && bucket.childInstanceId === row.instanceId) {
     return bucket
   }
-  const inline = readInlineFolderLineage(row)
   return inline !== undefined ? inline : bucket
 }

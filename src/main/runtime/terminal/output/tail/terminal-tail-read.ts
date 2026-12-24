@@ -3,6 +3,7 @@ import type {
   RuntimeTerminalRowMetadata,
   RuntimeTerminalState
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
@@ -38,7 +39,7 @@ function trimTerminalPreviewToCharacterBudget(
 
   let slicedFirstLine = false
   if (tail.length > 0 && totalCharacters > characterBudget) {
-    tail[0] = tail[0].slice(totalCharacters - characterBudget)
+    tail[0] = sliceFromCodeUnitStart(tail[0], totalCharacters - characterBudget)
     slicedFirstLine = true
   }
 

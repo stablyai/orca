@@ -5,6 +5,8 @@ import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remo
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { WslOrcadIncumbent } from './wsl-orcad-incumbent'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import { retryableConnectFailure } from '../host-lifecycle/wsl-host-connect-failure'
 
 const { stopIncumbent, wakeStoppedManagedOrcad } = vi.hoisted(() => ({
   stopIncumbent: vi.fn(),
@@ -18,8 +20,22 @@ vi.mock('../../managed-server/activation/orcad-activation-lock', () => ({
 vi.mock('../../managed-server/activation/orcad-activation-record-store', () => ({
   readOrcadActivationRecord: async () => ({ active: '1.4.269' })
 }))
-vi.mock('../../managed-server/lifecycle/orcad-managed-remote-stop', () => ({
-  readRemoteOrcadManagedStopTarget: async () => ({ state: 'ready', context: {} })
+vi.mock(import('../../managed-server/lifecycle/orcad-managed-remote-stop'), async (original) => ({
+  ...(await original()),
+  readRemoteOrcadManagedStopTarget: async () => ({
+    state: 'ready',
+    fencedManagedStop: true,
+    context: {
+      version: '1.4.269',
+      runtimeId: 'test-runtime',
+      instance: {
+        pid: 1,
+        startedAtMs: 2000,
+        nonce: 'test-start',
+        lockPath: '/home/qa/.orca/orcad.lock'
+      }
+    }
+  })
 }))
 vi.mock('../../managed-server/lifecycle/orcad-rollback-terminal-barrier', () => ({
   stopIncumbentBehindTerminalBarrier: stopIncumbent
@@ -43,7 +59,7 @@ function relaunch(census: OrcadTerminalCensus, recounted: OrcadTerminalCensus = 
   const incumbent: WslOrcadIncumbent = {
     census,
     readiness: null,
-    recount: async () => recounted,
+    recount: async () => ({ ...recounted, admissionClosedUntil: 60_000 }),
     releaseAdmission: async () => {}
   }
   // Restarts are remembered per environment for the session; keep cases independent.
@@ -110,5 +126,19 @@ describe('relaunchAsWslHost', () => {
     })
     expect(stopIncumbent).not.toHaveBeenCalled()
     expect(wakeStoppedManagedOrcad).not.toHaveBeenCalled()
+  })
+
+  // The restart's wake met an interrupted activation whose relaunch the slot guard refused for
+  // good: the typed refusal reaches the reconnect ladder, which stops on it.
+  it('rethrows a lasting slot-guard refusal from the restart typed', async () => {
+    const lasting = new OrcadLaunchBlockedError('S2', false, { context: 'recovery' })
+    wakeStoppedManagedOrcad.mockResolvedValue({
+      outcome: 'recovery-refused',
+      reason: lasting.message,
+      launchBlocked: lasting
+    })
+    const error = await relaunch(IDLE).catch((caught: unknown) => caught)
+    expect(error).toBe(lasting)
+    expect(retryableConnectFailure('Ubuntu', error)).toBe(lasting)
   })
 })

@@ -12,6 +12,11 @@ import { terminalMouseEncodingRestoreAnsi } from '@/lib/pane-manager/terminal-pr
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type PaneSerializerRegister = {
+  registerPaneSerializerFor: (ptyId: string) => void
+  replayWriteQueue: Promise<void>
+}
+
 export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void {
   session.registerPaneSerializerFor = (ptyId: string): void => {
     // Ignore disposed StrictMode mounts whose spawn resolved late; stale serializer registration could shadow the live xterm’s owner token.
@@ -65,13 +70,16 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
         clear: () => {
           session.deps.invalidateRetainedInlineScrollback(session.pane.leafId)
           session.clearHiddenOutputRestoreState()
+          session.streamPosition.invalidate()
           discardTerminalOutput(session.pane.terminal)
           clearTerminalScrollbackAndFollowOutput(session.pane.terminal)
         },
-        resetInputModes: () =>
+        resetInputModes: () => {
+          session.streamPosition.invalidate({ grounded: true })
           session.writeInputModeGround(
             buildProcessBoundaryGround({ keepFocusReporting: session.isNativeWindowsConpty })
           )
+        }
       }
     )
     const unregisterTitleSource = registerPtyTitleSource(ptyId, (handler) =>

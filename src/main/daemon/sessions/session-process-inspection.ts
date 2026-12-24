@@ -5,18 +5,22 @@ import type {
   SubprocessHandle
 } from './session-subprocess-handle'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { SessionFocusReport } from './session-focus-report'
 import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
+import { assertSessionInputOpen } from './session-input-path'
 
 export abstract class SessionProcessInspection {
+  abstract readonly sessionId: string
   /** Main's launch note for this process; Session feeds it the output that can retire it. */
   readonly launchNote = new SessionLaunchNote()
 
   readonly processNameIsSpawnFile: boolean
   readonly shellIsRootChild: boolean
 
+  protected readonly focusReport = new SessionFocusReport()
   protected readonly repaintNudge = new SessionRepaintNudge()
   protected abstract readonly recoveryBarrier: TerminalShellRecoveryBarrier
   /** PTY output chunks seen, so idle-shell proofs can tell whether the pane printed since. */
@@ -35,8 +39,17 @@ export abstract class SessionProcessInspection {
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
 
+  get hasRustPtyBacking(): boolean {
+    return this.subprocess.rustPtyMeta !== undefined
+  }
+
+  /** A Rust PTY whose shell runs in a job, so job membership can show its agent exiting. */
+  get hasRustPtyJob(): boolean {
+    return this.subprocess.rustPtyMeta?.hasJob === true
+  }
+
   /** A PTY job result of unavailable does not prove child exit. */
-  terminateOwnedTree(): JobTerminationOutcome {
+  terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome> {
     return this.subprocess.terminateOwnedTree()
   }
 
@@ -78,8 +91,12 @@ export abstract class SessionProcessInspection {
     return this.subprocess.shellPath
   }
 
-  confirmShellForeground(): Promise<boolean> {
-    return this.recoveryBarrier.confirmOwnerSettled()
+  /** The barrier restores 'shell' only after it proves a full-screen or mode-armed exit; a plain command leaves it revoked, so ask the host. */
+  async confirmShellForeground(): Promise<boolean> {
+    return (
+      (await this.recoveryBarrier.confirmOwnerSettled()) ||
+      ((await this.subprocess.confirmShellForeground?.('idle')) ?? false)
+    )
   }
 
   getCommandActivity(
@@ -99,7 +116,17 @@ export abstract class SessionProcessInspection {
     return this._lastActivityAt
   }
 
+  async prepareInput(): Promise<void> {
+    assertSessionInputOpen(this)
+    await this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) => {
+      this.subprocess.write(data)
+      assertSessionInputOpen(this)
+    })
+    assertSessionInputOpen(this)
+  }
+
   protected noteOutput(): void {
+    this.focusReport.finishGain()
     this._outputChunks += 1
     this._lastActivityAt = Date.now()
   }
@@ -119,9 +146,25 @@ export abstract class SessionProcessInspection {
     this.lastInputAt = this._lastActivityAt = Date.now()
   }
 
+  /** True when the PTY backend exposes a live kernel foreground-group read (sync or async). */
+  get hasLiveForegroundGroupReader(): boolean {
+    return (
+      this.subprocess.readForegroundGroup !== undefined ||
+      this.subprocess.readForegroundGroupAsync !== undefined
+    )
+  }
+
   /** The PTY's foreground process group (tcgetpgrp); undefined where the master cannot say. */
   readForegroundGroup(): number | null | undefined {
     return this.subprocess.readForegroundGroup?.()
+  }
+
+  /** Live foreground process group (tcgetpgrp), preferring async bridge query for Rust-backed PTYs. */
+  readForegroundGroupAsync(): Promise<number | null | undefined> {
+    if (this.subprocess.readForegroundGroupAsync) {
+      return this.subprocess.readForegroundGroupAsync()
+    }
+    return Promise.resolve(this.subprocess.readForegroundGroup?.())
   }
 
   observeForeground(): Promise<TerminalForegroundSample> {
@@ -150,7 +193,10 @@ export abstract class SessionProcessInspection {
     return this.subprocess.foregroundAgent?.() ?? null
   }
 
-  async confirmForegroundProcess(context?: { decision?: boolean }): Promise<string | null> {
+  async confirmForegroundProcess(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null> {
     return (
       this.subprocess.confirmForegroundProcess?.(context) ?? this.subprocess.getForegroundProcess()
     )

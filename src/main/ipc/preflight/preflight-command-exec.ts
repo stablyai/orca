@@ -3,23 +3,21 @@ import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import { promisify } from 'node:util'
-import { buildPosixCommandPathLookupScript } from '../../../shared/shell/command-resolution/posix-command-path-lookup'
 import { getSystemCliInstallDirectories } from '../../../shared/shell/command-resolution/system-cli-install-dirs'
 import { runProcess } from '@orca/process-host'
 import {
   beginLocalCommandSelection,
   isCommandOnLocalPath,
   listLocalCommandPaths
-} from '../command-path/command-path-resolver'
+} from '../../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
+import { withWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
 import { runPreflightCommandInWsl } from './preflight-wsl-command'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 
 const execFileAsync = promisify(execFile)
 export const PREFLIGHT_COMMAND_TIMEOUT_MS = 5000
-const WSL_COMMAND_PATH_SENTINEL = '__ORCA_PREFLIGHT_COMMAND_PATH__'
-
 export type PreflightCommandResult = { stdout: string; stderr: string }
 
 async function withPreflightTimeout<T>(
@@ -50,19 +48,23 @@ async function withPreflightTimeout<T>(
   }
 }
 
-/** Reject execution failures; callers must distinguish them from absence (docs/reference/wsl-probe-failure-semantics.md). */
+/** Reject execution failures; callers must distinguish them from absence. */
 export async function execLocalPreflightCommandOrThrow(
   command: string,
   args: string[],
   options: {
     env?: NodeJS.ProcessEnv
+    extraEnv?: Record<string, string>
     timeoutMs?: number
     terminationBarrier?: boolean
     // For probes that call a network API (e.g. `gh`/`glab auth status`), which need the Settings proxy.
     configuredProxy?: boolean
   } = {}
 ): Promise<PreflightCommandResult> {
-  const baseEnv = options.env ?? buildLocalPreflightEnv()
+  const defaultEnv = options.env ?? (await buildLocalPreflightEnv())
+  const baseEnv = options.extraEnv
+    ? { ...(defaultEnv ?? process.env), ...options.extraEnv }
+    : defaultEnv
   const env = options.configuredProxy ? withConfiguredProxyEnv(baseEnv) : baseEnv
   const timeoutMs = options.timeoutMs ?? PREFLIGHT_COMMAND_TIMEOUT_MS
   // Node cannot execFile a batch shim; the shared runner handles its argv safely.
@@ -99,7 +101,7 @@ export async function execLocalPreflightCommandOrThrow(
   return withPreflightTimeout(command, commandPromise, timeoutMs)
 }
 
-// Unreachable distros and absent commands both reject; see docs/reference/wsl-probe-failure-semantics.md.
+// Unreachable distros and absent commands both reject.
 export async function execCommandInWslOrThrow(
   target: WslPreflightTarget,
   command: string
@@ -156,18 +158,25 @@ async function localProbeCandidates(
 }
 
 /** Try only version probes; authentication must stay on the selected binary. */
-export async function findRunnableLocalCommand(command: string): Promise<LocalCommandProbe> {
+export async function findRunnableLocalCommand(
+  command: string,
+  options: { terminationBarrier?: boolean } = {}
+): Promise<LocalCommandProbe> {
   const publishSelection = beginLocalCommandSelection(command)
-  const result = await probeRunnableLocalCommand(command)
+  const result = await probeRunnableLocalCommand(command, options.terminationBarrier === true)
   await publishSelection(result.status === 'available' ? result.binary : null)
   return result
 }
 
-async function probeRunnableLocalCommand(command: string): Promise<LocalCommandProbe> {
-  const env = buildLocalPreflightEnv()
+async function probeRunnableLocalCommand(
+  command: string,
+  terminationBarrier: boolean
+): Promise<LocalCommandProbe> {
+  const env = await buildLocalPreflightEnv()
+  const discoveryEnv = withWindowsDiscoveryPath(env)
   const explicit = command.includes('/') || (process.platform === 'win32' && command.includes('\\'))
   // An explicit path is the user's selection, even when it cannot run.
-  const candidates = explicit ? [] : await localProbeCandidates(command, env)
+  const candidates = explicit ? [] : await localProbeCandidates(command, discoveryEnv)
   const probes = candidates.length ? candidates.slice(0, PREFLIGHT_LOCAL_PROBE_LIMIT) : [command]
   const deadline = Date.now() + PREFLIGHT_COMMAND_TIMEOUT_MS
   let recoveryDeadline: number | undefined
@@ -185,7 +194,7 @@ async function probeRunnableLocalCommand(command: string): Promise<LocalCommandP
       await execLocalPreflightCommandOrThrow(binary, ['--version'], {
         env,
         timeoutMs,
-        ...(probes.length > 1 ? { terminationBarrier: true } : {})
+        ...(terminationBarrier || probes.length > 1 ? { terminationBarrier: true } : {})
       })
       return { status: 'available', binary }
     } catch (error) {
@@ -200,7 +209,9 @@ async function probeRunnableLocalCommand(command: string): Promise<LocalCommandP
         error !== null &&
         'code' in error &&
         error.code === 'ENOENT' &&
-        !(await isCommandOnLocalPath(explicit ? path.resolve(command) : command, { env }))
+        !(await isCommandOnLocalPath(explicit ? path.resolve(command) : command, {
+          env: discoveryEnv
+        }))
       ) {
         return { status: 'absent' }
       }
@@ -225,41 +236,6 @@ export async function isCommandAvailable(
   try {
     await execCommandInWslOrThrow(wslTarget, `${quotePosixShell(command)} --version`)
     return true
-  } catch {
-    return false
-  }
-}
-
-export async function isCommandOnPath(
-  command: string,
-  wslTarget?: WslPreflightTarget
-): Promise<boolean> {
-  if (!wslTarget) {
-    // Filesystem PATH lookup avoids privilege-gated per-agent where/which spawns (#9297).
-    return isCommandOnLocalPath(command, { env: buildLocalPreflightEnv() })
-  }
-  try {
-    // Require an executable, excluding shell aliases and functions.
-    const { stdout } = await execCommandInWslOrThrow(
-      wslTarget,
-      [
-        // Match agent detection by skipping Windows interop binaries during the PATH walk.
-        buildPosixCommandPathLookupScript(
-          { kind: 'literal', value: command },
-          { skipWindowsMountDirs: true }
-        ),
-        'if [ -n "$resolved" ]; then',
-        `printf '${WSL_COMMAND_PATH_SENTINEL}%s\\n' "$resolved"`,
-        'fi'
-      ].join('\n')
-    )
-    // Why: WSL startup chatter can contain unrelated absolute paths.
-    return stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.startsWith(WSL_COMMAND_PATH_SENTINEL))
-      .map((line) => line.slice(WSL_COMMAND_PATH_SENTINEL.length))
-      .some((line) => path.posix.isAbsolute(line))
   } catch {
     return false
   }

@@ -2,6 +2,8 @@ import {
   createGitBashConsoleCapacityDetector,
   type GitBashConsoleCapacityDetector
 } from '../../../../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
+import type { WslDistroNotFoundDetector } from '../../../../../../shared/terminal/pty/lifecycle/wsl-distro-not-found-output'
+import { createPaneWslDistroNotFoundDetector } from '../lifecycle/pane-wsl-distro-not-found'
 import type { PtyPaneStartup } from './pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -38,19 +40,34 @@ export class TerminalLaunchInputAttempt {
   }
 }
 
+export type ProcessExitState = {
+  startup: PtyPaneStartup
+  detector: GitBashConsoleCapacityDetector | undefined
+  wslDistroNotFound: WslDistroNotFoundDetector | undefined
+  inputAttempt: TerminalLaunchInputAttemptOwner
+}
+
+export type TerminalLaunchInputAttemptMembers = {
+  pendingLaunchInputAttempt: TerminalLaunchInputAttemptOwner | null
+  createProcessExitState: (startup: PtyPaneStartup) => ProcessExitState
+  currentProcessExitState: ProcessExitState
+  processExitStateByPtyId: Map<string, ProcessExitState>
+  bindProcessExitState: (ptyId: string, rotatedPtyId?: string) => void
+  noteTerminalInputForPty: (ptyId: string | null | undefined) => void
+}
+
 export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession): void {
-  type ProcessExitState = {
-    startup: PtyPaneStartup
-    detector: GitBashConsoleCapacityDetector
-    inputAttempt: TerminalLaunchInputAttemptOwner
-  }
   session.pendingLaunchInputAttempt =
     session.deps.launchInputAttempt ?? new TerminalLaunchInputAttempt().claim()
   session.createProcessExitState = (startup: PtyPaneStartup): ProcessExitState => {
     session.pendingLaunchInputAttempt ??= new TerminalLaunchInputAttempt().claim()
     return {
       startup,
-      detector: createGitBashConsoleCapacityDetector(),
+      detector:
+        session.isNativeWindowsConpty && session.runtimeEnvironmentId === null
+          ? createGitBashConsoleCapacityDetector()
+          : undefined,
+      wslDistroNotFound: createPaneWslDistroNotFoundDetector(session.projectRuntime),
       inputAttempt: session.pendingLaunchInputAttempt
     }
   }
@@ -78,7 +95,7 @@ export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession
     ) {
       return
     }
-    const inputAttempt: TerminalLaunchInputAttemptOwner | undefined =
+    const inputAttempt: TerminalLaunchInputAttemptOwner | null | undefined =
       ptyId === null || ptyId === undefined
         ? session.pendingLaunchInputAttempt
         : session.processExitStateByPtyId.get(ptyId)?.inputAttempt

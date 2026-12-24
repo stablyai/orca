@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -168,9 +169,10 @@ export function useWorkerAutoClose(
     if (!ticking) {
       return
     }
-    setNowMs(Date.now())
-    const interval = setInterval(() => setNowMs(Date.now()), 1_000)
-    return () => clearInterval(interval)
+    return installWindowVisibilityInterval({
+      run: () => setNowMs(Date.now()),
+      intervalMs: 1_000
+    })
   }, [ticking])
 
   const keepOpen = useCallback(() => {

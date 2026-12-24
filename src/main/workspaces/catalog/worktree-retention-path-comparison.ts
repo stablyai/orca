@@ -1,7 +1,7 @@
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { worktreePathComparisonKey } from './worktree-path-comparison-key'
 
-function isAscii(value: string): boolean {
+export function isAscii(value: string): boolean {
   for (let index = 0; index < value.length; index++) {
     if (value.charCodeAt(index) > 0x7f) {
       return false
