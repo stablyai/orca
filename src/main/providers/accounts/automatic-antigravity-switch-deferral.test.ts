@@ -240,6 +240,36 @@ it('ends a long wait with could-not-check and leaves the cut open for a later tu
   await busy
 })
 
+it('reports could-not-check when the third busy commit ends a second hop', async () => {
+  let busy = false
+  let read: Promise<unknown> | undefined
+  const h = await createAgyHarness(root, {
+    onFlushState: () => {
+      if (busy) {
+        read ??= h.service.readCurrentAccount()
+      }
+    }
+  })
+  const cut = await h.makeCut('busy-hop', 'a', 'gemini-4-neon-high')
+  expect(await h.runSwitch([cut])).toMatchObject({ movedTo: 'b@example.invalid' })
+  const onward = {
+    accountId: 'b',
+    signedOutAt: NOW,
+    cause: 'quota' as const,
+    resetsAt: NOW + 60_000
+  }
+  const hop = { ...cut, launchedAccountId: 'b', onward }
+  busy = true
+  for (const at of [0, 10_000, 20_000]) {
+    read = undefined
+    const result = await h.runSwitch([hop], NOW + at)
+    expect(read).toBeDefined()
+    await read
+    expect(result).toEqual(at < 20_000 ? { reasons: [], deferred: [hop] } : undefined)
+  }
+  expect(h.stops).toEqual(['could-not-check', 'could-not-check', 'could-not-check'])
+})
+
 it('rolls back and defers when account work starts mid-selection', async () => {
   let started: Promise<unknown> | undefined
   const h = await createAgyHarness(root, {

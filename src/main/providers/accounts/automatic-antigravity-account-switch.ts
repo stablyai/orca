@@ -258,9 +258,7 @@ export async function switchAntigravityAfterLimit(
         current,
         swallows: run.swallows,
         service,
-        stop:
-          input.stop &&
-          ((reason) => input.stop?.(run.keychainBlocked() ? 'could-not-check' : reason)),
+        stop: input.stop && ((reason) => input.stop?.(run.blocked() ? 'could-not-check' : reason)),
         commitAtCut: input.commitAtCut,
         onSettingsUpdated: (next) => (settings = next),
         deps
