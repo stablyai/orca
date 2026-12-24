@@ -99,7 +99,12 @@ export class PairedRuntimeBrowserClientHost {
         )
       },
       onCommandResultSettled: (command, result) => {
-        this.preReadyPopupCloses.handleCommandSettled(this.authority, command, result)
+        this.preReadyPopupCloses.handleCommandSettled(
+          this.authority,
+          command,
+          result,
+          options.getPopupInventory?.()
+        )
         options.onCommandResultSettled?.(command, result)
       },
       onTransportLost: options.onTransportLost,
@@ -174,14 +179,14 @@ export class PairedRuntimeBrowserClientHost {
     return this.lease.sendHostRequest(BROWSER_CLIENT_PAGE_METADATA_METHOD, params, timeoutMs)
   }
 
-  sendPopupStateRequest(
+  async sendPopupStateRequest(
     params: unknown,
     timeoutMs: number
   ): Promise<RuntimeRpcResponse<unknown> | null> {
     if (!this.popupStateNegotiated) {
-      return Promise.resolve(null)
+      return null
     }
-    return this.lease.sendHostRequest(BROWSER_CLIENT_POPUP_STATE_METHOD, params, timeoutMs)
+    return await this.lease.sendHostRequest(BROWSER_CLIENT_POPUP_STATE_METHOD, params, timeoutMs)
   }
 
   refreshPageInventory(): Promise<void> {

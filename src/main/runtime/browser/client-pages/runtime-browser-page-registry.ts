@@ -255,7 +255,8 @@ export class RuntimeBrowserPageRegistry {
     })
     this.pages.set(browserPageId, next)
     // A profile switch or placement replacement drops ephemeral popups from the old guest/generation.
-    if (!sameRuntimeBrowserPlacement(current.placement, placement)) {
+    const placementChanged = !sameRuntimeBrowserPlacement(current.placement, placement)
+    if (placementChanged || current.browserProfileId !== next.browserProfileId) {
       this.popups.retireForOpener(browserPageId)
     }
     return next

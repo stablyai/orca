@@ -1,4 +1,8 @@
 import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
+import {
+  sameRuntimeBrowserPlacement,
+  type RuntimeBrowserClientPlacement
+} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import { BrowserError } from '../../../browser/browser-error'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type {
@@ -101,6 +105,28 @@ export type PopupSyncStoreHooks = {
   ): boolean
 }
 
+type AdoptedOpenerBinding = Readonly<{
+  previousPageHostGeneration: number
+  placement: RuntimeBrowserClientPlacement
+  browserProfileId: string
+  executionHostKey: string
+  workspaceId: string
+  pairedDeviceId?: string
+}>
+
+function sameAdoptedOpenerBinding(
+  opener: RuntimeBrowserClientPage,
+  adopted: AdoptedOpenerBinding
+): boolean {
+  return (
+    sameRuntimeBrowserPlacement(opener.placement, adopted.placement) &&
+    opener.browserProfileId === adopted.browserProfileId &&
+    opener.executionHostKey === adopted.executionHostKey &&
+    opener.workspaceId === adopted.workspaceId &&
+    opener.pairedDeviceId === adopted.pairedDeviceId
+  )
+}
+
 export function createRuntimeBrowserClientPopupAttachSync(
   hooks: PopupSyncStoreHooks,
   browserHostClientId: string,
@@ -111,11 +137,14 @@ export function createRuntimeBrowserClientPopupAttachSync(
     browserHostGeneration,
     liveMutations: new Map()
   }
-  const adoptedPreviousGenerationByOpener = new Map<string, number>()
+  const adoptedByOpener = new Map<string, AdoptedOpenerBinding>()
   hooks.activeAttachSyncs.add(state)
   let finished = false
   return {
     adoptOpener: (openerBrowserPageId, previousPageHostGeneration, snapshots) => {
+      if (finished) {
+        return
+      }
       const opener = hooks.pages.get(openerBrowserPageId)
       if (
         !opener ||
@@ -124,7 +153,14 @@ export function createRuntimeBrowserClientPopupAttachSync(
       ) {
         return
       }
-      adoptedPreviousGenerationByOpener.set(openerBrowserPageId, previousPageHostGeneration)
+      adoptedByOpener.set(openerBrowserPageId, {
+        previousPageHostGeneration,
+        placement: opener.placement,
+        browserProfileId: opener.browserProfileId,
+        executionHostKey: opener.executionHostKey,
+        workspaceId: opener.workspaceId,
+        pairedDeviceId: opener.pairedDeviceId
+      })
       applyAdoptedSnapshots(
         hooks,
         opener,
@@ -144,21 +180,25 @@ export function createRuntimeBrowserClientPopupAttachSync(
           page.placement.browserHostClientId === browserHostClientId &&
           page.placement.browserHostGeneration === browserHostGeneration
         ) {
-          syncForOpener(
-            hooks,
-            page,
-            snapshots,
-            state.liveMutations,
-            adoptedPreviousGenerationByOpener.get(page.browserPageId)
-          )
+          const adopted = adoptedByOpener.get(page.browserPageId)
+          const adoptedPreviousGeneration =
+            adopted && sameAdoptedOpenerBinding(page, adopted)
+              ? adopted.previousPageHostGeneration
+              : undefined
+          if (adopted && adoptedPreviousGeneration === undefined) {
+            adoptedByOpener.delete(page.browserPageId)
+          }
+          syncForOpener(hooks, page, snapshots, state.liveMutations, adoptedPreviousGeneration)
         }
       }
+      adoptedByOpener.clear()
     },
     cancel: () => {
       if (finished) {
         return
       }
       finished = true
+      adoptedByOpener.clear()
       hooks.activeAttachSyncs.delete(state)
     }
   }
@@ -197,6 +237,7 @@ function syncForOpener(
   adoptedPreviousGeneration?: number
 ): void {
   const keepRemoteIds = new Set<string>()
+  const matchingSnapshots: BrowserClientPopupStateSnapshot[] = []
   for (const snapshot of snapshots) {
     const matchesGeneration =
       snapshot.openerPageHostGeneration === opener.placement.pageHostGeneration ||
@@ -208,6 +249,7 @@ function syncForOpener(
       !hooks.pages.has(snapshot.browserPageId)
     ) {
       keepRemoteIds.add(snapshot.browserPageId)
+      matchingSnapshots.push(snapshot)
     }
   }
   for (const popup of hooks.popups.values()) {
@@ -215,14 +257,18 @@ function syncForOpener(
       continue
     }
     const key = remotePopupKey(opener.browserPageId, popup.remotePopupPageId)
-    if (!keepRemoteIds.has(popup.remotePopupPageId) && !liveMutations.has(key)) {
+    const matchesOpener =
+      sameRuntimeBrowserPlacement(popup.placement, opener.placement) &&
+      popup.browserProfileId === opener.browserProfileId &&
+      popup.executionHostKey === opener.executionHostKey
+    if (
+      !matchesOpener ||
+      (!keepRemoteIds.has(popup.remotePopupPageId) && !liveMutations.has(key))
+    ) {
       hooks.removePopup(popup)
     }
   }
-  for (const snapshot of snapshots) {
-    if (!keepRemoteIds.has(snapshot.browserPageId)) {
-      continue
-    }
+  for (const snapshot of matchingSnapshots) {
     const liveRev = liveMutations.get(remotePopupKey(opener.browserPageId, snapshot.browserPageId))
     if (liveRev !== undefined && liveRev >= snapshot.revision) {
       continue
