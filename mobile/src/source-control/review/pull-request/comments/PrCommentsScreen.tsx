@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
+import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
-import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
+import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -31,14 +31,13 @@ import { PrThreadRow, type PrAskToFix } from './PrThreadRow'
 import { usePrThreadActions } from './use-mobile-pr-comment-actions'
 import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
+import { COMMENT_PAGE, PrCommentRows } from './PrCommentRows'
+import { useOwnPostInView } from './use-own-post-in-view'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 
 type CommentsFilter = 'unresolved' | 'all'
-// Each row parses Markdown; page so a long timeline cannot stall the JS thread.
-const COMMENT_PAGE = 12
 
 export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: ScreenProps) {
   const styles = useThemedStyles(stylesSheet)
@@ -89,8 +88,11 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
   const resolved = filter === 'all' ? groups.filter(isResolvedGroup).filter(notBot) : []
-  const openPage = visibleWithOverflow(open, limit)
-  const resolvedPage = visibleWithOverflow(resolved, resolvedLimit)
+  const last = open.at(-1)
+  const { scrollRef, isSincePost, send, onLastLayout } = useOwnPostInView(
+    groups.map(getPRCommentGroupId),
+    last && getPRCommentGroupId(last)
+  )
   const { commentActions } = tab
   const provider = data?.provider ?? tab.provider ?? 'github'
   const isGitLab = provider === 'gitlab'
@@ -142,7 +144,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       : (groups.find((group) => getPRCommentGroupId(group) === openThreadId) ?? null)
   const row = (group: PRCommentGroup) => (
     <PrThreadRow
-      key={getPRCommentGroupId(group)}
       group={group}
       actions={rowActions}
       botAuthorOverrides={tab.botAuthorOverrides}
@@ -159,6 +160,14 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const pickFilter = (value: CommentsFilter) => {
     setLimit(COMMENT_PAGE)
     setFilter(value)
+  }
+  const postComment = async (body: string) => {
+    const posted = await send(() => commentActions.addRootComment(body))
+    if (posted) {
+      // The unresolved list holds only review threads, so it would hide the new comment.
+      setFilter('all')
+    }
+    return posted
   }
   const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
@@ -232,7 +241,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
                 submitting={commentActions.isRootBusy}
                 draftKey={commentActions.draftKey(null)}
-                onSubmit={commentActions.addRootComment}
+                onSubmit={postComment}
                 inline
               />
             ) : null}
@@ -255,7 +264,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           )}
           onRetry={() => tab.refetch({ includeDetails: true })}
         />
-      ) : openPage.visible.length === 0 && resolved.length === 0 ? (
+      ) : open.length === 0 && resolved.length === 0 ? (
         <MobileStateView
           icon={MessageCircle}
           title={
@@ -274,17 +283,24 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
         />
       ) : (
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
         >
-          {openPage.visible.map(row)}
-          {openPage.hiddenCount > 0 ? (
-            <ShowMore
-              count={Math.min(openPage.hiddenCount, COMMENT_PAGE)}
-              onPress={() => setLimit((value) => value + COMMENT_PAGE)}
-            />
-          ) : null}
+          <PrCommentRows
+            groups={open}
+            row={row}
+            limit={limit}
+            setLimit={setLimit}
+            keep={(group) => isSincePost(getPRCommentGroupId(group))}
+            onLastLayout={onLastLayout}
+            onShowAll={
+              filter === 'unresolved' && groups.some((g) => !isUnresolvedThread(g) && notBot(g))
+                ? () => pickFilter('all')
+                : undefined
+            }
+          />
           {resolved.length > 0 ? (
             <View>
               <SectionHeader
@@ -293,11 +309,12 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 expanded={showResolved}
                 onToggle={() => setShowResolved((value) => !value)}
               />
-              {showResolved ? resolvedPage.visible.map(row) : null}
-              {showResolved && resolvedPage.hiddenCount > 0 ? (
-                <ShowMore
-                  count={Math.min(resolvedPage.hiddenCount, COMMENT_PAGE)}
-                  onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
+              {showResolved ? (
+                <PrCommentRows
+                  groups={resolved}
+                  row={row}
+                  limit={resolvedLimit}
+                  setLimit={setResolvedLimit}
                 />
               ) : null}
             </View>
@@ -375,22 +392,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
 }
 
-function ShowMore({ count, onPress }: { count: number; onPress: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.showMoreButton, pressed && pressedStyle]}
-    >
-      <Text style={styles.showMore}>
-        {t('pullRequest.commentsSection.showMore', 'Show {{count}} more', { count })}
-      </Text>
-    </Pressable>
-  )
-}
-
 function isUnresolvedThread(group: PRCommentGroup): boolean {
   return group.kind === 'thread' && group.root.isResolved !== true
 }
@@ -405,9 +406,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   error: { ...type.footnote, color: colors.statusRed },
   // A host that can't start agents: a quiet fact at the list's end, not an error.
   footnote: { ...type.footnote, color: colors.textMuted },
-  showMoreButton: { minHeight: 44, justifyContent: 'center' },
   notice: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  showMore: { ...type.buttonCompact, color: colors.textPrimary, textAlign: 'center' },
   composerBar: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
