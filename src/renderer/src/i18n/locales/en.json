@@ -26144,7 +26144,9 @@
         "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
-        "backgroundCompactionSearchContext": "context"
+        "backgroundCompactionSearchContext": "context",
+        "codeWrapTitle": "Wrap lines in code blocks",
+        "codeWrapCopy": "Wrap long lines in chat code blocks by default."
       },
       "voice": {
         "dictationLanguage": {

@@ -124,14 +124,19 @@ export function useNativeChatDisclosure(
   key: string | undefined,
   initialOpen: boolean,
   /** A key prefix whose disclosures open one at a time. */
-  group?: string
+  group?: string,
+  options?: { keepLocalOverrideOnDefaultChange: boolean }
 ): NativeChatDisclosure {
   const store = useContext(NativeChatDisclosureContext)
-  const [local, setLocal] = useState({ key, initialOpen, open: initialOpen })
+  const [local, setLocal] = useState<{ key: typeof key; initialOpen: boolean; open: boolean }>()
   const write = store?.write
   const isStored = key !== undefined && store !== null
   const localOpen =
-    local.key === key && local.initialOpen === initialOpen ? local.open : initialOpen
+    local &&
+    local.key === key &&
+    (local.initialOpen === initialOpen || options?.keepLocalOverrideOnDefaultChange)
+      ? local.open
+      : initialOpen
   const read = () => (isStored ? store.read(key) : undefined)
   const saved = useSyncExternalStore(
     isStored && store.subscribe ? store.subscribe : noSubscription,
