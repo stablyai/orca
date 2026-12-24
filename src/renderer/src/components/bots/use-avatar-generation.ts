@@ -60,7 +60,7 @@ export function useAvatarGeneration(
   { owner, onFailed }: AvatarGenerationOptions
 ): {
   agents: readonly AvatarImageAgentStatus[]
-  /** null while no ready capable agent was found. */
+  /** null while no agent is ready or still checking. */
   agent: AvatarImageAgent | null
   selectAgent: (agent: AvatarImageAgent) => void
   run: AvatarGenerationRun

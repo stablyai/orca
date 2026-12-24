@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { mkdirSync } from 'node:fs'
 import {
   observedExistsSync as existsSync,
@@ -92,5 +93,9 @@ export function backupRealHomeHooksJsonOnce(
   }
   // Backup failure must prevent real-home mutation and retain the managed lane.
   mkdirSync(backupDir, { recursive: true })
-  writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
+  try {
+    writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
+  } catch (error) {
+    rethrowFileWriteError(error, backupPath)
+  }
 }

@@ -39,6 +39,8 @@ export function runWorktreeDeleteWithToast(
   const worktreeId = target.id
   const deleteTarget = { id: worktreeId, hostId: target.executionHostId ?? undefined }
   const removeWorktree = useAppStore.getState().removeWorktree
+  const deleteState = () =>
+    getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
 
   const removeOptions = {
     ...(options.suppressPreservedBranchToast ? { suppressPreservedBranchToast: true } : {}),
@@ -184,10 +186,7 @@ export function runWorktreeDeleteWithToast(
       : {}
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
     const failed = (description: string): void => {
-      const retryState = getDeleteStateForWorktreeHost(
-        deleteTarget,
-        useAppStore.getState().deleteStateByWorktreeId
-      )
+      const retryState = deleteState()
       if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
         void showFailureToast(description, retryState)
         return
@@ -216,7 +215,9 @@ export function runWorktreeDeleteWithToast(
     retryRemoval
       .then((result) => {
         if (!result.ok) {
-          failed(result.error)
+          if (!result.superseded || !deleteState()) {
+            failed(result.error)
+          }
           return
         }
         if (result.replacementCheckoutAtPath) {
@@ -251,11 +252,16 @@ export function runWorktreeDeleteWithToast(
         }
         return true
       }
+      const state = deleteState()
+      if (result.superseded) {
+        if (state) {
+          return false
+        }
+        // A confirmation can clear the mark. Use the plain error fallback without guessing retry actions.
+        throw new Error(result.error)
+      }
       // Settle only after the failure toast shows, as callers report completion on resolve.
-      return showFailureToast(
-        result.error,
-        getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
-      ).then(() => false)
+      return showFailureToast(result.error, state).then(() => false)
     })
     .catch((err: unknown) => {
       toast.error(

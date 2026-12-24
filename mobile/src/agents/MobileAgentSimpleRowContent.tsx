@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
+import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -13,6 +14,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { AgentListSection } from './agent-list-model'
 import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
 import { useAgentAge } from './presentation/AgentRelativeTime'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 
 /** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
 export function MobileAgentSimpleRowContent(props: {
@@ -23,6 +25,7 @@ export function MobileAgentSimpleRowContent(props: {
   onToggleWorkers: () => void
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
+  feedPlace?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -43,7 +46,7 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer)
+  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedPlace)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -165,7 +168,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A chat or request stops well short of the age, so long ones don't run the width of the row.
-  whereCapped: { maxWidth: '70%' },
+  whereCapped: { maxWidth: '80%' },
   age: {
     ...type.meta,
     marginLeft: 'auto',
@@ -202,19 +205,35 @@ export type SimpleSessionLines = {
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
-  computer: string | null
+  computer: string | null,
+  feedPlace?: boolean
 ): SimpleSessionLines {
-  const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
+  const at = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
+  // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
+  const placeBy = (detail: string | null) => (feedPlace || !detail ? at : null)
   if (row.entry.bot) {
-    const detail = botLatestRequestLine(row.entry.agent) || null
-    return { title: row.title, chatTitle: true, detail, place }
+    const { agent } = row.entry
+    const detail =
+      botLatestRequestLine(agent) || agent.lastAssistantMessage?.trim().split('\n')[0] || null
+    return {
+      title: row.title,
+      chatTitle: true,
+      detail: detail && markdownPreviewLine(detail),
+      place: placeBy(detail)
+    }
   }
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
-    const detail = row.title === workspace ? null : row.title
-    return { title: workspace, chatTitle: false, detail, place }
+    const chat = row.title === workspace ? null : row.title
+    const detail = (feedPlace ? row.entry.repo : chat) || null
+    return {
+      title: workspace,
+      chatTitle: false,
+      detail: detail && markdownPreviewLine(detail),
+      place: placeBy(detail)
+    }
   }
-  return { title: row.title, chatTitle: true, detail: null, place }
+  return { title: row.title, chatTitle: true, detail: null, place: at }
 }
 
 // A person's request names them when the host knows who ("Ana · …"); an automation's run names the
@@ -222,6 +241,9 @@ export function simpleSessionLines(
 function botLatestRequestLine(agent: AgentListRow['entry']['agent']): string {
   const request = agent.botLatestRequest
   if (request === undefined) {
+    if (isRestartContinuationMessage(agent.prompt.trim())) {
+      return ''
+    }
     return oneLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
   }
   if (request === null) {

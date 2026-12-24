@@ -171,13 +171,13 @@ export const PAIRING_METHODS = [
   defineMethod({
     name: RENEW_PHONE_PASS_METHOD,
     permission: 'device-self',
-    share: 'not-shared',
+    share: SHARE_SELF,
     params: RenewPhonePassParamsSchema,
     handler: async ({ phonePass }, ctx) => {
-      if (!ctx.deviceSelf) {
+      if (!ctx.renewPhonePass) {
         throw new Error('phone_pass_unavailable')
       }
-      return await ctx.deviceSelf.renewPhonePass(phonePass)
+      return await ctx.renewPhonePass(phonePass)
     }
   }),
   defineMethod({

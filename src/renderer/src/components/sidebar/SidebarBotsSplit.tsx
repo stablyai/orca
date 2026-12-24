@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNextSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
@@ -102,10 +102,15 @@ function startUserResize(section: HTMLElement): ResizeStart {
   }
 }
 
-function applySavedCap(section: HTMLElement): void {
+/** Gives a section its own cap back; one that is folded or fills the sidebar has none. */
+function applySavedCap(section: HTMLElement | undefined): void {
+  if (!section) {
+    return
+  }
   const { sidebarBotsHeight, sidebarThreadsHeight } = useAppStore.getState()
   const threads = section.hasAttribute('data-sidebar-threads-split')
-  applyBotsCap(section, (threads ? sidebarThreadsHeight : sidebarBotsHeight) ?? DEFAULT_CAP)
+  const saved = threads ? sidebarThreadsHeight : sidebarBotsHeight
+  applyBotsCap(section, (isOpen(section) && saved) || DEFAULT_CAP)
 }
 
 /** What a section would take if nothing squeezed it. */
@@ -221,20 +226,28 @@ export function SidebarProjectsListSlot({
  * Flex shrink (not a measured budget) absorbs fixed-row and window changes. */
 export function SidebarBotsSplit({
   projectsCollapsed = false,
+  projectsHidden = false,
+  standalone = false,
   projectsFirst = false,
   children
 }: {
   /** Folded Projects leaves Bots the whole height, with no seam to drag. */
   projectsCollapsed?: boolean
+  projectsHidden?: boolean
+  standalone?: boolean
   projectsFirst?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const savedHeight = useAppStoreKey('sidebarBotsHeight')
-  const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
+  const collapsed = useAppStoreKey(
+    'collapsedGroups',
+    (groups) => groups.has(BOTS_GROUP_KEY) && !standalone
+  )
   return (
     <SidebarSectionSplit
       section="bots"
       savedHeight={savedHeight}
+      hideDivider={projectsHidden}
       collapsed={collapsed}
       projectsCollapsed={projectsCollapsed}
       projectsFirst={projectsFirst}
@@ -248,6 +261,7 @@ export function SidebarSectionSplit({
   section,
   savedHeight,
   collapsed,
+  hideDivider = false,
   projectsCollapsed = false,
   projectsFirst,
   children
@@ -255,6 +269,7 @@ export function SidebarSectionSplit({
   section: 'bots' | 'threads'
   savedHeight: number | null
   collapsed: boolean
+  hideDivider?: boolean
   projectsCollapsed?: boolean
   projectsFirst: boolean
   children: React.ReactNode
@@ -267,14 +282,15 @@ export function SidebarSectionSplit({
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.
   const dragRef = useRef<ResizeStart | null>(null)
 
-  useEffect(
-    () => () => {
-      // Removed mid-drag: the other section must not stay held.
-      const sibling = dragRef.current?.sibling?.section
-      if (sibling && isOpen(sibling)) {
-        applySavedCap(sibling)
-      }
-    },
+  // Removed mid-drag: the other section must not stay held.
+  useEffect(() => () => applySavedCap(dragRef.current?.sibling?.section), [])
+
+  // Stable without the React Compiler too: a new callback would drop the other section's hold on this one.
+  const applyRenderedSize = useCallback(
+    (section: HTMLElement, size: number): void =>
+      dragRef.current
+        ? applyUserResize(section, size, dragRef.current)
+        : applyBotsCap(section, size),
     []
   )
 
@@ -292,10 +308,7 @@ export function SidebarSectionSplit({
       return dragRef.current.height
     },
     measureMaxSize: measureSidebarBotsMaxHeight,
-    applyRenderedSize: (section, size) =>
-      dragRef.current
-        ? applyUserResize(section, size, dragRef.current)
-        : applyBotsCap(section, size),
+    applyRenderedSize,
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
       dragRef.current = null
@@ -321,6 +334,9 @@ export function SidebarSectionSplit({
       height = searching ? resized.offsetHeight : height
     }
     const moved = movedTo !== null && !(searching && height === start.height)
+    if (!openSibling(resized)) {
+      applySavedCap(start.sibling?.section)
+    }
     const siblingHeight = endUserResize(resized, moved)
     if (!moved || height === null) {
       // Nothing moved, or the search floor hid it: put back the saved cap and the opening hold.
@@ -336,11 +352,18 @@ export function SidebarSectionSplit({
     appStoreActions.setSidebarSectionHeights(
       threads ? { threads: height, bots: siblingHeight } : { bots: height, threads: siblingHeight }
     )
-    if (collapsed) {
-      // Folded mid-drag: the height is for when it opens again.
+    if (collapsed || fillsSidebar) {
+      // Folded, or left to fill the sidebar, mid-drag: the height is for later.
       applyBotsCap(resized, cap)
     }
   }
+
+  useLayoutEffect(() => {
+    // Folding an unsized section leaves its cap at 0, so the hook would not clear another drag's hold.
+    if (containerRef.current && !dragRef.current) {
+      applyBotsCap(containerRef.current, cap)
+    }
+  }, [cap, collapsed, fillsSidebar, containerRef])
 
   const startResize = useCallback(
     (event: React.MouseEvent) => {
@@ -368,7 +391,7 @@ export function SidebarSectionSplit({
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
         threads && !collapsed && 'min-h-28',
         threads && projectsFirst && 'mt-auto',
-        projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b',
+        !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
         'has-[>:where([role=status]:not(:empty))]:min-h-22',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
         fillsSidebar ? 'flex-1' : threads ? 'max-h-[35%]' : 'max-h-[40%]'
