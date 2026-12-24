@@ -1,6 +1,5 @@
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 
-import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
@@ -8,11 +7,11 @@ import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-sur
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeTerminalFocus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { terminalHandleTarget, type TerminalHandleTarget } from './terminal-handle-target'
+import { findTerminalHandleTarget } from './terminal-handle-target'
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
@@ -37,11 +36,6 @@ export type ParsedTerminalHandleLink = {
   startIndex: number
   endIndex: number
 }
-
-export type TerminalHandleFocusState = Pick<
-  AppState,
-  'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
->
 
 type TerminalHandleLinkProviderDeps = {
   getTerminal: () => Terminal | null
@@ -106,34 +100,6 @@ function findPrefixedTokenEnd(lineText: string, startIndex: number): number {
   return index
 }
 
-export function findTerminalHandleTarget(
-  handle: string,
-  state: TerminalHandleFocusState,
-  runtimeEnvironmentId?: string | null
-): TerminalHandleTarget | null {
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      const layout = state.terminalLayoutsByTabId[tab.id]
-      for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
-        if (ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)) {
-          return terminalHandleTarget(ptyId, worktreeId, tab.id, leafId)
-        }
-      }
-
-      const tabPtyIds = [tab.ptyId, ...(state.ptyIdsByTabId[tab.id] ?? [])].filter(
-        (ptyId): ptyId is string => Boolean(ptyId)
-      )
-      const matchedPtyId = tabPtyIds.find((ptyId) =>
-        ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)
-      )
-      if (matchedPtyId) {
-        return terminalHandleTarget(matchedPtyId, worktreeId, tab.id, layout?.activeLeafId ?? null)
-      }
-    }
-  }
-  return null
-}
-
 export function focusRendererTerminalHandle(
   handle: string,
   runtimeEnvironmentId?: string | null
@@ -147,20 +113,18 @@ export function focusRendererTerminalHandle(
     return false
   }
 
-  if (target.executionHostId) {
-    store.setActiveWorktree(target.worktreeId, target.executionHostId)
-  } else if (
-    findIndexedWorktreeOwnerForHost(
-      selectWorktreesByRepo(store),
-      target.worktreeId,
-      LOCAL_EXECUTION_HOST_ID
-    )
-  ) {
-    // A local PTY under a remote twin's selection must leave that twin, not reveal its host.
-    store.setActiveWorktree(target.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  }
-  // Re-read after the host selection so reveal keeps it instead of clearing it.
-  revealWorkspaceSurface(useAppStore.getState(), target.worktreeId)
+  // A local PTY under a remote twin's selection must leave that twin, not reveal its host.
+  const localOwner = findIndexedWorktreeOwnerForHost(
+    selectWorktreesByRepo(store),
+    target.worktreeId,
+    LOCAL_EXECUTION_HOST_ID
+  )
+  revealWorkspaceSurface(
+    store,
+    target.worktreeId,
+    undefined,
+    target.executionHostId ?? (localOwner ? LOCAL_EXECUTION_HOST_ID : undefined)
+  )
   store.setActiveTabType('terminal', target.worktreeId)
   if (target.leafId) {
     activateTabAndFocusPane(target.tabId, target.leafId)
@@ -269,7 +233,7 @@ async function activateParsedLink(
   try {
     if (parsed.kind === 'terminal') {
       if (!focusRendererTerminalHandle(parsed.text, runtimeEnvironmentId)) {
-        await focusRuntimeTerminalHandle(parsed.text, runtimeEnvironmentId)
+        await focusRuntimeTerminalHandleOrLocal(parsed.text, runtimeEnvironmentId)
       }
       return
     }
@@ -282,24 +246,19 @@ async function activateParsedLink(
   }
 }
 
-function ptyIdMatchesTerminalHandle(
-  ptyId: string,
+/** A handle printed on a paired host may name a terminal of this computer, whose PTY ids hold no handle. */
+async function focusRuntimeTerminalHandleOrLocal(
   handle: string,
-  runtimeEnvironmentId?: string | null
-): boolean {
-  const targetEnvironmentId = runtimeEnvironmentId?.trim() || null
-  if (ptyId === handle) {
-    return targetEnvironmentId === null
+  runtimeEnvironmentId: string | null
+): Promise<void> {
+  try {
+    await focusRuntimeTerminalHandle(handle, runtimeEnvironmentId)
+  } catch (error) {
+    if (!runtimeEnvironmentId?.trim() || !provesTerminalGone(error)) {
+      throw error
+    }
+    await focusRuntimeTerminalHandle(handle, null)
   }
-  const remotePty = parseRemoteRuntimePtyId(ptyId)
-  if (!remotePty || remotePty.handle !== handle) {
-    return false
-  }
-  const ptyEnvironmentId = remotePty.environmentId?.trim() || null
-  if (runtimeEnvironmentId === undefined) {
-    return true
-  }
-  return ptyEnvironmentId === targetEnvironmentId
 }
 
 function getTerminalHandleFocusHint(showActions: boolean): string {
@@ -336,3 +295,15 @@ export async function focusRuntimeTerminalHandle(
   const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params, { signal })
   return focus.navigated === true
 }
+
+/** The answers that prove the terminal is gone; anything else proves nothing about it. */
+const TERMINAL_GONE_CODES = new Set([
+  'terminal_exited',
+  'terminal_gone',
+  'terminal_handle_stale',
+  'terminal_not_found'
+])
+/** A host names a missing terminal by code, or by message under runtime_error as its runtime throws. */
+export const provesTerminalGone = (error: unknown) =>
+  error instanceof RuntimeRpcCallError &&
+  (TERMINAL_GONE_CODES.has(error.code) || TERMINAL_GONE_CODES.has(error.message))

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { findTerminalHandleTarget, type TerminalHandleFocusState } from './terminal-handle-links'
+import { findTerminalHandleTarget, type TerminalHandleFocusState } from './terminal-handle-target'
 
 const remoteHandle = 'term_abc'
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only these tab and PTY fields.
