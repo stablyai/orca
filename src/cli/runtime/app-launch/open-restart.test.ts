@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../client'
+import { RuntimeClientError } from '../connection/types'
 import { CORE_HANDLERS } from '../commands/cli-lifecycle-handlers'
 import type * as ClientLazyLoaders from '../client-lazy-loaders'
 import type * as PackagedCliInterpreter from './packaged-cli-interpreter'
@@ -69,5 +70,12 @@ describe('orca open --restart', () => {
     await expect(openRestart()).rejects.toBe(replaced)
     await replacement
     expect(events).toEqual(['reenter', 'desktop.restartApp'])
+  })
+
+  it('does not treat a dropped status connection as an absent app', async () => {
+    const dropped = new RuntimeClientError('runtime_unavailable', 'Orca closed the connection.')
+    vi.mocked(RuntimeClient.prototype.getCliStatus).mockRejectedValueOnce(dropped)
+    await expect(openRestart()).rejects.toBe(dropped)
+    expect(events).toEqual([])
   })
 })
