@@ -240,8 +240,10 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
   const itemKey = currentItem.key
   // Older lines stand in only while the new read is out or the desktop is away, never for a failed one.
   const failed = connected && diff.error !== null && !diff.isFetching
+  // A reconnect reads a worktree file again under the same key.
+  const rereading = diff.isFetching && diffInput.statusRevision !== null
   const shown =
-    diff.data ??
+    (rereading ? undefined : diff.data) ??
     (!failed && outdated && 'itemKey' in outdated && outdated.itemKey === itemKey
       ? outdated
       : undefined)
