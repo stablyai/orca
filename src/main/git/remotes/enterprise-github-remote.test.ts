@@ -23,6 +23,7 @@ import {
   _resetGitHubHostAuthCache,
   getEnterpriseGitHubRepoSlugForRemoteUrl
 } from '../../github/repositories/github-enterprise-repository'
+import { resolveGitHubApiRepositoryProbe } from '../../github/repositories/github-api-repository-probe'
 import { _resetSshHostnameResolutionCache } from '../../github/repositories/github-ssh-host-alias-resolution'
 
 describe('Enterprise web links', () => {
@@ -142,8 +143,8 @@ describe('Enterprise web links', () => {
     }
   )
 
-  it('preserves the verified repository probe result when it joins a partial file inventory', async () => {
-    const remote = 'https://other.example.com/Org/Other.git'
+  it('keeps a local PR candidate probe verifiable when it joins a partial file inventory', async () => {
+    const remote = 'https://github.example.com/Org/Repo.git'
     git('remote', 'add', 'origin', remote)
     const started = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -152,7 +153,7 @@ describe('Enterprise web links', () => {
       await release.promise
       throw Object.assign(new Error('partial inventory'), {
         stderr:
-          'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)'
+          'alternate.example.com\n  ✓ Logged in to alternate.example.com account developer (keyring)'
       })
     })
 
@@ -167,7 +168,21 @@ describe('Enterprise web links', () => {
     )
     release.resolve()
     await expect(file).resolves.toBeNull()
-    await expect(probe).resolves.toBeNull()
+    expect(resolveGitHubApiRepositoryProbe(await probe, true)).toBeNull()
+  })
+
+  it('does not infer a unique web port from a reused partial inventory', async () => {
+    git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
+    git('remote', 'add', 'origin', 'git@work-github:Org/Repo.git')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    resolveWithSshGMock.mockResolvedValue({ hostname: 'github.example.com' })
+    ghExecFileAsyncMock.mockRejectedValueOnce({
+      stderr:
+        'github.example.com:8443\n  ✓ Logged in to github.example.com:8443 account developer (keyring)'
+    })
+
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBeNull()
   })
 
   it('preserves the authenticated web port instead of the SSH transport port', async () => {

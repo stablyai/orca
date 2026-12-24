@@ -119,6 +119,10 @@ function createGitHubHostAuthLookup(
         return undefined
       }
       const authenticatedHost = authenticatedHostFromInventory(host, result.hosts)
+      // A partial inventory cannot prove that a different API port is unique.
+      if (reused && !result.complete && authenticatedHost !== normalizedHost) {
+        return undefined
+      }
       const entry: HostAuthCacheEntry = {
         authenticatedHost,
         inventoryComplete: result.complete,
