@@ -192,8 +192,7 @@ async function launchWorkerAgent(
               ? workerSessionLaunchPreferences(args.launch.sessionDefaults, agent, 'terminal', {
                   commandOverride: args.runtime.requireStore().getSettings().agentCmdOverrides?.[
                     agent
-                  ],
-                  platform: args.runtime.platform
+                  ]
                 })
               : undefined)
           created = await createWorkerWorktree({
