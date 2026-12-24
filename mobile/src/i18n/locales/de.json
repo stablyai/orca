@@ -2323,7 +2323,8 @@
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",
         "permissionAutoDescription": "Prüft Genehmigungsanfragen stellvertretend",
         "permissionFullAccessCodexDescription": "Fragt nie nach; kann jede Datei bearbeiten und das Netzwerk nutzen",
-        "permissionFullAccessDescription": "Fragt nie vor Änderungen oder Befehlen",
+        "permissionFullAccessDescription": "Fragt nie nach; in Chats auch nicht bei deinen Ask-Regeln und Hooks",
+        "permissionFullAccessSharedDescription": "Fragt nie vor Änderungen oder Befehlen",
         "permissionAgentSettings": "{{agent}}-Einstellungen",
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
@@ -3716,8 +3717,7 @@
       "stateClosed": "Geschlossen",
       "stateDraft": "Entwurf",
       "stateMerged": "Gemergt",
-      "stateOpen": "Offen",
-      "unavailable": "Checks nicht verfügbar"
+      "stateOpen": "Offen"
     },
     "tab": {
       "updated": "aktualisiert {{time}}",
@@ -4339,7 +4339,7 @@
       "workspaceFile": "Datei im Arbeitsbereich"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Im Terminal fortsetzen"
+      "continueInTerminal": "Kopie im Terminal öffnen"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Zur neuesten Nachricht scrollen"
@@ -4946,7 +4946,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",
-      "continueInChat": "Im Chat fortsetzen",
+      "continueInChat": "In neuem Chat fortsetzen",
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
       "otherJob": "In diesem Terminal läuft {{process}}. Beende es und setze dann im Chat fort.",
@@ -4956,11 +4956,6 @@
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst.",
       "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat-Text",
-      "size": "Größe",
-      "moreChat": "Weitere Texteinstellungen"
     },
     "terminalToolbar": {
       "directionPad": "D-Pad",
@@ -5246,6 +5241,7 @@
         "keptMany": "{{count}} Zeilen behalten, die von anderen Chats überschrieben wurden",
         "keptOne": "Eine Zeile behalten, die ein anderer Chat überschrieben hat",
         "owner": "Du, in den Einstellungen",
+        "cli": "Über die Orca-CLI",
         "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
         "tidied_one": "{{count}} Zeile aufgeräumt",
         "tidied_other": "{{count}} Zeilen aufgeräumt",
@@ -7086,6 +7082,11 @@
                 "message": "Die Codex-Nutzung wird beim nächsten Start von Codex aktualisiert."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Noch keine Nutzung in diesem Zeitfenster"
+              }
+            },
             "1804cd8c3f": "Anmeldung wird aktualisiert",
             "bf2e739f18": "Anmeldung nicht verfügbar",
             "f8f0f9d8cc": "Netzwerkproblem",
@@ -7132,6 +7133,9 @@
           },
           "StatusBar": {
             "c676918adc": "Systemstandard"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Früherer Stand vom {{time}}"
           }
         }
       }
@@ -7232,6 +7236,7 @@
           "museApiKeySignIn": "Muse-Nutzung ist nicht verfügbar. Muse ist mit einem API-Schlüssel und nicht mit einem Abonnement angemeldet.",
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto verfügt über kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
+          "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
           "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
           "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
@@ -7256,6 +7261,7 @@
           "antigravityNoQuotaReported": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet.",
           "antigravityNoQuotaReportedExit": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet (Exit {{code}}).",
           "antigravitySignedOut": "Antigravity-Nutzung ist nicht verfügbar. Melde dich mit `agy` an, um das Kontingent dieses Kontos anzuzeigen.",
+          "antigravityAccountUnconfirmed": "Antigravity-Nutzung ist nicht verfügbar. Orca konnte nicht bestätigen, zu welchem Konto sie gehört. Nutzung aktualisieren, um es erneut zu versuchen.",
           "antigravityRefreshCancelled": "Aktualisierung der Antigravity-Nutzung wurde abgebrochen.",
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",

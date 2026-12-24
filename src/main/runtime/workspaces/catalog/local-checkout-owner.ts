@@ -8,7 +8,6 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
-  isMissingGitAdminEntry,
   readGitAdminFile,
   resolveGitCommonDirectory
 } from '../../../../shared/git/metadata/git-common-directory'
@@ -25,6 +24,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { parseExactWorktreeIdSelector } from './runtime-worktree-selection'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // A miss answers an interactive lookup, so a hung drive may delay it only briefly.
 const CHECKOUT_OWNER_READ_BUDGET_MS = 500
@@ -156,7 +156,7 @@ const readCommonDirectory = oneReadPerDirectory(
         join: path.join,
         resolvePath: (base, pointer) => resolveGitMetadataPath(base, pointer),
         parseMarker: parseGitdirMarkerPayload,
-        isMissing: isMissingGitAdminEntry
+        isMissing: isDefinitiveAbsence
       }
     )
     return commonDirectory && touch(commonDirectory, () => realpath(commonDirectory))

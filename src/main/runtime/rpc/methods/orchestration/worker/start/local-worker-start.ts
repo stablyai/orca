@@ -153,6 +153,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
+      terminalTitle: task.display_name || `worker-${task.id}`,
       params,
       requestedWorktree,
       creationTarget,

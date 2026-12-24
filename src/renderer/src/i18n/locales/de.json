@@ -2047,12 +2047,7 @@
         "modifierOnly": "Eine Taste drücken, nicht nur eine Modifikatortaste.",
         "invalidBindingValue": "Eine Zeichenfolge, ein Array aus Zeichenfolgen, null oder false verwenden.",
         "stringArrayRequired": "Ein Array aus Zeichenfolgen verwenden.",
-        "fileNotObject": "Die Tastenbelegungsdatei muss ein JSON-Objekt enthalten.",
-        "digitIndex": "Wähle eine Zifferntaste 1–9 mit einer Modifikatortaste, z. B. Cmd+1 oder Ctrl+1.",
-        "exampleChord": "Verwende ein Tastenkürzel wie Ctrl+Shift+P oder Cmd+K.",
-        "modOrPlatform": "Verwende entweder Mod oder eine plattformspezifische Modifikatortaste, nicht beides.",
-        "needModifier": "Mindestens eine Modifikatortaste verwenden.",
-        "needNonModifier": "Eine Taste drücken, nicht nur eine Modifikatortaste."
+        "fileNotObject": "Die Tastenbelegungsdatei muss ein JSON-Objekt enthalten."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} muss ein Objekt sein.",
@@ -2077,18 +2072,6 @@
         "tabs": "Tabs",
         "terminalPanes": "Terminal-Bereiche"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "Neuer {{agent}}-Tab",
-          "newAgent": "Neuer Agenten-Tab (Standardagent)"
-        }
-      },
-      "filters": {
-        "all": "Alle",
-        "modified": "Geändert",
-        "conflicts": "Konflikte"
-      },
-      "conflict": "{{binding}} steht in Konflikt mit {{titles}}.",
       "dashboardOff": "Dashboard ist aus"
     },
     "ssh": {
@@ -2401,6 +2384,7 @@
         "chatFrom": "{{chat}} · von {{source}}",
         "kept": "Orca · {{chat}} hat es überschrieben",
         "owner": "Du, in den Einstellungen",
+        "cli": "Über die Orca-CLI",
         "bot": "{{chat}} · Vergessen",
         "undo": "Rückgängig gemacht",
         "tidyUp": "Aufräumen · „Rückgängig“ stellt den vorherigen Zustand von MEMORY.md wieder her",
@@ -2459,13 +2443,11 @@
         "notInstalled": "Orca nicht installiert"
       },
       "noGitHubBots": "Noch keine Bots auf GitHub",
-      "connectorPeopleCount": "{{count}} mit Zugriff",
       "whoCanAsk": "Wer {{bot}} fragen darf",
       "addConnector": "Konnektor hinzufügen",
       "connectorRequests": "{{count}} Anfragen",
       "connectorRequests_one": "{{count}} Anfrage",
       "connectorRequests_other": "{{count}} Anfragen",
-      "connectorOnlyYou": "Nur du",
       "memorySource": "Von {{source}}",
       "tidyUp": {
         "readChats_one": "{{count}} Chat gelesen",
@@ -3121,6 +3103,9 @@
         "remoteHostUnsupported": "Aktualisiere Orca auf diesem Host oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, um die Gitea-Server-URL zu konfigurieren.",
         "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden.",
         "retryLoad": "Erneut versuchen"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Für einen selbst gehosteten Azure DevOps Server zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL setzen."
       }
     },
     "shareSkills": {
@@ -4039,20 +4024,6 @@
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI ist noch nicht im PATH verfügbar",
-              "e99d7dc36f": "Die Registrierung von Orca CLI erfordert Aufmerksamkeit",
-              "2db0bd7515": "Die Registrierung von Orca CLI ist nicht verfügbar",
-              "8d6eedf97e": "Orca CLI konnte nicht im PATH registriert werden.",
-              "0f116999f1": "Vor der Einrichtung die Shell neu starten oder das Verzeichnis von Orca CLI zu PATH hinzufügen.",
-              "15cbedc3e3": "Orca CLI vor der Einrichtung der Agenten-Skills installieren.",
-              "windowsPathUnknown": "Orca konnte den Windows-Benutzer-PATH nicht prüfen",
-              "refreshCliRegistration": "Den CLI-Registrierungsstatus aktualisieren und erneut versuchen."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -4146,9 +4117,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "Datei-Explorer",
-              "8247848395": "Dateimanager",
-              "85cc2c844c": "In {{name}} öffnen",
-              "57b632c0bd": "Öffnen in "
+              "8247848395": "Dateimanager"
             }
           }
         }
@@ -4743,6 +4712,7 @@
           "museApiKeySignIn": "Muse-Nutzung ist nicht verfügbar. Muse ist mit einem API-Schlüssel angemeldet, nicht mit einem Abonnement.",
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto hat kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
+          "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
           "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
           "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
@@ -4767,6 +4737,7 @@
           "antigravityNoQuotaReported": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet.",
           "antigravityNoQuotaReportedExit": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet (Exit {{code}}).",
           "antigravitySignedOut": "Antigravity-Nutzung ist nicht verfügbar. Melde dich mit `agy` an, um das Kontingent dieses Kontos anzuzeigen.",
+          "antigravityAccountUnconfirmed": "Antigravity-Nutzung ist nicht verfügbar. Orca konnte nicht bestätigen, zu welchem Konto sie gehört. Nutzung aktualisieren, um es erneut zu versuchen.",
           "antigravityRefreshCancelled": "Aktualisierung der Antigravity-Nutzung wurde abgebrochen.",
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
@@ -4801,10 +4772,6 @@
       "updateCheckClickOptions": {
         "releaseHint": "{{rcKey}}+Klick sucht nach dem neuesten Release-Kandidaten (RC). {{perfKey}}+Klick sucht nach dem neuesten Build für Leistungstests.",
         "localMacBuildHint": "⌥+Klick wählt einen lokalen macOS-Build aus."
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "Bestätige die Systemabfrage, damit die Skill-Einrichtung den Orca-CLI-Befehl verwenden kann.",
-        "registrationToastTitle": "Orca muss seine CLI im PATH registrieren."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "Verwaltete Browser-Tabs sind im schwebenden Arbeitsbereich des Web-Clients nicht verfügbar.",
@@ -5734,7 +5701,6 @@
         "activityMidReply": "Wurde während einer Antwort unterbrochen",
         "activitySubagentOne": "Unteragent aktiv: {{value0}}",
         "activityMonitorOne": "Wird überwacht: {{value0}}",
-        "workspaceSelectedCount": "{{value0}} von {{value1}}",
         "collapseNode": "{{value0}} einklappen",
         "expandNode": "{{value0}} ausklappen",
         "activitySubagentCount_one": "{{count}} Unteragent läuft",
@@ -7832,6 +7798,11 @@
                 "message": "Die Codex-Nutzung wird beim nächsten Start von Codex aktualisiert."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Noch keine Nutzung in diesem Zeitfenster"
+              }
+            },
             "justNow": "gerade eben",
             "minutesAgo": "vor {{minutes}} Min.",
             "hoursAgo": "vor {{hours}} Std.",
@@ -7890,6 +7861,7 @@
             "detailed": "Detailliert",
             "compact": "Kompakt",
             "notChecked": "Noch keine Nutzungsdaten",
+            "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
             "resetsNow": "Zurücksetzung jetzt",
@@ -10103,7 +10075,6 @@
           "runtimeHostProject": "Projekt auf {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "Externe Worktrees konnten nicht weiter ausgeblendet werden. Erneut versuchen.",
           "b7e4d1a062": "Externe Worktrees konnten nicht importiert werden. Erneut versuchen.",
           "c94f0b3a15": "Externe Worktrees konnten nicht dauerhaft ausgeblendet werden. Erneut versuchen."
         },
@@ -10463,9 +10434,6 @@
           "inProgress": "In Bearbeitung",
           "inReview": "In Prüfung",
           "done": "Fertig"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "Neuer Arbeitsbereich in {{status}}"
         },
         "AddProjectMenu": {
           "changeProjectHost": "Projekt-Host: {{host}}",
@@ -11893,11 +11861,6 @@
           "d2e00809e4": "Wechseln",
           "05e0fc3ebf": "Wechseln zu",
           "b2290ed203": "Orca fokussiert diesen Host und lädt seine Projekte. Bestehende Terminals und Browser-Tabs auf anderen Hosts bleiben aktiv.",
-          "9a91c4a0eb": "Kompatibel",
-          "86ed75bec8": "Server aktualisieren",
-          "62ac182a27": "Client aktualisieren",
-          "c8791efc45": "Status nicht verfügbar",
-          "5120beaac6": "Wird geprüft…",
           "b07070ed3c": "Kein Server verbunden",
           "99ac81fb43": "Zu {{value0}} gewechselt.",
           "b5b5114cb0": "{{value0}} entfernt.",
@@ -14537,10 +14500,7 @@
           "modeTitle": "Computer wach halten",
           "modeDescriptionWindows": "Der Agentenmodus verhindert den Ruhezustand, während Agenten arbeiten. Energieeinstellungen bestimmen das Verhalten beim Zuklappen.",
           "modeDescriptionMac": "Der Agentenmodus verhindert den Ruhezustand bei Inaktivität, während Agenten arbeiten. Den Deckel offen lassen.",
-          "modeDescriptionDefault": "Der Agentenmodus verhindert den Ruhezustand, während Agenten arbeiten, auch bei geschlossenem Deckel, sofern die Energieeinstellungen es erlauben.",
-          "lidNoteWindows": "Das Verhalten beim Zuklappen richtet sich nach den Energieeinstellungen dieses Geräts.",
-          "lidNoteMac": "Beim Zuklappen wechselt dieser Mac weiterhin in den Ruhezustand.",
-          "lidNoteDefault": "Orca fordert an, dass dieses Gerät bei geschlossenem Deckel wach bleibt, sofern die Energieeinstellungen es erlauben."
+          "modeDescriptionDefault": "Der Agentenmodus verhindert den Ruhezustand, während Agenten arbeiten, auch bei geschlossenem Deckel, sofern die Energieeinstellungen es erlauben."
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agentenstatus-Hooks",
@@ -17238,7 +17198,6 @@
             "286dbda4d6": "Erneut versuchen",
             "476b77745b": "Basisreferenz ändern",
             "ed34038d0d": "Branch-Vergleich aktualisieren",
-            "493f963029": "Basisreferenz ändern",
             "a9bf7c171a": "Commit fehlgeschlagen",
             "011f9713fc": "Commit blockiert",
             "cc199ccc5f": "Weitere Commit- und Remote-Aktionen",
@@ -17425,9 +17384,6 @@
             "branchFilesChangedVsBase_other": "{{count}} Dateien gegenüber {{ref}} geändert",
             "noteCount_one": "{{count}} Notiz",
             "noteCount_other": "{{count}} Notizen",
-            "comparingAgainstRef": "Vergleich mit {{ref}}",
-            "commitsAheadShort_one": "{{count}} voraus",
-            "commitsAheadShort_other": "{{count}} voraus",
             "unresolvedConflictOfKind": "Ungelöster Konflikt ({{kind}})",
             "unresolvedConflict": "Ungelöster Konflikt",
             "locallyResolvedConflictOfKind": "Konflikt lokal gelöst ({{kind}})",
@@ -18113,12 +18069,6 @@
                   }
                 }
               },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} Commit vor {{ref}}",
-                  "commitsAhead_other": "{{count}} Commits vor {{ref}}"
-                }
-              },
               "conflict": {
                 "status": {
                   "cards": {
@@ -18359,7 +18309,7 @@
             "resumeInNewNativeChat": "In neuem Chat fortsetzen",
             "resumeInNewCli": "In neuem Terminal fortsetzen",
             "resumeInNewCliTooltipFork": "Eine neue Agentensitzung im Terminal mit einer Kopie dieser Unterhaltung starten.",
-            "resumeInNewCliTooltipChat": "Dieser Chat bleibt unverändert."
+            "resumeInNewCliTooltipChat": "Dieser Chat behält seine eigene Sitzung und alle laufenden Aufgaben."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "„{{value0}}“ wird gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
@@ -21379,7 +21329,7 @@
           "b11170a008": "Die Automatisierung konnte nicht gespeichert werden.",
           "2a20596d6b": "Die Automatisierung wurde gespeichert.",
           "244727e655": "Die Automatisierung wurde aktualisiert.",
-          "moved": "Die Automatisierung wurde auf {host} verschoben.",
+          "moved": "Die Automatisierung wurde auf {{host}} verschoben.",
           "moveOriginalKept": "Auf {host} erstellt, aber das Original konnte nicht gelöscht werden. Es muss auf dem alten Host entfernt werden.",
           "moveOriginalUnverified": "Auf {host} erstellt, aber das Löschen des Originals konnte nicht bestätigt werden. Vor einem erneuten Versuch den alten Host prüfen.",
           "32534e7c9c": "Vor dem Speichern einen verfügbaren Arbeitsbereich auswählen.",
@@ -21646,8 +21596,8 @@
           "orphan": "Ohne Host lassen sich keine neuen Automatisierungen speichern. Einen Host auswählen, auf dem diese Automatisierung erstellt werden soll.",
           "unavailable": "Auf diesem Host kann noch keine neue Automatisierung gespeichert werden. Einen anderen Host auswählen, auf dem diese Automatisierung erstellt werden soll.",
           "projectUnavailable": "Vor dem Speichern ein verfügbares Projekt auf diesem Host auswählen.",
-          "stale": "{host} hat sich geändert, während dieses Formular geöffnet war. Den Host vor dem Speichern erneut auswählen.",
-          "projectStale": "{host} hat sich geändert, während dieses Formular geöffnet war. Das Projekt vor dem Speichern erneut auswählen.",
+          "stale": "{{host}} hat sich geändert, während dieses Formular geöffnet war. Den Host vor dem Speichern erneut auswählen.",
+          "projectStale": "{{host}} hat sich geändert, während dieses Formular geöffnet war. Das Projekt vor dem Speichern erneut auswählen.",
           "projectMismatch": "Dieses Projekt befindet sich nicht auf {host}. Ein Projekt auf diesem Host oder einen anderen Host auswählen.",
           "noProjects": "Auf {host} sind keine Projekte eingerichtet. Dort ein Projekt hinzufügen oder einen anderen Host auswählen.",
           "updateRequired": "Den Orca-Server auf {hosts} aktualisieren, um dort Automatisierungen zu speichern.",
@@ -22271,8 +22221,7 @@
         },
         "PluginListRow": {
           "official": "Offiziell"
-        },
-        "PluginListGroup": {}
+        }
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -23637,7 +23586,7 @@
         "permissionAgentSettingsUsedHint": "Verwendet deine Berechtigungseinstellungen für {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Verwendet deine Berechtigungseinstellungen für {{agent}}. Orca kann diesen Modus nicht anzeigen.",
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
-        "permissionFullAccessDescription": "Fragt nie vor Änderungen oder Befehlen",
+        "permissionFullAccessDescription": "Fragt nie nach; in Chats auch nicht bei deinen Ask-Regeln und Hooks",
         "permissionFullAccessCodexDescription": "Fragt nie nach; kann jede Datei bearbeiten und das Netzwerk nutzen",
         "permissionFullAccessSharedDescription": "Fragt nie vor Änderungen oder Befehlen",
         "pasteFailed": "Das Einfügen ist fehlgeschlagen.",
@@ -25599,6 +25548,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Kopie im Terminal öffnen",
           "switchToTerminalView": "Im Terminal fortsetzen",
           "switchToChatView": "Im Chat fortsetzen",
           "allowAutoClose": "Automatisches Schließen erlauben",
@@ -26041,7 +25991,7 @@
         "claudeArtifactToolSearchPublish": "veröffentlichen",
         "claudeArtifactToolSearchTokens": "Tokens",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Schaltfläche „Im Terminal fortsetzen“ anzeigen",
+        "continueInTerminalButtonTitle": "Schaltfläche „Kopie im Terminal öffnen“ anzeigen",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Kontextkomprimierung im Hintergrund ein- oder ausschalten",
         "backgroundCompactionTitle": "Kontextkomprimierung im Hintergrund",
@@ -27482,11 +27432,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} ist nicht authentifiziert. Nächster Schritt: {{command}} in dieser Umgebung ausführen.",
       "authRequiredVariable": "{{providerName}} ist nicht authentifiziert. Nächster Schritt: {{variable}} in dieser Umgebung setzen.",
-      "authRequiredGitea": "Gitea ist nicht authentifiziert. Nächster Schritt: ORCA_GITEA_TOKEN und die URL deines Gitea-Servers unter Einstellungen > Integrationen (oder ORCA_GITEA_API_BASE_URL) in dieser Umgebung setzen.",
+      "authRequiredGitea": "Gitea ist nicht authentifiziert. Nächster Schritt: ORCA_GITEA_TOKEN in dieser Umgebung setzen (unter macOS und Linux im Shell-Profil) und Orca neu starten. Unter Einstellungen > Integrationen nur die URL deines Gitea-Servers eingeben (oder ORCA_GITEA_API_BASE_URL setzen).",
       "authRequiredBitbucket": "Bitbucket ist nicht authentifiziert. Nächster Schritt: Bitbucket unter Einstellungen > Integrationen verbinden oder ORCA_BITBUCKET_* in dieser Umgebung setzen.",
       "signInHintCommand": "{{command}} in dieser Umgebung ausführen",
       "signInHintVariable": "{{variable}} in dieser Umgebung setzen",
-      "signInHintGitea": "ORCA_GITEA_TOKEN und die URL deines Gitea-Servers unter Einstellungen > Integrationen setzen",
+      "signInHintGitea": "ORCA_GITEA_TOKEN in dieser Umgebung und die URL deines Gitea-Servers unter Einstellungen > Integrationen setzen",
       "signInHintBitbucket": "Bitbucket unter Einstellungen > Integrationen verbinden",
       "dirty": "Zuerst lokale Änderungen committen oder verwerfen und dann {{reviewLabel}} erstellen.",
       "detachedHead": "Zuerst zu einem Branch wechseln und dann {{reviewLabel}} erstellen.",
@@ -27531,7 +27481,9 @@
         "stackRegistrationFailed": "Der Pull Request wurde erstellt, aber GitHub konnte ihn nicht zum Stack hinzufügen. Erneut versuchen, um die Stack-Registrierung abzuschließen."
       },
       "baseHeadTitleRequired": "Basis-Branch, Quell-Branch und Titel sind erforderlich.",
-      "baseAndTitleRequired": "Basis-Branch und Titel sind erforderlich."
+      "baseAndTitleRequired": "Basis-Branch und Titel sind erforderlich.",
+      "authRequiredAzureDevOps": "Azure DevOps ist nicht authentifiziert. Nächster Schritt: ORCA_AZURE_DEVOPS_TOKEN in dieser Umgebung setzen (bei selbst gehosteten Servern zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL).",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN setzen (bei selbst gehosteten Servern zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL)"
     },
     "model": {
       "auto": "Automatisch",
@@ -29402,6 +29354,7 @@
       "blockedOtherRepo": "{{path}} (im Ordner liegt jetzt ein Worktree eines anderen Repositorys)",
       "blockedWindowsGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt mit Git for Windows git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
       "blockedWslGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt aus WSL heraus git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
+      "partial": "Einige Worktree-Links wurden repariert, diese aber nicht: {{paths}}. Wähle erneut „Reparieren“.",
       "done": "Worktree-Links repariert.",
       "failed": "Orca konnte diese Worktrees nicht reparieren. Es wurde nichts gelöscht. Prüfe sie mit git worktree list und versuche es erneut."
     },
@@ -30260,7 +30213,8 @@
       "unreadable": "Orca konnte diese Workspace-Ordner nicht lesen: {{paths}}. Prüfe, ob ihr Laufwerk verfügbar ist, und versuche es dann erneut.",
       "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit git in einem WSL-Terminal und versuche es dann erneut."
     },
-    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen."
+    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen.",
+    "reviewSiblings": "Auch die anderen Repositorys des Projekts werden unter ihren Windows-Pfaden wieder geöffnet: {{paths}}."
   },
   "native": {
     "about": {
@@ -30872,6 +30826,7 @@
       "noIosSimulators": "Keine iOS-Simulatoren gefunden. Einen unter Xcode Settings > Platforms hinzufügen.",
       "simctlUnavailable": "xcrun simctl ist nicht verfügbar.",
       "simulatorToolsUnavailable": "Die Tools für Xcode Simulator sind nicht verfügbar. Die Vollversion von Xcode installieren, einmal öffnen und dann mit `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` auswählen.",
+      "requiresMacos14": "iOS Simulator erfordert macOS 14 oder neuer.",
       "requiresMacosXcode": "iOS Simulator erfordert macOS mit den Xcode Command Line Tools.",
       "simulatorNotFound": "Simulator {{udid}} nicht gefunden. Einen über Xcode > Window > Devices and Simulators erstellen.",
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
@@ -30886,7 +30841,9 @@
       "avdBootTimeout": "AVD „{{avdName}}“ wurde nicht rechtzeitig vollständig gestartet.",
       "avdExitedBeforeBoot": "AVD „{{avdName}}“ wurde beendet, bevor der Start abgeschlossen war: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
-      "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig."
+      "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
+      "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
+      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen."
     },
     "pane": {
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
@@ -30934,6 +30891,34 @@
       "keywordClipboard": "Zwischenablage",
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Aktualisiere Orca auf {{host}}, um dies zu verwenden.",
+      "updateOrca": "Starte Orca neu, um dies zu verwenden."
+    },
+    "actions": {
+      "more": "Weitere Aktionen",
+      "shake": "Schütteln",
+      "screenshot": "Screenshot aufnehmen",
+      "openUrl": "URL öffnen…",
+      "shakeFailed": "Das Gerät konnte nicht geschüttelt werden.",
+      "screenshotFailed": "Der Screenshot konnte nicht aufgenommen werden.",
+      "openUrlFailed": "Der Link konnte nicht geöffnet werden.",
+      "failed": "Das Gerät hat nicht reagiert. Versuche es erneut.",
+      "back": "Zurück",
+      "recentApps": "Letzte Apps",
+      "rotateLeft": "Nach links drehen",
+      "rotateRight": "Nach rechts drehen",
+      "volumeUp": "Lauter",
+      "volumeDown": "Leiser",
+      "power": "Ein/Aus-Taste (sperren oder aktivieren)"
+    },
+    "openUrl": {
+      "label": "Weblink oder Deep Link",
+      "submit": "Öffnen",
+      "recent": "Letzte Links",
+      "clearRecent": "Löschen",
+      "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
     }
   },
   "ephemeralVm": {
@@ -35579,7 +35564,6 @@
     "updateAllCount": "Alle aktualisieren ({{count}})",
     "updateAllCount_one": "Alle aktualisieren ({{count}})",
     "updateAllCount_other": "Alle aktualisieren ({{count}})",
-    "updateFailedFallback": "Aktualisierung fehlgeschlagen.",
     "updateAvailable": "Aktualisierung verfügbar"
   },
   "backgroundWorkerPaused": {

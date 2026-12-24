@@ -1,7 +1,3 @@
-import {
-  onJournalReceiptCommitted,
-  type JournalOperationReceipt
-} from '../../agent-session-journal/writing/journal-row-writer'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { RewindRecoveryDeps } from './structured-rewind-recovery'
@@ -49,17 +45,4 @@ export async function settleUnranRewind(
       error
     })
   }
-}
-
-export function inheritForkName(
-  deps: RewindRecoveryDeps,
-  sessionId: string,
-  receipt: JournalOperationReceipt
-): JournalOperationReceipt {
-  return onJournalReceiptCommitted(receipt, () => {
-    const record = deps.store.getRecord(sessionId)
-    if (record?.rewind?.providerFork?.materialized) {
-      deps.nameProviderConversation?.(record)
-    }
-  })
 }

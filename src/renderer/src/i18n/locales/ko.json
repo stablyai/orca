@@ -807,12 +807,7 @@
         "modifierOnly": "보조 키만 누르지 말고 다른 키도 누르세요.",
         "invalidBindingValue": "문자열, 문자열 배열, null 또는 false를 사용하세요.",
         "stringArrayRequired": "문자열 배열을 사용하세요.",
-        "fileNotObject": "키바인딩 파일에는 JSON 객체가 있어야 합니다.",
-        "digitIndex": "Cmd+1 또는 Ctrl+1처럼 보조 키와 숫자 키 1–9를 조합하세요.",
-        "exampleChord": "Ctrl+Shift+P 또는 Cmd+K 같은 단축키를 사용하세요.",
-        "modOrPlatform": "Mod 또는 플랫폼별 보조 키 중 하나만 사용하세요.",
-        "needModifier": "보조 키를 하나 이상 포함하세요.",
-        "needNonModifier": "보조 키만 누르지 말고 다른 키도 누르세요."
+        "fileNotObject": "키바인딩 파일에는 JSON 객체가 있어야 합니다."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}}은(는) 객체여야 합니다.",
@@ -823,18 +818,6 @@
         "conflictingOverrides": "충돌하는 사용자 지정 단축키가 무시되었습니다: {{actions}}.",
         "readFailed": "키바인딩 파일을 읽지 못했습니다: {{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "새 {{agent}} 탭",
-          "newAgent": "새 에이전트 탭(기본 에이전트)"
-        }
-      },
-      "filters": {
-        "all": "모두",
-        "modified": "변경됨",
-        "conflicts": "충돌"
-      },
-      "conflict": "{{binding}}이(가) {{titles}}와(과) 충돌합니다.",
       "dashboardOff": "대시보드 꺼짐",
       "groups": {
         "agents": "에이전트",
@@ -1108,6 +1091,7 @@
         "chatFrom": "{{chat}} · 출처: {{source}}",
         "kept": "Orca · {{chat}}에서 덮어씀",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "bot": "{{chat}}에서 잊음",
         "undo": "실행 취소",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
@@ -1166,12 +1150,10 @@
         "notInstalled": "Orca가 설치되지 않음"
       },
       "noGitHubBots": "아직 GitHub에 봇 없음",
-      "connectorPeopleCount": "접근 가능한 사람 {{count}}명",
       "whoCanAsk": "{{bot}}에게 요청할 수 있는 사람",
       "addConnector": "커넥터 추가",
       "connectorRequests": "요청 {{count}}개",
       "connectorRequests_other": "요청 {{count}}개",
-      "connectorOnlyYou": "나만",
       "memorySource": "출처: {{source}}",
       "tidyUp": {
         "readChats_other": "채팅 {{count}}개 읽음",
@@ -2029,6 +2011,9 @@
         "remoteHostUnsupported": "Gitea 서버 URL을 구성하려면 이 호스트의 Orca를 업데이트하거나 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>을(를) 설정하세요.",
         "loadFailed": "이 호스트에 저장된 Gitea 서버 URL을 불러올 수 없습니다.",
         "retryLoad": "다시 시도"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "자체 호스팅 Azure DevOps Server를 사용하는 경우 ORCA_AZURE_DEVOPS_API_BASE_URL도 설정하세요."
       }
     },
     "shareSkills": {
@@ -2947,20 +2932,6 @@
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI는 아직 PATH에 표시되지 않습니다.",
-              "e99d7dc36f": "Orca CLI 등록에 주의가 필요함",
-              "2db0bd7515": "Orca CLI 등록을 사용할 수 없습니다.",
-              "8d6eedf97e": "PATH에 Orca CLI를 등록하지 못했습니다.",
-              "0f116999f1": "설정하기 전에 셸을 다시 시작하거나 Orca CLI 디렉터리를 PATH에 추가하세요.",
-              "15cbedc3e3": "에이전트 스킬 설정을 실행하기 전에 Orca CLI를 설치하세요.",
-              "windowsPathUnknown": "Orca에서 Windows 사용자 PATH를 확인하지 못했습니다",
-              "refreshCliRegistration": "CLI 등록 상태를 새로고침한 후 다시 시도하세요."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -3054,9 +3025,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "파일 탐색기",
-              "8247848395": "파일 관리자",
-              "85cc2c844c": "{{name}}에서 열기",
-              "57b632c0bd": "다음에서 열기: "
+              "8247848395": "파일 관리자"
             }
           }
         }
@@ -3679,6 +3648,7 @@
           "museApiKeySignIn": "Muse 사용량을 확인할 수 없습니다. Muse가 구독이 아닌 API 키로 로그인되어 있습니다.",
           "museNoAllowance": "Muse 사용량을 확인할 수 없습니다. 이 계정에는 Muse 구독 할당량이 없습니다.",
           "museAllowanceNotReported": "Muse 사용량을 확인할 수 없습니다. Muse가 구독 할당량을 보고하지 않았습니다.",
+          "museUsageNotReported": "Muse가 이 기간의 사용량을 아직 보고하지 않았습니다. 다음에 Muse를 사용하면 표시됩니다.",
           "opencodeGoFailedStatus": "OpenCode Go 사용량 요청 실패 ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go 사용량 요청 실패 (네트워크 오류)",
           "opencodeGoFailedErrorName": "OpenCode Go 사용량 요청 실패 ({{errorName}})",
@@ -3703,16 +3673,13 @@
           "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
           "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
+          "antigravityAccountUnconfirmed": "Antigravity 사용량을 확인할 수 없습니다. Orca가 어느 계정의 사용량인지 확인하지 못했습니다. 사용량을 새로고침하여 다시 시도하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
           "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",
           "antigravityUnifiedSessionCliTooOld": "활성 통합 세션의 Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 정확한 할당량을 표시하려면 `agy update`를 실행하세요.",
           "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다"
         }
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "스킬 설정에서 Orca CLI 명령을 사용할 수 있도록 시스템 권한 요청을 승인하세요.",
-        "registrationToastTitle": "Orca가 PATH에 CLI를 등록해야 합니다."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "웹 클라이언트의 플로팅 워크스페이스에서는 관리형 브라우저 탭을 사용할 수 없습니다.",
@@ -6723,6 +6690,11 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "이 기간에는 아직 사용량 없음"
+              }
+            },
             "remoteOwnerNotConfigured": "구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
@@ -6786,6 +6758,7 @@
             "detailed": "상세",
             "compact": "간략",
             "notChecked": "아직 사용량 데이터 없음",
+            "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -8397,8 +8370,8 @@
           "newWorkspaceIn": "{{status}}에 새 워크스페이스"
         },
         "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "{{value0}} 색상을 {{value1}}로 설정",
-          "setStatusIcon": "{{value0}} 아이콘을 {{value1}}로 설정",
+          "514be2f569": "{{value0}} 색상을 {{value1}}(으)로 설정",
+          "setStatusIcon": "{{value0}} 아이콘을 {{value1}}(으)로 설정",
           "8be427206b": "아이콘",
           "2ac106f6b2": "색상",
           "74b1413279": "모양",
@@ -9020,7 +8993,6 @@
           "runtimeHostProject": "{{hostName}}의 프로젝트"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "외부 워크트리를 숨김 상태로 유지할 수 없습니다. 다시 시도하세요.",
           "b7e4d1a062": "외부 워크트리를 가져올 수 없습니다. 다시 시도하세요.",
           "c94f0b3a15": "외부 워크트리를 영구적으로 숨길 수 없습니다. 다시 시도하세요."
         },
@@ -9357,9 +9329,6 @@
           "inProgress": "진행 중",
           "inReview": "검토 중",
           "done": "완료"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "{{status}}에 새 워크스페이스"
         },
         "AddProjectMenu": {
           "changeProjectHost": "프로젝트 호스트: {{host}}",
@@ -10737,11 +10706,6 @@
           "6ef71985da": "엔드포인트 없음",
           "ed3e3f069d": "저장된 서버를 Orca에서 제거합니다. 새 프로젝트의 기본 호스트는 바뀌지 않습니다.",
           "d25f0688b1": "제거",
-          "9a91c4a0eb": "호환됨",
-          "86ed75bec8": "서버 업데이트",
-          "62ac182a27": "클라이언트 업데이트",
-          "c8791efc45": "상태를 사용할 수 없음",
-          "5120beaac6": "확인 중…",
           "4b5c6d7e8f": "보고된 기능 없음",
           "hostModelCapabilityUnknown": "호스트 모델 지원: 서버 기능 확인 중",
           "hostModelCapabilitySupported": "호스트 모델 지원: 준비됨",
@@ -13368,10 +13332,7 @@
           "modeTitle": "컴퓨터 절전 방지",
           "modeDescriptionWindows": "에이전트 모드는 에이전트가 작업하는 동안 절전을 방지합니다. 덮개를 닫을 때의 동작은 전원 설정을 따릅니다.",
           "modeDescriptionMac": "에이전트 모드는 에이전트가 작업하는 동안 유휴 절전을 방지합니다. 덮개를 열어 두세요.",
-          "modeDescriptionDefault": "에이전트 모드는 에이전트가 작업하는 동안 절전을 방지하며, 전원 설정에서 허용하면 덮개를 닫아도 유지됩니다.",
-          "lidNoteMac": "덮개를 닫으면 이 Mac은 여전히 절전 모드로 전환됩니다.",
-          "lidNoteWindows": "뚜껑 닫기 동작은 이 기기의 전원 설정을 따릅니다.",
-          "lidNoteDefault": "전원 설정에서 허용하면 덮개를 닫아도 기기가 깨어 있도록 Orca가 요청합니다."
+          "modeDescriptionDefault": "에이전트 모드는 에이전트가 작업하는 동안 절전을 방지하며, 전원 설정에서 허용하면 덮개를 닫아도 유지됩니다."
         },
         "AgentAwakeSetting": {
           "on": "켜짐",
@@ -16132,7 +16093,6 @@
             "286dbda4d6": "다시 시도",
             "476b77745b": "기준 참조 변경",
             "ed34038d0d": "브랜치 비교 새로고침",
-            "493f963029": "기준 참조 변경",
             "a9bf7c171a": "커밋 실패",
             "011f9713fc": "커밋이 차단되었습니다.",
             "cc199ccc5f": "더 많은 커밋 및 원격 작업",
@@ -16319,9 +16279,6 @@
             "branchFilesChangedVsBase_other": "{{ref}} 대비 파일 {{count}}개 변경됨",
             "noteCount_one": "메모 {{count}}개",
             "noteCount_other": "메모 {{count}}개",
-            "comparingAgainstRef": "{{ref}}과(와) 비교 중",
-            "commitsAheadShort_one": "{{count}}개 앞섬",
-            "commitsAheadShort_other": "{{count}}개 앞섬",
             "unresolvedConflictOfKind": "해결되지 않은 충돌 ({{kind}})",
             "unresolvedConflict": "해결되지 않은 충돌",
             "locallyResolvedConflictOfKind": "로컬에서 해결된 충돌 ({{kind}})",
@@ -17007,12 +16964,6 @@
                   }
                 }
               },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{ref}}보다 {{count}}개 커밋 앞섬",
-                  "commitsAhead_other": "{{ref}}보다 커밋 {{count}}개 앞서 있음"
-                }
-              },
               "conflict": {
                 "status": {
                   "cards": {
@@ -17253,7 +17204,7 @@
             "resumeInNewNativeChat": "새 채팅에서 재개",
             "resumeInNewCli": "새 터미널에서 재개",
             "resumeInNewCliTooltipFork": "이 대화의 복사본으로 새 터미널 에이전트 세션을 시작합니다.",
-            "resumeInNewCliTooltipChat": "이 채팅은 그대로 유지됩니다."
+            "resumeInNewCliTooltipChat": "이 채팅은 자체 세션과 실행 중인 작업을 그대로 유지합니다."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\"이(가) 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
@@ -20296,7 +20247,7 @@
           "b11170a008": "자동화를 저장하지 못했습니다.",
           "2a20596d6b": "자동화가 저장되었습니다.",
           "244727e655": "자동화가 업데이트되었습니다.",
-          "moved": "자동화를 {host}(으)로 이동했습니다.",
+          "moved": "자동화를 {{host}}(으)로 이동했습니다.",
           "moveOriginalKept": "{host}에 생성했지만 원본을 삭제하지 못했습니다. 이전 호스트에서 삭제하세요.",
           "moveOriginalUnverified": "{host}에 생성했지만 원본 삭제를 확인할 수 없습니다. 다시 시도하기 전에 이전 호스트를 확인하세요.",
           "32534e7c9c": "저장하기 전에 사용 가능한 워크스페이스를 선택하세요.",
@@ -20469,8 +20420,8 @@
           "orphan": "호스트가 없는 자동화는 새 자동화를 보유할 수 없습니다. 이 자동화를 만들 호스트를 선택하세요.",
           "unavailable": "해당 호스트는 아직 새 자동화를 보유할 수 없습니다. 이 자동화를 만들 다른 호스트를 선택하세요.",
           "projectUnavailable": "저장하기 전에 이 호스트에서 사용 가능한 프로젝트를 선택하세요.",
-          "stale": "이 양식이 열려 있는 동안 {host}이(가) 변경되었습니다. 저장하기 전에 다시 선택하세요.",
-          "projectStale": "이 양식이 열려 있는 동안 {host}이(가) 변경되었습니다. 저장하기 전에 프로젝트를 다시 선택하세요.",
+          "stale": "이 양식이 열려 있는 동안 {{host}}이(가) 변경되었습니다. 저장하기 전에 다시 선택하세요.",
+          "projectStale": "이 양식이 열려 있는 동안 {{host}}이(가) 변경되었습니다. 저장하기 전에 프로젝트를 다시 선택하세요.",
           "projectMismatch": "해당 프로젝트는 {host}에 없습니다. 그 호스트의 프로젝트를 선택하거나 다른 호스트를 선택하세요.",
           "noProjects": "{host}에 설정된 프로젝트가 없습니다. 거기에 추가하거나 다른 호스트를 선택하세요.",
           "updateRequired": "{hosts}의 Orca 서버를 업데이트하면 거기에 자동화를 저장할 수 있습니다.",
@@ -21155,7 +21106,6 @@
           "clearSearch": "검색 지우기",
           "notInstalled": "설치되지 않음"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "공식"
         }
@@ -21327,7 +21277,6 @@
         "activityMidReply": "응답 중이었음",
         "activitySubagentOne": "하위 에이전트 실행 중: {{value0}}",
         "activityMonitorOne": "모니터링 중: {{value0}}",
-        "workspaceSelectedCount": "{{value0}}/{{value1}}",
         "collapseNode": "{{value0}} 축소",
         "expandNode": "{{value0}} 확장",
         "activitySubagentCount_other": "하위 에이전트 {{count}}개 실행 중",
@@ -22431,7 +22380,7 @@
         "permissionAgentSettingsUsedHint": "{{agent}} 권한 설정을 사용합니다.",
         "permissionAgentSettingsUnnamedHint": "{{agent}} 권한 설정을 사용합니다. Orca에서 이 모드를 표시할 수 없습니다.",
         "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
-        "permissionFullAccessDescription": "편집이나 명령 전에 묻지 않습니다",
+        "permissionFullAccessDescription": "묻지 않습니다. 채팅에서는 ask 규칙이나 훅이 요청해도 묻지 않습니다",
         "permissionFullAccessCodexDescription": "묻지 않습니다. 모든 파일을 편집하고 네트워크를 사용할 수 있습니다",
         "permissionFullAccessSharedDescription": "편집이나 명령 전에 묻지 않습니다",
         "pasteFailed": "붙여넣기 실패.",
@@ -24495,6 +24444,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "터미널에서 복사본 열기",
           "switchToTerminalView": "터미널에서 계속",
           "switchToChatView": "채팅에서 계속",
           "allowAutoClose": "자동 닫기 허용",
@@ -24943,7 +24893,7 @@
         "claudeArtifactToolSearchPublish": "게시",
         "claudeArtifactToolSearchTokens": "토큰",
         "claudeArtifactToolTitle": "Claude 아티팩트",
-        "continueInTerminalButtonTitle": "‘터미널에서 계속’ 버튼 표시",
+        "continueInTerminalButtonTitle": "‘터미널에서 복사본 열기’ 버튼 표시",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "백그라운드 압축 전환",
         "backgroundCompactionTitle": "백그라운드 압축",
@@ -27453,11 +27403,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}}이(가) 인증되지 않았습니다. 다음 단계: 이 환경에서 {{command}}을(를) 실행하세요.",
       "authRequiredVariable": "{{providerName}}이(가) 인증되지 않았습니다. 다음 단계: 이 환경에서 {{variable}}을(를) 설정하세요.",
-      "authRequiredGitea": "Gitea가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_GITEA_TOKEN과 설정 > 연동의 Gitea 서버 URL(또는 ORCA_GITEA_API_BASE_URL)을 설정하세요.",
+      "authRequiredGitea": "Gitea가 인증되지 않았습니다. 다음 단계: 이 환경(macOS와 Linux에서는 셸 프로필)에 ORCA_GITEA_TOKEN을 설정하고 Orca를 다시 시작하세요. 설정 > 연동에는 Gitea 서버 URL만 입력하세요(또는 ORCA_GITEA_API_BASE_URL을 설정하세요).",
       "authRequiredBitbucket": "Bitbucket이 인증되지 않았습니다. 다음 단계: 설정 > 연동에서 Bitbucket을 연결하거나 이 환경에서 ORCA_BITBUCKET_*을(를) 설정하세요.",
       "signInHintCommand": "이 환경에서 {{command}}을(를) 실행하세요",
       "signInHintVariable": "이 환경에서 {{variable}}을(를) 설정하세요",
-      "signInHintGitea": "설정 > 연동에서 ORCA_GITEA_TOKEN과 Gitea 서버 URL을 설정하세요",
+      "signInHintGitea": "이 환경에서 ORCA_GITEA_TOKEN을, 설정 > 연동에서 Gitea 서버 URL을 설정하세요",
       "signInHintBitbucket": "설정 > 연동에서 Bitbucket을 연결하세요",
       "dirty": "{{reviewLabel}}을 만들기 전에 로컬 변경 사항을 커밋하거나 버리세요.",
       "detachedHead": "{{reviewLabel}}을 만들기 전에 브랜치로 전환하세요.",
@@ -27502,7 +27452,9 @@
         "stackRegistrationFailed": "PR이 생성되었지만 GitHub가 스택에 추가하지 못했습니다. 다시 시도하여 스택 등록을 완료하세요."
       },
       "baseHeadTitleRequired": "기준 브랜치, 헤드 브랜치, 제목이 필요합니다.",
-      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다."
+      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다.",
+      "authRequiredAzureDevOps": "Azure DevOps가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_AZURE_DEVOPS_TOKEN을 설정하세요(자체 호스팅 서버는 ORCA_AZURE_DEVOPS_API_BASE_URL도 설정하세요).",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN을 설정하세요(자체 호스팅 서버는 ORCA_AZURE_DEVOPS_API_BASE_URL도 설정)"
     },
     "model": {
       "auto": "자동",
@@ -29849,7 +29801,8 @@
       "unreadable": "Orca가 이 작업 공간 폴더를 읽지 못했습니다: {{paths}}. 드라이브를 사용할 수 있는지 확인한 뒤 다시 시도하세요.",
       "otherRepo": "이 작업 공간 폴더는 이제 다른 저장소에 속합니다: {{paths}}. WSL 터미널의 git으로 수정하거나 제거한 뒤 다시 시도하세요."
     },
-    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다."
+    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다.",
+    "reviewSiblings": "이 프로젝트의 다른 저장소도 각각의 Windows 경로에서 다시 열립니다: {{paths}}."
   },
   "localBuild": {
     "chooseTitle": "로컬 Orca 빌드 선택",
@@ -30238,6 +30191,7 @@
       "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
       "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows를 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
       "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "partial": "일부 워크트리 링크는 복구했지만 다음은 복구하지 못했습니다: {{paths}}. ‘복구’를 다시 선택하세요.",
       "done": "워크트리 링크를 복구했습니다.",
       "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
     },
@@ -30906,6 +30860,7 @@
       "noIosSimulators": "iOS 시뮬레이터를 찾을 수 없습니다. Xcode Settings > Platforms에서 추가하세요.",
       "simctlUnavailable": "xcrun simctl을 사용할 수 없습니다.",
       "simulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요.",
+      "requiresMacos14": "iOS 시뮬레이터를 사용하려면 macOS 14 이상이 필요합니다.",
       "requiresMacosXcode": "iOS 시뮬레이터를 사용하려면 macOS와 Xcode Command Line Tools가 필요합니다.",
       "simulatorNotFound": "{{udid}} 시뮬레이터를 찾을 수 없습니다. Xcode > Window > Devices and Simulators에서 생성하세요.",
       "serveSimUnavailable": "serve-sim을 사용할 수 없습니다.",
@@ -30920,7 +30875,9 @@
       "avdBootTimeout": "AVD \"{{avdName}}\"의 부팅이 제한 시간 내에 완료되지 않았습니다.",
       "avdExitedBeforeBoot": "AVD \"{{avdName}}\"이(가) 부팅을 마치기 전에 중지되었습니다: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy 서버를 다운로드하지 못했습니다: {{detail}}",
-      "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다."
+      "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다.",
+      "simulatorNotResponding": "시뮬레이터가 응답하지 않습니다(simctl {{command}} 시간 초과). 시뮬레이터를 다시 시작한 후 다시 시도하세요.",
+      "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다."
     },
     "pane": {
       "listDevicesFailed": "에뮬레이터 기기 목록을 가져오지 못했습니다.",
@@ -30968,6 +30925,34 @@
       "keywordClipboard": "클립보드",
       "keywordCopy": "복사",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "이 기능을 사용하려면 {{host}}의 Orca를 업데이트하세요.",
+      "updateOrca": "이 기능을 사용하려면 Orca를 다시 시작하세요."
+    },
+    "actions": {
+      "more": "추가 작업",
+      "shake": "흔들기",
+      "screenshot": "스크린샷 찍기",
+      "openUrl": "URL 열기…",
+      "shakeFailed": "기기를 흔들지 못했습니다.",
+      "screenshotFailed": "스크린샷을 찍지 못했습니다.",
+      "openUrlFailed": "링크를 열지 못했습니다.",
+      "failed": "기기가 응답하지 않았습니다. 다시 시도하세요.",
+      "back": "뒤로",
+      "recentApps": "최근 앱",
+      "rotateLeft": "왼쪽으로 회전",
+      "rotateRight": "오른쪽으로 회전",
+      "volumeUp": "볼륨 높이기",
+      "volumeDown": "볼륨 낮추기",
+      "power": "전원 버튼(잠금 또는 깨우기)"
+    },
+    "openUrl": {
+      "label": "웹 링크 또는 딥 링크",
+      "submit": "열기",
+      "recent": "최근 링크",
+      "clearRecent": "지우기",
+      "invalid": "https://example.com 또는 myapp://path처럼 공백 없는 전체 링크를 입력하세요."
     }
   },
   "ephemeralVm": {
@@ -35570,7 +35555,6 @@
     "showInstructions": "안내 보기",
     "updateAllCount_one": "모두 업데이트 ({{count}})",
     "updateAllCount_other": "모두 업데이트 ({{count}})",
-    "updateFailedFallback": "업데이트에 실패했습니다.",
     "machinesCount": "컴퓨터 {{count}}대",
     "retryFailedCount": "실패 항목 다시 시도 ({{count}})",
     "updateAllCount": "모두 업데이트 ({{count}})",

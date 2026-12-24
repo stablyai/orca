@@ -110,14 +110,21 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
       exitKeptResume: exit ? exit.resumeKept === true : row?.agentPresence?.resumeKept === true,
       ended: row?.agentPresence?.ended === true
     })
+    const presence = row?.connectionId === null ? row.agentPresence : undefined
+    const running = presence?.process && !presence.ended
     return identity
       ? {
           ...identity,
-          ...(row?.connectionId === null &&
-          row.agentPresence?.process &&
-          row.agentPresence.suspended &&
-          !row.agentPresence.ended
-            ? { suspended: true as const }
+          ...(running && presence.suspended ? { suspended: true as const } : {}),
+          ...(this.statusHooksEnabled &&
+          running &&
+          !presence.suspended &&
+          presence.sessionOwner &&
+          presence.agent === row?.payload.agentType &&
+          !identity.ended &&
+          !identity.status.paneSleep &&
+          !identity.status.restoredUnconfirmed
+            ? { sessionOwner: presence.process }
             : {}),
           // A shared host's conversation never leaves a saved record, so one is the pane's.
           executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned'

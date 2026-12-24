@@ -807,12 +807,7 @@
         "modifierOnly": "请按下普通按键，而不只是修饰键",
         "invalidBindingValue": "请使用字符串、字符串数组、null 或 false",
         "stringArrayRequired": "请使用字符串数组",
-        "fileNotObject": "键绑定文件必须包含 JSON 对象",
-        "digitIndex": "请使用带修饰键的数字键 1–9，例如 Cmd+1 或 Ctrl+1",
-        "exampleChord": "请使用类似 Ctrl+Shift+P 或 Cmd+K 的快捷键",
-        "modOrPlatform": "请使用 Mod 或平台修饰键，不要同时使用两者",
-        "needModifier": "请至少包含一个修饰键",
-        "needNonModifier": "请按下按键，不要只按修饰键"
+        "fileNotObject": "键绑定文件必须包含 JSON 对象"
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} 必须是对象",
@@ -823,18 +818,6 @@
         "conflictingOverrides": "有冲突的自定义快捷键已被忽略：{{actions}}",
         "readFailed": "无法读取键绑定文件：{{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "新建 {{agent}} 标签页",
-          "newAgent": "新建智能体标签页(默认智能体)"
-        }
-      },
-      "filters": {
-        "all": "全部",
-        "modified": "已修改",
-        "conflicts": "冲突"
-      },
-      "conflict": "{{binding}} 与 {{titles}} 冲突",
       "dashboardOff": "仪表盘未启用",
       "groups": {
         "agents": "智能体",
@@ -1390,6 +1373,7 @@
         "chatFrom": "{{chat}} · 来自 {{source}}",
         "kept": "Orca · 被 {{chat}} 覆盖",
         "owner": "你，在设置中",
+        "cli": "来自 Orca CLI",
         "bot": "“忘记”，来自 {{chat}}",
         "undo": "撤销",
         "tidyUp": "整理 · 撤销会还原它对 MEMORY.md 的全部更改",
@@ -1446,13 +1430,11 @@
         "notInstalled": "未安装 Orca"
       },
       "noGitHubBots": "GitHub 上还没有 bots",
-      "connectorPeopleCount": "{{count}} 人有访问权限",
       "whoCanAsk": "谁可以向 {{bot}} 提问",
       "addConnector": "添加连接器",
       "connectorRequests": "{{count}} 个请求",
       "connectorRequests_one": "{{count}} 个请求",
       "connectorRequests_other": "{{count}} 个请求",
-      "connectorOnlyYou": "仅你",
       "memorySource": "来自 {{source}}",
       "lookAround": {
         "firstLook": "首次巡视：{{time}}",
@@ -2018,6 +2000,9 @@
         "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "如使用自托管的 Azure DevOps Server，还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL"
       }
     },
     "keepAwake": {
@@ -2948,20 +2933,6 @@
           "qoder_cn_label": "Qoder CLI 中国版",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI 在 PATH 上尚不可见",
-              "e99d7dc36f": "Orca CLI注册需要注意",
-              "2db0bd7515": "Orca CLI 注册不可用",
-              "8d6eedf97e": "无法在 PATH 中注册 Orca CLI",
-              "0f116999f1": "在安装之前重新启动 shell 或将 Orca CLI 目录添加到 PATH",
-              "15cbedc3e3": "在运行智能体技能设置之前安装 Orca CLI",
-              "windowsPathUnknown": "Orca 无法检查你的 Windows 用户 PATH",
-              "refreshCliRegistration": "请刷新 CLI 注册状态后重试"
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -3048,9 +3019,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "文件资源管理器",
-              "8247848395": "文件管理器",
-              "85cc2c844c": "在 {{name}} 中打开",
-              "57b632c0bd": "在以下位置打开："
+              "8247848395": "文件管理器"
             }
           }
         }
@@ -3600,6 +3569,7 @@
           "museApiKeySignIn": "无法获取 Muse 用量。Muse 当前使用 API 密钥登录，而非订阅。",
           "museNoAllowance": "无法获取 Muse 用量。此账户没有 Muse 订阅额度。",
           "museAllowanceNotReported": "无法获取 Muse 用量。Muse 未返回订阅额度。",
+          "museUsageNotReported": "Muse 尚未报告此窗口的用量。下次使用 Muse 后会显示。",
           "opencodeGoFailedStatus": "OpenCode Go 用量请求失败（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go 用量请求失败（网络错误）",
           "opencodeGoFailedErrorName": "OpenCode Go 用量请求失败（{{errorName}}）",
@@ -3624,6 +3594,7 @@
           "antigravityNoQuotaReported": "无法获取 Antigravity 用量。Antigravity CLI 未返回配额。",
           "antigravityNoQuotaReportedExit": "无法获取 Antigravity 用量。Antigravity CLI 未返回配额（退出码 {{code}}）。",
           "antigravitySignedOut": "无法获取 Antigravity 用量。请使用 `agy` 登录以获取此账户的配额。",
+          "antigravityAccountUnconfirmed": "无法获取 Antigravity 用量。Orca 无法确认该用量属于哪个账户。请刷新用量后重试。",
           "antigravityRefreshCancelled": "已取消刷新 Antigravity 用量。",
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
@@ -3710,10 +3681,6 @@
             "desktopOnly": "仅限桌面应用。"
           }
         }
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "请批准系统提示，以便技能配置使用 Orca CLI 命令。",
-        "registrationToastTitle": "Orca 需要将其 CLI 注册到 PATH。"
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "托管浏览器标签页在网页客户端浮动工作区中不可用。",
@@ -4613,7 +4580,27 @@
         "wrapLines": "自动换行",
         "openFileOnGitHub": "在 GitHub 上打开文件",
         "review": "评审",
-        "reviewOnGitHub": "在 GitHub 上评审"
+        "reviewOnGitHub": "在 GitHub 上评审",
+        "reviewSubmitAction": "提交评审",
+        "reviewPlaceholder": "留下评论",
+        "reviewSummary": "评审总结",
+        "reviewComment": "评论",
+        "reviewCommentNote": "只提意见，不表态是否批准。",
+        "reviewApprove": "批准",
+        "reviewApproveNote": "这些改动可以合并。",
+        "reviewRequestChanges": "请求修改",
+        "reviewRequestChangesNote": "合并前必须处理的意见。",
+        "reviewSubmit": "提交评审",
+        "reviewApproved": "已批准该拉取请求",
+        "reviewChangesRequested": "已请求修改",
+        "reviewCommented": "评审已提交",
+        "reviewFailed": "提交评审失败",
+        "approveCommentPlaceholder": "留下评论（可选）",
+        "approveSubmit": "批准拉取请求",
+        "approvedState": "已批准",
+        "approvedByYou": "你已批准该拉取请求",
+        "approveOwnUnavailable": "GitHub 不允许批准自己的拉取请求",
+        "reviewOwnVerdictUnavailable": "不能用于自己的拉取请求。"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移动",
@@ -6719,6 +6706,11 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "此窗口暂无用量"
+              }
+            },
             "remoteOwnerNotConfigured": "未配置",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
@@ -6791,6 +6783,7 @@
             "detailed": "详细",
             "compact": "精简",
             "notChecked": "暂无用量数据",
+            "earlierReading": "较早的读数：{{time}}",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
             "resetsNow": "现在重置",
@@ -9025,7 +9018,6 @@
           "runtimeHostProject": "{{hostName}} 上的项目"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "无法保持外部工作树隐藏，请重试",
           "b7e4d1a062": "无法导入外部工作树，请重试",
           "c94f0b3a15": "无法永久隐藏外部工作树，请重试"
         },
@@ -9361,9 +9353,6 @@
           "inProgress": "进行中",
           "inReview": "评审中",
           "done": "完成"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "在“{{status}}”中新建工作区"
         },
         "AddProjectMenu": {
           "changeProjectHost": "项目主机：{{host}}",
@@ -10747,11 +10736,6 @@
           "6ef71985da": "无端点",
           "ed3e3f069d": "这会从 Orca 中移除已保存的服务器，不会更改新项目的默认主机",
           "d25f0688b1": "移除",
-          "9a91c4a0eb": "兼容",
-          "86ed75bec8": "更新服务器",
-          "62ac182a27": "更新客户端",
-          "c8791efc45": "状态不可用",
-          "5120beaac6": "正在检查…",
           "4b5c6d7e8f": "未报告任何功能",
           "hostModelCapabilityUnknown": "主机模型支持：正在检查服务器功能",
           "hostModelCapabilitySupported": "主机模型支持：就绪",
@@ -13378,10 +13362,7 @@
           "modeTitle": "防止电脑休眠",
           "modeDescriptionWindows": "智能体模式会在智能体工作时防止休眠。合盖后的行为由电源设置决定。",
           "modeDescriptionMac": "智能体模式会在智能体工作时防止空闲休眠。请保持开盖。",
-          "modeDescriptionDefault": "智能体模式会在智能体工作时防止休眠；若电源设置允许，合盖后也会保持唤醒。",
-          "lidNoteMac": "合盖仍会让此 Mac 进入休眠。",
-          "lidNoteWindows": "合盖行为遵循该设备的电源设置",
-          "lidNoteDefault": "若电源设置允许，Orca 会请求此设备在合盖后保持唤醒。"
+          "modeDescriptionDefault": "智能体模式会在智能体工作时防止休眠；若电源设置允许，合盖后也会保持唤醒。"
         },
         "AgentAwakeSetting": {
           "on": "开启",
@@ -16143,7 +16124,6 @@
             "286dbda4d6": "重试",
             "476b77745b": "更改基础引用",
             "ed34038d0d": "刷新分支比较",
-            "493f963029": "更改基础引用",
             "a9bf7c171a": "提交失败",
             "011f9713fc": "提交被阻止",
             "cc199ccc5f": "更多提交和远程操作",
@@ -16323,8 +16303,6 @@
             "compareBaseCommitsBehind_other": "落后 {{ref}} {{count}} 个提交",
             "branchFilesChangedVsBase_other": "与 {{ref}} 相比更改了 {{count}} 个文件",
             "noteCount_other": "{{count}} 条备注",
-            "comparingAgainstRef": "正在与 {{ref}} 比较",
-            "commitsAheadShort_other": "领先 {{count}} 个",
             "unresolvedConflictOfKind": "未解决的冲突（{{kind}}）",
             "unresolvedConflict": "未解决的冲突",
             "locallyResolvedConflictOfKind": "已在本地解决的冲突（{{kind}}）",
@@ -16401,7 +16379,6 @@
             "compareBaseCommitsBehind_one": "落后 {{ref}} {{count}} 个提交",
             "branchFilesChangedVsBase_one": "与 {{ref}} 相比更改了 {{count}} 个文件",
             "noteCount_one": "{{count}} 条备注",
-            "commitsAheadShort_one": "领先 {{count}} 个",
             "clearNotesFromWorkspace_one": "要清除此工作区中的 {{count}} 条备注吗？",
             "clearNotesFromFile_one": "要清除 {{path}} 中的 {{count}} 条备注吗？",
             "generateCommitFailed": "生成提交信息失败",
@@ -17018,12 +16995,6 @@
                   }
                 }
               },
-              "compare": {
-                "summary": {
-                  "commitsAhead_other": "领先 {{ref}} {{count}} 个提交",
-                  "commitsAhead_one": "领先 {{ref}} {{count}} 个提交"
-                }
-              },
               "conflict": {
                 "status": {
                   "cards": {
@@ -17264,7 +17235,7 @@
             "resumeInNewNativeChat": "在新聊天中恢复",
             "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话",
-            "resumeInNewCliTooltipChat": "此聊天保持不变"
+            "resumeInNewCliTooltipChat": "此聊天会保留自己的会话和正在运行的工作"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "“{{value0}}”将被删除，删除后，也将无法通过 {{value1}} 自身的命令行恢复",
@@ -20313,7 +20284,7 @@
           "b11170a008": "无法保存自动化",
           "2a20596d6b": "自动化已保存",
           "244727e655": "自动化已更新",
-          "moved": "自动化已移动到 {host}",
+          "moved": "自动化已移动到 {{host}}",
           "moveOriginalKept": "已在 {host} 上创建，但无法删除原有自动化，请在原主机上删除它",
           "moveOriginalUnverified": "已在 {host} 上创建，但无法确认是否删除了原有自动化，重试前请检查原主机",
           "32534e7c9c": "保存前选择一个可用的工作区",
@@ -20486,8 +20457,8 @@
           "orphan": "没有主机的自动化无法容纳新的自动化，请选择要在其上创建此自动化的主机",
           "unavailable": "该主机尚无法容纳新的自动化，请选择另一台主机来创建它",
           "projectUnavailable": "保存前请在此主机上选择一个可用的项目",
-          "stale": "此表单打开期间 {host} 已更改，保存前请重新选择",
-          "projectStale": "此表单打开期间 {host} 已更改。保存前请重新选择项目",
+          "stale": "此表单打开期间 {{host}} 已更改，保存前请重新选择",
+          "projectStale": "此表单打开期间 {{host}} 已更改。保存前请重新选择项目",
           "projectMismatch": "该项目不在 {host} 上，请选择该主机上的项目，或选择另一台主机",
           "noProjects": "{host} 上未设置任何项目，请在该主机上添加一个，或选择另一台主机",
           "updateRequired": "更新 {hosts} 上的 Orca 服务器即可在其中存储自动化",
@@ -21172,7 +21143,6 @@
           "clearSearch": "清除搜索",
           "notInstalled": "未安装"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "官方"
         }
@@ -21344,7 +21314,6 @@
         "activityMidReply": "回复进行中",
         "activitySubagentOne": "子智能体运行中：{{value0}}",
         "activityMonitorOne": "正在监控：{{value0}}",
-        "workspaceSelectedCount": "{{value0}}/{{value1}}",
         "collapseNode": "折叠 {{value0}}",
         "expandNode": "展开 {{value0}}",
         "activitySubagentCount_other": "{{count}} 个子智能体正在运行",
@@ -22350,7 +22319,7 @@
         "permissionAgentSettingsUsedHint": "使用你的 {{agent}} 权限设置",
         "permissionAgentSettingsUnnamedHint": "使用你的 {{agent}} 权限设置。Orca 无法显示此模式",
         "permissionFromAgentSettings": "{{mode}}，来自 {{agent}} 设置",
-        "permissionFullAccessDescription": "编辑或运行命令前从不询问",
+        "permissionFullAccessDescription": "从不询问；在聊天中，即使 ask 规则或钩子要求确认也不询问",
         "permissionFullAccessCodexDescription": "从不询问，可以编辑任何文件并使用网络",
         "permissionFullAccessSharedDescription": "编辑或运行命令前从不询问",
         "pasteFailed": "粘贴失败",
@@ -24396,6 +24365,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "在终端中打开副本",
           "switchToTerminalView": "在终端中继续",
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
@@ -24963,7 +24933,7 @@
         "claudeArtifactToolSearchPublish": "发布",
         "claudeArtifactToolSearchTokens": "令牌",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "显示“在终端中继续”按钮",
+        "continueInTerminalButtonTitle": "显示“在终端中打开副本”按钮",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "切换后台压缩",
         "backgroundCompactionTitle": "后台压缩",
@@ -27482,11 +27452,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} 未通过身份验证。下一步：在此环境中运行 {{command}}",
       "authRequiredVariable": "{{providerName}} 未通过身份验证。下一步：在此环境中设置 {{variable}}",
-      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中设置 ORCA_GITEA_TOKEN，并在“设置 > 集成”中设置你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
+      "authRequiredGitea": "Gitea 未通过身份验证。下一步：在此环境中（在 macOS 和 Linux 上为 shell 配置文件）设置 ORCA_GITEA_TOKEN 并重启 Orca。在“设置 > 集成”中仅填写你的 Gitea 服务器 URL（或设置 ORCA_GITEA_API_BASE_URL）。",
       "authRequiredBitbucket": "Bitbucket 未通过身份验证。下一步：在“设置 > 集成”中连接 Bitbucket，或在此环境中设置 ORCA_BITBUCKET_*",
       "signInHintCommand": "在此环境中运行 {{command}}",
       "signInHintVariable": "在此环境中设置 {{variable}}",
-      "signInHintGitea": "在“设置 > 集成”中设置 ORCA_GITEA_TOKEN 和你的 Gitea 服务器 URL",
+      "signInHintGitea": "在此环境中设置 ORCA_GITEA_TOKEN，并在“设置 > 集成”中设置你的 Gitea 服务器 URL",
       "signInHintBitbucket": "在“设置 > 集成”中连接 Bitbucket",
       "dirty": "请在创建 {{reviewLabel}} 之前提交或放弃本地更改",
       "detachedHead": "请在创建 {{reviewLabel}} 之前切换到某个分支",
@@ -27531,7 +27501,9 @@
         "stackRegistrationFailed": "PR 已创建，但 GitHub 无法将其添加到堆栈。请重试以完成堆栈注册"
       },
       "baseHeadTitleRequired": "必须提供基础分支、源分支和标题",
-      "baseAndTitleRequired": "必须提供基础分支和标题。"
+      "baseAndTitleRequired": "必须提供基础分支和标题。",
+      "authRequiredAzureDevOps": "Azure DevOps 未通过身份验证。下一步：在此环境中设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）",
+      "signInHintAzureDevOps": "设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）"
     },
     "model": {
       "auto": "自动",
@@ -30179,6 +30151,7 @@
       "blockedOtherRepo": "{{path}}（文件夹中现在是另一仓库的工作树）",
       "blockedWindowsGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在项目目录中用 Git for Windows 执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
       "blockedWslGit": "只有所有工作树都可修复时才能继续。以下工作树无法修复：{{list}}。若工作树的文件夹已不存在，请在 WSL 的项目目录中执行 git worktree remove --force，命令后加上该工作树路径。其他情况请在同一目录查看 git worktree list 的输出。然后再次选择“修复”。",
+      "partial": "部分工作树链接已修复，但以下链接未修复：{{paths}}。请再次选择“修复”。",
       "done": "工作树链接已修复。",
       "failed": "Orca 无法修复这些工作树。未删除任何内容。请用 git worktree list 检查后重试。"
     },
@@ -30683,7 +30656,11 @@
         "rerunPermissionDenied": "你没有权限在此仓库中重新运行检查。请检查 GitHub 令牌范围",
         "rerunTargetNotFound": "未找到要重新运行的 GitHub 资源 — 可能已过期或被删除",
         "rerunRejected": "无法重新运行检查 — {{detail}}",
-        "rerunFailed": "重新运行检查失败：{{detail}}"
+        "rerunFailed": "重新运行检查失败：{{detail}}",
+        "reviewBodyRequired": "提交此评审前请先写评论。",
+        "reviewHeadChanged": "请刷新拉取请求并审查最新提交，然后再提交评审。",
+        "reviewOwnPullRequest": "GitHub 不允许对自己的拉取请求批准或请求修改。",
+        "reviewPendingElsewhere": "你在 GitHub 上对该拉取请求有一个进行中的评审，请先在 GitHub 上提交或丢弃它。"
       },
       "gitlab": {
         "projectUnresolved": "无法确定此仓库的 GitLab 项目",
@@ -30847,6 +30824,7 @@
       "noIosSimulators": "未找到 iOS 模拟器。请在 Xcode Settings > Platforms 中添加一个",
       "simctlUnavailable": "xcrun simctl 不可用",
       "simulatorToolsUnavailable": "Xcode Simulator 工具不可用。请安装完整版 Xcode，打开一次，然后使用 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 选择它",
+      "requiresMacos14": "iOS 模拟器需要 macOS 14 或更高版本",
       "requiresMacosXcode": "iOS 模拟器需要安装了 Xcode Command Line Tools 的 macOS",
       "simulatorNotFound": "未找到模拟器 {{udid}}。请通过 Xcode > Window > Devices and Simulators 创建一个",
       "serveSimUnavailable": "serve-sim 不可用",
@@ -30861,7 +30839,9 @@
       "avdBootTimeout": "AVD “{{avdName}}”未能及时完成启动",
       "avdExitedBeforeBoot": "AVD “{{avdName}}”在完成启动前已停止：{{detail}}",
       "scrcpyDownloadFailed": "无法下载 scrcpy 服务器：{{detail}}",
-      "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整"
+      "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整",
+      "simulatorNotResponding": "模拟器已停止响应（simctl {{command}} 超时）。请重新启动模拟器，然后重试",
+      "noAppForUrl": "此设备上没有可以打开该链接的应用"
     },
     "pane": {
       "listDevicesFailed": "无法列出模拟器设备",
@@ -30909,6 +30889,34 @@
       "keywordClipboard": "剪贴板",
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "请更新 {{host}} 上的 Orca 以使用此功能",
+      "updateOrca": "请重启 Orca 以使用此功能"
+    },
+    "actions": {
+      "more": "更多操作",
+      "shake": "摇动",
+      "screenshot": "截图",
+      "openUrl": "打开 URL…",
+      "shakeFailed": "无法摇动设备",
+      "screenshotFailed": "无法截图",
+      "openUrlFailed": "无法打开链接",
+      "failed": "设备没有响应，请重试",
+      "back": "返回",
+      "recentApps": "最近使用的应用",
+      "rotateLeft": "向左旋转",
+      "rotateRight": "向右旋转",
+      "volumeUp": "调高音量",
+      "volumeDown": "调低音量",
+      "power": "电源键（锁屏或唤醒）"
+    },
+    "openUrl": {
+      "label": "网页链接或深层链接",
+      "submit": "打开",
+      "recent": "最近的链接",
+      "clearRecent": "清除",
+      "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
     }
   },
   "ephemeralVm": {
@@ -35308,7 +35316,8 @@
       "unreadable": "Orca 无法读取这些工作区文件夹：{{paths}}。请确认其所在驱动器可用，然后重试。",
       "otherRepo": "这些工作区文件夹现在属于另一个仓库：{{paths}}。请在 WSL 终端中用 git 修复或移除它们，然后重试。"
     },
-    "reviewWorktreeLinks": "Orca 会暂停此项目的终端、重启，并在 {{drivePath}} 重新打开它。标签页、带历史记录的终端、聊天和设置都会保留。"
+    "reviewWorktreeLinks": "Orca 会暂停此项目的终端、重启，并在 {{drivePath}} 重新打开它。标签页、带历史记录的终端、聊天和设置都会保留。",
+    "reviewSiblings": "该项目的其他仓库也会在各自的 Windows 路径重新打开：{{paths}}。"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca 在 Windows 上找不到 Git。仅在 WSL 中安装 Git 不够。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并刷新。",
@@ -35604,7 +35613,6 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失败。",
     "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {
