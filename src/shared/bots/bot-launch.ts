@@ -110,31 +110,53 @@ export function optionsModelOffers(
   )
 }
 
-/** A group seat's options after a save edited `keys` of its bot's launch. An option the seat's model
- *  does not offer is cleared; the bot's own options were chosen for the bot's model. */
+/** Whether `modelId` may run an option picked for another model. A model the static catalog has no
+ *  options for may: its send skips an effort it lacks, except where the send would refuse it. */
+function modelMayRunOption(
+  agent: AgentType,
+  modelId: string | undefined,
+  id: string,
+  value: string
+): boolean {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  const row = catalog && modelId !== undefined ? findCatalogModel(catalog, modelId) : undefined
+  if (!(row?.options ?? catalog?.unknownModelOptions)?.length) {
+    return !(id === 'effort' && confirmsListedEffortAtSend(agent))
+  }
+  return id in optionsModelOffers(agent, modelId ?? '', { [id]: value })
+}
+
+/** A group seat's options after a save edited `keys` of its bot's launch. The bot's own values were
+ *  checked for the bot's model, so a seat on that model takes them as they are. */
 export function seatOptionsAfterLaunchEdit(
   agent: AgentType,
   seat: Readonly<Record<string, string>>,
   bot: Readonly<Record<string, string>>,
   keys: readonly string[]
 ): Record<string, string> {
-  const kept: Record<string, string> = { ...seat }
-  delete kept.model
-  const edited: Record<string, string> = {}
-  for (const key of keys) {
-    delete kept[key]
-    if (key !== 'model' && bot[key] !== undefined) {
-      edited[key] = bot[key]
+  const next: Record<string, string> = { ...seat }
+  delete next.model
+  const model = keys.includes('model') ? bot.model : seat.model
+  if (model !== seat.model) {
+    const offered = model === undefined ? {} : optionsModelOffers(agent, model, next)
+    for (const [key, value] of Object.entries(next)) {
+      if (value !== bot[key] && !(key in offered)) {
+        delete next[key]
+      }
     }
   }
-  const model = keys.includes('model') ? bot.model : seat.model
-  const offered = (options: Record<string, string>) =>
-    model === undefined ? options : optionsModelOffers(agent, model, options)
-  return {
-    ...(model === seat.model ? kept : offered(kept)),
-    ...(bot.model === undefined || model === bot.model ? edited : offered(edited)),
-    ...(model === undefined ? {} : { model })
+  for (const key of keys) {
+    const value = bot[key]
+    if (value === undefined) {
+      delete next[key]
+    } else if (
+      key !== 'model' &&
+      (model === bot.model || modelMayRunOption(agent, model, key, value))
+    ) {
+      next[key] = value
+    }
   }
+  return model === undefined ? next : { ...next, model }
 }
 
 /** A model or option picked in one of the bot's own conversations, kept on the bot as the owner's

@@ -34,14 +34,61 @@ describe('botLaunchWithPicks', () => {
 })
 
 describe('seatOptionsAfterLaunchEdit', () => {
-  it('clears an effort the seat model does not offer and keeps one it does', () => {
-    const seat = { model: 'gpt-5.6-sol', effort: 'ultra' }
+  it('drops an effort the new model does not offer and keeps one it does', () => {
     const moved = (effort: string) =>
-      seatOptionsAfterLaunchEdit('codex', { ...seat, effort }, { model: 'gpt-5.5' }, ['model'])
+      seatOptionsAfterLaunchEdit('codex', { model: 'gpt-5.6-sol', effort }, { model: 'gpt-5.5' }, [
+        'model'
+      ])
     expect(moved('ultra')).toEqual({ model: 'gpt-5.5' })
     expect(moved('high')).toEqual({ model: 'gpt-5.5', effort: 'high' })
+  })
+
+  it("keeps the bot's own values on a model save when the catalog does not list them", () => {
     expect(
-      seatOptionsAfterLaunchEdit('codex', { model: 'gpt-5.5', effort: 'low' }, seat, ['effort'])
-    ).toEqual({ model: 'gpt-5.5' })
+      seatOptionsAfterLaunchEdit(
+        'codex',
+        { model: 'gpt-5.5', effort: 'high', serviceTier: 'priority' },
+        { model: 'gpt-5.6-sol', effort: 'high', serviceTier: 'priority' },
+        ['model']
+      )
+    ).toEqual({ model: 'gpt-5.6-sol', effort: 'high', serviceTier: 'priority' })
+    expect(
+      seatOptionsAfterLaunchEdit(
+        'opencode',
+        { model: 'v/a', effort: 'high' },
+        { model: 'v/b', effort: 'high' },
+        ['model']
+      )
+    ).toEqual({ model: 'v/b', effort: 'high' })
+  })
+
+  it("keeps only the bot's own values when its model is reset", () => {
+    const reset = (bot: Record<string, string>) =>
+      seatOptionsAfterLaunchEdit('codex', { model: 'gpt-5.6-sol', effort: 'ultra' }, bot, ['model'])
+    expect(reset({})).toEqual({})
+    expect(reset({ effort: 'ultra' })).toEqual({ effort: 'ultra' })
+  })
+
+  it('applies an effort save on another model unless that model is known or able to refuse it', () => {
+    const save = (agent: 'opencode' | 'kiro' | 'dsh') =>
+      seatOptionsAfterLaunchEdit(
+        agent,
+        { model: 'v/a', effort: 'medium' },
+        { model: 'v/b', effort: 'high' },
+        ['effort']
+      )
+    expect(save('opencode')).toEqual({ model: 'v/a', effort: 'high' })
+    expect(save('kiro')).toEqual({ model: 'v/a', effort: 'medium' })
+    expect(save('dsh')).toEqual({ model: 'v/a', effort: 'medium' })
+
+    const codex = (effort: string) =>
+      seatOptionsAfterLaunchEdit(
+        'codex',
+        { model: 'gpt-5.5', effort: 'low' },
+        { model: 'gpt-5.6-sol', effort },
+        ['effort']
+      )
+    expect(codex('high')).toEqual({ model: 'gpt-5.5', effort: 'high' })
+    expect(codex('ultra')).toEqual({ model: 'gpt-5.5', effort: 'low' })
   })
 })
