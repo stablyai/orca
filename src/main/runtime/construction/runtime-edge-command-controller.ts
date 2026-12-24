@@ -294,6 +294,10 @@ export class RuntimeEdgeCommandController {
     return this.emulatorViewers.portsWatchedBy(device)
   }
 
+  releaseRemovedWorkspaceEmulator(worktreeId: string): Promise<void> {
+    return this.emulatorViewers.releaseRemovedWorkspace(worktreeId)
+  }
+
   getBrowserRemoteViewerPages(): string[] {
     return this.screencasts?.getRemoteViewerPages() ?? []
   }
