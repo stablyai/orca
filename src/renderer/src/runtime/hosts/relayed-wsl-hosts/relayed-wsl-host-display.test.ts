@@ -7,6 +7,7 @@ import {
   setRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
+import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '../display/execution-host-display-label'
 import { loadableRelayedWslHostIds } from './relayed-wsl-host-catalog'
@@ -78,4 +79,20 @@ it('shows a host asleep as its machine lists it, unrelayable until woken, while 
   expect(annotated('available')).toBe('suspended')
   // Its machine is away: nothing can wake it from here.
   expect(annotated('disconnected')).toBe('disconnected')
+})
+
+it('names a host its machine removed by distro and machine, and stops calling it connecting', () => {
+  const hostId = toRuntimeExecutionHostId('relayed-wsl:win:wsl%3AUbuntu')
+  const label = () => {
+    const host = buildExecutionHostRegistry({
+      repos: [{ executionHostId: hostId }],
+      settings: null,
+      runtimeEnvironments: [{ id: 'win', name: 'Desk PC' }]
+    }).find((entry) => entry.id === hostId)
+    return [host?.label, host?.health]
+  }
+  // Its machine hasn't answered a list yet: it may still come.
+  expect(label()).toEqual(['Ubuntu on Desk PC', 'connecting'])
+  setRelayedWslHosts([], ['win'])
+  expect(label()).toEqual(['Ubuntu on Desk PC', 'disconnected'])
 })
