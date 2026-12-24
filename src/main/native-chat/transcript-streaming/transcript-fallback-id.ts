@@ -1,4 +1,8 @@
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import {
+  nativeChatDecodedMessages,
+  type NativeChatLineDecoder
+} from '../transcript-decoding/transcript-decoded-line'
 
 const TRANSCRIPT_POSITION_WIDTH = 16
 
@@ -30,16 +34,20 @@ export function transcriptMessageEntry(
 
 /** Drain messages a reverse decoder held pending a later record; empty-line reads flush them. */
 export function drainHeldTranscriptMessages(
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   filePath: string,
   fallbackOffset: number
 ): { message: NativeChatMessage; offset: number }[] {
   const drained: { message: NativeChatMessage; offset: number }[] = []
   for (;;) {
-    const message = decode('', transcriptFallbackId(filePath, fallbackOffset))
-    if (!message) {
+    const messages = nativeChatDecodedMessages(
+      decode('', transcriptFallbackId(filePath, fallbackOffset))
+    )
+    if (messages.length === 0) {
       return drained
     }
-    drained.push(transcriptMessageEntry(message, fallbackOffset))
+    for (const message of messages.toReversed()) {
+      drained.push(transcriptMessageEntry(message, fallbackOffset))
+    }
   }
 }

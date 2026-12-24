@@ -1,7 +1,7 @@
+import type { NativeChatLineDecoder } from './transcript-decoding/transcript-decoded-line'
 import { UNFLUSHED_SETTLE_MS } from './transcript-watching/transcript-watch-contract'
 import { subscribeOpenCodeNativeChatTranscript } from './transcript-history/opencode/transcript-opencode-subscribe'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
-import type { NativeChatMessage } from '../../shared/native-chat/native-chat-types'
 import {
   needsWslHostResolution,
   toHostReadableTranscriptPath,
@@ -14,7 +14,7 @@ import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
 } from './transcript-watching/transcript-watch-contract'
-import { nativeChatLineDecoderForAgent, type NativeChatLineDecoder } from './transcript-tail-reader'
+import { nativeChatLineDecoderForAgent } from './transcript-tail-reader'
 import {
   WslTranscriptFsError,
   wslTranscriptFsRefusal
@@ -29,7 +29,7 @@ import {
 /** Unresolved files retry; native watch failure still permits reconciliation-only mode. */
 async function attemptInstall(
   args: SubscribeNativeChatTranscriptArgs,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   signal?: AbortSignal,
   createSnapshotDecode?: () => NativeChatLineDecoder
 ): Promise<NativeChatTranscriptSubscription | null> {
@@ -83,7 +83,7 @@ function exactTranscriptPath(args: SubscribeNativeChatTranscriptArgs): string | 
 /** Return a live subscription while resolve/install retries; pending feedback must not claim settled history. */
 function subscribeViaResolvePoll(
   args: SubscribeNativeChatTranscriptArgs,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   initialRefusal: WslTranscriptFsError | null = null,
   createSnapshotDecode?: () => NativeChatLineDecoder
 ): NativeChatTranscriptSubscription {

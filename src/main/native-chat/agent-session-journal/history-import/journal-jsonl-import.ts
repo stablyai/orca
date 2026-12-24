@@ -1,6 +1,7 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatDecodedMessages } from '../../transcript-decoding/transcript-decoded-line'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
 import { createCopilotTranscriptDecoder } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -95,12 +96,11 @@ export async function decodeJsonlReplacementItems(input: {
           collector.record(line, fallbackId, currentLineIndex)
           return null
         }
-        const message = (copilotDecoder ?? TRANSCRIPT_DECODERS[input.transcriptAgent])(
-          line,
-          fallbackId
+        const messages = nativeChatDecodedMessages(
+          (copilotDecoder ?? TRANSCRIPT_DECODERS[input.transcriptAgent])(line, fallbackId)
         )
-        conversation ||= !!message || mayBeClaudeConversationRecord(line)
-        if (message) {
+        conversation ||= messages.length > 0 || mayBeClaudeConversationRecord(line)
+        messages.forEach((message, position) => {
           const identity =
             recordId || input.decodedMessageIdentities
               ? {
@@ -110,8 +110,16 @@ export async function decodeJsonlReplacementItems(input: {
                   recordId: recordId ?? message.id
                 }
               : tracker.identify(line, currentLineIndex)
-          retained.push(toItem(message, identity))
-        }
+          // Messages of one line share its identity, so later ones need distinct record ids.
+          retained.push(
+            toItem(
+              message,
+              position > 0 && identity.provider === 'legacy'
+                ? { ...identity, recordId: `${identity.recordId}#${position}` }
+                : identity
+            )
+          )
+        })
         if (input.transcriptAgent === 'omp') {
           observeOmpForkTip(forkTip, line, tracker.identify(line, currentLineIndex))
         }

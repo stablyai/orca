@@ -8,7 +8,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportJWK, generateKeyPair, importJWK, type KeyLike } from 'jose'
@@ -41,6 +41,7 @@ import {
   waitFor,
   type Host
 } from './harness-mvp-object'
+import { writeDevVars } from './dev-server'
 import { drainCheck, heartbeatCheck, keepaliveCheck, keepaliveExpiredSilentCheck, keepaliveProbeCheck, objectHealthCheck } from './mvp-object-hardening'
 import { replayCheck, rotationCheck } from './mvp-object-replay'
 
@@ -70,25 +71,22 @@ async function main(): Promise<void> {
   })
   await new Promise<void>((r) => jwks.listen(0, '127.0.0.1', () => r()))
   const jwksUrl = `http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=object',
-      `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
-      `ADMIN_SIGNING_KEY_NEXT=${NEXT_SIGNING_KEY}`,
-      `ERASE_SIGNING_KEY=${ERASE_KEY}`,
-      `ERASE_ISSUER=${ERASER}`,
-      `ADMIN_ISSUER=${DIRECTOR}`,
-      `RELAY_JWKS_URL=${jwksUrl}`,
-      `RELAY_AUTH_ISSUER=${ISSUER}`,
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=4000',
-      // The daily sweep every 3 s (it then runs under the whole flow), wiping hosts gone 6 s.
-      'SWEEP_INTERVAL_MS=3000',
-      'LEFT_RETENTION_MS=6000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=object',
+    `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
+    `ADMIN_SIGNING_KEY_NEXT=${NEXT_SIGNING_KEY}`,
+    `ERASE_SIGNING_KEY=${ERASE_KEY}`,
+    `ERASE_ISSUER=${ERASER}`,
+    `ADMIN_ISSUER=${DIRECTOR}`,
+    `RELAY_JWKS_URL=${jwksUrl}`,
+    `RELAY_AUTH_ISSUER=${ISSUER}`,
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=4000',
+    // The daily sweep every 3 s (it then runs under the whole flow), wiping hosts gone 6 s.
+    'SWEEP_INTERVAL_MS=3000',
+    'LEFT_RETENTION_MS=6000'
+  ])
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-edge-mvp-object-'))
   const dev: ChildProcess = spawn(
     'npx',
@@ -116,6 +114,7 @@ async function main(): Promise<void> {
     console.error(devLog.split('\n').filter((l) => /error|exception/i.test(l)).slice(-20).join('\n'))
     process.exitCode = 1
   } finally {
+    restoreDevVars()
     dev.kill('SIGINT')
     jwks.close()
     await sleep(500)

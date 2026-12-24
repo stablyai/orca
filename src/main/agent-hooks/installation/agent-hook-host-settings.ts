@@ -16,6 +16,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../persistence/loading-store/store'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { firstLocalCliHookListener } from './first-cli-launch-hook-notice'
 
 /** Only automatic desktop holds are local. An explicit off also stops the guest. */
 export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl: boolean): T {
@@ -77,20 +78,28 @@ export async function catchUpPlugins(
   files: hooks.PluginFiles | undefined,
   getSettings: () => GlobalSettings | undefined
 ) {
-  const current = () => localAgentHookFilter(getSettings())
-  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && current()?.(a))) {
+  // No filter means the profile check ended undecided, so the saved settings apply.
+  const allowed = (agent: TuiAgent) => {
+    const settings = getSettings()
+    return (
+      localAgentHookFilter(settings)?.(agent) ??
+      (!isHookStartupQuitting() && isAgentStatusHooksEnabledForAgent(settings, agent))
+    )
+  }
+  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && allowed(a))) {
     return
   }
   pluginInstallPending = true
   await new Promise<void>((resolve) => setImmediate(resolve))
   // A terminal published after this pass reads the map needs its own pass.
   pluginInstallPending = false
-  const agents = hooks.pluginAgents.filter((a) => current()?.(a))
+  const agents = hooks.pluginAgents.filter(allowed)
   if (agents.length) {
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     await installManagedAgentHooks(getSettings(), {
       agents,
-      shouldContinue: (a) => current()?.(a) === true
+      birthProof: true,
+      shouldContinue: allowed
     })
   }
 }
@@ -184,6 +193,7 @@ export function hookServerSettings(
   return {
     statusHooksEnabled: agentHookTransportEnabled(settings),
     allowLocalHook,
+    firstLocalHook: firstLocalCliHookListener(settings),
     hookPaneAgent: (paneKey) => {
       const ptyId = getPtyIdForPaneKey(paneKey)
       const runtime = getRuntime()
@@ -202,7 +212,11 @@ export function hookServerSettings(
 }
 
 export function applyHookSettings(server: AgentHookServer, settings: HookSettings): void {
-  server.setStatusHooksEnabled(agentHookTransportEnabled(settings), localAgentHookFilter(settings))
+  server.setStatusHooksEnabled(
+    agentHookTransportEnabled(settings),
+    localAgentHookFilter(settings),
+    firstLocalCliHookListener(settings)
+  )
 }
 
 export async function afterAgentHookDecision(

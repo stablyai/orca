@@ -162,7 +162,11 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   )
 
   const readFileTab = useCallback(
-    async (tab: Extract<MobileSessionTab, { type: 'file' }>) => {
+    async (
+      tab: Extract<MobileSessionTab, { type: 'file' }>,
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive (E9). */
+      wakeWslDistro = false
+    ) => {
       if (!client) {
         return
       }
@@ -171,12 +175,19 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
       setFileDocs((prev) =>
         installDocumentReadPlaceholder(prev, tab.id, loading, keepFileVisibleDuringRead)
       )
-      const publish = (nextDoc: FileDocState) => {
+      const publish = (nextDoc: FileDocState, diffTooLarge = false) => {
         setFileDocs((prev) => {
           if (!documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)) {
             return prev
           }
-          return commitDocumentRead(prev, tab.id, loading, nextDoc, settleFileRead)
+          // A confirmed size limit supersedes stale lines. Transient failures keep the preview.
+          return commitDocumentRead(
+            prev,
+            tab.id,
+            loading,
+            nextDoc,
+            diffTooLarge ? () => nextDoc : settleFileRead
+          )
         })
       }
       let resolvedPath: string | undefined
@@ -188,15 +199,17 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
           ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          wakeWslDistro,
           isCurrent: () =>
             documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
             sessionTabsRef.current.some((open) => open.id === tab.id)
         })
         publish(doc)
       } catch (err) {
+        const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
           err,
-          tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
+          gitDiff
             ? translate('session.documentReaders.diffFailed', "Couldn't load diff preview")
             : translate('session.documentReaders.fileFailed', "Couldn't load file preview")
         )
@@ -204,11 +217,14 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         // Why: diff tabs show git revisions, so only a plain file tab can share its bytes on disk.
         const shareable =
           !tab.diffSource && (refusal === 'binary_file' || refusal === 'file_too_large')
-        publish({
-          status: 'error',
-          message: previewMessage,
-          ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
-        })
+        publish(
+          {
+            status: 'error',
+            message: previewMessage,
+            ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
+          },
+          gitDiff && refusal === 'file_too_large'
+        )
       }
     },
     [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]

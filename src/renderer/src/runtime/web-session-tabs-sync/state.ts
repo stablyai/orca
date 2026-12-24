@@ -165,6 +165,12 @@ const MAX_TRACKED_MAPPING_REVISIONS = 4096
 let hostSessionTabMappingChangeSequence = 0
 let hostSessionTabMappingsResetAt = 0
 const hostSessionTabMappingChangedAtByWorktree = new Map<string, number>()
+const hostSessionTabMappingListeners = new Set<() => void>()
+/** Mappings live outside the store, so a tab can change host ids with no store change. */
+export function subscribeHostSessionTabMappings(listener: () => void): () => void {
+  hostSessionTabMappingListeners.add(listener)
+  return () => hostSessionTabMappingListeners.delete(listener)
+}
 /** Records which workspace's host tab mappings changed; no workspace means all of them. */
 export function markHostSessionTabMappingsChanged(worktreeId?: string): void {
   hostSessionTabMappingChangeSequence += 1
@@ -178,6 +184,7 @@ export function markHostSessionTabMappingsChanged(worktreeId?: string): void {
   } else {
     hostSessionTabMappingChangedAtByWorktree.set(worktreeId, hostSessionTabMappingChangeSequence)
   }
+  hostSessionTabMappingListeners.forEach((listener) => listener())
 }
 /** Differs from an earlier read exactly when this workspace's host tab mappings may have changed. */
 export function hostSessionTabMappingRevision(worktreeId: string): number {

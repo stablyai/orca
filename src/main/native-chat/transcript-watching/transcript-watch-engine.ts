@@ -1,3 +1,4 @@
+import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-decoded-line'
 import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
 import {
   boundaryFingerprint,
@@ -16,7 +17,6 @@ import {
   nativeChatLineDecoderForAgent,
   readNativeChatTranscriptTailFile
 } from '../transcript-tail-reader'
-import type { NativeChatLineDecoder } from '../transcript-tail-reader'
 import { emitTranscriptUnavailableSnapshot } from './transcript-unavailable-snapshot'
 import { transcriptWatcherPathIsInstallable } from './transcript-watcher-install-probe'
 import { nativeChatTurnLifecycleDecoderForAgent } from '../transcript-decoding/transcript-turn-lifecycle'

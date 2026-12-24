@@ -1,21 +1,12 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatLineDecoder } from './transcript-decoded-line'
 import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
 import { createCopilotTranscriptDecoder } from './transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from './transcript-line-decoders-grok'
+import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
 import { decodeOmpChatTranscriptLine } from './transcript-line-decoders-omp'
-
-export type NativeChatLineDecoder = ((
-  line: string,
-  fallbackId: string
-) => NativeChatMessage | null) & {
-  /** Seed forward dedup from a reverse snapshot's boundary; stateless decoders omit it. */
-  primeFromSnapshot?: (messages: readonly NativeChatMessage[]) => void
-  /** Clear per-scan dedup state before an independent reverse snapshot reuses this decoder. */
-  resetState?: () => void
-}
 
 // Keep worker-transcript-capability's agent set in step with these decoders.
 export function nativeChatLineDecoderForAgent(
@@ -34,6 +25,9 @@ export function nativeChatLineDecoderForAgent(
   }
   if (transcriptAgent === 'grok') {
     return decodeGrokTranscriptLine
+  }
+  if (transcriptAgent === 'muse') {
+    return decodeMuseTranscriptLine
   }
   if (transcriptAgent === 'omp') {
     return decodeOmpChatTranscriptLine
