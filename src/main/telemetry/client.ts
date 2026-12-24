@@ -7,12 +7,9 @@ import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
-import {
-  noteTelemetryEventQueued,
-  resetEventSamplingForSession,
-  telemetryEventSampleRate
-} from './event-sampling'
+import * as eventSampling from './event-sampling'
 import * as protectedMilestones from './protected-milestones'
+import { bindAgentHookTelemetrySession } from './agent-hook-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
@@ -82,12 +79,13 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
-  resetEventSamplingForSession()
+  eventSampling.resetEventSamplingForSession()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
+  bindAgentHookTelemetrySession(store, track, onTelemetryAvailable)
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -186,7 +184,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
 
   const now = Date.now()
-  const sampleRate = telemetryEventSampleRate(name, props, now, telemetrySettings)
+  const sampleRate = eventSampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
   // Reject late IPC while the client flushes.
   if (
     shuttingDown ||
@@ -252,7 +250,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return rollUpPickerAccept(result.props, now, storeRef, track)
   }
   enqueueCapture(name, captureProps)
-  noteTelemetryEventQueued(name, result.props, now, storeRef)
+  eventSampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }

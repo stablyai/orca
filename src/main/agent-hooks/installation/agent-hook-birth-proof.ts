@@ -12,6 +12,7 @@ import type {
   LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
+import { recordAgentHookFirstStart } from '../../telemetry/agent-hook-telemetry'
 
 // Only a first launch pays this, and those are often busy.
 const FOOTPRINT_WAIT_MS = 5_000
@@ -179,25 +180,37 @@ export type BirthProofOptions = {
 async function checkFootprint({
   readFootprint,
   waitMs = FOOTPRINT_WAIT_MS
-}: BirthProofOptions): Promise<LocalAgentHookFootprint> {
+}: BirthProofOptions): Promise<{ footprint: LocalAgentHookFootprint; timedOut: boolean }> {
   if (waitMs <= 0) {
-    return 'unknown'
+    return { footprint: 'unknown', timedOut: true }
   }
   const deadline = performance.now() + waitMs
+  let timedOut = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<'unknown'>((resolve) => {
-    timer = setTimeout(() => resolve('unknown'), waitMs)
+    timer = setTimeout(() => {
+      timedOut = true
+      resolve('unknown')
+    }, waitMs)
   })
   const scan = async () => {
     const read =
       readFootprint ?? (await import('./local-agent-hook-footprint')).readLocalAgentHookFootprint
-    return read({ timeoutMs: deadline - performance.now() })
+    return read({
+      timeoutMs: deadline - performance.now(),
+      onTimeout: () => {
+        timedOut = true
+      }
+    })
   }
   try {
     const result = await Promise.race([scan(), timeout])
-    return performance.now() >= deadline ? 'unknown' : result
+    if (timedOut || performance.now() >= deadline) {
+      return { footprint: 'unknown', timedOut: true }
+    }
+    return { footprint: result, timedOut: false }
   } catch {
-    return 'unknown'
+    return { footprint: 'unknown', timedOut }
   } finally {
     clearTimeout(timer)
   }
@@ -213,16 +226,31 @@ export function startAgentHookBirthProof(
   if (
     options.active === false ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
-    !store.profileBornThisLoad ||
-    (options.rootTrace ?? orcaRootTraceAtEntry()) !== 'absent'
+    !store.profileBornThisLoad
   ) {
     return null
   }
+  const rootTrace = options.rootTrace ?? orcaRootTraceAtEntry()
+  if (rootTrace !== 'absent') {
+    recordAgentHookFirstStart(
+      rootTrace === 'present' ? 'existing' : 'unknown',
+      rootTrace === 'present' ? 'orca_trace' : 'trace_unknown'
+    )
+    return null
+  }
   return trackAgentHookBirthProof(
-    checkFootprint(options).then(async (footprint) => {
+    checkFootprint(options).then(async ({ footprint, timedOut }) => {
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
-      if (footprint === 'absent' && !isHookStartupQuitting(store)) {
+      if (isHookStartupQuitting(store)) {
+        return
+      }
+      if (footprint === 'absent') {
+        recordAgentHookFirstStart('new', 'clean')
         await commitAdmission(store, true)
+      } else if (footprint === 'present') {
+        recordAgentHookFirstStart('existing', 'hooks_found')
+      } else {
+        recordAgentHookFirstStart('unknown', timedOut ? 'timeout' : 'unreadable')
       }
     })
   )

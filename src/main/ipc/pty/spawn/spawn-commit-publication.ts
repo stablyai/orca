@@ -2,7 +2,19 @@ import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { agentHookSettingsForOtherHost } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { agentKindToTuiAgent } from '../../../../shared/agent-status/identity/agent-kind'
+import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { AgentHookStartHost } from '../../../../shared/telemetry/schemas/telemetry-agent-hook-event-schemas'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import {
+  agentHookProfile,
+  agentHookSetupForLaunch,
+  agentHookStartHooksState,
+  noteFirstTerminalAgentStart
+} from '../../../telemetry/agent-hook-telemetry'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
@@ -19,7 +31,7 @@ import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/ter
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
-import { rememberPaneKeyForPty } from '../pane/key-state'
+import { normalizeValidPaneKey, rememberPaneKeyForPty } from '../pane/key-state'
 import {
   pendingByPaneKey,
   pendingPtyIdBySerializerGeneration,
@@ -113,7 +125,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   }
   // Emit agent_started only after confirmed spawn, with field validation at the telemetry boundary.
   if (args.telemetry && !state.stablePaneOwner) {
-    recordAgentStartTelemetry(args.telemetry)
+    emitTerminalAgentStartTelemetry(state, input.paneKey)
   }
   // Publish reverse pane lookup for hook titles and provider cleanup.
   const rememberedPaneKey = rememberPaneKeyForPty(
@@ -196,6 +208,58 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
+}
+
+function emitTerminalAgentStartTelemetry(state: PtySpawnCommitState, paneKey: string | null): void {
+  const { args, deps, result } = state
+  if (!args.telemetry) {
+    return
+  }
+  const host: AgentHookStartHost = args.connectionId
+    ? 'ssh'
+    : state.codexSelectionTarget.runtime === 'wsl'
+      ? 'wsl'
+      : 'local'
+  const settings = deps.getSettings?.()
+  const parsedKind = agentKindSchema.safeParse(args.telemetry.agent_kind)
+  const tuiAgent =
+    args.launchAgent ?? (parsedKind.success ? agentKindToTuiAgent(parsedKind.data) : null)
+  const effectiveHostSettings =
+    host === 'wsl'
+      ? agentHookHostSettings(settings, true)
+      : host === 'ssh'
+        ? agentHookSettingsForOtherHost(settings)
+        : settings
+  const hooks = settings
+    ? agentHookStartHooksState(
+        settings,
+        effectiveHostSettings,
+        host,
+        tuiAgent,
+        pendingAgentHookBirthProof() !== null
+      )
+    : undefined
+  const tracked = recordAgentStartTelemetry(
+    args.telemetry,
+    'pty',
+    settings
+      ? {
+          hook_profile: agentHookProfile(settings),
+          hooks,
+          hook_setup: agentHookSetupForLaunch(host, tuiAgent),
+          host
+        }
+      : { host }
+  )
+  if (
+    tracked &&
+    host !== 'ssh' &&
+    hooks === 'on' &&
+    !result.isReattach &&
+    result.agentSessionEnsure?.disposition !== 'adopted'
+  ) {
+    noteFirstTerminalAgentStart(normalizeValidPaneKey(paneKey))
+  }
 }
 
 function markRendererScopedHiddenAtCommit(state: PtySpawnCommitState): void {

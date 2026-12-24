@@ -70,4 +70,9 @@ export type TelemetrySettings = {
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
   }
+  /** Once-per-install cursors for hook telemetry; at most two writes per install. */
+  agentHookMilestones?: {
+    firstTerminalStartSeen?: true
+    firstHookHeard?: true
+  }
 }

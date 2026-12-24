@@ -1,3 +1,4 @@
+import { agentHookEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import {
   automaticAccountSwitchAttemptSchema,
   automaticAccountSwitchContinuedSchema,
@@ -148,10 +149,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
-import {
-  appRailAutoHideToggledSchema,
-  appRailIntroActionSchema
-} from './schemas/telemetry-app-rail-event-schemas'
+import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -223,8 +221,8 @@ export const eventSchemas = {
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
-  app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
-  app_rail_intro_action: appRailIntroActionSchema,
+  app_rail_auto_hide_toggled: appRailSchemas.appRailAutoHideToggledSchema,
+  app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -319,5 +317,6 @@ export const eventSchemas = {
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
-  ...browserExtensionsEventSchemas
+  ...browserExtensionsEventSchemas,
+  ...agentHookEventSchemas
 } as const

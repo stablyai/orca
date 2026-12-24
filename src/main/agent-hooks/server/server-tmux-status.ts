@@ -16,6 +16,9 @@ import { AgentHookServerOpenCodeBinder } from './server-opencode-binder'
 import { tmuxCliWriterEvent } from './cli-writer-observation'
 import { agentSightingOf } from '../identity/pane-agent-identities'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { WSL_HOOK_RELAY_CONNECTION_PREFIX } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { recordAgentHookFirstHeard } from '../../telemetry/agent-hook-telemetry'
+import type { EnrichedAgentHookEventPayload } from './server-types'
 
 export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeBinder {
   /** Unset in tests and embedders without a process table: every acquisition reads as unknown. */
@@ -110,6 +113,25 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.notifyStatusChangeListeners()
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
     this.firstLocalHook?.(event.paneKey)
+    if (event.isReplay !== true) {
+      recordAgentHookFirstHeard(after.payload.agentType, 'local', event.paneKey)
+    }
+  }
+
+  protected noteLiveRemoteHook(
+    applied: EnrichedAgentHookEventPayload | undefined,
+    previousStatus: AgentHookEventPayload | undefined,
+    isReplay: boolean | undefined,
+    connectionId: string | null
+  ): void {
+    if (
+      applied &&
+      applied !== previousStatus &&
+      isReplay !== true &&
+      connectionId?.startsWith(WSL_HOOK_RELAY_CONNECTION_PREFIX)
+    ) {
+      recordAgentHookFirstHeard(applied.payload.agentType, 'wsl', applied.paneKey)
+    }
   }
 
   protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
