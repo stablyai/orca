@@ -16,6 +16,7 @@ import {
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewDistroProject } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WslDistroRegistration } from '../../../wsl/discovery/wsl-distro-registry-id'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import { beginWslMoveUndoRun, isWslMoveRunning } from '../orchestration/wsl-move-running-moves'
@@ -144,7 +145,7 @@ export async function releaseWslMovesForNewHost(
   } catch (error) {
     return {
       kind: 'connect-failed',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
   if (!host || host === 'stopped') {

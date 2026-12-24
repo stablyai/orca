@@ -91,18 +91,23 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     if (!detected.authoritative) {
       return { stoppedWorktreeIds: [] }
     }
-    const detectedIds = new Set(detected.worktrees.map((worktree) => worktree.id))
-    const missingIds = knownWorktreeIds.filter((id) => !detectedIds.has(id))
-    missingIds.forEach((id) => this.missingWorktreeStops.add(id))
-    try {
-      return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, [...detectedIds], {
-        runtime: this,
-        getLocalProvider: () => this.getLocalProvider(),
-        onPtyStopped: this.onPtyStopped ?? undefined
-      })
-    } finally {
-      missingIds.forEach((id) => this.missingWorktreeStops.delete(id))
-    }
+    const detectedIds = detected.worktrees.map((worktree) => worktree.id)
+    return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, detectedIds, {
+      runtime: this,
+      getLocalProvider: () => this.getLocalProvider(),
+      onPtyStopped: this.onPtyStopped ?? undefined,
+      stopPty: async (ptyId, stop) => {
+        const incarnation = this.ptysById.get(ptyId)?.incarnationId ?? null
+        const settle = this.intentionalPtyStops.mark(ptyId, 'missing-worktree', incarnation)
+        let stopped = false
+        try {
+          stopped = await stop()
+          return { stopped, owner: stopped }
+        } finally {
+          settle(stopped)
+        }
+      }
+    })
   }
 
   async isLocalWorktreeProvenRemoved(worktreeId: string): Promise<boolean> {

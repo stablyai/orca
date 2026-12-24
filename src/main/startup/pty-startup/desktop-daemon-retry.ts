@@ -5,9 +5,10 @@ import {
   registerDeferredDaemonProviderInitializer,
   type DeferredDaemonInitContext
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export function reportDaemonError(error: unknown): void {
-  const reason = error instanceof Error ? error.message : String(error)
+  const reason = errorMessage(error)
   console.error(
     `[daemon] STARTUP FAILED — falling back to local PTYs; terminals will not persist across quit. Reason: ${reason}`
   )
