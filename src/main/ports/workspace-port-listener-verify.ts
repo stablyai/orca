@@ -23,6 +23,13 @@ function isValidSocketId(socketId: string | undefined): socketId is string {
   )
 }
 
+export function isValidListenerIdentity(
+  pid: number | undefined,
+  socketId: string | undefined
+): boolean {
+  return isValidPid(pid) && isValidSocketId(socketId)
+}
+
 function errorCode(error: unknown): string | undefined {
   return typeof error === 'object' &&
     error !== null &&

@@ -589,7 +589,7 @@
     },
     "notice": {
       "configurationWarning": "{{agent}}: Konfigurationswarnung. Details anzeigen.",
-      "deprecationNotice": "{{agent}}: Hinweis zur Abkündigung. Details anzeigen.",
+      "deprecationNotice": "{{agent}}: Hinweis zu veralteten Elementen. Details anzeigen.",
       "compaction": "Kontext komprimiert",
       "contextCleared": "Kontext geleert",
       "plan": "Plan",
