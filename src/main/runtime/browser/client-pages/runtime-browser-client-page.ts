@@ -49,5 +49,22 @@ export type RuntimeBrowserPageMetadata = Pick<
   'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'faviconUrl' | 'metadataRevision'
 >
 
+/** An ephemeral popup window owned by a client-hosted page; never persisted to tabs or layout. */
+export type RuntimeBrowserClientPopup = Readonly<{
+  browserPageId: string
+  /** Hosting desktop's local popup-<wcId>; equals browserPageId unless disambiguated across desktops. */
+  remotePopupPageId: string
+  openerBrowserPageId: string
+  workspaceId: string
+  browserProfileId: string
+  executionHostKey: string
+  placement: RuntimeBrowserClientPlacement
+  pairedDeviceId?: string
+  url: string
+  title: string
+  loading: boolean
+  metadataRevision: number
+}>
+
 /** The one tab list a page is in, read from its record: its workspace (`workspaceId`). */
 export type ClientPageList = Pick<RuntimeBrowserClientPage, 'workspaceId'>

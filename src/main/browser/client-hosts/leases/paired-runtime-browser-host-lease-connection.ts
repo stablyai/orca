@@ -5,7 +5,8 @@ import {
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
+  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY
 } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
@@ -14,7 +15,11 @@ import type {
   RemoteRuntimeTransportSubscriptionCallbacks
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
+import {
+  browserHostLeaseAuthorityFromReady,
+  createBrowserClientHostAttachRequest,
+  matchesOptionalLeaseProtocol
+} from '../lifecycle/browser-client-host-attach-request'
 import { isOrcadIdleStopClose } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import {
   browserHostLeaseIdleCapabilities,
@@ -89,6 +94,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
               ...(this.options.lease.subscription?.clientCapabilities ?? []),
               BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
               BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
+              BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY,
               ...browserHostLeaseIdleCapabilities(environmentId)
             ]
           }
@@ -202,25 +208,29 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return
     }
     if (
-      !matchesOptionalProtocol(
+      !matchesOptionalLeaseProtocol(
         ready.pageCommandProtocolVersion,
         request.pageCommandProtocolVersion
       ) ||
-      !matchesOptionalProtocol(
+      !matchesOptionalLeaseProtocol(
         ready.pageInventoryProtocolVersion,
         request.pageInventoryProtocolVersion
       ) ||
-      !matchesOptionalProtocol(
+      !matchesOptionalLeaseProtocol(
         ready.leaseReconnectProtocolVersion,
         request.leaseReconnectProtocolVersion
       ) ||
-      !matchesOptionalProtocol(
+      !matchesOptionalLeaseProtocol(
         ready.pageReconciliationProtocolVersion,
         request.pageReconciliationProtocolVersion
       ) ||
-      !matchesOptionalProtocol(
+      !matchesOptionalLeaseProtocol(
         ready.fileChannelProtocolVersion,
         request.fileChannelProtocolVersion
+      ) ||
+      !matchesOptionalLeaseProtocol(
+        ready.popupStateProtocolVersion,
+        request.popupStateProtocolVersion
       ) ||
       (ready.fileChannelProtocolVersion === 1 && ready.pageCommandProtocolVersion !== 1) ||
       (ready.leaseReconnectProtocolVersion === 1 && ready.pageInventoryProtocolVersion !== 1) ||
@@ -235,7 +245,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       this.fail(new Error('Browser host command result transport unavailable'))
       return
     }
-    const authority = browserHostLeaseAuthority(this.options.lease, ready)
+    const authority = browserHostLeaseAuthorityFromReady(this.options.lease, ready)
     if (
       this.options.expectedAuthority &&
       !sameBrowserClientHostLeaseAuthority(this.options.expectedAuthority, authority)
@@ -276,37 +286,6 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       this.readyTimeout = null
     }
   }
-}
-
-function browserHostLeaseAuthority(
-  options: PairedRuntimeBrowserHostLeaseOptions,
-  ready: Extract<ReturnType<typeof BrowserClientHostEvent.parse>, { type: 'ready' }>
-): BrowserClientHostLeaseAuthority {
-  return Object.freeze({
-    authorityRuntimeId: options.authorityRuntimeId,
-    authorityEpoch: ready.authorityEpoch,
-    browserHostClientId: options.browserHostClientId,
-    browserHostGeneration: ready.browserHostGeneration,
-    ...(ready.pageCommandProtocolVersion
-      ? { pageCommandProtocolVersion: ready.pageCommandProtocolVersion }
-      : {}),
-    ...(ready.pageInventoryProtocolVersion
-      ? { pageInventoryProtocolVersion: ready.pageInventoryProtocolVersion }
-      : {}),
-    ...(ready.leaseReconnectProtocolVersion
-      ? { leaseReconnectProtocolVersion: ready.leaseReconnectProtocolVersion }
-      : {}),
-    ...(ready.pageReconciliationProtocolVersion
-      ? { pageReconciliationProtocolVersion: ready.pageReconciliationProtocolVersion }
-      : {}),
-    ...(ready.fileChannelProtocolVersion
-      ? { fileChannelProtocolVersion: ready.fileChannelProtocolVersion }
-      : {})
-  })
-}
-
-function matchesOptionalProtocol(actual: 1 | undefined, requested: 1 | undefined): boolean {
-  return actual === undefined || actual === requested
 }
 
 function asError(error: unknown): Error {

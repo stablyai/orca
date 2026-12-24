@@ -19,9 +19,11 @@ export function resolveBrowserPageAlias(
     return page
   }
   const bridge = host.getAgentBrowserBridge()
+  const pages = host.getRuntimeBrowserPageRegistry?.()
   if (
     bridge?.getRegisteredPageWebContentsId(page, worktreeId) !== undefined ||
-    host.getRuntimeBrowserPageRegistry?.().getPage(page) !== undefined
+    pages?.getPage(page) !== undefined ||
+    pages?.popups?.get(page) !== undefined
   ) {
     return page
   }

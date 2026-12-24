@@ -3,7 +3,6 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
@@ -26,7 +25,6 @@ import {
   assertFreedCommandAuthority,
   awaitWithSignal,
   canSkipFreedReopen,
-  requeueFreedPage,
   trackRetiringFreedPage,
   validateFreedNavigationUrl,
   validateFreedProfileSwitch,
@@ -169,6 +167,10 @@ export async function settleFreedPageCommand(input: {
   ): Promise<(() => void) | undefined>
 }): Promise<FreedCommandSettlement> {
   const { event, signal, freed } = input
+  const popupMissing = (id: string) =>
+    new BrowserClientPageCommandError('browser_tab_not_found', {
+      detail: `Browser page ${id} was not found`
+    })
   switch (event.command.type) {
     case 'closePage':
       assertFreedCloseAuthority(freed, event)
@@ -207,6 +209,8 @@ export async function settleFreedPageCommand(input: {
       input.freedPages.set(event.browserPageId, applyFreedProfileSwitch(freed, event, profile))
       return { kind: 'handled' }
     }
+    case 'closePopup':
+      throw popupMissing(event.command.popupPageId)
     case 'createPage':
     case 'restorePage':
       return { kind: 'continue' }
@@ -217,6 +221,9 @@ export async function settleFreedPageCommand(input: {
       return { kind: 'continue', fallbackReopen }
     }
     case 'automation': {
+      if (event.command.popupPageId) {
+        throw popupMissing(event.command.popupPageId)
+      }
       assertFreedCommandAuthority(freed, event)
       const isGoto = event.command.method === 'browser.goto'
       const skipReopen = canSkipFreedReopen(event)
@@ -229,79 +236,8 @@ export async function settleFreedPageCommand(input: {
   }
 }
 
-export type WakeEntry = {
-  promise: Promise<void>
-  needsReopen: boolean
-  reopened: boolean
-  targetRendererWebContentsId?: number
-  reopen?: Promise<void>
-  published?: { page: BrowserClientRetainedPage; freed: FreedPage }
-}
-
-export function createFallbackReopen(
-  browserPageId: string,
-  entry: WakeEntry,
-  pages: ReadonlyMap<string, BrowserClientRetainedPage>,
-  reopen: (page: BrowserClientRetainedPage, freed: FreedPage) => Promise<void> | undefined
-): () => void {
-  return () => {
-    entry.needsReopen = true
-    const pub = entry.published
-    if (!entry.reopened && pub && pages.get(browserPageId) === pub.page) {
-      entry.reopened = true
-      entry.reopen = reopen(pub.page, pub.freed)
-    }
-  }
-}
-
-export function startFreedPageReopen(input: {
-  browserPageId: string
-  page: BrowserClientRetainedPage
-  freed: FreedPage
-  pages: Map<string, BrowserClientRetainedPage>
-  freedPages: Map<string, FreedPage>
-  failedPages: Map<string, BrowserClientHostedPageInventory>
-  reopening: Map<string, Promise<void>>
-  dependencies: BrowserClientPageCommandExecutorDependencies
-  cleanupPage(page: BrowserClientRetainedPage): Promise<void>
-}): Promise<void> | undefined {
-  const { page, freed } = input
-  const targetUrl = freed.restoreUrl ?? freed.inventory.currentUrl
-  if (!targetUrl || targetUrl === ORCA_BROWSER_BLANK_URL || targetUrl === 'about:blank') {
-    return undefined
-  }
-  page.pendingRestoreUrl = targetUrl
-  const nav = Promise.resolve()
-    .then(() => input.dependencies.routeWebContents.navigateGuest(page.lifecycleClaim, targetUrl))
-    .then((navigated) => {
-      if (!navigated) {
-        throw new BrowserClientPageCommandError('browser_client_page_navigation_failed')
-      }
-    })
-    .catch((error) => {
-      if (
-        input.reopening.get(input.browserPageId) === nav &&
-        input.pages.get(input.browserPageId) === input.page &&
-        input.page.generation === input.freed.inventory.pageHostGeneration
-      ) {
-        detachPage(input.pages, input.browserPageId, page, input.dependencies.guestBinding)
-        const parked = requeueFreedPage(freed, page, input.cleanupPage(page))
-        trackRetiringFreedPage(input.browserPageId, parked, input.freedPages, input.failedPages)
-      }
-      throw error instanceof BrowserClientPageCommandError
-        ? error
-        : new BrowserClientPageCommandError('browser_client_page_navigation_failed', {
-            cause: error
-          })
-    })
-    .finally(() => {
-      if (input.reopening.get(input.browserPageId) === nav) {
-        page.pendingRestoreUrl = undefined
-        input.reopening.delete(input.browserPageId)
-      }
-    })
-  // Prevent unhandled rejections on UI view wakes while propagating failure to command awaiters.
-  nav.catch(() => {})
-  input.reopening.set(input.browserPageId, nav)
-  return nav
-}
+export {
+  createFallbackReopen,
+  startFreedPageReopen,
+  type WakeEntry
+} from './browser-client-page-freed-reopen'

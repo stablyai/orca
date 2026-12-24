@@ -147,6 +147,9 @@ function commandsMatch(record: CommandRecord, incoming: BrowserClientHostCommand
       second.command.targetAuthority
     )
   }
+  if (first.command.type === 'closePopup' && second.command.type === 'closePopup') {
+    return first.command.popupPageId === second.command.popupPageId
+  }
   return false
 }
 

@@ -1,4 +1,5 @@
 import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientPopupStateParams } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import type { BrowserClientFileChannelTransport } from '../../client-hosts/file-transfers/browser-client-file-channel-transport'
 import type { BrowserClientPageGuestBinding } from '../lifecycle/browser-client-page-guest-binding'
 import type { BrowserClientUploadStaging } from '../../client-hosts/file-transfers/browser-client-upload-staging'
@@ -46,6 +47,7 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
   executeAutomation(
     input: {
       browserPageId: string
+      popupPageId?: string
       pageHostGeneration: number
       browserProfileId: string
       method: BrowserClientAutomationMethod
@@ -62,6 +64,7 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
     registration: BrowserClientRetainedPage['registration']
   }): Promise<void>
   onPageUnavailable?(browserPageId: string, pageHostGeneration: number): void
+  onPopupState?(params: BrowserClientPopupStateParams): void
   // Remote uploads require both a negotiated file channel and upload staging.
   fileChannel?: BrowserClientFileChannelTransport
   uploadStaging?: BrowserClientUploadStaging

@@ -14,12 +14,11 @@ import {
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { browserClientPageCommandFailure } from './browser-client-page-command-failure'
 import { BrowserClientPageNavigationFence } from '../lifecycle/browser-client-page-navigation-fence'
-import { BrowserClientPageMemorySaver } from '../lifecycle/browser-client-page-memory-saver'
-import { registerBrowserClientPageMemoryOwner } from '../lifecycle/browser-client-page-memory-registry'
-import { assertExecutionHostRouteNotSuperseded } from '../lifecycle/browser-client-page-execution-host-supersession'
+import type { BrowserClientPageMemorySaver } from '../lifecycle/browser-client-page-memory-saver'
 import {
   findBrowserClientPageByWebContentsId,
   retainedBrowserClientPageCookieJar,
@@ -27,9 +26,9 @@ import {
   type BrowserClientRetainedPage
 } from '../lifecycle/browser-client-page-retained-state'
 import {
-  recordBrowserClientPagePublishedUrl,
-  snapshotBrowserClientPageInventoryList
-} from '../lifecycle/browser-client-page-inventory'
+  createBrowserClientExecutorSubsystems,
+  type createBrowserClientExecutorSnapshots
+} from '../lifecycle/browser-client-popup-inventory'
 import {
   pageAuthorityIdentity,
   type BrowserClientPageAuthorityIdentity,
@@ -45,6 +44,7 @@ export class BrowserClientPageCommandExecutor {
   private readonly profileSwitches = new BrowserClientProfileSwitches()
   private readonly navigationFence = new BrowserClientPageNavigationFence()
   private readonly memorySaver: BrowserClientPageMemorySaver
+  private readonly snapshots: ReturnType<typeof createBrowserClientExecutorSnapshots>
   private readonly releaseMemoryOwner: () => void
   private closePromise: Promise<void> | null = null
   private closingPageAttempts?: Map<BrowserClientRetainedPage, Promise<void>>
@@ -75,7 +75,7 @@ export class BrowserClientPageCommandExecutor {
         admitDeferredPage: (id, entry) => this.memorySaver.admitDeferred(id, entry)
       }
     )
-    this.memorySaver = new BrowserClientPageMemorySaver({
+    const subsystems = createBrowserClientExecutorSubsystems({
       pages: this.pages,
       creatingPages: this.creatingPages,
       deferredPages: this.initializers.deferredPages,
@@ -89,13 +89,13 @@ export class BrowserClientPageCommandExecutor {
         !this.navigationFence.isFenced &&
         !this.initializers.has(id) &&
         !this.profileSwitches.stagedPages.has(id),
+      isClosed: () => this.closed,
       assertAvailable: this.assertAvailable,
-      retireSupersededExecutionHostPages: async (route) => {
-        assertExecutionHostRouteNotSuperseded(this.pages.values(), route)
-      },
       cleanupPage
     })
-    this.releaseMemoryOwner = registerBrowserClientPageMemoryOwner(this.memorySaver)
+    this.memorySaver = subsystems.memorySaver
+    this.releaseMemoryOwner = subsystems.releaseMemoryOwner
+    this.snapshots = subsystems.snapshots
   }
 
   async handle(
@@ -171,17 +171,20 @@ export class BrowserClientPageCommandExecutor {
   readonly recordPublishedPageUrl = (params: unknown): void => {
     const parsed = BrowserClientPageMetadataParams.safeParse(params)
     if (parsed.success && !this.initializers.has(parsed.data.browserPageId)) {
-      recordBrowserClientPagePublishedUrl(this.pages, parsed.data, this.memorySaver.freed)
+      this.snapshots.recordPublishedPageUrl(parsed.data)
     }
   }
 
   snapshotPageInventory(): readonly BrowserClientHostedPageInventory[] {
-    const freed = [...this.memorySaver.freed].map(([id, item]) => [id, item.inventory] as const)
-    return snapshotBrowserClientPageInventoryList(
-      new Map([...freed, ...this.initializers.deferredPages, ...this.creatingPages]),
-      this.pages.values(),
-      this.failedPages
-    )
+    return this.snapshots.snapshotPageInventory()
+  }
+
+  snapshotPopupInventory(): readonly BrowserClientPopupStateSnapshot[] {
+    return this.snapshots.snapshotPopupInventory()
+  }
+
+  republishPagePopups(browserPageId: string, pageHostGeneration: number): void {
+    this.snapshots.republishPagePopups(browserPageId, pageHostGeneration)
   }
 
   close(): Promise<void> {

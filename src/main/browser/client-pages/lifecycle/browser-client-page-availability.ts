@@ -1,3 +1,4 @@
+import { sanitizeBrowserClientPopupMetadata } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import type { BrowserClientPageCommandExecutorDependencies } from '../execution/browser-client-page-command-executor-dependencies'
 import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authority/browser-route-page-authority'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
@@ -29,8 +30,10 @@ export function publishBrowserClientRetainedPage(
 ): void {
   const previous = pages.get(page.inventory.browserPageId)
   previous?.releaseAvailabilityWatch?.()
+  previous?.releasePopupWatch?.()
   if (previous) {
     previous.releaseAvailabilityWatch = undefined
+    previous.releasePopupWatch = undefined
   }
   page.releaseAvailabilityWatch = dependencies.routeWebContents.watchPageAvailability?.(
     page.inventory.browserPageId,
@@ -46,7 +49,64 @@ export function publishBrowserClientRetainedPage(
       )
     }
   )
+  page.releasePopupWatch = dependencies.routeWebContents.watchPopupState?.(
+    page.inventory.browserPageId,
+    (event) => {
+      if (
+        !matchesBrowserClientRetainedPage(pages, page, event.registration) ||
+        page.retiring ||
+        page.reconciling
+      ) {
+        return
+      }
+      const sanitized = sanitizeBrowserClientPopupMetadata({ url: event.url, title: event.title })
+      dependencies.onPopupState?.({
+        browserHostClientId: page.inventory.browserHostClientId,
+        browserHostGeneration: page.inventory.browserHostGeneration,
+        browserPageId: event.browserPageId,
+        openerBrowserPageId: page.inventory.browserPageId,
+        openerPageHostGeneration: page.generation,
+        revision: event.revision,
+        state: event.state,
+        url: sanitized.url,
+        title: sanitized.title,
+        loading: event.loading
+      })
+    }
+  )
   pages.set(page.inventory.browserPageId, page)
+}
+
+export function republishLiveBrowserClientPagePopups(
+  dependencies: Pick<
+    BrowserClientPageCommandExecutorDependencies,
+    'routeWebContents' | 'onPopupState'
+  >,
+  page: BrowserClientRetainedPage
+): void {
+  if (
+    !dependencies.onPopupState ||
+    page.retiring ||
+    page.reconciling ||
+    page.inventory.state !== 'active'
+  ) {
+    return
+  }
+  for (const popup of dependencies.routeWebContents.listPopups?.(page.lifecycleClaim) ?? []) {
+    const sanitized = sanitizeBrowserClientPopupMetadata({ url: popup.url, title: popup.title })
+    dependencies.onPopupState({
+      browserHostClientId: page.inventory.browserHostClientId,
+      browserHostGeneration: page.inventory.browserHostGeneration,
+      browserPageId: popup.browserPageId,
+      openerBrowserPageId: page.inventory.browserPageId,
+      openerPageHostGeneration: page.generation,
+      revision: popup.revision,
+      state: 'open',
+      url: sanitized.url,
+      title: sanitized.title,
+      loading: popup.loading
+    })
+  }
 }
 
 function matchesBrowserClientRetainedPage(

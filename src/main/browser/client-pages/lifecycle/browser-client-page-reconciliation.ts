@@ -46,6 +46,7 @@ export function executeBrowserClientPageReconciliationCommand(
     case 'createPage':
     case 'navigate':
     case 'automation':
+    case 'closePopup':
       throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
   }
 }

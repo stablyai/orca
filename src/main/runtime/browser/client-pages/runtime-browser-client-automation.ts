@@ -16,6 +16,7 @@ import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/brow
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import type {
   RuntimeBrowserClientPage,
+  RuntimeBrowserClientPopup,
   RuntimeBrowserPageRegistry
 } from './runtime-browser-page-registry'
 import { isAgentRpcCaller, type RpcCallerIdentity } from '../../rpc/callers/rpc-caller-identity'
@@ -47,13 +48,13 @@ export async function routeRuntimeBrowserClientAutomation(
   if (!method.success || !isRecord(options.params)) {
     return { handled: false }
   }
-  const page = await resolveTargetPage(
+  const resolved = await resolveTargetPage(
     options.params,
     options.pages,
     options.resolveWorkspace,
     options.resolvePageAlias
   )
-  if (!page) {
+  if (!resolved) {
     if (!options.hasLocalBrowser?.() && options.canPlacePairedPage?.()) {
       const requestedPage =
         typeof options.params.page === 'string' && options.params.page.length > 0
@@ -65,9 +66,10 @@ export async function routeRuntimeBrowserClientAutomation(
     }
     return { handled: false }
   }
+  const { opener: page, targetBrowserPageId, remotePopupPageId, publicPopupPageId } = resolved
   const requestParams =
-    typeof options.params.page === 'string' && options.params.page !== page.browserPageId
-      ? { ...options.params, page: page.browserPageId }
+    typeof options.params.page === 'string' && options.params.page !== targetBrowserPageId
+      ? { ...options.params, page: targetBrowserPageId }
       : options.params
   // Refused here so an older desktop, which would run them, never receives them.
   const dataRefusal = browserClientPageDesktopDataRefusal(method.data, requestParams)
@@ -75,10 +77,18 @@ export async function routeRuntimeBrowserClientAutomation(
     throw new BrowserError(dataRefusal.code, dataRefusal.message)
   }
   const agent = isAgentRpcCaller(options.caller)
-  // A person's tab pick waits while the agent drives this page.
+  // A person's tab pick waits while the agent drives this page (or one of its popups).
   const settle = agent ? options.pages.agentUse.begin(page.browserPageId) : undefined
   try {
-    return await runOnClientPage(options, method.data, requestParams, page, agent)
+    return await runOnClientPage(
+      options,
+      method.data,
+      requestParams,
+      page,
+      agent,
+      remotePopupPageId,
+      publicPopupPageId
+    )
   } finally {
     settle?.()
   }
@@ -89,9 +99,12 @@ async function runOnClientPage(
   method: BrowserClientAutomationMethod,
   requestParams: Record<string, unknown>,
   page: RuntimeBrowserClientPage,
-  agent: boolean
+  agent: boolean,
+  popupPageId?: string,
+  publicPopupPageId?: string
 ): Promise<ClientHostedBrowserRpcRoute> {
   if (
+    !popupPageId &&
     method === 'browser.goto' &&
     typeof requestParams.url === 'string' &&
     options.leases.clientPageInitializations.lease(page.browserPageId, page.placement) &&
@@ -125,13 +138,15 @@ async function runOnClientPage(
   }
   if (method === 'browser.download') {
     const result = await downloadClientPageToPath(requestParams, page.browserPageId, (params) =>
-      issueOnClientPage(options, method, params, page, agent).catch((error: unknown) => {
-        // An older desktop's own wording blames the path it was never sent.
-        throw error instanceof BrowserError &&
-          error.code === 'browser_client_download_path_unsupported'
-          ? browserClientPageRefusal(error.code)
-          : error
-      })
+      issueOnClientPage(options, method, params, page, agent, popupPageId, publicPopupPageId).catch(
+        (error: unknown) => {
+          // An older desktop's own wording blames the path it was never sent.
+          throw error instanceof BrowserError &&
+            error.code === 'browser_client_download_path_unsupported'
+            ? browserClientPageRefusal(error.code)
+            : error
+        }
+      )
     )
     return { handled: true, result }
   }
@@ -142,7 +157,15 @@ async function runOnClientPage(
   try {
     return {
       handled: true,
-      result: await issueOnClientPage(options, method, requestParams, page, agent)
+      result: await issueOnClientPage(
+        options,
+        method,
+        requestParams,
+        page,
+        agent,
+        popupPageId,
+        publicPopupPageId
+      )
     }
   } finally {
     releaseReads?.()
@@ -154,7 +177,9 @@ async function issueOnClientPage(
   method: BrowserClientAutomationMethod,
   params: Record<string, unknown>,
   page: RuntimeBrowserClientPage,
-  agent: boolean
+  agent: boolean,
+  popupPageId?: string,
+  publicPopupPageId?: string
 ): Promise<unknown> {
   let issued: ReturnType<BrowserHostLeaseRegistry['issueClientPageCommand']>
   try {
@@ -173,6 +198,7 @@ async function issueOnClientPage(
         params,
         // A person's link or relayed input must not light the desktop page as agent-driven.
         agent,
+        ...(popupPageId ? { popupPageId } : {}),
         stagedResults: true
       }
     )
@@ -187,9 +213,34 @@ async function issueOnClientPage(
   }
   const redacted = redactClientBrowserAutomationResult(method, result.value, params)
   return stripWithheldActionEffectsPage(redacted, {
-    browserPageId: page.browserPageId,
+    browserPageId: publicPopupPageId ?? page.browserPageId,
     workspaceId: page.workspaceId
   })
+}
+
+type ResolvedClientAutomationTarget = {
+  opener: RuntimeBrowserClientPage
+  targetBrowserPageId: string
+  remotePopupPageId?: string
+  publicPopupPageId?: string
+}
+
+function resolvePopupTarget(
+  popup: RuntimeBrowserClientPopup | undefined,
+  pages: RuntimeBrowserPageRegistry
+): ResolvedClientAutomationTarget | undefined {
+  if (!popup) {
+    return undefined
+  }
+  const opener = pages.getPage(popup.openerBrowserPageId)
+  return opener
+    ? {
+        opener,
+        targetBrowserPageId: popup.remotePopupPageId,
+        remotePopupPageId: popup.remotePopupPageId,
+        publicPopupPageId: popup.browserPageId
+      }
+    : undefined
 }
 
 async function resolveTargetPage(
@@ -197,11 +248,15 @@ async function resolveTargetPage(
   pages: RuntimeBrowserPageRegistry,
   resolveWorkspace: (selector: string) => Promise<{ id: string }>,
   resolvePageAlias?: (page: string, worktree?: string) => Promise<string>
-) {
+): Promise<ResolvedClientAutomationTarget | undefined> {
   if (typeof params.page === 'string' && params.page.length > 0) {
     const direct = pages.getPage(params.page)
     if (direct) {
-      return direct
+      return { opener: direct, targetBrowserPageId: direct.browserPageId }
+    }
+    const directPopup = resolvePopupTarget(pages.popups?.get(params.page), pages)
+    if (directPopup) {
+      return directPopup
     }
     if (!resolvePageAlias) {
       return undefined
@@ -211,13 +266,20 @@ async function resolveTargetPage(
         ? params.worktree
         : undefined
     const resolved = await resolvePageAlias(params.page, worktree)
-    return resolved !== params.page ? pages.getPage(resolved) : undefined
+    if (resolved === params.page) {
+      return undefined
+    }
+    const aliased = pages.getPage(resolved)
+    return aliased
+      ? { opener: aliased, targetBrowserPageId: aliased.browserPageId }
+      : resolvePopupTarget(pages.popups?.get(resolved), pages)
   }
   if (typeof params.worktree !== 'string' || params.worktree.length === 0) {
     return undefined
   }
   const workspace = await resolveWorkspace(params.worktree)
-  return pages.pagesOf(workspace.id).find((page) => page.active)
+  const active = pages.pagesOf(workspace.id).find((page) => page.active)
+  return active ? { opener: active, targetBrowserPageId: active.browserPageId } : undefined
 }
 
 // Relative paths (older CLIs, paired callers) stay inside the workspace; absolute ones are this host's.

@@ -12,7 +12,7 @@ import {
 import { openPopupInSystemBrowser } from '../../popups/browser-popup-system-browser'
 import { safeOrigin } from '../../browser-event-origin'
 import { isRejectedNativeBrowserPopup } from '../../popups/presentation/browser-popup-native-window'
-import { openPopupWithOriginBar } from '../../popups/presentation/popup-origin-bar-window'
+import { openManagedPopupChildWindow } from './browser-manager-popup-child-window'
 import type { PopupChildWindowOptions } from '../../popups/presentation/browser-popup-window-contract'
 import { BrowserManagerNavigation } from '../navigation/browser-manager-navigation'
 import type {
@@ -220,6 +220,17 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     })
   }
 
+  reportRouteGuestPopupOpened(input: { openerWebContentsId: number; url: string }): void {
+    const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(input.openerWebContentsId)
+    if (ownerTabId) {
+      this.pageEvents.emit(ownerTabId, {
+        kind: 'popup',
+        action: 'window',
+        origin: safeOrigin(input.url)
+      })
+    }
+  }
+
   // A popup window's iframes run no guest preload, so removed site iframes are checked for here.
   private attachPopupGuestPolicies(
     contents: Electron.WebContents,
@@ -293,39 +304,30 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     options: PopupChildWindowOptions,
     shownToViewers = false
   ): Electron.WebContents {
-    const popup = openPopupWithOriginBar(options, targetUrl, (contents) => {
-      const owner =
-        openerGuest.isDestroyed() || contents.session !== openerGuest.session
-          ? null
-          : this.resolvePopupOwnerContext(openerGuest.id)
-      if (!owner) {
-        return false
-      }
-      this.attachPopupGuestPolicies(contents, owner, shownToViewers)
-      this.inheritAgentLead(openerGuest.id, contents.id)
-      return true
-    })
-    const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
-    this.forwardOrQueuePopupEvent(openerGuest.id, {
-      origin: safeOrigin(targetUrl),
-      action: opened ? 'opened-in-orca' : 'blocked'
-    })
-    const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(openerGuest.id)
-    if (opened && ownerTabId) {
-      this.pageEvents.emit(ownerTabId, {
-        kind: 'popup',
-        action: 'window',
-        origin: safeOrigin(targetUrl)
-      })
-    }
-    // Close session-bearing popups with their owning guest to avoid orphan windows.
-    const closePopupWithOpener = (): void => popup.close()
-    openerGuest.once('destroyed', closePopupWithOpener)
-    popup.onClosed(() => {
-      if (!openerGuest.isDestroyed()) {
-        openerGuest.off('destroyed', closePopupWithOpener)
+    return openManagedPopupChildWindow({
+      openerGuest,
+      targetUrl,
+      options,
+      preparePopupContents: (contents) => {
+        const owner =
+          openerGuest.isDestroyed() || contents.session !== openerGuest.session
+            ? null
+            : this.resolvePopupOwnerContext(openerGuest.id)
+        if (!owner) {
+          return false
+        }
+        this.attachPopupGuestPolicies(contents, owner, shownToViewers)
+        this.inheritAgentLead(openerGuest.id, contents.id)
+        return true
+      },
+      onPopupEvent: (action, origin) =>
+        this.forwardOrQueuePopupEvent(openerGuest.id, { origin, action }),
+      onWindowPopupOpened: (origin) => {
+        const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(openerGuest.id)
+        if (ownerTabId) {
+          this.pageEvents.emit(ownerTabId, { kind: 'popup', action: 'window', origin })
+        }
       }
     })
-    return popup.contentWebContents
   }
 }

@@ -16,12 +16,55 @@ import {
   type BrowserRouteGuestLifecycleClaim,
   type BrowserRoutePageGuestIdentity
 } from './browser-route-page-authority'
-import { isRouteGuestDestroyed, isValidRoutePageRegistration } from './browser-route-guest-guard'
+import {
+  closeRouteGuest,
+  isRouteGuestDestroyed,
+  isValidBlankRouteGuest,
+  isValidRoutePageRegistration
+} from './browser-route-guest-guard'
+import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
 import {
   createBrowserRouteGuestPopupController,
   type BrowserRouteGuestPopupDependencies
 } from './browser-route-guest-popups'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
+
+export function admitAttachedBrowserRouteGuest(input: {
+  state: BrowserRouteGuestState
+  existing: BrowserRouteGuestState | undefined
+  guestCount: number
+  maxGuests: number
+  quarantine: BrowserRouteGuestPopupDependencies & {
+    isPopupNavigationAllowed: (url: string) => boolean
+  }
+  release: (state: BrowserRouteGuestState) => void
+}): boolean {
+  const { state } = input
+  try {
+    installBrowserRouteGuestQuarantine(state, input.quarantine)
+  } catch {
+    state.popups?.dispose()
+    closeRouteGuest(state.guest)
+    return false
+  }
+  if (!enforceBrowserRouteWebRtcPolicy(state.guest, () => input.release(state))) {
+    state.popups?.dispose()
+    return false
+  }
+  let isValid = false
+  try {
+    isValid = isValidBlankRouteGuest(state.guest)
+  } catch {}
+  if (input.existing || input.guestCount >= input.maxGuests || !isValid) {
+    state.popups?.dispose()
+    closeRouteGuest(state.guest)
+    if (isRouteGuestDestroyed(state.guest)) {
+      input.release(state)
+    }
+    return false
+  }
+  return true
+}
 
 export function createBrowserRouteGuestState(
   guest: WebContents,

@@ -8,6 +8,10 @@ import {
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import {
+  BROWSER_CLIENT_POPUP_STATE_METHOD,
+  type BrowserClientPopupStateSnapshot
+} from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
@@ -32,6 +36,7 @@ export type PairedRuntimeBrowserClientHostOptions = {
   handler: CommandHandler
   acquireInitialization?: DispatcherOptions['acquireInitialization']
   getPageInventory?: () => readonly BrowserClientHostedPageInventory[]
+  getPopupInventory?: () => readonly BrowserClientPopupStateSnapshot[]
   pageReconciliationProtocolVersion?: 1
   fileChannelProtocolVersion?: 1
   dispatcher?: DispatcherLimits
@@ -41,6 +46,10 @@ export type PairedRuntimeBrowserClientHostOptions = {
   maxConcurrentCommandResults?: number
   maxUnsettledCommandResults?: number
   onAuthority?: (authority: BrowserClientHostLeaseAuthority) => void
+  onCommandResultSettled?: (
+    command: BrowserClientHostCommandEvent,
+    result: BrowserClientHostCommandResult
+  ) => void
   onTransportLost?: (error: Error) => void
   onReconnected?: (authority: BrowserClientHostLeaseAuthority) => void
   onError?: (error: Error) => void
@@ -72,10 +81,12 @@ export class PairedRuntimeBrowserClientHost {
             ...(options.pageReconciliationProtocolVersion
               ? { pageReconciliationProtocolVersion: options.pageReconciliationProtocolVersion }
               : {}),
-            getPageInventory: options.getPageInventory
+            getPageInventory: options.getPageInventory,
+            ...(options.getPopupInventory ? { getPopupInventory: options.getPopupInventory } : {})
           }
         : {}),
       onAuthority: (authority) => this.activateDispatcher(authority),
+      onCommandResultSettled: options.onCommandResultSettled,
       onTransportLost: options.onTransportLost,
       onReconnected: options.onReconnected,
       onPageCommand: (command) => this.dispatch(command),
@@ -111,6 +122,10 @@ export class PairedRuntimeBrowserClientHost {
     return !this.closed && this.lease.fileChannelNegotiated
   }
 
+  get popupStateNegotiated(): boolean {
+    return !this.closed && this.lease.popupStateNegotiated
+  }
+
   // Only unsupported file channels permit desktop download fallback; outages must not move the destination.
   get fileChannelAvailability(): BrowserClientFileChannelAvailability {
     if (this.fileChannelNegotiated) {
@@ -134,6 +149,16 @@ export class PairedRuntimeBrowserClientHost {
     timeoutMs: number
   ): Promise<RuntimeRpcResponse<unknown>> {
     return this.lease.sendHostRequest(BROWSER_CLIENT_PAGE_METADATA_METHOD, params, timeoutMs)
+  }
+
+  sendPopupStateRequest(
+    params: unknown,
+    timeoutMs: number
+  ): Promise<RuntimeRpcResponse<unknown> | null> {
+    if (!this.popupStateNegotiated) {
+      return Promise.resolve(null)
+    }
+    return this.lease.sendHostRequest(BROWSER_CLIENT_POPUP_STATE_METHOD, params, timeoutMs)
   }
 
   refreshPageInventory(): Promise<void> {

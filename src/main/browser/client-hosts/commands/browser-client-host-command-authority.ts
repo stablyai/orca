@@ -52,6 +52,30 @@ export function sameBrowserClientHostLeaseAuthority(
   )
 }
 
+export function validateBrowserClientHostLeaseCommand(
+  authority: BrowserClientHostLeaseAuthority | null,
+  hasPageCommandHandler: boolean,
+  command: BrowserClientHostCommandEvent
+): Error | null {
+  if (
+    !authority?.pageCommandProtocolVersion ||
+    !hasPageCommandHandler ||
+    command.pageCommandProtocolVersion !== authority.pageCommandProtocolVersion ||
+    command.pageReconciliationProtocolVersion !== authority.pageReconciliationProtocolVersion
+  ) {
+    return new Error('Unnegotiated browser host page command')
+  }
+  if (
+    command.authorityRuntimeId !== authority.authorityRuntimeId ||
+    command.authorityEpoch !== authority.authorityEpoch ||
+    command.browserHostClientId !== authority.browserHostClientId ||
+    command.browserHostGeneration !== authority.browserHostGeneration
+  ) {
+    return new Error('Stale browser host page command')
+  }
+  return null
+}
+
 export function sameBrowserClientPageAuthority(
   left: BrowserClientPageAuthority,
   right: BrowserClientPageAuthority

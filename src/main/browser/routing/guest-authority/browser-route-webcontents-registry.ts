@@ -9,8 +9,7 @@ import {
   closeRouteGuest,
   browserRouteRegistrationMatchesGuest,
   isBlankRouteGuest,
-  isRouteGuestDestroyed,
-  isValidBlankRouteGuest
+  isRouteGuestDestroyed
 } from './browser-route-guest-guard'
 import { claimRegisteredBrowserRouteGuestLifecycle } from './browser-route-guest-lifecycle-claim'
 import {
@@ -25,15 +24,14 @@ import {
   revokeBrowserRouteGuestNavigation
 } from './browser-route-navigation-authority'
 import {
+  admitAttachedBrowserRouteGuest,
   beginBrowserRouteGuestRetirement,
   retireBrowserRouteGuestPage,
   createBrowserRouteGuestState,
-  installBrowserRouteGuestQuarantine,
   isBrowserRouteGuestNavigationAllowed,
   navigateBrowserRouteGuest
 } from './browser-route-guest-lifecycle'
 import type { BrowserRouteGuestState as GuestState } from './browser-route-webcontents-state'
-import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
 import {
   grantReconciledBrowserRouteGuestNavigation,
   rekeyBrowserRouteGuest,
@@ -44,7 +42,14 @@ import {
   BrowserRoutePageAvailability,
   reportBrowserRoutePageAvailabilityLoss
 } from './browser-route-page-availability'
+import {
+  BrowserRoutePopupStateNotifier,
+  createBrowserRoutePopupRegistryAccess,
+  type BrowserRoutePagePopupStateEvent
+} from './browser-route-guest-popup-tracker'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
+
+export type { BrowserRoutePagePopupStateEvent }
 
 export class BrowserRouteWebContentsRegistry {
   private readonly maxGuests: number
@@ -52,7 +57,14 @@ export class BrowserRouteWebContentsRegistry {
   private readonly guestsByPage = new Map<string, GuestState>()
   private readonly destroyedGuests = new Map<number, DestroyedBrowserRouteGuest>()
   private readonly pageAvailability = new BrowserRoutePageAvailability()
+  private readonly popupStates = new BrowserRoutePopupStateNotifier()
+  private readonly popupAccess = createBrowserRoutePopupRegistryAccess(
+    this.guests,
+    (state, registration) =>
+      this.registrationMatchesGuest(state, registration) && this.hasLivePageAuthority(state)
+  )
   readonly watchPageAvailability = this.pageAvailability.watch
+  readonly watchPopupState = this.popupStates.watch.bind(this.popupStates)
 
   constructor(private readonly dependencies: BrowserRouteWebContentsRegistryDependencies) {
     this.maxGuests = dependencies.maxGuests ?? 256
@@ -74,37 +86,19 @@ export class BrowserRouteWebContentsRegistry {
       return true
     }
     const state = this.createGuestState(guest, partition)
-    try {
-      installBrowserRouteGuestQuarantine(state, {
-        getPartitionForSession: (routeSession) =>
-          this.dependencies.getPartitionForSession(routeSession),
-        reportBlockedPopup: (blocked) => this.dependencies.reportBlockedPopup?.(blocked),
-        popupReleased: (opener) => this.dependencies.popupReleased?.(opener),
-        openNewTabPopup: this.dependencies.openNewTabPopup,
-        releaseAgentLead: this.dependencies.releaseAgentLead,
-        isAgentCommandShownHere: this.dependencies.isAgentCommandShownHere,
-        isPersonCommandRunning: this.dependencies.isPersonCommandRunning,
-        isPopupNavigationAllowed: (url) => this.navigationAllowed(state, url, false)
-      })
-    } catch {
-      state.popups?.dispose()
-      closeRouteGuest(guest)
-      return false
-    }
-    if (!enforceBrowserRouteWebRtcPolicy(guest, () => this.releaseGuest(state))) {
-      state.popups?.dispose()
-      return false
-    }
-    let isValid = false
-    try {
-      isValid = isValidBlankRouteGuest(guest)
-    } catch {}
-    if (existing || this.guests.size >= this.maxGuests || !isValid) {
-      state.popups?.dispose()
-      closeRouteGuest(guest)
-      if (isRouteGuestDestroyed(guest)) {
-        this.releaseGuest(state)
-      }
+    const admitted = admitAttachedBrowserRouteGuest({
+      state,
+      existing,
+      guestCount: this.guests.size,
+      maxGuests: this.maxGuests,
+      quarantine: {
+        ...this.dependencies,
+        isPopupNavigationAllowed: (url) => this.navigationAllowed(state, url, false),
+        onPopupState: (event) => this.popupStates.emit(state.registration, event)
+      },
+      release: (guestState) => this.releaseGuest(guestState)
+    })
+    if (!admitted) {
       return false
     }
 
@@ -210,6 +204,18 @@ export class BrowserRouteWebContentsRegistry {
       (state) =>
         this.registrationMatchesGuest(state, claim.registration) && this.hasLivePageAuthority(state)
     )
+  }
+
+  listPopups(claim: BrowserRouteGuestLifecycleClaim) {
+    return this.popupAccess.listPopups(claim)
+  }
+
+  hasPopup(claim: BrowserRouteGuestLifecycleClaim, popupPageId: string): boolean {
+    return this.popupAccess.hasPopup(claim, popupPageId)
+  }
+
+  closePopup(claim: BrowserRouteGuestLifecycleClaim, popupPageId: string): boolean {
+    return this.popupAccess.closePopup(claim, popupPageId)
   }
 
   beginGuestRetirement(claim: BrowserRouteGuestLifecycleClaim): Promise<void> | null {

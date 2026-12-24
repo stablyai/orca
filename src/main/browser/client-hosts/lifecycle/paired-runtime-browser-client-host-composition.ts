@@ -1,12 +1,15 @@
 import type { BrowserClientInitializationOwner } from '../commands/browser-client-host-command-state'
 import type {
-  BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { isBrowserClientHostAuthorityReplaced } from './browser-client-host-authority-replacement'
 import { BrowserClientHostAuthorityReplacementWait } from './browser-client-host-authority-replacement-wait'
+import {
+  buildComposedClientHostCallbacks,
+  type ClientHostCallbacks,
+  type ComposedPageExecutor
+} from './paired-runtime-browser-client-host-callbacks'
 import {
   asCompositionError,
   closeBrowserClientHostComposition,
@@ -20,23 +23,6 @@ import {
   PairedRuntimeBrowserClientHostRouteSets
 } from './paired-runtime-browser-client-host-route-sets'
 
-type ComposedPageExecutor = {
-  handle(
-    event: BrowserClientHostCommandEvent,
-    signal: AbortSignal,
-    closeInitialization?: BrowserClientInitializationOwner['close']
-  ): Promise<BrowserClientHostCommandResult>
-  retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
-  hasUnresolvedPage(browserPageId: string, pageHostGeneration: number): boolean
-  hostsPage(browserPageId: string): boolean
-  snapshotPageInventory(): readonly BrowserClientHostedPageInventory[]
-  beginAuthorityTransition(): void
-  completeAuthorityTransition(input: BrowserClientHostAuthorityTransitionInput): void
-  whenWakesSettled?(): Promise<void>
-  fenceNavigation(): void
-  close(): Promise<void>
-}
-
 type ComposedClientHost = {
   start(): Promise<BrowserClientHostLeaseAuthority>
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
@@ -44,19 +30,6 @@ type ComposedClientHost = {
   whenHandlersSettled(): Promise<void>
   refreshPageInventory(): Promise<void>
   close(error?: Error): Promise<boolean>
-}
-
-type ClientHostCallbacks = {
-  handler(
-    event: BrowserClientHostCommandEvent,
-    signal: AbortSignal,
-    closeInitialization?: BrowserClientInitializationOwner['close']
-  ): Promise<BrowserClientHostCommandResult>
-  onAuthority(authority: BrowserClientHostLeaseAuthority): void
-  getPageInventory(): readonly BrowserClientHostedPageInventory[]
-  onError(error: Error): void
-  onTransportLost(error: Error): void
-  onReconnected(authority: BrowserClientHostLeaseAuthority): void
 }
 
 type PairedRuntimeBrowserClientHostCompositionOptions<
@@ -187,55 +160,22 @@ export class PairedRuntimeBrowserClientHostComposition<
 
   private createHost(input: Start, requiresReconciliation: boolean): ComposedClientHost {
     const generation = ++this.hostGeneration
-    let publishedInventory: readonly BrowserClientHostedPageInventory[] | null = null
-    return this.options.createHost(input, {
-      handler: (event, signal, close) => this.handleCommand(generation, event, signal, close),
-      getPageInventory: () => {
-        if (this.hostGeneration !== generation) {
-          return []
-        }
-        publishedInventory = this.executor.snapshotPageInventory()
-        return publishedInventory
-      },
-      onAuthority: (authority) => {
-        if (this.hostGeneration === generation) {
-          if (
-            requiresReconciliation &&
-            publishedInventory?.length &&
-            authority.pageReconciliationProtocolVersion !== 1
-          ) {
-            throw new Error('browser_client_page_reconciliation_unsupported')
-          }
-          this.routeSets.activate(input, authority)
-        }
-      },
-      onTransportLost: (error) => {
-        if (this.hostGeneration === generation) {
-          this.routeSets.suspend(error)
-        }
-      },
-      onReconnected: (authority) => {
-        if (this.hostGeneration === generation) {
-          this.routeSets.reconnect(authority)
-        }
-      },
-      // Delay replacement errors: handleHostError closes the composition and latches errorReported.
-      onError: (error) => {
-        const fatal = (): void => {
-          if (!this.closed && this.hostGeneration === generation) {
-            this.handleHostError(error)
-          }
-        }
-        if (this.hostGeneration !== generation) {
-          return
-        }
-        if (this.closed || !isBrowserClientHostAuthorityReplaced(error)) {
-          this.handleHostError(error)
-          return
-        }
-        this.authorityReplacementWait.arm(fatal)
-      }
-    })
+    return this.options.createHost(
+      input,
+      buildComposedClientHostCallbacks({
+        input,
+        generation,
+        requiresReconciliation,
+        isCurrentGeneration: () => this.hostGeneration === generation,
+        isClosed: () => this.closed,
+        executor: this.executor,
+        routeSets: this.routeSets,
+        authorityReplacementWait: this.authorityReplacementWait,
+        handleCommand: (event, signal, close) =>
+          this.handleCommand(generation, event, signal, close),
+        handleHostError: (error) => this.handleHostError(error)
+      })
+    )
   }
 
   private async finishAuthorityReplacement(

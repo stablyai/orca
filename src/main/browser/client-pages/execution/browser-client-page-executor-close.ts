@@ -53,6 +53,8 @@ export async function cleanupBrowserClientExecutorPage(
   if (!page.cleanup) {
     page.releaseAvailabilityWatch?.()
     page.releaseAvailabilityWatch = undefined
+    page.releasePopupWatch?.()
+    page.releasePopupWatch = undefined
     dependencies.guestBinding.release(page.registration)
   }
   return cleanupRetainedBrowserClientPage(

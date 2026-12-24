@@ -38,6 +38,8 @@ export type RuntimeBrowserClientPageAdoptionOptions = {
   notifyPageList: (page: ClientPageList) => void
   /** The execution-host key that workspace's pages would be created under now. */
   resolveExecutionHostKey: (workspaceId: string) => Promise<BrowserExecutionHostKeyResolution>
+  /** Notified when an adopted opener publishes under a new generation so surviving popups carry over. */
+  onOpenerPublished?: (openerBrowserPageId: string, previousPageHostGeneration: number) => void
   signal?: AbortSignal
 }
 
@@ -227,6 +229,7 @@ export async function adoptRuntimeBrowserClientPagesFromInventory(
       })
       publishedLists.set(adopted.workspaceId, adopted)
       publishedPageIds.push(browserPageId)
+      options.onOpenerPublished?.(browserPageId, page.pageHostGeneration)
     } catch (error) {
       console.warn('[browser-host-lease] client page adoption publish failed:', {
         browserPageId,

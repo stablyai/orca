@@ -19,6 +19,8 @@ export const BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY = 'browser.clientHost.v1' as
 export const BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY = 'browser.clientHost.rows.v1' as const
 export const BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY =
   'browser.clientHost.pageMetadata.v1' as const
+export const BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY =
+  'browser.clientHost.popupState.v1' as const
 export const BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY =
   'browser.clientHost.automation.v1' as const
 // Why: without it a client-placed browser.upload would resolve remote paths on the desktop filesystem, so uploads fail closed instead.
@@ -102,6 +104,7 @@ export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_FILE_CHANNEL_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,

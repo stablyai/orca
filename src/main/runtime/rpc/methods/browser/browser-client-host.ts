@@ -6,6 +6,11 @@ import {
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BrowserClientPageMetadataParams } from '../../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-popup-protocol'
+import {
+  BROWSER_CLIENT_HOST_POPUP_STATE_METHOD,
+  buildBrowserClientHostReadyEvent
+} from './browser-client-host-popup-state'
 import {
   BROWSER_CLIENT_HOST_REQUEST_CAPABILITY,
   BrowserClientHostRequestResultParams
@@ -107,6 +112,15 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       const initializationSignal = signal
         ? AbortSignal.any([signal, initializationLifetime.signal])
         : initializationLifetime.signal
+      const popupPagesSupported = handle.lease.hostCapabilities?.includes(
+        BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY
+      )
+      const attachPopupSync = popupPagesSupported
+        ? getRuntimeBrowserPageRegistry(runtime).popups.beginAttachSync(
+            handle.lease.browserHostClientId,
+            handle.lease.browserHostGeneration
+          )
+        : null
       try {
         runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
         signal?.addEventListener('abort', cleanup, { once: true })
@@ -114,26 +128,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           cleanup()
           return
         }
-        emit({
-          type: 'ready',
-          authorityEpoch: handle.lease.authorityEpoch,
-          browserHostGeneration: handle.lease.browserHostGeneration,
-          ...(params.pageCommandProtocolVersion
-            ? { pageCommandProtocolVersion: params.pageCommandProtocolVersion }
-            : {}),
-          ...(params.pageInventoryProtocolVersion
-            ? { pageInventoryProtocolVersion: params.pageInventoryProtocolVersion }
-            : {}),
-          ...(params.leaseReconnectProtocolVersion
-            ? { leaseReconnectProtocolVersion: params.leaseReconnectProtocolVersion }
-            : {}),
-          ...(params.pageReconciliationProtocolVersion
-            ? { pageReconciliationProtocolVersion: params.pageReconciliationProtocolVersion }
-            : {}),
-          ...(handle.lease.fileChannelProtocolVersion
-            ? { fileChannelProtocolVersion: handle.lease.fileChannelProtocolVersion }
-            : {})
-        })
+        emit(buildBrowserClientHostReadyEvent(handle.lease, params, Boolean(popupPagesSupported)))
         if (params.pageCommandProtocolVersion) {
           releaseCommandDelivery = registry.attachCommandDelivery(
             {
@@ -153,6 +148,13 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
             runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
+          onOpenerPublished: (browserPageId, previousPageHostGeneration) => {
+            attachPopupSync?.adoptOpener(
+              browserPageId,
+              previousPageHostGeneration,
+              params.popupInventory ?? []
+            )
+          },
           signal: initializationSignal
         })
         const modern = handle.lease.hostCapabilities?.includes(
@@ -185,6 +187,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
             adoption.unadoptedPageIds.some((id) => !claimed.has(id))
           )
         }
+        attachPopupSync?.finish(params.popupInventory ?? [])
         const reason = await Promise.race([
           handle.whenFenced,
           whenDisconnected.then(() => undefined),
@@ -200,6 +203,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           reason: reason === 'replaced' ? 'replaced' : 'released'
         })
       } finally {
+        attachPopupSync?.cancel()
         initializationLifetime.abort()
         signal?.removeEventListener('abort', cleanup)
         cleanup()
@@ -289,5 +293,6 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       return { accepted }
     }
-  })
+  }),
+  BROWSER_CLIENT_HOST_POPUP_STATE_METHOD
 ]

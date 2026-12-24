@@ -16,6 +16,7 @@ import type {
   RuntimeBrowserPageMetadata,
   RuntimeBrowserPageUpdate
 } from './runtime-browser-client-page'
+import { RuntimeBrowserClientPopupStore } from './runtime-browser-client-popup-store'
 import {
   AgentPageUse,
   personPickWaits,
@@ -25,10 +26,16 @@ import {
 const DEFAULT_MAX_RUNTIME_BROWSER_PAGES = 256
 const MAX_IDENTITY_LENGTH = 256
 
-export type { RuntimeBrowserClientPage } from './runtime-browser-client-page'
+export type {
+  RuntimeBrowserClientPage,
+  RuntimeBrowserClientPopup
+} from './runtime-browser-client-page'
 
 export class RuntimeBrowserPageRegistry {
   private readonly pages = new Map<string, RuntimeBrowserClientPage>()
+  readonly popups = new RuntimeBrowserClientPopupStore(this.pages, (id, placement) =>
+    this.requireExactPage(id, placement)
+  )
   private globalActivePageId: string | null = null
   // A person's pick per workspace, waiting for the agent's page to go idle.
   private readonly heldPersonPicks = new Map<string, string>()
@@ -76,6 +83,7 @@ export class RuntimeBrowserPageRegistry {
     if (this.pages.has(input.browserPageId)) {
       throw new Error('browser_page_replacement_requires_retirement')
     }
+    this.popups.delete(input.browserPageId)
     if (this.pages.size >= this.maxPages) {
       throw new Error('browser_runtime_page_capacity')
     }
@@ -210,6 +218,7 @@ export class RuntimeBrowserPageRegistry {
       return false
     }
     this.pages.delete(browserPageId)
+    this.popups.retireForOpener(browserPageId)
     this.agentUse.forget(browserPageId)
     if (this.heldPersonPicks.get(current.workspaceId) === browserPageId) {
       this.heldPersonPicks.delete(current.workspaceId)
@@ -245,6 +254,10 @@ export class RuntimeBrowserPageRegistry {
       placement: Object.freeze({ ...placement })
     })
     this.pages.set(browserPageId, next)
+    // A profile switch or placement replacement drops ephemeral popups from the old guest/generation.
+    if (!sameRuntimeBrowserPlacement(current.placement, placement)) {
+      this.popups.retireForOpener(browserPageId)
+    }
     return next
   }
 
@@ -324,17 +337,7 @@ export class RuntimeBrowserPageRegistry {
   }
 }
 
-/** Key by runtime object identity only; host types need no common member and this module reads no runtime state. */
-const registries = new WeakMap<WeakKey, RuntimeBrowserPageRegistry>()
-
-export function getRuntimeBrowserPageRegistry(runtime: WeakKey): RuntimeBrowserPageRegistry {
-  let registry = registries.get(runtime)
-  if (!registry) {
-    registry = new RuntimeBrowserPageRegistry()
-    registries.set(runtime, registry)
-  }
-  return registry
-}
+export { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry-instance'
 
 const freezePage = (page: RuntimeBrowserClientPage): RuntimeBrowserClientPage =>
   Object.freeze(redactBrowserMetadata(redactExtensionClientPageMetadata(page)))

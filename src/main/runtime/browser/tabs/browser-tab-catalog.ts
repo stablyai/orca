@@ -1,5 +1,8 @@
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
-import type { RuntimeBrowserClientPage } from '../client-pages/runtime-browser-page-registry'
+import type {
+  RuntimeBrowserClientPage,
+  RuntimeBrowserClientPopup
+} from '../client-pages/runtime-browser-page-registry'
 import type { BrowserTabListResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { mergeBrowserTabListing } from './browser-tab-listing'
@@ -33,6 +36,28 @@ export function clientPageTab(
   }
 }
 
+/** A client popup's row in a tab list (index 0 until the list numbers it). */
+export function clientPopupTab(
+  popup: RuntimeBrowserClientPopup
+): BrowserTabListResult['tabs'][number] {
+  const profile =
+    browserSessionRegistry.getProfile(popup.browserProfileId) ??
+    browserSessionRegistry.getDefaultProfile()
+  return {
+    browserPageId: popup.browserPageId,
+    index: 0,
+    url: popup.url,
+    title: popup.title,
+    active: false,
+    loadError: null,
+    certificateFailure: null,
+    worktreeId: toWireWorkspaceId(popup.workspaceId),
+    profileId: profile.id,
+    profileLabel: profile.label,
+    openerBrowserPageId: popup.openerBrowserPageId
+  }
+}
+
 export class RuntimeBrowserTabCatalog {
   constructor(
     private readonly host: Pick<
@@ -58,7 +83,9 @@ export class RuntimeBrowserTabCatalog {
             active: clientPageActive ? false : tab.active
           }))
         : []
-    const clientTabs = clientPages.map(clientPageTab)
+    const clientPopups =
+      this.host.getRuntimeBrowserPageRegistry().popups?.forPages(clientPages) ?? []
+    const clientTabs = [...clientPages.map(clientPageTab), ...clientPopups.map(clientPopupTab)]
     // Why no window check: headless snapshots list saved pages not yet started, which load on switch too.
     const rawTabBar = this.host.readBrowserTabBar?.(worktreeId) ?? []
     const tabBar = bridge
@@ -77,7 +104,7 @@ export class RuntimeBrowserTabCatalog {
   }
 
   async assertClientPageWorkspace(
-    page: RuntimeBrowserClientPage,
+    page: Pick<RuntimeBrowserClientPage, 'browserPageId' | 'workspaceId'>,
     selector: string | undefined
   ): Promise<void> {
     if (!selector) {
@@ -112,7 +139,7 @@ export class RuntimeBrowserTabCatalog {
   }
 
   describeClientHostedBrowserTab(
-    page: RuntimeBrowserClientPage
+    page: Pick<RuntimeBrowserClientPage, 'browserPageId' | 'workspaceId'>
   ): BrowserTabListResult['tabs'][number] {
     const tab = this.listLogicalBrowserTabs(
       page.workspaceId,

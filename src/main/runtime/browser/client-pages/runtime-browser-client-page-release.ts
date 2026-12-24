@@ -42,7 +42,8 @@ export function retainRuntimeBrowserClientPageRecord(
   if (!page || !sameRuntimeBrowserPlacement(page.placement, placement)) {
     return false
   }
-  // Republish undrivable retained pages to clear transient loading state.
+  // Republish undrivable retained pages to clear transient loading state, and drop ephemeral popups.
+  pages.popups?.retireForOpener(browserPageId, page.placement)
   runtime.notifyBrowserPageList(pages.updatePage(browserPageId, page.placement, { loading: false }))
   return true
 }

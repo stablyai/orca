@@ -11,6 +11,7 @@ import {
 import { executeBrowserClientPageReconciliationCommand } from '../lifecycle/browser-client-page-reconciliation'
 import type { BrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
 import {
+  closeBrowserClientPagePopupCommand,
   executeBrowserClientPageAutomationCommand,
   navigateBrowserClientPageCommand
 } from './browser-client-page-command-execution'
@@ -82,6 +83,8 @@ export function routeBrowserClientPageCommand(
         return initializers.close(event, signal)
       }
       return reconcilePage(route, event, signal)
+    case 'closePopup':
+      return closeBrowserClientPagePopupCommand(pages, dependencies.routeWebContents, event, signal)
     case 'restorePage':
       route.restorePage(event, signal)
       return Promise.resolve()

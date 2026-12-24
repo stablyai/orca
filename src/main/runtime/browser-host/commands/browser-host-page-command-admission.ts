@@ -12,6 +12,7 @@ import {
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../../browser/browser-error'
 import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR,
   requiresBrowserClientFileChannel
@@ -49,9 +50,20 @@ export function assertBrowserHostPageCommandAdmission(
     command.type !== 'createPage' &&
     command.type !== 'navigate' &&
     command.type !== 'automation' &&
+    command.type !== 'closePopup' &&
     lease.pageReconciliationProtocolVersion !== 1
   ) {
     throw new Error('browser_host_reconciliation_protocol_required')
+  }
+  if (
+    (command.type === 'closePopup' ||
+      (command.type === 'automation' && command.popupPageId !== undefined)) &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The client hosting this page does not support client-hosted popup commands. Update Orca on that client.'
+    )
   }
   if (
     command.type === 'createPage' ||

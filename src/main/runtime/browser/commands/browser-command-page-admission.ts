@@ -63,7 +63,11 @@ export function admitBrowserPageCommands(
             target = { ...params, page }
           }
         }
-        if (target.page && host.getRuntimeBrowserPageRegistry().getPage(target.page)) {
+        if (
+          target.page &&
+          (host.getRuntimeBrowserPageRegistry().getPage(target.page) ||
+            host.getRuntimeBrowserPageRegistry().popups?.get(target.page))
+        ) {
           return command.call(commands, target, ...(answer ? [] : rest))
         }
         return targets.withPageOperation(

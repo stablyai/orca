@@ -27,6 +27,10 @@ type BrowserHostCommandResultSettlerOptions = {
     command: BrowserClientHostCommandEvent,
     result: BrowserClientHostCommandResult
   ) => Promise<void>
+  onSettled?: (
+    command: BrowserClientHostCommandEvent,
+    result: BrowserClientHostCommandResult
+  ) => void
   onError: (error: Error, rejectReady: (error: Error) => void) => void
 }
 
@@ -108,6 +112,11 @@ export class BrowserHostCommandResultSettler {
       this.inFlight += 1
       void Promise.resolve()
         .then(() => this.options.submit(pending.command, pending.result))
+        .then(() => {
+          try {
+            this.options.onSettled?.(pending.command, pending.result)
+          } catch {}
+        })
         .catch((error) =>
           this.options.onError(
             error instanceof Error ? error : new Error(String(error)),
