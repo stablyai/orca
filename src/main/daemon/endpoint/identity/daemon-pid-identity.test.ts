@@ -164,7 +164,11 @@ it.skipIf(process.platform === 'win32')(
       startedAtMs: 1_798_104_594_000
     })
     const inspect = (startedAtMs: number) =>
-      inspectDaemonProcessIdentity(2_147_483_647, socketPath, tokenPath, { startedAtMs })
+      inspectDaemonProcessIdentity(2_147_483_647, {
+        socketPath,
+        tokenPath,
+        recorded: { startedAtMs }
+      })
 
     // Measured on an M4 MacBook Air.
     expect(await inspect(1_798_104_595_891)).toBe('match')
