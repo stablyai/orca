@@ -398,8 +398,17 @@ describe('POSIX literal backslash in navigation paths', () => {
 describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
   const SAMPLES: Record<TreeSitterGrammarId, { code: string; expectedNames: string[] }> = {
     typescript: {
-      code: `export interface Config { id: string }\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
-      expectedNames: ['Config', 'runTask', 'MAX_ITEMS']
+      code: `export interface Config { id: string; load(): void }\nexport type Options = { retries: number; reload(): void }\nexport function configure(options: { retry: boolean }) {}\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
+      expectedNames: [
+        'Config',
+        'id',
+        'load',
+        'Options',
+        'retries',
+        'reload',
+        'runTask',
+        'MAX_ITEMS'
+      ]
     },
     tsx: {
       code: `export function Card() { return <div /> }\nexport const Badge = () => <span />\n`,
@@ -465,6 +474,26 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(tsSymbols.find((s) => s.name === 'runTask')?.kind).toBe('function')
     expect(tsSymbols.find((s) => s.name === 'MAX_ITEMS')?.kind).toBe('constant')
     expect(tsSymbols.find((s) => s.name === 'localTmp')).toBeUndefined()
+    expect(tsSymbols.find((s) => s.name === 'id')?.kind).toBe('property')
+    expect(tsSymbols.find((s) => s.name === 'load')?.kind).toBe('method')
+    expect(tsSymbols.find((s) => s.name === 'retries')?.kind).toBe('property')
+    expect(tsSymbols.find((s) => s.name === 'reload')?.kind).toBe('method')
+    expect(await findDefinitionsInText('typescript', SAMPLES.typescript.code, 'load')).toEqual([])
+    // Object types in parameter annotations are not named declarations.
+    expect(tsSymbols.find((s) => s.name === 'retry')).toBeUndefined()
+
+    // Interface members fill capacity left by top-level declarations, never displace them.
+    const crowdedTs = await findAllDefinitionsInText(
+      'typescript',
+      [
+        'export interface Big { m0(): void; m1(): void; m2(): void }',
+        ...Array.from({ length: 500 }, (_, i) => `export function f${i}() {}`),
+        ''
+      ].join('\n')
+    )
+    expect(crowdedTs).toHaveLength(500)
+    expect(crowdedTs.some((s) => s.name === 'f498')).toBe(true)
+    expect(crowdedTs.some((s) => s.name === 'm0')).toBe(false)
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
@@ -507,7 +536,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(cpp.map((s) => `${s.name}:${s.kind}`)).toEqual([
       'Value:struct',
       'i:property',
-      'f:property'
+      'f:property',
+      'p:variable'
     ])
   })
 
@@ -551,7 +581,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'count:property',
       'items:property',
       'save:method',
-      'E:enum'
+      'E:enum',
+      'V:constant'
     ])
     expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
   })
