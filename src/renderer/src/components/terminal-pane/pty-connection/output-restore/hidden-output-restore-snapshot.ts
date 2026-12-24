@@ -202,6 +202,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
             session.mode2031LiveDecisions === mode2031DecisionsAtRequest
           ) {
             session.restoreMode2031Subscription(restorePtyId, snapshot.mode2031Subscribed)
+          } else if (restorePtyId) {
+            session.syncMode2031StatusToPane()
           }
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).

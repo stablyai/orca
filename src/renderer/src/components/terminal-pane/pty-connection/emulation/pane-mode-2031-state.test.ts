@@ -311,6 +311,15 @@ describe('mode-2031 subscription across reattach, park and reveal', () => {
     expect(pane.replies).toEqual(['\x1b[?2031;1$y', '\x1b[?2031;2$y'])
   })
 
+  it('answers DECRQM from a live DECSET whose bytes a restore image covered and discarded', async () => {
+    const pane = mountPaneWithXterm('pty-covered-decset', false)
+    // Scanned on arrival, then dropped: the image the restore painted already holds what it drew.
+    pane.session.observeLiveMode2031Chunk('\x1b[?2031h')
+    pane.session.syncMode2031StatusToPane()
+    await pane.write('\x1b[?2031$p')
+    expect(pane.replies).toEqual(['\x1b[?2031;1$y'])
+  })
+
   it('answers from a restored image after the older output still queued ahead of it', async () => {
     const pane = mountPaneWithXterm('pty-queued-withdraw', false)
     // An earlier chunk's withdrawal has not parsed when the image (owner: subscribed) arrives.

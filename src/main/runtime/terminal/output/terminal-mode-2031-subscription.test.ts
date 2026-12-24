@@ -226,6 +226,40 @@ describe('mode-2031 subscription held by the PTY owner', () => {
     ).toBe(false)
   })
 
+  it.each([
+    ['a subscribe', '\x1b[?2031h', true],
+    ['a subscribe the same chunk withdraws', '\x1b[?2031h\x1b[?2031l', false]
+  ])(
+    'carries %s from output the renderer seed already painted into main’s model',
+    async (_name, chunk, subscribed) => {
+      const prompt = 'prompt\r\n> '
+      const runtime = new OrcaRuntimeService()
+      runtime.setPtyController({
+        write: () => true,
+        kill: () => true,
+        getForegroundProcess: async () => null,
+        getSize: () => ({ cols: 80, rows: 24 }),
+        hasRendererSerializer: () => true,
+        // The renderer parsed both chunks before serializing; its image omits the DECSET.
+        serializeBuffer: async () => ({
+          data: prompt,
+          cols: 80,
+          rows: 24,
+          seq: prompt.length + chunk.length
+        })
+      })
+      try {
+        runtime.onPtyData('pty-seeded', prompt, 1)
+        runtime.onPtyData('pty-seeded', chunk, 2)
+        expect((await runtime.serializeTerminalBuffer('pty-seeded'))?.mode2031Subscribed).toBe(
+          subscribed
+        )
+      } finally {
+        await runtime.onPtyExit('pty-seeded', 0)
+      }
+    }
+  )
+
   it('keeps a restarted main’s subscription while a program holds the foreground', async () => {
     const runtime = runtimeWithForeground({ current: TUI })
     seedHeadlessTerminalFromSpawnResult(runtime, {

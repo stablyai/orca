@@ -20,6 +20,7 @@ import {
 } from '../../../../shared/agent-status/title/agent-title-status'
 import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { scanMode2031Sequences } from '../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
   protected abstract getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal
@@ -240,6 +241,14 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       state.ownership.scan(data)
       if (state.rendererSeedSeq !== undefined) {
         if (outputSequence <= state.rendererSeedSeq) {
+          // The renderer's image omits DECSET 2031: carry this chunk's last subscribe, withdrawal or reset.
+          const mode2031 = scanMode2031Sequences(
+            state.rendererSeedEscapeTail ?? '',
+            data
+          ).finalState
+          if (mode2031) {
+            state.emulator.setColorSchemeUpdatesMode(mode2031 === 'subscribed')
+          }
           state.rendererSeedEscapeTail = advancePartialEscapeTail(
             state.rendererSeedEscapeTail ?? '',
             data

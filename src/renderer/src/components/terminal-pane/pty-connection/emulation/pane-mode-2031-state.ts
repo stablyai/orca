@@ -123,6 +123,14 @@ function bindPaneMode2031Restore(session: ConnectPanePtySession): void {
     // Gated (disconnected, another viewer's fit) leaves the report owed for connect/release.
     session.catchUpMode2031()
   }
+  // A restore that yields to newer decisions still repaints over bytes this xterm never parses (they are
+  // discarded), so its DECRQM answer takes the pane's state, which those decisions already moved.
+  session.syncMode2031StatusToPane = function (): void {
+    setMode2031StatusAfterQueuedOutput(
+      session,
+      session.deps.paneMode2031Ref.current.get(session.pane.id) === true
+    )
+  }
 }
 
 export function bindPaneMode2031Reset(session: ConnectPanePtySession): void {
@@ -146,6 +154,8 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     if (session.disposed || !ptyId) {
       return
     }
+    // Newer than a snapshot still in flight; a gated pane's scanner never counts these bytes.
+    session.mode2031LiveDecisions += 1
     const mode = mode2031ToldOnSubscribe(ptyId)
     if (!session.deps.paneMode2031Ref.current.get(session.pane.id)) {
       notePtyMode2031Delivered(ptyId, mode)
@@ -173,6 +183,7 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     if (session.disposed || !ptyId) {
       return
     }
+    session.mode2031LiveDecisions += 1
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
     // Main sends a chunk's facts before its bytes: a visible xterm's parser applies the withdrawal after any
