@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
-import { showActivePaneAsNativeChat } from './agents/session-fixtures/native-chat-view'
 import { test } from './desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
@@ -11,7 +10,10 @@ import {
 } from './desktop/renderer-probes/store'
 import { waitForActivePaneHookDescriptor } from './terminal/input/terminal-active-pane'
 import { waitForActiveTerminalManager } from './terminal/layout/terminal-pane-operations'
-import { claudeTranscriptLines } from './agents/session-fixtures/native-chat-transcript-fixture'
+import {
+  claudeTranscriptLines,
+  toggleTerminalTabToChatView
+} from './agents/session-fixtures/native-chat-transcript-fixture'
 
 const closedTitle = 'Closed reference history source'
 const closedAnswer = 'Only the archived source contains this sentence.'
@@ -92,12 +94,29 @@ test('references a closed conversation in a new empty chat without resuming it',
   await ensureTerminalVisible(orcaPage)
   await waitForActiveTerminalManager(orcaPage, 30_000)
   seedClosedConversation(await electronApp.evaluate(({ app }) => app.getPath('home')))
-  await orcaPage.evaluate(async () => {
-    const settings = await window.api.settings.set({ uiLanguage: 'en', theme: 'dark' })
+  const descriptor = await waitForActivePaneHookDescriptor(orcaPage)
+  await orcaPage.evaluate(async ({ paneKey, worktreeId }) => {
+    const settings = await window.api.settings.set({
+      uiLanguage: 'en',
+      theme: 'dark',
+      nativeChatProviders: { claude: true, codex: true }
+    })
     window.__store?.setState({ settings })
     await window.api.aiVault.listSessions({ executionHostScope: 'local', force: true })
+    window.__store
+      ?.getState()
+      .setAgentStatus(
+        paneKey,
+        { state: 'done', agentType: 'claude', prompt: '' },
+        'New destination',
+        undefined,
+        { worktreeId }
+      )
+  }, descriptor)
+  await toggleTerminalTabToChatView(orcaPage, {
+    tabId: descriptor.paneKey.split(':')[0],
+    worktreeId: descriptor.worktreeId
   })
-  await showActivePaneAsNativeChat(orcaPage, 'claude', 'New destination')
   const input = orcaPage.locator('[data-native-chat-root="true"]').getByRole('textbox').last()
   await expect(input).toHaveText('')
   await referenceClosedConversation(orcaPage, 0)
