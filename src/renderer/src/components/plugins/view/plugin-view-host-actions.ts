@@ -18,8 +18,23 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  getPreferredSite,
+  resolveJiraIssueUrl
+} from '@/components/new-workspace/source-search/jira-issue-url-resolution'
+import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
+import { resolveJiraSourceHostId } from '../../../../../shared/jira/jira-source-host'
+import { normalizeTaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import {
+  normalizeVisibleTaskProviders,
+  restoreAvailableDefaultTaskProvider
+} from '../../../../../shared/work-items/task-providers'
 
-/** A plugin worker's `editor.open` and `commands.run`, run in this window. */
+/** A plugin worker's `editor.open` and `commands.run`, and a plugin's `tasks.openJiraIssue`, run in
+ *  this window. */
+
+// Same project id Cmd-J gives an account-backed Jira source that has no repository.
+const ACCOUNT_BACKED_PROJECT_ID = 'account-backed-task-source'
 
 const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
   requestId,
@@ -122,4 +137,75 @@ export function runBuiltInAction(
   return dispatchAppCommand(request.action, 'plugin-host')
     ? { requestId: request.requestId, ok: true }
     : fail(request.requestId, 'action_unavailable', `${request.action} cannot run in this view.`)
+}
+
+/** `tasks.openJiraIssue`: reads the issue through the Jira connection of the focused workspace's host
+ *  (this desktop's for an SSH one) and opens it in Tasks only when the read succeeds and Tasks' own
+ *  host is connected to Jira. Why the reason stays in the console: the plugin would otherwise learn
+ *  which Jira sites the person connected. */
+export async function openJiraIssueInTasks(
+  request: Extract<PluginViewRequest, { kind: 'open-jira-issue' }>
+): Promise<PluginViewReply> {
+  const { requestId } = request
+  const notOpened = (reason: string, cause?: unknown): PluginViewReply => {
+    console.warn(
+      '[plugins] tasks.openJiraIssue left Tasks as it was:',
+      reason,
+      ...(cause === undefined ? [] : [cause])
+    )
+    return { requestId, ok: true, opened: false }
+  }
+  const parsed = parseJiraIssueUrl(request.url)
+  const state = useAppStore.getState()
+  const sourceContext = normalizeTaskSourceContext({
+    provider: 'jira',
+    projectId: ACCOUNT_BACKED_PROJECT_ID,
+    hostId: resolveJiraSourceHostId({ workspaceHostId: state.activeWorkspaceExecutionHostId })
+  })
+  if (!parsed || !sourceContext) {
+    return notOpened(parsed ? 'no-source-context' : 'not-a-jira-issue-url')
+  }
+  const resolution = await resolveJiraIssueUrl({
+    parsed,
+    sourceContext,
+    force: false,
+    store: state,
+    pickSite: (matches, status) =>
+      getPreferredSite(matches, null, status.selectedSiteId, status.activeSiteId)
+  })
+  if (resolution.kind === 'failed') {
+    return notOpened(resolution.errorKind, resolution.cause)
+  }
+  if (resolution.kind !== 'resolved' || !resolution.boundSourceContext) {
+    return notOpened(resolution.kind === 'choose-account' ? 'several-accounts' : 'read-failed')
+  }
+  // After the read, which takes a while: with Jira hidden, Tasks would show another provider's tab.
+  if (!tasksShowJira()) {
+    return notOpened('jira-hidden-in-tasks')
+  }
+  // Tasks shows the issue only while its own host's Jira is connected, and that host can differ
+  // from the focused workspace's; without it Tasks would show its Connect Jira screen.
+  if (!(await useAppStore.getState().confirmJiraConnection())) {
+    return notOpened('tasks-host-not-connected')
+  }
+  useAppStore.getState().openTaskPage(
+    {
+      taskSource: 'jira',
+      openJiraIssue: resolution.issue,
+      openJiraSourceContext: resolution.boundSourceContext
+    },
+    { recordTasksInteraction: false }
+  )
+  return { requestId, ok: true, opened: true }
+}
+
+/** Whether Tasks has a Jira tab, by the rule its provider tabs use. Jira's tab never depends on
+ *  GitLab or Linear, so their availability is not needed here. */
+function tasksShowJira(): boolean {
+  const { settings } = useAppStore.getState()
+  return restoreAvailableDefaultTaskProvider(
+    normalizeVisibleTaskProviders(settings?.visibleTaskProviders),
+    { gitlabInstalled: false, linearConnected: false },
+    settings?.defaultTaskSource ?? 'github'
+  ).includes('jira')
 }

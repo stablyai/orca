@@ -39,6 +39,10 @@ export type JiraSlice = {
   jiraSearchCache: Record<string, CacheEntry<JiraIssue[]>>
 
   checkJiraConnection: () => Promise<void>
+  /** Whether the Jira connection Tasks shows is connected now. A checked status of the current host
+   *  and session answers; otherwise it is read once first, and a newer read started meanwhile
+   *  answers instead. False when the read failed, or a mutation or a host change superseded it. */
+  confirmJiraConnection: () => Promise<boolean>
   readJiraStatus: (sourceContext: TaskSourceContext) => Promise<JiraConnectionStatus>
   lookupJiraIssueSummary: (
     sourceContext: TaskSourceContext,

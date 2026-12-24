@@ -10,7 +10,7 @@ import {
 } from '../../../../../shared/new-workspace/workspace-source'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
-import { bindJiraIssueSourceContext } from './use-jira-url-source'
+import { bindJiraIssueSourceContext } from './jira-issue-url-resolution'
 import type { RowEntry } from '../name-field/smart-workspace-name-field-model'
 
 export type WorkItemSourceContexts = Record<

@@ -184,6 +184,8 @@ function summarizeParams(method: string, params: unknown): string {
       return `terminal=${String(record.terminalId)}`
     case 'workspace.create':
       return `project=${String(record.projectId)} agent=${String(record.agent ?? 'none')} promptChars=${textLength(record.prompt)} setup=${String(record.setup ?? 'default')} open=${record.open === true}`
+    case 'tasks.openJiraIssue':
+      return `url=${String(record.url)}`
     case 'project.setHidden':
       return `project=${String(record.projectId)} host=${String(record.hostId ?? 'any')} hidden=${record.hidden === true}`
     case 'agent.resume':

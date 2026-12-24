@@ -6,6 +6,7 @@ declare module 'orca/frame' {
     Disposable,
     HostApi,
     HostApiVersion,
+    HostResult,
     PluginBridgeApi,
     PluginEvents,
     SecretsApi,
@@ -104,6 +105,12 @@ declare module 'orca/frame' {
     /** Desktop isolated frames only; `cancelled` when the person closes the dialog. */
     readonly files?: {
       saveAs(options: SaveAsOptions): Promise<{ status: 'saved' | 'cancelled' }>
+    }
+    /** Desktop isolated frames only; needs a click or key press in the frame (host API 1.11). */
+    readonly tasks?: {
+      /** Shows a Jira issue on Orca's Tasks page; `opened` is false when Tasks could not show it
+       *  through the person's Jira connection. Orca does not open the address in a browser. */
+      openJiraIssue(url: string): Promise<HostResult<'tasks.openJiraIssue'>>
     }
     /** Custom editors only. Orca keeps no undo history for them: Cmd/Ctrl+Z reaches the frame. */
     readonly document?: EditorDocumentApi
