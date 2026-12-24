@@ -23,6 +23,7 @@ import {
   raceDeadline,
   resolveNormalizedAntigravityTargetKey
 } from './antigravity-target-usage-read'
+import { claudeOAuthUsageStopSignal } from '../providers/claude/claude-oauth-usage-stop'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
@@ -192,13 +193,15 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     if (!this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
-    const providerSignal = this.providerUsageAbortSignal('claude')
-    const combinedSignal = AbortSignal.any([signal, providerSignal])
+    // Taken with the enabled check: turning usage back on does not revive this read.
+    const oauthStop = claudeOAuthUsageStopSignal()
+    const stopSignal = AbortSignal.any([this.providerUsageAbortSignal('claude'), oauthStop])
+    const combinedSignal = AbortSignal.any([signal, stopSignal])
     const loaded = await Promise.all([
       raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
-    ]).catch((error: unknown) => (providerSignal.aborted ? null : Promise.reject(error)))
-    if (!loaded || isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
+    ]).catch((error: unknown) => (stopSignal.aborted ? null : Promise.reject(error)))
+    if (!loaded || stopSignal.aborted || isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = loaded
@@ -210,7 +213,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       explicit,
       signal: combinedSignal
     })
-    if (isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
+    if (stopSignal.aborted || isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     return { reading, readingAccountId: preparation?.readingAccount?.accountId }

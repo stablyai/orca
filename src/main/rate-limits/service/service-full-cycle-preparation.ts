@@ -162,6 +162,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxGeneration = this.minimaxFetchGeneration
     const zcodeGeneration = this.zcodeFetchGeneration
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
+    // Taken with the enabled check: turning usage off or switching accounts replaces the controller.
+    const claudeUsageSignal = this.claudeUsageAbortController.signal
     // Live display does not waive automated Retry-After or 5-min freshness gates.
     const cp = claudeFresh.resolveFullCycleClaudePlan(
       options,
@@ -228,11 +230,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       ...siblingGates,
       cycleSignal: signal,
       providerSignals,
-      claudeFetchSignal: AbortSignal.any([
-        signal,
-        this.claudeUsageAbortController.signal,
-        providerSignals.claude
-      ]),
+      claudeFetchSignal: AbortSignal.any([signal, claudeUsageSignal, providerSignals.claude]),
       networkProxySettings: this.networkProxySettingsResolver?.(),
       claudeDisabled,
       claudeFetchGated,

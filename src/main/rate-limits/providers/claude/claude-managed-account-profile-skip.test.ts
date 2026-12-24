@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { fetchInactiveClaudeAccountUsage } from './claude-managed-account-usage'
 import {
   claudeProfilePlanLookupsForTest,
@@ -139,14 +140,19 @@ it('carries the confirmed plan to a refreshed access token of the same login', a
   expect(profileSends).toHaveLength(1)
 })
 
-it("skips the profile lookup when the usage request's account proxy can no longer be read", async () => {
+it("skips the grant and profile requests when they no longer resolve to the usage request's account proxy", async () => {
   const settingsFile = join(state.dir, 'settings.json')
-  const settings = JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7890' } })
+  const HTTPS_PROXY = 'http://127.0.0.1:7890'
+  const settings = JSON.stringify({ env: { HTTPS_PROXY } })
   const sends: string[] = []
   let settingsAfterUsage = '{'
   const answer = (route: string) => async (url: string) => {
+    const isGrant = url.includes('cedar_ember')
     const isProfile = url.includes('/api/oauth/profile')
-    sends.push(`${isProfile ? 'profile' : 'usage'} ${route}`)
+    sends.push(`${isGrant ? 'grant' : isProfile ? 'profile' : 'usage'} ${route}`)
+    if (isGrant) {
+      return Response.json({ cedar_ember: { eligible: true, grants: [] } })
+    }
     if (!isProfile) {
       writeFileSync(settingsFile, settingsAfterUsage)
       return Response.json({ five_hour: { utilization: 12 } })
@@ -155,19 +161,41 @@ it("skips the profile lookup when the usage request's account proxy can no longe
   }
   setMainHttpClient({
     fetch: answer('app-wide'),
-    fetchThroughProxy: (_proxy, url) => answer('account proxy')(url),
+    fetchThroughProxy: (proxy, url) => answer(`${proxy.httpProxyUrl}`)(url),
     proxySession: () => null
   })
-  const read = async () => {
+  const readInactive = () => fetchInactiveClaudeAccountUsage({ id: 'acct-1' })
+  // Only an active account's read asks for grants.
+  const readActive = () =>
+    fetchActiveClaudeRateLimits({
+      authPreparation: { configDir: state.dir, envPatch: {}, provenance: 'profile:acct-1' },
+      explicit: true
+    })
+  const sendsOf = async (read: typeof readInactive) => {
+    sends.length = 0
     writeFileSync(settingsFile, settings)
     clearClaudeUsageAdmissionForTests()
-    expect((await fetchInactiveClaudeAccountUsage({ id: 'acct-1' })).status).toBe('ok')
+    expect((await read()).status).toBe('ok')
     await claudeProfilePlanLookupsForTest()
+    return [...sends]
   }
-  await read()
-  expect(sends).toEqual(['usage account proxy'])
-  // A skip, not a failure: the next refresh looks up again, through the account's proxy.
+  expect(await sendsOf(readInactive)).toEqual([`usage ${HTTPS_PROXY}`])
+  // Unreadable, another address, and only another bypass list.
+  for (const env of [
+    null,
+    { HTTPS_PROXY: 'http://127.0.0.1:7891' },
+    { HTTPS_PROXY, NO_PROXY: 'internal.test' }
+  ]) {
+    settingsAfterUsage = env ? JSON.stringify({ env }) : '{'
+    expect(await sendsOf(readActive)).toEqual([`usage ${HTTPS_PROXY}`])
+  }
+  // A skip, not a failure: the next refresh asks again, through the account's proxy.
   settingsAfterUsage = settings
-  await read()
-  expect(sends.slice(1)).toEqual(['usage account proxy', 'profile account proxy'])
+  expect(await sendsOf(readActive)).toEqual([
+    `usage ${HTTPS_PROXY}`,
+    `grant ${HTTPS_PROXY}`,
+    `profile ${HTTPS_PROXY}`
+  ])
+  clearClaudeProfilePlanCacheForTest()
+  expect(await sendsOf(readInactive)).toEqual([`usage ${HTTPS_PROXY}`, `profile ${HTTPS_PROXY}`])
 })

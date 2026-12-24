@@ -119,6 +119,9 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       controller.abort()
     }
     this.activeFetchAbortControllers.clear()
+    // A plan lookup outlives its fetch cycle, so quitting stops it here.
+    this.claudeUsageAbortController.abort()
+    this.claudeUsageAbortController = new AbortController()
     this.abortAntigravityUsageFetch()
     this.antigravityTargetUsageReads.abortAll()
   }

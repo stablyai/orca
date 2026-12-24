@@ -1,4 +1,5 @@
 import type * as FsPromises from 'node:fs/promises'
+import type * as ClaudeActiveUsageFetch from '../../../../../rate-limits/providers/claude/claude-active-usage-fetch'
 import type * as HostProgram from '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,6 +7,13 @@ import { join } from 'node:path'
 import { indexAccountUsageObservations } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
+import { setMainHttpClient } from '../../../../../network/http-client'
+import {
+  claudeProfilePlanLookupsForTest,
+  clearClaudeProfilePlanCacheForTest
+} from '../../../../../rate-limits/providers/claude/claude-oauth-profile-plan'
+import { stopClaudeOAuthUsage } from '../../../../../rate-limits/providers/claude/claude-oauth-usage-stop'
+import { clearClaudeUsageAdmissionForTests } from '../../../../../rate-limits/providers/claude/claude-usage-admission'
 import { readAntigravityAccountUsage } from './antigravity-session-account-usage'
 import { readSessionAccountUsage } from './structured-agent-session-account-usage'
 
@@ -16,7 +24,9 @@ const route = vi.hoisted(() => ({
   system: false,
   change: false,
   email: 'system@example.test',
-  inherited: ''
+  inherited: '',
+  realFetch: false,
+  whileResolving: () => {}
 }))
 const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.test' }))
 const vaultStat = vi.hoisted(() =>
@@ -97,17 +107,44 @@ vi.mock('../../../../../rate-limits/providers/claude/claude-non-subscription-aut
   claudeUsesNonSubscriptionAuth: async (_dir: string, env: Record<string, string>) =>
     env?.CLAUDE_CODE_USE_VERTEX === '1'
 }))
-vi.mock('../../../../../rate-limits/providers/claude/claude-active-usage-fetch', () => ({
-  fetchActiveClaudeRateLimits: async () => {
-    route.email = 'changed@example.test'
-    return { provider: 'claude', status: 'ok' }
+vi.mock(
+  '../../../../../rate-limits/providers/claude/claude-active-usage-fetch',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof ClaudeActiveUsageFetch>()
+    return {
+      fetchActiveClaudeRateLimits: async (
+        ...args: Parameters<typeof actual.fetchActiveClaudeRateLimits>
+      ) => {
+        if (route.realFetch) {
+          return actual.fetchActiveClaudeRateLimits(...args)
+        }
+        route.email = 'changed@example.test'
+        return { provider: 'claude', status: 'ok' }
+      }
+    }
   }
+)
+vi.mock(
+  '../../../../../rate-limits/providers/claude/claude-oauth-credentials',
+  async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    readClaudeOAuthCredentials: async () => ({
+      token: 'tok-session-usage',
+      hasRefreshableCredentials: true,
+      source: 'credentials-file'
+    })
+  })
+)
+vi.mock('../../../../../claude/configuration/claude-managed-settings-file', () => ({
+  claudeManagedSettingsFile: () => '/next/no-managed-settings.json'
 }))
 vi.mock('../../../../agent-session/environment/structured-agent-shell-environment', () => ({
   hostShellEnvironment: discovery.shell,
   createStructuredAgentEnvironmentResolvers: () => ({
-    resolveBaseEnvironment: async () =>
-      route.inherited ? { CLAUDE_CONFIG_DIR: route.inherited } : {}
+    resolveBaseEnvironment: async () => {
+      route.whileResolving()
+      return route.inherited ? { CLAUDE_CONFIG_DIR: route.inherited } : {}
+    }
   })
 }))
 
@@ -123,6 +160,8 @@ afterEach(() => {
   route.change = false
   route.email = 'system@example.test'
   route.inherited = ''
+  route.realFetch = false
+  route.whileResolving = () => {}
 
   route.system = false
   route.home = '/old'
@@ -335,6 +374,37 @@ it('discards quota when the system login changes during the read', async () => {
   route.system = true
   route.change = true
   expect(await read('claude')).toEqual({ status: 'failed' })
+})
+it('never sends the plan lookup of a chat read during which OAuth usage was turned off', async () => {
+  let profileSends = 0
+  setMainHttpClient({
+    fetch: async (url) => {
+      const isProfile = url.includes('/api/oauth/profile')
+      profileSends += isProfile ? 1 : 0
+      return Response.json(
+        isProfile
+          ? { organization: { organization_type: 'claude_pro' } }
+          : { five_hour: { utilization: 12 } }
+      )
+    },
+    proxySession: () => null
+  })
+  route.realFetch = true
+  route.change = true
+  try {
+    route.whileResolving = stopClaudeOAuthUsage
+    expect(await read('claude')).toMatchObject({ rateLimits: { status: 'ok' } })
+    await claudeProfilePlanLookupsForTest()
+    expect(profileSends).toBe(0)
+    route.whileResolving = () => {}
+    await read('claude')
+    await claudeProfilePlanLookupsForTest()
+    expect(profileSends).toBe(1)
+  } finally {
+    setMainHttpClient(null)
+    clearClaudeUsageAdmissionForTests()
+    clearClaudeProfilePlanCacheForTest()
+  }
 })
 it('uses inherited billing flags but ignores inherited folder pins', async () => {
   route.system = true

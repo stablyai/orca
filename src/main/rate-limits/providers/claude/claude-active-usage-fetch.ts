@@ -190,12 +190,13 @@ async function readActiveClaudeRateLimits(
     emitOutcome(bRes.outcome)
     return usage
   }
+  const usageProxy = proxy && { ...proxy, usageProxy: claudeUsageAccountProxy(usage) }
   const elO = { ...options, runtime: auth?.runtime, explicit: exp, authProvenance: prov }
   const elig = isClaudeResetGrantEligible(usage, { ...elO, readingAccount: auth?.readingAccount })
   const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
     const f = { c: false, s: false }
     const gh = { ...h, onCacheable: () => void (f.c = true), onSkipped: () => void (f.s = true) }
-    const value = await fetchClaudeResetGrants(tok, s, proxy, undefined, gh)
+    const value = await fetchClaudeResetGrants(tok, s, usageProxy, undefined, gh)
     return { kind: 'ok' as const, value, cacheable: f.c, skipped: f.s }
   }
   const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
@@ -216,7 +217,7 @@ async function readActiveClaudeRateLimits(
   const planType =
     readClaudeProfilePlanType(
       tok,
-      proxy && { ...proxy, usageProxy: claudeUsageAccountProxy(usage) },
+      usageProxy,
       credentials.planType,
       sig ? AbortSignal.any([sig, oauthStop]) : oauthStop,
       () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, 'base', true)),
