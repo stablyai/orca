@@ -55,31 +55,44 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
 }
 
-// Labels and targets that do not read back as typed: an indented or math label, an escape, HTML, code or a doc link.
-const UNSTABLE_LINK_SOURCE = /^\[(?:\s|[^\]]*\$[^\]]*\$)|\]\(.*(?:[\\<`]|\[\[)/
+// Edge spaces move out of a link, and a label that is only math loses it.
+const UNSTABLE_LABEL = /^\[(?:\s|[^\]]*\$[^\]]*\$)|\s\]\(/
+// Escapes, HTML, code, doc links and a scheme written with an entity mean something else in Markdown, as does a title
+// that runs on into a later quote.
+const UNSTABLE_TARGET = /\]\((?:.*(?:[\\<`]|\[\[)|[^/?#\s]*&|\S+\s+(["']).*\1.*\1\)$)/
+// After these at the start of a line, the next space or Enter would start a block and drop the link.
+const BLOCK_MARKER_LABEL = /^\s*\[(?:[-—+*>_~`]+|#+|\d+\.|\[x)$/
 const INDEXED_VALUE = /(?:[\p{Script=Latin}\d$)\]]_*|\?\.)$/u
 
 function staysText(
   { state, range, match }: Parameters<InputRule['handler']>[0],
   type: MarkType
 ): boolean {
-  if (UNSTABLE_LINK_SOURCE.test(match[0])) {
+  if (UNSTABLE_LABEL.test(match[0]) || UNSTABLE_TARGET.test(match[0])) {
     return true
   }
+  const { doc } = state
+  const labelStart = doc.resolve(range.from)
   const labelEnd = range.from + match[0].indexOf('](')
+  const line = doc.textBetween(labelStart.start(), labelEnd)
+  // An odd number of `$$` leaves a formula open.
+  if (BLOCK_MARKER_LABEL.test(line) || line.split('$$').length % 2 === 0) {
+    return true
+  }
   let targetRuns = 0
-  state.doc.nodesBetween(labelEnd, range.to, (node) => {
+  doc.nodesBetween(labelEnd, range.to, (node) => {
     targetRuns += node.isText ? 1 : 0
   })
   // Formatting inside the address already removed characters from it, and a link in the label would be replaced.
-  if (targetRuns > 1 || state.doc.rangeHasMark(range.from, labelEnd, type)) {
+  if (targetRuns > 1 || doc.rangeHasMark(range.from, labelEnd, type)) {
     return true
   }
   // Text like `handlers[0](event)` is code, unless a link or a full address shows otherwise.
-  const before = state.doc.resolve(range.from).nodeBefore
+  const before = labelStart.nodeBefore
   return (
-    INDEXED_VALUE.test(before?.text ?? '') &&
-    !type.isInSet(before!.marks) &&
+    before !== null &&
+    INDEXED_VALUE.test(before.text ?? '') &&
+    !type.isInSet(before.marks) &&
     !/^[a-z]+:/i.test(match.data?.href)
   )
 }
@@ -123,20 +136,6 @@ export const RichMarkdownLink = Link.extend({
     const { defaultProtocol } = this.options
     return [
       ...(this.parent?.() ?? []),
-      new Plugin({
-        key: new PluginKey('richMarkdownLinkBeforeBlockRules'),
-        props: {
-          // Typing `[1](url). ` would otherwise start a list and drop the link with its marker.
-          handleTextInput: (view, from, _to, text, insert) => {
-            const lineStart = view.state.doc.resolve(from).start()
-            if (!/^[\s-]$/.test(text) || !view.state.doc.rangeHasMark(lineStart, from, type)) {
-              return false
-            }
-            view.dispatch(insert())
-            return true
-          }
-        }
-      }),
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {
