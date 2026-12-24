@@ -1,13 +1,14 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, type WebSocket } from 'ws'
 import {
   EngineError,
   NotImplementedError,
   type Actor,
   type ApiServer,
   type EngineContext,
-  type EngineErrorCode
+  type EngineErrorCode,
+  type Machine
 } from '../contracts'
 import { requireBindAddress } from './bind-address'
 import { lastSequence, streamChanges } from './change-stream'
@@ -98,6 +99,15 @@ export function createApiServer(context: EngineContext): ApiServer {
 
   let running: { close: () => Promise<void> } | null = null
   let refused: EngineError | undefined
+  /** The machine behind each open event stream. */
+  const following = new Map<WebSocket, string>()
+
+  function markConnected(machines: unknown): unknown {
+    const connected = new Set(following.values())
+    return Array.isArray(machines)
+      ? machines.map((machine: Machine) => ({ ...machine, connected: connected.has(machine.id) }))
+      : machines
+  }
 
   /** Token first, then version: a stranger learns nothing, an old client changes nothing. */
   async function admit(request: IncomingMessage): Promise<{ actor: Actor; token: string }> {
@@ -148,7 +158,8 @@ export function createApiServer(context: EngineContext): ApiServer {
         if (request.method === 'POST' && request.url === RPC_PATH) {
           const { method, args }: { method?: unknown; args?: unknown } = await readBody(request)
           await requireSameSchema()
-          return { result: await callOperation(context, actor, method, args) }
+          const result = await callOperation(context, actor, method, args)
+          return { result: method === 'machines.list' ? markConnected(result) : result }
         }
         throw new EngineError('not-found', 'No such path')
       }
@@ -185,9 +196,13 @@ export function createApiServer(context: EngineContext): ApiServer {
         if (asked === '' || !Number.isSafeInteger(since) || since < 0) {
           throw new EngineError('invalid', 'since must be a sequence number')
         }
-        sockets.handleUpgrade(request, socket, head, (client) =>
+        sockets.handleUpgrade(request, socket, head, (client) => {
+          if (actor.machineId) {
+            following.set(client, actor.machineId)
+            client.on('close', () => following.delete(client))
+          }
           streamChanges(context, client, token, actor, since)
-        )
+        })
       }
       server.on('upgrade', (request, socket, head) => {
         socket.on('error', () => socket.destroy())

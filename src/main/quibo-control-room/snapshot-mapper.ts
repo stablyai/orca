@@ -131,7 +131,10 @@ export function mapOnlineSnapshot(input: {
     kind: m.kind === 'computer' || m.kind === 'cloud' ? m.kind : null,
     runAgents: Boolean(m.runAgents),
     lastSeenAt: m.lastSeenAt ?? null,
-    online: Boolean(m.lastSeenAt && now - Date.parse(m.lastSeenAt) < OFFLINE_MACHINE_MS),
+    // A computer that runs agents must prove it with heartbeats; for any other, an open app is enough.
+    online:
+      Boolean(m.lastSeenAt && now - Date.parse(m.lastSeenAt) < OFFLINE_MACHINE_MS) ||
+      Boolean(m.connected && !m.runAgents),
     maxConcurrent: m.maxConcurrent ?? null,
     blockedReason: m.blockedReason ?? null
   }))

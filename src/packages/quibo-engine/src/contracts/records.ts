@@ -140,6 +140,8 @@ export type Machine = {
   blockedReason: string | null
   /** The dispatcher's cap on agents working at once; null until its engine reports one. */
   maxConcurrent: number | null
+  /** Its app follows this engine's events now. Only the API knows; says nothing about running agents. */
+  connected?: boolean
 }
 
 export type RunnerRule =

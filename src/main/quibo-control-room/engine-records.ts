@@ -84,6 +84,7 @@ export const EngineMachinesSchema = lazyZodSchema(() =>
       runAgents: z.boolean().nullish(),
       maxConcurrent: z.number().int().positive().nullish().catch(null),
       lastSeenAt: z.string().nullish(),
+      connected: z.boolean().nullish(),
       blockedReason: z.string().nullish()
     })
   )

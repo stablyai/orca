@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import { TEST_DSN_ENV, type Actor, type TicketEvent } from '../contracts'
 import {
@@ -132,6 +132,30 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     await engine.api.close()
     engine.config.host = '0.0.0.0'
     await expect(engine.api.listen()).rejects.toThrow('only listens')
+  })
+
+  it('lists a machine as connected only while its app follows the events', async () => {
+    const connected = async (): Promise<unknown> => {
+      const response = await fetch(`${url}/rpc`, {
+        method: 'POST',
+        headers: headers(owner),
+        body: JSON.stringify({ method: 'machines.list', args: [] })
+      })
+      const { result }: { result: { name: string; connected: boolean }[] } = await response.json()
+      return Object.fromEntries(result.map((machine) => [machine.name, machine.connected]))
+    }
+    expect(await connected()).toEqual({ laptop: false, box: false })
+    const first = stream(owner, 0).socket
+    const second = stream(owner, 0).socket
+    await vi.waitFor(async () => {
+      expect([first.readyState, second.readyState]).toEqual([WebSocket.OPEN, WebSocket.OPEN])
+      expect(await connected()).toEqual({ laptop: true, box: false })
+    })
+    first.terminate()
+    await new Promise((resolve) => first.once('close', resolve))
+    expect(await connected()).toEqual({ laptop: true, box: false })
+    second.terminate()
+    await vi.waitFor(async () => expect(await connected()).toEqual({ laptop: false, box: false }))
   })
 
   it('exposes no method outside the allowlist', async () => {
