@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { commandLineMatchesDaemon } from './daemon-pid-identity'
+import { parseDaemonPidOwner } from './daemon-pid-file-parse'
+import { describe, expect, it, vi } from 'vitest'
+import { commandLineMatchesDaemon, inspectDaemonProcessIdentity } from './daemon-pid-identity'
+import * as processIdentityQuery from './daemon-process-identity-query'
+import * as readyIdentity from './daemon-ready-identity'
 
 describe('commandLineMatchesDaemon', () => {
   const winPipe = '\\\\?\\pipe\\orca-terminal-host-v72-0123456789ab'
@@ -110,3 +113,42 @@ describe('commandLineMatchesDaemon', () => {
     ).toBe(false)
   })
 })
+
+it('never treats ambiguous numeric notation as a legacy daemon owner', () => {
+  for (const token of ['1e3', '0x10', '010', '+10', '10.0', '0', '-1', '9007199254740992']) {
+    expect(parseDaemonPidOwner(token)).toBeNull()
+  }
+  expect(parseDaemonPidOwner('123\n')?.pid).toBe(123)
+})
+
+it.skipIf(process.platform === 'win32')(
+  'trusts recorded Linux boot_id and start ticks over a drifted wall-clock start',
+  async () => {
+    const socketPath = '/run/orca/daemon-v74.sock'
+    const tokenPath = '/run/orca/daemon-v74.token'
+    const startedAtMs = 1_797_569_329_307
+    using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    // WSL2 btime drift moved the computed start 20 minutes away from the recorded one.
+    using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
+      commandLine: `node /opt/orca/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,
+      startedAtMs: startedAtMs + 20 * 60_000
+    })
+    using _incarnation = vi
+      .spyOn(readyIdentity, 'readDaemonProcessIncarnation')
+      .mockResolvedValue({ linuxStartTicks: '45466592', bootId: 'boot-a' })
+    const inspect = (recorded: { linuxStartTicks?: string; bootId?: string }) =>
+      inspectDaemonProcessIdentity(2_147_483_647, {
+        socketPath,
+        tokenPath,
+        recorded: {
+          startedAtMs,
+          ...recorded
+        }
+      })
+
+    expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-a' })).toBe('match')
+    expect(await inspect({ linuxStartTicks: '45466593', bootId: 'boot-a' })).toBe('mismatch')
+    expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-b' })).toBe('mismatch')
+    expect(await inspect({ bootId: 'boot-a' })).toBe('unknown')
+  }
+)

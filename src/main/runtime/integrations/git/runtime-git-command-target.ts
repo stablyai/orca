@@ -1,3 +1,5 @@
+import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,6 +20,7 @@ import type {
 } from '../../../providers/git/local-provider'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
+import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { PullRequestLinkedIssueMeta } from '../../../source-control/pull-request-linked-issue'
 import { normalizeRuntimeRelativePath } from '../../files/paths/runtime-relative-paths'
 
@@ -35,8 +38,11 @@ export type RuntimeGitTarget = {
 
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
-  getRuntimeSettings(): SourceControlAiSettingsInput
+  getFolderDiffCatalog?(): FolderDiffCatalog
+  getRuntimeSettings(): SourceControlAiSettingsInput &
+    Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
+  getStructuredAgentModelCatalog?(): Promise<AgentModelCatalogService | undefined>
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
   getWorktreeLinkedIssue?(worktreeId: string): number | null | undefined
   getWorktreeLinkedIssueMeta?(worktreeId: string): PullRequestLinkedIssueMeta | null | undefined
@@ -86,7 +92,7 @@ export function requireLocalRuntimeGitRoute(
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
-  options?: Pick<LocalGitProviderOptions, 'diffEncoding'>
+  options?: Pick<LocalGitProviderOptions, 'diffContent'>
 ): LocalGitProvider {
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...localGitOptionsForTarget(target),
@@ -100,8 +106,17 @@ export function localGitOptionsForTarget(target: RuntimeGitTarget): GitRuntimeOp
   return target.executionHostId === LOCAL_EXECUTION_HOST_ID ? (target.localGitOptions ?? {}) : {}
 }
 
-export function normalizeRuntimeGitRelativePath(filePath: string): string {
-  const relativePath = normalizeRuntimeRelativePath(filePath)
+export function normalizeRuntimeGitRelativePath(
+  filePath: string,
+  target: RuntimeGitTarget
+): string {
+  // Must match gitReportedPath: a `\` converted only after validation could escape the worktree.
+  const backslashIsSeparator =
+    process.platform === 'win32' || Boolean(localGitOptionsForTarget(target).wslDistro)
+  const relativePath = normalizeRuntimeRelativePath(
+    filePath,
+    backslashIsSeparator ? undefined : target.worktree.path
+  )
   if (relativePath === '') {
     // Why: an empty Git pathspec can mutate the whole worktree.
     throw new Error('invalid_relative_path')

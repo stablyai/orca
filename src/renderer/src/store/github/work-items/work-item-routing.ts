@@ -25,7 +25,9 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { workItemsCacheKey } from '../cache/cache-identity'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
+import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
 
 export type GitHubWorkItemRequestContext = {
@@ -217,20 +219,33 @@ export function getGitHubWorkItemRequestContext(
   }
 }
 
+/** fetchWorkItems' dedupe key, also awaited by count discovery. A retired owner's request delivers nothing, so it is
+ * keyed by the owner lifetime it was captured under and a later caller never joins it. */
+export function getWorkItemsInflightKey(
+  state: AppState,
+  cacheKey: string,
+  target: GitHubWorkItemRequestTarget,
+  attempt: Pick<Attempt, 'binding' | 'context'>
+): string {
+  const binding = attempt.binding ? state.githubTaskCache.bindingIdentity(attempt.binding) : ''
+  return `${workItemsInflightRequestKey(cacheKey, target)}::${binding}::${attempt.context ?? ''}`
+}
+
 export function listGitHubWorkItemsForRepo(
   context: GitHubWorkItemRequestContext,
-  args: GitHubWorkItemsListArgs
+  args: GitHubWorkItemsListArgs,
+  signal?: AbortSignal
 ): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
+    // The owning host honors the same user-act wake; older hosts drop it.
     return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.listWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
-      { timeoutMs: 30_000 }
+      { timeoutMs: 30_000, signal }
     )
   }
   return window.api.gh.listWorkItems({
@@ -245,13 +260,12 @@ export function countGitHubWorkItemsForRepo(
   args: { query?: string; wakeWslDistro?: boolean }
 ): Promise<number> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
     return callRuntimeRpc<number>(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.countWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
       { timeoutMs: 30_000 }
     )
@@ -268,6 +282,6 @@ export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {
   if (error instanceof RuntimeRpcCallError && error.code !== 'runtime_error') {
     return false
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return classifyGitHubUnavailable(message) !== null
 }

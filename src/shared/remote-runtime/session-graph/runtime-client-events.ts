@@ -22,6 +22,7 @@ export type RuntimeClientEvent =
       acknowledgement: NotificationAttentionAcknowledgement
     }
   | { type: 'reposChanged' }
+  | { type: 'botQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatCiResultLinesChanged'; ciResultLines: boolean }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
@@ -30,8 +31,10 @@ export type RuntimeClientEvent =
   | { type: 'gitStatusChanged'; repoId: string; worktreeIds?: string[] }
   /** Top-level settings whose values changed; a phone re-reads only the settings it shows. */
   | { type: 'settingsChanged'; keys: string[] }
-  /** The desktop Agents list's verdicts changed; worktree.ps carries them. */
-  | { type: 'agentListChanged' }
+  /** The desktop Agents list's verdicts changed; worktree.ps carries them.
+   *  `botIds`: bots whose chats' unread marks may have moved (empty when no bot chat changed;
+   *  absent from older hosts or on a whole-list reset, meaning any bot). */
+  | { type: 'agentListChanged'; botIds?: string[] }
   | {
       type: 'worktreesChanged'
       repoId: string
@@ -53,6 +56,9 @@ export type RuntimeClientEvent =
   | { type: 'pullRequestChanged'; worktreeId: string; repoId: string; branch: string }
   | ({ type: 'nativeChatLaunchDraftResolved' } & RuntimeNativeChatLaunchDraftResolution)
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
+  /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
+   *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
+  | { type: 'terminalAgentAttention'; worktreeId: string }
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).
@@ -111,6 +117,7 @@ export type RuntimeClientEvent =
 export type RuntimeClientEventStreamMessage =
   | ({ type: 'ready'; subscriptionId: string } & {
       snapshot?: {
+        botQueueFollowUps?: boolean
         nativeChatQueueFollowUps?: boolean
         nativeChatCiResultLines?: boolean
         repos?: unknown[]

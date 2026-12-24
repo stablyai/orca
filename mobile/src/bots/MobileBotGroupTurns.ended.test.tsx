@@ -6,7 +6,8 @@ import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/j
 import type { BotGroupTurn } from '../../../src/shared/bots/bot-group'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -32,7 +33,10 @@ vi.mock('../session/native-chat/agent-session/use-mobile-structured-agent-sessio
     throw new Error('unexpected session hook')
   }
 }))
-vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('./avatars/MobileBotAvatar', () => ({
+  MobileBotAvatar: (props: Record<string, unknown>) =>
+    createElement('View', { testID: 'mock-bot-avatar', ...props })
+}))
 vi.mock('./MobileBotGroupPeerRequestLine', () => ({ MobileBotGroupPeerRequestLine: () => null }))
 vi.mock('../session/native-chat/visual/MobileNativeChatVisual', () => ({
   useMobileNativeChatVisualRenderer: () => ({})
@@ -142,6 +146,7 @@ function renderTurn(
     client?: RpcClient
     groupId?: string
     threadId?: string
+    hostKey?: string
     visible?: boolean
     session?: {
       groupTurnItems: MobileBotGroupSession['groupTurnItems']
@@ -159,6 +164,7 @@ function renderTurn(
         threadId: options.threadId,
         turn,
         client,
+        hostKey: options.hostKey,
         visible: options.visible ?? true,
         session: options.session,
         fontScale: 1,
@@ -455,5 +461,19 @@ describe('MobileBotGroupTurn ended turns', () => {
     })
     expect(collectText(renderer)).toContain('Complete recovered report.')
     expect(collectText(renderer)).not.toContain('Earlier commentary only.')
+  })
+
+  it('draws a rebuilt turn upload only from its room host', () => {
+    const turn = makeTurn({ botId: 'twin-1', botName: 'Scout', avatar: 'upload:v1' })
+    const avatarOf = (hostKey?: string) =>
+      renderTurn(turn, { hostKey }).root.findByProps({ testID: 'mock-bot-avatar' }).props.avatar
+    expect(avatarOf('host-room\nlocal')).toEqual({
+      kind: 'upload',
+      hostKey: 'host-room\nlocal',
+      botId: 'twin-1',
+      avatar: 'upload:v1',
+      text: 'S'
+    })
+    expect(avatarOf()).toEqual({ kind: 'text', text: 'S' })
   })
 })

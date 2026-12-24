@@ -18,7 +18,6 @@ import { WorktreeCardReviewDetailSection } from '../../sidebar/workspace-card/re
 import { WorktreeCardAutomationDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardAutomationDetailSection'
 import { WorktreeCardCliDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardCliDetailSection'
 import { WorktreeCardPortsDetails } from '../../sidebar/workspace-card/details/WorktreeCardPorts'
-import '../../sidebar/workspace-actions/context-menu/WorktreeContextMenu'
 import { WORKTREE_NATIVE_CONTEXT_MENU_ATTR } from '../../sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { useWorktreeCardDetailsHoverControl } from '../../sidebar/workspace-card/details/worktree-card-details-hover-state'
 import { useWorktreeCardFoundation } from '../../sidebar/workspace-card/controller/use-worktree-card-foundation'
@@ -111,7 +110,6 @@ function ActivityThreadHoverCardContent({
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo: repo ?? undefined,
-    settings: foundation.settings,
     hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
@@ -289,7 +287,10 @@ function ActivityThreadHoverCardContent({
 
         {/* Ports */}
         {foundation.workspacePorts.length > 0 && (
-          <WorktreeCardPortsDetails ports={foundation.workspacePorts} />
+          <WorktreeCardPortsDetails
+            ports={foundation.workspacePorts}
+            runtimeTarget={foundation.workspacePortTarget}
+          />
         )}
       </SelectedTextCopyMenu>
     </HoverCardContent>

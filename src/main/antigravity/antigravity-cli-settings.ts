@@ -5,6 +5,7 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import { isWindowsWslUncPath } from './antigravity-process-cwd'
 
@@ -22,7 +23,11 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = { toolPermission?: string; model?: string }
+export type AntigravityCliUserSettings = {
+  toolPermission?: string
+  model?: string
+  agentViewOnStart?: boolean
+}
 
 function expandHomePath(
   value: string,
@@ -69,7 +74,7 @@ export async function readAntigravityCliSettings(
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
+    parsed = parseJsonWithoutByteOrderMark(text)
   } catch {
     return null
   }
@@ -80,7 +85,30 @@ export async function readAntigravityCliSettings(
     typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
   const toolPermission = trimmed('toolPermission' in parsed ? parsed.toolPermission : undefined)
   const model = trimmed('model' in parsed ? parsed.model : undefined)
-  return { ...(toolPermission ? { toolPermission } : {}), ...(model ? { model } : {}) }
+  const agentViewOnStart =
+    'agentViewOnStart' in parsed && typeof parsed.agentViewOnStart === 'boolean'
+      ? parsed.agentViewOnStart
+      : undefined
+  return {
+    ...(toolPermission ? { toolPermission } : {}),
+    ...(model ? { model } : {}),
+    ...(agentViewOnStart !== undefined ? { agentViewOnStart } : {})
+  }
+}
+
+/** Mark launches on a local, non-Windows host whose agy reads this host's settings.json and opens Agent View on Start. */
+export async function withAntigravityAgentViewOnStart<
+  T extends { agent: string; isRemote: boolean }
+>(inputs: T): Promise<T & { antigravityAgentViewOnStart?: true }> {
+  if (
+    inputs.agent !== 'antigravity' ||
+    inputs.isRemote ||
+    process.platform === 'win32' ||
+    (await readAntigravityCliSettings(antigravityUserHome(process.env)))?.agentViewOnStart !== true
+  ) {
+    return inputs
+  }
+  return { ...inputs, antigravityAgentViewOnStart: true }
 }
 
 /** Whether the user's host `antigravity-cli/settings.json` sets `toolPermission: "always-proceed"`. */

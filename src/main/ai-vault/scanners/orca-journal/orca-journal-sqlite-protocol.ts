@@ -21,9 +21,17 @@ export type OrcaJournalDiscoverValue = {
   issues: AiVaultScanIssue[]
 }
 
+export type OrcaJournalCaptureResume = {
+  afterSequence: number
+  prefixHash: string
+}
+
 export type OrcaJournalCaptureValue = {
   session: AiVaultSession | null
   messages: TranscriptMessage[]
+  mode: 'append' | 'replace'
+  committedSequence: number
+  prefixHash?: string
 }
 
 export type OrcaJournalDiscoverRequest = {
@@ -50,6 +58,7 @@ export type OrcaJournalCaptureRequest = {
   orcaSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  resume?: OrcaJournalCaptureResume
 }
 
 export type OrcaJournalSqliteRequest =

@@ -8,6 +8,8 @@ import {
   type BotImportCandidate,
   type BotImportSource
 } from '../../shared/bots/bot-import'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { resolveDefaultHermesHomeAsync } from '../hermes/hermes-default-home'
 
 export type BotImportSourcesEnv = {
   home: string
@@ -50,7 +52,8 @@ function tilde(path: string, home: string): string {
 /** The name OpenClaw's IDENTITY.md gives the agent ("- **Name:** Molty"), if it has one. */
 async function identityName(workspace: string): Promise<string | null> {
   const text = await readFile(join(workspace, 'IDENTITY.md'), 'utf8').catch(() => null)
-  const match = text?.match(/^[\s*-]*\**name\**\s*:\s*\**\s*(.+?)\s*$/im)
+  // One line only: an unfilled "- **Name:**" must not take the next line as the name.
+  const match = text?.match(/^[ \t*-]*\**name\**[ \t]*:[ \t]*\**[ \t]*(.+?)[ \t]*$/im)
   const name = match?.[1]?.replace(/\*+$/, '').trim()
   return name && name.length <= 120 && !name.startsWith('(') ? name : null
 }
@@ -105,8 +108,15 @@ async function isHermesProfile(folder: string): Promise<boolean> {
 
 async function hermes(input: BotImportSourcesEnv): Promise<BotImportSource | null> {
   // A HERMES_HOME that names a profile points two levels below the Hermes folder.
-  const set = input.env.HERMES_HOME?.replace(/[\\/]profiles[\\/][^\\/]+[\\/]?$/, '')
-  const root = set || join(input.home, '.hermes')
+  const explicit = readEnvironmentVariable(input.env, 'HERMES_HOME', input.platform)?.trim()
+  const root = explicit
+    ? explicit.replace(/[\\/]profiles[\\/][^\\/]+[\\/]?$/, '')
+    : await resolveDefaultHermesHomeAsync({
+        homeDir: input.home,
+        env: input.env,
+        platform: input.platform,
+        directoryExists: isDirectory
+      })
   if (!(await isDirectory(root))) {
     return null
   }

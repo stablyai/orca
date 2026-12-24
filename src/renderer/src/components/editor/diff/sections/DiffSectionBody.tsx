@@ -8,7 +8,8 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { combinedDiffSectionScrollbarOptions } from '../monaco-view/diff-editor-scrollbar-options'
 import { isCombinedDiffSizeUnknown } from '../../combined-diff/load-sections/combined-diff-on-demand-load'
-import type { DiffSection } from './diff-section-types'
+import { diffSectionHasBom, type DiffSection } from './diff-section-types'
+import { diffModelText, restoreDiffLeadingCharacter } from '../monaco-view/diff-model-file-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { LargeDiffLoadPrompt } from '../large-files/LargeDiffLoadPrompt'
@@ -18,7 +19,7 @@ import {
   syncDiffEditorOriginalWordWrap
 } from '../monaco-view/diff-editor-word-wrap-options'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
-import { buildEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
+import { useEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
 import { installDiffEditorHorizontalWheelScroll } from '../monaco-view/diff-editor-horizontal-wheel-scroll'
 import { installCombinedDiffCursorReveal } from '../../combined-diff/scroll-viewport/combined-diff-cursor-reveal'
 import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
@@ -75,6 +76,7 @@ export function DiffSectionBody({
   const t = useTranslate()
   const language = usePluginSyntaxLanguage(section.path, coreLanguage)
   const monacoTheme = useMonacoTheme(isDark)
+  const unicodeHighlight = useEditorUnicodeHighlightOptions(language)
   const renderLimit = section.largeDiffRenderLimit?.limited ? section.largeDiffRenderLimit : null
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
@@ -101,20 +103,30 @@ export function DiffSectionBody({
       scrollbar: combinedDiffSectionScrollbarOptions,
       hideUnchangedRegions: { enabled: true },
       find: monacoFindOptions,
-      unicodeHighlight: buildEditorUnicodeHighlightOptions(language)
+      unicodeHighlight
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
+    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, unicodeHighlight]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
   }, [diffWordWrap])
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [language])
+    applyModelLanguage([models?.original, models?.modified], language, section.path)
+  }, [language, section.path])
+  const modified = isEditable
+    ? diffModelText(section.modifiedContent, diffSectionHasBom(section))
+    : section.modifiedContent
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
-    applyModelLanguage([diffEditor.getModel()?.original, diffEditor.getModel()?.modified], language)
+    if (isEditable) {
+      restoreDiffLeadingCharacter(diffEditor.getModifiedEditor().getModel(), modified)
+    }
+    applyModelLanguage(
+      [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
+      language,
+      section.path
+    )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {
@@ -253,8 +265,9 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={section.modifiedContent}
+          modified={modified}
           theme={monacoTheme}
+          loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
           onMount={handleEditorMount}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}

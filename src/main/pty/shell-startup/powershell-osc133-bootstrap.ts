@@ -20,10 +20,10 @@ if ($ExecutionContext.SessionState.LanguageMode -eq "FullLanguage" -and
     # Preserve Windows CJK output by keeping ConPTY on UTF-8 without bypassing
     # profile loading or execution-policy checks.
     try {
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
-        [Console]::InputEncoding = [System.Text.UTF8Encoding]::new()
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+        [Console]::InputEncoding = [Text.UTF8Encoding]::new()
         $OutputEncoding = [Console]::OutputEncoding
-    } catch { Write-Error $_ -ErrorAction Continue }
+    } catch { Write-Error $_ -ea Continue }
 
 ${getPowerShellOmpShellWrapper()}
 ${getPowerShellAgentWrappers()}
@@ -41,42 +41,43 @@ ${getPowerShellAgentWrappers()}
         # Capture FIRST; any other expression can clobber PowerShell's success bit.
         $fakeExitCode = [int](!$global:?)
         Set-StrictMode -Off
+        $orcaOsc = $Global:__OrcaOsc133State
         $result = ""
 
         if ($PWD.Provider.Name -eq 'FileSystem') {
             $cwdPath = $PWD.ProviderPath
-            if ([System.IO.Path]::DirectorySeparatorChar -eq [char]92) {
+            if ([IO.Path]::DirectorySeparatorChar -eq [char]92) {
                 $cwdPath = $cwdPath.Replace([char]92, [char]47)
                 $cwdPath = $cwdPath -replace '^//[?.]/UNC/', '//' -replace '^//[?.]/(?=[A-Za-z]:/)', ''
             }
             if ($cwdPath -match '^[A-Za-z]:/') { $cwdPath = '/' + $cwdPath }
-            $cwdPath = ($cwdPath.Split('/') | ForEach-Object { [System.Uri]::EscapeDataString($_) }) -join '/'
-            $result += "$($Global:__OrcaOsc133State.Esc)]7;file://localhost$cwdPath$($Global:__OrcaOsc133State.Bel)"
+            $cwdPath = ($cwdPath.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+            $result += "$($orcaOsc.Esc)]7;file://localhost$cwdPath$($orcaOsc.Bel)"
         }
 
         # Emit D from prompt, not readline state. Some profile setups bypass
         # PSConsoleHostReadLine; the consumer only needs completion.
-        if ($Global:__OrcaOsc133State.HasSeenPrompt) {
-            $result += "$($Global:__OrcaOsc133State.Esc)]133;D;$fakeExitCode$($Global:__OrcaOsc133State.Bel)"
+        if ($orcaOsc.HasSeenPrompt) {
+            $result += "$($orcaOsc.Esc)]133;D;$fakeExitCode$($orcaOsc.Bel)"
         }
-        $Global:__OrcaOsc133State.HasSeenPrompt = $true
+        $orcaOsc.HasSeenPrompt = $true
 
-        $result += "$($Global:__OrcaOsc133State.Esc)]133;A$($Global:__OrcaOsc133State.Bel)"
+        $result += "$($orcaOsc.Esc)]133;A$($orcaOsc.Bel)"
         # Preserve the previous success/failure value for prompts that inspect it.
         if ($fakeExitCode -ne 0) { Write-Error "failure" -ea ignore }
-        $result += $Global:__OrcaOsc133State.OriginalPrompt.Invoke()
-        $result += "$($Global:__OrcaOsc133State.Esc)]133;B$($Global:__OrcaOsc133State.Bel)"
+        $result += $orcaOsc.OriginalPrompt.Invoke()
+        $result += "$($orcaOsc.Esc)]133;B$($orcaOsc.Bel)"
         $result
     }
 
-    # Local ConPTY delivers real Alt+Left/Right (#29177); mirror Alt+B/F so Emacs-mode word motion survives.
+    # Local ConPTY delivers real Alt+Left/Right (#29177) and maps Shift+Enter's ESC+CR to Alt+Enter; mirror missing chords.
     if ($Global:__OrcaOsc133State.HasPSReadLine) {
         & {
-            $bound = Get-PSReadLineKeyHandler -Bound -ErrorAction SilentlyContinue
-            foreach ($pair in ('LeftArrow', 'b'), ('RightArrow', 'f')) {
-                $source = $bound | Where-Object Key -ceq "Alt+$($pair[1])" | Select-Object -First 1
-                if ($source -and -not ($bound | Where-Object Key -eq "Alt+$($pair[0])")) {
-                    try { Set-PSReadLineKeyHandler -Chord "Alt+$($pair[0])" -Function $source.Function } catch {}
+            $bound = Get-PSReadLineKeyHandler -Bound -ea 0
+            foreach ($pair in ('Alt+LeftArrow', 'Alt+b'), ('Alt+RightArrow', 'Alt+f'), ('Alt+Enter', 'Shift+Enter')) {
+                $source = $bound | Where-Object Key -ceq $pair[1] | Select-Object -First 1
+                if ($source -and -not ($bound | Where-Object Key -eq $pair[0])) {
+                    try { Set-PSReadLineKeyHandler -Chord $pair[0] -Function $source.Function } catch {}
                 }
             }
         }
@@ -85,6 +86,7 @@ ${getPowerShellAgentWrappers()}
     if ($Global:__OrcaOsc133State.HasPSReadLine -and
         $null -ne $Global:__OrcaOsc133State.OriginalReadLine) {
         function Global:PSConsoleHostReadLine {
+            # Invoke FIRST; an assignment before it resets the $? that PSReadLine reports to predictors.
             $commandLine = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
             [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C$($Global:__OrcaOsc133State.Bel)")
             return $commandLine
@@ -93,9 +95,9 @@ ${getPowerShellAgentWrappers()}
 }
 `
 
-// Strip comments and indentation to leave command-line space for appended startup commands (no multi-line strings).
+// Strip comments, blank lines and indentation to leave command-line space for appended startup commands (no multi-line strings).
 const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
-  /^[ \t]*#.*\n/gm,
+  /^[ \t]*(?:#.*)?\n/gm,
   ''
 ).replace(/^[ \t]+/gm, '')
 

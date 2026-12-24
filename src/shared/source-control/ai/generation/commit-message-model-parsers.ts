@@ -1,6 +1,8 @@
 import { parseClaudeModelList } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
 import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
 import type { CommitMessageModel, ThinkingLevel } from './commit-message-agent-spec'
+import { isWhitespaceCode } from '../../../text/whitespace-code'
+import { iterateLines } from '../../../text/line-iteration'
 
 export const BASIC_THINKING_LEVELS: ThinkingLevel[] = [
   { id: 'low', label: 'Low' },
@@ -34,27 +36,6 @@ function uniqueModels(models: CommitMessageModel[]): CommitMessageModel[] {
   })
 }
 
-function* iterateModelOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
-}
-
 export function withOpenAiThinking(
   id: string
 ): Pick<CommitMessageModel, 'thinkingLevels' | 'defaultThinkingLevel'> {
@@ -85,7 +66,8 @@ export function parseClaudeModels(stdout: string): CommitMessageModel[] {
         ...(model.supportsAutoMode !== undefined
           ? { supportsAutoMode: model.supportsAutoMode }
           : {}),
-        ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {})
+        ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
+        ...(model.isDefault ? { isDefault: true } : {})
       }
     })
   )
@@ -93,7 +75,7 @@ export function parseClaudeModels(stdout: string): CommitMessageModel[] {
 
 export function parseLineModels(stdout: string): CommitMessageModel[] {
   const models: CommitMessageModel[] = []
-  for (const rawLine of iterateModelOutputLines(stdout)) {
+  for (const rawLine of iterateLines(stdout)) {
     const id = rawLine.trim()
     if (id.length === 0 || id.includes(' ')) {
       continue
@@ -109,7 +91,7 @@ export function parseLineModels(stdout: string): CommitMessageModel[] {
 
 export function parsePiModels(stdout: string): CommitMessageModel[] {
   const models: CommitMessageModel[] = []
-  for (const rawLine of iterateModelOutputLines(stdout)) {
+  for (const rawLine of iterateLines(stdout)) {
     const parts = getPiModelTableFields(rawLine, 6)
     if (parts.length < 6 || parts[0] === 'provider') {
       continue
@@ -144,7 +126,7 @@ function getPiModelTableFields(line: string, maxFields: number): string[] {
 
   for (let index = 0; index <= line.length; index += 1) {
     const isEnd = index === line.length
-    if (!isEnd && !isPiModelTableWhitespace(line.charCodeAt(index))) {
+    if (!isEnd && !isWhitespaceCode(line.charCodeAt(index))) {
       if (tokenStart === -1) {
         tokenStart = index
       }
@@ -162,25 +144,9 @@ function getPiModelTableFields(line: string, maxFields: number): string[] {
   return fields
 }
 
-function isPiModelTableWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
-}
-
 export function parseCursorModels(stdout: string): CommitMessageModel[] {
   const models: CommitMessageModel[] = []
-  for (const rawLine of iterateModelOutputLines(stdout)) {
+  for (const rawLine of iterateLines(stdout)) {
     // Rows read `id - Name`, or a bare `id` when the model has no name, optionally ending in
     // `(current)`, `(default)` or `(current, default)`.
     const match =
@@ -202,7 +168,7 @@ export function parseCursorModels(stdout: string): CommitMessageModel[] {
 
 export function parseAntigravityModels(stdout: string): CommitMessageModel[] {
   const models: CommitMessageModel[] = []
-  for (const rawLine of iterateModelOutputLines(stdout)) {
+  for (const rawLine of iterateLines(stdout)) {
     const line = rawLine.trim()
     const separator = line.indexOf('\t')
     const id = (separator === -1 ? line : line.slice(0, separator)).trim()

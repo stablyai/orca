@@ -8,17 +8,19 @@ import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
+  hasSavedValue,
   type BotToolDraft,
   type SecretDraft
 } from '../../../../src/shared/bots/bot-tool-draft'
 import { createNonSecureContextUuid as createUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import {
   botToolContextRead,
   botToolDetailsRead,
@@ -84,11 +86,7 @@ export function MobileBotEditToolPage(props: {
           setDraft(draftFromServer(saved.server))
         }
       })
-      .catch((caught: unknown) => {
-        if (live) {
-          setReadError(caught instanceof Error ? caught.message : String(caught))
-        }
-      })
+      .catch((caught: unknown) => live && setReadError(errorMessage(caught)))
     return () => {
       live = false
     }
@@ -110,7 +108,7 @@ export function MobileBotEditToolPage(props: {
       .then((response) => props.onSaved(botToolUpdate.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
       })
   }
   const header = (
@@ -252,8 +250,9 @@ export function MobileBotEditToolPage(props: {
     if (sub?.kind === 'secret') {
       const index = sub.index
       const row = index === null ? null : secrets[index]
-      // A renamed header or variable leaves its saved value behind, so it needs a new one.
-      const keeps = (key: string) => row !== null && row.configured && key === row.key
+      // The saved value stays only under its saved name; any other name needs a new value.
+      const keeps = (key: string) =>
+        hasSavedValue({ key: key.trim(), savedKey: row?.savedKey }, url ? 'header' : 'env')
       return (
         <MobileBotToolValuePage
           title={url ? t('bots.tools.header', 'Header') : t('bots.tools.variable', 'Variable')}
@@ -286,7 +285,7 @@ export function MobileBotEditToolPage(props: {
               id: row?.id ?? createUuid(),
               key: key.trim(),
               value,
-              configured: keeps(key)
+              savedKey: row?.savedKey
             }
             setSecrets(
               index === null ? [...secrets, next] : secrets.map((r, i) => (i === index ? next : r))
