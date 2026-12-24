@@ -8,7 +8,9 @@ export const BUILT_IN_EDITOR_COMMANDS = {
   // Devin Desktop (formerly Windsurf) installs this launcher; `devin` is the Devin CLI agent.
   'devin-desktop': 'devin-desktop',
   // Antigravity IDE's bundled launcher; `agy` is the Antigravity CLI agent.
-  'antigravity-ide': 'antigravity-ide'
+  'antigravity-ide': 'antigravity-ide',
+  // JetBrains Toolbox generates this launcher script on every platform.
+  'intellij-idea': 'idea'
 } as const
 export type BuiltInEditorId = keyof typeof BUILT_IN_EDITOR_COMMANDS
 
