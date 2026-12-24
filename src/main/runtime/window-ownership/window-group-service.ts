@@ -48,6 +48,7 @@ import {
   editorTabOfFile,
   fileTabElsewhere
 } from '../../../shared/window-ownership/window-group-layout-moves'
+import type { MoveRequest } from './window-arrival-front'
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
@@ -76,6 +77,8 @@ export class WindowGroupOwnership {
   ) {
     state.readWorkspace = (ws) => layoutReaderOf(this.ports())(ws)
   }
+
+  isTransferring = (ws: WorkspaceIdentity): boolean => this.state.isTransferring(ws)
 
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
@@ -186,16 +189,10 @@ export class WindowGroupOwnership {
 
   /** §6.3: tabs of one workspace into its window or one of its tab windows (S9). */
   moveTabs(
-    request: Omit<TabsMoveRequest, 'target'> & { readonly target: ClaimTarget },
+    request: Omit<TabsMoveRequest, 'target'> & { readonly target: ClaimTarget; asGroup?: true },
     opts: ClaimOptions
   ): Promise<ClaimResult> {
-    return executeTabsMove(this.ctx(), {
-      hostId: request.hostId,
-      workspaceKey: request.workspaceKey,
-      tabIds: request.tabIds,
-      target: request.target,
-      opts
-    })
+    return executeTabsMove(this.ctx(), { ...request, opts })
   }
 
   claimGroup(
@@ -207,7 +204,7 @@ export class WindowGroupOwnership {
     const group = this.ports()
       .layout.readWorkspace?.(ws)
       ?.groups.find((g) => g.id === item.groupId)
-    return this.moveTabs({ ...item, tabIds: group?.tabOrder ?? [], target }, opts)
+    return this.moveTabs({ ...item, tabIds: group?.tabOrder ?? [], target, asGroup: true }, opts)
   }
 
   /** §6.2: release one group or every claim of a tab window; runs inside the service's mutation queue. */
@@ -216,7 +213,8 @@ export class WindowGroupOwnership {
     item: WindowClaim | undefined,
     reason: TransferReason,
     skipQuiesce: boolean,
-    beforeCommit?: () => boolean
+    beforeCommit?: () => boolean,
+    move?: MoveRequest
   ): Promise<boolean> {
     if (item && item.kind !== 'group') {
       return false
@@ -226,7 +224,8 @@ export class WindowGroupOwnership {
       item,
       reason,
       skipQuiesce,
-      beforeCommit
+      beforeCommit,
+      move
     })
   }
 

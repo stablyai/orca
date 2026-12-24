@@ -9,6 +9,13 @@ const stored = ['a', 'b', 'home', 'c']
 const displayed = ['home', 'a', 'b', 'c']
 
 describe('reorderWithinDisplayedOrder', () => {
+  it('moves one tab beside its own sibling when a pin is stored last', () => {
+    const mixed = ['a', 'b', 'pin']
+    const drawn = ['pin', 'a', 'b']
+    expect(reorderWithinDisplayedOrder(drawn, 'b', 'a', 'left', mixed)).toEqual(['b', 'a', 'pin'])
+    expect(storedIndexForDisplayedDrop(mixed, drawn, 'pin', 'right')).toBe(3)
+  })
+
   it('lands a tab dropped on the right of Home first after Home', () => {
     expect(reorderWithinDisplayedOrder(displayed, 'c', 'home', 'right')).toEqual([
       'home',
@@ -42,7 +49,7 @@ describe('reorderWithinDisplayedOrder', () => {
 
 describe('storedIndexForDisplayedDrop', () => {
   it('puts a tab from another group dropped after Home ahead of the first tab drawn after Home', () => {
-    expect(storedIndexForDisplayedDrop(stored, displayed, 'home', 'right')).toBe(0)
+    expect(storedIndexForDisplayedDrop(stored, displayed, 'home', 'right', true)).toBe(0)
   })
 
   it('uses the drawn neighbour, and the end after the last tab', () => {

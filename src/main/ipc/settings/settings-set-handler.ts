@@ -149,13 +149,12 @@ export async function handleSettingsSet(
       args.mobilePairingCustomAddresses
     )
   }
-  if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
-    if (
-      store.getSettings().browserPasswordsFillRequiresReauth !== true ||
-      !(await hostEffects?.confirmDisablePasswordReauth?.())
-    ) {
-      delete sanitizedArgs.browserPasswordsFillRequiresReauth
-    }
+  if (
+    sanitizedArgs.browserPasswordsFillRequiresReauth === false &&
+    (store.getSettings().browserPasswordsFillRequiresReauth !== true ||
+      !(await hostEffects?.confirmDisablePasswordReauth?.()))
+  ) {
+    delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const proof =

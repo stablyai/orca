@@ -40,6 +40,8 @@ type WorktreeTitleInlineRenameProps = {
   className?: string
   editingClassName?: string
   inputClassName?: string
+  // Longest name the save accepts; the field stops typing past it.
+  maxLength?: number
   titleWrapper?: (title: React.ReactElement) => React.ReactElement
   wrapTitle?: boolean
   onEditingChange?: (editing: boolean) => void
@@ -59,6 +61,7 @@ export function WorktreeTitleInlineRename({
   className,
   editingClassName,
   inputClassName,
+  maxLength,
   titleWrapper,
   wrapTitle = false,
   onEditingChange,
@@ -218,6 +221,7 @@ export function WorktreeTitleInlineRename({
           className={className}
           editingClassName={editingClassName}
           inputClassName={inputClassName}
+          maxLength={maxLength}
           onRename={onRename}
           onClose={closeRenameEditor}
         />

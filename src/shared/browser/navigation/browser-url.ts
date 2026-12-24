@@ -269,7 +269,7 @@ export function resolveBrowserNavigationTarget(
   const searchEnabled = searchEngine !== undefined
   // Typed input only: guest navigation guards must keep `zoommtg:12345` an app launch.
   const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed, {
-    allowSingleLabelHost: searchEnabled
+    typedInput: searchEnabled
   })
   if (domainPortAddress) {
     return { url: domainPortAddress.toString(), isSearch: false }
@@ -301,11 +301,13 @@ export function resolveBrowserNavigationTarget(
             !(INVALID_BARE_HOST.test(withScheme.hostname) || MIXED_SCRIPT_TLD.test(trimmed))))
       ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
-        const url =
+        const local =
           isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)
-            ? new URL(`http://${trimmed}`).toString()
-            : withScheme.toString()
-        return { url, isSearch: false }
+            ? new URL(`http://${trimmed}`)
+            : null
+        // Only the HTTP parse retains an explicit port 443.
+        const url = local && local.port !== '443' ? local : withScheme
+        return { url: url.toString(), isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix
