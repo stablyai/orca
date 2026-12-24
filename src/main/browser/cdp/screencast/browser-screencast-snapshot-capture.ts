@@ -25,6 +25,7 @@ import {
 const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
 // Clean-frame native capture leaves room for CDP fallback inside the remote clean-frame budget.
 const CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS = 2_000
+const LAYOUT_METRICS_TIMEOUT_MS = 1_000
 const MAX_UNCONFIRMED_APPLY_RETRIES = 3
 
 export type CleanSnapshotOptions = CleanMarkDeadline
@@ -256,14 +257,21 @@ export function createBrowserScreencastSnapshotCapture(
           return false
         }
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
-        const data = await captureScreencastCdpScreenshot(options, (method, params) =>
-          runDebuggerCommandWithTimeout(method, () =>
+        const data = await captureScreencastCdpScreenshot(
+          options,
+          (method, params) =>
             method === 'Page.captureScreenshot'
-              ? holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
-                  captureOffscreenPage(webContents, () => dbg.sendCommand(method, params))
+              ? runDebuggerCommandWithTimeout(method, () =>
+                  holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
+                    captureOffscreenPage(webContents, () => dbg.sendCommand(method, params))
+                  )
                 )
-              : dbg.sendCommand(method, params)
-          )
+              : runDebuggerCommandWithTimeout(
+                  method,
+                  () => dbg.sendCommand(method, params),
+                  LAYOUT_METRICS_TIMEOUT_MS
+                ),
+          isStale
         )
         const bailedAfterCdp = bailIfStale()
         if (bailedAfterCdp !== null) {

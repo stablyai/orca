@@ -3,6 +3,7 @@ import type { BrowserScreencastOptions } from './browser-screencast-stream-types
 import { positiveInteger, screencastScreenshotScale } from './browser-screencast-viewport-fit'
 
 const MAX_SCROLLED_CAPTURE_ATTEMPTS = 3
+const SCROLLED_CAPTURE_RETRY_BUDGET_MS = 2_000
 
 type PageCommand = (method: string, params?: Record<string, unknown>) => Promise<unknown>
 type ScrollOffset = { x: number; y: number }
@@ -21,10 +22,11 @@ async function readScrollOffset(send: PageCommand): Promise<ScrollOffset | null>
     : null
 }
 
-/** Base64 image of what the page shows now; null when it scrolled during every attempt. */
+/** Base64 image of what the page shows now; null when superseded or it kept scrolling. */
 export async function captureScreencastCdpScreenshot(
   options: BrowserScreencastOptions,
-  send: PageCommand
+  send: PageCommand,
+  isStale: () => boolean
 ): Promise<string | null> {
   const capture = async (clip?: Record<string, number>): Promise<string | null> => {
     const result = await send('Page.captureScreenshot', {
@@ -43,9 +45,17 @@ export async function captureScreencastCdpScreenshot(
     return capture()
   }
   // Past the frame cap an unclipped capture reads beyond the drawn surface and tiles.
+  const retryUntil = Date.now() + SCROLLED_CAPTURE_RETRY_BUDGET_MS
   let before = await readScrollOffset(send)
   for (let attempt = 0; before && attempt < MAX_SCROLLED_CAPTURE_ATTEMPTS; attempt += 1) {
+    // Queued resizes and stop wait for this capture, so never start another they would discard.
+    if (isStale() || (attempt > 0 && Date.now() >= retryUntil)) {
+      return null
+    }
     const data = await capture({ ...before, width, height, scale })
+    if (isStale()) {
+      return null
+    }
     const after = await readScrollOffset(send)
     if (after?.x === before.x && after.y === before.y) {
       return data
