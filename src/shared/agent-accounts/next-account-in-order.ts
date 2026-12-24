@@ -1,4 +1,8 @@
-import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitBucket,
+  RateLimitWindow
+} from '../agent-usage/rate-limits/rate-limit-types'
 import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
@@ -105,12 +109,32 @@ const agyHit = ({ id, group: g }: { id?: string; group?: string }, s: Scope) =>
   s === 'all' ||
   s === 'unknown' ||
   (id ? id.startsWith(`${s}-`) : Boolean(g) && /^gemini\b/i.test(g!) === (s === 'gemini'))
-const demandWins = (r: ProviderRateLimits, d?: Demand) => {
-  const fw = d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
-  return d?.provider === 'antigravity'
-    ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
-    : [r.session, r.weekly, r.monthly, fw]
-}
+const agyBuckets = (r: ProviderRateLimits, s: Scope) =>
+  (r.buckets ?? []).filter((b) => agyHit(b, s))
+const fableWin = (r: ProviderRateLimits, d?: Demand) =>
+  d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
+const bucketKey = (b: RateLimitBucket) =>
+  b.id
+    ? `bucket:id:${b.id}`
+    : `bucket:${JSON.stringify([b.group ?? '', b.name, b.windowName ?? '', b.windowMinutes])}`
+const demandWins = (r: ProviderRateLimits, d?: Demand) =>
+  d?.provider === 'antigravity'
+    ? agyBuckets(r, d.scope)
+    : [r.session, r.weekly, r.monthly, fableWin(r, d)]
+export const demandRateLimitWindows = (
+  r: ProviderRateLimits,
+  d?: Demand
+): { key: string; window: RateLimitWindow }[] =>
+  d?.provider === 'antigravity'
+    ? agyBuckets(r, d.scope).map((b) => ({ key: bucketKey(b), window: b }))
+    : (
+        [
+          ['session', r.session],
+          ['weekly', r.weekly],
+          ['monthly', r.monthly],
+          ['fableWeekly', fableWin(r, d)]
+        ] as const
+      ).flatMap(([key, window]) => (window ? [{ key, window }] : []))
 // Preserve windowless replies, but don't let expiry alone turn a reading into a release.
 export const hasOnlyElapsedDemandWindows = (
   raw: ProviderRateLimits,
