@@ -23,6 +23,7 @@ import {
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { ChatBehaviorSwitchSetting } from './ChatBehaviorSwitchSetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -77,6 +78,7 @@ export function ChatBehaviorSetting({
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
+    entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
@@ -93,6 +95,7 @@ export function ChatBehaviorSetting({
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
+  const linksBareGitHubReferences = settings.nativeChatLinkBareGitHubReferences !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
@@ -104,25 +107,16 @@ export function ChatBehaviorSetting({
         updateSettings={updateSettings}
         forceVisible={forceVisible}
       />
-      <SearchableSetting
-        {...entries.resumeOnRestart}
-        id={entries.resumeOnRestart.targetSectionId}
+      <ChatBehaviorSwitchSetting
+        entry={entries.resumeOnRestart}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.resumeOnRestart.title}
-          description={entries.resumeOnRestart.description}
-          checked={resumeOnRestartEnabled}
-          ariaLabel={t(
-            'auto.components.settings.ExperimentalPane.nativeChat.resumeToggleLabel',
-            'Toggle automatic resume after a restart'
-          )}
-          onChange={() =>
-            updateSettings({ nativeChatResumeWorkOnRestart: !resumeOnRestartEnabled })
-          }
-        />
-      </SearchableSetting>
+        checked={resumeOnRestartEnabled}
+        ariaLabel={t(
+          'auto.components.settings.ExperimentalPane.nativeChat.resumeToggleLabel',
+          'Toggle automatic resume after a restart'
+        )}
+        onChange={() => updateSettings({ nativeChatResumeWorkOnRestart: !resumeOnRestartEnabled })}
+      />
       <NativeChatAgentAutoRestartSetting
         settings={settings}
         hostScope={hostScope}
@@ -310,6 +304,14 @@ export function ChatBehaviorSetting({
           onChange={() => updateSettings({ nativeChatLinkPreviews: !linkPreviewsEnabled })}
         />
       </SearchableSetting>
+      <ChatBehaviorSwitchSetting
+        entry={entries.bareGitHubReferences}
+        forceVisible={forceVisible}
+        checked={linksBareGitHubReferences}
+        onChange={() =>
+          updateSettings({ nativeChatLinkBareGitHubReferences: !linksBareGitHubReferences })
+        }
+      />
       <SearchableSetting
         {...entries.composerSpellcheck}
         id={entries.composerSpellcheck.targetSectionId}

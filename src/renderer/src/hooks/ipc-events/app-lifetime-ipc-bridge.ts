@@ -20,6 +20,7 @@ import {
 } from '@/runtime/window-ownership/window-ownership-routed-listeners'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -141,6 +142,9 @@ export function installAppLifetimeIpcEvents(): () => void {
   unsubs.push(
     window.api.workspaceCleanup.onRunFinished((run) =>
       emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId: null, run })
+    ),
+    window.api.workspaceCleanup.onCodexHistorySizeChanged(() =>
+      emitCodexHistorySizeChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     )
   )
 

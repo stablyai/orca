@@ -283,7 +283,8 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice
+  } & NativeChatPromptSuggestionSettingsSlice &
+    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatLinkBareGitHubReferences'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }

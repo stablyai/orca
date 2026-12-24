@@ -11,7 +11,6 @@ export type RuntimeNativeChatSettings = Partial<
     | 'nativeChatSessionOptions'
     | 'nativeChatPermissionMode'
     | 'nativeChatQueueFollowUps'
-    | 'nativeChatCiResultLines'
     | 'nativeChatAutoContinueAfterUsageLimit'
     | 'nativeChatIdleStopMinutes'
     | 'nativeChatIdleCompaction'

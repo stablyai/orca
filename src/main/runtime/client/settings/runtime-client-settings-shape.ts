@@ -74,6 +74,7 @@ export type RuntimeClientSettings = Pick<
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
+  | 'nativeChatLinkBareGitHubReferences'
   | 'sourceControlGroupOrder'
   | 'sourceControlCompareAgainstUpstream'
   | 'prAutoRefresh'
@@ -137,7 +138,7 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
 ]
 
 /** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, themes, and chat naming when edited.
- *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
+ *  Scroll to Bottom on Input, pinned placement and bare #123 linking are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
   | HostTerminalThemeSettingKey
@@ -146,6 +147,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | 'chatNaming'
   | 'terminalScrollOnUserInput'
   | 'showPinnedWorktreesInGroups'
+  | 'nativeChatLinkBareGitHubReferences'
   | 'localWindowsRuntimeDefault'
 > &
   Partial<
@@ -174,6 +176,7 @@ export function projectRuntimeClientSettingsUpdateReply(
   const {
     terminalScrollOnUserInput: _terminalScrollOnUserInput,
     showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
+    nativeChatLinkBareGitHubReferences: _nativeChatLinkBareGitHubReferences,
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
     botsEnabled,
     antigravityChatNaming,
