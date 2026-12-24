@@ -18,6 +18,7 @@ import {
   strictPluginArtifactWarnings
 } from '../../../shared/plugins/authoring/plugin-strict-artifact-checks'
 import {
+  PLUGIN_FILE_BYTE_ORDER_MARK_ERROR,
   parsePluginFileText,
   validatePluginFile
 } from '../../../shared/plugins/installation/plugin-file-validation'
@@ -99,7 +100,10 @@ async function contentErrors(root: string, manifest: PluginManifest): Promise<st
 }
 
 /** The checks `pnpm validate:plugin` runs, plus every file Orca reads at load. Offline; never runs plugin code. */
-export async function validatePluginTarget(target: string): Promise<PluginValidationReport> {
+export async function validatePluginTarget(
+  target: string,
+  options: { allowManifestBom?: boolean } = {}
+): Promise<PluginValidationReport> {
   const file = resolveTargetFile(target)
   const root = dirname(file)
   const name = basename(file)
@@ -114,6 +118,9 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
   }
   const errors = validatePluginFile(name, raw, catalogFileReader(root))
   const parsed = kind === 'plugin' && errors.length === 0 ? parsePluginManifest(raw) : null
+  if (options.allowManifestBom && kind === 'plugin') {
+    encodingErrors = encodingErrors.filter((error) => error !== PLUGIN_FILE_BYTE_ORDER_MARK_ERROR)
+  }
   errors.unshift(...encodingErrors)
   if (!parsed?.ok) {
     return { path: root, file, kind, valid: errors.length === 0, errors }

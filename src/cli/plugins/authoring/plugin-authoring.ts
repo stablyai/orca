@@ -175,7 +175,10 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
   },
   'plugin check': async (ctx) => {
     const dir = resolveLocalPluginPath(ctx, optionalString(ctx.flags, 'dir') ?? '.', 'check')
-    const report = await readTarget(validatePluginTarget, dir)
+    const report = await readTarget(
+      (path) => validatePluginTarget(path, { allowManifestBom: true }),
+      dir
+    )
     if (report.kind !== 'plugin') {
       throw new RuntimeClientError(
         'invalid_argument',

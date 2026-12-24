@@ -13,7 +13,7 @@ export type PluginDevWatchCheckResult = {
 }
 
 export async function checkPluginDevFolder(dir: string): Promise<PluginDevWatchCheckResult> {
-  const report = await validatePluginTarget(dir)
+  const report = await validatePluginTarget(dir, { allowManifestBom: true })
   if (!report.valid) {
     return { ok: false, invalid: report.errors, panels: [], editors: [] }
   }
