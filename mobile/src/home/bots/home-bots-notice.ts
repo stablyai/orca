@@ -1,6 +1,6 @@
 import { canonicalExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { cantReachLine } from '../../bots/host-bot-cant-reach-line'
-import { hostBotsKey, pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey, pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type {
   BotsListEndLine,

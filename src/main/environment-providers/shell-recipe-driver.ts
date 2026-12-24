@@ -33,6 +33,7 @@ import {
   type EnvironmentStatusSnapshot
 } from './environment-provider-driver'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const SHELL_RECIPE_DRIVER_ID = 'shell-recipe'
 
@@ -275,10 +276,7 @@ async function catalogued<T>(run: () => Promise<T>): Promise<T> {
     if (isEnvironmentProviderError(error)) {
       throw error
     }
-    throw new EnvironmentProviderError(
-      'unavailable',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new EnvironmentProviderError('unavailable', errorMessage(error))
   }
 }
 

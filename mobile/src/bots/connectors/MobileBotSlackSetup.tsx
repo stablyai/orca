@@ -24,9 +24,9 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import {

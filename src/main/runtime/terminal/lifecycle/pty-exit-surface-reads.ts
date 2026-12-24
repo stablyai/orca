@@ -12,7 +12,6 @@ import {
   isReplacedIntentionalStop,
   type TerminalIntentionalStopKind
 } from '../stop/terminal-intentional-stops'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClientDisconnected {
@@ -52,7 +51,7 @@ export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClient
     return (
       isReplacedIntentionalStop(stops) ||
       (pty !== undefined &&
-        [...this.missingWorktreeStops].some((id) => worktreeIdsEqual(id, pty.worktreeId)))
+        this.intentionalPtyStops.stoppedForMissingWorktree(pty.ptyId, pty.incarnationId))
     )
   }
 

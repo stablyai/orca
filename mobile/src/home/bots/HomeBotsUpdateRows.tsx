@@ -1,4 +1,4 @@
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

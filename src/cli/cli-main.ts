@@ -167,8 +167,9 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
+    const localClient = () => new RuntimeClientClass(undefined, undefined, null, null)
     const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
-      listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
+      listSshTargets(localClient())
     const storeEnvironment =
       typeof environmentSelector === 'string' && !explicitLocal
         ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
@@ -182,11 +183,7 @@ export async function runCliMain(
             // SSH targets belong to this machine, even when the missing name was a paired server.
             listSshTargets: listSshTargetsForSuggestion,
             verifySshTargets: async () =>
-              (
-                await fetchSshTargetSummaries<{ id: string; label: string }>(
-                  new RuntimeClientClass(undefined, undefined, null, null)
-                )
-              ).targets,
+              (await fetchSshTargetSummaries<{ id: string; label: string }>(localClient())).targets,
             pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
             environmentSelector:
               typeof environmentSelector === 'string'
@@ -251,6 +248,7 @@ export async function runCliMain(
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
         typeof terminal === 'string' ? { value: terminal, serverFlag, environmentId } : undefined,
+      terminalWholeTab: parsed.flags.get('tab') === true,
       remoteServerSelected:
         !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
         (parsed.flags.has('environment') ||

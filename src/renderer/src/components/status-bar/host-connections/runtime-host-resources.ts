@@ -6,6 +6,7 @@ import type {
 } from '../../../../../shared/diagnostics/process-stats-types'
 import { parseMemorySnapshotWorktrees } from '../../../../../shared/diagnostics/memory-snapshot-worktrees-parse'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { hasErrorCode } from '../../../../../shared/errors/errno-code'
 
 export type RuntimeHostResourceResult =
   | { status: 'sampled'; snapshot: MemorySnapshot }
@@ -33,10 +34,6 @@ export async function readRuntimeHostResources(
       ? { status: 'update-required' }
       : { status: 'unreachable' }
   }
-}
-
-function hasErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
 function finiteNumber(value: unknown): number | null {

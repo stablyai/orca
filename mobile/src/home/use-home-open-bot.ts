@@ -3,7 +3,7 @@ import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
-import { useOpenBotHome } from '../bots/use-open-bot-home'
+import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import type { HomeBotRow } from './bots/home-bot-rows'
 
 /** Opens a Home bot row: its home chat (or a named pane), its group room, or a shared agent's page. */

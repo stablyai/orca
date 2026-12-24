@@ -2255,6 +2255,7 @@
     "resourceManager.pty.endAll",
     "resourceManager.pty.endAllConfirmTitle",
     "resourceManager.pty.endAllConfirmWarning",
+    "resourceManager.pty.endAllNamed",
     "resourceManager.pty.endAllRunningCount",
     "resourceManager.pty.endAllUnverifiableCount",
     "runtimeRpc.startupFailure.continueButton",

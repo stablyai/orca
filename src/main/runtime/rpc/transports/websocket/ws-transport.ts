@@ -3,8 +3,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import type { Socket } from 'node:net'
 import type { WebSocketServer, WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
-import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
-import { withProbeEndpoints } from './probe-endpoints'
+import { transportHttpHandler } from './probe-endpoints'
 import {
   attachNodeWebSocketLifecycle,
   clearNodeWebSocketPreAuthTimer,
@@ -16,6 +15,7 @@ import {
 import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   classifyNetworkSource,
   normalizeSourceAddress,
@@ -216,7 +216,7 @@ export class WebSocketTransport implements RpcTransport {
           throw error
         }
         console.warn(
-          `[ws-transport] Failed to bind port ${port} (${error instanceof Error ? error.message : String(error)}), trying next candidate`
+          `[ws-transport] Failed to bind port ${port} (${errorMessage(error)}), trying next candidate`
         )
       }
     }
@@ -229,10 +229,7 @@ export class WebSocketTransport implements RpcTransport {
     await assertPortNotShadowingListener(this.host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
     const httpServer = createHttpServer(
-      withProbeEndpoints(
-        this.staticRoot ? createStaticWebClientHandler(this.staticRoot) : answerWithoutWebClient,
-        () => this.messageHandler !== null
-      )
+      transportHttpHandler(this.staticRoot, () => this.messageHandler !== null)
     )
 
     await new Promise<void>((resolve, reject) => {
