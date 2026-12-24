@@ -178,11 +178,19 @@ it.each(['legacy', 'current'])(
   }
 )
 
-it.each(['legacy', 'current'])(
-  'restores the initial state if both clients fail with %s rolling back first',
-  (first) => {
+it.each([
+  ['legacy', false],
+  ['current', false],
+  ['legacy', true],
+  ['current', true]
+])(
+  'restores the initial state when %s rolls back first (intervening plugin removal: %s)',
+  (first, removed) => {
     const inbox = inboxFixture()
     inbox.legacyStart()
+    if (removed) {
+      inbox.plugin(false)
+    }
     inbox.start('current')
     if (first === 'legacy') {
       inbox.legacyFail()
@@ -190,7 +198,7 @@ it.each(['legacy', 'current'])(
       inbox.fail('current')
     } else {
       inbox.fail('current')
-      expect(inbox.read()?.importedExternalWorktreePaths).toEqual(['/wt/task'])
+      expect(inbox.read()?.importedExternalWorktreePaths).toEqual(removed ? [] : ['/wt/task'])
       inbox.legacyFail()
     }
     expect(inbox.read()).toMatchObject(original)

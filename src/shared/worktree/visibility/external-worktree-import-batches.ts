@@ -51,8 +51,8 @@ export function startInboxImport(
   if (before.wasImported && before.wasAcknowledged && !existing?.has(key)) {
     return
   }
-  if (!before.wasImported) {
-    // After removal, an unconfirmed legacy request belongs to the previous import.
+  if (!before.wasImported && id === LEGACY_IMPORT) {
+    // Only another legacy import reuses this ID. A distinct batch can still overlap its rollback.
     releaseInboxPath(repo, LEGACY_IMPORT, key)
   }
   const paths = existing ?? new Map<string, InboxImport>()
