@@ -48,16 +48,23 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
     }
   }
   const held = phase !== 'rest'
-  const releaseAfter = (delay: number) => {
-    const timer = setTimeout(() => {
-      setPhase('rest')
-      setHeight(null)
-    }, delay)
-    return () => clearTimeout(timer)
+  const release = () => {
+    setPhase('rest')
+    setHeight(null)
   }
-  // Also ends a toggle whose layout never changed height, which reports no new layout.
-  useEffect(() => (held ? releaseAfter(EASE_MS + 60) : undefined), [held, phase, height])
-  useEffect(() => (held ? releaseAfter(HOLD_LIMIT_MS) : undefined), [held, collapsed])
+  useEffect(() => {
+    if (held) {
+      // Also ends a toggle whose layout never changed height, which reports no new layout.
+      const timer = setTimeout(release, EASE_MS + 60)
+      return () => clearTimeout(timer)
+    }
+  }, [held, phase, height])
+  useEffect(() => {
+    if (held) {
+      const timer = setTimeout(release, HOLD_LIMIT_MS)
+      return () => clearTimeout(timer)
+    }
+  }, [held, collapsed])
   const onContentLayout = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.height
     contentHeight.current = next
