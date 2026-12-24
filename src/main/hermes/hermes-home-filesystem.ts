@@ -12,6 +12,7 @@ import {
   getPluginInitSource,
   getPluginManifest
 } from './hermes-managed-plugin-source'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 export function getConfigPath(home = getHermesHome()): string {
   return join(home, 'config.yaml')
@@ -71,10 +72,6 @@ export function writeConfigFile(configPath: string, content: string): void {
 export const UNMANAGED_HERMES_PLUGIN_DETAIL =
   'Hermes orca-status plugin exists but is not Orca-managed'
 
-function isNoEntryError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export function getPluginFilesState(pluginDir = getPluginDir()): {
   present: boolean
   managed: boolean
@@ -96,7 +93,7 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
         hasUnmanaged = true
       }
     } catch (error) {
-      if (!isNoEntryError(error)) {
+      if (!isFileMissing(error)) {
         return {
           present: true,
           managed: false,
