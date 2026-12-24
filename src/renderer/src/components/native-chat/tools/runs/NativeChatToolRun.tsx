@@ -147,6 +147,7 @@ export function NativeChatToolRun({
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
   const showsHeader = !hasAskCall || callCount > 0
+  const sticky = showsHeader && open && !live
   // Its words read translate(), so key it on `t`.
   const runSentence = recomputeOn([t], () => nativeChatToolRunSentence(headerBlocks, { live }))
   const fallbackLabel =
@@ -165,7 +166,7 @@ export function NativeChatToolRun({
   }
 
   return (
-    <div className={spacing}>
+    <div className={spacing} data-native-chat-sticky-run={sticky || undefined}>
       {standaloneRows.length > 0 ? (
         <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
       ) : null}
@@ -180,10 +181,11 @@ export function NativeChatToolRun({
       ) : null}
       {!showsHeader ? null : (
         <div
+          data-native-chat-sticky-header={sticky || undefined}
           className={cn(
             'flex items-start gap-1',
-            open && !live && 'sticky top-0 z-1',
-            open && !live && (inSheet ? 'bg-chat-sheet' : 'bg-chat-canvas')
+            sticky && 'sticky top-0 z-1',
+            sticky && (inSheet ? 'bg-chat-sheet' : 'bg-chat-canvas')
           )}
         >
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
@@ -210,13 +212,17 @@ export function NativeChatToolRun({
                 />
               </span>
             ) : null}
-            {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
+            {/* Find can scroll a long match into view without making the pinned row taller. */}
             <span
               dir={commandWords ? 'auto' : undefined}
               className={cn(
                 'min-w-0 text-sm leading-relaxed transition-colors',
-                commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
-                !commandWords && (open && !live ? 'line-clamp-1' : 'line-clamp-2'),
+                sticky && commandWords && found !== null
+                  ? 'scrollbar-none overflow-x-auto whitespace-nowrap'
+                  : commandWords && found === null
+                    ? 'overflow-clip text-ellipsis whitespace-nowrap'
+                    : 'whitespace-normal break-words',
+                !commandWords && (sticky ? 'line-clamp-1' : 'line-clamp-2'),
                 live
                   ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'

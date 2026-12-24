@@ -29,8 +29,8 @@ function outside(rect: Box, box: Box): boolean {
 }
 
 export type NativeChatFindGeometry = {
-  /** The transcript's view above its end fade. */
-  view: () => Box
+  /** The transcript's view between the match's pinned summary and the end fade. */
+  view: (match: Range) => Box
   /** Fully inside the transcript's view and every scroll box around it, and not under the bar. */
   inView: (match: Range, bar: Box | null) => boolean
   /** Cut off by a box that cannot scroll (a folded prompt, a truncated label): never shown. */
@@ -67,17 +67,26 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
     clipsOf(match.startContainer.parentElement)
   let fade: number | undefined
   // Text under the transcript's end fade is dimmed, so a match there still needs scrolling into view.
-  const view = (): Box => {
+  const view = (match: Range): Box => {
     const rect = transcript.getBoundingClientRect()
     fade ??= nativeChatDockFade(transcript)
-    return { top: rect.top, bottom: rect.bottom - fade, left: rect.left, right: rect.right }
+    const run = match.startContainer.parentElement?.closest('[data-native-chat-sticky-run]')
+    const header = run?.querySelector(':scope > [data-native-chat-sticky-header]')
+    let top = rect.top
+    if (header && !header.contains(match.startContainer)) {
+      const bounds = header.getBoundingClientRect()
+      if (bounds.top <= rect.top) {
+        top = Math.max(top, bounds.bottom)
+      }
+    }
+    return { top, bottom: rect.bottom - fade, left: rect.left, right: rect.right }
   }
   return {
     view,
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
       return (
-        within(rect, view()) &&
+        within(rect, view(match)) &&
         !(bar && overlaps(rect, bar)) &&
         clipsOfMatch(match).every(
           (clip) => !clip.scrolls || within(rect, clip.element.getBoundingClientRect())
