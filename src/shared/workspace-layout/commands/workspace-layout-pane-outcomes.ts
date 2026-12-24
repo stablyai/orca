@@ -2,8 +2,6 @@
 
 export type PaneOutcome = 'failed' | 'exited'
 
-export type PaneOutcomes = Readonly<Record<string, PaneOutcome>>
-
 /** What one apply changed; null clears the leaf's outcome. */
 export type PaneOutcomeChanges = Readonly<Record<string, PaneOutcome | null>>
 

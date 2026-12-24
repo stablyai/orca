@@ -50,7 +50,7 @@ export class RemoteServerDesktopOverlayStore {
     return this.file.ready()
   }
 
-  /** Migrate pre-handover drafts and local webview pages from the frozen runtime:* partition ONCE (M2, R4-2). */
+  /** Migrate pre-handover drafts and local webview pages from the frozen runtime:* partition ONCE. */
   migrateFromStoredSession(
     environmentId: string,
     readStoredSession: () => WorkspaceSessionState | null | undefined
@@ -82,7 +82,7 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
-  /** Apply an incremental per-window patch without overwriting sibling windows (M1, S3). */
+  /** Apply an incremental per-window patch without overwriting sibling windows. */
   applyPatch(
     environmentId: string,
     windowKey: string,
