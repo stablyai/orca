@@ -9,8 +9,7 @@ export type BotGroupPermissionLookup = {
 /** Active group member session IDs per bot, read only from an orchestration database that already
  *  exists, so it never creates the database or a group runtime. */
 export function readBotGroupPermissionSessions(
-  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDbForReceipts'>,
-  botIds: ReadonlySet<string>
+  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDbForReceipts'>
 ): BotGroupPermissionLookup {
   try {
     const db = runtime.getExistingOrchestrationDbForReceipts()
@@ -27,17 +26,12 @@ export function readBotGroupPermissionSessions(
         readable = false
         continue
       }
-      for (const members of botGroupRoomMembers(group)) {
-        for (const { botId, sessionId } of members) {
-          if (!botIds.has(botId)) {
-            continue
-          }
-          const sessions = byBotId.get(botId)
-          if (sessions) {
-            sessions.push(sessionId)
-          } else {
-            byBotId.set(botId, [sessionId])
-          }
+      for (const { botId, sessionId } of botGroupRoomMembers(group).flat()) {
+        const sessionIds = byBotId.get(botId)
+        if (sessionIds) {
+          sessionIds.push(sessionId)
+        } else {
+          byBotId.set(botId, [sessionId])
         }
       }
     }

@@ -49,7 +49,7 @@ export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: str
       runtime,
       bot,
       false,
-      readBotGroupPermissionSessions(runtime, new Set([bot.id]))
+      readBotGroupPermissionSessions(runtime)
     )
     if (!bot.permissionMode) {
       await saveFollowed(runtime, new Map([[bot.id, changes]]))
@@ -275,13 +275,10 @@ export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): P
 
 async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
   const defaults = runtime.bots.list().filter((bot) => !bot.permissionMode)
-  if (!defaults.length) {
+  if (defaults.length === 0) {
     return
   }
-  const groupLookup = readBotGroupPermissionSessions(
-    runtime,
-    new Set(defaults.map((bot) => bot.id))
-  )
+  const groupLookup = readBotGroupPermissionSessions(runtime)
   const found = await Promise.all(
     defaults
       .filter((bot) => botHomes(bot).length > 0 || groupLookup.byBotId.has(bot.id))
