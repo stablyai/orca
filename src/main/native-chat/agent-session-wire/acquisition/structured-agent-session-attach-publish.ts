@@ -99,6 +99,7 @@ export async function publishAttachedChild(
           phase: 'starting' as const,
           catalogSource: attempt.catalogSource,
           heldSends: () => context.deps.adapter.heldSends?.(sessionId),
+          waitingSends: () => context.deps.adapter.deliverNow?.waiting(sessionId),
           exitObservation: eventSink.exitObservation,
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),

@@ -128,6 +128,7 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly catalogSource?: modelCatalogs.AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
+  readonly waitingSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
   /** Set synchronously if this child's adapter reported a lost relay outcome before serialized close finished. */
   outcomeLost?: true

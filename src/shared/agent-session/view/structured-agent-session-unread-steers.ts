@@ -6,6 +6,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
+import type { NativeChatSteerMarks } from '../../native-chat/native-chat-steer-marks'
 import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
 
 const NONE: ReadonlySet<string> = new Set()
@@ -37,4 +38,16 @@ export function structuredAgentSessionUnreadSteers(
     )
   })
   return new Set(unread.map(({ itemId }) => itemId))
+}
+
+/** The marks on each sent message's row; one the agent can take now is one it has yet to read. */
+export function structuredAgentSessionSteerMarks(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[]
+): (itemId: string, submission: AgentJournalSubmission) => NativeChatSteerMarks {
+  const unread = structuredAgentSessionUnreadSteers(items, submissions)
+  return (itemId, { sendNow, clientMessageId }) => ({
+    ...(sendNow || unread.has(itemId) ? { unreadSteer: true } : {}),
+    ...(sendNow ? { sendNowId: clientMessageId } : {})
+  })
 }

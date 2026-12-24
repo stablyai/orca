@@ -1,4 +1,3 @@
-import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
@@ -11,9 +10,9 @@ const CLAUDE_STEER_BACKGROUND_TIMEOUT_MS = 5_000
 /** A steer interrupts the running step but waits on foreground work, so top-level subagents and commands move to the background; Ctrl+B would also move a subagent's own commands, which die when it ends. */
 export async function backgroundClaudeWorkForSteer(
   session: ClaudeSession,
-  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
+  input: { sessionId: string; clientMessageId?: string },
   logger: StructuredAgentSessionLogger
-): Promise<void> {
+): Promise<number> {
   const moves = [...session.childWork.live.values()].flatMap((task) =>
     // A subagent's own tasks (parentTaskId) stay with it.
     !task.backgrounded && task.parentTaskId === undefined && task.toolUseId
@@ -24,7 +23,8 @@ export async function backgroundClaudeWorkForSteer(
         ]
       : []
   )
-  for (const move of await Promise.allSettled(moves)) {
+  const settled = await Promise.allSettled(moves)
+  for (const move of settled) {
     if (move.status === 'rejected') {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'moving Claude foreground work to the background for a steer failed',
@@ -37,4 +37,5 @@ export async function backgroundClaudeWorkForSteer(
       )
     }
   }
+  return settled.filter((move) => move.status === 'fulfilled' && move.value).length
 }

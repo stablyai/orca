@@ -15,7 +15,7 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import {
   NATIVE_CHAT_HOST_SETTING_FALLBACKS,
-  NATIVE_CHAT_HOST_SETTING_SCHEMA
+  nativeChatHostSettingSchema
 } from './native-chat-host-settings'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -152,7 +152,7 @@ const HostOwnedSettingsSchema = z.object({
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
-  ...NATIVE_CHAT_HOST_SETTING_SCHEMA,
+  ...nativeChatHostSettingSchema(),
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: z.enum(['chat', 'terminal']),
   terminalScopeHistoryByWorktree: z.boolean(),

@@ -1,4 +1,5 @@
 import type { ClaudeSession, ClaudeSessionExit } from '../claude-structured-session-state'
+export { claudeDeliverNowOf } from '../turns/claude-structured-send-now'
 import { claudeHeldSends } from '../turns/claude-command-lifecycle'
 
 /** Sends the live or just-exited child left unanswered; once its exit settled, none. */

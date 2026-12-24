@@ -1143,7 +1143,8 @@ import { RespondToQuestionParams } from './structured-agent-session/structured-a
 import {
   QueuedMessageEditHoldParams,
   QueuedMessageMoveParams,
-  QueuedMessageUpdateParams
+  QueuedMessageUpdateParams,
+  SendNowParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
 import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
 import {
@@ -1452,6 +1453,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.rewind': RewindParams,
   'agentSession.rewindCheckpoint': RewindCheckpointParams,
   'agentSession.send': SendParams,
+  'agentSession.sendNow': SendNowParams,
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
   'agentSession.setTargetSelection': SetTargetSelectionParams,

@@ -18,6 +18,8 @@ export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
+  /** Send now cancelled this prompt to write it again; false once a Stop or close withdraws it. */
+  resend?: () => boolean
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
@@ -81,16 +83,48 @@ export function sendAcpTurnPrompt(
   if (!earlier) {
     deps.lane.translator.context.hidden.makeWay()
   }
+  if (earlier) {
+    const answered = deps.dialect?.promptSteers ? earlier(onResult, onError) : earlier()
+    entry.sent = true
+    answered.then(onResult, onError)
+    return
+  }
+  writeAcpTurnPrompt(deps, entry, meta, onResult, onError)
+}
+
+/** Writes the prompt. One Send now cancelled is written again, its cancelled answer never seen. */
+function writeAcpTurnPrompt(
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect'>,
+  entry: AcpInFlightTurn,
+  meta: Record<string, unknown> | undefined,
+  onResult: (result: PromptResponse) => void,
+  onError: (error: unknown) => void
+): void {
+  let superseded = false
+  const answer = (result: PromptResponse): void => {
+    const resend = entry.resend
+    if (superseded) {
+      return
+    }
+    if (resend && result.stopReason === 'cancelled' && resend()) {
+      superseded = true
+      entry.resend = undefined
+      writeAcpTurnPrompt(deps, entry, meta, onResult, onError)
+      return
+    }
+    onResult(result)
+  }
+  const fail = (error: unknown): void => {
+    if (!superseded) {
+      onError(error)
+    }
+  }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
-  const answered = earlier
-    ? deps.dialect?.promptSteers
-      ? earlier(onResult, onError)
-      : earlier()
-    : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta)
+  const answered = deps.dialect?.promptSteers
+    ? deps.connection.prompt(entry.send.prompt, meta, answer, fail)
+    : deps.connection.prompt(entry.send.prompt, meta)
   entry.sent = true
-  answered.then(onResult, onError)
+  answered.then(answer, fail)
 }
 
 export function interruptAcpUnpromptedTurn(

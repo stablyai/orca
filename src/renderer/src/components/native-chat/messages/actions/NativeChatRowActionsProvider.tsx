@@ -1,5 +1,7 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { NativeChatSendNowContext } from '@/components/native-chat/messages/actions/native-chat-send-now-context'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectNativeChatForkSourceOpenable } from './native-chat-fork-source-openable'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -27,7 +29,7 @@ export function NativeChatRowActionsProvider({
   forks,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'sessionId' | 'agent' | 'target'>
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -38,7 +40,16 @@ export function NativeChatRowActionsProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
-  const { agent, target } = pane
+  const { agent, target, sessionId } = pane
+  // A refusal needs no notice: the row keeps waiting, and is read after the step either way.
+  const sendNow = useCallback(
+    (clientMessageId: string) =>
+      callStructuredAgentSession(target, 'agentSession.sendNow', {
+        sessionId,
+        clientMessageId
+      }).catch((error: unknown) => console.warn('[native-chat] Send now failed:', error)),
+    [target, sessionId]
+  )
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
   const sourceOpenable = useAppStoreWithHostStatuses(
     (state, statuses) =>
@@ -61,18 +72,20 @@ export function NativeChatRowActionsProvider({
     [agent, target, worktreeId, sourceOpenable]
   )
   return (
-    <NativeChatRewindContext.Provider value={chat.rewind.surface}>
-      <NativeChatForkContext.Provider value={forks.fork}>
-        <NativeChatSideChatForkPointContext.Provider value={forks.sideChat?.reportForkPoint}>
-          <NativeChatForkedFromContext.Provider value={openSource}>
-            <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
-              <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
-              </NativeChatWaitingAgentMailRowsContext.Provider>
-            </NativeChatWaitingAgentMailContext.Provider>
-          </NativeChatForkedFromContext.Provider>
-        </NativeChatSideChatForkPointContext.Provider>
-      </NativeChatForkContext.Provider>
-    </NativeChatRewindContext.Provider>
+    <NativeChatSendNowContext.Provider value={sendNow}>
+      <NativeChatRewindContext.Provider value={chat.rewind.surface}>
+        <NativeChatForkContext.Provider value={forks.fork}>
+          <NativeChatSideChatForkPointContext.Provider value={forks.sideChat?.reportForkPoint}>
+            <NativeChatForkedFromContext.Provider value={openSource}>
+              <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
+                <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
+                  {children}
+                </NativeChatWaitingAgentMailRowsContext.Provider>
+              </NativeChatWaitingAgentMailContext.Provider>
+            </NativeChatForkedFromContext.Provider>
+          </NativeChatSideChatForkPointContext.Provider>
+        </NativeChatForkContext.Provider>
+      </NativeChatRewindContext.Provider>
+    </NativeChatSendNowContext.Provider>
   )
 }

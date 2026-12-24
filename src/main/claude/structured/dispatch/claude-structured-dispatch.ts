@@ -223,7 +223,7 @@ export async function dispatchClaudeTurn(
                 claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
                 ? 'next'
                 : 'now'
-            pending.replay.waiter.steers = true
+            Object.assign(pending.replay.waiter, { steers: true, held: gentle && message })
           }
         })
       }

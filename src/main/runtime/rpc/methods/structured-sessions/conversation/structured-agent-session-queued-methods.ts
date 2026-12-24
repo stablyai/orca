@@ -22,7 +22,8 @@ import {
 import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams,
-  QueuedMessageEditHoldParams
+  QueuedMessageEditHoldParams,
+  SendNowParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
@@ -59,6 +60,17 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
           : requireSessionHost(ctx, params.sessionId)
       return host.queuedMessageEditHold(callerFor(ctx), params)
     }
+  }),
+  defineMethod({
+    name: 'agentSession.sendNow',
+    permission: 'workspace',
+    share: SHARE_BY_SESSION,
+    params: SendNowParams,
+    handler: async (params, ctx) =>
+      requireSessionHost(ctx, params.sessionId).mutations.sendNow(
+        params.sessionId,
+        params.clientMessageId
+      )
   }),
   defineMethod({
     name: 'agentSession.queuedMessageSend',

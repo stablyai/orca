@@ -1,4 +1,5 @@
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import { structuredAgentSessionChildAuthority } from './structured-agent-session-child-authority'
 import { StructuredAgentSessionObservedWork } from './structured-agent-session-observed-work'
 import { readHostStructuredAgentSessionWork } from './structured-agent-session-read-work'
 import { structuredAgentSessionHandoverAuthority } from '../delivery/structured-agent-session-handing-over'
@@ -66,13 +67,12 @@ export function heldStructuredAgentSessionWorkAuthority(
     | undefined
 ): JournalCurrentWorkAuthority {
   const child = session?.child
-  const held = child?.heldSends?.()
   return {
     handle: journal.observationHandle(),
     record: store.getConversation(sessionId),
     replaced: store.replacedRuntime(sessionId),
     ended: session?.lastEndedChild,
-    child: child ? { fence: child.fence, heldSends: held && [...held] } : null,
+    child: child ? structuredAgentSessionChildAuthority(child) : null,
     ...structuredAgentSessionHandoverAuthority(journal),
     openedThrough: journal.openingCursor(),
     operationalRevision: session?.operationalRevision ?? 0

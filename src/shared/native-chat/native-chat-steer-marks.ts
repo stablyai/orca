@@ -5,6 +5,8 @@ import type { AgentJournalProducerLinkage } from '../agent-session/journal/agent
 export type NativeChatSteerMarks = {
   /** Sent into a running turn whose agent has yet to read it. */
   unreadSteer?: true
+  /** The message's client id, while the agent holds it for its running step and can take it now. */
+  sendNowId?: string
   /** A steer a Stop or a close cut off before the agent read it. */
   notAnswered?: 'stop' | 'close'
 }

@@ -14,6 +14,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.queuedMessageDelete',
   'agentSession.queuedMessageMove',
   'agentSession.queuedMessageUpdate',
+  'agentSession.sendNow',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessagesResume',
   'agentSession.queuedMessagesSendAll',

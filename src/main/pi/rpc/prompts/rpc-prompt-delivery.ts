@@ -15,6 +15,8 @@ type Submission = {
   id: string
   at: number
   frame?: JsonlRpcRecord
+  /** Kept until Pi reads the prompt, so it can be written again after `clear_queue`. */
+  unread?: JsonlRpcRecord
   bytes: number
   accepted: boolean
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
@@ -85,6 +87,7 @@ export class PiRpcPromptDelivery {
       id,
       at,
       frame,
+      unread: frame,
       bytes,
       accepted: false,
       held: [],
@@ -119,6 +122,19 @@ export class PiRpcPromptDelivery {
     const submission = this.waiting[0]
     submission?.held.push(...events)
     return submission !== undefined
+  }
+
+  /** Prompts Pi has not read, oldest first. */
+  unread(): { id: string; frame: JsonlRpcRecord }[] {
+    return this.waiting.flatMap(({ id, unread }) => (unread ? [{ id, frame: unread }] : []))
+  }
+
+  /** Pi echoes prompts in the order it reads them; this one is now first. */
+  readsFirst(id: string): void {
+    const index = this.waiting.findIndex((submission) => submission.id === id)
+    if (index > 0) {
+      this.waiting.unshift(...this.waiting.splice(index, 1))
+    }
   }
 
   consumeNext(): boolean {
@@ -234,6 +250,7 @@ export class PiRpcPromptDelivery {
       return
     }
     submission.accepted = true
+    submission.unread = undefined
     this.removeWaiting(submission)
     this.releaseFrame(submission)
     this.finishIfConsumed(submission)
