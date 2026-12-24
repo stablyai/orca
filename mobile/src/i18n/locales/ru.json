@@ -420,7 +420,9 @@
     "card": {
       "savedForLater": "{{what}} · сохранено на потом",
       "moreOptions": "Дополнительные параметры",
-      "notNow": "Не сейчас"
+      "notNow": "Не сейчас",
+      "copyLink": "Копировать ссылку",
+      "paste": "Вставить"
     },
     "botContext": {
       "soulUpdated": "Душа обновлена",
@@ -1370,7 +1372,9 @@
         "cantRunOn": "{{computer}}: нельзя запустить",
         "openBot": "Открыть {{name}}",
         "respondOnDesktop": "Откройте этот чат на компьютере, чтобы ответить.",
-        "updateAndRespondOnDesktop": "Обновите предложивший сервер и откройте этот чат на компьютере."
+        "updateAndRespondOnDesktop": "Обновите предложивший сервер и откройте этот чат на компьютере.",
+        "fallbackTitle": "Новое предложение бота",
+        "createdCapsule": "Создан {{name}}"
       },
       "toolAdded": {
         "removed": "Удалён",
@@ -1390,7 +1394,15 @@
         "noCalls": "Вызовов пока нет",
         "lastCall": "Последний вызов {{ago}}",
         "copied": "Скопировано",
-        "copyFailed": "Повторить копирование"
+        "copyFailed": "Повторить копирование",
+        "named": "Вебхук «{{name}}»",
+        "urlInSettings": "В настройках {{bot}}, раздел «Вебхуки»",
+        "urlOnComputer": "Скопируйте URL в Orca на компьютере",
+        "ready": "{{name}} готов",
+        "gettingLink": "Получение ссылки…",
+        "pasteLink": "Вставьте ссылку в сервис, который будет вызывать вебхук.",
+        "linkTitle": "Ссылка вебхука",
+        "keyHidden": "Ключ скрыт здесь. При копировании ссылки он включён."
       },
       "memory": {
         "added": "Добавлено",
@@ -1536,7 +1548,15 @@
       "importDone": {
         "title": "{{name}} перенесён из {{app}}",
         "unchanged": "В {{app}} ничего не изменено.",
-        "soulOnComputer": "Откройте душу и память в Orca на компьютере."
+        "soulOnComputer": "Откройте душу и память в Orca на компьютере.",
+        "automations_one": "{{count}} автоматизация",
+        "automations_few": "{{count}} автоматизации",
+        "automations_many": "{{count}} автоматизаций",
+        "automations_other": "{{count}} автоматизации",
+        "pausedTitle": "{{things}} на паузе",
+        "pausedWhy": "Включите их, когда старый {{name}} будет выключен.",
+        "openAutomations": "Открыть автоматизации",
+        "stayedUnchanged": "{{things}} остались в {{app}} без изменений."
       },
       "composio": {
         "setUpTitle": "{{app}} требует разовой настройки в Composio",
@@ -1565,14 +1585,46 @@
         "readyAs": "Как {{label}}. Данные для входа в ваши приложения хранит Composio.",
         "custody": "Данные для входа в ваши приложения хранит Composio.",
         "browseOnComputer": "Другие приложения можно найти в разделе «Инструменты» бота в Orca на компьютере.",
-        "browse": "Другие приложения"
+        "browse": "Другие приложения",
+        "setUpFirst": "Настройте {{app}} в Composio",
+        "notSetUpYet": "Ещё не настроено",
+        "setUpOnce": "Это нужно сделать один раз",
+        "setUpMakeApp": "Создайте приложение разработчика для {{app}}. Подробности на <b>странице {{app}}</b> в Composio",
+        "setUpAddConfig": "В разделе <b>Auth Configs</b> в Composio добавьте конфигурацию для {{app}} с ключами этого приложения",
+        "appGuideDoes": "Как создать приложение разработчика",
+        "finishInBrowser": "Завершите в браузере",
+        "capsule": {
+          "connected": "{{app}} подключён",
+          "eventsDone": "Composio вызывает {{bot}} при {{trigger}}",
+          "keyAdded": "Ключ Composio добавлен",
+          "keyAddedChange": "Ключ Composio добавлен, изменить"
+        },
+        "eventsStart": "Запускать {{bot}} при «{{trigger}}»",
+        "eventsWhy": "Composio уведомляет {{bot}} каждый раз.",
+        "eventsTakesOver": "Сейчас Composio отправляет события на другой адрес. Тот адрес перестанет их получать.",
+        "replaceShort": "Заменить",
+        "setUpShort": "Настроить",
+        "byHandCopyLink": "Нажмите <b>Копировать ссылку</b>",
+        "byHandPasteUrl": "В настройках Composio вставьте её в раздел <b>Webhooks</b>",
+        "byHandFinish": "Вернитесь и нажмите <b>Готово</b>",
+        "eventsUseButtons": "Настроить через Orca",
+        "setUpByHand": "Настроить вручную",
+        "yourComputer": "ваш компьютер",
+        "keyStopped": "Старый ключ перестал работать",
+        "fallbackTitle": "Настройка Composio",
+        "connectKept": "Вход хранится в Composio, а не в Orca.",
+        "keyForAll": "Для всех ваших ботов. Хранится на {{host}}.",
+        "stopWaiting": "Не ждать"
       },
       "webhookSetup": {
         "copy": "Копировать",
         "sampleCall": "Пример вызова",
         "send": "Отправить",
         "headerKey": "Ключ заголовка",
-        "signingSecret": "Секрет подписи"
+        "signingSecret": "Секрет подписи",
+        "keysShort": "Ключ и секрет",
+        "notSet": "Нет",
+        "startsRealRun": "Запускает реальный запуск"
       },
       "finishOnComputer": "Завершите в Orca на компьютере",
       "tool": {
@@ -1583,6 +1635,19 @@
         "cantReach": "Нет связи с {{tool}}",
         "unsupported": "{{tool}} пока не поддерживается",
         "updateNeeded": "Для {{tool}} нужна более новая версия Orca"
+      },
+      "importPlan": {
+        "bringAgain": "Снова перенести {{name}} из {{app}}",
+        "bring": "Перенести {{name}} из {{app}}",
+        "things": "Будет перенесено элементов: {{count}}.",
+        "nothingPicked": "Ничего не выбрано.",
+        "pick": "Выберите, что перенести",
+        "bringOver": "Перенести",
+        "bringing": "Перенос {{name}}",
+        "neverCopied": "Ключи и учётные данные никогда не копируются.",
+        "leftOutTitle": "Не перенесено",
+        "alreadyTitle": "Уже здесь",
+        "staysTitle": "Остаётся в {{app}}"
       }
     },
     "eventRow": {
@@ -2512,7 +2577,8 @@
         "earlierMessages_few": "{{count}} более ранних сообщения в ветке",
         "earlierMessages_many": "{{count}} более ранних сообщений в ветке",
         "via": "{{name}} через {{bot}}",
-        "anApp": "Приложение"
+        "anApp": "Приложение",
+        "itemPlace": "{{source}} {{place}}"
       },
       "slackMirror": {
         "copyText": "Копировать текст",
@@ -7838,7 +7904,19 @@
     },
     "connectorOffer": {
       "paused": "Приостановлено, пока {{host}} не войдёт в Orca.",
-      "connect": "Подключить {{service}}"
+      "connect": "Подключить {{service}}",
+      "slackWhy": "Пишите {{bot}} из Slack.",
+      "googleWhy": "Чтобы {{bot}} мог работать с почтой, календарём и файлами.",
+      "linearWhy": "Передавайте {{bot}} задачи из Linear.",
+      "githubWhy": "Упоминайте {{bot}} в задачах и PR.",
+      "ghSignedOut": "Вы не вошли в GitHub на {{host}}",
+      "ghRunLogin": "Выполните там gh auth login.",
+      "copyCommand": "Копировать команду",
+      "addAccess": "Добавить доступ",
+      "addMore": "Дать {{bot}} больше доступа к {{service}}",
+      "moreGitHub": "Другие репозитории или организации",
+      "moreWorkspaces": "Другое рабочее пространство",
+      "connectedCapsule": "{{service}} подключён"
     },
     "groups": {
       "group": "Группа",
@@ -8507,7 +8585,8 @@
         "heldImagesLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} фото. Уберите часть и попробуйте снова.",
         "heldSkillsLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} навыков. Уберите часть и попробуйте снова.",
         "heldTextLimit": "Ответы уходят одним комментарием, а в нём не больше {{max}} символов. Сократите один из ответов и попробуйте снова.",
-        "sending": "Отправка…"
+        "sending": "Отправка…",
+        "answeredCount": "Отвечено: {{count}} из {{total}}"
       },
       "chat": {
         "card": {
@@ -8531,7 +8610,8 @@
           "itemsUpdated_few": "Обновлено {{count}} элемента",
           "itemsUpdated_many": "Обновлено {{count}} элементов",
           "itemsUpdated_other": "Обновлено {{count}} элемента",
-          "fromChat": "Из чата «{{chat}}»"
+          "fromChat": "Из чата «{{chat}}»",
+          "stateWith": "{{state}} · {{context}}"
         },
         "opensInItems": "Открывается в «Элементах»",
         "marked": "Выполнено: {{items}}",
