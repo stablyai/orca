@@ -40,3 +40,31 @@ it('shows the title GitLab alerts carry on their marker line', () => {
 it('keeps GitHub reading a titled marker as a quote', () => {
   expect(alerts('> [!warning] Data deletion\n> The data is gone for good.', false)).toEqual([])
 })
+
+it('leaves a titled quote intact when a line break falls inside an inline node', () => {
+  const { container } = render(
+    <CommentMarkdown
+      content={'> [!warning] **Data deletion\n> [Back up first](https://example.com/backup)**'}
+      variant="document"
+      extension={gitLabEmojiMarkdown}
+    />
+  )
+  expect(container.querySelector('[role="note"]')).toBeNull()
+  expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.com/backup')
+})
+
+it('reads a titled marker past leading comment-only HTML', () => {
+  expect(alerts('> <!-- note -->\n> [!warning] Data deletion')).toEqual(['warning|Data deletion'])
+})
+
+it('keeps a titled marker inside a nested quote literal', () => {
+  expect(alerts('> > [!warning] Data deletion')).toEqual([])
+})
+
+it('keeps link and image syntax in the title and hides comments', () => {
+  expect(
+    alerts(
+      '> [!note] See [docs](https://example.com) ![logo](https://example.com/a.png) <!-- hidden -->'
+    )
+  ).toEqual(['note|See [docs](https://example.com) ![logo](https://example.com/a.png)'])
+})
