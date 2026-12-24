@@ -37,8 +37,14 @@ type OrchestrationMailboxDeliveryTargetDependencies = {
 export class OrchestrationMailboxDeliveryTarget {
   private readonly probeDeferrals = new Map<string, ProbeDeferral>()
   private readonly forcedRereads = new Set<string>()
+  private onProbeAbandoned: ((ptyId: string) => void) | null = null
 
   constructor(private readonly deps: OrchestrationMailboxDeliveryTargetDependencies) {}
+
+  /** Owns any delivery-only idle a probe was holding; called when a probe ends with no write. */
+  setProbeAbandonedListener(listener: (ptyId: string) => void): void {
+    this.onProbeAbandoned = listener
+  }
 
   resolveTerminal(handle: string): OrchestrationMailboxTerminal | null {
     if (this.deps.hasTerminalHandle(handle)) {
@@ -67,6 +73,11 @@ export class OrchestrationMailboxDeliveryTarget {
       return null
     }
     return this.deps.getTerminalForHandle(ownerHandle)
+  }
+
+  /** Whether an async PTY liveness or foreground probe is still deferring this PTY's deliveries. */
+  hasPendingProbe(ptyId: string): boolean {
+    return this.probeDeferrals.has(ptyId)
   }
 
   /** Whether mail to the handle reaches a terminal open here, directly or through its owner's pane. */
@@ -157,6 +168,7 @@ export class OrchestrationMailboxDeliveryTarget {
         // unread only when none joined.
         if (absent || (shellInFront && !deferral.joinedInFlight)) {
           this.probeDeferrals.delete(ptyId)
+          this.onProbeAbandoned?.(ptyId)
           return
         }
         // Stays registered until the timer turn, so an arrival in between joins rather than racing it.
@@ -185,7 +197,10 @@ export class OrchestrationMailboxDeliveryTarget {
           }
         }, 0)
       })
-      .catch(() => this.probeDeferrals.delete(ptyId))
+      .catch(() => {
+        this.probeDeferrals.delete(ptyId)
+        this.onProbeAbandoned?.(ptyId)
+      })
     return true
   }
 }

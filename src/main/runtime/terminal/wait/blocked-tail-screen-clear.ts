@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
+import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
 import { hasAntigravityComposerBox } from './antigravity-readiness-screen'
 
@@ -19,6 +20,21 @@ export function screenClearsBlockedTail(
     (agent === 'antigravity' || (agent === null && screen.includes('antigravity cli'))) &&
     hasAntigravityComposerBox(screenLines)
   )
+}
+
+/** A retained blocked prompt only vetoes adoption while the caught-up screen still holds it. */
+export function retainedPromptBlocks(
+  agent: TuiAgent | null | undefined,
+  retainedText: string,
+  screenLines: readonly string[] | null
+): boolean {
+  if (detectTerminalWaitBlockedReason(retainedText) === null) {
+    return false
+  }
+  if (screenLines === null) {
+    return true
+  }
+  return !screenClearsBlockedTail(agent ?? null, screenLines)
 }
 
 /** Whether the headless emulator still has queued PTY chunks to apply. */

@@ -192,7 +192,11 @@ export function submitOrchestrationMailboxPointer(
         }
         // Unverifiable Enter stays attempted: neither delivery nor safe resend is proven.
         if (enterSettlement.outcome === 'refused') {
-          releaseWithoutRedrive = true
+          // A refused Enter never reached the agent: keep the mail undelivered, take no question,
+          // and report the staged notice held so nothing types over it or redrives it.
+          deps.reportHeldNotice(terminal, messageIds)
+          clearAndRedrive = true
+          redriveClearedPointer = false
         }
         if (submitted && confirmSubmit) {
           const held = await confirmSubmit()

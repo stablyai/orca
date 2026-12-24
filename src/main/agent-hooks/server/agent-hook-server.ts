@@ -7,7 +7,6 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { cliWriterTopology, type CliWriterObservation } from './cli-writer-observation'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   isSameAgentProcess,
   type AgentProcessVerdict
@@ -16,6 +15,7 @@ import { probeAgentProcessPresence } from '../../../shared/agent-status/process/
 import { readHostAgentProcess } from './windows-hook-agent-process'
 import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
+import type { RestoredAgentStatus } from './restored-agent-status'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
   private readonly presenceChecks = new WeakMap<
@@ -281,9 +281,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
 
   /** The last report of this pane's local agent, restored from disk or replayed from the offline
    *  spool. A report naming its process counts only while that process runs. */
-  async readRestoredAgentStatus(
-    paneKey: string
-  ): Promise<Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> | null> {
+  async readRestoredAgentStatus(paneKey: string): Promise<RestoredAgentStatus | null> {
     if (!this.statusHooksEnabled) {
       return null
     }
@@ -306,7 +304,13 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     // Each await may have seen hooks turned off or a newer report replace this one.
     return this.statusHookGeneration === generation &&
       this.state.lastStatusByPaneKey.get(resolved) === row
-      ? row.payload
+      ? {
+          ...row.payload,
+          ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {}),
+          ...(row.hookEventName ? { hookEventName: row.hookEventName } : {}),
+          ...(row.turnEndCarried === true ? { turnEndCarried: true } : {}),
+          ...(row.hostTurn ? { hostTurn: row.hostTurn } : {})
+        }
       : null
   }
 

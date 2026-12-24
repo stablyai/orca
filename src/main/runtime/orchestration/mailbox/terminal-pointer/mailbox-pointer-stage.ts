@@ -121,6 +121,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     }
     args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
     args.settle(ptyId, flight)
+    args.deps.onPointerWriteAmbiguous?.(ptyId)
   }
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
   try {
@@ -152,12 +153,14 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
       db?.markAsUndelivered(flight.stagedMessageIds)
+      args.deps.onPointerWriteRefused?.(ptyId)
       if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
         args.redrive(args.mailboxHandle)
       }
       return
     }
+    args.deps.onPointerWriteAccepted?.(ptyId)
     const earliestEnterAt = performance.now() + enterDelayMs
     const runSubmit = (submitOptions?: { deferred?: boolean }): void =>
       submitOrchestrationMailboxPointer(

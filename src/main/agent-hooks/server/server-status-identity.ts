@@ -15,6 +15,7 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { AGENT_PROMPT_SENT_AGENT_KINDS } from './server-constants'
 import { cliWriterTopology } from './cli-writer-topology'
 import { MAX_PANE_KEY_LEN } from '../../../shared/agent-hook-listener/listener-limits'
+import { carriedTurnEnd } from '../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 
 export function agentTypeToPromptSentAgentKind(agentType: AgentType | undefined): AgentKind {
   const normalized = agentType?.trim().toLowerCase()
@@ -70,6 +71,10 @@ export function toAgentStatusIpcPayload(
     stateStartedAt: entry.stateStartedAt,
     ...(entry.turnStartedAt !== undefined ? { turnStartedAt: entry.turnStartedAt } : {}),
     ...pickHostTurnEnd(entry),
+    ...(entry.hookEventName !== undefined ? { hookEventName: entry.hookEventName } : {}),
+    ...(entry.turnEndCarried === true || carriedTurnEnd(entry.hostTurn)
+      ? { turnEndCarried: true }
+      : {}),
     ...(entry.providerSession ? { providerSession: entry.providerSession } : {}),
     ...(cliWriterTopology(entry) === 'shared' ? { executionHost: 'shared' as const } : {}),
     ...(entry.providerSessionOnly ? { providerSessionOnly: true } : {}),

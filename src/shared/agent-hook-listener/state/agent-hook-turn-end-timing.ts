@@ -4,6 +4,7 @@ import { readString } from '../tool-input-preview'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
 import { agentMainAgentVerdict } from '../../agent-status/lifecycle/agent-main-agent-verdict'
 import { agentReportsStopHookContinuation } from '../../agent-status/lifecycle/agent-stop-hook-continuation'
+import { isSessionBoundaryEventName } from '../../agent-status/lifecycle/hook-lead-turn-state'
 import {
   pickHostTurnEnd,
   type HostTurnEndFacts
@@ -73,6 +74,15 @@ function resolveOwner(
 }
 
 /** Shared host turn-end derivation: native opaque keys or prompt openers advance turns; unused live root ends or verified Stop continuations mint. Same-turn repeats are duplicates only with native keys plus continuation support; ambiguous ends never mint. Replays/retries/reminders restate the current done segment. */
+/** A completed or newly opened turn clears a boundary stamp the restatement carried. */
+function clearBoundary(record: HostTurnRecord): HostTurnRecord {
+  if (record.boundary === undefined) {
+    return record
+  }
+  const { boundary: _boundary, ...rest } = record
+  return rest
+}
+
 export function reduceHostTurnEnd(
   previous: TurnEndTimingRow | undefined,
   event: AgentHookEventPayload,
@@ -85,13 +95,20 @@ export function reduceHostTurnEnd(
   if (!canMint || event.isReplay === true || event.turnEndDisposition !== undefined) {
     const shownWithoutEnd =
       previous?.payload.state === 'done' && previous.turnEndDisposition === undefined
+    // A replayed or unadmitted session boundary still restates another session's turn; keep the stamp durable.
+    const hostTurn: HostTurnRecord | undefined =
+      previous?.hostTurn &&
+      event.payload.sessionBoundary === true &&
+      isSessionBoundaryEventName(event.hookEventName)
+        ? { ...previous.hostTurn, boundary: true }
+        : previous?.hostTurn
     return {
       ...(done
         ? event.turnEndDisposition !== undefined && !shownWithoutEnd
           ? pickHostTurnEnd(event)
           : shown
         : {}),
-      ...(previous?.hostTurn ? { hostTurn: previous.hostTurn } : {})
+      ...(hostTurn ? { hostTurn } : {})
     }
   }
   let record = previous?.hostTurn
@@ -111,8 +128,16 @@ export function reduceHostTurnEnd(
       isNewTurnEvent(source, event.hookEventName) &&
       event.payload.sessionBoundary !== true
     ) {
-      record = { ...record, currentTurnKey: `opened:${at}` }
+      record = { ...clearBoundary(record), currentTurnKey: `opened:${at}` }
     }
+  }
+  // Only a session start/end restates another session's turn; Claude PostCompact stays adoptable.
+  if (
+    record &&
+    event.payload.sessionBoundary === true &&
+    isSessionBoundaryEventName(event.hookEventName)
+  ) {
+    record = { ...record, boundary: true }
   }
   const kept = record ? { hostTurn: record } : {}
   if (!done) {
@@ -130,7 +155,7 @@ export function reduceHostTurnEnd(
       endsTurnByCancellation(event)
     ) {
       const completed = { turnKey: record.currentTurnKey, endedAt: at }
-      return { ...shown, hostTurn: { ...record, completed } }
+      return { ...shown, hostTurn: { ...clearBoundary(record), completed } }
     }
     return { ...shown, ...kept }
   }
@@ -141,16 +166,17 @@ export function reduceHostTurnEnd(
     return {
       turnEndedAt: endedAt,
       turnEndDisposition: 'identified',
-      hostTurn: { ...record, completed: { turnKey: record.currentTurnKey, endedAt } }
+      hostTurn: { ...clearBoundary(record), completed: { turnKey: record.currentTurnKey, endedAt } }
     }
   }
   // With native identity and continuation support, an unflagged same-turn Stop is a duplicate.
+  const ended = record ? { hostTurn: clearBoundary(record) } : {}
   if (completed && sameTurn && event.nativeTurnKey && agentReportsStopHookContinuation(source)) {
-    return { turnEndedAt: completed.endedAt, turnEndDisposition: 'identified', ...kept }
+    return { turnEndedAt: completed.endedAt, turnEndDisposition: 'identified', ...ended }
   }
   return {
     ...(shown.turnEndedAt !== undefined ? { turnEndedAt: shown.turnEndedAt } : {}),
     turnEndDisposition: 'ambiguous',
-    ...kept
+    ...ended
   }
 }

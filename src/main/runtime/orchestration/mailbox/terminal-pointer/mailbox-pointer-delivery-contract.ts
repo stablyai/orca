@@ -41,6 +41,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   redriveMailbox: (mailboxHandle: string, reservedTypes?: ReadonlySet<string>) => void
+  /** Mail arrived while this terminal was not taking input: retry eligibility on a bounded schedule. */
+  armInputProbe?: (ptyId: string, handle: string, reservedTypes?: ReadonlySet<string>) => void
 } & OrchestrationPointerPty
 
 /** How delivery writes a pointer into its PTY and times the Enter after it. */
@@ -60,4 +62,10 @@ export type OrchestrationPointerPty = {
   readTypedInputRevision?: (ptyId: string) => number
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
   armDeliveryRecheck?: (ptyId: string) => void
+  /** A pointer write was refused, so a delivery-only idle adoption must be rolled back. */
+  onPointerWriteRefused?: (ptyId: string) => void
+  /** A pointer write was accepted, so the delivery-only idle can be kept for good. */
+  onPointerWriteAccepted?: (ptyId: string) => void
+  /** A pointer write settled without proof either way; the flight is released but delivery is unconfirmed. */
+  onPointerWriteAmbiguous?: (ptyId: string) => void
 } & OrchestrationPointerSubmitCheck

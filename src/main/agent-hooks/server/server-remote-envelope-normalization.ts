@@ -62,6 +62,7 @@ export type RemoteAgentStatusEnvelope = {
   isReplay?: boolean
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
+  turnEndCarried?: unknown
   /** Fields shed to fit the relay frame; validate before restoration. */
   shedFields?: unknown
   claudeRunningNonAgentTask?: unknown
@@ -83,6 +84,8 @@ export type RemoteEnvelopeFields = {
   continuesFromSession?: string
   /** The execution host's turn-end facts, validated. */
   hostTurnEnd: HostTurnEndFacts
+  /** The relay's retained turn end is carried from a session boundary or another turn key. */
+  turnEndCarried?: true
   compactTrigger?: 'manual' | 'auto'
   worktreeId?: string
   promptInteractionKey?: string
@@ -153,6 +156,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   continuesFromSession?: unknown
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
+  turnEndCarried?: unknown
   compactTrigger?: unknown
   worktreeId?: string
   promptInteractionKey?: string
@@ -212,6 +216,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
         ? { turnEndDisposition: envelope.turnEndDisposition }
         : {})
     },
+    ...(envelope.turnEndCarried === true ? { turnEndCarried: true as const } : {}),
     compactTrigger:
       source === 'claude' &&
       (envelope.compactTrigger === 'manual' || envelope.compactTrigger === 'auto')
