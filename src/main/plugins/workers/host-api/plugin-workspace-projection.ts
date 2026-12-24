@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { StructuredHostStatus } from '../../../../shared/agent-hook-listener/listener-event'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -62,6 +63,8 @@ export type PluginAgentStatusRow = {
   agentType?: string
   stateStartedAt: number
   providerSessionOnly?: boolean
+  structuredHost?: StructuredHostStatus
+  restoredUnconfirmed?: boolean
   /** The SSH connection the pane runs on; null or absent on this machine. */
   connectionId?: string | null
   /** The agent's own session, which a resume names. */
@@ -173,7 +176,8 @@ export function projectPluginWorkspaceAgents(
   worktreeId: string,
   terminals: readonly PluginWorkspaceTerminal[],
   rows: readonly PluginAgentStatusRow[],
-  readTaskTitles: () => ReadonlyMap<string, string> = () => new Map()
+  readTaskTitles: () => ReadonlyMap<string, string> = () => new Map(),
+  queueIdForAgent?: (row: PluginAgentStatusRow) => string | undefined
 ) {
   const listed = rows
     .filter((row) => row.worktreeId === worktreeId && row.providerSessionOnly !== true)
@@ -183,6 +187,7 @@ export function projectPluginWorkspaceAgents(
   return listed.map((row) => {
     const terminal = terminalForPane(terminals, row)
     const taskTitle = taskTitles.get(row.paneKey)
+    const orcaSessionId = queueIdForAgent?.(row)
     return {
       terminalId: terminal?.id ?? null,
       title: terminal?.title ?? null,
@@ -190,6 +195,7 @@ export function projectPluginWorkspaceAgents(
       state: row.state,
       stateStartedAt: row.stateStartedAt,
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
+      ...(orcaSessionId ? { orcaSessionId } : {}),
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:
         taskTitle === undefined

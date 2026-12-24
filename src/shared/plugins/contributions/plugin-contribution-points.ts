@@ -23,6 +23,7 @@ import {
   pluginEventContributionSchema
 } from './plugin-event-contribution'
 import { PLUGIN_HOOK_LIMIT, pluginHookContributionSchema } from './plugin-hook-contribution'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import {
   PLUGIN_FONT_LIMIT,
   PLUGIN_FONTS_SINCE,
@@ -158,7 +159,7 @@ export const pluginContributesFields = {
   events: contributionList(
     pluginEventContributionSchema,
     PLUGIN_EVENT_SUBSCRIPTION_LIMIT,
-    'Events delivered to the plugin worker.',
+    `Events delivered to the plugin worker. A sixth entry requires Orca ${PLUGIN_HOST_API_1_11_SINCE} or later, even if an event name repeats.`,
     V1
   ),
   hooks: contributionList(

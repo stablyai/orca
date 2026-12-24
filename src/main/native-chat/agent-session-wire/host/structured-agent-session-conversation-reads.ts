@@ -41,7 +41,10 @@ import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-ru
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
   sessions: Map<string, StructuredAgentSessionHostSession> &
-    Pick<StructuredAgentSessionConversations, 'observeConversationPublications'>
+    Pick<
+      StructuredAgentSessionConversations,
+      'observeConversationPublications' | 'observeQueueChanges'
+    >
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
   clientDelivery: Pick<
@@ -97,6 +100,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
+    observeQueueChanges: (listener: (sessionId: string) => void) =>
+      context().sessions.observeQueueChanges(listener),
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()

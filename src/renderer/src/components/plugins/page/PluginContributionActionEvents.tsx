@@ -37,6 +37,11 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
         'auto.components.settings.PluginContributionActionEvents.workspaceChanged',
         'When you switch workspace or its terminals change'
       )
+    case 'chat.queue.changed':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.chatQueueChanged',
+        'When a chat’s message queue changes'
+      )
     case 'editor.typography.changed':
       return t(
         'auto.components.settings.PluginContributionActionEvents.editorTypographyChanged',
