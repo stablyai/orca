@@ -355,6 +355,8 @@
       "moveToWindow": "Pencereye Taşı",
       "showWindow": "Pencereyi Göster",
       "mainWindow": "Ana Pencere",
+      "andMore_one": "ve {{count}} tane daha",
+      "andMore_other": "ve {{count}} tane daha",
       "moveBackToMainWindow": "Ana Pencereye Taşı",
       "moveAllBackToMainWindow": "{{count}} Öğenin Tümünü Ana Pencereye Taşı",
       "moveCountBackToMainWindow": "{{count}} Öğeyi Ana Pencereye Taşı",
@@ -34830,6 +34832,7 @@
       "notFound": "Bot artık kullanılabilir değil.",
       "failed": "Bot yeni pencerede açılamadı.",
       "moveBackFailed": "Bot ana pencereye geri taşınamadı.",
+      "openItemsInNewWindow": "{{count}} Öğeyi Yeni Pencerede Aç",
       "openCountInNewWindow_one": "{{count}} Botu Yeni Pencerede Aç",
       "openCountInNewWindow_other": "{{count}} Botu Yeni Pencerede Aç"
     },
