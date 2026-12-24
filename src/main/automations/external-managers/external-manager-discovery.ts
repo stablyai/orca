@@ -19,14 +19,11 @@ import {
 } from './external-manager-local-command'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const OPENCLAW_JOBS_FILE = join(homedir(), '.openclaw', 'cron', 'jobs.json')
 const PROVIDER_LABELS: Record<ExternalAutomationProvider, string> = {
   openclaw: 'OpenClaw'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 type LocalOpenClawJobs = { jobs: unknown[]; error: string | null }
@@ -38,7 +35,7 @@ function parseOpenClawJobList(stdout: string): LocalOpenClawJobs {
   } catch {
     parsed = null
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed.jobs)) {
+  if (!isPlainRecord(parsed) || !Array.isArray(parsed.jobs)) {
     throw new Error(OPENCLAW_AUTOMATION_FAILURE_COPY.invalidInventory)
   }
   return {
@@ -76,7 +73,7 @@ async function readLocalOpenClawJobs(available: boolean): Promise<LocalOpenClawJ
       return { jobs: [], error }
     }
     const parsed: unknown = JSON.parse(await readFile(OPENCLAW_JOBS_FILE, 'utf-8'))
-    return { jobs: isRecord(parsed) && Array.isArray(parsed.jobs) ? parsed.jobs : [], error }
+    return { jobs: isPlainRecord(parsed) && Array.isArray(parsed.jobs) ? parsed.jobs : [], error }
   } catch (cause) {
     return { jobs: [], error: error ?? describeExternalManagerFailure(cause) }
   }
@@ -85,7 +82,7 @@ async function readLocalOpenClawJobs(available: boolean): Promise<LocalOpenClawJ
 export async function listLocalManager(
   provider: ExternalAutomationProvider
 ): Promise<ExternalAutomationManager | null> {
-  const available = await isExternalAutomationCommandOnPath(provider)
+  const available = await isExternalAutomationCommandOnPath(provider).catch(() => false)
   const { jobs, error: readError } = await readLocalOpenClawJobs(available)
   if (!available && jobs.length === 0 && !readError) {
     return null

@@ -250,7 +250,7 @@ export function modelWaitText(projection: WorkerProjection | null | undefined): 
     return undefined
   }
   const after = wait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'
-  return `no model output${sinceIso(wait.since)}${after} (likely stuck waiting on the model provider)`
+  return `no model output${sinceIso(wait.since)}${after}`
 }
 
 function lastActivity(projection: WorkerProjection | null | undefined): string | undefined {

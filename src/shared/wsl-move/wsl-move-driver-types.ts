@@ -10,6 +10,7 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
@@ -126,6 +127,10 @@ export type WslMoveRefusal = {
   detail?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
+  terminalNames?: string[]
+  /** With `exit_other_daemon`. */
+  otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
   refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
 }
