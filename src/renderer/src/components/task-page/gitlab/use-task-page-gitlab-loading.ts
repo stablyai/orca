@@ -1,7 +1,6 @@
+import { mergeGitLabTaskRows } from './merge-gitlab-task-rows'
 import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
 import { useEffect, useRef } from 'react'
-import { translate } from '@/i18n/i18n'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { GITLAB_WEB_RPC_METHODS } from '@/web/preload-api/gitlab/web-gitlab-routes'
@@ -15,7 +14,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { isGitLabIssueFilter, isGitLabMRFilter } from '../task-page-source-context'
-import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
+import { gitLabRepoKey, gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
 import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-loading'
 
 // Leave headroom below the runtime RPC foreground concurrency of eight for sidebar and other callers.
@@ -68,7 +67,11 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabItems,
     setGitlabLoading,
     setGitlabError,
-    gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce },
+    gitlabReloads: {
+      user: gitlabRefreshNonce,
+      itemsChanged: gitlabItemsChangedNonce,
+      changedRepos
+    },
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
@@ -97,6 +100,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   // Whether the last pass showed GitLab: only leaving it spends an entry, not a pass that never showed it.
   const shownRef = useRef(false)
   const lastItemsChangedRef = useRef(gitlabItemsChangedNonce)
+  // An interrupted pass must retry every edit since the last committed list.
+  const settledChange = useRef(gitlabItemsChangedNonce)
+  const fullLoadPending = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
@@ -143,7 +149,22 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     // Exclude folder workspaces without project remotes; read each repo on the host holding its GitLab sign-in.
-    const eligibleRepos = selectedRepos
+    const scoped =
+      itemsChanged &&
+      !userRefresh &&
+      !fullLoadPending.current &&
+      gitlabListQueryKey === currentListQueryKey
+    const eligibleRepos = scoped
+      ? selectedRepos.filter(
+          (repo) =>
+            (changedRepos?.get(gitLabRepoKey(repo.id, getRepoExecutionHostId(repo))) ?? 0) >
+            settledChange.current
+        )
+      : selectedRepos
+    if (scoped && !eligibleRepos.length) {
+      return
+    }
+    fullLoadPending.current = !scoped
     if (eligibleRepos.length === 0) {
       // An entry with nothing to read is spent, so a repo arriving later is no user act.
       enteredRef.current = false
@@ -163,7 +184,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     }
     const userAct = userRefresh || settledIntentRef.current !== intent
     const wake =
-      userRefresh || (userAct && eligibleRepos.length === 1) ? { wakeWslDistro: true } : {}
+      userRefresh || (!scoped && userAct && eligibleRepos.length === 1)
+        ? { wakeWslDistro: true }
+        : {}
     // One answer per runtime and capability for this refresh, so N projects on one server probe it once.
     const capabilityChecks: GitLabCapabilityChecks = new Map()
     setGitlabLoading(true)
@@ -227,7 +250,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
                 }
               })
           }
-    recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
+    if (!scoped) {
+      recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
+    }
     const isOnUnreachableHost = (repo: Repo): boolean => {
       const hostId = getTaskPageRepoSourceContext(repo, 'gitlab')?.hostId
       return hostId !== undefined && unreachableTaskSourceHostIds.has(hostId)
@@ -250,39 +275,14 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
         if (stale) {
           return
         }
-        const merged: GitLabWorkItem[] = []
-        const errs: string[] = []
-        for (const [index, r] of results.entries()) {
-          const repo = eligibleRepos[index]
-          // Why the host: a twin's two rows share the id, so only the stamp names the row that answered.
-          const repoHostId = getRepoExecutionHostId(repo)
-          if (r.status !== 'fulfilled' || r.value.error) {
-            merged.push(
-              ...keptItems.filter((i) => i.repoId === repo.id && i.repoHostId === repoHostId)
-            )
-          }
-          if (r.status !== 'fulfilled') {
-            errs.push(
-              readIpcErrorDetail(r.reason) ??
-                translate(
-                  'auto.components.TaskPage.gitlabLoadFailed',
-                  'Could not load GitLab work items. Refresh to try again.'
-                )
-            )
-            continue
-          }
-          for (const item of r.value.items) {
-            merged.push({
-              ...item,
-              repoId: repo.id,
-              repoHostId
-            })
-          }
-          if (r.value.error) {
-            errs.push(r.value.error.message)
-          }
-        }
-        merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+        fullLoadPending.current = false
+        settledChange.current = gitlabItemsChangedNonce
+        const { merged, errs } = mergeGitLabTaskRows(
+          selectedRepos,
+          eligibleRepos,
+          results,
+          keptItems
+        )
         setGitlabItems(merged)
         setGitlabListQueryKey(currentListQueryKey)
         // Show failures only when no usable rows remain; mixed selections may include non-GitLab repos.
