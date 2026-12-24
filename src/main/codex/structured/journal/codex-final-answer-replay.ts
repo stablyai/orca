@@ -4,8 +4,11 @@ import { readCodexItemStreamRecord } from '../items/codex-structured-item-stream
 import { codexMessageBlocks } from '../items/codex-structured-item-translation'
 import { codexTurnItemKey, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
-import type { CodexOpenTextItemsStore, OpenCodexTextItem } from './codex-open-text-items'
-import type { CodexJournalTranslationAdmission } from './codex-structured-journal-contracts'
+import type { CodexOpenTextItemsStore } from './codex-open-text-items'
+import type {
+  CodexJournalTranslationAdmission,
+  OpenCodexTextItem
+} from './codex-structured-journal-contracts'
 
 type Notification = Extract<CodexStructuredSessionEvent, { type: 'notification' }>
 

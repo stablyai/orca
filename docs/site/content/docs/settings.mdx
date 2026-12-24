@@ -1,9 +1,36 @@
 ---
 title: Settings reference
 description: 'Complete reference to every Orca Settings pane: updates, appearance, chat, terminal, agents, MCP servers, browser, voice, SSH, plugins, and shortcuts.'
+keywords: ['settings', 'preferences', 'keyboard shortcuts', 'keybindings', 'theme', 'appearance']
 ---
 
 Settings are grouped into panes. Everything here is searchable with `Cmd-,` then typing a keyword. Feature pages in these docs link directly to the relevant pane.
+
+## Settings file
+
+Orca keeps your portable preferences in `~/.orca/settings.json`: theme, language, fonts, terminal, editor, diff, tab, confirmation, and chat options. Put the file in your dotfiles or sync it to use the same preferences on every computer.
+
+This is rolling out gradually. If **Settings → General** doesn't show `settings.json` at the bottom, your copy of Orca doesn't use the file yet.
+
+```json
+{
+  // Comments and trailing commas are fine.
+  "theme": "dark",
+  "terminalFontSize": 14,
+  "diffDefaultView": "side-by-side"
+}
+```
+
+- **Changes go both ways.** Changing a preference in Settings updates its line and keeps your comments and order. Editing the file applies while Orca is running.
+- **A missing line means Orca's default.** Orca creates the file the first time a preference differs from its default.
+- **Existing preferences move over by themselves.** When a file is already there, its values win and Orca adds the preferences it lacks.
+- **Symlinks work.** Orca saves through the link and keeps it.
+- **Problems never lose settings.** If the file is empty, has a mistake or is read-only, Orca keeps your last preferences on this computer and saves new changes to the file once it can. The `settings.json` footer at the bottom of **Settings → General** shows what is wrong.
+- **Some settings stay on this computer**: accounts, secrets, folders, commands, environment variables, permissions, and experimental features. Orca ignores them in the file.
+
+Keyboard shortcuts live beside it in `~/.orca/keybindings.json`.
+
+If you go back to an Orca version without the settings file, it starts from your latest preferences but does not update the file. After you upgrade again, the file's values win.
 
 ## General
 
@@ -31,6 +58,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 
 ## Appearance
 
+- **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - Font family for UI; editor font is opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - Editor minimap toggle.
@@ -82,6 +110,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Installed agents — enable or disable detected CLIs so launch menus only show the ones you want to use.
 - **Default agent** — under **New agents**, choose Auto, Blank Terminal, or an installed agent for new sessions on the selected host.
 - **Check for agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
+- **Agent CLI auto-updates** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
 - **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
 - **Folder trust** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
@@ -186,6 +215,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 ## Shortcuts
 
 - Full keymap — every binding remappable.
+- **Terminal shortcuts** — choose **Orca first** (default) so Orca app shortcuts such as Toggle Sidebar (`Cmd+B` on macOS, `Ctrl+B` on Windows / Linux) stay active inside terminals, or **Terminal first** so shell and TUI chords such as tmux's `Ctrl+B` prefix take precedence. Some shortcuts, such as copy and pane navigation, stay active under either policy; remap any that a TUI needs.
 - Toggle Sleeping Workspaces ships unbound; assign it here if you want a direct shortcut for the sidebar sleeping-worktree filter.
 - **Toggle Child Workspaces** ships unbound; assign it here to show or hide a parent worktree's nested children, the same as clicking its **N children** chip. It targets the hovered worktree, or the active one when nothing is hovered.
 - **Toggle Workspace Board** ships unbound; assign it here to open or close the Workspace Board with one shortcut. Existing bindings for `workspace.openBoard` continue to work.

@@ -41,6 +41,8 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** Every ssh_config key in order when there are several; read it through targetIdentityFiles. */
+  identityFiles?: string[]
   /** True when ssh_config set IdentityFile none with no explicit key path. */
   identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
@@ -81,6 +83,8 @@ export type SshTarget = {
   remoteRuntimeResolution?: SshRemoteRuntimeResolution
   /** Main-owned registration incarnation fences automation reuse after create/re-create/re-adopt; connect state never advances it. */
   generation?: number
+  /** Confirmed local cleanup may outlive its project, but never a new target registration. */
+  pendingWorkspaceCleanup?: { generation: number; worktreeIds: string[] }
   /** Main-owned provisioning intent; never fall back to a relay while it exists. */
   orcadProvisioning?: OrcadSshProvisioningIntent
   /** Main-owned: managed orcad can't run on this host; retried once this app version changes. */
@@ -105,6 +109,7 @@ export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'
@@ -385,7 +390,7 @@ export function isLiveSshPtyLease(lease: Pick<SshRemotePtyLease, 'state'>): bool
   return lease.state === 'attached' || lease.state === 'detached'
 }
 
-/** Expired means lost client route, never proven remote exit (ssh-execution-boundary.md).
+/** Expired means lost client route, never proven remote exit (docs/agents-md-refs/ssh-execution-boundary.md).
  * Superseded/recycled marks prove this route unusable; unmarked orphans may reattach to discover whether the shell survived. */
 export function sshRemotePtyLeaseAllowsReattach(
   lease: Pick<SshRemotePtyLease, 'state' | 'supersededBy' | 'relayIdRecycled'>
@@ -431,7 +436,5 @@ export type DetectedPort = {
 }
 
 /** Main maps terminal-advertised URLs onto relay scan rows for IPC/UI. */
-export type EnrichedDetectedPort = DetectedPort & {
-  advertisedUrl?: string
-  advertisedProtocol?: 'http' | 'https'
-}
+export type EnrichedDetectedPort = DetectedPort &
+  Pick<PortForwardEntry, 'advertisedUrl' | 'advertisedProtocol'>

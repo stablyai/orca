@@ -30,6 +30,19 @@ export type CodexActiveJournalItem = {
   startedAt?: number
 }
 
+export type OpenCodexTextItem = {
+  threadId: string
+  turnId: string | null
+  itemId: string
+  type: string
+  identity: AgentJournalItemIdentity
+  persisted: boolean
+  /** Until then the item replaces nothing: a stop or failed retry keeps the earlier draft. */
+  hasText: boolean
+  /** Open when Codex announced a retry; discarded once the next attempt produces output. */
+  abandoned: boolean
+}
+
 export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */

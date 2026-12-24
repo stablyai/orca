@@ -43,13 +43,14 @@ function finishedCommandLineLength(
 ): number {
   // Include config that Windows-checkout routing may add after chunking.
   const budgetArgs = options.wslDistro ? [...WINDOWS_CHECKOUT_GIT_CONFIG_ARGS, ...args] : [...args]
-  // Measure the longer fenced form that buffered login-shell reads spawn.
+  // Measure the longer fenced form that buffered login-shell reads spawn, skipping PATH I/O.
   const resolved = resolveGitCommandWithoutProbe(
     budgetArgs,
     {
       cwd: worktreePath,
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
     },
+    true,
     true
   )
   return commandLineLength([resolved.binary, ...resolved.args])

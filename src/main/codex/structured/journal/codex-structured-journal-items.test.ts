@@ -316,6 +316,29 @@ it('discards explicit-retry drafts once the next attempt streams, reusing their 
   expect(exhaustedRows[0]![1]).toContain('Partial reply')
 })
 
+it('keeps the partial reply when a retry is stopped before it writes a reply', () => {
+  for (const announced of [true, false]) {
+    for (const attempt of ['empty reply', 'reasoning'] as const) {
+      const rec = textTurnRecorder()
+      rec.message('item/started', 'draft')
+      rec.delta('draft', 'Partial reply')
+      rec.translator.flush()
+      if (announced) {
+        rec.send('error', { willRetry: true, error: { message: 'Reconnecting... 1/5' } })
+      }
+      if (attempt === 'reasoning') {
+        rec.send('item/started', { item: { type: 'reasoning', id: 'think', summary: [] } })
+        rec.send('item/reasoning/summaryTextDelta', { itemId: 'think', delta: 'Thinking' })
+      }
+      rec.message('item/started', 'retry')
+      expect(rec.completeTurn('interrupted')).toEqual([
+        ['codex:t:turn-1:1', expect.stringContaining('Partial reply')]
+      ])
+      expect(rec.tombstones).toEqual([])
+    }
+  }
+})
+
 it('discards a draft a silent retry supersedes, but never across a steer or for an async message', () => {
   for (const replacement of ['started', 'delta-only'] as const) {
     const rec = textTurnRecorder()
@@ -381,16 +404,18 @@ it('revises the original stream in place when the completion has a new id and no
   rec.delta('stream', 'Next answer')
   rec.message('item/completed', 'final-2', 'Next answer')
 
-  // With no renderable replacement, the normal superseded-draft cleanup still applies.
+  // An empty completion under a new ID must not erase the only text from this attempt.
   rec.message('item/started', 'stream')
   rec.delta('stream', 'Unfinished')
   rec.translator.flush()
   rec.message('item/completed', 'empty')
-  expect(rec.tombstones).toEqual(['codex:t:turn-1:4'])
+  expect(rec.tombstones).toEqual([])
+  expect(rec.rows.get('codex:t:turn-1:4')).toContain('Unfinished')
   expect(rec.completeTurn()).toEqual([
     ['codex:t:turn-1:1', expect.stringContaining('Corrected answer')],
     ['codex:t:turn-1:2', expect.stringContaining('Async update')],
-    ['codex:t:turn-1:3', expect.stringContaining('Next answer')]
+    ['codex:t:turn-1:3', expect.stringContaining('Next answer')],
+    ['codex:t:turn-1:4', expect.stringContaining('Unfinished')]
   ])
 })
 

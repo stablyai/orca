@@ -20,6 +20,10 @@ import {
   withoutPoppedOutAncestorMap,
   withoutPoppedOutWorktrees
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
@@ -61,6 +65,7 @@ export type VisibleWorktreeOptions = {
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
   /** Host identities listed under their bot instead of their project; not a filter, so muting and filter counts ignore it. */
   botListedWorktreeIdentities?: ReadonlySet<string>
+  relayedWslCopies?: RelayedWslCopies
   /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
@@ -128,7 +133,7 @@ export function computeVisibleWorktrees(
     : (worktree: Worktree) => worktree.id
   const resolveHostId = (worktree: Worktree): ExecutionHostId =>
     getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
-  return selectVisibleSidebarWorktrees({
+  const visible = selectVisibleSidebarWorktrees({
     rows: withoutPoppedOutWorktrees(
       withoutCompanionTaskFolderWorktrees(
         withoutBotListedWorktrees(
@@ -162,6 +167,7 @@ export function computeVisibleWorktrees(
     preserveLineageParentOrder: opts.preserveLineageParentOrder,
     forcedVisibleWorktreeIds: opts.forcedVisibleWorktreeIds
   })
+  return withoutRelayedWslCopies(visible, getWorktreeHostIdentity, opts.relayedWslCopies)
 }
 
 export function computeVisibleWorktreeIds(
