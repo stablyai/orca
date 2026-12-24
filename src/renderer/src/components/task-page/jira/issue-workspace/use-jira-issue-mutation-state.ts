@@ -36,7 +36,7 @@ export function useJiraIssueMutationState({
   const applyPatch = useEffectEvent(
     (
       patch: Partial<JiraIssue>,
-      _rollback: boolean,
+      rollback: boolean,
       statusSettled: boolean,
       commentsChanged: boolean,
       previous = displayed
@@ -48,11 +48,12 @@ export function useJiraIssueMutationState({
         editedFieldsRef.current.add(field)
       }
       setFullIssue((current) => (current ? { ...current, ...patch } : current))
-      const title = patch.title
+      // A refused save keeps the typed text, so it can be retried or copied.
+      const title = rollback ? undefined : patch.title
       if (title !== undefined) {
         setTitleDraft((draft) => (draft === previous.title ? title : draft))
       }
-      const labels = patch.labels
+      const labels = rollback ? undefined : patch.labels
       if (labels !== undefined) {
         setLabelsDraft((draft) =>
           draft === previous.labels.join(', ') ? labels.join(', ') : draft

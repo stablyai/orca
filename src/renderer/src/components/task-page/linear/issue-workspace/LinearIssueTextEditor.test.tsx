@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useLinearIssuePublication } from '@/lib/work-items/linear/useLinearIssuePublication'
+import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { referenceLinearIssue } from '@/components/sidebar/workspace-card/review/workspace-reference-fixtures.test-support'
 import { LinearIssueTextEditor } from './LinearIssueTextEditor'
@@ -79,3 +81,47 @@ it("saves typed text on a new issue even when it matches the previous issue's te
     ['issue-b', { description: '- one' }]
   ])
 })
+
+const openedIssue = referenceLinearIssue({ id: 'refused', description: '* one' })
+function OpenedIssue() {
+  const { issue } = useLinearIssuePublication(openedIssue, defaultScopeSource(null))
+  return (
+    <TooltipProvider>
+      {issue ? <LinearIssueTextEditor issue={issue} fields="description" /> : null}
+    </TooltipProvider>
+  )
+}
+
+it.each(['stays open', 'is closed before the answer'])(
+  'keeps refused text for a retry when the issue %s',
+  async (page) => {
+    let refuse: () => void = () => {}
+    vi.mocked(linearUpdateIssue).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve({ ok: false, error: 'No permission' })
+        })
+    )
+    const first = render(<OpenedIssue />)
+    act(() => {
+      descriptionBox().editor.commands.insertContentAt(3, 'typed ')
+    })
+    await clickInAndOut()
+    if (page !== 'stays open') {
+      first.unmount()
+    }
+    await act(async () => refuse())
+    if (page !== 'stays open') {
+      render(<OpenedIssue />)
+    }
+    expect(descriptionBox().textContent).toBe('typed one')
+
+    await clickInAndOut()
+    expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, id, updates]) => [id, updates])).toEqual(
+      [
+        ['refused', { description: '- typed one' }],
+        ['refused', { description: '- typed one' }]
+      ]
+    )
+  }
+)
