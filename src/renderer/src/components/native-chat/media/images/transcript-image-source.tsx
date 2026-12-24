@@ -1,5 +1,5 @@
 import { Image as ImageIcon } from 'lucide-react'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatViewedImage } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   getLocalImageCacheKey,
   useLocalImageSrcResult
@@ -13,7 +13,7 @@ import {
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
 
-export type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
+export type ImageRef = NativeChatViewedImage
 
 // Roles do not prove who chose an auto-loaded path; main must validate local images by real file type.
 export const TRANSCRIPT_IMAGE_ACCESS = chatImageAccess()

@@ -112,7 +112,7 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
   ).toBe(false)
 })
 
-it('shows the newest picture a file read returned, named after a file this computer lacks', async () => {
+it('keeps each file a read named, with the newest picture it returned as the fallback', async () => {
   const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OPENCODE_ACP_DIALECT })
   lane.openPrompt('p', 1)
   const call = (toolCallId: string, fields: object, ...images: Buffer[]): NativeChatToolCallBlock =>
@@ -140,19 +140,23 @@ it('shows the newest picture a file read returned, named after a file this compu
   })
   const shot = call('shot', { title: 'Screenshot' }, GIF)
   const [shotPath] = shot.outputImagePaths ?? []
-  const [own, diagram, ...others] = nativeChatToolRunViewedImages([
+  const images = nativeChatToolRunViewedImages([
     shot,
-    call('reread', read(shotPath!), PNG),
+    call('own', read(shotPath!), GIF),
     call('first', read('/agent-host/diagram.png'), GIF),
     call('latest', read('/agent-host/diagram.png'), PNG),
-    call('unchanged', read('/agent-host/diagram.png'))
+    call('unchanged', read('/agent-host/diagram.png')),
+    call('twin', read('/agent-host/copy.png'), PNG)
   ])
-  expect(others).toEqual([])
-  // A tool's own image keeps its slot, whatever a later read of that file returned.
-  expect(own).toEqual({ type: 'image-ref', path: shotPath })
-  expect(diagram?.alt).toBe('diagram.png')
-  await store.whenWritten(diagram!.path!)
-  expect((await readFile(diagram!.path!)).equals(PNG)).toBe(true)
+  const saved = images[1]?.fallbackPath
+  // Two files with the same bytes stay two images, each under its own name.
+  expect(images).toEqual([
+    { type: 'image-ref', path: shotPath },
+    { type: 'image-ref', path: '/agent-host/diagram.png', fallbackPath: saved },
+    { type: 'image-ref', path: '/agent-host/copy.png', fallbackPath: saved }
+  ])
+  await Promise.all([shotPath!, saved!].map((path) => store.whenWritten(path)))
+  expect((await readFile(saved!)).equals(PNG)).toBe(true)
 })
 
 it('keeps one saved image in the first read slot when the file path arrives after the pixels', async () => {
@@ -180,11 +184,7 @@ it('keeps one saved image in the first read slot when the file path arrives afte
       },
       {
         type: 'content',
-        content: {
-          type: 'image',
-          mimeType: 'image/gif',
-          data: GIF.toString('base64')
-        }
+        content: { type: 'image', mimeType: 'image/gif', data: GIF.toString('base64') }
       }
     ]
   })
@@ -215,7 +215,7 @@ it('keeps one saved image in the first read slot when the file path arrives afte
     structuredAgentSessionToolCallBlock(saved, 'split')
   ]
   expect(nativeChatToolRunViewedImages(blocks)).toEqual([
-    { type: 'image-ref', path: paths[0], alt: 'gone.png' },
+    { type: 'image-ref', path: source, fallbackPath: paths[0] },
     { type: 'image-ref', path: '/images/other.png' }
   ])
 })

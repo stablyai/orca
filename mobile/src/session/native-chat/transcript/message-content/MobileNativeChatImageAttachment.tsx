@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
 import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
-import type { NativeChatImageRefBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatViewedImage } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   MobileNativeChatImageRowContext,
   MobileNativeChatRowOverlaysContext,
@@ -26,7 +26,7 @@ export function ImageAttachment({
   onLongPress,
   allowRemote = false
 }: {
-  block: NativeChatImageRefBlock
+  block: NativeChatViewedImage
   fontScale: number
   onLongPress?: () => void
   allowRemote?: boolean
@@ -69,7 +69,7 @@ function ImageAttachmentContent({
   fontScale,
   onLongPress
 }: {
-  block: NativeChatImageRefBlock
+  block: NativeChatViewedImage
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
@@ -87,6 +87,7 @@ function ImageAttachmentContent({
     !renderable && imageSource && block.path && !isRenderableImageUri(block.path)
       ? block.path
       : null
+  const { fallbackPath } = block
   const [hostRead, setHostRead] = useState<HostRead | null>(null)
   useEffect(() => {
     if (!imageSource || !hostPath) {
@@ -94,13 +95,18 @@ function ImageAttachmentContent({
     }
     const unmounted = new AbortController()
     const connectedAt = imageSource.client.getLastConnectedAt()
-    void readHostChatImage(imageSource, hostPath, unmounted.signal).then((uri) => {
+    const readHost = async (): Promise<void> => {
+      let uri = await readHostChatImage(imageSource, hostPath, unmounted.signal)
+      if (uri === null && fallbackPath) {
+        uri = await readHostChatImage(imageSource, fallbackPath, unmounted.signal)
+      }
       if (!unmounted.signal.aborted) {
         setHostRead({ source: imageSource, path: hostPath, round, uri, connectedAt })
       }
-    })
+    }
+    void readHost()
     return () => unmounted.abort()
-  }, [imageSource, hostPath, round])
+  }, [imageSource, hostPath, fallbackPath, round])
   const read =
     hostPath &&
     hostRead?.path === hostPath &&
