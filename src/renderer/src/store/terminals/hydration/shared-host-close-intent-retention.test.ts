@@ -14,6 +14,7 @@ import type { KnownRuntimeEnvironment } from '../../../../../shared/remote-runti
 const PAIRED = 'paired-server'
 const SHARED = 'shared-agent-host'
 const GONE = 'removed-server'
+const RELAYED = 'relayed-wsl:paired-server:wsl%3AUbuntu'
 
 const PAIRED_ENVIRONMENT: KnownRuntimeEnvironment = {
   id: PAIRED,
@@ -80,6 +81,47 @@ afterEach(() => {
   uninstall = () => {}
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
+})
+
+describe("a relayed WSL host's held closes", () => {
+  const paired = (pairingRevision: number, hostKeyFingerprint: string) => ({
+    ...PAIRED_ENVIRONMENT,
+    pairingRevision,
+    hostKeyFingerprint
+  })
+
+  async function hydrateRelayedClose() {
+    await listShared(Promise.resolve({ hosts: [], sharing: true, requests: [] }))
+    useAppStore.setState({
+      runtimeEnvironmentCatalogHydrated: true,
+      runtimeEnvironments: [paired(1, 'key-a')]
+    })
+    useAppStore.getState().hydrateWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      pairedTerminalTabCloseIntentsByEnvironment: { [RELAYED]: intent('folder:a') }
+    })
+  }
+
+  it('stay through a restart and a new pairing with the same computer', async () => {
+    await hydrateRelayedClose()
+    expect(heldCloses()).toEqual([RELAYED])
+
+    useAppStore.getState().setRuntimeEnvironments([paired(1, 'key-a')])
+    expect(heldCloses()).toEqual([RELAYED])
+    useAppStore.getState().setRuntimeEnvironments([paired(2, 'key-a')])
+    expect(heldCloses()).toEqual([RELAYED])
+  })
+
+  it.each([
+    ['is removed', []],
+    ['is replaced by another one', [paired(2, 'key-b')]]
+  ])('go when their computer %s', async (_label, next) => {
+    await hydrateRelayedClose()
+
+    useAppStore.getState().setRuntimeEnvironments(next)
+
+    expect(heldCloses()).toEqual([])
+  })
 })
 
 describe('close intents kept across a restart', () => {
