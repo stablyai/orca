@@ -1,15 +1,11 @@
 import { useCallback } from 'react'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import {
   createWorktreeContextMenuDeleteIntent,
   deferWorktreeContextMenuDeleteIntent
 } from './worktree-context-menu-delete-intent'
-import { failProjectGroupCreate } from '../../worktree-list/rows/project-group-create-failure'
 import { runSleepWorktrees } from '../sleep/sleep-worktree-flow'
 import { collectTwinHostsAlsoSlept } from '../sleep/sleep-twin-confirmation'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -34,7 +30,10 @@ export type OpenedWorktreeDeleteTarget = {
   folderWorkspaceId: string | null
 }
 
-function resolveChildWorktreeRepository(repos: readonly Repo[], worktree: Worktree): Repo | null {
+export function resolveWorktreeMenuRepository(
+  repos: readonly Repo[],
+  worktree: Worktree
+): Repo | null {
   return resolveReviewRepository(repos, {
     ...worktree,
     // Unstamped clicked rows are local, regardless of the active workspace's owner.
@@ -47,8 +46,6 @@ function resolveChildWorktreeRepository(repos: readonly Repo[], worktree: Worktr
 export function useWorktreeContextMenuCommands(args: {
   activeContextWorktrees: readonly Worktree[]
   batchDeleteWorktrees: readonly Worktree[]
-  createGroupDialogActiveRef: React.MutableRefObject<boolean>
-  createProjectGroup: ReturnType<typeof useAppStore.getState>['createProjectGroup']
   folderWorkspaceId: string | null
   getState: () => ReturnType<typeof useAppStore.getState>
   isMultiContext: boolean
@@ -58,7 +55,6 @@ export function useWorktreeContextMenuCommands(args: {
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
   scopeRef: React.RefObject<HTMLDivElement | null>
-  setCreateGroupDialogOpen: (open: boolean) => void
   setMenuOpenState: (open: boolean) => void
   setWorkspaceUnreadByUser: ReturnType<typeof useAppStore.getState>['setWorkspaceUnreadByUser']
   setWorktreesPinnedAndReveal: ReturnType<
@@ -116,33 +112,6 @@ export function useWorktreeContextMenuCommands(args: {
   const handleTogglePin = useCallback(() => {
     args.setWorktreesPinnedAndReveal([args.worktree], !args.worktree.isPinned)
   }, [args])
-  const handleCreateGroupFromRepo = useCallback(() => {
-    if (!args.repo) {
-      return
-    }
-    args.createGroupDialogActiveRef.current = true
-    args.setCreateGroupDialogOpen(true)
-  }, [args])
-  const handleCreateGroupDialogOpenChange = useCallback(
-    (open: boolean) => {
-      args.createGroupDialogActiveRef.current = open
-      args.setCreateGroupDialogOpen(open)
-    },
-    [args]
-  )
-  const handleSubmitNewProjectGroup = useCallback(
-    async (name: string) => {
-      if (!args.repo) {
-        return
-      }
-      const group = await args.createProjectGroup(name, getRepoExecutionHostId(args.repo))
-      if (!group) {
-        failProjectGroupCreate()
-      }
-      await args.moveProjectToGroup(args.repo, group.id)
-    },
-    [args]
-  )
   const handleMoveProjectToGroup = useCallback(
     (groupId: string) => {
       if (!args.repo || args.repo.projectGroupId === groupId) {
@@ -199,7 +168,7 @@ export function useWorktreeContextMenuCommands(args: {
   }, [args])
   const handleNewChildWorktree = useCallback(() => {
     const state = args.getState()
-    const repo = resolveChildWorktreeRepository(state.repos, args.worktree)
+    const repo = resolveWorktreeMenuRepository(state.repos, args.worktree)
     if (!repo || !canCreateChildWorktree({ ...args, repo })) {
       return
     }
@@ -274,17 +243,12 @@ export function useWorktreeContextMenuCommands(args: {
     }
   }, [args.validParent])
   return {
-    canCreateChildWorktree: canCreateChildWorktree({
-      ...args,
-      repo: resolveChildWorktreeRepository(args.getState().repos, args.worktree)
-    }),
+    canCreateChildWorktree: canCreateChildWorktree(args),
     handleAssignWorkspaceStatus,
     handleCloseTerminals,
     handleCopyName,
     handleCopyRenameError,
     handleCopyPath,
-    handleCreateGroupDialogOpenChange,
-    handleCreateGroupFromRepo,
     handleDelete,
     handleMoveProjectToGroup,
     handleNewChildWorktree,
@@ -293,7 +257,6 @@ export function useWorktreeContextMenuCommands(args: {
     handleRename,
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
-    handleSubmitNewProjectGroup,
     handleTogglePin,
     handleToggleRead
   }

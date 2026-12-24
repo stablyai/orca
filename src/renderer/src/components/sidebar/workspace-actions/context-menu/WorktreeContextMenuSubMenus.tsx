@@ -20,6 +20,9 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { getCurrentProjectGroup } from '@/store/project-groups/project-group-owner-routing'
+import { ProjectGroupManagementItems } from '../../worktree-list/rows/ProjectGroupManagementItems'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getProjectGroupMoveTargets } from '../../../../../../shared/project/groups/project-group-move-targets'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
@@ -123,6 +126,7 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
     return null
   }
   const moveChoices = getProjectGroupMoveTargets(projectGroups, repo)
+  const currentGroup = getCurrentProjectGroup(projectGroups, repo)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={isDeleting}>
@@ -130,7 +134,10 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
         {t('auto.components.sidebar.WorktreeContextMenu.projectGroupSubmenu', 'Project Group')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent scrollable>
-        <DropdownMenuItem onSelect={model.handleCreateGroupFromRepo} disabled={isDeleting}>
+        <DropdownMenuItem
+          onSelect={() => model.changeGroupDialog({ type: 'create-from-repo', repo })}
+          disabled={isDeleting}
+        >
           <FolderPlus className="size-3.5" />
           {t('auto.components.sidebar.WorktreeContextMenu.503ec0f8e6', 'New group from project')}
         </DropdownMenuItem>
@@ -161,6 +168,31 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
+          </>
+        ) : null}
+        {currentGroup ? (
+          <>
+            <DropdownMenuSeparator />
+            <ProjectGroupManagementItems
+              disabled={isDeleting}
+              onRename={() =>
+                model.changeGroupDialog({
+                  type: 'rename',
+                  groupId: currentGroup.id,
+                  currentName: currentGroup.name,
+                  hostId: getRepoExecutionHostId(currentGroup)
+                })
+              }
+              onDelete={() =>
+                model.changeGroupDialog({
+                  type: 'delete',
+                  groupId: currentGroup.id,
+                  groupName: currentGroup.name,
+                  hostId: getRepoExecutionHostId(currentGroup),
+                  removeContainedProjects: false
+                })
+              }
+            />
           </>
         ) : null}
       </DropdownMenuSubContent>

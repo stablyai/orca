@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
@@ -39,6 +40,30 @@ export function projectGroupMatchesOwnerHost(
     return false
   }
   return ownerHostId ? catalogOwnsHost(ownerHostId, getRepoExecutionHostId(group)) : true
+}
+
+export function getCurrentProjectGroup(
+  projectGroups: readonly ProjectGroup[],
+  repo: Repo
+): ProjectGroup | null {
+  const id = repo.projectGroupId
+  if (!id) {
+    return null
+  }
+  const hostId = getRepoExecutionHostId(repo)
+  const owner = findIndexedProjectGroupOwner(projectGroups, id, hostId)
+  if (owner) {
+    return owner
+  }
+  // Direct SSH projects can join the local catalog's groups.
+  const catalog = ipcOrRuntimeTargetForHostId(hostId)
+  if (catalog?.kind !== 'local') {
+    return null
+  }
+  const matches = projectGroups.filter((group) =>
+    projectGroupMatchesOwnerHost(group, id, LOCAL_EXECUTION_HOST_ID)
+  )
+  return matches.length === 1 ? matches[0] : null
 }
 
 export function resolveProjectGroupOwnerHostId(

@@ -6,7 +6,11 @@ import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
-import type { ProjectGroupDialogs } from './use-project-group-dialogs'
+import {
+  useProjectGroupForm,
+  type ProjectGroupDialog,
+  type ProjectGroupDialogs
+} from './use-project-group-dialogs'
 
 const LazyProjectGroupNameDialog = lazyWithRetry(
   () =>
@@ -48,12 +52,61 @@ export function SidebarWorktreeListDialogs({
   onConfirmSuppressExternalWorktreeInbox: () => void
   onOpenWorktreeVisibility: (repo: Repo) => void
 }): React.JSX.Element {
-  const t = useTranslate()
-  const { nameDialog, setNameDialog, deleteDialog, setDeleteDialog } = dialogs
-  const hasOpenedNameDialog = useLatchedOpen(nameDialog !== null)
   const hasOpenedSuppressDialog = useLatchedOpen(suppressExternalWorktreeInboxRepoId !== null)
-  const hasOpenedDeleteDialog = useLatchedOpen(deleteDialog !== null)
+  return (
+    <>
+      <ProjectGroupForms dialog={dialogs.dialog} setDialog={dialogs.setDialog} />
+      {hasOpenedSuppressDialog ? (
+        <React.Suspense fallback={null}>
+          <LazySuppressExternalWorktreeInboxDialog
+            open={suppressExternalWorktreeInboxRepoId !== null}
+            repoDisplayName={
+              suppressExternalWorktreeInboxRepoId
+                ? (repos.find((repo) => repo.id === suppressExternalWorktreeInboxRepoId)
+                    ?.displayName ?? '')
+                : ''
+            }
+            pending={
+              suppressExternalWorktreeInboxRepoId
+                ? (newExternalWorktreeInboxActionState.get(suppressExternalWorktreeInboxRepoId)
+                    ?.pending ?? false)
+                : false
+            }
+            onOpenChange={(open) => {
+              if (!open) {
+                setSuppressExternalWorktreeInboxRepoId(null)
+              }
+            }}
+            onConfirm={onConfirmSuppressExternalWorktreeInbox}
+            onOpenRecovery={() => {
+              if (!suppressExternalWorktreeInboxRepoId) {
+                return
+              }
+              const repo = findRepoForHost(repos, suppressExternalWorktreeInboxRepoId, { settings })
+              setSuppressExternalWorktreeInboxRepoId(null)
+              if (repo) {
+                onOpenWorktreeVisibility(repo)
+              }
+            }}
+          />
+        </React.Suspense>
+      ) : null}
+    </>
+  )
+}
 
+export function ProjectGroupForms({
+  dialog,
+  setDialog
+}: {
+  dialog: ProjectGroupDialog | null
+  setDialog: (dialog: ProjectGroupDialog | null) => void
+}): React.JSX.Element {
+  const dialogs = useProjectGroupForm(dialog, setDialog)
+  const { nameDialog, deleteDialog } = dialogs
+  const t = useTranslate()
+  const hasOpenedNameDialog = useLatchedOpen(nameDialog !== null)
+  const hasOpenedDeleteDialog = useLatchedOpen(deleteDialog !== null)
   return (
     <>
       {hasOpenedNameDialog ? (
@@ -94,45 +147,10 @@ export function SidebarWorktreeListDialogs({
             }
             onOpenChange={(open) => {
               if (!open) {
-                setNameDialog(null)
+                setDialog(null)
               }
             }}
             onSubmit={dialogs.handleSubmitProjectGroupName}
-          />
-        </React.Suspense>
-      ) : null}
-      {hasOpenedSuppressDialog ? (
-        <React.Suspense fallback={null}>
-          <LazySuppressExternalWorktreeInboxDialog
-            open={suppressExternalWorktreeInboxRepoId !== null}
-            repoDisplayName={
-              suppressExternalWorktreeInboxRepoId
-                ? (repos.find((repo) => repo.id === suppressExternalWorktreeInboxRepoId)
-                    ?.displayName ?? '')
-                : ''
-            }
-            pending={
-              suppressExternalWorktreeInboxRepoId
-                ? (newExternalWorktreeInboxActionState.get(suppressExternalWorktreeInboxRepoId)
-                    ?.pending ?? false)
-                : false
-            }
-            onOpenChange={(open) => {
-              if (!open) {
-                setSuppressExternalWorktreeInboxRepoId(null)
-              }
-            }}
-            onConfirm={onConfirmSuppressExternalWorktreeInbox}
-            onOpenRecovery={() => {
-              if (!suppressExternalWorktreeInboxRepoId) {
-                return
-              }
-              const repo = findRepoForHost(repos, suppressExternalWorktreeInboxRepoId, { settings })
-              setSuppressExternalWorktreeInboxRepoId(null)
-              if (repo) {
-                onOpenWorktreeVisibility(repo)
-              }
-            }}
           />
         </React.Suspense>
       ) : null}
@@ -145,13 +163,13 @@ export function SidebarWorktreeListDialogs({
             projectNames={dialogs.deleteProjectNames}
             removeContainedProjects={dialogs.removeContainedProjects}
             onRemoveContainedProjectsChange={(removeContainedProjects) => {
-              setDeleteDialog((current) =>
-                current ? { ...current, removeContainedProjects } : current
-              )
+              if (deleteDialog) {
+                setDialog({ ...deleteDialog, removeContainedProjects })
+              }
             }}
             onOpenChange={(open) => {
               if (!open) {
-                setDeleteDialog(null)
+                setDialog(null)
               }
             }}
             onConfirm={dialogs.handleConfirmDeleteProjectGroup}

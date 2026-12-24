@@ -1,16 +1,7 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { useTranslate } from '@/i18n/use-translate'
+import { ProjectGroupForms } from '../../worktree-list/rows/ProjectGroupDialogs'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
-
-const LazyProjectGroupNameDialog = lazyWithRetry(
-  () =>
-    import('../../worktree-list/rows/ProjectGroupNameDialog').then((module) => ({
-      default: module.ProjectGroupNameDialog
-    })),
-  { reloadKey: 'worktree-context-menu-project-group-name-dialog' }
-)
 
 const LazyWorktreeParentPickerPopover = lazyWithRetry(
   () =>
@@ -21,33 +12,10 @@ const LazyWorktreeParentPickerPopover = lazyWithRetry(
 )
 
 export function WorktreeContextMenuOverlays({ model }: { model: WorktreeContextMenuModel }) {
-  const t = useTranslate()
-  const hasOpenedCreateGroupDialog = useLatchedOpen(model.createGroupDialogOpen)
   return (
     <>
-      {hasOpenedCreateGroupDialog ? (
-        <React.Suspense fallback={null}>
-          <LazyProjectGroupNameDialog
-            open={model.createGroupDialogOpen}
-            title={t('auto.components.sidebar.WorktreeContextMenu.6664418e98', 'New Project Group')}
-            description={t(
-              'auto.components.sidebar.WorktreeContextMenu.c39c37676a',
-              'Create a group and move this project into it.'
-            )}
-            initialName={
-              model.repo
-                ? t(
-                    'auto.components.sidebar.ProjectGroupNameDialog.defaultGroupName',
-                    '{{name}} group',
-                    { name: model.repo.displayName }
-                  )
-                : ''
-            }
-            confirmLabel={t('auto.components.sidebar.ProjectGroupNameDialog.create', 'Create')}
-            onOpenChange={model.handleCreateGroupDialogOpenChange}
-            onSubmit={model.handleSubmitNewProjectGroup}
-          />
-        </React.Suspense>
+      {model.groupDialog ? (
+        <ProjectGroupForms dialog={model.groupDialog} setDialog={model.changeGroupDialog} />
       ) : null}
       {model.parentPicker ? (
         <React.Suspense fallback={null}>
