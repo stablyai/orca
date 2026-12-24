@@ -41,6 +41,16 @@ describe('Java type-import-on-demand navigation', () => {
     expect(match?.candidates).toContain('src/main/java/com/acme/Outer.java')
   })
 
+  it('keeps every package candidate of a file with many wildcard imports', () => {
+    const imports = Array.from({ length: 12 }, (_, index) => `import com.acme.p${index}.*;`)
+    const match = findJavaLocalSymbolImport(
+      ['package app;', ...imports, ''].join('\n'),
+      'src/main/java/app/Main.java',
+      'Mode'
+    )
+    expect(match?.candidates).toContain('src/main/java/com/acme/p11/Mode.java')
+  })
+
   it('opens the declaring class for a nested type imported with a type-import-on-demand', async () => {
     const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
     const host: DefinitionSearchHost = {
