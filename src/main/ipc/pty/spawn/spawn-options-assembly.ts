@@ -25,6 +25,7 @@ import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/termi
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
@@ -227,12 +228,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    await injectTerminalProjectEnv({
+    const projectEnv = await injectTerminalProjectEnv({
       store: input.store,
       worktreeId: args.worktreeId,
       spawnOptions,
       env
     })
+    await keepClaudePluginUpdates(input, spawnOptions, projectEnv)
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

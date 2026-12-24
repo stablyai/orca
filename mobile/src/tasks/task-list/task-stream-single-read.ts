@@ -3,7 +3,7 @@ import type { TaskProvider } from '../../../../src/shared/work-items/task-provid
 import { translate } from '../../i18n/mobile-i18n'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 import type { MobileJiraConnection } from '../providers/jira/jira-mobile-connection'
 import {
@@ -44,6 +44,7 @@ export type SingleStreamReadInputs = {
     options?: { wakeWslDistro?: TasksWslWake; query?: string }
   ) => Promise<GitHubItemsPageResult>
   jiraConnection: MobileJiraConnection
+  linearTeams: LinearTeam[]
   repos?: readonly RepoSummary[]
   selectedGitLabTodoRepoId: string | null
   selectedLinearTeamIds: Set<string>
@@ -134,6 +135,7 @@ export async function readSingleTaskStream(args: {
                 jiraFilter: stream.jiraFilter,
                 linearFilter: stream.linearFilter ?? 'all',
                 linearOrderBy: 'updated',
+                linearTeams: now.linearTeams,
                 // Yours are yours in any team; the team filter narrows Issues.
                 selectedLinearTeamIds: section ? NO_TEAMS : now.selectedLinearTeamIds,
                 selectedLinearWorkspaceId: now.selectedLinearWorkspaceId,

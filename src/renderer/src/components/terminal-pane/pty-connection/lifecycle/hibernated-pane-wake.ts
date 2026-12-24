@@ -5,7 +5,6 @@ import { getProviderSessionClaimKey } from '../../../../../../shared/agent-sessi
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getEagerPtyBufferHandle } from '../../pty-transport/delivery/pty-dispatcher'
 import { pendingSpawnByPaneKey } from '../spawn/pending-pane-spawn'
 import { releaseHiddenAgentResumeHold } from '../spawn/hidden-agent-resume-deferral'
 import { attachExistingLivePanePty } from '../reattach/deferred-session-reattach-choice'
@@ -93,7 +92,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
       releaseHiddenAgentResumeHold(session)
       session.hiddenAgentResumeReleased = true
       if (!isRemoteAttachOrRecoveryActive(session)) {
-        if (isRemoteRuntimePtyId(layoutPtyId) || getEagerPtyBufferHandle(layoutPtyId)) {
+        if (isRemoteRuntimePtyId(layoutPtyId)) {
           attachExistingLivePanePty(session, layoutPtyId, true)
         } else {
           startDeferredSessionReattach(session, layoutPtyId, { afterMainStart: true })

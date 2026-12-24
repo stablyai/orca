@@ -22,7 +22,8 @@ const ECMASCRIPT_SUFFIXES = [
 
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
-  python: ['.py', '.pyi', '/__init__.py', ''],
+  // CPython imports a package (`foo/__init__.py`) ahead of a same-named module (`foo.py`).
+  python: ['/__init__.py', '.py', '.pyi', ''],
   // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
   cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
@@ -30,7 +31,8 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   java: ['.java', ''],
   csharp: ['.cs', ''],
   ruby: ['.rb', ''],
-  php: ['.php', ''],
+  // PHP loads the exact name and never adds an extension.
+  php: [''],
   bash: ['.sh', '.bash', '']
 }
 
