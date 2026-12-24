@@ -51,7 +51,9 @@ export function printPreservedBranchWarning(result: PreservedBranchResult, json:
     console.error(
       reason === 'detached-commits'
         ? `warning: saved the workspace's unpushed commits on new local branch "${branchName}"`
-        : `warning: local branch "${branchName}" was kept because Git could not safely delete it`
+        : reason === 'protected'
+          ? `warning: local branch "${branchName}" was kept because --delete-branch does not delete a default branch`
+          : `warning: local branch "${branchName}" was kept because Git could not safely delete it`
     )
     return
   }

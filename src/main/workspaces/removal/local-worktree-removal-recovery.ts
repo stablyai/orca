@@ -85,7 +85,16 @@ async function preservedBranchResult({
   if (!deleteBranch) {
     return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
-  if (await isProtectedDefaultBranch(repoPath, branchName, localWorktreeGitOptions)) {
+  const isDefaultBranch = await isProtectedDefaultBranch(
+    repoPath,
+    branchName,
+    localWorktreeGitOptions
+  ).catch((error: unknown) => {
+    // The worktree is already gone, so an unanswered check must not fail its removal.
+    console.warn(`[git] Could not check whether "${branchName}" is a default branch`, error)
+    return false
+  })
+  if (isDefaultBranch) {
     return protectedBranchResult(branchName)
   }
   const head = registeredWorktree.head

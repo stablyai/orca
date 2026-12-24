@@ -2600,6 +2600,7 @@
     "workspaceDeletion.moreBranchActions",
     "workspaceDeletion.preferenceSaveFailed",
     "workspaceDeletion.preservedBranchDescription",
+    "workspaceDeletion.protectedBranchDescription",
     "worktree.archiveTrust.deletedApproveBody",
     "worktree.archiveTrust.deletedApproveTitle",
     "worktree.delete.allVerb",

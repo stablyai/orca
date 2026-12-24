@@ -86,7 +86,6 @@ export async function deleteBranchAfterWorktreeRemoval(
     }
   }
 
-  const protectedDefault = await isProtectedDefaultBranch(repoPath, branchName, options)
   const runGit = (args: string[], cwd: string) =>
     gitExecFileAsync(args, gitExecOptions(cwd, options))
   try {
@@ -101,7 +100,7 @@ export async function deleteBranchAfterWorktreeRemoval(
       }
       throw new Error(`Could not resolve local branch "${branchName}".`)
     }
-    if (protectedDefault) {
+    if (await isProtectedDefaultBranch(repoPath, branchName, options)) {
       return protectedBranchResult(branchName)
     }
     const merged =
@@ -122,7 +121,8 @@ export async function deleteBranchAfterWorktreeRemoval(
     if (error instanceof BranchCheckedOutError || isBranchCheckedOutInWorktreeError(error)) {
       return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
     }
-    if (protectedDefault) {
+    // The failure may precede the guard; an unreadable default stays an ordinary preserved branch.
+    if (await isProtectedDefaultBranch(repoPath, branchName, options).catch(() => false)) {
       return protectedBranchResult(branchName)
     }
     const preservedHead =

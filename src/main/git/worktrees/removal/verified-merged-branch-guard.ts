@@ -31,7 +31,7 @@ export function verifiedMergedBranchMatches(
   )
 }
 
-/** Fail-closed guard protecting `main`, `master`, `init.defaultBranch`, HEAD, and any locally recorded remote HEAD branch. */
+/** Guards `main`, `master`, `init.defaultBranch`, HEAD, and any locally recorded remote HEAD branch; throws when Git cannot answer. */
 export async function isProtectedDefaultBranch(
   repoPath: string,
   branchName: string,
@@ -45,51 +45,46 @@ export async function isProtectedDefaultBranch(
   if (ALWAYS_PROTECTED_BRANCH_NAMES.has(lower)) {
     return true
   }
-  try {
-    const exec = gitExecOptions(repoPath, { ...options, spawnOnWorkerThread: true })
-    const [remoteHeads, initDefault, primary] = await Promise.all([
-      gitExecFileAsync(
-        ['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/**/HEAD'],
-        exec
-      ),
-      gitExecFileAsync(['config', '--get', '--default', '', 'init.defaultBranch'], exec),
-      // A bare project has no checkout. Its HEAD can differ from the linked repo path's HEAD.
-      gitExecFileAsync(['symbolic-ref', '--quiet', 'main-worktree/HEAD'], exec).catch(
-        (error: unknown) => {
-          if (isShowRefNoMatchError(error)) {
-            return null
-          }
-          throw error
+  const exec = gitExecOptions(repoPath, { ...options, spawnOnWorkerThread: true })
+  const [remoteHeads, initDefault, primary] = await Promise.all([
+    gitExecFileAsync(
+      ['for-each-ref', '--format=%(refname)%00%(symref)', 'refs/remotes/**/HEAD'],
+      exec
+    ),
+    gitExecFileAsync(['config', '--get', '--default', '', 'init.defaultBranch'], exec),
+    // A bare project has no checkout. Its HEAD can differ from the linked repo path's HEAD.
+    gitExecFileAsync(['symbolic-ref', '--quiet', 'main-worktree/HEAD'], exec).catch(
+      (error: unknown) => {
+        if (isShowRefNoMatchError(error)) {
+          return null
         }
-      )
-    ])
-    if (primary?.stdout.trim().toLowerCase() === `refs/heads/${lower}`) {
-      return true
-    }
-    const configured = initDefault.stdout.trim()
-    if (configured && configured.toLowerCase() === lower) {
-      return true
-    }
-    for (const line of iterateProcessOutputLines(remoteHeads.stdout)) {
-      const sep = line.indexOf('\0')
-      if (sep === -1) {
-        continue
+        throw error
       }
-      const ref = line.slice(0, sep)
-      const symref = line.slice(sep + 1)
-      const prefix = ref.replace(/HEAD$/, '')
-      if (prefix && symref.startsWith(prefix)) {
-        const remoteDefault = symref.slice(prefix.length)
-        if (remoteDefault.toLowerCase() === lower) {
-          return true
-        }
-      }
-    }
-    return false
-  } catch (error) {
-    console.warn('[git] Could not check default branches. Keeping the local branch.', error)
+    )
+  ])
+  if (primary?.stdout.trim().toLowerCase() === `refs/heads/${lower}`) {
     return true
   }
+  const configured = initDefault.stdout.trim()
+  if (configured && configured.toLowerCase() === lower) {
+    return true
+  }
+  for (const line of iterateProcessOutputLines(remoteHeads.stdout)) {
+    const sep = line.indexOf('\0')
+    if (sep === -1) {
+      continue
+    }
+    const ref = line.slice(0, sep)
+    const symref = line.slice(sep + 1)
+    const prefix = ref.replace(/HEAD$/, '')
+    if (prefix && symref.startsWith(prefix)) {
+      const remoteDefault = symref.slice(prefix.length)
+      if (remoteDefault.toLowerCase() === lower) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 export function protectedBranchResult(branchName: string): RemoveWorktreeResult {

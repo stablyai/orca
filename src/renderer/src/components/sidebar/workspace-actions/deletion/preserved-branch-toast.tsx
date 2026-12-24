@@ -47,6 +47,12 @@ function getPreservedBranchTitle(isWorkspace: boolean, reason: PreservedBranchRe
 // Orca created a detached checkout's branch itself, so "Git couldn't delete it" would hide that
 // Force Delete discards the only ref holding the user's commits.
 function getPreservedBranchDescription(reason: PreservedBranchReason): string {
+  if (reason === 'protected') {
+    return translate(
+      'workspaceDeletion.protectedBranchDescription',
+      'Orca keeps default branches such as main.'
+    )
+  }
   return reason === 'detached-commits'
     ? translate(
         'workspaceDeletion.detachedCommitsDescription',
