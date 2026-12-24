@@ -26,7 +26,10 @@ it('lists the chats a moved folder workspace keeps here', async () => {
   const folder: WslMovedProject = { ...MOVED, kind: 'folder', id: 'notes' }
   const location = { executionHostId: 'local' as const, workspaceId: 'folder:notes' }
   await expect(
-    withLocalWslMovedChatIds([folder], async () => [{ sessionId: 'kept', location }])
+    withLocalWslMovedChatIds([folder], async () => ({
+      saved: [{ sessionId: 'kept', location }],
+      deletedIds: []
+    }))
   ).resolves.toEqual([{ ...folder, localChatIds: ['kept'] }])
 })
 
