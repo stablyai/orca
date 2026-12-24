@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -76,11 +77,12 @@ function combineLinkPaths(repo: Pick<Repo, 'symlinkPaths'>, configured: readonly
   return [...new Set([...(repo.symlinkPaths ?? []), ...configured])]
 }
 
-export async function readWorktreeRemovalConfig(repo: Repo) {
-  const config = await loadHooksAsync(repo.path)
+export async function readWorktreeRemovalConfig(repo: Repo, worktreePath: string) {
+  const root = await readHooksFileAsync(repo.path)
   return {
-    hooks: getEffectiveHooksFromConfig(repo, config),
-    linkedPaths: combineLinkPaths(repo, config?.worktree?.sharedDirectories ?? [])
+    hooks: getEffectiveHooksFromConfig(repo, root.hooks),
+    archiveOnlyInCheckout: await hasCheckoutOnlyArchiveHook(repo, worktreePath, root),
+    linkedPaths: combineLinkPaths(repo, root.hooks?.worktree?.sharedDirectories ?? [])
   }
 }
 

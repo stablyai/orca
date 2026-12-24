@@ -22,13 +22,11 @@ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import {
   assertRegisteredLocalWorktreePreflight,
   readRegisteredWorktreeForRemoval,
+  readIgnoredWorktreeLinks,
   untrackedWorktreeLinks
 } from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
-import {
-  nativeWindowsMarkerMissing,
-  usesNativeWindowsRemoval
-} from '../../../git/worktrees/removal/windows-worktree-removal'
+import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { WorktreeStatusRefusal } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -40,7 +38,10 @@ import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
+import {
+  assertNoNestedRegisteredWorktree,
+  findRegisteredDeletableWorktree
+} from '../../../workspaces/removal/worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
@@ -206,14 +207,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   const ignoredLinkedPaths =
     force || markerMissing || guard.markerOptions.forbidAnyMarker
       ? []
-      : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, {
-          ...localOptions,
-          removalRepo: repo,
-          // Git for Windows can miss junctions. Elsewhere Git decides whether an unmatched link is dirty.
-          deferMismatchesToGit: !usesNativeWindowsRemoval(canonicalWorktreePath, localOptions),
-          excludeTracked: (links) =>
-            untrackedWorktreeLinks(canonicalWorktreePath, links, localOptions)
-        })
+      : await readIgnoredWorktreeLinks(repo, canonicalWorktreePath, linkedPaths, localOptions)
   const preflight = (markerOptions = guard.markerOptions, forcedCheck?: () => void) =>
     assertRegisteredLocalWorktreePreflight(
       repo.path,
@@ -267,6 +261,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       if (current.markerOptions.forbidAnyMarker) {
         await preflight(current.markerOptions)
       }
+      await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(

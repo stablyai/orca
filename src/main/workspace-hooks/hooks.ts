@@ -1,7 +1,9 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
-import { access, readFile } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
@@ -91,7 +93,10 @@ export async function readHooksFileAsync(
     return { exists: false, hooks: null }
   }
   try {
-    const hooks = parseOrcaYamlFile(await readFile(orcaYamlPath(repoPath), 'utf-8'))
+    const { buffer } = await readNodeFileWithinLimit(orcaYamlPath(repoPath), MAX_ORCA_YAML_BYTES, {
+      regularFileOnly: true
+    })
+    const hooks = parseOrcaYamlFile(buffer.toString('utf-8'))
     return hooks === undefined
       ? { exists: true, hooks: null, unreadable: true }
       : { exists: true, hooks }
@@ -109,13 +114,6 @@ export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null
 
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
-}
-
-export function getEffectiveHooks(
-  repo: WorkspaceHookOwner,
-  worktreePath?: string
-): OrcaHooks | null {
-  return getEffectiveHooksFromConfig(repo, loadHooks(worktreePath ?? repo.path))
 }
 
 export async function getEffectiveHooksAsync(
@@ -141,13 +139,6 @@ function resolveSetupCommandSource(
     return { source: 'both', command: `${yamlSetup}\n${localSetup}` }
   }
   return yamlSetup ? { source: 'yaml', command: yamlSetup } : null
-}
-
-export function getSetupCommandSource(
-  repo: WorkspaceHookOwner,
-  worktreePath?: string
-): { source: 'yaml' | 'local' | 'both'; command: string } | null {
-  return resolveSetupCommandSource(repo, loadHooks(worktreePath ?? repo.path))
 }
 
 export async function getSetupCommandSourceAsync(

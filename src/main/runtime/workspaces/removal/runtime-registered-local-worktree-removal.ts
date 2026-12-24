@@ -97,6 +97,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
   /** Runs after every refusal and the teardown, before any checkout file is deleted. */
   beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
+  retirePreservedBranch?: () => void
   closeWatchers: (path: string) => Promise<void>
   preserveBranchHead: RuntimePreservedBranchCleanup['preserveHead']
   finishRemoval: (
@@ -111,7 +112,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const { hooks, linkedPaths: initialLinks } = await readWorktreeRemovalConfig(repo)
+  const {
+    hooks,
+    linkedPaths: initialLinks,
+    archiveOnlyInCheckout
+  } = await readWorktreeRemovalConfig(repo, canonicalPath)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -143,6 +148,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       })
       archiveHookRan = !archiveHookOverride
     }
+  } else if (archiveOnlyInCheckout) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
   const hostId = getRepoExecutionHostId(repo)
@@ -202,6 +209,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       teardown: async () => {
         await args.stopPtys(acceptedFields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
+        args.retirePreservedBranch?.()
       }
     })
     try {
@@ -225,11 +233,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     try {
       await prepared.verifyUnlocked()
       await args.stopPtys(acceptedFields)
-      if (args.beforeCheckoutDelete) {
+      if (args.beforeCheckoutDelete || args.retirePreservedBranch) {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
       try {
+        args.retirePreservedBranch?.()
         await removeLinkedPaths()
       } catch (error) {
         if (args.isArchive) {

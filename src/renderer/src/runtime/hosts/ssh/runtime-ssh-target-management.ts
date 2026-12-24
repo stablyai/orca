@@ -59,26 +59,6 @@ export function addRuntimeSshTarget(
   return callSshTargetManagement(environmentId, 'ssh.addTarget', { target })
 }
 
-export async function updateRuntimeSshTarget(
-  environmentId: string,
-  targetId: string,
-  target: SshEditableTargetInput
-): Promise<SshEditableTarget> {
-  const result = await callSshTargetManagement<{ target: SshEditableTarget }>(
-    environmentId,
-    'ssh.updateTarget',
-    { targetId, target }
-  )
-  return result.target
-}
-
-export async function removeRuntimeSshTarget(
-  environmentId: string,
-  targetId: string
-): Promise<void> {
-  await callSshTargetManagement(environmentId, 'ssh.removeTarget', { targetId })
-}
-
 export type RuntimeSshDirectoryListing = {
   entries: { name: string; isDirectory: boolean }[]
   resolvedPath: string

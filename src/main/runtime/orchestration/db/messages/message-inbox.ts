@@ -247,22 +247,6 @@ function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delive
   schedulePruneReadMessagesFromAudienceCache(db, consumed)
 }
 
-export function getInbox(this: OrchestrationDb, limit = 20, runId?: string): MessageRow[] {
-  return exposeMessageListTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow, enabling SyncDatabase statement caching.
-    (runId === undefined
-      ? this.db
-          .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages ORDER BY sequence DESC LIMIT ?`)
-          .all(limit)
-      : // Why: an `(? IS NULL OR run_id = ?)` predicate hides idx_messages_run_sequence and scans the table.
-        this.db
-          .prepare(
-            `SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE run_id = ? ORDER BY sequence DESC LIMIT ?`
-          )
-          .all(runId, limit)) as MessageRow[]
-  )
-}
-
 // History reads include all messages without marking them read.
 export function getAllMessagesForHandle(
   this: OrchestrationDb,
@@ -322,7 +306,6 @@ const MESSAGE_INBOX_METHODS = {
   markAsUndelivered,
   areUnreadMessages,
   markAsReadAndDelivered,
-  getInbox,
   getAllMessagesForHandle,
   getThreadMessagesFor
 }

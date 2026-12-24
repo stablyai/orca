@@ -1,4 +1,6 @@
 import { lstat } from 'node:fs/promises'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
@@ -172,6 +174,21 @@ export async function assertRegisteredLocalWorktreePreflight(
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
   }
+}
+
+export function readIgnoredWorktreeLinks(
+  repo: Repo,
+  path: string,
+  paths: readonly string[],
+  options: LocalProjectWorktreeGitOptions
+): Promise<string[]> {
+  return findExistingWorktreeSymlinkPaths(path, paths, {
+    ...options,
+    removalRepo: repo,
+    // Git for Windows can miss junctions. Elsewhere Git decides whether an unmatched link is dirty.
+    deferMismatchesToGit: !usesNativeWindowsRemoval(path, options),
+    excludeTracked: (links) => untrackedWorktreeLinks(path, links, options)
+  })
 }
 
 // Git removes tracked links itself. Detaching one first would dirty a clean checkout.

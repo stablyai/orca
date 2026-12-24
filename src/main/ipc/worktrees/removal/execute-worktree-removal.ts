@@ -74,7 +74,10 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
-  const { hooks, linkedPaths } = await readWorktreeRemovalConfig(repo)
+  const { hooks, linkedPaths, archiveOnlyInCheckout } = await readWorktreeRemovalConfig(
+    repo,
+    worktreePath
+  )
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,
     hasLocalWorktreeGitOptions ? localWorktreeGitOptions : undefined
@@ -270,6 +273,8 @@ export async function executeWorktreeRemoval(
         })
       }
     }
+  } else if (archiveOnlyInCheckout) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
   const archiveHookOutcome = {
