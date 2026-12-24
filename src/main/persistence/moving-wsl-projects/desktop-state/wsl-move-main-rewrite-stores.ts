@@ -127,7 +127,7 @@ export function applyWslMoveSessionFocus(
 /** Seeds the host partition with the carried rows of moved workspaces it lacks; returns their ids. */
 export function applyWslMoveHostSessionSeed(
   profile: Pick<Store, 'getWorkspaceSession' | 'setWorkspaceSession'>,
-  cutover: Pick<WslMoveCutover, 'manifest' | 'destinationEnvironmentId'>,
+  cutover: Pick<WslMoveCutover, 'manifest' | 'destinationEnvironmentId' | 'driveFolders'>,
   scope: WslMoveRewriteScope,
   alreadySeeded: ReadonlySet<string>
 ): string[] {
@@ -146,7 +146,11 @@ export function applyWslMoveHostSessionSeed(
     withWslMoveSeededViewState(
       seed.session,
       profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
-      { ...scope, destinationEnvironmentId: cutover.destinationEnvironmentId },
+      {
+        ...scope,
+        destinationEnvironmentId: cutover.destinationEnvironmentId,
+        shownPaths: new Set(cutover.driveFolders?.map(({ folder }) => folder))
+      },
       seededIds
     ) ?? seed.session
   // A move's one-shot seed; layout commands refuse runtime hosts.

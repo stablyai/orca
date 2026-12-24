@@ -9,11 +9,14 @@ import type { ClosedTerminalTabTombstone } from '../../../../shared/workspace-la
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
+import { isWslMoveWorktreeAt } from '../manifest-scope/wsl-move-unmoved-workspaces'
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
 type ViewStateScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'path'> & {
   /** The environment the moved files open under on this desktop: their editor ids name it. */
   destinationEnvironmentId: string
+  /** Of a folder saved under several spellings, the one the user sees: its draft wins. */
+  shownPaths: ReadonlySet<string>
 }
 
 type LocalViewState = Pick<
@@ -59,7 +62,10 @@ function withDrafts(
 ): WorkspaceSessionState['openFilesByWorktree'] | null {
   const openFilesByWorktree = { ...seed.openFilesByWorktree }
   let changed = false
-  for (const [owner, files] of Object.entries(local.openFilesByWorktree ?? {})) {
+  const isShown = ([owner]: [string, unknown]): number =>
+    Number(isWslMoveWorktreeAt(owner, scope.shownPaths))
+  const byOwner = Object.entries(local.openFilesByWorktree ?? {})
+  for (const [owner, files] of byOwner.sort((a, b) => isShown(b) - isShown(a))) {
     const hostKey = seeded(owner)
     if (!hostKey) {
       continue

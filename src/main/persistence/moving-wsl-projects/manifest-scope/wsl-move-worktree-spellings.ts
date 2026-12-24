@@ -17,6 +17,7 @@ import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/wor
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   type WslMappedDrive,
+  type WslMoveDriveFolder,
   wslMoveSourcePathToLinux
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { mergeSpellingWorktreeMeta } from '../../../workspaces/catalog/worktree-spelling-meta-merge'
@@ -38,6 +39,8 @@ type WslMoveSpellingScope = {
   distro: string
   repoIds: readonly string[]
   mappedDrives?: readonly WslMappedDrive[]
+  /** Moving workspaces on a Windows drive, each in the spelling Orca shows. */
+  driveFolders?: readonly WslMoveDriveFolder[]
   /** Folders whose saved rows stay on this computer. */
   unmovedPaths?: readonly string[]
 }
@@ -55,12 +58,14 @@ export function foldWslMoveWorktreeSpellings(
   saved: PersistedState,
   scope: WslMoveSpellingScope
 ): { state: PersistedState; unfolded: PersistedState; folded: string[] } {
+  const driveFolders = scope.driveFolders ?? []
+  const drives = [...(scope.mappedDrives ?? []), ...driveFolders]
   const share: OrcadMigrationPathRewriter = {
     path: (value, form) => {
       const linux =
         form === 'relative' || form === 'url'
           ? null
-          : wslMoveSourcePathToLinux(value, scope.distro, scope.mappedDrives)
+          : wslMoveSourcePathToLinux(value, scope.distro, drives)
       return linux === null ? value : toWindowsWslUncPath(linux, scope.distro)
     }
   }
@@ -69,6 +74,9 @@ export function foldWslMoveWorktreeSpellings(
   const ids = savedWorktreeIds(saved, new Set(scope.repoIds)).filter(
     (id) => !isWslMoveWorktreeAt(id, unmoved)
   )
+  // The first folded in wins a conflict, so the spelling the user sees goes first.
+  const shown = new Set(driveFolders.map(({ folder }) => folder))
+  ids.sort((a, b) => Number(isWslMoveWorktreeAt(b, shown)) - Number(isWslMoveWorktreeAt(a, shown)))
   const shareIds = new Map(ids.map((id) => [id, rewriteOrcadMigrationWorktreeId(id, share)]))
   const unfolded = joinWslMoveWorktreeIdentities(saved, shareIds)
   if (new Set(shareIds.values()).size === ids.length) {

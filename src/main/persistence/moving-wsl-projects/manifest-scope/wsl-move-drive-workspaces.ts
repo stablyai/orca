@@ -207,20 +207,15 @@ async function settleDriveWorkspaces(
   for (const path of project.onDrive) {
     const linux = toLinux(path)
     if (linux && reachable.has(linux)) {
-      // One folder saved under several spellings: the one Orca shows moves, the rest stay here.
+      // One folder saved under several spellings: the one Orca shows names the rest.
       const spellings = project.paths.filter((other) => toLinux(other) === linux)
       const shown = shownPath(linux)
       const chosen =
         spellings.find((other) => other === shown) ??
         spellings.find((other) => openPaths.has(other)) ??
         spellings[0]
-      carried.set(linux, chosen)
-      // The export folds the share's spellings into one, so those move together.
-      const isOnShare = (other: string): boolean =>
-        wslMoveSourcePathToLinux(other, distro, project.mappedDrives) !== null
-      spellings
-        .filter((other) => other !== chosen && !(isOnShare(chosen) && isOnShare(other)))
-        .forEach((other) => unmoved.add(other))
+      // The export folds the other spellings into this one; only its drive folder needs a rewrite.
+      carried.set(linux, isDrivePath(chosen) ? chosen : path)
       continue
     }
     unmoved.add(path)
