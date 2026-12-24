@@ -5,6 +5,8 @@ import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
+type LineProps = { worktree: Worktree }
+
 function useLineProject(shown: boolean, worktree: Worktree): Repo | undefined {
   return useAppStoreKeyWhen(
     shown,
@@ -15,11 +17,7 @@ function useLineProject(shown: boolean, worktree: Worktree): Repo | undefined {
 }
 
 /** A one-line card's project badge, when Bot options show it. */
-export function WorktreeCardLineProject({
-  worktree
-}: {
-  worktree: Worktree
-}): React.JSX.Element | null {
+export function WorktreeCardLineProject({ worktree }: LineProps): React.JSX.Element | null {
   const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.projectBadge)
   const repo = useLineProject(shown, worktree)
   if (!repo) {
@@ -39,11 +37,7 @@ export function WorktreeCardLineProject({
 }
 
 /** The project's name under the card's title, when Bot options show it. */
-export function WorktreeCardLineProjectName({
-  worktree
-}: {
-  worktree: Worktree
-}): React.JSX.Element | null {
+export function WorktreeCardLineProjectName({ worktree }: LineProps): React.JSX.Element | null {
   const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
   const repo = useLineProject(display.projectName, worktree)
   if (!repo) {

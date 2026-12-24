@@ -13,7 +13,6 @@ import {
   type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
-  botSidebarWorkerPagingLabel,
   buildBotSidebarTree,
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
@@ -417,20 +416,7 @@ function BotSidebarChat({
             onOpen={onOpen}
           />
           {paging || steps > 0 ? (
-            <BotWorkerPaging
-              lines={lines}
-              more={
-                paging
-                  ? [
-                      {
-                        label: botSidebarWorkerPagingLabel(t, paging),
-                        onClick: () => onStep(steps + 1)
-                      }
-                    ]
-                  : []
-              }
-              onFewer={steps > 0 ? () => onStep(0) : null}
-            />
+            <BotWorkerPaging lines={lines} paging={paging} steps={steps} onStep={onStep} />
           ) : null}
         </div>
       ) : null}
