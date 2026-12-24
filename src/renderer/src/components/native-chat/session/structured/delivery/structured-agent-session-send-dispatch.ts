@@ -1,5 +1,4 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { returnStructuredAgentSessionSendIfLost } from './structured-agent-session-lost-send-return'
 import { attemptStructuredAgentSessionSend } from './structured-agent-session-send-attempt'
 import {
   findStructuredAgentSessionPendingSend,
@@ -16,6 +15,19 @@ import {
   settleRecorded,
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
+
+type ReturnSendIfLost = (
+  sessionId: string,
+  clientMessageId: string,
+  target: RuntimeClientTarget
+) => void
+
+let returnSendIfLost: ReturnSendIfLost | undefined
+
+// It reads the app store, which store slices that send must not construct.
+export function registerStructuredAgentSessionLostSendReturn(returnIfLost: ReturnSendIfLost): void {
+  returnSendIfLost = returnIfLost
+}
 
 async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> {
   const runtime = runtimes.get(entry.clientMessageId)
@@ -59,7 +71,7 @@ export function dispatchStructuredAgentSessionSend(
   const sent = beginSend(entry, target)
   void sent.outcome.then((outcome) => {
     if (outcome === 'unconfirmed') {
-      returnStructuredAgentSessionSendIfLost(entry.sessionId, entry.clientMessageId, target)
+      returnSendIfLost?.(entry.sessionId, entry.clientMessageId, target)
     }
   })
   void attempt(entry)
