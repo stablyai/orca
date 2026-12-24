@@ -468,8 +468,6 @@
         "template": "템플릿",
         "dismiss": "닫기",
         "notSent": "봇에 보내지 못했습니다. 다시 시도하세요.",
-        "notNow": "나중에",
-        "heading": "새 봇",
         "runsOn": "{{agent}}에서 실행",
         "runsOnLike": "{{bot}}처럼 {{agent}}에서 실행",
         "asksFor": "{{agent}} 요청",
@@ -499,7 +497,6 @@
         "noCalls": "아직 호출 없음",
         "lastCall": "마지막 호출 {{ago}}",
         "copied": "복사됨",
-        "copyUrl": "URL 복사",
         "copyFailed": "복사 다시 시도"
       },
       "memory": {
@@ -510,9 +507,6 @@
         "openMemory": "메모리 열기"
       },
       "google": {
-        "receipt": {
-          "change": "변경"
-        },
         "path": {
           "title": "어떻게 설정할까요?",
           "doIt": "대신 해 주기",
@@ -605,26 +599,9 @@
         "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}"
       },
       "importDone": {
-        "heading": "가져오기 완료",
         "title": "{{app}}에서 {{name}}을(를) 가져왔습니다",
-        "open": "열기",
-        "stayed": "{{app}}에 남은 항목: {{things}}. {{app}}에서는 아무것도 변경되지 않았습니다.",
         "unchanged": "{{app}}에서는 아무것도 변경되지 않았습니다.",
-        "paused": "중복 실행을 막기 위해 자동화를 일시 중지했습니다. {{app}}에서 이전 봇을 끈 뒤에 켜세요.",
         "soulOnComputer": "소울과 메모리는 컴퓨터의 Orca에서 여세요."
-      },
-      "importPlan": {
-        "comes": "가져옴",
-        "changed": "변경하여 가져옴",
-        "already": "이미 있음",
-        "stays": "{{app}}에 남음",
-        "fromAgain": "{{app}}에서 다시",
-        "from": "{{app}}에서",
-        "selected": "{{total}}개 중 {{chosen}}개 선택됨 · 키와 로그인 정보는 복사하지 않습니다",
-        "importOne": "항목 1개 가져오기",
-        "importMany": "항목 {{count}}개 가져오기",
-        "askedOne": "항목 1개 가져오기를 요청함",
-        "askedMany": "항목 {{count}}개 가져오기를 요청함"
       },
       "composio": {
         "setUpTitle": "{{app}}은(는) Composio에서 한 번 설정해야 합니다",
@@ -656,19 +633,11 @@
         "browse": "더 많은 앱 찾아보기"
       },
       "webhookSetup": {
-        "heading": "웹훅 설정",
-        "on": "켜짐",
-        "hint": "서비스가 이 URL을 호출하도록 설정하세요",
-        "gettingUrl": "URL 가져오는 중…",
-        "keyAndSecret": "키와 서명 시크릿",
         "headerKey": "헤더 키",
         "copy": "복사",
         "signingSecret": "서명 시크릿",
-        "noSecret": "없음",
         "sampleCall": "샘플 호출",
-        "sampleNote": "실제 실행이 시작됩니다",
-        "send": "보내기",
-        "copiedReceipt": "✓ URL 복사됨"
+        "send": "보내기"
       }
     },
     "pairedServerAsk": {
@@ -7983,16 +7952,7 @@
       "footer": "읽기 전용입니다. 둘러볼 때마다 에이전트 요금제 사용량이 듭니다."
     },
     "connectorOffer": {
-      "connected": "연결됨",
       "paused": "{{host}}에서 Orca에 로그인할 때까지 일시 중지됩니다.",
-      "onComputer": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 연결하세요.",
-      "addGitHubAccess": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 저장소 또는 조직을 추가하세요.",
-      "addWorkspace": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 다른 워크스페이스를 추가하세요.",
-      "slack": "Slack 채널과 다이렉트 메시지에서 봇과 채팅하세요.",
-      "google": "봇이 Gmail, 캘린더, Drive에서 작업할 수 있게 하고, 새 메일로 자동화를 시작하세요.",
-      "linear": "봇을 @멘션하거나 할당해 이슈를 맡기고, Linear 이벤트로 자동화를 시작하세요.",
-      "github": "봇을 @멘션해 작업을 맡기고, GitHub 이벤트로 자동화를 시작하세요.",
-      "heading": "서비스 연결",
       "connect": "{{service}} 연결"
     },
     "section": {

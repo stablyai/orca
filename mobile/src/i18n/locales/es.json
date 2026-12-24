@@ -1196,8 +1196,6 @@
         "template": "Plantilla",
         "dismiss": "Descartar",
         "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo.",
-        "notNow": "Ahora no",
-        "heading": "Nuevo bot",
         "runsOn": "Se ejecuta con {{agent}}",
         "runsOnLike": "Se ejecuta con {{agent}}, como {{bot}}",
         "asksFor": "Pide usar {{agent}}",
@@ -1227,7 +1225,6 @@
         "noCalls": "Aún no hay llamadas",
         "lastCall": "Última llamada {{ago}}",
         "copied": "Copiado",
-        "copyUrl": "Copiar URL",
         "copyFailed": "Reintentar copia"
       },
       "memory": {
@@ -1238,9 +1235,6 @@
         "openMemory": "Abrir memoria"
       },
       "google": {
-        "receipt": {
-          "change": "Cambiar"
-        },
         "path": {
           "title": "¿Cómo lo configuramos?",
           "doIt": "Hazlo por mí",
@@ -1333,26 +1327,9 @@
         "adminRequest": "Por favor, marca esta app de Google como De confianza en la Consola de administración (Seguridad › Controles de API › Gestionar el acceso de aplicaciones de terceros): {{clientId}}"
       },
       "importDone": {
-        "heading": "Importación completada",
         "title": "{{name}} se importó desde {{app}}",
-        "open": "Abrir",
-        "stayed": "Se quedan en {{app}}: {{things}}. No se cambió nada en {{app}}.",
         "unchanged": "No se cambió nada en {{app}}.",
-        "paused": "Las automatizaciones están en pausa para que nada se ejecute dos veces. Actívalas cuando hayas desactivado el bot antiguo en {{app}}.",
         "soulOnComputer": "Abre el alma y la memoria en Orca, en tu equipo."
-      },
-      "importPlan": {
-        "comes": "Se importará",
-        "changed": "Se importará con cambios",
-        "already": "Ya está aquí",
-        "stays": "Se quedará en {{app}}",
-        "fromAgain": "De {{app}}, otra vez",
-        "from": "De {{app}}",
-        "selected": "{{chosen}} de {{total}} seleccionados · las claves y los inicios de sesión nunca se copian",
-        "importOne": "Importar 1 elemento",
-        "importMany": "Importar {{count}} elementos",
-        "askedOne": "Se pidió importar 1 elemento",
-        "askedMany": "Se pidió importar {{count}} elementos"
       },
       "composio": {
         "setUpTitle": "{{app}} necesita una configuración única en Composio",
@@ -1384,19 +1361,11 @@
         "browse": "Explorar más apps"
       },
       "webhookSetup": {
-        "heading": "Configurar un webhook",
-        "on": "Activado",
-        "hint": "Dirige tu servicio a esta URL",
-        "gettingUrl": "Obteniendo la URL…",
-        "keyAndSecret": "Clave y secreto de firma",
         "headerKey": "Clave del encabezado",
         "copy": "Copiar",
         "signingSecret": "Secreto de firma",
-        "noSecret": "Ninguno",
         "sampleCall": "Llamada de muestra",
-        "sampleNote": "Inicia una ejecución real",
-        "send": "Enviar",
-        "copiedReceipt": "✓ URL copiada"
+        "send": "Enviar"
       }
     },
     "messageTime": {
@@ -7678,16 +7647,7 @@
       "footer": "Solo lectura. Cada revisión usa tu plan del agente."
     },
     "connectorOffer": {
-      "connected": "Conectado",
       "paused": "En pausa hasta que {{host}} inicie sesión en Orca.",
-      "onComputer": "Conéctalo en Orca, en tu equipo, desde la tarjeta de este chat.",
-      "addGitHubAccess": "Añade repositorios u organizaciones en Orca, en tu equipo, desde la tarjeta de este chat.",
-      "addWorkspace": "Añade otro espacio de trabajo en Orca, en tu equipo, desde la tarjeta de este chat.",
-      "slack": "Chatea con el bot desde canales y mensajes directos de Slack.",
-      "google": "Deja que el bot trabaje en tu Gmail, Calendar y Drive, e inicia automatizaciones con correo nuevo.",
-      "linear": "Pásale issues al bot mencionándolo con @ o asignándoselos, e inicia automatizaciones con eventos de Linear.",
-      "github": "Pásale trabajo al bot mencionándolo con @ e inicia automatizaciones con eventos de GitHub.",
-      "heading": "Conectar un servicio",
       "connect": "Conectar {{service}}"
     },
     "groups": {
