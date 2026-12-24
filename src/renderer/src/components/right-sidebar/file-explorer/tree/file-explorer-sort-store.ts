@@ -155,9 +155,11 @@ export function useFileExplorerSortTimestampRefresh(
       attemptedPathsRef.current.clear()
       timestampedCountByDirRef.current.clear()
     }
-    if (!isTimeSortBy(sortBy) || !displayRootPath) {
+    if (!displayRootPath) {
       return
     }
+    const timeSort = isTimeSortBy(sortBy)
+    const coverageSortBy: FileExplorerSortBy = timeSort ? sortBy : 'created'
     let needsRefresh = false
     for (const [dirPath, entry] of Object.entries(dirCache)) {
       if (entry.children.length === 0) {
@@ -165,7 +167,7 @@ export function useFileExplorerSortTimestampRefresh(
       }
       let timestampedCount = 0
       for (const child of entry.children) {
-        if (hasEffectiveSortTimestamp(child, sortBy)) {
+        if (hasEffectiveSortTimestamp(child, coverageSortBy)) {
           timestampedCount += 1
         }
       }
@@ -178,7 +180,7 @@ export function useFileExplorerSortTimestampRefresh(
 
       if (entry.metadataRequested || timestampedCount === entry.children.length) {
         attemptedPathsRef.current.delete(dirPath)
-      } else if (!attemptedPathsRef.current.has(dirPath)) {
+      } else if (timeSort && !attemptedPathsRef.current.has(dirPath)) {
         attemptedPathsRef.current.add(dirPath)
         needsRefresh = true
       }

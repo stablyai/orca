@@ -224,4 +224,67 @@ describe('file-explorer-sort-store', () => {
     expect(refreshTree).not.toHaveBeenCalled()
     unmount()
   })
+
+  it('tracks timestamp coverage drops while Name sort is active so returning to Modified backfills again', async () => {
+    const { useFileExplorerSortTimestampRefresh } = await loadSortStore()
+    const refreshTree = vi.fn().mockResolvedValue(undefined)
+    const emptyMetaCache: Record<string, DirCache> = {
+      '/r': {
+        children: [
+          {
+            name: 'a.ts',
+            path: '/r/a.ts',
+            relativePath: 'a.ts',
+            isDirectory: false,
+            isSymlink: false,
+            depth: 0
+          },
+          {
+            name: 'broken-link',
+            path: '/r/broken-link',
+            relativePath: 'broken-link',
+            isDirectory: false,
+            isSymlink: true,
+            depth: 0
+          }
+        ]
+      }
+    }
+    const initialProps: { sortBy: 'modified' | 'name'; dirCache: Record<string, DirCache> } = {
+      sortBy: 'modified',
+      dirCache: emptyMetaCache
+    }
+    const { rerender, unmount } = renderHook(
+      ({ sortBy, dirCache }: { sortBy: 'modified' | 'name'; dirCache: Record<string, DirCache> }) =>
+        useFileExplorerSortTimestampRefresh(sortBy, '/r', dirCache, refreshTree),
+      { initialProps }
+    )
+    expect(refreshTree).toHaveBeenCalledTimes(1)
+
+    // Switch to Name before the partial timestamped listing arrives, then a Name reread drops timestamps.
+    const partialTimestampedCache: Record<string, DirCache> = {
+      '/r': {
+        children: [
+          {
+            name: 'a.ts',
+            path: '/r/a.ts',
+            relativePath: 'a.ts',
+            isDirectory: false,
+            isSymlink: false,
+            mtimeMs: 100,
+            depth: 0
+          },
+          emptyMetaCache['/r'].children[1]
+        ]
+      }
+    }
+    rerender({ sortBy: 'name', dirCache: partialTimestampedCache })
+    rerender({ sortBy: 'name', dirCache: emptyMetaCache })
+    expect(refreshTree).toHaveBeenCalledTimes(1)
+
+    // Returning to Modified sees the cleared attempt and requests timestamps again.
+    rerender({ sortBy: 'modified', dirCache: emptyMetaCache })
+    expect(refreshTree).toHaveBeenCalledTimes(2)
+    unmount()
+  })
 })
