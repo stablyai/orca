@@ -341,6 +341,8 @@ export type DispatchContextRow = DispatchBriefRowFields & {
   /** Whose work it is (`DispatchStarter`), stamped when it was made: the creating Dispatch's, else
    *  the starting caller's. Null on a Dispatch from before it was stamped. */
   starter_person: string | null
+  /** The agent CLI's own id for the conversation this Dispatch ran in; null until Orca proved one. */
+  provider_session_id: string | null
 }
 
 export type DecisionGateRow = {

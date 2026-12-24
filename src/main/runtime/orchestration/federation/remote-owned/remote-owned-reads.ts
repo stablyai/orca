@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { exposeProviderSession } from '../../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
@@ -84,7 +85,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       lastFailure: record.last_failure,
       progressNote: progress?.note ?? null,
       progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),
-      followUpOf: null
+      followUpOf: null,
+      ...exposeProviderSession(record.provider_session_id, 'session_not_reported_by_server')
     },
     worker: {
       dispatchId: record.dispatch_id,

@@ -5,6 +5,7 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { getRemoteDispatch } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import { recordDispatchProviderSession } from '../../../../orchestration/db/dispatch-context/dispatch-provider-session'
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owned/remote-placements'
 import { RpcDispatcher } from '../../../dispatcher'
@@ -19,7 +20,7 @@ const paired = {
   homePeerFingerprint: pairing
 }
 
-it('relays a paired worker status as progress at home and still wakes for actionable mail', async () => {
+it('relays a paired worker status as progress and its agent session at home and still wakes for actionable mail', async () => {
   const harness = createOrchestrationRpcHarness()
   const server = harness.setup(false)
   const dispatcher = new RpcDispatcher({ runtime: server.runtime, methods: ORCHESTRATION_METHODS })
@@ -112,10 +113,23 @@ it('relays a paired worker status as progress at home and still wakes for action
         progress_updated_at: expect.any(String)
       })
     )
-    expect(wakes).not.toHaveBeenCalled()
-    await expect(
+    const shown = () =>
       remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
-    ).resolves.toMatchObject({ dispatch: { progressNote: 'Compiling: Step 2 of 3' } })
+    await expect(shown()).resolves.toMatchObject({
+      dispatch: {
+        progressNote: 'Compiling: Step 2 of 3',
+        providerSessionId: null,
+        providerSessionIdUnavailable: 'session_not_reported_by_server'
+      }
+    })
+
+    recordDispatchProviderSession(server.db, {
+      dispatchId: dispatch.id,
+      providerSessionId: 'ses_worker'
+    })
+    const session = { providerSessionId: 'ses_worker', providerSessionIdUnavailable: null }
+    await vi.waitFor(async () => expect(await shown()).toMatchObject({ dispatch: session }))
+    expect(wakes).not.toHaveBeenCalled()
 
     await send({ type: 'question', subject: 'Keep the flag?' })
     await send({ type: 'status', threadId: 'msg_waiting', subject: 'Re: Question' })
@@ -146,9 +160,7 @@ it('relays a paired worker status as progress at home and still wakes for action
     computer.db.db
       .prepare('UPDATE remote_dispatches SET progress_note = ? WHERE dispatch_id = ?')
       .run('Old note', dispatch.id)
-    await expect(
-      remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
-    ).resolves.toMatchObject({ dispatch: { progressNote: null } })
+    await expect(shown()).resolves.toMatchObject({ dispatch: { progressNote: null, ...session } })
   } finally {
     terminal.mockRestore()
     incarnation.mockRestore()

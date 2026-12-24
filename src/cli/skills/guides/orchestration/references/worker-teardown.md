@@ -40,6 +40,10 @@ can still have live or unverifiable resources.
   `orchestration.remote-owned-workers.v1` can reuse an eligible open agent,
   reopen a resumable session, start fresh with prior context, or refuse when the
   workspace or restartable agent is missing; the receipt says what occurred.
+- `worker-show --dispatch <id> --full --json` keeps the agent CLI's own session
+  id in `dispatch.providerSessionId`, for example to export that session. Null
+  means Orca could not prove it (`dispatch.providerSessionIdUnavailable` says
+  why); never substitute another session.
 - A legacy paired-server attachment refuses `send --to dispatch:<id>` with
   `dispatch_inactive`; on that refusal, start new work there with
   `worker-start --on <server>`. A settled Dispatch on this computer can refuse

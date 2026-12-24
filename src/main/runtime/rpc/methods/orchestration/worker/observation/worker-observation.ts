@@ -14,7 +14,8 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { exposeDispatchContext } from './dispatch-context-exposure'
+import { exposeDispatchContext, exposeProviderSession } from './dispatch-context-exposure'
+import { captureDispatchProviderSession } from '../../../../../orchestration/workers/transcripts/dispatch-provider-session-capture'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
@@ -178,8 +179,17 @@ export async function showContextOnlyWorker(
   dispatch: DispatchContextRow
 ) {
   const observation = await inspectWorkerTerminal(runtime, db, dispatch.id)
+  const providerSessionId = captureDispatchProviderSession({
+    runtime,
+    db,
+    dispatchId: dispatch.id,
+    terminalHandle: observation.terminalHandle
+  })
   return {
-    dispatch: exposeDispatchContext(dispatch),
+    dispatch: {
+      ...exposeDispatchContext(dispatch),
+      ...exposeProviderSession(providerSessionId, 'session_not_reported')
+    },
     worker: exposeContextOnlyWorker(dispatch),
     projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true }),
     terminal: observation.exact ? observation.terminal : null,

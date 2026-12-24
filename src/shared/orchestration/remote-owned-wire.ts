@@ -71,7 +71,9 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
       // started it (a worker's own helper) or that it continues (a follow-up), so home places it.
       worktreeId: z.string().min(1).nullish(),
       creatorDispatchId: z.string().min(1).nullish(),
-      followUpOf: z.string().min(1).nullish()
+      followUpOf: z.string().min(1).nullish(),
+      /** The agent CLI's own id for the worker's conversation; null until proven, absent from older servers. */
+      providerSessionId: z.string().min(1).nullish()
     }),
     task: z.object({
       status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']),

@@ -6,6 +6,10 @@ import {
   recordWorkerResumeSession
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  captureDispatchProviderSession,
+  captureOpenDispatchSession
+} from '../../../../../orchestration/workers/transcripts/dispatch-provider-session-capture'
 import { orchestrationTimestampToMs } from '../output/worker-output'
 
 /** Save the terminal agent's conversation while its hook rows still name it: at its report, and before stop or release closes it. */
@@ -31,6 +35,7 @@ export function captureReportedWorkerResumeSession(
   db: OrchestrationDb,
   dispatchId: string
 ): void {
+  captureDispatchProviderSession({ runtime, db, dispatchId })
   const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
   const worker = db.getWorkerDispatch(dispatchId)
   if (resource && worker) {
@@ -49,6 +54,9 @@ export function watchMovedWorkerResumeSessions(
       const owner = db && findHeldWorkerResourceForPane(db, paneKey)?.owner_dispatch_id
       if (db && owner) {
         captureReportedWorkerResumeSession(runtime, db, owner)
+      } else if (db) {
+        // A chat's status row sits at its conversation's pane, never at the worker's own.
+        captureOpenDispatchSession({ runtime, db, paneKey })
       }
     }
   }

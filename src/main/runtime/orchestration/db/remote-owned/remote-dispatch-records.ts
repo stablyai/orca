@@ -33,6 +33,7 @@ export type RemoteDispatchRow = {
   updated_at: string
   asker_proven: number
   worktree_id: string | null
+  provider_session_id: string | null
 } & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
@@ -136,7 +137,8 @@ export function markRemoteAskerProven(
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
-  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
+  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'> &
+    Partial<Pick<RemoteDispatchRow, 'provider_session_id'>>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
   db.db
@@ -146,6 +148,7 @@ export function recordRemoteDispatchState(
          stop_retry_at = CASE WHEN ?5 THEN NULL ELSE stop_retry_at END,
          progress_note = CASE WHEN ?5 THEN NULL ELSE progress_note END,
          progress_updated_at = CASE WHEN ?5 THEN NULL ELSE progress_updated_at END,
+         provider_session_id = COALESCE(?6, provider_session_id),
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -155,6 +158,7 @@ export function recordRemoteDispatchState(
       state.last_failure,
       state.agent,
       terminal ? 1 : 0,
+      state.provider_session_id ?? null,
       dispatchId
     )
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)

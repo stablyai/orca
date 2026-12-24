@@ -48,7 +48,7 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
     'lastFailure', d.last_failure, 'agent', json_extract(w.start_options, '$.agent'),
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
-    'followUpOf', d.follow_up_of_dispatch_id
+    'followUpOf', d.follow_up_of_dispatch_id, 'providerSessionId', d.provider_session_id
   ) AS dispatch_json,
   json_object('status', t.status, 'result', t.result) AS task_json
 FROM dispatch_contexts d
@@ -164,6 +164,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress;
+      DROP TRIGGER IF EXISTS trg_peer_run_dispatch_session;
       DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
@@ -185,6 +186,10 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
         AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
         AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}
+      CREATE TRIGGER trg_peer_run_dispatch_session
+      AFTER UPDATE OF provider_session_id ON dispatch_contexts
+      WHEN NEW.provider_session_id IS NOT OLD.provider_session_id
+      ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
       WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
