@@ -11,6 +11,10 @@ import {
   observeTerminalWorkerExit,
   type TerminalWorkerExit
 } from '../../orchestration/workers/lifecycle/worker-exit-observation'
+import {
+  releaseEndedExternalWorkerTerminals,
+  type TerminalExitFacts
+} from '../../orchestration/workers/lifecycle/external-worker-terminal-exit'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
@@ -45,20 +49,14 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     paneKey: string | null,
     cause: TerminalExitCause,
     lastOutput?: string,
-    options: {
-      paneRespawning?: boolean
-      replacedWithResume?: boolean
-      processDeathCertified?: boolean
-      /** The terminal that ended, which its handle may no longer name. */
-      exited?: { ptyId: string; incarnationId: string | null | undefined }
-    } = {}
+    options: TerminalExitFacts = {}
   ): void {
     const db = this._orchestrationDb
     if (!db) {
       return
     }
     const processIncarnation = this.getTerminalProcessIncarnation(handle)
-    const fail = (): void =>
+    const fail = (): void => {
       this.observeWorkerTerminalExit(
         db,
         handle,
@@ -68,6 +66,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         lastOutput,
         options.processDeathCertified === true
       )
+      releaseEndedExternalWorkerTerminals(db, options, this.workerTurnStopReportDeps.notify)
+    }
     const { exited } = options
     // Without an incarnation (an older relay) the exited process cannot be told apart: fail as before.
     if (exited?.incarnationId) {

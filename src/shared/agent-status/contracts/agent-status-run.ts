@@ -3,6 +3,7 @@ import {
   type AgentHookSource
 } from '../../agent-hook-listener/transport/agent-hook-relay'
 import type { AgentProviderSessionKey } from '../../agent-session/lifecycle/agent-session-resume'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export const AGENT_STATUS_PROVIDER_SESSION_CHAIN_MAX = 256
 
@@ -47,10 +48,6 @@ export type AgentStatusPtyRunRecord = {
   verdict: AgentStatusRunVerdict
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function hasExactKeys(
   record: Record<string, unknown>,
   required: readonly string[],
@@ -91,7 +88,7 @@ export function isAgentStatusExecutionId(value: unknown): value is AgentStatusEx
 
 function parseExecutionAttachment(value: unknown): AgentStatusExecutionAttachment | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(value, ['executionId']) ||
     !isAgentStatusExecutionId(value.executionId)
   ) {
@@ -102,7 +99,7 @@ function parseExecutionAttachment(value: unknown): AgentStatusExecutionAttachmen
 
 export function parseAgentStatusProviderAlias(value: unknown): AgentStatusProviderAlias | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(value, ['provider', 'sessionKeyKind', 'providerId']) ||
     !isAgentHookSource(value.provider) ||
     (value.sessionKeyKind !== 'session_id' && value.sessionKeyKind !== 'conversation_id') ||
@@ -119,9 +116,9 @@ export function parseAgentStatusProviderAlias(value: unknown): AgentStatusProvid
 }
 
 function parseProviderSession(value: unknown): AgentStatusProviderSession | null {
-  const hasResetBoundary = isRecord(value) && Object.hasOwn(value, 'resetBoundary')
+  const hasResetBoundary = isPlainRecord(value) && Object.hasOwn(value, 'resetBoundary')
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(value, ['provider', 'sessionKeyKind', 'providerId'], ['resetBoundary']) ||
     (hasResetBoundary && value.resetBoundary !== true)
   ) {
@@ -159,7 +156,7 @@ function parseProviderSessions(value: unknown): AgentStatusProviderSession[] | n
 
 export function parseAgentStatusPtyRunRecord(value: unknown): AgentStatusPtyRunRecord | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(
       value,
       ['runId', 'paneKey', 'attachment', 'attribution', 'providerSessions', 'role', 'verdict'],
