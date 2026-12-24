@@ -1,4 +1,4 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserDetectProfilesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -17,6 +17,7 @@ import {
   pageCookieImportHostId
 } from './browser-page-cookie-import-route'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 function remoteCookieImportUnavailable(): BrowserCookieImportResult {
   return {
@@ -29,8 +30,8 @@ function remoteCookieImportUnavailable(): BrowserCookieImportResult {
 }
 
 export function createBrowserProfileImportActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'importCookiesToProfile' | 'fetchDetectedBrowsers'> {
   return {
     importCookiesToProfile: async (profileId, pageRoute?) => {

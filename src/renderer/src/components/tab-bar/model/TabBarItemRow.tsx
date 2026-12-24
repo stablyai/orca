@@ -9,7 +9,7 @@ import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
-import { getTabDragLabel } from './tab-bar-item-label'
+import { chatTabLabel, getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -37,12 +37,11 @@ import {
   botSharePersonName,
   isOwnBotHome
 } from '../../../../../shared/bots/bot-home-of'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { BotAvatar } from '../../bots/BotAvatar'
+import { BotAvatar } from '../../bots/avatars/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -129,7 +128,7 @@ function TabBarItemRow({
     bot && teammateOf && teammateOf !== 'owner'
       ? botSharePersonName(bot, teammateOf.accountId)
       : null
-  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const preWork = useStructuredChatTabPreWorkPresentation(
@@ -178,6 +177,8 @@ function TabBarItemRow({
       : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
+    isPinned: item.isPinned,
+    pinEdge: () => actions.pinEdge(tabCount, item.isPinned, isBotChat),
     worktreeId,
     groupId,
     unifiedTabId: item.unifiedTabId,
@@ -266,7 +267,7 @@ function TabBarItemRow({
         tab={{
           id: effectiveItem.id,
           worktreeId,
-          title: conversationName ?? chatTab.label,
+          title: conversationName ?? chatTabLabel(chatTab.label, t),
           customTitle: customLabel,
           color: chatTab.color
         }}
@@ -289,7 +290,7 @@ function TabBarItemRow({
         }
         identityDetail={
           isBotChat
-            ? sharedHost !== null || bot?.shareViewer
+            ? sharedBot || bot?.shareViewer
               ? t(
                   'bots.tabs.teammateHomeDetail',
                   'Home: your main chat with this agent. Your requests and its replies to you land here.'

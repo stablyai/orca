@@ -60,10 +60,10 @@ export async function searchDrive(
   if (args.pageToken) {
     url.searchParams.set('pageToken', args.pageToken)
   }
-  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema))
+  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema), folder?.headers)
   return {
     account: api.email,
-    ...(folder ? { folder } : {}),
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {}),
     files: list.files.map(summarize),
     ...(list.incompleteSearch ? { incompleteSearch: true } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {})

@@ -7,7 +7,8 @@ const { gitExecFileAsync } = vi.hoisted(() => ({ gitExecFileAsync: vi.fn() }))
 
 vi.mock('../../git/command-runner/git-exec-file', () => ({ gitExecFileAsync }))
 vi.mock('../execution-host/project-runtime-git-options', () => ({
-  getProjectRuntimeReadGitOptions: () => ({ wslDistro: 'Ubuntu' })
+  indexProjectRuntimeReadGitOptions: (_store: unknown, repos: readonly Repo[]) =>
+    new Map(repos.filter((r) => r.id === 'wsl-runtime').map((r) => [r, { wslDistro: 'Ubuntu' }]))
 }))
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', () => ({
   wslDistroForPath: (_path: string, wslDistro?: string | null) => wslDistro ?? null,

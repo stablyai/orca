@@ -9,7 +9,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 export function openAnnotationLocation(params: {
   worktreeId: string
   path: string
-  line: number
+  line?: number
   executionHostId?: ExecutionHostId
 }): void {
   const { worktreeId, path, line, executionHostId } = params
@@ -33,6 +33,9 @@ export function openAnnotationLocation(params: {
     { forceContentReload: true, requireSelectionForResult: true }
   )
   const reveal = (id: string) => {
+    if (line === undefined) {
+      return
+    }
     if (lineRevealNeedsSourceView(absolutePath, language)) {
       store.setMarkdownViewMode(id, 'source')
     }

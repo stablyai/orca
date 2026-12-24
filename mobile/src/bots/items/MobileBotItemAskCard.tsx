@@ -282,6 +282,9 @@ export function useMobileBotItemAskSlot({
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}
+        progressLabel={(count, total) =>
+          t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })
+        }
         dictation={
           mic?.onMicPress && askScopePrefix
             ? { mic, scopePrefix: askScopePrefix, activeQuestionKey, disabled: !online }

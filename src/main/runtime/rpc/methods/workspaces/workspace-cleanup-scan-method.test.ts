@@ -6,18 +6,21 @@ import {
 } from './workspace-cleanup-scan-method'
 import { scanWorkspaceCleanup } from '../../../../ipc/workspace-cleanup/workspace-cleanup-scan'
 import { WorkspaceCleanupScanCancelledError } from '../../../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
-import {
-  persistWorkspaceCleanupScanResult,
-  readWorkspaceCleanupScanSnapshot
-} from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
+import { readWorkspaceCleanupScanSnapshot } from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
+import { persistWorkspaceCleanupScanReply } from '../../../../workspaces/cleanup/workspace-cleanup-scan-reply'
 
 vi.mock('../../../../ipc/workspace-cleanup/workspace-cleanup-scan', () => ({
   scanWorkspaceCleanup: vi.fn()
 }))
 
 vi.mock('../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot', () => ({
-  persistWorkspaceCleanupScanResult: vi.fn().mockResolvedValue(undefined),
   readWorkspaceCleanupScanSnapshot: vi.fn()
+}))
+
+vi.mock('../../../../workspaces/cleanup/workspace-cleanup-scan-reply', () => ({
+  persistWorkspaceCleanupScanReply: vi.fn(
+    async (_directory: string, _args: unknown, result: unknown) => result
+  )
 }))
 
 beforeEach(() => {
@@ -105,7 +108,7 @@ it('streams PR backfill, progress frames, final result, and persists broad scans
     },
     { kind: 'result', result: { scannedAt: 10, candidates: [], errors: [] } }
   ])
-  expect(persistWorkspaceCleanupScanResult).toHaveBeenCalledWith(
+  expect(persistWorkspaceCleanupScanReply).toHaveBeenCalledWith(
     '/profile',
     { includeAllWorkspaces: true, scanId: 'scan-1' },
     { scannedAt: 10, candidates: [], errors: [] }
@@ -139,7 +142,7 @@ it('aborts host work cleanly when the client disconnects mid-stream', async () =
     )
   ).resolves.toBeUndefined()
   expect(emitted).toEqual([])
-  expect(persistWorkspaceCleanupScanResult).not.toHaveBeenCalled()
+  expect(persistWorkspaceCleanupScanReply).not.toHaveBeenCalled()
 })
 
 it('reads the host persisted scan snapshot via getCachedScan', async () => {

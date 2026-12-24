@@ -21,6 +21,7 @@ import {
   automationEventAsker,
   automationRunPrompt
 } from './automation-event-prompt'
+import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
@@ -60,14 +61,21 @@ export type BotAutomationSessions = {
   sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
-  release(
-    sessionId: string,
-    reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
-  ): Promise<void>
+  release(sessionId: string, reconcile?: BotRunReconcile): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
   homeOf(bot: Bot, target: Automation['bot']): BotHomeOf
+}
+
+/** Closes the usage-limited chats of the automation's runs that this finished run supersedes. */
+export type BotRunReconcile = {
+  automationId: string
+  bot: Bot
+  scheduledFor: number
+  /** A Rerun also supersedes the chats of its own occurrence. */
+  rerun: boolean
+  succeeded: boolean
 }
 
 /** How a bot run ends: watch its turn from before the prompt is sent, then deliver its result. */
@@ -176,7 +184,7 @@ export function createBotAutomationDispatcher(
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
-    const text =
+    const prompt =
       onceDue !== null && run.trigger === 'scheduled'
         ? automationDeadlinePrompt(
             automation.prompt,
@@ -185,6 +193,7 @@ export function createBotAutomationDispatcher(
             automation.once?.by === undefined
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
+    const text = withAutomationRerunContext(prompt, run)
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
@@ -278,7 +287,8 @@ export function createBotAutomationDispatcher(
                   beforeDelivery: gate.open,
                   actsFor: {
                     actsFor,
-                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {})
+                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
+                    automationId: automation.id
                   }
                 })
     } catch (error) {
