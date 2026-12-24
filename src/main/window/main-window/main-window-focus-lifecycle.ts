@@ -1,6 +1,9 @@
-import type { BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron'
+import { stat } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
+import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
 import { installRendererFocusMirror } from '../renderer-focus-mirror'
@@ -11,6 +14,37 @@ import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/l
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
+
+const STATUS_BREAKPOINT = 0x80000003
+const SNAPSHOT_POLL_MS = 500
+const SNAPSHOT_WAIT_MS = 10_000
+
+// A Windows update can temporarily remove the snapshot. Every fresh renderer then dies before load.
+function startSnapshotProbe(): () => boolean {
+  const file = join(dirname(process.execPath), 'v8_context_snapshot.bin')
+  let missing = false
+  let pending = false
+  let waitedMs = 0
+  const probe = (): void => {
+    pending = true
+    stat(file, (error) => {
+      pending = false
+      missing = error?.code === 'ENOENT'
+    })
+  }
+  probe()
+  return () => {
+    // Only a confirmed absence can defer recovery. A slow follow-up keeps that verdict until the cap.
+    if (!missing || waitedMs >= SNAPSHOT_WAIT_MS) {
+      return false
+    }
+    waitedMs += SNAPSHOT_POLL_MS
+    if (!pending && waitedMs < SNAPSHOT_WAIT_MS) {
+      probe()
+    }
+    return true
+  }
+}
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -101,7 +135,15 @@ export function installMainWindowFocusLifecycle(args: {
     const goneAt = Date.now()
     // Read commit at death; the next sampler tick would see memory the dead renderer released.
     const lowCommit = lowCommitOomGate.assess(details, goneAt)
-    rendererRecoveryTimer = setTimeout(() => {
+    const deferForSnapshot =
+      process.platform === 'win32' &&
+      app.isPackaged &&
+      details.reason === 'crashed' &&
+      details.exitCode >>> 0 === STATUS_BREAKPOINT &&
+      rendererRecoveryCircuitBreaker.recentRecoveryCount(goneAt) === 0
+        ? startSnapshotProbe()
+        : undefined
+    const recover = (): void => {
       rendererRecoveryTimer = null
       void watchdogReady
         .then((watchdog) => {
@@ -110,10 +152,15 @@ export function installMainWindowFocusLifecycle(args: {
             disposed ||
             recoveryEpoch !== epoch ||
             isWindowClosing() ||
+            isSystemSessionEnding() ||
             opts?.getIsQuitting?.() ||
             opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) === false ||
             mainWindow.isDestroyed()
           ) {
+            return
+          }
+          if (deferForSnapshot?.()) {
+            rendererRecoveryTimer = setTimeout(recover, SNAPSHOT_POLL_MS)
             return
           }
           lowCommitOomGate.recordRecoveredDeath(details, goneAt)
@@ -154,7 +201,8 @@ export function installMainWindowFocusLifecycle(args: {
         .catch((error: unknown) =>
           console.error('[window] Failed to run renderer recovery:', error)
         )
-    }, launchRetryDelayMs ?? 250)
+    }
+    rendererRecoveryTimer = setTimeout(recover, launchRetryDelayMs ?? 250)
   }
   let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
