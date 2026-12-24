@@ -5047,8 +5047,7 @@
         "choice": {
           "gmail": "Gmail",
           "calendar": "Calendar",
-          "files": "Drive, Docs and Sheets",
-          "drive": "Drive"
+          "files": "Drive, Docs and Sheets"
         },
         "notes": {
           "project": {
