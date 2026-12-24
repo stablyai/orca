@@ -14,16 +14,22 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
-import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Bot } from '../../../../shared/bot-types'
+import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { movedRoomFeed, readBotRoomStatus, subscribeRoomFeed } from './bot-feed-home-status'
 import { readPublishedBotNeedsYou, subscribeBotNeedsYou } from './bot-needs-you-published'
+import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 type Room = { group: BotGroup; threadId?: string; members: BotGroup['members'] }
 export type FolderReview = { bots: Bot[]; permissions: ReadonlySet<string>; rooms: Room[] }
 
-function folderAttention(owners: (Bot | BotGroup)[], view: AppStateView) {
+function folderAttention(
+  owners: (Bot | BotGroup)[],
+  view: AppStateView,
+  ownership: WindowOwnershipSnapshot
+) {
   const bots = new Map<string, Bot>()
   const rooms: Room[] = []
   for (const owner of owners) {
@@ -89,12 +95,19 @@ function folderAttention(owners: (Bot | BotGroup)[], view: AppStateView) {
     }
     for (const room of rooms) {
       const { members } = room
+      const feed = movedRoomFeed(room.group, ownership)
       const refresh = () => {
-        const status = botGroupStatus({ members }, view.getState().agentStatusByPaneKey, Date.now())
+        const status = readBotRoomStatus(feed, members, view.getState().agentStatusByPaneKey)
         update(room, Number(status === 'permission'))
       }
-      for (const { sessionId } of members) {
-        stops.push(view.getState().agentStatusByPaneKey.subscribe(chatPaneKey(sessionId), refresh))
+      if (feed) {
+        stops.push(subscribeRoomFeed(feed, members, refresh))
+      } else {
+        for (const { sessionId } of members) {
+          stops.push(
+            view.getState().agentStatusByPaneKey.subscribe(chatPaneKey(sessionId), refresh)
+          )
+        }
       }
       refresh()
     }
@@ -128,7 +141,11 @@ export function useFolderAttention(members: readonly Entry[], permissions: Reado
     [members, hosts]
   )
   const owners = useShallow((items: (Bot | BotGroup)[]) => items)(live)
-  const attention = useMemo(() => folderAttention(owners, view), [owners, view])
+  const ownership = useWindowOwnershipSnapshot()
+  const attention = useMemo(
+    () => folderAttention(owners, view, ownership),
+    [owners, view, ownership]
+  )
   const count = useAppViewExternalStore(attention.subscribe, attention.read)
   useLayoutEffect(() => attention.syncPermissions(permissions), [attention, permissions])
   return { count, waiting: attention.waiting }

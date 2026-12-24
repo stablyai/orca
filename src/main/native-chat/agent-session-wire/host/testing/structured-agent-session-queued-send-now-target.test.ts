@@ -7,9 +7,11 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
+  hostTestOperationId,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { structuredAgentSessionCompactBody } from '../../operations/structured-agent-session-command-turn'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
@@ -52,10 +54,7 @@ function runtimeFence(current: QueuedMessageTestRig) {
   return current.store.getRecord(SESSION)!.lease.runtimeFence
 }
 
-// A non-modelUnavailable open failure on a rested Claude session returns the card for Retry.
-async function returnFailedClaudeSend(
-  text: string
-): Promise<{ current: QueuedMessageTestRig; id: string }> {
+async function restClaudeWithOpenFailure(): Promise<QueuedMessageTestRig> {
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
@@ -72,6 +71,13 @@ async function returnFailedClaudeSend(
     })
   )
   vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(new Error('temporary open failure'))
+  return current
+}
+
+async function returnFailedClaudeSend(
+  text: string
+): Promise<{ current: QueuedMessageTestRig; id: string }> {
+  const current = await restClaudeWithOpenFailure()
   const { id } = current.send(text, undefined, {
     carried: { model: 'claude-opus-4-8' },
     fence: runtimeFence(current)
@@ -184,6 +190,25 @@ it('sends a saved picked card now with its own options once switching is off, as
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('claude-opus-4-8')
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('keeps a queued compaction on the current agent through an open failure and retry', async () => {
+  const current = await restClaudeWithOpenFailure()
+  await current.journal().queuedMessages.insert({
+    messageId: 'compact',
+    body: structuredAgentSessionCompactBody(),
+    targetSelection: { agent: 'codex', options: {} }
+  })
+  expect((await card(current, 'compact'))?.targetSelection).toBeUndefined()
+  await current.sendNow('compact')
+  await eventually(async () => expect((await card(current, 'compact'))?.state).toBe('returned'))
+  expect(await stageTarget(current, { agent: 'codex' })).toMatchObject({ ok: true })
+
+  const operation = hostTestOperationId()
+  expect(await current.sendNow('compact', operation)).toMatchObject({ ok: true })
+  const retry = await current.handoff('compact')
+  expect(retry?.clientMessageId).toBe(operation)
+  expect(retry?.targetSelection).toBeUndefined()
 })
 
 it('uses the newly switched provider and model when retrying a returned Claude card after switching to Codex', async () => {

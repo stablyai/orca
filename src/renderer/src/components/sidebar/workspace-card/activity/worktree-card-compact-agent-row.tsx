@@ -69,6 +69,7 @@ export function getCompactAgentStatus(
 export function getCompactAgentSecondary(
   agent: DashboardAgentRowData,
   now: number,
+  hideIcon: boolean,
   lastAssistantMessageOverride?: string,
   presentation: ProgramStatusPresentation = resolveRowProgramStatus(agent).presentation,
   t?: Translate
@@ -76,6 +77,10 @@ export function getCompactAgentSecondary(
   const status = getCompactAgentStatus(agent, now, lastAssistantMessageOverride, presentation, t)
   if (status) {
     return status
+  }
+  // The provider icon already names the agent.
+  if (!hideIcon) {
+    return ''
   }
   // Why: child rows without descriptions use their role as primary text; repeating its formatted label adds no information.
   if (agent.rowSource === 'subagent' && agent.entry.prompt?.trim() === agent.agentType.trim()) {
@@ -193,7 +198,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const needsTime = agent.state === 'unverifiable' || agent.childRow?.detail?.kind === 'no-update'
   const clock = useNow(30_000, fixedNow === undefined && needsTime)
   const now = fixedNow ?? clock
-  const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
+  const secondary = getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t)
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text

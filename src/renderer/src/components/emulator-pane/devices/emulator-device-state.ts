@@ -63,6 +63,7 @@ export function markSimulatorDeviceShutdown(
   target: string | null | undefined,
   avdName?: string
 ): SimulatorDeviceRow[] {
-  const rows = rekeyAvdRow(devices, 'emulator', target, avdName)
-  return markSimulatorDeviceState(rows, avdName ?? target, 'Shutdown')
+  // Mark by serial before the rekey: running emulators can share an AVD name.
+  const rows = markSimulatorDeviceState(devices, target, 'Shutdown')
+  return rekeyAvdRow(rows, 'emulator', target, avdName)
 }

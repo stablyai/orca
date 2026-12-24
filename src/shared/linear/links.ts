@@ -27,18 +27,6 @@ export function buildLinearWorkspaceApiSettingsUrl(organizationUrlKey?: string |
     : 'https://linear.app/settings/api'
 }
 
-export function buildLinearIssueUrl(args: {
-  identifier?: string | null
-  organizationUrlKey?: string | null
-}): string | null {
-  const identifier = args.identifier?.trim()
-  const organizationUrlKey = args.organizationUrlKey?.trim()
-  if (!identifier || !organizationUrlKey) {
-    return null
-  }
-  return `https://linear.app/${encodeURIComponent(organizationUrlKey)}/issue/${encodeURIComponent(identifier)}`
-}
-
 export function getLinearOrganizationUrlKeyFromIssueUrl(issueUrl?: string | null): string | null {
   return issueUrl ? (parseLinearIssueInput(issueUrl)?.organizationUrlKey ?? null) : null
 }

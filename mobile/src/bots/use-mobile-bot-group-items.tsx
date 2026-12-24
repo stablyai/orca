@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject
-} from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AppState } from 'react-native'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -85,7 +77,7 @@ function useMemberWorkers(
   return workers
 }
 
-function MemberItemsReader({
+const MemberItemsReader = memo(function MemberItemsReader({
   client,
   hostKey,
   botId,
@@ -140,7 +132,7 @@ function MemberItemsReader({
   // Runs each render; the panel redraws only when a read itself changed.
   useEffect(() => report(botId, items, asks, tree))
   return null
-}
+})
 
 export function useMobileBotGroupItems({
   visible,
@@ -237,6 +229,7 @@ export function useMobileBotGroupItems({
     ownerOf,
     byDispatch,
     workerChatByBot,
+    askBots,
     asks: listed
   } = useMemo(
     () =>
@@ -285,7 +278,9 @@ export function useMobileBotGroupItems({
             bot
           }))
         )
-        return { shownReads, groups, ownerOf, byDispatch, workerChatByBot, asks }
+        // Ownership stays the same while an answer hides a row.
+        const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
+        return { shownReads, groups, ownerOf, byDispatch, workerChatByBot, askBots, asks }
         // `version` stands for the member reads (a ref, so a report never loops), `shownKey` for the shown bots.
       }),
     [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
@@ -343,7 +338,7 @@ export function useMobileBotGroupItems({
       ).length ?? 0
     )
   }
-  const readers: ReactNode = members.map((bot) => (
+  const readers = members.map((bot) => (
     <MemberItemsReader
       key={bot.id}
       client={client}
@@ -374,6 +369,7 @@ export function useMobileBotGroupItems({
     byDispatch,
     workerChatByBot,
     asks,
+    askBots,
     isUnseen,
     allRead,
     failed,
