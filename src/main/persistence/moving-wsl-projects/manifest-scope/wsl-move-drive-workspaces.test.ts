@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   getDefaultPersistedState,
+  getDefaultSettings,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -183,6 +184,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         getRepos: () => [APP, WINDOWS],
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
+        getSettings: () => getDefaultSettings('/home/dev'),
         inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
           collectOrcadMigrationSourceDormantState(
             source,
