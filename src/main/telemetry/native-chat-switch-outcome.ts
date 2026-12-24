@@ -67,18 +67,25 @@ export function watchChatSwitchSend<T>(
 ): Promise<AgentSessionMutationResult<T>> {
   const local = caller.userClient === 'desktop' && !caller.telemetryOwnerKey
   const pick = local && send.userSend && !send.body.command ? send.targetSelection : undefined
-  let replay = false
+  let eligible = false
+  let ledgerAnswered = false
   let started: SwitchAttempt | null = null
-  const begin = () => {
+  try {
+    // A fixed eighth of installs, so successes and failures come from the same ones.
+    eligible = !!pick && /^[01]/.test(telemetrySettings()?.installId ?? '') && isTelemetryEnabled()
+  } catch {
+    // Telemetry must never break or delay a switch.
+  }
+  const begin = (ledger?: 'admit' | 'replay') => {
+    const skip = ledgerAnswered || ledger === 'replay'
+    ledgerAnswered ||= !!ledger
+    if (!pick || !eligible || skip) {
+      return
+    }
     try {
-      const telemetry = pick && telemetrySettings()
-      // A fixed eighth of installs, so successes and failures come from the same ones.
-      if (!pick || !/^[01]/.test(telemetry?.installId ?? '') || !isTelemetryEnabled()) {
-        return
-      }
       const record = readRecord()
       const day = utcDayIndex(Date.now())
-      claimedDay ??= telemetry?.chatMessageSentDays?.switch ?? -1
+      claimedDay ??= telemetrySettings()?.chatMessageSentDays?.switch ?? -1
       if (!record || record.provider === pick.agent || day === claimedDay) {
         return
       }
@@ -94,14 +101,12 @@ export function watchChatSwitchSend<T>(
   }
   const failed = () => {
     // Refused before the ledger was asked, such as an agent that could not start to settle a rewind.
-    if (!started && !replay) {
-      begin()
-    }
+    begin()
     if (started && !started.recorded) {
       finish(started, 'not_admitted')
     }
   }
-  const sent = run((ledger) => (ledger === 'admit' ? begin() : (replay = true)))
+  const sent = run(begin)
   void sent.then((answer) => {
     const reason = answer.ok ? undefined : answer.refusal.details?.reason
     if (!answer.ok && reason !== 'outcomeUnknown' && reason !== 'operationIdReused') {

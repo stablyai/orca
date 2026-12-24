@@ -383,6 +383,15 @@ function refuseByRewind() {
   })
 }
 
+/** The chat cannot be opened, which refuses an admitted send once `held` settles. */
+const refuseByOpen = (held?: Promise<void>) =>
+  vi
+    .spyOn(rig.host.collaboratorsForTests().conversationDelivery, 'open')
+    .mockImplementation(async () => {
+      await held
+      return null
+    })
+
 describe('sends the host refuses', () => {
   it('counts a chat being cleared, and answers the sender unchanged', async () => {
     await seedHistory()
@@ -475,6 +484,45 @@ describe('who is counted, and when', () => {
     await pick('Back', { agent: 'claude' }).result
     await answer(2, 'back')
     expect(results()).toEqual(['success'])
+  })
+
+  it('never sends a pick made with sharing off and refused after it is turned on', async () => {
+    await seedHistory()
+    const held = Promise.withResolvers<void>()
+    const read = rig.store.readCommandReceipt.bind(rig.store)
+    const reading = vi
+      .spyOn(rig.store, 'readCommandReceipt')
+      .mockImplementation(async (...args) => {
+        await held.promise
+        return read(...args)
+      })
+    refuseByOpen()
+    await setOptIn('settings', false)
+    const { result } = pick('Go on')
+    await eventually(() => expect(reading).toHaveBeenCalled())
+    await setOptIn('settings', true)
+    held.resolve()
+    expect(await result).toMatchObject({ ok: false, refusal: AGENT_SESSION_NOT_ATTACHED })
+    expect(results()).toEqual([])
+  })
+
+  it("keeps the next day's sample when a skipped pick is refused after midnight", async () => {
+    await seedHistory()
+    const opening = refuseByOpen()
+    expect(await pick('Go on').result).toMatchObject({ ok: false })
+    expect(results()).toEqual(['not_admitted'])
+    const held = Promise.withResolvers<void>()
+    opening.mockRestore()
+    const holding = refuseByOpen(held.promise)
+    const skipped = pick('Again')
+    await eventually(() => expect(holding).toHaveBeenCalled())
+    day += 1
+    held.resolve()
+    expect(await skipped.result).toMatchObject({ ok: false, refusal: AGENT_SESSION_NOT_ATTACHED })
+    holding.mockRestore()
+    await pick('Next day').result
+    await answer(1, 'new')
+    expect(results()).toEqual(['not_admitted', 'success'])
   })
 
   it.each([
