@@ -67,6 +67,16 @@ function sameAgentSessionTurnActivity(
   if (left?.turnId !== right?.turnId || left?.text !== right?.text) {
     return false
   }
+  const leftWait = left?.backgroundWait
+  const rightWait = right?.backgroundWait
+  if (
+    leftWait !== rightWait &&
+    (leftWait?.backgroundTasks !== rightWait?.backgroundTasks ||
+      leftWait?.subagents !== rightWait?.subagents ||
+      Boolean(leftWait?.commandsOnly) !== Boolean(rightWait?.commandsOnly))
+  ) {
+    return false
+  }
   const leftRetry = left?.retry
   const rightRetry = right?.retry
   if (leftRetry === rightRetry) {

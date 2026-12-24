@@ -2,6 +2,7 @@
 
 import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity-child-sessions'
 import { antigravityTranscriptPath } from './antigravity-brain-paths'
+import { observeAntigravityChildDependentEntry } from './antigravity-child-dependents'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import {
   buildChildStatusNotification,
@@ -128,7 +129,8 @@ export function createAntigravityChildTranscriptEmitter(deps: {
         antigravityTranscriptPath(brainDir, child.id),
         child.id,
         child.tail,
-        child.stepCursor
+        child.stepCursor,
+        (entry) => observeAntigravityChildDependentEntry(child.dependents, entry)
       )
     } catch {
       // Bound final-drain retries so a permanently unreadable file cannot spin active polling forever.

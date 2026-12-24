@@ -1,8 +1,12 @@
 // Shared turn status/copy for desktop translations and direct mobile rendering; platforms own their clocks.
 
-import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '../../../agent-session/agent-session-wire'
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
+import { hasNativeChatBackgroundWait } from './native-chat-background-wait-status'
 import { formatNativeChatDuration } from './native-chat-duration'
 
 export { formatNativeChatDuration }
@@ -79,6 +83,7 @@ export type NativeChatLiveTurnIndicator = {
   thinking: boolean
   activityText: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   /** A person's Stop is ending the turn. */
   stopping?: boolean
   /** This client's own Stop request is in flight: only then does its Stop control hold. */
@@ -91,16 +96,18 @@ export type NativeChatLiveTurnIndicator = {
 export type NativeChatActiveTurnLabel =
   | { source: 'retry'; retry: AgentSessionTurnRetryActivity }
   | { source: 'activity'; text: string }
+  | { source: 'backgroundWait'; backgroundWait: AgentSessionTurnBackgroundWaitActivity }
   | { source: 'status'; key: 'thinking' | 'working' | 'stopping' }
   /** `delivering`: the agent has not taken the message yet, so the wait is not for its reply. */
   | { source: 'waiting'; agentName: string; delivering?: true }
   /** The agent is compacting its context: the line is drawn as the compaction row, running. */
   | { source: 'compacting' }
 
-/** Label priority: Stop, provider retry, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, provider retry, live provider activity, reasoning, passive background wait, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
   retry = null,
+  backgroundWait = null,
   thinking,
   stopping = false,
   waitingFor = null,
@@ -108,6 +115,7 @@ export function describeNativeChatActiveTurnLabel({
 }: {
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   thinking: boolean
   stopping?: boolean
   waitingFor?: string | null
@@ -124,11 +132,15 @@ export function describeNativeChatActiveTurnLabel({
   if (text === NATIVE_CHAT_COMPACTING_ACTIVITY) {
     return { source: 'compacting' }
   }
-  if (text) {
+  const hasWait = hasNativeChatBackgroundWait(backgroundWait)
+  if (!hasWait && text) {
     return { source: 'activity', text }
   }
   if (thinking) {
     return { source: 'status', key: 'thinking' }
+  }
+  if (hasWait) {
+    return { source: 'backgroundWait', backgroundWait }
   }
   return waitingFor
     ? { source: 'waiting', agentName: waitingFor, ...(delivering ? { delivering: true } : {}) }

@@ -1779,7 +1779,16 @@
       "waitingOnCommands_one": "正在等待 {{count}} 個命令完成",
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
-      "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+      "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成",
+      "waitingOnSubagents_one": "正在等待 {{count}} 個子代理程式完成",
+      "waitingOnSubagents_other": "正在等待 {{count}} 個子代理程式完成",
+      "waitingOnCombined": "正在等待 {{first}} 與 {{second}} 完成",
+      "waitingOnCommandPart_one": "{{count}} 個命令",
+      "waitingOnCommandPart_other": "{{count}} 個命令",
+      "waitingOnTaskPart_one": "{{count}} 個背景任務",
+      "waitingOnTaskPart_other": "{{count}} 個背景任務",
+      "waitingOnSubagentPart_one": "{{count}} 個子代理程式",
+      "waitingOnSubagentPart_other": "{{count}} 個子代理程式"
     },
     "botNotice": {
       "settings": "設定"

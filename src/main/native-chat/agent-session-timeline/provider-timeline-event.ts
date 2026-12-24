@@ -4,6 +4,7 @@
 // Each provider child gets a new generation; session.ended rejects all later events.
 
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionTurnBackgroundWaitActivity } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AgentJournalApprovalItem,
   AgentJournalApprovalSubject,
@@ -119,7 +120,13 @@ export type ProviderTimelineEvent =
   | { type: 'request.subject'; request: string; subject: AgentJournalApprovalSubject }
   /** Use the named turn, otherwise open turn, otherwise last turn. */
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
-  | { type: 'activity'; text: string | null }
+  | {
+      type: 'activity'
+      text: string | null
+      backgroundWait?: AgentSessionTurnBackgroundWaitActivity
+      /** Passive activities (such as background-wait updates) do not reset turn-quiet timers. */
+      passive?: true
+    }
   /** Unmodeled traffic uses the bounded fallback row. */
   | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */

@@ -196,7 +196,8 @@ export async function drainChildTranscript(
   transcriptPath: string,
   childId: string,
   tail: FileTail,
-  stepCursor: number
+  stepCursor: number,
+  onEntry?: (entry: TranscriptLine) => void
 ): Promise<{
   addedTokens: number
   nextStepCursor: number
@@ -210,6 +211,7 @@ export async function drainChildTranscript(
   let turnEnded: boolean | undefined
   const updates: Record<string, unknown>[] = []
   for (const entry of parseTranscriptLines(lines)) {
+    onEntry?.(entry)
     addedTokens +=
       (entry.input_tokens ?? 0) + (entry.cache_read_tokens ?? 0) + (entry.output_tokens ?? 0)
     // agy appends a content-less SYSTEM_SDK message after a reply; it brings no new work.

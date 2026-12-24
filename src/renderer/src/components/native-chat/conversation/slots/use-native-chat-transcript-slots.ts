@@ -4,7 +4,7 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
-import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -44,15 +44,15 @@ export function useNativeChatTranscriptSlots(
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
     agentName?: string
-    line: {
+    line: Partial<
+      Pick<
+        NativeChatLiveLine,
+        'stopping' | 'activityText' | 'retry' | 'backgroundWait' | 'waitingFor' | 'delivering'
+      >
+    > & {
       /** The row drawn under the transcript, if any. */
       tailRow: 'awaiting-input' | 'activity' | null
       thinking: boolean
-      stopping?: boolean
-      activityText?: string | null
-      retry?: AgentSessionTurnRetryActivity | null
-      waitingFor?: string | null
-      delivering?: boolean
     }
   }
 ) {
@@ -159,6 +159,7 @@ export function useNativeChatTranscriptSlots(
     stopping = false,
     activityText,
     retry = null,
+    backgroundWait = null,
     waitingFor,
     delivering
   } = line
@@ -185,6 +186,7 @@ export function useNativeChatTranscriptSlots(
             stopping,
             activityText,
             retry,
+            backgroundWait,
             waitingFor,
             delivering,
             messages: liveReasoningMessages,
@@ -199,6 +201,7 @@ export function useNativeChatTranscriptSlots(
     [
       activityText,
       retry,
+      backgroundWait,
       waitingFor,
       delivering,
       draws,

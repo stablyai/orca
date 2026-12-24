@@ -111,7 +111,10 @@ async function closeAcpChildSession(
   const ended =
     !children.live().includes(id) || (run !== undefined && children.executingRun(id) !== run)
   if (ended || (answered && run !== undefined)) {
-    session.lane.apply(children.acknowledgeStop(id, run))
+    session.lane.apply([
+      ...children.acknowledgeStop(id, run),
+      ...session.lane.translator.syncBackgroundWait()
+    ])
     return { cancelled: true, acknowledged: { taskId: id } }
   }
   return { cancelled: false, stillRunning: true }

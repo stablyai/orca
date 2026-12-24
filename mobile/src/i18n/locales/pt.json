@@ -1731,7 +1731,20 @@
       "waitingOnCommands_many": "Aguardando a conclusão de {{count}} comandos",
       "waitingOnTasks_one": "Aguardando a conclusão de {{count}} tarefa em segundo plano",
       "waitingOnTasks_other": "Aguardando a conclusão de {{count}} tarefas em segundo plano",
-      "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano"
+      "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano",
+      "waitingOnSubagents_one": "Aguardando a conclusão de {{count}} subagente",
+      "waitingOnSubagents_other": "Aguardando a conclusão de {{count}} subagentes",
+      "waitingOnSubagents_many": "Aguardando a conclusão de {{count}} subagentes",
+      "waitingOnCombined": "Aguardando {{first}} e {{second}}",
+      "waitingOnCommandPart_one": "{{count}} comando",
+      "waitingOnCommandPart_other": "{{count}} comandos",
+      "waitingOnCommandPart_many": "{{count}} comandos",
+      "waitingOnTaskPart_one": "{{count}} tarefa em segundo plano",
+      "waitingOnTaskPart_other": "{{count}} tarefas em segundo plano",
+      "waitingOnTaskPart_many": "{{count}} tarefas em segundo plano",
+      "waitingOnSubagentPart_one": "{{count}} subagente",
+      "waitingOnSubagentPart_other": "{{count}} subagentes",
+      "waitingOnSubagentPart_many": "{{count}} subagentes"
     },
     "question": {
       "fromChat": "Do chat “{{chat}}”",

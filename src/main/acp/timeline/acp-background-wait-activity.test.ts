@@ -1,0 +1,271 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp-dialects/antigravity-child-sessions'
+import { AcpAgentTurnQuiet } from '../journal/acp-agent-turn-quiet'
+import { AcpTimelineTranslator } from './acp-timeline-translator'
+
+const SESSION_ID = 'root-session-1'
+
+function sessionUpdate(update: Record<string, unknown>) {
+  return { sessionId: SESSION_ID, update }
+}
+
+describe('AcpBackgroundWaitActivity', () => {
+  it('emits, updates, and clears passive background-wait activity for Antigravity background tasks and subagents', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION_ID,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+
+    translator.openPrompt('msg-1', 100)
+
+    // Foreground execute call starts, then model reply hands it off to background.
+    translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-1',
+        name: 'run_command',
+        title: 'npm test',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'npm test' }
+      }),
+      110
+    )
+    translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Running tests in the background.' }
+      }),
+      120
+    )
+
+    // Model step ends -> passive background-wait activity appears for 1 command.
+    const onUsage = translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'usage_update',
+        size: 100_000,
+        used: 2_000
+      }),
+      130
+    )
+    expect(onUsage).toContainEqual({
+      type: 'activity',
+      text: 'Waiting on 1 command',
+      backgroundWait: { backgroundTasks: 1, subagents: 0, commandsOnly: true },
+      passive: true
+    })
+
+    // A working subagent is discovered after usage_update -> combined count updates.
+    const onSubagentWorking = translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-1',
+        label: 'Teamwork',
+        state: 'working',
+        started: true
+      },
+      140
+    )
+    expect(onSubagentWorking).toContainEqual({
+      type: 'activity',
+      text: 'Waiting on 1 subagent and 1 command',
+      backgroundWait: { backgroundTasks: 1, subagents: 1, commandsOnly: true },
+      passive: true
+    })
+
+    // An idle Swarm member does NOT increase the waiting subagent count.
+    const onSwarmIdle = translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'swarm-idle-1',
+        label: 'Helper',
+        state: 'idle',
+        started: true
+      },
+      145
+    )
+    expect(onSwarmIdle.some((event) => event.type === 'activity')).toBe(false)
+
+    // Background command finishes -> wait drops to subagent only.
+    const onCmdDone = translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-1',
+        status: 'completed'
+      }),
+      150
+    )
+    expect(onCmdDone).toContainEqual({
+      type: 'activity',
+      text: 'Waiting on 1 subagent',
+      backgroundWait: { backgroundTasks: 0, subagents: 1 },
+      passive: true
+    })
+
+    // Subagent completes -> passive wait clears immediately.
+    const onSubagentDone = translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-1',
+        label: 'Teamwork',
+        state: 'completed'
+      },
+      160
+    )
+    expect(onSubagentDone).toContainEqual({
+      type: 'activity',
+      text: null,
+      passive: true
+    })
+  })
+
+  it('clears background-wait immediately when a new model step begins and skips while foreground tools run', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION_ID,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+
+    translator.openPrompt('msg-2', 200)
+    translator.notification(
+      ANTIGRAVITY_CHILD_UPDATE_METHOD,
+      {
+        type: 'status',
+        rootSessionId: SESSION_ID,
+        childSessionId: 'sub-2',
+        label: 'Researcher',
+        state: 'working',
+        started: true
+      },
+      210
+    )
+    // While a foreground read tool is still running, usage_update does not claim passive wait.
+    translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'read-1',
+        name: 'read_file',
+        kind: 'read',
+        status: 'in_progress'
+      }),
+      220
+    )
+    const duringForegroundTool = translator.notification(
+      'session/update',
+      sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+      230
+    )
+    expect(duringForegroundTool.some((event) => event.type === 'activity')).toBe(false)
+
+    // Once foreground tool ends and the model step finishes, wait appears.
+    translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'read-1',
+        status: 'completed'
+      }),
+      240
+    )
+    const afterStep = translator.notification(
+      'session/update',
+      sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_500 }),
+      250
+    )
+    expect(afterStep).toContainEqual({
+      type: 'activity',
+      text: 'Waiting on 1 subagent',
+      backgroundWait: { backgroundTasks: 0, subagents: 1 },
+      passive: true
+    })
+
+    // A new thought chunk clears the passive wait immediately.
+    const onResume = translator.notification(
+      'session/update',
+      sessionUpdate({
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'Checking subagent reply…' }
+      }),
+      260
+    )
+    expect(onResume).toContainEqual({
+      type: 'activity',
+      text: null,
+      passive: true
+    })
+  })
+
+  it('does not emit background-wait on dialects without usageEndsModelStep', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION_ID,
+      dialect: GENERIC_ACP_DIALECT
+    })
+    translator.openPrompt('msg-3', 300)
+    const events = translator.notification(
+      'session/update',
+      sessionUpdate({ sessionUpdate: 'usage_update', size: 100_000, used: 1_000 }),
+      310
+    )
+    expect(events.some((event) => event.type === 'activity')).toBe(false)
+  })
+
+  it('treats passive background-wait activity events as passive for AcpAgentTurnQuiet', () => {
+    vi.useFakeTimers()
+    try {
+      const translator = new AcpTimelineTranslator({
+        sessionId: SESSION_ID,
+        dialect: ANTIGRAVITY_ACP_DIALECT
+      })
+      const applied: ProviderTimelineEvent[] = []
+      const quiet = new AcpAgentTurnQuiet(
+        {
+          translator,
+          apply: (events) => applied.push(...events)
+        },
+        () => Date.now()
+      )
+
+      // Open an unprompted agent wake turn.
+      const wakeEvents = translator.notification(
+        'session/update',
+        sessionUpdate({
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Background update received.' }
+        }),
+        1_000
+      )
+      quiet.observe(wakeEvents)
+
+      // Advance 15s (quiet window is 20s), then observe a passive background-wait event.
+      vi.advanceTimersByTime(15_000)
+      quiet.observe([
+        {
+          type: 'activity',
+          text: 'Waiting on 1 subagent',
+          backgroundWait: { backgroundTasks: 0, subagents: 1 },
+          passive: true
+        }
+      ])
+
+      // 6s later (21s total), the quiet timer must fire because passive activity did not reset it.
+      vi.advanceTimersByTime(6_000)
+      expect(applied.some((event) => event.type === 'turn.end')).toBe(true)
+      quiet.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

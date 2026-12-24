@@ -1731,7 +1731,20 @@
       "waitingOnCommands_many": "En attente de la fin de {{count}} commandes",
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
-      "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+      "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan",
+      "waitingOnSubagents_one": "En attente de {{count}} sous-agent",
+      "waitingOnSubagents_other": "En attente de {{count}} sous-agents",
+      "waitingOnSubagents_many": "En attente de {{count}} sous-agents",
+      "waitingOnCombined": "En attente de {{first}} et {{second}}",
+      "waitingOnCommandPart_one": "{{count}} commande",
+      "waitingOnCommandPart_other": "{{count}} commandes",
+      "waitingOnCommandPart_many": "{{count}} commandes",
+      "waitingOnTaskPart_one": "{{count}} tâche en arrière-plan",
+      "waitingOnTaskPart_other": "{{count}} tâches en arrière-plan",
+      "waitingOnTaskPart_many": "{{count}} tâches en arrière-plan",
+      "waitingOnSubagentPart_one": "{{count}} sous-agent",
+      "waitingOnSubagentPart_other": "{{count}} sous-agents",
+      "waitingOnSubagentPart_many": "{{count}} sous-agents"
     },
     "question": {
       "fromChat": "Du chat « {{chat}} »",

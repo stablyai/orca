@@ -84,3 +84,16 @@ it('stays mounted and empty while hidden, its live region ready for the first st
   expect(all(root, 'Pressable')[0]).toBe(region)
   expect(region.props.accessibilityLabel).toBe('Reading 3 files')
 })
+
+it('renders structured backgroundWait with a static Clock glyph and combined subagent/task label', () => {
+  const root = render({
+    ...base,
+    awaitsAgent: false,
+    activityText: 'Waiting on 2 subagents and 1 background task',
+    backgroundWait: { backgroundTasks: 1, subagents: 2 }
+  })
+
+  expect(all(root, 'Clock')).toHaveLength(1)
+  expect(all(root, 'MobileNativeChatBreathing')[0]?.props.active).toBe(false)
+  expect(all(root, 'Text')[0]?.props.children).toBe('Waiting on 2 subagents and 1 background task')
+})

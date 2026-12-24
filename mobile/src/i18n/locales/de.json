@@ -1679,7 +1679,16 @@
       "waitingOnCommands_one": "Warten auf {{count}} Befehl",
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
-      "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+      "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben",
+      "waitingOnSubagents_one": "Warten auf {{count}} Unteragenten",
+      "waitingOnSubagents_other": "Warten auf {{count}} Unteragenten",
+      "waitingOnCombined": "Warten auf {{first}} und {{second}}",
+      "waitingOnCommandPart_one": "{{count}} Befehl",
+      "waitingOnCommandPart_other": "{{count}} Befehle",
+      "waitingOnTaskPart_one": "{{count}} Hintergrundaufgabe",
+      "waitingOnTaskPart_other": "{{count}} Hintergrundaufgaben",
+      "waitingOnSubagentPart_one": "{{count}} Unteragenten",
+      "waitingOnSubagentPart_other": "{{count}} Unteragenten"
     },
     "question": {
       "fromChat": "Aus dem Chat „{{chat}}“",

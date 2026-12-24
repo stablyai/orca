@@ -7,6 +7,10 @@ import {
   type FileTail
 } from './antigravity-brain-paths'
 import {
+  clearAntigravityChildDependents,
+  createAntigravityChildDependents
+} from './antigravity-child-dependents'
+import {
   hasPendingChildEmit,
   isTerminalChildState,
   type TrackedAntigravityChild
@@ -78,7 +82,8 @@ export class AntigravityChildRoster {
       finalDrainFailures: 0,
       pendingForceStarted: false,
       tail: retired?.tail ?? emptyFileTail(),
-      stepCursor: retired?.stepCursor ?? 0
+      stepCursor: retired?.stepCursor ?? 0,
+      dependents: createAntigravityChildDependents()
     }
     this.children.set(id, created)
     return created
@@ -157,6 +162,9 @@ export class AntigravityChildRoster {
   }
 
   resetForWork(child: TrackedAntigravityChild): void {
+    if (isTerminalChildState(child.state)) {
+      clearAntigravityChildDependents(child.dependents)
+    }
     child.repliedToParent = false
     child.needsPostReplyDrain = false
     child.turnEnded = false
@@ -167,12 +175,14 @@ export class AntigravityChildRoster {
 
   markCompleted(child: TrackedAntigravityChild, drained = true): void {
     child.state = 'completed'
+    clearAntigravityChildDependents(child.dependents)
     child.finalDrainFailures = 0
     child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
   }
 
   markFailed(child: TrackedAntigravityChild, error?: string): void {
     child.state = 'failed'
+    clearAntigravityChildDependents(child.dependents)
     child.error = error
     child.finalDrainFailures = 0
     child.needsFinalDrain = true
@@ -257,6 +267,7 @@ export class AntigravityChildRoster {
 
   private markStopped(child: TrackedAntigravityChild): void {
     child.state = 'stopped'
+    clearAntigravityChildDependents(child.dependents)
     child.needsFinalDrain = true
     child.finalDrainFailures = 0
   }

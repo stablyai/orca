@@ -1679,7 +1679,16 @@
       "waitingOnCommands_one": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
-      "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+      "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor",
+      "waitingOnSubagents_one": "{{count}} alt ajanın tamamlanması bekleniyor",
+      "waitingOnSubagents_other": "{{count}} alt ajanın tamamlanması bekleniyor",
+      "waitingOnCombined": "{{first}} ve {{second}} bekleniyor",
+      "waitingOnCommandPart_one": "{{count}} komut",
+      "waitingOnCommandPart_other": "{{count}} komut",
+      "waitingOnTaskPart_one": "{{count}} arka plan görevi",
+      "waitingOnTaskPart_other": "{{count}} arka plan görevi",
+      "waitingOnSubagentPart_one": "{{count}} alt ajan",
+      "waitingOnSubagentPart_other": "{{count}} alt ajan"
     },
     "question": {
       "fromChat": "“{{chat}}” sohbetinden",

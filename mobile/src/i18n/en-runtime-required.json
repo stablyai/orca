@@ -706,8 +706,16 @@
       "checks_other": "{{count}} checks"
     },
     "liveLine": {
+      "waitingOnCommandPart_one": "{{count}} command",
+      "waitingOnCommandPart_other": "{{count}} commands",
       "waitingOnCommands_one": "Waiting on {{count}} command",
       "waitingOnCommands_other": "Waiting on {{count}} commands",
+      "waitingOnSubagentPart_one": "{{count}} subagent",
+      "waitingOnSubagentPart_other": "{{count}} subagents",
+      "waitingOnSubagents_one": "Waiting on {{count}} subagent",
+      "waitingOnSubagents_other": "Waiting on {{count}} subagents",
+      "waitingOnTaskPart_one": "{{count}} background task",
+      "waitingOnTaskPart_other": "{{count}} background tasks",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
     },

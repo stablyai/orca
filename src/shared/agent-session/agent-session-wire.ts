@@ -39,12 +39,7 @@ import type { AgentSessionAwaitedQuestion } from './view/structured-agent-sessio
 export type { AgentSessionAwaitedQuestion }
 
 import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
-export type {
-  AgentSessionTurnActivity,
-  AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryKind,
-  AgentSessionTurnRetryReason
-} from './agent-session-turn-activity-wire'
+export type * from './agent-session-turn-activity-wire'
 export type { AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */

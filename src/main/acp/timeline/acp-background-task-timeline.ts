@@ -72,6 +72,15 @@ export class AcpBackgroundTaskTimeline {
     return false
   }
 
+  /** Count of live running background tasks in the active turn and whether all are shell commands. */
+  liveRunningSummary(): { count: number; commandsOnly: boolean } {
+    const live = [...this.running].filter(([id]) => !this.hidesFromChildWork(id))
+    return {
+      count: live.length,
+      commandsOnly: live.length > 0 && live.every(([, block]) => block.kind === 'command')
+    }
+  }
+
   get runningIds(): string[] {
     return [...this.running.keys()]
   }

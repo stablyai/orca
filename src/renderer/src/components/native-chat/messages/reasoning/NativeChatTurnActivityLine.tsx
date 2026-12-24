@@ -6,6 +6,7 @@ import {
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
 import { useId } from 'react'
+import { Clock } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -27,6 +28,7 @@ import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { backgroundWaitStatusLabel } from './native-chat-background-wait-label'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -216,19 +218,21 @@ export function NativeChatTurnActivityLine({
   const label =
     resolved.source === 'retry'
       ? retryStatusLabel(resolved.retry, remainingSeconds, t)
-      : resolved.source === 'activity'
-        ? resolved.text
-        : resolved.source === 'waiting'
-          ? resolved.delivering
-            ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
-                agent: resolved.agentName
-              })
-            : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
-                agent: resolved.agentName
-              })
-          : resolved.source === 'compacting'
-            ? t('components.native-chat.status.compacting', 'Compacting context…')
-            : statusLabel(resolved.key, t)
+      : resolved.source === 'backgroundWait'
+        ? backgroundWaitStatusLabel(resolved.backgroundWait, t)
+        : resolved.source === 'activity'
+          ? resolved.text
+          : resolved.source === 'waiting'
+            ? resolved.delivering
+              ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
+                  agent: resolved.agentName
+                })
+              : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
+                  agent: resolved.agentName
+                })
+            : resolved.source === 'compacting'
+              ? t('components.native-chat.status.compacting', 'Compacting context…')
+              : statusLabel(resolved.key, t)
   const { reasoning } = line
   // The finished row reads this key too, so a block opened here lands open once it ends.
   const disclosureKey = reasoning
@@ -280,7 +284,11 @@ export function NativeChatTurnActivityLine({
           </Tooltip>
         ) : (
           <>
-            <LoadingSpinner className="size-4 shrink-0" />
+            {resolved.source === 'backgroundWait' ? (
+              <Clock aria-hidden className="size-4 shrink-0 text-chat-foreground-faint" />
+            ) : (
+              <LoadingSpinner className="size-4 shrink-0" />
+            )}
             <span id={labelId} className={labelClassName}>
               {label}
             </span>

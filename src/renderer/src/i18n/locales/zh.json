@@ -22517,7 +22517,20 @@
         "retryReasonRequestTimedOut": "请求超时",
         "retryReasonConnectionRefused": "连接被拒绝",
         "retryReasonConnectionClosed": "连接已关闭",
-        "retryReasonNetworkError": "网络错误"
+        "retryReasonNetworkError": "网络错误",
+        "waitingOnCommands_one": "正在等待 {{count}} 条命令执行完毕",
+        "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
+        "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
+        "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成",
+        "waitingOnSubagents_one": "正在等待 {{count}} 个子智能体完成",
+        "waitingOnSubagents_other": "正在等待 {{count}} 个子智能体完成",
+        "waitingOnCombined": "正在等待 {{first}} 和 {{second}} 完成",
+        "waitingOnCommandPart_one": "{{count}} 条命令",
+        "waitingOnCommandPart_other": "{{count}} 条命令",
+        "waitingOnTaskPart_one": "{{count}} 个后台任务",
+        "waitingOnTaskPart_other": "{{count}} 个后台任务",
+        "waitingOnSubagentPart_one": "{{count}} 个子智能体",
+        "waitingOnSubagentPart_other": "{{count}} 个子智能体"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {

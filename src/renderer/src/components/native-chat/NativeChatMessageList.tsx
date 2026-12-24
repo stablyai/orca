@@ -188,6 +188,7 @@ export function NativeChatMessageList({
       stopping,
       activityText: turnActivity?.text,
       retry: turnActivity?.retry ?? null,
+      backgroundWait: turnActivity?.backgroundWait ?? null,
       waitingFor,
       delivering
     }
