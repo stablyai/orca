@@ -10,7 +10,7 @@ import { emitEndedTurn } from './local-turn-reply-queue'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
-import { opensLarkRequest } from './external-conversation-turn-opener'
+import { opensRequest } from './external-conversation-turn-opener'
 import { TurnDates } from './external-conversation-turn-dates'
 import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import {
@@ -110,7 +110,7 @@ export class ChatTurns {
 
   /** By the journal: a delivery's mark is gone after a restart, and after the turn before ends. */
   private readonly asked = (link: ExternalConversationLink): boolean =>
-    opensLarkRequest(link, this.deps.turnOpener)
+    link.source === 'lark' && opensRequest(link, this.deps.turnOpener(link.sessionId))
 
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {

@@ -1,0 +1,48 @@
+import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
+import { onlyQuestions, PROMPT_ATTENTION_HOLD_MS } from './structured-agent-session-prompt-hold'
+import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
+import type { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
+
+type Prompt = Extract<AgentSessionAttentionEdge, { type: 'prompt' }>['prompt']
+type Chat = Pick<Prompt, 'scope' | 'sessionId' | 'journalCursor'>
+
+/** Asks a prompt left open before a restart again, once the chat's agent is back to take the answer. */
+export class ReopenedPrompts {
+  // `open`: the prompts the chat was opened with, still open and not asked again yet.
+  private readonly chats = new Map<
+    string,
+    { chat: Chat; open: string[]; onlyQuestions?: boolean }
+  >()
+
+  constructor(
+    private readonly subscribers: Pick<TurnCompletionSubscriberRegistry, 'broadcast'>,
+    private readonly now: () => number
+  ) {}
+
+  observe(chat: Chat, { pendingPromptIds, summary }: StructuredAgentSessionStatusState): void {
+    const known = this.chats.get(chat.sessionId)?.open
+    const open = pendingPromptIds.filter((id) => !known || known.includes(id))
+    this.chats.set(chat.sessionId, {
+      chat,
+      open,
+      onlyQuestions: summary.attentionAsksOnlyQuestions
+    })
+  }
+
+  /** The agent is back. As if raised now: with a hold of its own, however short the restart. */
+  askAgain(sessionId: string): void {
+    const raisedAt = this.now()
+    setTimeout(() => {
+      const known = this.chats.get(sessionId)
+      const promptId = known?.open.splice(0)[0]
+      if (known && promptId !== undefined) {
+        const asks = onlyQuestions(known.onlyQuestions)
+        const prompt = { ...known.chat, raisedAt, promptId, ...asks }
+        this.subscribers.broadcast({ type: 'prompt', prompt }, 'reopened')
+      }
+    }, PROMPT_ATTENTION_HOLD_MS).unref?.()
+  }
+
+  forget = (sessionId: string): void => void this.chats.delete(sessionId)
+  clear = (): void => this.chats.clear()
+}

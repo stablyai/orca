@@ -114,6 +114,8 @@ export type ConversationEventsDeps = {
     promptId: string,
     cursor?: AgentJournalCursor
   ) => StructuredAgentSessionPromptStanding
+  /** Whether the chat is open but its agent can't take an answer yet. */
+  agentAway?: (link: ExternalConversationLink) => boolean
   promptCursor?: (link: ExternalConversationLink, id: string) => AgentJournalCursor | undefined
   /** Native chats' prompts and turn ends; returns the release. */
   onChatNews: (

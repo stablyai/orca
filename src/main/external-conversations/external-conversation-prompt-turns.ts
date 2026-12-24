@@ -9,6 +9,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
 import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
+import { opensRequest } from './external-conversation-turn-opener'
 import { promptAudience, promptRaisedBy } from './external-conversation-prompt-audience'
 
 export class PromptTurns {
@@ -83,6 +84,8 @@ export class PromptTurns {
       opener?.body.kind === 'message' ? opener.body.connectorDelivery?.conversation : undefined
     const heard =
       this.deps.hears(link) ||
+      // After a restart only the journal says the turn is the conversation's own.
+      (!asyncQuestion && opensRequest(link, opener)) ||
       (asyncQuestion &&
         (this.heardAsync.get(link.paneKey) === prompt.promptId ||
           promptRaisedBy(link, opener) === 'conversation' ||

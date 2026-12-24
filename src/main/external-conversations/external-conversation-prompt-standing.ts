@@ -33,6 +33,10 @@ export function chatPromptReads(chats: ConversationChatHost | undefined) {
       promptId: string,
       known?: AgentJournalCursor
     ) => chatPromptStanding(chats, link, promptId, known),
+    agentAway: (link: ExternalConversationLink) => {
+      const summary = currentChat(chats)?.readStatusSummary?.(link.sessionId)
+      return summary !== undefined && summary?.hostExecutionPhase !== 'ready'
+    },
     promptCursor: (link: ExternalConversationLink, promptId: string) => {
       const read = currentChat(chats)?.publishedWork(link.sessionId)?.promptStandings
       return read && Object.hasOwn(read.items, promptId) ? read.cursor : undefined

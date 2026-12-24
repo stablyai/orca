@@ -51,7 +51,6 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'conversation'
   > & {
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
-    subscribeStatus?: StructuredAgentSessionHost['subscribeStatus']
     deps: {
       store: {
         getConversation(
@@ -125,31 +124,6 @@ export type ChatNews =
       at: number
     }
 
-/** A reopened chat's feed raises none of its open prompts, so its ready agent asks for them. */
-function watchAgentStarts(
-  chat: ConversationChat | null,
-  listener: (news: ChatNews) => void
-): () => void {
-  const ready = new Set<string>()
-  return (
-    chat?.subscribeStatus?.({
-      id: 'external-conversations',
-      emit: (event) => {
-        if (event.type !== 'status') {
-          return
-        }
-        const { sessionId, hostExecutionPhase } = event.session
-        if (hostExecutionPhase !== 'ready') {
-          ready.delete(sessionId)
-        } else if (!ready.has(sessionId)) {
-          ready.add(sessionId)
-          listener({ kind: 'prompt', sessionId })
-        }
-      }
-    }) ?? (() => {})
-  )
-}
-
 /** Turn news skips chats on purpose; their host's feed is the source, followed across reinstalls. */
 export function watchChatNews(
   chats: ConversationChatHost,
@@ -162,6 +136,7 @@ export function watchChatNews(
     chat?.subscribeTurnCompletions({
       id: 'external-conversations',
       includePrompts: true,
+      includeReopened: true,
       // Two writes can have the same preview and therefore no pane change.
       onObserved: onPlan
         ? (sessionId, running) => {
@@ -200,15 +175,10 @@ export function watchChatNews(
         }
       }
     }) ?? (() => {})
-  const follow = () => {
-    const chat = chats.current()
-    const releases = [subscribe(chat), watchAgentStarts(chat, listener)]
-    return () => releases.forEach((stop) => stop())
-  }
-  let release = follow()
+  let release = subscribe(chats.current())
   const stopFollowing = chats.onChanged(() => {
     release()
-    release = follow()
+    release = subscribe(chats.current())
   })
   return () => {
     stopFollowing()

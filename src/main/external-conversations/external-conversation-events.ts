@@ -204,6 +204,9 @@ export class ConversationEvents {
             promptId: live?.promptId ?? restated?.promptId ?? null,
             heard: this.chats.heardBy(link),
             prompt: live ? 'live' : restated?.prompt ? 'restated' : 'none',
+            ...(prompt && !isAsyncQuestionPrompt(prompt) && this.deps.agentAway?.(link)
+              ? { waitsForAgent: true as const }
+              : {}),
             ...(restated ? { standing: restated.standing } : {})
           }
         }

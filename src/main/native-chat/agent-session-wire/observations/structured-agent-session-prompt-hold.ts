@@ -25,7 +25,7 @@ type OwedCompletion = {
 export const onlyQuestions = (flag: boolean | undefined) =>
   flag ? { asksOnlyQuestions: true as const } : {}
 
-const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
+export const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
   a?.kind === b.kind && a.id === b.id
 
 export type PromptHoldCallbacks = {
