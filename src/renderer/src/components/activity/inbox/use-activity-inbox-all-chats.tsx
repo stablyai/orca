@@ -55,11 +55,19 @@ export function useActivityInboxAllChats({
   return { shownEntries, listRows, setShowAllChats }
 }
 
-/** Draws a state heading, and hands every entry to the inbox's own row renderer. */
+/** The list draws state headings between entries; every entry keeps the inbox's own key and renderer. */
 export function useActivityInboxListRow(
-  renderEntry: (entry: ActivityInboxEntry) => React.ReactNode
-): (row: ActivityInboxListRow) => React.ReactNode {
-  return useCallback(
+  renderEntry: (entry: ActivityInboxEntry) => React.ReactNode,
+  entryKey: (entry: ActivityInboxEntry) => string
+): {
+  getKey: (row: ActivityInboxListRow) => string
+  render: (row: ActivityInboxListRow) => React.ReactNode
+} {
+  const getKey = useCallback(
+    (row: ActivityInboxListRow) => (row.kind === 'group' ? row.key : entryKey(row)),
+    [entryKey]
+  )
+  const render = useCallback(
     (row: ActivityInboxListRow) =>
       row.kind === 'group' ? (
         <div key={row.key} role="presentation" className="pb-1">
@@ -72,4 +80,5 @@ export function useActivityInboxListRow(
       ),
     [renderEntry]
   )
+  return useMemo(() => ({ getKey, render }), [getKey, render])
 }

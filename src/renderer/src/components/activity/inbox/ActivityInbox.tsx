@@ -61,7 +61,6 @@ import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { useActivityInboxBulk } from './use-activity-inbox-bulk'
 import { useActivityInboxAllChats, useActivityInboxListRow } from './use-activity-inbox-all-chats'
-import type { ActivityInboxListRow } from './activity-inbox-groups'
 import { useActivityInboxPopoverToggle } from './use-activity-inbox-popover-toggle'
 import {
   NO_ACTIVITY_INBOX_RANKS,
@@ -75,7 +74,7 @@ const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
-const getActivityInboxRowKey = (row: ActivityInboxListRow): string => row.key
+const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
@@ -368,7 +367,7 @@ export default function ActivityInbox({
       threadActions.selectThread
     ]
   )
-  const renderListRow = useActivityInboxListRow(renderRow)
+  const listRow = useActivityInboxListRow(renderRow, getActivityInboxRowKey)
 
   const bulk = useActivityInboxBulk(actions, scrollRef)
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
@@ -422,8 +421,8 @@ export default function ActivityInbox({
             >
               <VirtualizedList
                 rows={listRows}
-                getRowKey={getActivityInboxRowKey}
-                renderRow={renderListRow}
+                getRowKey={listRow.getKey}
+                renderRow={listRow.render}
                 scrollElement={scrollElement}
                 estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
                 activeRowKey={popoverItemKey ?? keyboard.focusedKey ?? undefined}
