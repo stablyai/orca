@@ -15,13 +15,42 @@ export function pickQuickWorkspaceAgent(
   )
 }
 
+function hasDetectedAgent(detectedAgentIds: Iterable<TuiAgent>, agent: TuiAgent): boolean {
+  if (detectedAgentIds instanceof Set) {
+    return detectedAgentIds.has(agent)
+  }
+  for (const detectedAgentId of detectedAgentIds) {
+    if (detectedAgentId === agent) {
+      return true
+    }
+  }
+  return false
+}
+
+function isQuickWorkspaceAgentAvailable(
+  agent: TuiAgent,
+  detectedAgentIds: Iterable<TuiAgent> | null,
+  disabledTuiAgents?: Iterable<unknown> | null
+): boolean {
+  if (!isTuiAgentEnabled(agent, disabledTuiAgents)) {
+    return false
+  }
+  return detectedAgentIds === null || hasDetectedAgent(detectedAgentIds, agent)
+}
+
 export function resolveQuickWorkspaceAgentSelection({
   quickAgentOverride,
   preferredQuickAgent,
-  disabledTuiAgents
+  detectedAgentIds,
+  disabledTuiAgents,
+  offeredAgentIds,
+  keepUnavailableOverride = false
 }: {
+  offeredAgentIds?: ReadonlySet<TuiAgent> | null
+  keepUnavailableOverride?: boolean
   quickAgentOverride: TuiAgent | null | undefined
   preferredQuickAgent: TuiAgent | null
+  detectedAgentIds: Iterable<TuiAgent> | null
   disabledTuiAgents?: Iterable<unknown> | null
 }): {
   quickAgent: TuiAgent | null
@@ -33,9 +62,12 @@ export function resolveQuickWorkspaceAgentSelection({
       quickAgentOverride
     }
   }
-  // An explicit pick outranks detection: an unsettled host inventory must not silently replace it.
-  // Launch readiness still decides whether Create can submit the picked agent.
-  if (isTuiAgentEnabled(quickAgentOverride, disabledTuiAgents)) {
+  if (
+    isTuiAgentEnabled(quickAgentOverride, disabledTuiAgents) &&
+    (keepUnavailableOverride ||
+      offeredAgentIds?.has(quickAgentOverride) ||
+      isQuickWorkspaceAgentAvailable(quickAgentOverride, detectedAgentIds, disabledTuiAgents))
+  ) {
     return { quickAgent: quickAgentOverride, quickAgentOverride }
   }
   return { quickAgent: preferredQuickAgent, quickAgentOverride: preferredQuickAgent }
