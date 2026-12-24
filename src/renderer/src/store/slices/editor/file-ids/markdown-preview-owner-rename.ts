@@ -32,11 +32,27 @@ export function withRenamedPreviewOwners(
     })
   }
   if (rekeys.length === 0) {
-    return patch
+    return withRenamedActivePreview(state, patch, oldWorktreeId, newWorktreeId)
   }
   // Main's frame can bring the renamed preview first; it is the same document.
   const renamedIds = new Set(rekeys.map((rekey) => rekey.newFileId))
   const openFiles = files.filter((file) => !renamedIds.has(file.id))
   const rekeyed = rekeyOpenFilesPatch({ ...state, ...patch, openFiles }, rekeys, undefined)
-  return rekeyed.ok ? { ...patch, ...rekeyed.patch } : patch
+  const renamed = rekeyed.ok ? { ...patch, ...rekeyed.patch } : patch
+  return withRenamedActivePreview(state, renamed, oldWorktreeId, newWorktreeId)
+}
+
+/** Main's frame can replace the preview before the rename reaches the window's selection. */
+function withRenamedActivePreview(
+  state: AppState,
+  patch: Partial<AppState>,
+  oldWorktreeId: string,
+  newWorktreeId: string
+): Partial<AppState> {
+  const { activeFileId, openFiles } = { ...state, ...patch }
+  if (!activeFileId || openFiles.some((file) => file.id === activeFileId)) {
+    return patch
+  }
+  const renamedId = moveMarkdownPreviewOwner(activeFileId, oldWorktreeId, newWorktreeId)
+  return renamedId === activeFileId ? patch : { ...patch, activeFileId: renamedId }
 }
