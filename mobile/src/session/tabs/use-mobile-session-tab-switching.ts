@@ -8,6 +8,7 @@ import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
+import type { OpenTargetScope } from '../../terminal/session/streaming/mobile-terminal-stream-scopes'
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
@@ -17,7 +18,38 @@ export type SwitchSessionTabOptions = {
   onActivationFailed?: () => void
 }
 
-export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateModel) {
+type MobileSessionTabSwitchingScope = Pick<
+  MobileSessionKeyboardStateModel,
+  | 'worktreeId'
+  | 'client'
+  | 'sessionTabs'
+  | 'setActiveHandle'
+  | 'setSplitTerminalHandles'
+  | 'setActiveSessionTabId'
+  | 'activeSessionTabId'
+  | 'markdownDocs'
+  | 'fileDocs'
+  | 'orphanedMarkdownTabIdsRef'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'terminalDiagnosticsRef'
+  | 'activeHandleRef'
+  | 'activeSessionTabIdRef'
+  | 'pendingBrowserFocusPageIdRef'
+  | 'tabSwitchSeqRef'
+  | 'visibleTerminalHandlesRef'
+  | 'activeSessionTabTypeRef'
+  | 'pendingSelectionRef'
+  | 'switchSessionTabRef'
+  | 'unsubscribeTerminal'
+  | 'subscribeToTerminal'
+  | 'readMarkdownTab'
+  | 'readFileTab'
+  | 'showToast'
+> &
+  OpenTargetScope
+
+export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingScope) {
   const {
     worktreeId,
     client,
@@ -77,10 +109,12 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const prev = activeHandleRef.current
       activeHandleRef.current = handle
       setActiveHandle(handle)
-      if (prev && prev !== handle) {
-        if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-          unsubscribeTerminal(prev)
-        }
+      if (
+        prev &&
+        prev !== handle &&
+        !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)
+      ) {
+        unsubscribeTerminal(prev)
       }
       // Force a fresh subscribe even if eagerly subscribed without viewport
       if (
@@ -90,18 +124,16 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         unsubscribeTerminal(handle)
       }
       subscribeToTerminal(handle, { intent: 'user' })
-      if (client) {
-        if (matchingTab) {
-          void activateMobileSessionTab(client, {
-            worktree: `id:${worktreeId}`,
-            tabId: matchingTab.id,
-            notifyClients: false,
-            navigation: 'caller',
-            intent: 'user'
-          })
-            .then(reportActivation)
-            .catch(() => {})
-        }
+      if (client && matchingTab) {
+        void activateMobileSessionTab(client, {
+          worktree: `id:${worktreeId}`,
+          tabId: matchingTab.id,
+          notifyClients: false,
+          navigation: 'caller',
+          intent: 'user'
+        })
+          .then(reportActivation)
+          .catch(() => {})
       }
     },
     [
@@ -143,10 +175,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         activeSessionTabTypeRef.current = 'terminal'
         setActiveSessionTabId(tab.id)
         const prev = activeHandleRef.current
-        if (prev) {
-          if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-            unsubscribeTerminal(prev)
-          }
+        if (prev && !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
+          unsubscribeTerminal(prev)
         }
         activeHandleRef.current = null
         setActiveHandle(null)
@@ -173,10 +203,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       activeSessionTabTypeRef.current = tab.type
       setActiveSessionTabId(tab.id)
       const prev = activeHandleRef.current
-      if (prev) {
-        if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-          unsubscribeTerminal(prev)
-        }
+      if (prev && !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
+        unsubscribeTerminal(prev)
       }
       activeHandleRef.current = null
       setActiveHandle(null)

@@ -11,11 +11,11 @@ import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '../contracts/agent-status-fi
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../contracts/agent-status-types'
 import { isPlainRecord } from '../../validation/plain-record'
 import {
-  hasOnlyKeys,
   isBoundedString,
   isChildWorkText,
   isTimestamp
 } from './agent-status-child-work-value-guards'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const RESIDENCY_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_RESIDENCIES)
 const OPERATION_BASIS_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_OPERATION_BASES)
