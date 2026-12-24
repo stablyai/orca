@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { cleanupTopicHarness, type TopicHarnessTracker } from './__tests__/lark-topic-test-harness'
 import { createTurnWorld } from './__tests__/lark-turn-world'
+import { LarkApiError } from './lark-http-transport'
+import { LarkRestClient } from './lark-rest-client'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const LIMIT = { category: 'usage_limit', usageLimit: { resetsAt: 1_700_000_900_000 } }
+
+const larkError = (httpStatus: number, code: number | null) =>
+  new LarkApiError({ httpStatus, code, apiMessage: 'no', path: '/messages' })
 
 describe('a Lark group turn nobody @mentioned the assistant for (real service)', () => {
   const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
@@ -48,6 +53,85 @@ describe('a Lark group turn nobody @mentioned the assistant for (real service)',
     await until(() => expect(server.deletedReactions.map((r) => r.messageId)).toContain('om_1'))
     await settle()
     expect(t.ops()).toEqual([])
+  })
+
+  it.each([
+    ['without a mention', 'quiet', 'Done'],
+    ['with a mention', 'quiet', 'Done'],
+    ['in a direct chat', 'quiet', 'Done'],
+    ['while the card is being posted', 'quiet', 'Done'],
+    ['while Orca is closed', 'quiet', 'Done'],
+    ['answered with other messages', 'unattributed', 'Done'],
+    ['taken back by a Stop before it', 'stop_covered', 'Stopped']
+  ])(
+    'folds the card of a turn that ends without an answer after a step (%s)',
+    async (when, outcome, title) => {
+      const w = await world()
+      const t = when === 'in a direct chat' ? w.direct : w.t
+      await t.send('om_1', when === 'with a mention')
+      t.start(1, ['om_1'])
+      const gate = Promise.withResolvers<void>()
+      if (when === 'while the card is being posted') {
+        w.faults.push(gate.promise)
+      }
+      t.step(1, 'Reading notes')
+      await until(() => expect(t.cards()).toMatchObject([{ working: true }]))
+      if (when === 'while Orca is closed') {
+        const filledAt = 1_800_000_900_000
+        t.rows()[0]!.fill = { outcome: 'quiet', answerDeliveryId: 'om_1', filledAt }
+        await w.restart([])
+      } else {
+        t.answer(['om_1'], { outcome }, 1)
+        t.ended(1)
+      }
+      gate.resolve()
+      await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+      expect(t.cards()[0]?.shown).toContain(`"content":"${title}`)
+      await w.settle()
+      expect(t.ops().filter((op) => op.kind !== 'patch')).toHaveLength(1)
+    }
+  )
+
+  it('removes the card of a silent turn when Lark refuses to fold it', async () => {
+    const { t } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    t.step(1, 'Reading notes')
+    await until(() => expect(t.cards()).toHaveLength(1))
+    vi.spyOn(LarkRestClient.prototype, 'patchCardMessage').mockRejectedValue(larkError(400, 230099))
+    t.answer(['om_1'], { outcome: 'quiet' }, 1)
+    t.ended(1)
+    await until(() => expect(t.cards()).toMatchObject([{ deleted: true }]))
+  })
+
+  it('folds the card of a silent turn once Lark is back', async () => {
+    const { t } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    t.step(1, 'Reading notes')
+    await until(() => expect(t.cards()).toHaveLength(1))
+    const away = larkError(502, null)
+    const fold = vi.spyOn(LarkRestClient.prototype, 'patchCardMessage').mockRejectedValue(away)
+    const remove = vi.spyOn(LarkRestClient.prototype, 'deleteMessage').mockRejectedValue(away)
+    t.answer(['om_1'], { outcome: 'quiet' }, 1)
+    t.ended(1)
+    await until(() => expect(remove).toHaveBeenCalled())
+    fold.mockRestore()
+    remove.mockRestore()
+    await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+  })
+
+  it('folds the lost card of a silent turn once Lark is back', async () => {
+    const { t, faults } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    faults.push('lost', 'failed', 'failed')
+    t.step(1, 'Reading notes')
+    await until(() => expect(t.cards()).toHaveLength(1))
+    t.answer(['om_1'], { outcome: 'quiet' }, 1)
+    t.ended(1)
+    await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+    expect(faults).toEqual([])
   })
 
   it('shows one card from the first step on and folds it for the answer, its own message', async () => {

@@ -77,6 +77,11 @@ export class BotWorkRecord {
     await store.makeCurrent(bind)
   }
 
+  /** Whether the record still holds any worker the bot started. */
+  hasStarted(botId: string): Promise<boolean> {
+    return this.deps.store().hasAny(botId)
+  }
+
   /** Validates a live row, closing it on proof; null once it is closed, by this or anyone. */
   async check(row: BotWorkRow): Promise<BotWorkCheck | null> {
     for await (const checked of this.checkAll([row])) {

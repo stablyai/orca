@@ -205,7 +205,7 @@
 1 src/main/hang-watchdog/previous-hang-detection.ts
 9 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
-8 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
+7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/hermes/hook-service.ts
 2 src/main/host/secret-protection-report.ts
 1 src/main/ipc/command-path/command-path-directory-worker-client.ts
@@ -233,7 +233,7 @@
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/install/orcad-deployment-target.ts
 2 src/main/managed-server/install/remote-versioned-install.ts
-13 src/main/mimo/hook-service.ts
+12 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
 4 src/main/muse/hook-service.ts
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
@@ -248,7 +248,7 @@
 1 src/main/opencode/opencode-private-server.ts
 14 src/main/opencode/status-hooks/hook-service.ts
 1 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts
-2 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
+1 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
 1 src/main/opencode/status-hooks/opencode-plugin-config-writer.ts
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
 3 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
@@ -407,10 +407,7 @@
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
 1 src/main/runtime/workspaces/persisted-surfaces/crew-operations.ts
 1 src/main/server/serve-pairing-output.ts
-2 src/main/speech/model-cache-path.ts
-7 src/main/speech/model-manager.ts
-1 src/main/speech/speech-model-download-cleanup.ts
-1 src/main/speech/speech-model-files.ts
+1 src/main/speech/model-manager.ts
 2 src/main/speech/speech-model-http-download.ts
 1 src/main/speech/speech-vad-model.ts
 2 src/main/speech/stt-gpu-failure-marker.ts

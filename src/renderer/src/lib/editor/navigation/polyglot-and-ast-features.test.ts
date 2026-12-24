@@ -362,7 +362,7 @@ describe('Co-worker review regression invariants', () => {
     const javaKinds = (await findAllDefinitionsInText('java', javaSrc)).map(
       (s) => `${s.name}:${s.kind}`
     )
-    expect(javaKinds).toEqual(['Repo:class', 'Repo:method', 'getName:method', 'Point:struct'])
+    expect(javaKinds).toEqual(['Repo:class', 'Repo:method', 'getName:method', 'Point:class'])
 
     const csSrc = [
       'public class Store {',
@@ -386,6 +386,20 @@ describe('Co-worker review regression invariants', () => {
 
     const cs = await findAllDefinitionsInText('csharp', 'public delegate void Handler(int x);')
     expect(cs.map(({ name, kind }) => [name, kind])).toEqual([['Handler', 'type']])
+  })
+
+  it('classifies Java and C# record classes as class and C# record structs as struct', async () => {
+    const java = await findAllDefinitionsInText('java', 'record Point(int x, int y) {}\n')
+    expect(java.map(({ name, kind }) => [name, kind])).toEqual([['Point', 'class']])
+
+    const cs = await findAllDefinitionsInText(
+      'csharp',
+      'public record Person(string Name);\npublic readonly record struct Pt(int X);\n'
+    )
+    expect(cs.map(({ name, kind }) => [name, kind])).toEqual([
+      ['Person', 'class'],
+      ['Pt', 'struct']
+    ])
   })
 
   it('classifies out-of-line C++ member definitions as function, not variable', async () => {
@@ -449,6 +463,23 @@ describe('Co-worker review regression invariants', () => {
       'reset:method',
       'freeFn:function',
       'draw:function'
+    ])
+  })
+
+  it('lists C++ concepts and namespace aliases in the outline', async () => {
+    const cppSrc = [
+      'namespace fs = std::filesystem;',
+      'template <typename T>',
+      'concept Numeric = requires(T t) { t + t; };',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.map((s) => `${s.line}:${s.name}:${s.kind}`)).toEqual([
+      '1:fs:module',
+      '3:Numeric:type'
+    ])
+    expect(await findDefinitionsInText('cpp', cppSrc, 'Numeric')).toEqual([
+      { line: 3, column: 9, endLine: 3, endColumn: 16 }
     ])
   })
 
@@ -528,6 +559,7 @@ describe('Co-worker review regression invariants', () => {
       'port:property',
       'X:property',
       'Y:property',
+      'Reader:property',
       'Start:method'
     ])
     expect(await findDefinitionsInText('go', goSrc, 'Name')).toEqual([])
@@ -590,6 +622,26 @@ describe('Co-worker review regression invariants', () => {
     expect(await findDefinitionsInText('csharp', csSrc, 'Closed')).toEqual([
       { line: 3, column: 29, endLine: 3, endColumn: 35 }
     ])
+  })
+
+  it('lists C# block and file-scoped namespaces in the outline only', async () => {
+    const blockSrc = [
+      'namespace Acme.Billing',
+      '{',
+      '  public class Invoice {}',
+      '  namespace Internal { class Ledger {} }',
+      '}',
+      ''
+    ].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', blockSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Acme.Billing:module', 'Invoice:class', 'Internal:module', 'Ledger:class'])
+    expect(await findDefinitionsInText('csharp', blockSrc, 'Internal')).toEqual([])
+
+    const fileScopedSrc = ['namespace Acme.Api;', '', 'public class Client {}', ''].join('\n')
+    expect(
+      (await findAllDefinitionsInText('csharp', fileScopedSrc)).map((s) => `${s.name}:${s.kind}`)
+    ).toEqual(['Acme.Api:module', 'Client:class'])
   })
 
   it('lists Java, C# and PHP class fields as properties', async () => {
@@ -657,5 +709,33 @@ describe('Co-worker review regression invariants', () => {
     for (const field of ['count', 'name', 'ref', 'argv', 'items', 'grid', 'x', 'y']) {
       expect(cppKinds.get(field)).toBe('property')
     }
+  })
+
+  it('lists C++ operator overloads in the document outline', async () => {
+    const cppSrc = [
+      'class V {',
+      ' public:',
+      '  bool operator==(const V&) const;',
+      '  V& operator=(const V&);',
+      '  void* operator new(unsigned long);',
+      '  int operator[](int) const;',
+      '  int operator()(int) const;',
+      '};',
+      'bool V::operator==(const V&) const { return true; }',
+      'std::ostream& operator<<(std::ostream& os, const V& v) { return os; }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.map((s) => s.name)).toEqual([
+      'V',
+      'operator==',
+      'operator=',
+      'operator new',
+      'operator[]',
+      'operator()',
+      'operator==',
+      'operator<<'
+    ])
+    expect(symbols.at(-1)?.kind).toBe('function')
   })
 })
