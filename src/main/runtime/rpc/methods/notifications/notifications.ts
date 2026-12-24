@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   NotificationGetMissedSinceParams,
   NotificationPushCoverageParams,
+  type PushCoverageResult,
   NotificationRegisterPushParams,
   NotificationReportDesktopPresenceParams,
   NotificationUnsubscribeParams,
@@ -41,11 +42,10 @@ type PushCoverageContext = Pick<RpcContext, 'clientKind'> & {
 export async function pushCoverage(
   params: z.infer<typeof NotificationPushCoverageParams>,
   { runtime, clientKind }: PushCoverageContext
-): Promise<{ coveredTokenDigests: string[] }> {
-  return {
-    coveredTokenDigests:
-      clientKind === 'runtime' ? await runtime.coveredMobilePushTokenDigests(params) : []
-  }
+): Promise<PushCoverageResult> {
+  return clientKind === 'runtime'
+    ? runtime.coveredMobilePushTokenDigests(params)
+    : { coveredTokenDigests: [] }
 }
 
 // Legacy callers retain filtered socket alerts; push clients opt into the full event stream.

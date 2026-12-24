@@ -63,6 +63,8 @@ export type AgentHookEventPayload = {
   statusAdmissionSession?: string
   /** Explicit same-process session continuation (Claude /clear); stripped before storage or replay. */
   continuesOwnerSession?: true
+  /** Session id replaced by a /clear continuation; stripped before storage or replay. */
+  continuesFromSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean
   /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */

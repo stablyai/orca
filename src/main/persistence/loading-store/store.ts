@@ -30,6 +30,7 @@ import {
   retireWorkerAuthorityForMissingBundle
 } from './profile-writing/primary-state-write-runtime'
 import {
+  hashParkedOpenCodeGoApiKey,
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
@@ -192,7 +193,18 @@ export class Store {
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
   async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
-    if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
+    const parkedHash = hashParkedOpenCodeGoApiKey(this.runtime.protectedSecrets)
+    if (!parkedHash || this.state.settings.legacyOpencodeGoApiKeySupersededHash === parkedHash) {
+      return
+    }
+    const outcome = await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)
+    if (outcome === 'superseded') {
+      this.state.settings = {
+        ...this.state.settings,
+        legacyOpencodeGoApiKeySupersededHash: parkedHash
+      }
+    }
+    if (outcome !== 'retained') {
       scheduleSave(this.domains.scheduling, ['settings'])
     }
   }

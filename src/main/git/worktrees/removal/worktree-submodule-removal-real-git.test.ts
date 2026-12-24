@@ -1,13 +1,15 @@
 // Real Git: a clean submodule checkout is removed without force only when no submodule history is lost.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
 
@@ -330,6 +332,46 @@ describe.skipIf(process.platform === 'win32')(
         'working trees containing submodules cannot be moved or removed'
       )
       expect(existsSync(file)).toBe(true)
+    })
+
+    async function prepareDeletion(force: boolean) {
+      const registeredWorktree = (await listWorktreesStrict(repo)).find(
+        (row) => !row.isMainWorktree
+      )
+      assert(registeredWorktree)
+      const prepared = await prepareRegisteredLocalWorktreeRemoval({
+        repo: { id: 'repo', path: repo, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        registeredWorktree,
+        force,
+        localOptions: {},
+        hasLocalOptions: false,
+        linkedPaths: []
+      })
+      assert(prepared)
+      return prepared
+    }
+
+    it('preserves the submodule store if the checkout disappears after preflight', async () => {
+      const prepared = await prepareDeletion(false)
+      const commit = commitInLibAndRecordInParent()
+      await removeTree(worktree)
+      await expect(prepared.verifyBeforeDelete()).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      expect(
+        git(['--git-dir', libStore(), '--work-tree', scratch, 'cat-file', '-t', commit], scratch)
+      ).toBe('commit')
+    })
+
+    it('preserves a nested edit made after confirming deletion but before the delete slot', async () => {
+      const prepared = await prepareDeletion(true)
+      const draft = join(nested, 'draft.md')
+      await writeFile(draft, 'last edit\n')
+      await expect(
+        removeWorktree(repo, worktree, true, {
+          ...prepared.guard.markerOptions,
+          beforeCheckoutDelete: prepared.verifyBeforeDelete
+        })
+      ).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      expect(await readFile(draft, 'utf8')).toBe('last edit\n')
     })
 
     it('refuses a forced preflight without waiver when a clean parent has an unpushed submodule commit', async () => {

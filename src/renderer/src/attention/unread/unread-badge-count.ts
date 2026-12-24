@@ -15,6 +15,11 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import {
+  directCopyIdentity,
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 
 export type UnreadBadgeCountSources = {
@@ -27,6 +32,7 @@ export type UnreadBadgeCountSources = {
   defaultHostId: ExecutionHostId
   /** null unless the sidebar hides workspaces created from other devices. */
   hiddenOtherDevicePairings: ReadonlyMap<string, string> | null
+  relayedWslCopies?: RelayedWslCopies
 }
 
 type WorktreeCountSources = Omit<
@@ -64,16 +70,40 @@ export function countUnreadWorktreesInBucket(
   const pairings = sources.hiddenOtherDevicePairings
   // Why host-keyed: the sidebar shows same-id copies on two hosts as two rows; ids embed the repo, so buckets never share one.
   const unreadWorktrees = new Set<string>()
+  const copies = sources.relayedWslCopies
+  const shown: Worktree[] = []
   let ownedElsewhere: Worktree[] | null = null
   for (const worktree of worktrees) {
-    if (!worktree.isUnread || !isListedOnVisibleHost(worktree, sources)) {
+    const { isUnread } = worktree
+    if ((!isUnread && !copies) || !isListedOnVisibleHost(worktree, sources)) {
       continue
     }
     if (pairings && isWorkspaceOwnedBySomeoneElse(worktree, pairings)) {
-      ;(ownedElsewhere ??= []).push(worktree)
-    } else {
+      if (isUnread) {
+        ;(ownedElsewhere ??= []).push(worktree)
+      }
+      continue
+    }
+    if (copies) {
+      shown.push(worktree)
+    }
+    if (isUnread) {
       unreadWorktrees.add(getWorktreeHostIdentity(worktree))
     }
+  }
+  const listed = withoutRelayedWslCopies(shown, getWorktreeHostIdentity, copies)
+  if (listed.length < shown.length) {
+    const listedIdentities = new Set<string>(listed.map(getWorktreeHostIdentity))
+    for (const identity of unreadWorktrees) {
+      if (!listedIdentities.has(identity)) {
+        unreadWorktrees.delete(identity)
+      }
+    }
+  }
+  if (copies && ownedElsewhere) {
+    // Why: relayed hosts have no pairing, so a relayed row counts here though its direct copy is another device's.
+    const counted = new Set([...unreadWorktrees].map((id) => directCopyIdentity(id, copies)))
+    ownedElsewhere = ownedElsewhere.filter((row) => !counted.has(getWorktreeHostIdentity(row)))
   }
   return { count: unreadWorktrees.size, ownedElsewhere: ownedElsewhere ?? NOT_OWNED_ELSEWHERE }
 }
@@ -162,8 +192,9 @@ export function countUnreadFolderRows(
   if (unread.length === 0) {
     return 0
   }
+  const copies = sources.relayedWslCopies
   const onVisibleHosts = filterFolderWorkspacesForVisibleHosts(
-    unread,
+    copies ? sources.folders : unread,
     projectGroups,
     visibleHostIds,
     defaultHostId
@@ -174,6 +205,10 @@ export function countUnreadFolderRows(
       : onVisibleHosts,
     filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIds, defaultHostId)
   )
-  return new Set(rows.map(({ folderWorkspace }) => getFolderWorkspaceHostIdentity(folderWorkspace)))
-    .size
+  const shown = withoutRelayedWslCopies(
+    rows.map(({ folderWorkspace }) => folderWorkspace),
+    getFolderWorkspaceHostIdentity,
+    copies
+  )
+  return new Set(shown.filter((folder) => folder.isUnread).map(getFolderWorkspaceHostIdentity)).size
 }

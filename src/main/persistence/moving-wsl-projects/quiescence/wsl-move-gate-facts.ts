@@ -18,7 +18,11 @@ import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
-import type { WslMoveGateInputs, WslMovePaneFacts } from './wsl-move-terminal-gate'
+import type {
+  WslMoveChatFacts,
+  WslMoveGateInputs,
+  WslMovePaneFacts
+} from './wsl-move-terminal-gate'
 
 export type WslMoveLiveTerminal = {
   ptyId: string
@@ -42,6 +46,8 @@ export type WslMoveGateFactSources = {
   agentRows: (paneKey: string) => readonly AgentStatusIpcPayload[]
   /** The pane's saved scrollback in bytes; 0 when none. */
   scrollbackBytes: (tabId: string, leafId: string) => Promise<number>
+  /** The workspaces' native chats a move must wait for; idle ones are left out. */
+  chats: (workspaceIds: readonly string[]) => Promise<readonly WslMoveChatFacts[]>
   automationRuns: () => readonly AutomationRun[]
   dispatches: () => readonly WslMoveDispatchRow[]
   /**
@@ -119,6 +125,7 @@ export async function collectWslMoveGateInputs(
   const inScope = workspaceMatcher(scope)
   return {
     panes,
+    chats: await sources.chats(scope.workspaceIds),
     runningAutomationRunIds: sources
       .automationRuns()
       .filter((run) => !isFinalAutomationRunStatus(run.status) && inScope(run.workspaceId))

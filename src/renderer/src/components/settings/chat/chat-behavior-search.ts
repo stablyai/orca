@@ -3,9 +3,10 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { getPinBotQuestionsEntry } from './chat-pin-bot-questions-search'
+import { getChatBehaviorArrivalEntries } from './chat-behavior-arrival-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
@@ -87,6 +88,29 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  sendShortcut: {
+    targetSectionId: 'chat-send-shortcut',
+    title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
+    description: translate(
+      'components.settings.nativeChat.sendShortcutCopy',
+      'Choose {{shortcut}} or {{shiftShortcut}} to add new lines with Enter.',
+      {
+        shortcut: getNativeChatSendShortcutLabel('mod-enter'),
+        shiftShortcut: getNativeChatSendShortcutLabel('shift-enter')
+      }
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchNewLine',
+        'new line',
+        { aliases: ['newline', 'enter', 'return', 'cmd+enter', 'ctrl+enter', 'shift+enter'] }
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchShortcut',
+        'keyboard shortcut'
+      )
+    ]
+  },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
@@ -116,21 +140,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
-  markNewMessages: {
-    targetSectionId: 'chat-mark-new-messages',
-    title: translate('components.settings.nativeChat.markNewMessagesTitle', 'Mark new messages'),
-    description: translate(
-      'components.settings.nativeChat.markNewMessagesCopy',
-      'Mark where new messages start when you return. If you were at the latest message, scroll to the marker.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'components.settings.nativeChat.markNewMessagesSearchUnread',
-        'unread'
-      )
-    ]
-  },
-  pinBotQuestions: getPinBotQuestionsEntry(),
+  ...getChatBehaviorArrivalEntries(),
   linkPreviews: {
     targetSectionId: 'chat-link-previews',
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),
@@ -244,6 +254,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.promptSuggestionsSearchGhost',
         'ghost text'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.promptSuggestionsSearchAgents',
+        'ACP Antigravity OpenCode Grok'
       ),
       // Russian wording for both the old «промпт» and the glossary «запрос» spellings; users search either.
       'Предлагаемые промпты',
