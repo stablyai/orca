@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: the startup and draft launch planners share quoting and shell helpers, so they stay in one file. */
 import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { unsentPromptText } from '../../text/unsent-prompt-text'
@@ -229,10 +228,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   }
 }
 
-/** Offer launch-command delivery for these agents; the built plan decides whether the actual prompt fits its shell. */
-export function agentPromptRidesLaunchCommand(agent: TuiAgent): boolean {
-  return TUI_AGENT_CONFIG[agent].promptInjectionMode !== 'stdin-after-start'
-}
+export { agentPromptRidesLaunchCommand } from './agent-prompt-rides-launch-command'
 
 export type AgentDraftLaunchPlan = {
   agent: TuiAgent
