@@ -132,7 +132,12 @@ export async function admitClosingStructuredAgentSession(
             record: authority.record,
             child: child && { fence: child.fence }
           }) &&
-          !(authority.replaced && authority.record.currentFence <= authority.replaced.fence) &&
+          (!(authority.replaced && authority.record.currentFence <= authority.replaced.fence) ||
+            // A released claim left no owner for the replaced run's fence to stand for.
+            (!child &&
+              !authority.replaced.kept &&
+              authority.record.ownerObservation.claimStatus === 'released' &&
+              journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer))) &&
           !(child && session.lastEndedChild && sameProviderChild(child, session.lastEndedChild))
         ) {
           state = 'idle'
