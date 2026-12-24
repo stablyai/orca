@@ -1,5 +1,6 @@
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type Database from '../sqlite/sync-database'
+import { extractString } from '../../shared/text/trimmed-string'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 import { columnExists, tableExists } from './schema-helpers'
 
@@ -228,13 +229,17 @@ function readMessageUsage(db: Database.Database, sessionSource: string): Map<str
     const rows = tableExists(db, table) ? db.prepare(query).all() : []
     return Map.groupBy(rows, (row) => String(row.session_id))
   }
-  const legacyModel = `json_object('id', json_extract(m.data, '$.modelID'),
-                                   'providerID', json_extract(m.data, '$.providerID'))`
+  const legacyModel = `CASE WHEN json_extract(m.data, '$.modelID') IS NOT NULL
+         THEN json_object('id', json_extract(m.data, '$.modelID'),
+                          'providerID', json_extract(m.data, '$.providerID')) END`
   const liveModel = "json_extract(m.data, '$.model')"
+  const isLiveUsage = columnExists(db, 'session_message', 'type')
+    ? "m.type IN ('assistant', 'compaction')"
+    : 'TRUE'
   // Migration leaves a frozen copy in `message`; a session's live rows replace it.
   return new Map([
     ...read('message', `${jsonExtractIfValid('m.data', '$.role')} = 'assistant'`, legacyModel),
-    ...read('session_message', "m.type IN ('assistant', 'compaction')", liveModel)
+    ...read('session_message', isLiveUsage, liveModel)
   ])
 }
 
@@ -244,15 +249,12 @@ function splitSessionUsage(
   messages: readonly SqliteRow[],
   counted: Set<string>
 ): OpenCodeSessionUsageRow[] {
-  const rest = { ...session }
-  if (messages.length > 0) {
-    // Which day is unknown, and only the first one never moves.
-    rest.time_updated = session.time_created
-  }
+  // Which day is unknown, and only the first one never moves.
+  const rest = { ...session, time_updated: session.time_created || session.time_updated }
   const rows = [rest]
   for (const message of messages) {
     const time = ensureNumber(message.time_created)
-    const model = typeof message.model === 'string' ? message.model : session.session_model
+    const model = extractString(message.model) ?? session.session_model
     const row = { ...session, time_created: time, time_updated: time, session_model: model }
     for (const column of SESSION_USAGE_COLUMNS) {
       row[column] = ensureNumber(message[column])
@@ -265,6 +267,8 @@ function splitSessionUsage(
       rows.push(row)
     }
   }
+  // Subtracting float costs can leave a trace that is no real cost.
+  rest.cost = rest.cost < 1e-6 ? 0 : rest.cost
   return rows
 }
 
