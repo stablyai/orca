@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { blankMarkdown } from '../markdown/blank-markdown'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
@@ -162,6 +163,24 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
   const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
   expect(extra).toBe('@Code, ask @Code Review')
   expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
+})
+
+it('reads a double-backtick span as code and names beside it as mentions', async () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const reached = {
+    'Heads up ``@everyone`` x, @Bob y': ['bot-bob'],
+    'Ask @Bob about ``run `git status` with @Alice please``': ['bot-bob'],
+    '`x ``y` @Alice `` @Bob': ['bot-alice', 'bot-bob'],
+    '@"/a ``b/x.txt" @Alice see ``y``': ['bot-alice']
+  }
+  for (const [text, ids] of Object.entries(reached)) {
+    expect(botGroupAudience(text, room, bots), text).toEqual(ids)
+    expect(botGroupDraftAudience(text, room, bots), text).toEqual({ ids, addressed: true })
+  }
+  const reply = await blankMarkdown('`x` @Alice please check')
+  expect(botGroupReplyMentions(reply, room, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 4 }
+  ])
 })
 
 describe('botGroupQuotedReplyDraft', () => {
