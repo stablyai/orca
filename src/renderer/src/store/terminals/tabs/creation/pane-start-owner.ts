@@ -1,4 +1,4 @@
-// Layout-owner build: who runs a window tab's first start, decided once from main's answer before the pane connects.
+// Who runs a window tab's first start, decided once from main's answer before the pane connects.
 
 /** `asking` until main answers; `main` and `window` are final. */
 export type PaneStartOwner = 'asking' | 'main' | 'window'

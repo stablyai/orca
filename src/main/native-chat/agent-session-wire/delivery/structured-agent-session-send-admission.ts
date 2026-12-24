@@ -1,4 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -35,6 +36,8 @@ import {
   resolveAdmittedTargetSelection
 } from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import { callerReadsAgentRefusal } from './structured-agent-session-queued-send-pick'
 import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
@@ -60,7 +63,7 @@ export type StructuredSendAdmissionParams = {
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
-}
+} & Pick<StructuredAgentSessionCaller, 'readsAgent'>
 
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
@@ -105,7 +108,13 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  const fromPerson = params.userSend === true || params.personsMessage === true
+  const fromAgent = !fromPerson && params.body.from !== undefined
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(
+    params,
+    record,
+    () => fromAgent && !!record && context.deps.hasOpenDispatch?.(record) === true
+  )
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -116,6 +125,10 @@ export async function admitStructuredAgentSessionSend(
       agent: targetSelection.agent
     })
     targetSelection = undefined
+  }
+  const deviceRefusal = callerReadsAgentRefusal(params, { targetSelection })
+  if (deviceRefusal) {
+    return { ok: false as const, refusal: deviceRefusal }
   }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
@@ -158,7 +171,6 @@ export async function admitStructuredAgentSessionSend(
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
-  const fromPerson = params.userSend === true || params.personsMessage === true
   const source = fromPerson
     ? USER_MESSAGE_SOURCE
     : params.body.from
@@ -201,6 +213,8 @@ export async function admitStructuredAgentSessionSend(
     ))
       ? 'queue'
       : requested
+  // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
+  assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -221,7 +235,7 @@ export async function admitStructuredAgentSessionSend(
           ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
-        fromAgent: !fromPerson && params.body.from !== undefined,
+        fromAgent,
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
@@ -241,6 +255,7 @@ export async function admitStructuredAgentSessionSend(
       },
       () => {
         try {
+          assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
           params.admitting?.()
         } catch (error) {
           refused = { error }

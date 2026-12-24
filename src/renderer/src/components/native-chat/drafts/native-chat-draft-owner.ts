@@ -1,5 +1,6 @@
 import {
   nativeChatDraftScopeTabId,
+  parseDraftPane,
   structuredAgentSessionIdOfDraftScope
 } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
@@ -29,5 +30,10 @@ export function resolveNativeChatDraftOwner(
   const executionHostId = workspaceId
     ? resolveWorktreeOperationRoute(state, workspaceId)?.executionHostId
     : null
-  return workspaceId && executionHostId ? { workspaceId, executionHostId } : undefined
+  if (!workspaceId || !executionHostId) {
+    return undefined
+  }
+  const pane = parseDraftPane(scopeKey)
+  const panePtyId = pane && state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId]
+  return { workspaceId, executionHostId, ...(panePtyId ? { panePtyId } : {}) }
 }

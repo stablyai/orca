@@ -7,7 +7,7 @@ import { persistConfirmationSkipPreference } from '@/components/dismiss/confirma
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BOTS_SETTINGS_SECTION_ID } from '../../settings/bots/bot-settings-section-ids'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
@@ -22,18 +22,6 @@ export type TeammateAccessRemoval = {
   remove: (person: RemovableTeammate, dontAskAgain?: boolean) => Promise<boolean>
   /** Asks in the app's confirm unless skipped, then removes; false if kept or it failed. */
   confirmAndRemove: (person: RemovableTeammate) => Promise<boolean>
-}
-
-function skipRemoveAccessConfirm(): void {
-  const { updateSettings, openSettingsPage, openSettingsTarget } = useAppStore.getState()
-  persistConfirmationSkipPreference({
-    updates: { skipRemoveAccessConfirm: true },
-    settingsSectionId: BOTS_SETTINGS_SECTION_ID,
-    updateSettings,
-    openSettingsPage,
-    // The switch to ask again lives in Settings › Bots, not General.
-    openSettingsTarget: () => openSettingsTarget({ pane: 'bots', repoId: null })
-  })
 }
 
 export function useRemoveTeammateAccess(
@@ -61,12 +49,12 @@ export function useRemoveTeammateAccess(
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {
       if (dontAskAgain) {
-        skipRemoveAccessConfirm()
+        persistConfirmationSkipPreference('skipRemoveAccessConfirm')
       }
       return removeBotTeamShare(bot, person.shareId).then(
         () => true,
         (error: unknown) => {
-          toast.error(error instanceof Error ? error.message : String(error))
+          toast.error(errorMessage(error))
           return false
         }
       )

@@ -43,7 +43,7 @@ export function readBotGroupPermissionSessions(
     }
     return { readable, byBotId }
   } catch (error: unknown) {
-    console.warn('[bots] could not read group member sessions for permission sync', error)
+    console.warn('[bots] could not read group member sessions', error)
     return { readable: false, byBotId: new Map() }
   }
 }

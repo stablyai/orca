@@ -9,7 +9,7 @@ import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-con
 import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
-import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../workspaces/catalog/worktree-change-invalidators'
 import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
 import {
   WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS,
@@ -25,7 +25,8 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import {
   setFullWindowBroadcaster,
-  setFullWindowLiveChecker
+  setFullWindowLiveChecker,
+  setFullWindowVisibilityChecker
 } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar, registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import { registerRepoCatalogHandlers } from '../ipc/repos/repo-catalog-handlers'
@@ -68,7 +69,6 @@ export async function installBackendWindowsGitEnvironment(
 export function registerBackendCatalogIpcHandlers(options: {
   registrar: AgentHookIpcRegistrar
   userDataPath: string
-  rewatchMountedPaths: (paths: ReadonlySet<string>) => void
   store: Store
   runtime: OrcaRuntimeService
   hostSend: (
@@ -91,15 +91,11 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
     }
   }
-  const watchers = installBackendWorktreeWatchers(
-    store,
-    reconcile,
-    registrar,
-    options.rewatchMountedPaths
-  )
+  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar)
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
+  setFullWindowVisibilityChecker(watchers.anyWindowVisible)
   setFullWindowBroadcaster((_fallback, channel, ...args) => {
     if (!isCatalogBroadcast(channel)) {
       return 0
@@ -116,7 +112,10 @@ export function registerBackendCatalogIpcHandlers(options: {
       void hostSend(null, 'worktrees:changed', [renamed ? { repoId, renamed } : { repoId }])
     },
     workspaceMetadataSet: (set) => void hostSend(null, 'worktrees:metadataSet', [set]),
-    workspaceCleanupRunFinished: (run) => void hostSend(null, 'workspaceCleanup:runFinished', [run])
+    workspaceCleanupRunFinished: (run) =>
+      void hostSend(null, 'workspaceCleanup:runFinished', [run]),
+    codexHistorySizeChanged: () =>
+      void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
   setWorktreeCatalogRemoteClientNotifier(runtime)
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
@@ -181,6 +180,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     runtime.setCatalogDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
+    setFullWindowVisibilityChecker(null)
     shutdown = watchers.dispose()
     return shutdown
   }

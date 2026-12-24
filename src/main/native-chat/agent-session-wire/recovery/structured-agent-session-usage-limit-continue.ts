@@ -39,9 +39,11 @@ import {
   readCleanupUsageLimitWaitForController,
   readUsageLimitCutDispositionForController,
   usageLimitCutContinuable,
+  waitingForManualContinue,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
 
+import { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
 export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** Scheduling is derived from the current cut; only a person's cancellation survives restart. */
@@ -55,6 +57,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
+  readonly selected: SelectedAccountChats
   private readonly schedule: UsageLimitSweepSchedule
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
@@ -84,6 +87,15 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )
+    this.selected = new SelectedAccountChats({
+      deps,
+      holds: this.holds,
+      cold: this.cold,
+      attempts: this.attempts,
+      activeCut: this.activeCut,
+      tick: this.tick,
+      available: (id) => !this.disposed && !deps.agentBusy?.(id)
+    })
     this.schedule = new UsageLimitSweepSchedule({
       store: deps.host.store,
       cold: this.cold,
@@ -98,6 +110,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           cold: this.cold,
           attempts: this.attempts,
           restarts: this.restarts,
+          selected: this.selected,
           candidates,
           scopedIds,
           onSwept,
@@ -113,7 +126,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       running: () => !this.disposed,
       cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
       readCut: async (id) => {
-        const c = await this.cold.readForSweep(id, true)
+        // A sweep already in flight may have read the journal before this turn failed.
+        const c = deps.sessions.has(id)
+          ? await deps.readLoadedCut(id)
+          : await this.cold.readForSweep(id, true)
         return c === 'unreadable' ? null : this.activeCut(id, c)
       },
       onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
@@ -167,6 +183,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.cold.clear()
     this.attempts.clear()
     this.restarts.clear()
+    this.selected.retain(new Set())
     this.holds.clear()
     this.deps.accountSwitch?.clear()
   }
@@ -213,6 +230,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private retainShown(visible: readonly string[]): void {
+    const { accountSwitch } = this.deps
     this.shown = retainUsageLimitShown({
       visible,
       prevShown: this.shown,
@@ -220,7 +238,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       onHidden: this.deps.unopenedRoots?.clear,
       told: this.told,
       attempts: this.attempts,
-      retainables: [this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch]
+      hasRecord: (id) => !!this.deps.host.store.getRecord(id),
+      retainables: [this.selected, this.limitedProviders, this.cold, this.holds, accountSwitch]
     })
   }
 
@@ -270,7 +289,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>
-    this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
+    this.continuable(id, cut) &&
+    !waitingForManualContinue(this.deps, this.holds, id, cut) &&
+    this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed &&
