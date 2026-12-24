@@ -1,8 +1,18 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runCliFsReadsAsync } from './cli-fs-reads'
+import { findCliCommand } from './node-cli-command-resolution'
 
 const fsStatControl: {
   count: number
@@ -60,6 +70,21 @@ afterEach(() => {
     }
   }
 })
+
+it.runIf(process.platform === 'linux')(
+  'skips a CLI linked into an excluded mount and keeps searching PATH',
+  async () => {
+    const mount = realpathSync(createTempDir())
+    const bin = createTempDir()
+    const guest = createTempDir()
+    symlinkSync(writeExecutable(mount, 'opencode'), join(bin, 'opencode'))
+    const expected = writeExecutable(guest, 'opencode')
+    const lookup = findCliCommand('opencode', { pathEnv: `${bin}:${guest}` })
+    expect(await runCliFsReadsAsync(lookup, {}, (path) => !path.startsWith(`${mount}/`))).toBe(
+      expected
+    )
+  }
+)
 
 describe('resolveCliCommandAsync cancellation', () => {
   it('stops admitting filesystem reads once AbortSignal aborts', async () => {
