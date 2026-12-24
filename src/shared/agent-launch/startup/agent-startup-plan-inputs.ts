@@ -5,7 +5,15 @@ import {
   agentLaunchPermissionSettings,
   resolveTuiAgentLaunchEnv
 } from '../choices/tui-agent-launch-defaults'
-import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
+import {
+  resolveStartupShell,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from './tui-agent-startup-shell'
+import {
+  agentChoiceSettingsOccurrences,
+  readAgentChoiceSettings
+} from '../choices/agent-choice-settings'
 import { terminalSessionOptionInputs } from './tui-agent-launch-command'
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 
@@ -75,6 +83,23 @@ export function resolveAgentStartupPlanInputs(args: {
     extraAgentArgs: args.extraAgentArgs,
     shell: resolveStartupShell(platform, shell)
   })
+  const settingsFlag = (text: string | null | undefined) => {
+    const parsed = tokenizeStartupCommand(text ?? '', resolveStartupShell(platform, shell))
+    return parsed.ok
+      ? agentChoiceSettingsOccurrences(agent, ['--settings'], parsed.tokens).at(-1)
+      : undefined
+  }
+  const own = settingsFlag(options.agentArgs)
+  // Claude reads one `--settings`: Ultracode joins inline JSON arguments, not a file or a custom command's flag.
+  if (
+    sessionOptions?.ultracode !== undefined &&
+    (settingsFlag(settings.agentCmdOverrides?.[agent]) ||
+      (own && !readAgentChoiceSettings(own.value)))
+  ) {
+    throw new Error(
+      'Orca cannot add Ultracode to the --settings flag in your Claude launch command or arguments. Add "ultracode": true to those settings and omit --ultracode.'
+    )
+  }
   return {
     agent,
     cmdOverrides: settings.agentCmdOverrides ?? {},

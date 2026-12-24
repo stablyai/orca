@@ -55,6 +55,8 @@ export async function applyClaudeMessageOptions(
   signal?: AbortSignal
 ): Promise<void> {
   throwIfSignalAborted(signal)
+  // Claude's own settings can turn Ultracode on: an effort write must keep it, and workers report it.
+  await waitForClaudeStartupSettings(session, signal, options.ultracode === undefined)
   const model = options.model
   // Claude owns the model after a refusal fallback until a pick, which is sent even if unchanged.
   const fallback = session.modelFallback
@@ -72,28 +74,19 @@ export async function applyClaudeMessageOptions(
   throwIfSignalAborted(signal)
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    (options.effort ?? options.ultracode ?? options.fastMode) !== undefined &&
     (await claudeTakesFlagSettings(session))
-  throwIfSignalAborted(signal)
-  const effort = takesFlagSettings ? options.effort : undefined
-  if (effort && session.appliedInputOptions.get('effort') !== effort) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs).catch(
-        (error: unknown) => keptCliRefusedFlagSettings(session, error)
-      ),
-      signal
-    )
-  }
-
-  throwIfSignalAborted(signal)
-  const fastMode = takesFlagSettings ? options.fastMode : undefined
-  if (fastMode !== undefined && session.appliedInputOptions.get('fastMode') !== fastMode) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'fastMode', value: fastMode }, timeoutMs).catch(
-        (error: unknown) => keptCliRefusedFlagSettings(session, error)
-      ),
-      signal
-    )
+  for (const key of ['effort', 'ultracode', 'fastMode'] as const) {
+    throwIfSignalAborted(signal)
+    const value = takesFlagSettings ? options[key] : undefined
+    if (value && session.appliedInputOptions.get(key) !== value) {
+      await waitForPromiseWithSignal(
+        setClaudeStructuredOption(session, { key, value }, timeoutMs).catch((error: unknown) =>
+          keptCliRefusedFlagSettings(session, error)
+        ),
+        signal
+      )
+    }
   }
   throwIfSignalAborted(signal)
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
@@ -177,12 +170,14 @@ function writeClaudeBuildMode(
  *  whether Claude allows it, so one write usually settles the mode. */
 async function waitForClaudeStartupSettings(
   session: ClaudeSession,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  decidesUltracode = false
 ): Promise<void> {
   if (
-    session.launchIntent?.permissionMode === 'bypassPermissions' &&
-    session.bypassDisabled === undefined &&
-    !session.firstRootInit &&
+    (decidesUltracode ||
+      (session.launchIntent?.permissionMode === 'bypassPermissions' &&
+        session.bypassDisabled === undefined &&
+        !session.firstRootInit)) &&
     session.startupSettings
   ) {
     await waitForPromiseWithSignal(

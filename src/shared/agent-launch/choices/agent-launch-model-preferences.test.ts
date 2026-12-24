@@ -88,6 +88,35 @@ describe('checkAgentLaunchModelPreferences for the Grok effort ladder', () => {
   })
 })
 
+describe('checkAgentLaunchModelPreferences for Claude Ultracode', () => {
+  const check = (choices: { agent?: 'codex'; model?: string; effort?: string }) =>
+    checkAgentLaunchModelPreferences({ agent: 'claude', ultracode: true, ...choices })
+
+  it('joins any effort, or none, and any model Claude may run it on', () => {
+    expect(check({})).toEqual({ preferences: { ultracode: 'true' } })
+    for (const effort of ['low', 'max']) {
+      expect(check({ model: 'opus', effort })).toEqual({
+        preferences: { model: 'opus', effort, ultracode: 'true' }
+      })
+    }
+    for (const model of ['claude-opus-4-7', 'claude-opus-4-20250514', 'my-gateway-model']) {
+      expect(check({ model })).toEqual({ preferences: { model, ultracode: 'true' } })
+    }
+  })
+
+  it('refuses other agents and the models Claude leaves it off for', () => {
+    for (const choices of [
+      { agent: 'codex' as const },
+      { model: 'claude-haiku-4-5-20251001' },
+      { model: 'claude-opus-4-6[1m]' },
+      { model: 'us.anthropic.claude-sonnet-4-5-v1:0' }
+    ]) {
+      const refused = check(choices)
+      expect('refusal' in refused && refused.refusal.code).toBe('invalid_argument')
+    }
+  })
+})
+
 describe('checkAgentLaunchModelPreferences for OpenCode efforts', () => {
   it('accepts OpenCode variant efforts without leaking static picker options or argv claims', () => {
     for (const effort of ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'default']) {

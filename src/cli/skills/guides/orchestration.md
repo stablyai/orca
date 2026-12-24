@@ -91,7 +91,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   project, or when your workspace has no project: load
   the `placement-and-remote` reference ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
-- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
+- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent. Add `--ultracode` (Claude only) only if the user asked for Ultracode.
 - If `worker-start` fails with a `failedStage`, do not rerun it; open the
   `recovery-and-cleanup` reference. Without a `failedStage` (such as
   `runtime_unavailable`), do only what the CLI prints, including a rerun it

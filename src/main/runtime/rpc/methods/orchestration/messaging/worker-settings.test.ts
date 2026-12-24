@@ -19,7 +19,7 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
       sessionId,
       handle: 'term_worker',
       paneKey: workerPaneKey,
-      agent: 'codex',
+      agent: 'claude',
       processIncarnation: workerIncarnation,
       worktreeId: 'repo::worktree',
       hostScope: { kind: 'local', hostId: 'local' }
@@ -28,8 +28,8 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
     if (!record) {
       throw new Error('missing worker binding')
     }
-    const ran = { model: 'gpt-6.2-sol', effort: 'medium' }
-    const runtime = { source: 'admitted', ...ran }
+    const ran = { model: 'claude-opus-5-6', effort: 'medium', ultracode: 'true' }
+    const runtime = { source: 'admitted', ...ran, ultracode: true }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const execute = db.db.exec.bind(db.db)
@@ -70,8 +70,8 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
     expect(await call('orchestration.workerShow', { dispatch: dispatchId })).toMatchObject({
       worker: { startOptions: { runtime } }
     })
-    const finalRuntime = { ...runtime, effort: 'low' }
-    record(finalRuntime)
+    const finalRuntime = { ...runtime, ultracode: false }
+    record({ ...ran, ultracode: 'false' })
     const payload = {
       taskId,
       dispatchId,

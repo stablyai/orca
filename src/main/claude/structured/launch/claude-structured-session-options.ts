@@ -87,6 +87,7 @@ export function observeClaudeSettingsApplied(session: ClaudeSession, settings: u
   } else {
     delete session.appliedOptions
   }
+  session.ultracode = applied?.ultracode ?? session.ultracode
 }
 
 export function readClaudeSettingsFastMode(settings: unknown): boolean | null {

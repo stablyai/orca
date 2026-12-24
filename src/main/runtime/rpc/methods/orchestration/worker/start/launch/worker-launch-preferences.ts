@@ -5,6 +5,7 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { AGENT_LAUNCH_ULTRACODE_RUNTIME_CAPABILITY } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -18,22 +19,32 @@ export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
   model: string | null
   effort: string | null
+  /** Absent when this launch left Ultracode to Claude's own settings. */
+  ultracode?: true
 }
+
+/** A worker start's `--model`, `--effort` and `--ultracode`. */
+export type WorkerLaunchChoices = { model?: string; effort?: string; ultracode?: true }
+
+export function hasWorkerLaunchChoice({ model, effort, ultracode }: WorkerLaunchChoices): boolean {
+  return Boolean(model || effort || ultracode)
+}
+
+type AgentWorkerLaunchChoices = WorkerLaunchChoices & { agent: TuiAgent | null }
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
 }
 
-export function createWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
-  model?: string
-  effort?: string
-}): OrchestrationWorkerLaunchReceipt {
+export function createWorkerLaunchReceipt(
+  args: AgentWorkerLaunchChoices
+): OrchestrationWorkerLaunchReceipt {
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
-    effort: args.effort ?? null
+    effort: args.effort ?? null,
+    ...(args.ultracode ? { ultracode: args.ultracode } : {})
   }
   return { requested: selection, effective: { ...selection } }
 }
@@ -48,7 +59,8 @@ export function structuredWorkerLaunchReceipt(
     effective: {
       ...(receipt.effective ?? receipt.requested),
       model: options?.model ?? null,
-      effort: options?.effort ?? null
+      effort: options?.effort ?? null,
+      ...(options?.ultracode === 'true' ? { ultracode: true } : {})
     }
   }
 }
@@ -72,28 +84,28 @@ export function reusedWorkerLaunchReceipt(
     : receipt
 }
 
-export function createPendingWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
-  model?: string
-  effort?: string
-}): OrchestrationWorkerLaunchReceipt {
+export function createPendingWorkerLaunchReceipt(
+  args: AgentWorkerLaunchChoices
+): OrchestrationWorkerLaunchReceipt {
   return {
     requested: {
       agent: args.agent,
       model: args.model ?? null,
-      effort: args.effort ?? null
+      effort: args.effort ?? null,
+      ...(args.ultracode ? { ultracode: args.ultracode } : {})
     },
     effective: null
   }
 }
 
 export function formatDroppedInheritedLaunchWarning(
-  dropped: { model?: string; effort?: string },
+  dropped: { model?: string; effort?: string; ultracode?: 'true' | true },
   reason: string
 ): string {
   const parts = [
     dropped.model ? `model ${dropped.model}` : undefined,
-    dropped.effort ? `effort ${dropped.effort}` : undefined
+    dropped.effort ? `effort ${dropped.effort}` : undefined,
+    dropped.ultracode ? 'Ultracode' : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
   return `not carrying over ${parts.join(' / ')} from the earlier worker: ${detail}`
@@ -144,6 +156,7 @@ export function resolveWorkerLaunchPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  ultracode?: true
   inheritedLaunchPreferences?: boolean
 }): {
   preferences: AgentLaunchPreferences | undefined
@@ -152,7 +165,7 @@ export function resolveWorkerLaunchPreferences(args: {
 } {
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
-    if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
+    if (args.inheritedLaunchPreferences && hasWorkerLaunchChoice(args)) {
       return {
         preferences: undefined,
         receipt: createWorkerLaunchReceipt({ agent: args.agent }),
@@ -164,94 +177,82 @@ export function resolveWorkerLaunchPreferences(args: {
   const { preferences } = checked
   return {
     preferences,
-    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
+    receipt: createWorkerLaunchReceipt(args)
   }
 }
 
-export function assertWorkerLaunchPreferencesCreateTerminal(args: {
-  terminal?: string
-  model?: string
-  effort?: string
-}): void {
-  if (args.terminal && (args.model || args.effort)) {
+export function assertWorkerLaunchPreferencesCreateTerminal(
+  args: WorkerLaunchChoices & { terminal?: string }
+): void {
+  if (args.terminal && hasWorkerLaunchChoice(args)) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--model and --effort cannot be applied when reusing an existing terminal.'
+      '--model, --effort and --ultracode cannot be applied when reusing an existing terminal.'
     )
   }
 }
 
-export function assertWorkerLaunchPreferencesRuntimeSupported(args: {
-  model?: string
-  effort?: string
-  capabilities?: readonly string[]
-  serverName: string
-}): void {
-  if (
-    (args.model || args.effort) &&
-    !args.capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
-  ) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `Connected server ${args.serverName} does not support worker model or effort overrides.`
-    )
-  }
+/** A server that applies Ultracode also applies a model and effort. */
+export function workerLaunchPreferencesCapability(ultracode: true | undefined): string {
+  return ultracode
+    ? AGENT_LAUNCH_ULTRACODE_RUNTIME_CAPABILITY
+    : ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 }
 
 export function resolveFederatedWorkerLaunchPreferences(args: {
-  params: {
-    agent?: string
-    model?: string
-    effort?: string
-    inheritedLaunchPreferences?: boolean
-  }
+  params: WorkerLaunchChoices & { agent?: string; inheritedLaunchPreferences?: boolean }
   createsWorktree: boolean
   capabilities?: readonly string[]
   serverName: string
 }): {
   model: string | undefined
   effort: string | undefined
+  ultracode: true | undefined
   requestedLaunch: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
   const { params, createsWorktree, capabilities, serverName } = args
-  let { model, effort } = params
+  let { model, effort, ultracode } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
-  if ((model || effort) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
+  if ((model || effort || ultracode) && tuiAgent && (tuiAgent !== 'opencode' || createsWorktree)) {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
       model,
-      effort
+      effort,
+      ultracode
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {
         throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
       }
-      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
+      warning = formatDroppedInheritedLaunchWarning(
+        { model, effort, ultracode },
+        checked.refusal.message
+      )
       model = undefined
       effort = undefined
+      ultracode = undefined
     }
   }
   if (
-    (model || effort) &&
-    !capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
+    (model || effort || ultracode) &&
+    !capabilities?.includes(workerLaunchPreferencesCapability(ultracode))
   ) {
+    const message = `Connected server ${serverName} does not support worker ${ultracode ? 'Ultracode' : 'model or effort'} overrides.`
     if (!params.inheritedLaunchPreferences) {
-      assertWorkerLaunchPreferencesRuntimeSupported({ model, effort, capabilities, serverName })
+      throw new OrchestrationError('capability_unsupported', message)
     }
-    warning = formatDroppedInheritedLaunchWarning(
-      { model, effort },
-      `Connected server ${serverName} does not support worker model or effort overrides.`
-    )
+    warning = formatDroppedInheritedLaunchWarning({ model, effort, ultracode }, message)
     model = undefined
     effort = undefined
+    ultracode = undefined
   }
+  const choices = { model, effort, ultracode }
   return {
-    model,
-    effort,
-    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, model, effort }),
+    ...choices,
+    requestedLaunch: createPendingWorkerLaunchReceipt({ agent: tuiAgent, ...choices }),
     ...(warning ? { warning } : {})
   }
 }
@@ -279,7 +280,8 @@ const RecordedStartOptions = lazyZodSchema(() =>
           .looseObject({
             agent: z.string().nullish(),
             model: z.string().nullish(),
-            effort: z.string().nullish()
+            effort: z.string().nullish(),
+            ultracode: z.literal(true).optional().catch(undefined)
           })
           .nullish()
       })
@@ -287,11 +289,9 @@ const RecordedStartOptions = lazyZodSchema(() =>
   })
 )
 
-export type RecordedWorkerLaunchOptions = {
+export type RecordedWorkerLaunchOptions = WorkerLaunchChoices & {
   agent?: string
   requestedAgent?: string
-  model?: string
-  effort?: string
   resolvedWorktreeId?: string
 }
 
@@ -316,6 +316,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
     requestedAgent,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
+    ultracode: requested?.ultracode,
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }

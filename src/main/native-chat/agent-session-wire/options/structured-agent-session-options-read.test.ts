@@ -418,6 +418,22 @@ it('keeps the literal effort pick across model picks and shows it only under a m
   })
 })
 
+it('lets a pick on or off the Ultracode effort settle a saved Ultracode switch', () => {
+  let record: AgentSessionRecord = {
+    ...hostTestRestingOptionsRecord(),
+    options: { model: 'opus', effort: 'max', ultracode: 'true' }
+  }
+  const pick = (value: string) => {
+    const at = { sessionId: 'session-1', fence: record.lease.runtimeFence, models: undefined }
+    record = pickAgentSessionOption(record, { ...at, key: 'effort', value, now: 2 })
+    return record.options
+  }
+
+  expect(pick('high')).toEqual({ model: 'opus', effort: 'high', ultracode: 'true' })
+  expect(pick('ultracode')).toEqual({ model: 'opus', effort: 'ultracode' })
+  expect(pick('low')).toEqual({ model: 'opus', effort: 'low' })
+})
+
 it('reconciles unsupported saved effort and blocks cross-model live effort leakage on host readback', async () => {
   // The composer shows Carbon's own levels, with no appended xhigh stop.
   const { shown, sent } = await composer(

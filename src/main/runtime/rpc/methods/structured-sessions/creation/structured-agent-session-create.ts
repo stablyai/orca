@@ -54,6 +54,9 @@ export type PreparedStructuredAgentSessionCreate = {
 export { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 import { structuredAgentSessionCreateIntentFingerprint } from './structured-agent-session-create-intent'
 
+/** Picks that join the seeded options instead of replacing them. */
+const SEED_JOINING_OPTION_IDS = [AGENT_CHAT_PERMISSION_MODE_OPTION_ID, 'ultracode']
+
 /** Run throwing pre-commit work inside resolveUncommittedStructuredCreate so clients receive a no-effects refusal. */
 export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   runtime: OrcaRuntimeService
@@ -136,10 +139,10 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     }
   }
   const { agent: _agent, provider: _provider, hostLaunchDirectory, ...resolvedAttach } = resolved
-  // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned.
+  // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned and Ultracode joins any model.
   const overlays = atRest
     ? args.optionsMode !== 'replace-model-selection'
-    : Object.keys(args.options ?? {}).every((id) => id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
+    : Object.keys(args.options ?? {}).every((id) => SEED_JOINING_OPTION_IDS.includes(id))
   const picked = args.options
     ? overlays
       ? { ...resolved.options, ...args.options }

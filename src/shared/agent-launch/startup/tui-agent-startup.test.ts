@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { resolveAgentStartupPlanInputs } from './agent-startup-plan-inputs'
 import { withCodexStartupImageCommand } from './codex-startup-image-command'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
 import {
@@ -392,6 +393,57 @@ describe('quoted executable override head (#62791)', () => {
       ).toContain('{ & "C:\\Program Files\\omp\\omp.exe" --config "$env:ORCA_OMP_FRESH_CONFIG" }')
     }
   )
+})
+
+describe('Claude Ultracode on a terminal launch', () => {
+  const launch = (
+    shell: AgentStartupShell,
+    own: { agentDefaultArgs?: { claude: string }; agentCmdOverrides?: { claude: string } }
+  ) =>
+    buildAgentStartupPlan({
+      ...resolveAgentStartupPlanInputs({
+        agent: 'claude',
+        settings: own,
+        platform: shell === 'posix' ? 'darwin' : 'win32',
+        isRemote: false,
+        shell,
+        sessionOptions: { model: 'opus', effort: 'max', ultracode: 'true' }
+      }),
+      prompt: '',
+      allowEmptyPromptLaunch: true
+    })!.launchCommand
+
+  it.each<AgentStartupShell>(['posix', 'powershell', 'cmd'])(
+    'joins the settings JSON in your own arguments on %s, as Claude reads one --settings',
+    (shell) => {
+      const own = `--settings '{"env":{"A":"1"}}'`
+      const parsed = tokenizeStartupCommand(
+        launch(shell, { agentDefaultArgs: { claude: own } }),
+        shell
+      )
+      expect(parsed.ok && parsed.tokens).toEqual([
+        'claude',
+        '--settings',
+        '{"env":{"A":"1"},"ultracode":true}',
+        '--model',
+        'opus',
+        '--effort',
+        'max'
+      ])
+    }
+  )
+
+  it('refuses a --settings it cannot join instead of replacing it', () => {
+    const refusal = /cannot add Ultracode to the --settings flag/
+    const file = '--settings /tmp/own.json'
+    expect(() => launch('posix', { agentDefaultArgs: { claude: file } })).toThrow(refusal)
+    expect(() =>
+      launch('posix', {
+        agentDefaultArgs: { claude: '' },
+        agentCmdOverrides: { claude: `claude ${file}` }
+      })
+    ).toThrow(refusal)
+  })
 })
 
 describe('antigravity Agent View on Start suppression', () => {

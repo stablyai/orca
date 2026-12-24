@@ -95,6 +95,8 @@ export type AgentSessionClaimedSpawnResult = {
 export type AgentLaunchPreferences = {
   model?: string
   effort?: string
+  /** Claude's Ultracode, which runs beside any effort. */
+  ultracode?: 'true'
   mode?: string
 }
 

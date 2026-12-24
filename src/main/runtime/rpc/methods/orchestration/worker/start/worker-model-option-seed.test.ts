@@ -29,6 +29,7 @@ type Scenario = {
   agent: TuiAgent
   model?: string
   effort?: string
+  ultracode?: true
   settings: Partial<
     Pick<
       GlobalSettings,
@@ -241,6 +242,37 @@ it.each<Scenario>([
     expected: { model: 'claude-sonnet-4-6', effort: 'medium', permissionMode: 'full-access' }
   },
   {
+    name: 'Claude --ultracode stands beside the asked model and effort',
+    agent: 'claude',
+    model: 'claude-opus-5-5[1m]',
+    effort: 'max',
+    ultracode: true,
+    settings: { nativeChatPermissionMode: 'full-access' },
+    expected: {
+      model: 'claude-opus-5-5[1m]',
+      effort: 'max',
+      ultracode: 'true',
+      permissionMode: 'full-access'
+    }
+  },
+  {
+    name: 'Claude --ultracode without --model keeps the Settings > Agents model and effort',
+    agent: 'claude',
+    ultracode: true,
+    settings: {
+      nativeChatPermissionMode: 'full-access',
+      agentLaunchChoices: {
+        claude: { model: 'claude-opus-5-5[1m]', options: { effort: 'high' } }
+      }
+    },
+    expected: {
+      model: 'claude-opus-5-5[1m]',
+      effort: 'high',
+      ultracode: 'true',
+      permissionMode: 'full-access'
+    }
+  },
+  {
     name: 'Antigravity leveled --model does not inherit default effort from Settings > Agents',
     agent: 'antigravity',
     model: 'gemini-4-neon-medium',
@@ -362,7 +394,8 @@ it.each<Scenario>([
         spec: 'Do work',
         agent: scenario.agent,
         ...(scenario.model ? { model: scenario.model } : {}),
-        ...(scenario.effort ? { effort: scenario.effort } : {})
+        ...(scenario.effort ? { effort: scenario.effort } : {}),
+        ...(scenario.ultracode ? { ultracode: scenario.ultracode } : {})
       },
       { runtime, orchestrationCaller: scenario.coordinatorPermission ? caller : undefined }
     )

@@ -19,7 +19,8 @@ export function claudeExecutionObservations(session: ClaudeSession): Record<stri
   )
   return {
     ...(model ? { model } : {}),
-    ...(effort ? { effort } : {})
+    ...(effort ? { effort } : {}),
+    ...(session.ultracode === undefined ? {} : { ultracode: String(session.ultracode) })
   }
 }
 
