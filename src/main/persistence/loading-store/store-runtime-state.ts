@@ -123,6 +123,8 @@ export type StoreRuntimeOptions = {
   profileStateAuthority?: ProfileStatePersistenceAuthority
   paneShellPath?: (defaultShell: string | undefined) => string
   protectedSecrets?: ProtectedSecretPersistence
+  /** A server sends no usage data and asks nobody, so its new profile stores no sharing choice. */
+  leaveUsageSharingUnset?: boolean
 }
 
 export class StoreRuntimeState {
@@ -131,6 +133,7 @@ export class StoreRuntimeState {
   readonly storageAuthority: AutomationStorageAuthority
   profileStateAuthority: ProfileStatePersistenceAuthority | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
+  readonly leaveUsageSharingUnset: boolean
   readonly deferredShellHistoryWorktreeIds = new Set<string>()
   automationListProjectionCache: AutomationListProjectionCache | null = null
   activeViewPreference!: ActiveViewPreference
@@ -217,6 +220,7 @@ export class StoreRuntimeState {
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
+    this.leaveUsageSharingUnset = options.leaveUsageSharingUnset === true
     this.protectedSecrets = options.protectedSecrets ?? new ProtectedSecretPersistence()
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {

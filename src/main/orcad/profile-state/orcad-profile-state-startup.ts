@@ -80,6 +80,8 @@ export async function createOrcadProfileStateStartup(
     runtime: 'orcad',
     storageAuthority: 'runtime',
     initializeHomeWorkspace,
+    // The desktop backend core loads the desktop's own profile, which keeps the desktop default.
+    leaveUsageSharingUnset: wsl === undefined,
     writerIdleStopMs: orcadProfileWriterIdleStopMs(),
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
