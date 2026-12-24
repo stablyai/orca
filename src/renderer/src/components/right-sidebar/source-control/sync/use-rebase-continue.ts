@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
@@ -53,6 +53,7 @@ export function useSourceControlRebaseContinue({
     indexObservation !== rebaseStop.indexObservation
       ? indexObservation
       : null
+  const getStatusRefresh = useEffectEvent(() => refreshActiveGitStatusAfterMutation)
   const shouldInspect =
     conflictOperation === 'rebase' &&
     !(inspectFailure && inspectFailure.head === statusHead) &&
@@ -75,6 +76,7 @@ export function useSourceControlRebaseContinue({
       statusHead,
       emptyObservation,
       emptyObservation ? rebaseStop : null,
+      getStatusRefresh(),
       () => current
     ).finally(() => {
       if (inspectAttempt.current === attempt) {

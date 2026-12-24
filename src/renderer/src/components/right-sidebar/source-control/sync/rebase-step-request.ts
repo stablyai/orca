@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { useAppStore } from '@/store'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
@@ -82,11 +83,12 @@ function announceRebaseStep(result: ContinueRebaseResult): void {
 
 // Module-level so the hooks stay React Compiler friendly (no try/finally inside them).
 export async function inspectRebaseStop(
-  context: RuntimeGitContext,
+  context: RuntimeGitContext & { worktreeId: string },
   operationStore: OperationStore,
   statusHead: string | null,
   emptyObservation: string | null,
   emptyStop: RebaseStopReading | null,
+  refreshStatus: () => Promise<void>,
   isCurrent: () => boolean
 ) {
   try {
@@ -123,6 +125,24 @@ export async function inspectRebaseStop(
             operationStore,
             !sameStop || result.hasStagedChanges ? result : { ...result, outcome: 'empty' }
           )
+        }
+      } else if (
+        statusHead !== null &&
+        result.stop?.head &&
+        result.stop.step &&
+        result.stop.incarnation &&
+        result.stop.head !== statusHead
+      ) {
+        // Publishing the mismatched stop would immediately trigger another inspection.
+        await refreshStatus()
+        if (
+          isCurrent() &&
+          useAppStore.getState().gitStatusHeadByWorktree[context.worktreeId] === statusHead
+        ) {
+          operationStore.setState({
+            rebaseStop: null,
+            rebaseStopInspectFailure: { head: statusHead, message: null }
+          })
         }
       } else {
         recordRebaseStopReading(operationStore, result)
