@@ -8,7 +8,9 @@ export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'muse',
   command: 'muse',
   args: () => ['acp'],
-  env: {},
+  // Otherwise Muse's own model reviews each action under Ask and the person never sees the request
+  // (checked live on 1.5.5).
+  env: { MUSE_DISABLE_APPROVAL_JUDGE: '1' },
   dialect: { clientCapabilities: { elicitation: { form: {} } } },
   loginCommand: agentSessionSetupFor('muse')?.loginCommand ?? [],
   // Pin the session store while keeping Muse's own credential and config discovery.
