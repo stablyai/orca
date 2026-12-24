@@ -2,16 +2,21 @@ import {
   captureRuntimeEnvironmentMachine,
   getRuntimeEnvironmentRegistration,
   getRuntimeEnvironmentRevision,
+  isRuntimeEnvironmentContinuationPending,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
+import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
@@ -24,15 +29,16 @@ import {
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import {
+  forgetPreservedBranchCleanup,
   rememberPreservedBranchCleanup,
   type PreservedBranchTarget
 } from './preserved-branch-cleanup-target'
-import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
+import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import { removalMatch } from './host-qualified-worktree-row-removal'
 import { PairedServerUpdateRequiredRemovalError } from '../../../../../../shared/worktree/removal/removal'
-import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
-type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
 
 export function remoteHostCollisionError(): Error {
   return new Error(
@@ -59,51 +65,85 @@ export function pairedServerUpdateRequiredForHostCollisionError(serverName?: str
   )
 }
 
-export async function capturePairedRemoval(
+async function proveRemovalHost(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
-  hostId: ExecutionHostId | null,
-  worktreeId: string,
-  get?: AppStoreGet
-) {
-  const id = runtimeEnvironmentPairingId(target.environmentId)
-  if (!hostId || !id) {
-    throw remoteHostCollisionError()
-  }
-  const registration = getRuntimeEnvironmentRegistration(id)
-  const machine = captureRuntimeEnvironmentMachine(id)
+  pairingRevision: number,
+  get: AppStoreGet
+): Promise<string> {
   const proof = await runtimeEnvironmentCapabilityProof(
     target.environmentId,
     WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
     undefined,
     { wake: true }
   )
-  const { pairingRevision } = proof
   if (
-    pairingRevision === undefined ||
+    proof.pairingRevision !== pairingRevision ||
     typeof proof.runtimeId !== 'string' ||
     !proof.runtimeId.trim()
   ) {
     throw remoteHostCollisionError()
   }
   if (!proof.supported) {
-    const serverName = get?.().runtimeEnvironments.find(
+    const serverName = get().runtimeEnvironments.find(
       (entry) => entry.id === target.environmentId
     )?.name
     throw pairedServerUpdateRequiredForHostCollisionError(serverName)
   }
+  return proof.runtimeId
+}
+
+export async function capturePairedRemoval(
+  get: AppStoreGet,
+  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
+  hostId: ExecutionHostId | null,
+  checkout: ReturnType<typeof captureRemovalCheckout>,
+  hasTwin: boolean
+) {
+  const { worktreeId, instanceChanged } = checkout
+  const id = runtimeEnvironmentPairingId(target.environmentId)
+  const pairingRevision = id && getRuntimeEnvironmentRevision(id)
+  if (!id || typeof pairingRevision !== 'number' || (hasTwin && !hostId)) {
+    if (hasTwin) {
+      throw remoteHostCollisionError()
+    }
+    return undefined
+  }
+  const registration = getRuntimeEnvironmentRegistration(id)
+  const machine = captureRuntimeEnvironmentMachine(id)
+  const runtimeId = hasTwin ? await proveRemovalHost(target, pairingRevision, get) : undefined
   const revision = () =>
     resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision) ?? pairingRevision
   const samePairing = () =>
     machine.isCurrent() &&
     getRuntimeEnvironmentRevision(id) === revision() &&
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
-  const owners = await captureWorkspaceVmOwners(worktreeId)
+  // The renderer can lag the VM store. Only a known user-managed host can proceed without it.
+  const owners = await captureWorkspaceVmOwners(worktreeId).catch((error) => {
+    const state = get()
+    const host = state.runtimeEnvironments.find((row) => row.id === id)
+    if (
+      host &&
+      !isEphemeralVmRuntimeEnvironment(host) &&
+      !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
+      !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
+    ) {
+      return []
+    }
+    throw error
+  })
+  // Provisioning publishes the workspace before attaching its VM.
+  const pending =
+    !owners.some((row) => row.runtimeEnvironmentId === id) &&
+    get().runtimeEnvironments.some((row) => row.id === id && isEphemeralVmRuntimeEnvironment(row))
   return {
-    proof: { runtimeId: proof.runtimeId, revision, samePairing },
+    revision,
+    proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
     samePairing,
+    awaitingIdentity: () => isRuntimeEnvironmentContinuationPending(id, revision()),
     canPruneScan: () => getRuntimeEnvironmentRevision(id) === undefined || samePairing(),
     vmCleanup: {
       owners,
+      pendingHost: () => (pending && samePairing() && !instanceChanged() ? id : null),
       workspaceId: worktreeId,
       pairingRevision: () => (samePairing() ? revision() : null)
     }
@@ -111,52 +151,55 @@ export async function capturePairedRemoval(
 }
 
 /** The row on the confirmed host only — a same-id row elsewhere must not stand in for it. */
-export function findWorktreeOnConfirmedHost(
+export function captureRemovalCheckout(
   get: AppStoreGet,
   worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId | null
-): PreservedBranchWorktree {
+  requiredExecutionHostId: ExecutionHostId | null,
+  runtimeEnvironmentId?: string | null
+) {
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  return get()
-    .allWorktrees()
-    .find(
-      (entry) =>
-        entry.id === worktreeId &&
-        (!requiredExecutionHostId ||
-          worktreeMatchesHost(
-            entry,
-            requiredExecutionHostId,
-            worktreeHostMatchOptions(get(), repoId, requiredExecutionHostId)
-          ))
+  const currentRow = () => {
+    const state = get()
+    const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), worktreeId)
+    if (!requiredExecutionHostId) {
+      return rows.length === 1 ? rows[0] : undefined
+    }
+    return rows.find(removalMatch(state, repoId, requiredExecutionHostId, runtimeEnvironmentId))
+  }
+  const original = currentRow()
+  const instanceId = original?.instanceId ?? original?.identity?.instanceId
+  let replaced = false
+  const replacement = () => {
+    const row = instanceId ? currentRow() : undefined
+    const current = row?.instanceId ?? row?.identity?.instanceId
+    return current && current !== instanceId ? row : undefined
+  }
+  const instanceChanged = () => (replaced ||= Boolean(replacement()))
+  const allowsBranchDelete = (result: RemoveWorktreeResult) => {
+    // The paired host verifies the saved head and every checkout before deleting a ref.
+    const branch = replacement()?.branch
+    const saved = result?.preservedBranch
+    return Boolean(
+      result?.preservedBranchRefOnly === true &&
+      saved?.head &&
+      branch?.startsWith('refs/heads/') &&
+      branch !== `refs/heads/${saved.branchName}`
     )
+  }
+  return { worktreeId, worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
-/** Prune only confirmed host row when a twin survives, retaining its branch follow-up. Still destroy the deleted workspace’s unshared VM or billing continues; no terminal teardown here races relay disposal. */
+// The old VM still needs cleanup when a new pairing owns the same workspace ID.
 export async function completeSameIdHostScopedRemoval(args: {
   set: AppStoreSet
   get: AppStoreGet
   worktreeId: string
   requiredExecutionHostId: ExecutionHostId
   removalResult: RemoveWorktreeResult | undefined
-  removalRoute: WorktreeOperationRoute | null
-  target: PreservedBranchTarget
-  worktreeBeforeRemoval: PreservedBranchWorktree
-  suppressPreservedBranchToast: boolean
   paired?: PairedWorkspaceVmCleanup
   samePairing: () => boolean
-  ownsBranchCleanup: () => boolean
-}): Promise<Awaited<RemoveWorktreeSliceResult>> {
-  const {
-    set,
-    get,
-    worktreeId,
-    requiredExecutionHostId,
-    removalResult,
-    removalRoute,
-    target,
-    worktreeBeforeRemoval,
-    suppressPreservedBranchToast
-  } = args
+}): Promise<void> {
+  const { set, get, worktreeId, requiredExecutionHostId, removalResult } = args
   // Why first: a listing scanned before this removal must not restore the dropped host row.
   const catalogVersion = removalResult?.catalogVersion
   if (catalogVersion && args.samePairing()) {
@@ -174,36 +217,57 @@ export async function completeSameIdHostScopedRemoval(args: {
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
-  // No force-delete action can safely target a different pairing.
-  const preservedBranch =
-    (args.samePairing() && args.ownsBranchCleanup()) || !removalResult?.preservedBranch
-      ? removalResult?.preservedBranch
-      : { ...removalResult.preservedBranch, head: undefined }
-  if (!preservedBranch) {
-    return { ok: true as const }
+}
+
+export async function completeRemovalBranch(args: {
+  ownsBranchCleanup: () => boolean
+  get: AppStoreGet
+  worktreeId: string
+  hostId: ExecutionHostId | undefined
+  removalResult: RemoveWorktreeResult
+  removalRoute: WorktreeOperationRoute | null
+  target: PreservedBranchTarget
+  worktreeBeforeRemoval: PreservedBranchWorktree
+  suppressPreservedBranchToast: boolean
+  canDelete: () => boolean
+}): Promise<RendererRemoveWorktreeResult['preservedBranch']> {
+  const { get, worktreeId, hostId, removalRoute, target, worktreeBeforeRemoval } = args
+  const saved = args.removalResult?.preservedBranch
+  if (!saved) {
+    return undefined
   }
   const cleanup = rememberPreservedBranchCleanup(
     worktreeId,
-    preservedBranch,
-    requiredExecutionHostId,
+    args.ownsBranchCleanup() ? saved : { ...saved, head: undefined },
+    hostId,
     removalRoute,
     target
   )
+  if (!cleanup) {
+    return undefined
+  }
+  const preservedBranch =
+    cleanup.expectedHead && args.canDelete() ? saved : { ...saved, head: undefined }
   const branchCleanupOptions = {
-    hostId: requiredExecutionHostId,
-    runtimeEnvironmentId: cleanup?.runtimeEnvironmentId,
-    confirmation: cleanup ?? undefined
+    hostId,
+    runtimeEnvironmentId: cleanup.runtimeEnvironmentId,
+    confirmation: cleanup
   }
   const autoDeletedBranch = await completePreservedBranchCleanup({
     get,
     worktreeId,
-    removalResult: { ...removalResult, preservedBranch },
+    removalResult: { ...args.removalResult, preservedBranch },
     worktreeBeforeRemoval,
     branchCleanupOptions,
-    suppressToast: suppressPreservedBranchToast
+    suppressToast: args.suppressPreservedBranchToast,
+    canDelete: args.canDelete
   })
-  return {
-    ok: true as const,
-    ...(cleanup && !autoDeletedBranch && { preservedBranch: { ...preservedBranch, cleanup } })
+  if (autoDeletedBranch) {
+    return undefined
   }
+  if (!preservedBranch.head || !args.canDelete()) {
+    forgetPreservedBranchCleanup(cleanup)
+    return { ...preservedBranch, head: undefined, cleanup: { ...cleanup, expectedHead: undefined } }
+  }
+  return { ...preservedBranch, cleanup }
 }

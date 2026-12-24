@@ -298,7 +298,7 @@ export function createSessionWriteSubscriber({
   // Seed the initial full write from current state when the gate is already open; unchanged catalogs no longer guarantee an incidental wake tick.
   evaluateSessionState(store.getState())
   const unsub = store.subscribe(evaluateSessionState)
-  // On downgrade/unfreeze, force a full save so changes made while frozen write back to runtime:* (S6).
+  // On downgrade/unfreeze, force a full save so changes made while frozen write back to runtime:*.
   const unsubUnfrozen = onPureClientPartitionUnfrozen((environmentId) => {
     onPureClientUnfrozen?.(environmentId)
     if (hydrating || !shouldPersistWorkspaceSession(store.getState())) {

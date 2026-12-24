@@ -16,7 +16,7 @@ import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agen
 
 export type CodexJournalItemNotification = Pick<
   Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
-  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt'
+  'threadId' | 'method' | 'params' | 'observedAt' | 'dispatchSequenceAtReceipt' | 'helperSnapshot'
 >
 
 export type CodexActiveJournalItem = {
