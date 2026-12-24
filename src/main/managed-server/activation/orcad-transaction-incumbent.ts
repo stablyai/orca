@@ -36,6 +36,7 @@ import {
   resolveOrcadSlotIdentity,
   slotProvenStopped,
   stopOrcadSlot,
+  stopOrcadSlotKillingStuckBun,
   ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
@@ -233,14 +234,19 @@ export async function restoreAfterRejectedCandidate(
           `if [ -e ${lockDir} ]; then echo UNKNOWN; fi`
         )
       })()
-  const blockedSlotCleared = async (): Promise<string> => {
+  const blockedSlotCleared = async (candidateAnswers = true): Promise<string> => {
     const cleanOptions = withoutAbortSignal(options)
     const liveness = parseOrcadLiveness(await execOrcadRemote(cleanOptions, blockedProbeCommand))
     if (!orcadLivenessProvenExited(liveness)) {
       return liveness.toLowerCase()
     }
     const fallbackDirs = input.incumbent ? [input.incumbent.remoteDir] : []
-    const cleared = await slotProvenStopped(cleanOptions, launchedDir, fallbackDirs)
+    const cleared = await slotProvenStopped(
+      cleanOptions,
+      launchedDir,
+      fallbackDirs,
+      candidateAnswers
+    )
     if (!cleared) {
       return 'data-root-held'
     }
@@ -254,16 +260,20 @@ export async function restoreAfterRejectedCandidate(
     (isWindowsRemoteHost(options.host) || launchSpawnedPid != null)
   const rawStopped = !canStopVerifiedCandidate
     ? await blockedSlotCleared().catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
-    : await stopOrcadSlot(
+    : await stopOrcadSlotKillingStuckBun(
         withoutAbortSignal(options),
         launchedDir,
-        true,
         launchSpawnedPid ?? undefined
       ).catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
   const stopped =
     canStopVerifiedCandidate &&
-    (rawStopped === 'stopped' || rawStopped === 'no-pid' || rawStopped === 'already-exited')
-      ? await blockedSlotCleared().catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
+    (rawStopped === 'stopped' ||
+      rawStopped === 'killed' ||
+      rawStopped === 'no-pid' ||
+      rawStopped === 'already-exited')
+      ? await blockedSlotCleared(rawStopped !== 'killed').catch(
+          (error: unknown) => `unverifiable: ${errorMessage(error)}`
+        )
       : rawStopped
   if (stopped !== 'stopped' && stopped !== 'already-exited') {
     lock.retain()

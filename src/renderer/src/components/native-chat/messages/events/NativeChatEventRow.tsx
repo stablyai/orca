@@ -2,6 +2,7 @@ import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Re
 import { Check, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isSidebarLabelTruncated } from '@/components/ui/truncated-sidebar-label'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
@@ -95,6 +96,8 @@ export function NativeChatEventDetails({
   clamp,
   findActive,
   rows,
+  flush = false,
+  footer,
   children
 }: {
   id: string
@@ -103,6 +106,10 @@ export function NativeChatEventDetails({
   findActive: boolean
   /** Details that are rows themselves: indented without the fill, whose color would show behind their controls. */
   rows: boolean
+  /** Lines up with the row's words, for a row that has no icon. */
+  flush?: boolean
+  /** Under the details, never cut with them. */
+  footer?: React.ReactNode
   children: React.ReactNode
 }) {
   const t = useTranslate()
@@ -122,7 +129,7 @@ export function NativeChatEventDetails({
   }, [children, full, rows])
   if (rows) {
     return (
-      <div id={id} className="mt-1 ml-5">
+      <div id={id} className={cn('mt-1', !flush && 'ml-5')}>
         {children}
       </div>
     )
@@ -130,12 +137,16 @@ export function NativeChatEventDetails({
   return (
     <div
       id={id}
-      className="mt-0.5 mb-1 ml-5 rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 dark:bg-foreground/[0.045]"
+      className={cn(
+        'mt-0.5 mb-1 rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 dark:bg-foreground/[0.045]',
+        !flush && 'ml-5'
+      )}
     >
       <div
         ref={body}
         className={cn(
-          'flex flex-col gap-1.5 text-sm leading-5 text-chat-foreground [overflow-wrap:anywhere]',
+          // Reaches into the card's side padding, so a wrapped code name's fill is not clipped.
+          '-mx-2 flex flex-col gap-1.5 px-2 text-sm leading-5 text-chat-foreground [overflow-wrap:anywhere]',
           !full && 'max-h-[86px] overflow-hidden',
           !full && cut && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
         )}
@@ -154,6 +165,7 @@ export function NativeChatEventDetails({
             : t('components.native-chat.eventRow.showMore', 'Show more')}
         </button>
       ) : null}
+      {footer}
     </div>
   )
 }
@@ -192,9 +204,11 @@ export function NativeChatEventRow({
   badge,
   children,
   label,
+  cutTitle,
   action,
   timestamp,
   details,
+  detailsFooter,
   disclosureKey,
   defaultOpen = false,
   open: openProp,
@@ -208,7 +222,8 @@ export function NativeChatEventRow({
   hoverFill = true,
   className
 }: {
-  icon: React.ReactNode
+  /** Left out, the words and details start at the text's own edge. */
+  icon?: React.ReactNode
   /** Its state on the mark; screen readers hear it with the row's words. */
   badge?: NativeChatEventBadge | null
   /** Render a static amber dot instead of a spinner for running/working badges. */
@@ -217,10 +232,13 @@ export function NativeChatEventRow({
   children: React.ReactNode
   /** The words as plain text: the row button's name, with the time. */
   label?: string
+  /** Hover title in place of `label`, shown only while a word is cut short. */
+  cutTitle?: string
   /** Shown right after the words on hover or focus, e.g. an open button. */
   action?: React.ReactNode
   timestamp?: number | null
   details?: React.ReactNode
+  detailsFooter?: React.ReactNode
   /** Where the transcript remembers whether this row's details are open. */
   disclosureKey?: string
   defaultOpen?: boolean
@@ -252,6 +270,7 @@ export function NativeChatEventRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const detailsId = useId()
+  const words = useRef<HTMLSpanElement | null>(null)
   const open = openProp ?? disclosure.open
   const hasTime = timestamp !== undefined && timestamp !== null
   // Find searches drawn text: while it has a query, folded details are drawn so it can reach them.
@@ -277,7 +296,17 @@ export function NativeChatEventRow({
             aria-controls={toggles && shown ? detailsId : undefined}
             aria-label={[label, state, time].filter(Boolean).join(', ') || undefined}
             // The words take no pointer, so a name cut short shows whole here.
-            title={label}
+            title={cutTitle === undefined ? label : undefined}
+            onPointerEnter={
+              cutTitle === undefined
+                ? undefined
+                : (event) => {
+                    const cut = Array.from(words.current?.children ?? []).some((word) =>
+                      isSidebarLabelTruncated(word)
+                    )
+                    event.currentTarget.title = cut ? cutTitle : ''
+                  }
+            }
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
               if (toggles) {
@@ -291,21 +320,24 @@ export function NativeChatEventRow({
             }}
           />
         ) : null}
-        <span
-          className={cn(
-            NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
-            'relative',
-            clickable &&
-              'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
-          )}
-        >
-          <NativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
-            {icon}
-          </NativeChatEventIcon>
-        </span>
+        {icon === undefined ? null : (
+          <span
+            className={cn(
+              NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
+              'relative',
+              clickable &&
+                'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
+            )}
+          >
+            <NativeChatEventIcon badge={badge} staticWorkingBadge={staticWorkingBadge}>
+              {icon}
+            </NativeChatEventIcon>
+          </span>
+        )}
         {/* Always one line: its parts sit side by side and the ones that can shrink (chips, names)
             cut short with an ellipsis; clipping only sideways keeps chip focus rings whole. */}
         <span
+          ref={words}
           className={cn(
             'relative flex min-w-0 items-center gap-x-1 overflow-x-clip whitespace-nowrap [&>*]:min-w-0 [&>*]:overflow-x-clip [&>*]:text-ellipsis',
             !(toggles && chevronInline) && 'grow basis-0',
@@ -378,6 +410,8 @@ export function NativeChatEventRow({
           clamp={clampDetails}
           findActive={findActive}
           rows={detailsAreRows}
+          flush={icon === undefined}
+          footer={detailsFooter}
         >
           {details}
         </NativeChatEventDetails>

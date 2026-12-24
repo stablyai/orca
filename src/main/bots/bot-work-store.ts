@@ -130,6 +130,13 @@ export class BotWorkStore {
       : this.rows('closed_at IS NULL')
   }
 
+  /** Any row of the bot's, closed ones included until they are pruned. */
+  hasAny(botId: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM bot_work WHERE bot_id = ? LIMIT 1').get(botId) !== undefined
+    )
+  }
+
   /** Still live, as this generation. */
   isOpen(ref: BotWorkRef): boolean {
     return (

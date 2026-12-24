@@ -13,7 +13,7 @@ export function useBotGroupMembers(
   group: BotGroup | null,
   heldKey: string | null = null
 ): readonly Bot[] {
-  const bots = useBots(group !== null)
+  const bots = useBots(group !== null, 'roster')
   const live = useLiveBotHostIds(Boolean(group?.remoteMembers?.length))
   return useMemo(() => {
     if (!group) {

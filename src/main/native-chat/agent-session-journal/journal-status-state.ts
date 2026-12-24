@@ -1,6 +1,7 @@
 import type { StructuredAgentSessionWorkScope } from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import { projectStructuredAgentSessionStatusState } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalReducerState } from './projection/journal-reducer'
 import { renderJournalStatus } from './projection/journal-public-read'
 import { journalInputOrder } from './input-order/journal-input-order'
@@ -13,6 +14,7 @@ export type JournalStatusState = ReturnType<typeof projectStructuredAgentSession
   turnFailure?: AgentSessionFailureFact
   /** The command `summary.toolName` runs; host-only, so rows and clients keep the preview alone. */
   toolCommand?: ConnectorTurnCommand
+  planWrite?: JournalWriterCommit['planWrite']
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
   /** Set by the host: the latest request ended in a way its host keeps quiet. */

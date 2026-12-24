@@ -15,6 +15,7 @@ import {
 } from '@/components/bots/composio/BotComposioAppRow'
 import { useWebhooksConnector } from '@/components/bots/webhooks/use-webhooks-connector'
 import { Button } from '@/components/ui/button'
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
 import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
@@ -218,7 +219,7 @@ export function BotConnectorsSection({
     <AddConnectorButton
       bot={bot}
       trigger={(open) =>
-        entries.length === 0 ? (
+        entries.length === 0 && !inventory.loading ? (
           <section className="flex flex-col gap-0.5">
             <BotConnectorsHostNotice bot={bot} />
             <NoConnectors bot={bot} onAdd={readOnly ? null : open} />
@@ -236,6 +237,12 @@ export function BotConnectorsSection({
                 </>
               }
             >
+              {entries.length === 0 ? (
+                <DelayedLoadingStatus
+                  label={t('common.loading', 'Loading…')}
+                  className="my-4 justify-center"
+                />
+              ) : null}
               <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
             </BotConnectorList>
           </section>
