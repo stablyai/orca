@@ -2,7 +2,6 @@
 // request that turn answers at the moment it sends: in a turn no message opened, a person post
 // steered in takes over from its row on, as it does in a turn a person's post opened.
 import { expect, it, vi } from 'vitest'
-import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { groupPeerScope, liveGroupOperation } from './bot-group-peer-requests'
 import {
@@ -11,16 +10,13 @@ import {
   wokenSteerRoom
 } from './bot-group-woken-steer-room.test-fixture'
 
-const journal = vi.hoisted(() => ({ chat: null as unknown }))
+const journal = vi.hoisted((): { chat: ReturnType<typeof steeredTurnChat> | null } => ({
+  chat: null
+}))
 const reads = vi.hoisted(() => ({
-  operationWindow: async () => ({
-    snapshot: (journal.chat as { snapshot: unknown }).snapshot,
-    complete: true
-  }),
+  operationWindow: async () => ({ snapshot: journal.chat?.snapshot, complete: true }),
   acceptedSendOfRow: async (rowId: string) =>
-    (
-      journal.chat as { snapshot: { submissions: AgentJournalSubmission[] } }
-    ).snapshot.submissions.find(
+    journal.chat?.snapshot.submissions.find(
       (submission) => agentJournalSubmissionKey(submission.clientMessageId) === rowId
     ) ?? null
 }))
