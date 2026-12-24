@@ -5,7 +5,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
 import { attachmentTextChunkSchema } from '../../../../../../shared/attachment-text/attachment-text-source'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -126,7 +129,7 @@ describe('staged client attachment reader', () => {
       contentBase64: '',
       bytesRead: 0,
       eof: false,
-      size: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
+      size: AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES + 1,
       mtime: 1000,
       ctime: 900
     })
@@ -277,8 +280,8 @@ describe('scoped pending attachment preview routing', () => {
     const movPath = '/Users/demo/demo-recording.mov'
     stageNativeChatDraftFile(SCOPE_A, movPath)
     vi.mocked(window.api.fs.readFileChunk).mockResolvedValue({
-      contentBase64: '',
-      bytesRead: 0,
+      contentBase64: 'AA==',
+      bytesRead: 1,
       eof: false,
       size: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
       mtime: 1000,

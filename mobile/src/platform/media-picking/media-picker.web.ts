@@ -88,6 +88,8 @@ async function* readPicked(
   source: MobileImageSource
 ): AsyncGenerator<PickedMobileImage> {
   const unread = [...items]
+  // An oversized image is skipped like the shell's own skips, so the rest of the selection still attaches.
+  let oversized: MobileFileTooLargeError | null = null
   try {
     let index = 0
     while (unread.length > 0) {
@@ -97,14 +99,22 @@ async function* readPicked(
         source === 'files' && !isPickedImageMime(item.mime)
           ? await pickedFileName(verbs, item, index)
           : undefined
-      if (item.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
-        throw new MobileFileTooLargeError(fileName ?? null, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
-      }
-      const base64 = await readStagedMediaItem(verbs, item)
+      const tooLarge = item.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+      const base64 = tooLarge ? null : await readStagedMediaItem(verbs, item)
       // Release before yielding because callers may stop after one image and strand scarce handles.
       unread.shift()
       await releaseStagedMedia(verbs, item.handle)
+      if (base64 === null) {
+        oversized ??= new MobileFileTooLargeError(
+          fileName ?? null,
+          CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+        )
+        continue
+      }
       yield pickedImage(base64, fileName, item.mime, unread.length > 0)
+    }
+    if (oversized) {
+      throw oversized
     }
   } catch (error) {
     throw mapImageMediaVerbError(error)
