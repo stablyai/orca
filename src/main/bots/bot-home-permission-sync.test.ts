@@ -1,3 +1,4 @@
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
@@ -610,6 +611,56 @@ it('keeps every starting mode for a joining Default bot without replacing manual
       'bot-group-member-third': 'picked'
     })
   } finally {
+    setStructuredAgentSessionHost(null)
+  }
+})
+
+it('moves a newly joined seat with the default while the bot controller is busy', async () => {
+  const seat = 'bot-group-member-joined'
+  const { records } = heldHomeHost({ [seat]: 'ask' })
+  const db = new OrchestrationDb(':memory:')
+  let saved: Bot = makeTestBot({ permissionMode: undefined, chatSessionId: null })
+  let freeController = (): void => {}
+  let controller = new Promise<void>((resolve) => {
+    freeController = resolve
+  })
+  const runtime = {
+    bots: {
+      list: () => [saved],
+      setHomePermissionFollowed: (changes: ReadonlyMap<string, BotHomeFollowChanges>) =>
+        (controller = controller.then(() => {
+          saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes.get(saved.id)) }
+        }))
+    },
+    requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
+    getExistingOrchestrationDbForReceipts: () => db
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subset the pass reads.
+  const syncRuntime = runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+  try {
+    const seats = newBotGroupSeatPermissions(syncRuntime)
+    seats.record(saved, seat)
+    db.ensureBotGroupTables()
+    db.putBotGroup({
+      id: 'room',
+      name: 'Room',
+      hostId: 'local',
+      folder: 'room',
+      folderWorkspaceId: 'folder',
+      revision: 1,
+      createdAt: 1,
+      replyMode: { kind: 'bot', botId: saved.id },
+      members: [{ botId: saved.id, sessionId: seat }]
+    })
+    seats.save()
+    const pass = syncDefaultBotHomePermissions(syncRuntime)
+    await vi.dynamicImportSettled()
+    freeController()
+    await pass
+    expect(records.get(seat)?.permissionMode).toBe('auto')
+    expect(saved.homePermissionFollowed).toEqual({ [seat]: 'auto' })
+  } finally {
+    db.close()
     setStructuredAgentSessionHost(null)
   }
 })

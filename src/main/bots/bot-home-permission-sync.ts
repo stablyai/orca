@@ -83,7 +83,7 @@ async function applyBotPermission(
       return changes
     }
     const [
-      { configuredChatPermissionMode, isAgentChatPermissionChoice },
+      { configuredChatPermissionMode },
       { isAgentFullAccessBlocked },
       { resolveCompatiblePermissionMode }
     ] = await Promise.all([
@@ -143,22 +143,32 @@ async function applyBotPermission(
   return changes
 }
 
-function saveFollowed(
+async function saveFollowed(
   runtime: Pick<HomePermissionRuntime, 'bots'>,
   changes: ReadonlyMap<string, BotHomeFollowChanges>
 ): Promise<void> {
-  return runtime.bots
-    .setHomePermissionFollowed(changes)
-    .catch((error: unknown) =>
-      console.warn('[bots] could not record the Home chats and seats permission', error)
-    )
+  try {
+    await runtime.bots.setHomePermissionFollowed(changes)
+  } catch (error: unknown) {
+    console.warn('[bots] could not record the Home chats and seats permission', error)
+  }
 }
 
-/** Snapshot each seat before later rooms start. Only a committed roster needs these entries. */
-export function newBotGroupSeatPermissions(runtime: Pick<HomePermissionRuntime, 'bots'>) {
-  const changes = new Map<string, BotHomeFollowChanges>()
+export type NewBotGroupSeatPermissions = {
+  /** Call as each seat starts: its mode may be changed while other rooms start. */
+  record(bot: Bot, sessionId: string): void
+  /** Call once the roster naming the seats is saved; a failed join saves nothing. */
+  save(): void
+}
+
+/** Default bots' new seats record the mode each started on, as a new Home does, so they follow the
+ *  default; one left unrecorded is adopted conservatively by the next pass. Never throws. */
+export function newBotGroupSeatPermissions(
+  runtime: Pick<HomePermissionRuntime, 'bots'>
+): NewBotGroupSeatPermissions {
+  const modes = new Map<string, BotHomeFollowChanges>()
   return {
-    record(bot: Bot, sessionId: string): void {
+    record(bot, sessionId) {
       if (bot.permissionMode) {
         return
       }
@@ -166,22 +176,23 @@ export function newBotGroupSeatPermissions(runtime: Pick<HomePermissionRuntime, 
         const mode =
           getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.permissionMode
         if (isAgentChatPermissionChoice(mode)) {
-          const change: BotHomeFollowChanges = changes.get(bot.id) ?? { entries: {} }
-          change.entries[sessionId] = mode
-          changes.set(bot.id, change)
+          const seats = modes.get(bot.id) ?? { entries: {} }
+          seats.entries[sessionId] = mode
+          modes.set(bot.id, seats)
         }
       } catch (error: unknown) {
-        console.warn('[bots] could not read the new group seat permission', error)
+        console.warn('[bots] could not read the new group seat permission', bot.id, error)
       }
     },
-    save(): void {
-      // Never wait here: controller deletion can be waiting for this group's queue.
-      if (changes.size > 0) {
-        const saved = saveFollowed(runtime, changes)
-        // Later permission passes must read the baseline even if the controller is busy.
-        for (const botId of changes.keys()) {
-          void runKeyedSerializedOperation(permissionSyncQueues, botId, () => saved)
-        }
+    save() {
+      if (modes.size === 0) {
+        return
+      }
+      // Not awaited: the save waits on the bot controller, whose delete waits on the group's queue.
+      const saved = saveFollowed(runtime, modes)
+      // A pass that reads the new roster waits for it, or would take these seats as picked.
+      for (const botId of modes.keys()) {
+        void runKeyedSerializedOperation(permissionSyncQueues, botId, () => saved)
       }
     }
   }
