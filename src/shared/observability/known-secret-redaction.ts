@@ -117,20 +117,21 @@ export function findKnownSecretSpans(
         tag === undefined || builtInTags.has(tag) || known.some(({ name }) => name === tag)
     )
     .map((m) => [m.index, m.index + m[0].length])
-  // Only an occurrence wholly inside a mask is the mask's own text; one crossing its edge is real.
-  const insideMask = (start: number, end: number): boolean =>
-    masks.some(([from, to]) => start >= from! && end <= to!)
   const spans: RedactionSpan[] = []
   for (const { value, name, table } of known) {
     const whole = value.length < WHOLE_TOKEN_BELOW_LENGTH
     const mask = overlapSafeSecretMask(name, value)
+    // Masks are ordered and disjoint and starts ascend, so one cursor finds the only candidate mask.
+    let last = -1
     // Overlapping occurrences each get a span; the merge covers their union.
     for (const at of occurrences(text, value, table)) {
       const end = at + value.length
-      if (
-        (!whole || (!isWordChar(text, at - 1) && !isWordChar(text, end))) &&
-        !insideMask(at, end)
-      ) {
+      while (last + 1 < masks.length && masks[last + 1]![0]! <= at) {
+        last += 1
+      }
+      // Only an occurrence wholly inside a mask is the mask's own text; one crossing its edge is real.
+      const insideMask = last >= 0 && end <= masks[last]![1]!
+      if ((!whole || (!isWordChar(text, at - 1) && !isWordChar(text, end))) && !insideMask) {
         spans.push({ start: at, end, mask })
       }
     }

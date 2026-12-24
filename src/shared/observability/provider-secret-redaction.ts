@@ -96,3 +96,10 @@ export function redactProviderAndKnownSecrets(input: string, assignments: boolea
   }
   return replaceMergedSpans(input, spans)
 }
+
+/** Masks remembered values a later pass's rewrite rebuilt from a mask and the text beside it. */
+export function redactRebuiltKnownSecrets(input: string): string {
+  return hasKnownSecrets()
+    ? replaceMergedSpans(input, findKnownSecretSpans(input, BUILT_IN_MASK_TAGS))
+    : input
+}

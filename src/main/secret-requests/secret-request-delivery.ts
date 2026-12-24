@@ -93,7 +93,9 @@ export function createSecretRequestDelivery(
         requirePrivateWindowsFile: true
       })
     } catch (error) {
+      // Staging can fail after publishing the file, so it is removed here too.
       liveStagedFiles.delete(file)
+      await removeStaged(file)
       throw error
     }
     // Timed from staging: however long keeping takes doesn't extend the file's life.

@@ -82,4 +82,29 @@ describe('SecretRequestRegistry', () => {
     })
     expect(registry.list()).toEqual([])
   })
+
+  it('counts a wrong answer the requester cancelled mid-check toward the limit', async () => {
+    let answer: (matched: boolean) => void = () => {}
+    const registry = new SecretRequestRegistry(async () => '/private/sr-file', {
+      matches: () => new Promise<boolean>((resolve) => (answer = resolve)),
+      seal: async () => {}
+    })
+    const ask = () =>
+      registry.create({
+        name: 'BACKUP_PASSPHRASE',
+        why: 'Check you know it',
+        target: { scope: 'verify' },
+        ttlMs: 60_000,
+        requester: 'wt-1'
+      })
+    for (let round = 0; round < 6; round += 1) {
+      const { requestId, claim } = ask()
+      const checking = registry.respond(requestId, { decision: 'provide', value: 'guess' })
+      registry.cancel(requestId, claim)
+      answer(false)
+      await checking
+    }
+
+    expect(ask).toThrow('secret_verify_rate_limited')
+  })
 })

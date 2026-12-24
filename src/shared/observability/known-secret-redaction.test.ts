@@ -86,5 +86,7 @@ describe('known secret redaction', () => {
     rememberKnownSecret('STAR', '*')
     expect(redactString('Bearer ]:canary:canary')).not.toContain(']:canary')
     expect(redactString('"/tmp/file"edgecase', 'server')).not.toContain(']edgecase')
+    rememberKnownSecret('MODE_EDGE', 'MODE=[')
+    expect(redactString('MODE=MODE=[')).not.toContain('MODE=[')
   })
 })

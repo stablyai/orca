@@ -1,9 +1,7 @@
 // Prints only the outcome: the value reaches only a private file or the command after `--`.
 import { readFile, rm } from 'node:fs/promises'
 import { constants } from 'node:os'
-import { spawnProcess } from '@orca/process-host'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 import {
   SECRET_REQUEST_SCOPES,
   type SecretRequestCreateResult,
@@ -17,16 +15,14 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { prepareMcpCommandLaunch } from '../mcp/mcp-command-launch'
+import { toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { refuseForwardedShell } from '../slack/slack-action-files'
-import { createSecretOutputRedactor } from './secret-output-redaction'
+import { prepareLaunch, runWithSecret } from './secret-request-launch'
 
 // Short waits, so a lost connection shows up and a signal withdraws the card promptly.
 const WAIT_SLICE_MS = 60_000
 const WAIT_GRACE_MS = 10_000
 const DEFAULT_TIMEOUT_SECONDS = 30 * 60
-// A background process can keep the command's pipes open after it exits; trailing output gets this long.
-const OUTPUT_DRAIN_GRACE_MS = 250
 
 function scopeFlag(flags: Map<string, string | boolean>): SecretRequestScope {
   const scope = getOptionalStringFlag(flags, 'scope') ?? 'project'
@@ -44,111 +40,6 @@ function scopeFlag(flags: Map<string, string | boolean>): SecretRequestScope {
 function commandAfterDashes(rawArgs: readonly string[] | undefined): string[] {
   const at = rawArgs?.indexOf('--') ?? -1
   return at === -1 || !rawArgs ? [] : rawArgs.slice(at + 1)
-}
-
-type PreparedLaunch = ReturnType<typeof prepareMcpCommandLaunch>
-
-/** Resolved before anyone types, so a mistyped command never costs the owner's answer. */
-function prepareLaunch(name: string, command: string[], cwd: string): PreparedLaunch {
-  const [program, ...args] = command
-  try {
-    return prepareMcpCommandLaunch({ command: program, args, env: { [name]: '' } }, cwd)
-  } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Couldn't start ${program}: ${error instanceof Error ? error.message : String(error)}`
-    )
-  }
-}
-
-async function runWithSecret(
-  name: string,
-  value: string,
-  launch: PreparedLaunch,
-  cwd: string
-): Promise<number> {
-  // Launch messages can quote the environment, so only an errno code reaches the output.
-  const couldntStart = (error: unknown): number => {
-    const code = error instanceof Error && 'code' in error ? error.code : undefined
-    const why = typeof code === 'string' && /^E[A-Z0-9]+$/.test(code) ? ` (${code})` : ''
-    process.stderr.write(`orca secret request: couldn't start ${launch.program}${why}.\n`)
-    return 1
-  }
-  if (value.includes('\0')) {
-    process.stderr.write(
-      `orca secret request: ${name} holds a NUL character, which no environment variable can.\n`
-    )
-    return 1
-  }
-  let child: ReturnType<typeof spawnProcess>
-  try {
-    child = spawnProcess({
-      program: launch.program,
-      args: launch.args,
-      cwd,
-      // Windows keeps one case alias, so the answer must replace the uppercased placeholder.
-      env: overlayEnvironmentVariables(launch.env, { [name]: value }, process.platform),
-      stdio: ['inherit', 'pipe', 'pipe']
-    })
-  } catch (error) {
-    return couldntStart(error)
-  }
-  const pipes = [
-    [child.stdout, process.stdout],
-    [child.stderr, process.stderr]
-  ] as const
-  const drains = pipes.map(([from, to]) => {
-    const redactor = createSecretOutputRedactor(name, value)
-    let finished = !from
-    const finish = (): void => {
-      if (!finished) {
-        finished = true
-        from?.destroy()
-        to.write(redactor.end())
-      }
-    }
-    const closed = new Promise<void>((resolve) => {
-      if (!from) {
-        resolve()
-        return
-      }
-      from.on('data', (chunk: Buffer) => {
-        if (!finished) {
-          to.write(redactor.write(chunk))
-        }
-      })
-      from.on('close', () => {
-        finish()
-        resolve()
-      })
-    })
-    return { closed, finish }
-  })
-  // Ctrl+C already reaches the child through the terminal's process group.
-  const onSigterm = (): void => {
-    child.kill('SIGTERM')
-  }
-  process.on('SIGTERM', onSigterm)
-  try {
-    const code = await new Promise<number>((resolve) => {
-      child.once('error', (error) => resolve(couldntStart(error)))
-      child.once('exit', (exitCode, signal) =>
-        resolve(exitCode ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1))
-      )
-    })
-    let graceTimer: ReturnType<typeof setTimeout> | undefined
-    await Promise.race([
-      Promise.all(drains.map(({ closed }) => closed)),
-      new Promise<void>((resolve) => {
-        graceTimer = setTimeout(resolve, OUTPUT_DRAIN_GRACE_MS)
-      })
-    ])
-    clearTimeout(graceTimer)
-    drains.forEach(({ finish }) => finish())
-    return code
-  } finally {
-    process.off('SIGTERM', onSigterm)
-  }
 }
 
 const ENDING_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
@@ -278,11 +169,13 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     if (!launch) {
+      // As a WSL caller opens it, like Slack's file hand-off.
+      const file = toWslCallerPath(outcome.file)
       if (json) {
-        console.log(JSON.stringify({ name, state: 'provided', file: outcome.file }))
+        console.log(JSON.stringify({ name, state: 'provided', file }))
       } else {
         console.log(`${name} provided`)
-        console.log(`file: ${outcome.file}`)
+        console.log(`file: ${file}`)
       }
       return
     }

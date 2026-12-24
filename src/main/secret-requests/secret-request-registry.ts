@@ -239,6 +239,10 @@ export class SecretRequestRegistry {
     } finally {
       entry.answering = false
     }
+    // Counted even when the request ended meanwhile: cancelling must not reset the wrong-answer limit.
+    if (!matched) {
+      this.wrongAnswers.set(entry.card.name, [...this.recentWrong(entry.card.name), this.now()])
+    }
     if (entry.outcome) {
       return entry.outcome.state
     }
@@ -247,7 +251,6 @@ export class SecretRequestRegistry {
       this.settle(requestId, { state: 'matched', tries })
       return 'matched'
     }
-    this.wrongAnswers.set(entry.card.name, [...this.recentWrong(entry.card.name), this.now()])
     if (triesLeft <= 1) {
       this.settle(requestId, { state: 'mismatched', tries })
       return 'mismatched'
