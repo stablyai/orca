@@ -23,8 +23,8 @@ import {
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary
 } from './journal-sql-usage-limit-lookup'
+import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
 import {
-  isJournalSqlSkippedRequestRow,
   latestRequestBoundary,
   readUsageLimitChain,
   usageLimitCutForBoundary

@@ -1,5 +1,3 @@
-import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
-export { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
@@ -10,6 +8,7 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './journal-status-items'
