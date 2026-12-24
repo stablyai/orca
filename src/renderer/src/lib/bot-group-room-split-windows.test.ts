@@ -2,7 +2,7 @@
 // A group room whose tab, or whose whole home, another desktop window holds, from the window that
 // opens it. Main's answers here are the ones group-room-tab-windows.test.ts gets from the real main.
 import { toast } from 'sonner'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
@@ -11,10 +11,14 @@ import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
 } from '../../../shared/window-ownership/window-claims'
+import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotGroupMemberRoom } from '@/lib/agent-session/open/open-bot-group-member-room'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { refreshLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
+import { viewTeammateWorkspace } from '@/runtime/teammate-view/teammate-view-owner'
 import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing-listener'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -421,6 +425,31 @@ describe('the window main hands a room to', () => {
     await opening
 
     expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey('picked'))
+  })
+
+  it('stays with a teammate’s workspace the person views while it is still restoring', async () => {
+    const sharing = await offerTeamSharing()
+    onTestFinished(sharing.stop)
+    openWindow({ snapshot: HOME_HERE, drawsRoom: group.id })
+    Object.assign(window.api.runtime, {
+      getStatus: async () => ({ capabilities: [SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY] })
+    })
+    await refreshLocalRuntimeCapabilities()
+    standOn('before')
+    useAppStore.setState({ workspaceSessionReady: false, startupSessionHydrated: true })
+
+    const opening = applyBotOpenRequest(requestFor(group.id))
+    viewTeammateWorkspace(
+      { id: 'bot-1', hostId: HOST, folderWorkspaceId: 'picked' },
+      'ann',
+      'people-row'
+    )
+    const view = useAppStore.getState().activeWorktreeId
+    expect(view).toContain('person:picked')
+    useAppStore.setState({ workspaceSessionReady: true })
+    await opening
+
+    expect(useAppStore.getState().activeWorktreeId).toBe(view)
   })
 
   it('selects the room tab in the third window showing it', async () => {

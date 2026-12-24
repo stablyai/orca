@@ -13,6 +13,7 @@ import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { lastShownThread } from '@/lib/bot-group-room-tab'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { teammateViewRevision } from '@/runtime/teammate-view/teammate-view-owner'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
@@ -28,6 +29,8 @@ export async function openRoutedGroupRoom(
 ): Promise<boolean> {
   cancelPendingBotThreadOpen()
   const links = botThreadOpenRevision()
+  // Viewing a teammate's workspace records no visit, and no restore opens such a view.
+  const views = teammateViewRevision()
   // A window main just opened takes this at boot: watch only afterwards, so its session restore is no navigation.
   // A workspace the person picks during that wait keeps them there; the restore records no visit.
   let movedOn = false
@@ -46,7 +49,12 @@ export async function openRoutedGroupRoom(
   )
   const ready = await waitForWorkspaceSessionReady()
   stopWatching()
-  if (signal?.aborted || movedOn || botThreadOpenRevision() !== links) {
+  if (
+    signal?.aborted ||
+    movedOn ||
+    teammateViewRevision() !== views ||
+    botThreadOpenRevision() !== links
+  ) {
     return false
   }
   const intent = watchChatOpenIntent()

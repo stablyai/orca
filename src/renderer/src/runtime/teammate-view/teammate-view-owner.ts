@@ -142,6 +142,14 @@ export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | n
   )
 }
 
+let viewsOpened = 0
+
+/** Grows with each teammate's workspace opened here. Opening one records no workspace visit, so work
+ *  waiting on the person's navigation compares this too. */
+export function teammateViewRevision(): number {
+  return viewsOpened
+}
+
 /** Makes `accountId`'s workspace the active workspace, remembering the owner's workspace to return to. */
 export function viewTeammateWorkspace(
   bot: Pick<Bot, 'id' | 'hostId' | 'folderWorkspaceId' | 'shareViewer'>,
@@ -184,6 +192,7 @@ export function viewTeammateWorkspace(
   void bound
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
+  viewsOpened += 1
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
   noteTeammateWorkspaceShown(view)
 }
