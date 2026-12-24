@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeManagedAccountUsageOptions } from '../providers/claude/claude-usage-fetch-options'
 import {
@@ -17,15 +17,23 @@ vi.mock('../providers/claude/claude-managed-account-usage', () => ({
   ) => reads.byId.get(account.id)!(options)
 }))
 
-const reading = (usedPercent: number) =>
-  ({
-    provider: 'claude',
-    status: 'ok',
-    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
-    weekly: null,
-    updatedAt: Date.now(),
-    error: null
-  }) as unknown as ProviderRateLimits
+const NOW = 1_700_000_000_000
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const reading = (usedPercent: number): ProviderRateLimits => ({
+  provider: 'claude',
+  status: 'ok',
+  session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
+  weekly: null,
+  updatedAt: NOW,
+  error: null
+})
 
 function makeHost(): InactiveClaudeFetchHost {
   return {
@@ -34,7 +42,7 @@ function makeHost(): InactiveClaudeFetchHost {
     isStopped: () => false,
     getLastFetchAt: () => 0,
     setLastFetchAt: () => {},
-    resolveAccounts: () => [{ id: 'a' }, { id: 'b' }] as never,
+    resolveAccounts: () => [{ id: 'a' }, { id: 'b' }],
     isRetryAfterActive: () => false,
     getGeneration: () => 1,
     beginCycle: () => {
@@ -64,7 +72,7 @@ it("keeps the next account's reading when an earlier account's profile lookup se
   })
   reads.byId.set('b', (options) => {
     // A denial lands while b is reading; a's background lookup then asks whether to stop.
-    host.coord.sweepRetryAtMs = Date.now() + 60_000
+    host.coord.sweepRetryAtMs = NOW + 60_000
     expect(profileCheck?.()).toBe(true)
     options.onAdmissionOutcome?.('network-dispatched')
     return reading(20)
