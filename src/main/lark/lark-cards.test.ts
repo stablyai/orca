@@ -430,6 +430,40 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(card.body.elements[0]).toEqual({ tag: 'markdown', content: 'pnpm build' })
   })
 
+  it('sends a card in English when its translations would push the escaped request over 30 KB', () => {
+    const card = buildPromptCard({
+      promptId: 'p'.repeat(40),
+      externalId: 'e'.repeat(56),
+      kind: 'approval',
+      title: larkCardText((words) => `${words.approve} ${'t'.repeat(235)}`),
+      body: '',
+      options: Array.from({ length: 12 }, (_, i) => ({
+        id: JSON.stringify({ name: 'a'.repeat(210), data: Array(180).fill('b'), i }),
+        label: `Pick ${i}`
+      }))
+    })
+    expect(Buffer.byteLength(JSON.stringify({ content: JSON.stringify(card) }))).toBeLessThan(
+      30_000
+    )
+    expect(card.body.elements.filter((el) => el.tag === 'button')).toHaveLength(12)
+  })
+
+  it('drops the translations before it cuts the numbered choices', () => {
+    const labels = Array.from({ length: 18 }, (_, i) => `${'x'.repeat(920)} choice ${i}`)
+    const card = buildPromptCard({
+      promptId: 'p'.repeat(40),
+      externalId: 'e'.repeat(56),
+      kind: 'question',
+      title: larkCardText((words) => words.question),
+      body: 'Pick',
+      options: labels.map((label, i) => ({ id: String(i + 1), label }))
+    })
+    expect(serializedCardByteLength(card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    for (const label of labels) {
+      expect(String(card.body.elements[0]?.content)).toContain(label)
+    }
+  })
+
   it("translates Orca's own lines and options, never the agent's in the same words", () => {
     const own = JSON.stringify(
       buildPromptCard({
