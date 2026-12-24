@@ -1,13 +1,6 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  PersistedOpenFile,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import {
-  foldRepeatedEditorFiles,
-  unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
-import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type {
   Tab,
   TabGroup,
@@ -48,35 +41,6 @@ function rowId(row: unknown): unknown {
 
 function idsOf(list: unknown): Set<unknown> {
   return new Set(Array.isArray(list) ? list.map(rowId) : [])
-}
-
-function unsavedTextsByFile(files: PersistedOpenFile[] = []): Map<string, Set<string | undefined>> {
-  const texts = new Map<string, Set<string | undefined>>()
-  for (const file of files) {
-    const held = texts.get(editorFileKey(file)) ?? new Set()
-    unsavedDraftFiles([file]).forEach((draft) => held.add(draft.dirtyDraftContent))
-    if (held.size > 0) {
-      texts.set(editorFileKey(file), held)
-    }
-  }
-  return texts
-}
-
-/** Both ids hold different unsaved text of one file: merging would strand one, which older builds drop. */
-export function holdsClashingDrafts(
-  session: WorkspaceSessionState | undefined,
-  oneWorktreeId: string,
-  otherWorktreeId: string
-): boolean {
-  const one = unsavedTextsByFile(session?.openFilesByWorktree?.[oneWorktreeId])
-  const other = unsavedTextsByFile(session?.openFilesByWorktree?.[otherWorktreeId])
-  return [...one].some(([key, texts]) => {
-    const others = other.get(key)
-    return (
-      others !== undefined &&
-      new Set([...texts, ...others]).size > Math.min(texts.size, others.size)
-    )
-  })
 }
 
 /** A group both sides hold lists the tabs of both, or the other side's would be in no strip. */

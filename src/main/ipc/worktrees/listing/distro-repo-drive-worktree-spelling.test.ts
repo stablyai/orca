@@ -116,32 +116,29 @@ it('merges tabs, chats, edits and layout saved under both, dropping neither side
   ])
 })
 
-it.each([
-  ['in their tabs', file(listedId, 'a.ts', 'listed edit')],
-  [
-    'waiting for recovery',
-    {
-      ...file(listedId, 'a.ts', 'slashed edit'),
-      strandedDrafts: [file(listedId, 'a.ts', 'listed edit')]
-    }
-  ]
-])('merges nothing while both hold different unsaved edits of one file: %s', async (_name, row) => {
-  const openFilesByWorktree = {
-    [slashedId]: [file(slashedId, 'a.ts', 'slashed edit')],
-    [listedId]: [row]
-  }
-  const session = await restarted({
-    openFilesByWorktree,
+it('keeps both unsaved edits of one file through the merge and another restart', async () => {
+  const merged = await restarted({
+    openFilesByWorktree: {
+      [slashedId]: [file(slashedId, 'a.ts', 'slashed edit')],
+      [listedId]: [file(listedId, 'a.ts', 'listed edit')]
+    },
     tabsByWorktree: {
       [slashedId]: [terminal(slashedId, 't1')],
       [listedId]: [terminal(listedId, 't2')]
     }
   })
-  expect(session.openFilesByWorktree).toEqual(openFilesByWorktree)
-  expect(session.tabsByWorktree).toMatchObject({
-    [slashedId]: [{ id: 't1' }],
-    [listedId]: [{ id: 't2' }]
-  })
+  await closeTestStores()
+  const session = await restarted(merged)
+
+  expect(session.tabsByWorktree).toMatchObject({ [listedId]: [{ id: 't2' }, { id: 't1' }] })
+  expect(Object.keys(session.openFilesByWorktree ?? {})).toEqual([listedId])
+  // The window opens stranded text as a recovered tab.
+  expect(session.openFilesByWorktree?.[listedId]).toMatchObject([
+    {
+      dirtyDraftContent: 'listed edit',
+      strandedDrafts: [{ dirtyDraftContent: 'slashed edit' }]
+    }
+  ])
 })
 
 it('puts back the shell history an earlier version renamed, before any newer lines', async () => {
