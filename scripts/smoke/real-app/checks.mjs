@@ -268,9 +268,10 @@ async function checkTasks({ page, timeoutMs, settleMs }) {
   if (!reply.ok) {
     return fail(`Notion tasks did not load: ${reply.error}`)
   }
-  const titles = reply.tasks.map((task) => task.title)
+  // Tasks hides finished tickets by default ("Show finished"), so done Notion tasks are not listed.
+  const titles = reply.tasks.filter((task) => task.bucket !== 'done').map((task) => task.title)
   if (titles.length === 0) {
-    return skip('the Notion board has no tasks')
+    return skip('the Notion board has no unfinished tasks on its first page')
   }
   const wrong = await waitUntilReady(
     () => page.evaluate(readTasksList, { view: TASKS_VIEW, titles }),

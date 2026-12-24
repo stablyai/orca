@@ -21,7 +21,7 @@ It can run right after the launch. The checks start once the shell is loaded and
 | Agents       | every terminal pane has a dark background                                                                                                                                       |
 | Top bar      | it is `-webkit-app-region: drag`, at least 40 px of it is free to drag, and the window moves 12 px and back                                                                     |
 | Factory      | for the selected organisation, Board, Runs, Costs, Self-evals and Health each get selected, stop loading and show data or a known empty or “needs a newer version” state        |
-| Tasks        | every task on the first page Notion returns is listed, with no error                                                                                                            |
+| Tasks        | every unfinished task on the first page Notion returns is listed, with no error (finished ones are hidden by default)                                                           |
 | No Orca tips | from start to end, none of Orca's own tips, tours, intro cards or star prompt appears, even for a moment                                                                        |
 
 A console error during any check fails that check. A check that cannot run is a `SKIP` with its reason, for example when no session is open or no Notion-backed organisation exists. The move is scripted, so it does not simulate a mouse drag.
