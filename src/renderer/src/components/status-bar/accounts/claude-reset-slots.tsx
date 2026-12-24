@@ -1,5 +1,4 @@
 import type { ComponentProps } from 'react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -21,6 +20,8 @@ export type ClaudeResetSlotsArgs = {
   disabled: boolean
   isWsl: boolean
   needsSignIn: boolean
+  /** The offer is the active account's, the only one a reset spends. */
+  ownsOffer: boolean
   activeAccountLabel?: string
   resolveHostAccountLabel: (accountId: string | null) => string | undefined
 }
@@ -75,7 +76,7 @@ export function buildClaudeResetDialogProps(
 export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const eligible = !a.disabled && !a.isWsl && !a.needsSignIn
+  const eligible = !a.disabled && !a.isWsl && !a.needsSignIn && a.ownsOffer
   const reset = useClaudeResetAction(
     a.claude,
     a.hostEnvironmentId,
@@ -135,15 +136,7 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
         onReset={reset.handleResetMenuSelect}
-        renderAction={(action) => (
-          <DropdownMenuItem
-            asChild
-            disabled={reset.isRedeemingReset}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {action}
-          </DropdownMenuItem>
-        )}
+        asMenuItem
       />
     ) : undefined
   return { rowAction, dialog, panelFooter }

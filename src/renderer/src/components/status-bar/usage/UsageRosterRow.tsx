@@ -11,12 +11,12 @@ import { getUsageRowProviderName } from './usage-chip-title'
 import { getHeadlineLimits, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatPlanLabel } from './usage-roster-formatting'
 import type { UsageRosterRowState } from './usage-roster-row-state'
-import { UsageLimitLines, UsageListContext } from './UsageLimitLines'
+import { UsageLimitLines, UsageListContext, UsageListTimeContext } from './UsageLimitLines'
 import { UsageNoteInfo } from './UsageNoteInfo'
 
-/** One column set for every agent: name, limit, bar, reset, chevron. Narrow windows put the limits under the name. */
+/** One column set for every agent: name, limit with its bar, reset, chevron. Narrow windows put the limits under the name. */
 export const USAGE_ROSTER_GRID_CLASS =
-  'grid grid-cols-[minmax(170px,max-content)_max-content_minmax(56px,1fr)_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:px-3.5 *:py-2'
+  'grid grid-cols-[minmax(0,1fr)_max-content_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:px-3.5 *:py-2'
 
 /** Text that wraps inside the popover instead of widening it. */
 const WRAP_CLASS = 'w-0 min-w-full break-words'
@@ -42,7 +42,6 @@ export function UsageRow({
   action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const list = React.useMemo(() => ({ now, display }), [now, display])
   // Why 'all': the status bar's own number must be one of the two lines.
   const headline = getUsageHeadlineSection(p, t, 'all')
   const plan = formatPlanLabel(p.planType, p.provider)
@@ -50,7 +49,7 @@ export function UsageRow({
   const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
 
   return (
-    <div className="col-span-4 grid grid-cols-subgrid items-center gap-x-2">
+    <div className="col-span-3 grid grid-cols-subgrid items-center gap-x-2">
       <div className="flex min-w-0 items-center gap-2.5 max-[480px]:col-span-full">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
           <ProviderIcon provider={p.provider} />
@@ -65,17 +64,19 @@ export function UsageRow({
       </div>
       <div
         className={cn(
-          'col-span-3 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[max-content_minmax(24px,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:text-left',
+          'col-span-2 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[minmax(0,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:mr-auto',
           pulseClass
         )}
       >
         {headline ? (
-          <UsageListContext value={list}>
-            <UsageLimitLines
-              limits={p}
-              sections={getHeadlineLimits(p, headline.window, t)}
-              summary
-            />
+          <UsageListContext value={display}>
+            <UsageListTimeContext value={now}>
+              <UsageLimitLines
+                limits={p}
+                sections={getHeadlineLimits(p, headline.window, t)}
+                summary
+              />
+            </UsageListTimeContext>
           </UsageListContext>
         ) : p.prepaidBalance || showSpend ? null : (
           <UsageRowStatus p={p} state={state} noteId={noteId} showSignInAction={showSignInAction} />

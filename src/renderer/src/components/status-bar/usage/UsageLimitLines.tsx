@@ -24,11 +24,11 @@ import { formatPoolRosterLabel } from './usage-pool-label'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
 
-/** The account list's one clock and Used/Left setting; null where usage keeps its own layout. */
-export const UsageListContext = createContext<{
-  now: number
-  display: UsagePercentageDisplay
-} | null>(null)
+/** The account list's Used/Left setting; null where usage keeps its own layout. */
+export const UsageListContext = createContext<UsagePercentageDisplay | null>(null)
+
+/** The account list's one clock, apart from the setting so a tick reaches only the limits. */
+export const UsageListTimeContext = createContext(0)
 
 /** Limits as "5h ▬▬ 1h 12m", aligned with the other rows of the list. */
 export function UsageLimitLines({
@@ -45,12 +45,12 @@ export function UsageLimitLines({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const list = useContext(UsageListContext)
+  const display = useContext(UsageListContext)
+  const now = useContext(UsageListTimeContext)
   const shown = sections.filter((section): section is UsageSection => Boolean(section.window))
-  if (!list || shown.length === 0) {
+  if (!display || shown.length === 0) {
     return null
   }
-  const { now, display } = list
   const blocked = getBlockedUsageWindows(limits)
   const poolLabels = createPoolGroupLabelIndex(limits.buckets ?? [])
   const week = t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')
@@ -80,47 +80,84 @@ export function UsageLimitLines({
       {shown.map((section) => {
         const { usedPercent } = section.window
         const blocker = blocked.get(section.window)
-        const reason = formatBlockedUsageReason(limits, blocker, now, t)
+        const reason = formatBlockedUsageReason(limits, blocker, now, t, poolLabels)
         // A blocked limit frees up when its blocker resets, not at its own reset.
         const resetsAt = blocker?.resetsAt ?? section.window.resetsAt
-        const reading = formatUsageReading(limits, section, display, t, reason)
         const caption = formatResetsInCaption(resetsAt, now, intlLocale, t)
-        const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, !summary)
         return (
-          <UsageReadingTooltip key={section.label} read={() => reading}>
-            <div
-              role="img"
-              aria-label={[reading, caption].filter(Boolean).join(', ')}
-              className={cn(
-                'col-span-full grid h-5 grid-cols-subgrid items-center whitespace-nowrap',
-                dimmed && 'opacity-50'
-              )}
-            >
-              <span data-usage-label className="text-right @max-[320px]:text-left">
-                {shortLabel(section)}
-              </span>
-              {Number.isFinite(usedPercent) ? (
-                <UsageBar
-                  usedPercent={usedPercent}
-                  display={display}
-                  tone={summary || dimmed ? 'plain' : 'health'}
-                  trackClassName="bg-foreground/10"
-                  className={cn(
-                    'h-1',
-                    getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
-                  )}
-                />
-              ) : (
-                <span>{formatBareUsagePercentage(usedPercent, display, t)}</span>
-              )}
-              <span className="text-right tabular-nums">
-                {formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-                  (caption && t('auto.components.status.bar.InlineUsageBars.now', 'now'))}
-              </span>
-            </div>
-          </UsageReadingTooltip>
+          <UsageLimitLine
+            key={section.label}
+            label={shortLabel(section)}
+            reading={formatUsageReading(limits, section, display, t, reason)}
+            caption={caption}
+            resetsIn={
+              formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
+              (caption && t('auto.components.status.bar.InlineUsageBars.now', 'now'))
+            }
+            usedPercent={usedPercent}
+            display={display}
+            dimmed={isUsageDimmed(usedPercent, blocker !== undefined, !summary)}
+            plain={summary}
+          />
         )
       })}
     </div>
   )
 }
+
+// Why memo with text props: a clock tick redraws only the lines that now read differently.
+const UsageLimitLine = React.memo(function UsageLimitLine({
+  label,
+  reading,
+  caption,
+  resetsIn,
+  usedPercent,
+  display,
+  dimmed,
+  plain
+}: {
+  label: string
+  reading: string
+  caption: string | null
+  resetsIn: string | null
+  usedPercent: number
+  display: UsagePercentageDisplay
+  dimmed: boolean
+  plain: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <UsageReadingTooltip read={() => reading}>
+      <div
+        role="img"
+        aria-label={[reading, caption].filter(Boolean).join(', ')}
+        className={cn(
+          'col-span-full grid min-h-5 grid-cols-subgrid items-center @max-[240px]:py-0.5',
+          dimmed && 'opacity-50'
+        )}
+      >
+        {/* Wraps the bar below a label that does not fit beside it; its fixed width lines bars up. */}
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 @max-[240px]:contents">
+          <span data-usage-label className="min-w-0 wrap-anywhere">
+            {label}
+          </span>
+          {Number.isFinite(usedPercent) ? (
+            <UsageBar
+              usedPercent={usedPercent}
+              display={display}
+              tone={plain || dimmed ? 'plain' : 'health'}
+              trackClassName="bg-foreground/10"
+              className={cn(
+                'h-1 w-[72px] shrink-0 @max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
+                getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
+              )}
+            />
+          ) : (
+            <span>{formatBareUsagePercentage(usedPercent, display, t)}</span>
+          )}
+        </span>
+        <span className="text-right whitespace-nowrap tabular-nums">{resetsIn}</span>
+      </div>
+    </UsageReadingTooltip>
+  )
+})

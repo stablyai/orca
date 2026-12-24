@@ -18,6 +18,13 @@ import { ClaudeSwitcherMenu } from './ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: async () => ({}) }))
+vi.mock('@/runtime/provider-accounts/usage/runtime-claude-reset-grant-client', () => ({
+  hostSupportsClaudeResetGrant: async () => true
+}))
+vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({
+  hostSupportsCodexResetCredit: async () => true,
+  hasUnansweredHostCodexReset: () => false
+}))
 vi.mock('@/runtime/hosts/capabilities/windows-terminal-capabilities', () => ({
   getWindowsTerminalCapabilityOwnerKey: () => 'host',
   useWindowsTerminalCapabilities: () => ({ wslAvailable: false, wslDistros: [], isLoading: false })
@@ -25,7 +32,6 @@ vi.mock('@/runtime/hosts/capabilities/windows-terminal-capabilities', () => ({
 
 const host = { kind: 'environment' as const, environmentId: 'host' }
 const stamp = { createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }
-const openSettingsTarget = vi.fn()
 
 function reading(
   provider: ProviderRateLimits['provider'],
@@ -69,8 +75,6 @@ beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({
     settings: getDefaultSettings('/fixture'),
-    openSettingsTarget,
-    openSettingsPage: vi.fn(),
     recordFeatureInteraction: vi.fn(),
     usagePercentageDisplay: 'used'
   })
@@ -87,49 +91,164 @@ it('shows a host reading without claiming System default until the host lists it
   expect(screen.queryByText(/Manage Accounts/)).toBeNull()
 })
 
-it('puts a reading on the account it was read from, not on the current one', async () => {
-  const account = { ...stamp, authMethod: 'subscription-oauth' as const }
-  const claude = {
-    accounts: [
-      { ...account, id: 'a', email: 'current@example.test' },
-      { ...account, id: 'b', email: 'other@example.test' }
-    ],
-    activeAccountId: 'a'
+const savedAntigravity = pairedHost(
+  {},
+  {
+    antigravityAccounts: [
+      {
+        accountId: 'a',
+        email: 'saved@example.test',
+        active: true,
+        selected: true,
+        rateLimits: reading('antigravity', 12)
+      }
+    ]
   }
-  const readingAccount = { accountId: 'b', runtime: 'host' as const, wslDistro: null }
+)
+const slot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
+const percent = (value: number): object => ({ name: new RegExp(`${value}% used`) })
+const pairedClaude = {
+  accounts: ['current', 'other'].map((name, index) => ({
+    ...stamp,
+    id: 'ab'[index],
+    email: `${name}@example.test`,
+    organizationName: 'Personal',
+    authMethod: 'subscription-oauth' as const
+  })),
+  activeAccountId: 'a'
+}
+const pairedCodex = {
+  accounts: ['current', 'other'].map((name, index) => ({
+    ...stamp,
+    id: 'ab'[index],
+    email: `${name}@example.test`,
+    managedHomeRuntime: 'host' as const
+  })),
+  activeAccountId: 'a',
+  activeAccountIdsByRuntime: { host: 'a', wsl: {} }
+}
+
+// Why undefined: older hosts name no account on their reading.
+it.each([
+  ['a', 1],
+  ['b', 0],
+  [undefined, 1]
+])('gives a Codex reading and its resets to the account it names (%s)', async (id, offers) => {
+  const codex = reading('codex', 100, {
+    planType: 'pro',
+    rateLimitResetCredits: { availableCount: 1, nextExpiresAt: null },
+    usageMetadata: id ? { readingAccount: slot(id) } : undefined
+  })
   await openMenu(
-    <ClaudeSwitcherMenu
-      claude={reading('claude', 37, { usageMetadata: { readingAccount } })}
-      ownerUsage={pairedHost({ claude })}
-    />
+    <CodexSwitcherMenu codex={codex} ownerUsage={pairedHost({ codex: pairedCodex }, { codex })} />
   )
-  expect(within(accountRow(/other@example/)).getByRole('img', { name: /37% used/ })).toBeDefined()
-  expect(within(accountRow(/current@example/)).queryByRole('img', { name: /% used/ })).toBeNull()
+  const [own, spare] = [accountRow(/current@example/), accountRow(/other@example/)]
+  const [row, rest] = id === 'b' ? [spare, own] : [own, spare]
+  expect(within(row).getByRole('img', percent(100))).toBeDefined()
+  expect(within(row).getByText('Pro')).toBeDefined()
+  expect(within(row.parentElement!).getByText('1 reset available')).toBeDefined()
+  expect(within(rest).queryByRole('img')).toBeNull()
+  await vi.waitFor(() =>
+    expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
+  )
 })
 
-it('sends a signed-out paired Claude account to that host for its sign-in', async () => {
-  const claude = {
-    accounts: [
-      {
-        ...stamp,
-        id: 'a',
-        email: 'out@example.test',
-        authMethod: 'subscription-oauth' as const,
-        needsSignIn: true as const
-      }
-    ],
-    activeAccountId: 'a'
-  }
+it('keeps a Codex reading of an unlisted account off the current row', async () => {
+  const codex = reading('codex', 37, { usageMetadata: { readingAccount: slot('gone') } })
+  await openMenu(
+    <CodexSwitcherMenu codex={codex} ownerUsage={pairedHost({ codex: pairedCodex }, { codex })} />
+  )
+  expect(screen.getByRole('img', percent(37)).closest('[role=menuitem]')).toBeNull()
+})
+
+it('shows a Claude failure on the account it was tried for', async () => {
+  const claude = reading('claude', 0, {
+    session: null,
+    status: 'error',
+    error: 'signed out',
+    usageMetadata: { failureKind: 'missing-credentials', attemptedAccount: slot('b') }
+  })
+  await openMenu(
+    <ClaudeSwitcherMenu claude={claude} ownerUsage={pairedHost({ claude: pairedClaude })} />
+  )
+  expect(accountRow(/other@example/).textContent).toMatch(/sign in/i)
+  expect(screen.queryByRole('menuitem', { name: /Sign in: / })).toBeNull()
+})
+
+it.each([
+  ['a', 1],
+  ['b', 0],
+  [undefined, 1]
+])('offers a Claude reset only for the current account (reading of %s)', async (id, offers) => {
+  const claude = reading('claude', 100, {
+    planType: 'max_20x',
+    rateLimitResetCredits: { availableCount: 1, nextExpiresAt: null },
+    claudeResetGrants: {
+      grants: [
+        {
+          id: 'g',
+          kind: 'session',
+          resetsLeft: 1,
+          endsAt: 4_000_000_000_000,
+          clears: ['five_hour']
+        }
+      ],
+      exhausted: ['five_hour']
+    },
+    usageMetadata: id ? { readingAccount: slot(id) } : undefined
+  })
   await openMenu(
     <ClaudeSwitcherMenu
-      claude={reading('claude', 0, { session: null, status: 'error', error: 'signed out' })}
-      ownerUsage={pairedHost({ claude })}
+      claude={claude}
+      ownerUsage={pairedHost({ claude: pairedClaude }, { claude })}
     />
   )
-  fireEvent.click(screen.getByRole('menuitem', { name: /Sign in: / }))
-  expect(openSettingsTarget).toHaveBeenCalledWith(
-    expect.objectContaining({ sectionId: 'accounts-claude', hostScope: host })
+  const row = accountRow(id === 'b' ? /other@example/ : /current@example/)
+  expect(within(row).getByRole('img', percent(100))).toBeDefined()
+  expect(within(row).getByText('Personal (Ultra)')).toBeDefined()
+  expect(within(row.parentElement!).getByText(/1 .*reset/)).toBeDefined()
+  await vi.waitFor(() =>
+    expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
   )
+})
+
+it('shows the only limit a spare account has', async () => {
+  const fableWeekly = {
+    usedPercent: 100,
+    windowMinutes: 10_080,
+    resetsAt: null,
+    resetDescription: null
+  }
+  const rateLimits = reading('claude', 0, { session: null, fableWeekly })
+  await openMenu(
+    <ClaudeSwitcherMenu
+      claude={reading('claude', 37, { usageMetadata: { readingAccount: slot('a') } })}
+      ownerUsage={pairedHost(
+        { claude: pairedClaude },
+        {
+          inactiveClaudeAccounts: [{ accountId: 'b', rateLimits, updatedAt: 1, isFetching: false }]
+        }
+      )}
+    />
+  )
+  expect(
+    within(accountRow(/other@example/)).getByRole('img', { name: /Fable.*100% used/ })
+  ).toBeDefined()
+})
+
+it('keeps an unsaved Antigravity login known only by email off the saved account', async () => {
+  await openMenu(
+    <AntigravitySwitcherMenu
+      antigravity={reading('antigravity', 37, {
+        usageMetadata: { account: { id: null, email: 'unsaved@example.test' } }
+      })}
+      ownerUsage={savedAntigravity}
+    />
+  )
+  expect(within(accountRow(/unsaved@example/)).getByRole('img', percent(37))).toBeDefined()
+  expect(
+    within(accountRow(/^((?!unsaved).)*saved@example/)).getByRole('img', percent(12))
+  ).toBeDefined()
 })
 
 it('keeps Use reset a menu item of its own beside the current account', async () => {
@@ -168,23 +287,10 @@ it('shows Google Cloud billing apart from the saved account and its cached limit
         status: 'unavailable',
         usageMetadata: { chatBilledMethod: 'agent-platform', account: { id: null, email: null } }
       })}
-      ownerUsage={pairedHost(
-        {},
-        {
-          antigravityAccounts: [
-            {
-              accountId: 'a',
-              email: 'saved@example.test',
-              active: true,
-              selected: true,
-              rateLimits: reading('antigravity', 37)
-            }
-          ]
-        }
-      )}
+      ownerUsage={savedAntigravity}
     />
   )
-  expect(within(accountRow(/saved@example/)).getByRole('img', { name: /37% used/ })).toBeDefined()
+  expect(within(accountRow(/saved@example/)).getByRole('img', percent(12))).toBeDefined()
   expect(accountRow(/Google Cloud|Agent Platform/i).getAttribute('data-current')).toBeNull()
 })
 

@@ -32,7 +32,6 @@ import { formatCompactExtraUsage } from '../usage/format-compact-extra-usage'
 import { UsageLimitLines, UsageListContext } from '../usage/UsageLimitLines'
 import { LiveAccountUsage } from './AccountUsageList'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
-import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 /** Muted state for an account whose usage read is in flight. */
@@ -95,17 +94,45 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
   return usedSections(limits).length === 0 && isClaudeUsageWaitingForClaude(limits)
 }
 
-/** Every limit in the account popover's list; in chat's picker one mini bar and value, or all windows in Detailed. */
-export function AccountUsageGauge({
-  limits,
-  isFetching,
-  detailed = false
-}: {
+type AccountUsageGaugeProps = {
   limits: ProviderRateLimits
   isFetching: boolean
   /** Fixed-width switcher rows delegate to multi-window bars in Detailed mode; content-sized cards stay compact. */
   detailed?: boolean
-}): React.JSX.Element | null {
+}
+
+/** Every limit in the account popover's list; the compact gauge in chat's picker, and why there is no reading. */
+export function AccountUsageGauge(props: AccountUsageGaugeProps): React.JSX.Element {
+  const t = useTranslate()
+  const inList = useContext(UsageListContext) !== null
+  const { limits, isFetching } = props
+  const sections = inList ? usedSections(limits, t) : []
+  const spend = inList && isSpendWithoutLimit(limits.extraUsage)
+  if (sections.length === 0 && !spend) {
+    return <CompactAccountUsageGauge {...props} />
+  }
+  return (
+    <>
+      <UsageLimitLines
+        limits={limits}
+        sections={sections}
+        className={isFetching ? 'animate-pulse motion-reduce:animate-none' : undefined}
+      />
+      {spend ? (
+        <div className="col-[2/-1] text-2xs tabular-nums text-muted-foreground">
+          {formatCompactExtraUsage(limits.extraUsage, t)}
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+/** One mini bar and value per account, or all windows in Detailed switcher rows. */
+function CompactAccountUsageGauge({
+  limits,
+  isFetching,
+  detailed = false
+}: AccountUsageGaugeProps): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const inSurface = useUsageReadingSurface()
@@ -115,29 +142,12 @@ export function AccountUsageGauge({
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
   )
-  const inList = useContext(UsageListContext) !== null
-  const spend = isSpendWithoutLimit(limits.extraUsage)
   const showInlineBars =
-    spend || (detailed && !inList && usageMode === 'verbose' && hasPrimaryInlineWindows)
+    isSpendWithoutLimit(limits.extraUsage) ||
+    (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt], !inList)
-  if (inList && (headline || spend)) {
-    return (
-      <>
-        <UsageLimitLines
-          limits={limits}
-          sections={usedSections(limits, t)}
-          className={isFetching ? 'animate-pulse motion-reduce:animate-none' : undefined}
-        />
-        {spend ? (
-          <div className="col-[2/-1] text-2xs tabular-nums text-muted-foreground">
-            {formatCompactExtraUsage(limits.extraUsage, t)}
-          </div>
-        ) : null}
-      </>
-    )
-  }
+  const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
@@ -245,64 +255,29 @@ export function AccountUsageGauge({
   )
 }
 
-function matchesClaudeReadingAccount(
-  target: ClaudeStatusSwitchTarget,
-  limits: ProviderRateLimits
-): boolean {
-  const reading = limits.usageMetadata?.readingAccount
-  if (!reading) {
-    return target.active
-  }
-  if (reading.runtime !== target.runtimeTarget.runtime) {
-    return false
-  }
-  if (
-    reading.runtime === 'wsl' &&
-    target.runtimeTarget.wslDistro &&
-    claudeAccountDistroKey(reading.wslDistro) !==
-      claudeAccountDistroKey(target.runtimeTarget.wslDistro)
-  ) {
-    return false
-  }
-  if (reading.accountId === null && target.runsOnSystemDefault) {
-    return true
-  }
-  return reading.accountId === target.id || reading.accountId === target.usageAccountId
-}
-
-/** The listed account the live reading belongs to, which may not be the active one. */
-export function findClaudeReadingTarget(
-  rows: readonly { target: ClaudeStatusSwitchTarget }[],
-  limits: ProviderRateLimits
-): ClaudeStatusSwitchTarget | undefined {
-  const matches = rows
-    .map((row) => row.target)
-    .filter((target) => matchesClaudeReadingAccount(target, limits))
-  return matches.find((target) => target.active) ?? matches[0]
-}
-
-/** A row's live reading if it is the account's, else its own cached one, or why it has none. */
-export function renderClaudeRowUsage(
+/** What a Claude row shows and which reading that is: the live one if it is the account's, else its cached one. */
+export function claudeRowUsage(
   target: ClaudeStatusSwitchTarget,
   inactive: { isFetching: boolean; rateLimits: ProviderRateLimits | null } | undefined,
   hasRemote: boolean,
   live: { limits: ProviderRateLimits | null; signedOut: boolean }
-): React.ReactNode {
-  if (target.needsSignIn || live.signedOut) {
-    if (!target.usableAccountId) {
-      return null
-    }
-  } else if (live.limits) {
-    return <LiveAccountUsage limits={live.limits} />
+): { reading: ProviderRateLimits | null; usage: React.ReactNode } {
+  if (live.limits && !live.signedOut) {
+    return { reading: live.limits, usage: <LiveAccountUsage limits={live.limits} /> }
   }
-  const limits = inactive?.rateLimits
+  if (live.signedOut && !target.usableAccountId) {
+    return { reading: null, usage: null }
+  }
+  const reading = inactive?.rateLimits ?? null
   // A lapsed-token reading says nothing new while a fresh read is in flight.
-  if (inactive?.isFetching && (!limits || isClaudeAccountNotChecked(limits))) {
-    return <AccountUsageReading />
+  if (inactive?.isFetching && (!reading || isClaudeAccountNotChecked(reading))) {
+    return { reading, usage: <AccountUsageReading /> }
   }
-  if (limits) {
-    return <AccountUsageGauge limits={limits} isFetching={inactive.isFetching} detailed />
+  if (inactive && reading) {
+    const usage = <AccountUsageGauge limits={reading} isFetching={inactive.isFetching} detailed />
+    return { reading, usage }
   }
   // Why local only: an older host publishes no per-account readings, so "unavailable" could be false.
-  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageUnavailable /> : null
+  const unavailable = claudeInactiveUsageId(target) && !hasRemote
+  return { reading, usage: unavailable ? <AccountUsageUnavailable /> : null }
 }

@@ -2,15 +2,12 @@ import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
-import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
+import { useUsageListClock } from '../accounts/AccountUsageList'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { UsageProviderRefreshContext } from './UsageRefreshButton'
-import {
-  getUsageWindowSections,
-  hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { sortUsageRosterProviders } from './usage-headline-sections'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
@@ -59,18 +56,7 @@ export function UsageRosterPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
-  // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
-  const now = useResetCountdownClock(
-    providers.flatMap((provider) => {
-      const resets = getUsageWindowSections(provider).flatMap((section) =>
-        section.window ? [section.window.resetsAt] : []
-      )
-      const retryAtMs = provider.status === 'error' ? provider.usageMetadata?.retryAtMs : undefined
-      return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
-        ? [...resets, retryAtMs]
-        : resets
-    })
-  )
+  const now = useUsageListClock(providers)
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(providers)
 
