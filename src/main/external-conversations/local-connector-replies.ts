@@ -5,6 +5,7 @@ import {
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
@@ -15,6 +16,7 @@ import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
+import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -49,10 +51,7 @@ export async function enqueueLocalPostRow(
     text: string
   }
 ): Promise<boolean> {
-  if (!journal?.enqueueFilled || journal.readOnly) {
-    return false
-  }
-  return journal.enqueueFilled({
+  return enqueueLocalFilledReply(journal, {
     account: input.account,
     deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
     conversation: input.conversation,
@@ -122,17 +121,16 @@ export async function queueLocalReply(
   if (connectorPostAttempts.tried(paneKey, replyId)) {
     return
   }
-  const run = journal
-    .enqueueFilled({
-      account,
-      // Led by the turn's start: the same row across restarts, and before the turn's final report.
-      deliveryId: reportDeliveryId(turnId, paneKey, replyId),
-      conversation: key,
-      sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
-      prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
-      filledAt: Date.now(),
-      turnStartedAt: turnId
-    })
+  const run = enqueueLocalFilledReply(journal, {
+    account,
+    // Led by the turn's start: the same row across restarts, and before the turn's final report.
+    deliveryId: reportDeliveryId(turnId, paneKey, replyId),
+    conversation: key,
+    sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
+    prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+    filledAt: Date.now(),
+    turnStartedAt: turnId
+  })
     .then((saved) => {
       if (!saved) {
         throw new Error('reply_not_saved')
@@ -250,5 +248,41 @@ export async function drainLocalReplies(
       }
       onFailure(error)
     }
+  }
+}
+
+type LeaveLineLink = { source: ConnectorSource; externalId: string; sessionId: string }
+type LeaveLineJournal = ConnectorReplyJournal & {
+  unsentAnswer?: (sessionId: string, link: ConversationKey, turnId: number) => Promise<boolean>
+}
+
+/** Builds the journal-backed `localReply` and `answerPending` callbacks for `leaveLines`. */
+export function localLeaveLineJournalDeps(
+  ensureHost: (() => Promise<unknown>) | undefined,
+  getJournal: () => LeaveLineJournal | null,
+  wake: () => void,
+  replyIdOf: (link: Pick<LeaveLineLink, 'source' | 'externalId'>, turnId: number) => string
+) {
+  const ready = async () => (await Promise.resolve(ensureHost?.()), getJournal())
+  return {
+    localReply: async (link: LeaveLineLink, turnId: number, text: string) => {
+      const account = localReplyAccount(link)
+      if (!account) {
+        return false
+      }
+      const saved = await enqueueLocalPostRow(await ready(), {
+        account,
+        postId: replyIdOf(link, turnId),
+        conversation: { source: link.source, externalId: link.externalId },
+        sessionId: link.sessionId,
+        text
+      })
+      if (saved) {
+        wake()
+      }
+      return saved
+    },
+    answerPending: async (link: LeaveLineLink, turnId: number) =>
+      (await (await ready())?.unsentAnswer?.(link.sessionId, link, turnId)) === true
   }
 }

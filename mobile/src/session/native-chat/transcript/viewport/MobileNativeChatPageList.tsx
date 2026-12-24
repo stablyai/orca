@@ -1,10 +1,10 @@
+import { useMobileNativeChatPageScrollEvents } from './use-mobile-native-chat-page-scroll-events'
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {
   Fragment,
   useCallback,
   useEffect,
-  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -47,6 +47,8 @@ import {
   type MobileNativeChatHeldSnap
 } from './mobile-native-chat-growth-hold'
 import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-hold'
+import { useMobileNativeChatSendPin } from './use-mobile-native-chat-send-pin'
+import { useMobileNativeChatPageListHandle } from './use-mobile-native-chat-page-list-handle'
 
 type Row = { item: NativeChatMessage; index: number }
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
@@ -81,6 +83,9 @@ type Props = {
   emptyStateView: ReactElement | null
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
   onNearTop?: () => void
+  /** The turn a send pinned is still running. */
+  pinnedTurn?: () => boolean
+  onSendPinned?: () => void
   pinchAnchor?: MobileNativeChatPinchAnchor
 }
 
@@ -104,6 +109,8 @@ export function MobileNativeChatPageList({
   emptyStateView,
   onScroll,
   onNearTop,
+  pinnedTurn,
+  onSendPinned,
   pinchAnchor
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
@@ -141,7 +148,11 @@ export function MobileNativeChatPageList({
     [heldRows, liveRows, rowKeys.keyOf, runs]
   )
   const keys = useMemo(() => rows.map(rowKeys.keyOf), [rows, rowKeys.keyOf])
-  const indexOf = useMemo(() => new Map(keys.map((key, at) => [key, at])), [keys])
+  const indexOf = useMemo(() => {
+    const index = new Map<string, number>()
+    keys.forEach((key, at) => index.set(key, at))
+    return index
+  }, [keys])
   const n = keys.length
   const [drawn, setDrawn] = useState<MobileNativeChatDrawn>(() =>
     chatWindow.initialMobileNativeChatDrawn(rowKeys.scope)
@@ -195,6 +206,11 @@ export function MobileNativeChatPageList({
     onPlaceRestored
   })
 
+  const sendPin = useMobileNativeChatSendPin(
+    { rowBox, scroller, latest, write, resting, notePlace, forgetPlace, setDrawn },
+    { pinnedTurn, onSendPinned, onEndDistance }
+  )
+
   const drawAndFetch = useCallback(
     (s: Scroller, freshTail = false, fromLayout = false) => {
       const cur = latest.current
@@ -226,34 +242,26 @@ export function MobileNativeChatPageList({
 
   useLayoutEffect(() => {
     onSettledRef.current = (s: Scroller) => {
+      if (sendPin.dropRoom(s)) {
+        keepPlace(s, true)
+      }
       if (latest.current.last < latest.current.n) {
         drawAndFetch(s)
       }
     }
-  }, [drawAndFetch])
+  }, [drawAndFetch, keepPlace, sendPin])
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      scrollToEnd: () => {
-        setDrawn((was) => chatWindow.resetDrawnToTail(was, latest.current.rowKeys.scope))
-        const s = scroller()
-        if (s) {
-          write(s, 0)
-        }
-        if (!touching.current && isFollowing()) {
-          unhold()
-        }
-      },
-      scrollToOffset: ({ offset }) => {
-        const s = scroller()
-        if (s) {
-          write(s, offset - (s.scrollHeight - s.clientHeight))
-        }
-      }
-    }),
-    [isFollowing, scroller, unhold, write]
-  )
+  const scope = useCallback(() => latest.current.rowKeys.scope, [])
+  useMobileNativeChatPageListHandle(ref, {
+    scroller,
+    write,
+    sendPin,
+    scope,
+    setDrawn,
+    touching,
+    isFollowing,
+    unhold
+  })
 
   useMobileNativeChatPageItemJump({
     itemJump,
@@ -328,9 +336,11 @@ export function MobileNativeChatPageList({
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
     const tailMounted = bottomSpacerHeight < drawnBounds.current.s
     drawnBounds.current.s = bottomSpacerHeight
-    const freshTail = keepPlace(s, tailMounted && !scrollWritesStopMomentum())
+    // A send pin easing its row owns the scroll until it lands.
+    const pinning = sendPin.layout(s)
+    const freshTail = !pinning && keepPlace(s, tailMounted && !scrollWritesStopMomentum())
     // Off the tail, the text under the fingers stays put through the rewrap.
-    const drift = pinched && !isFollowing() ? pinched() : 0
+    const drift = pinched && !pinning && !isFollowing() ? pinched() : 0
     if (Math.abs(drift) >= 0.5) {
       write(s, s.scrollTop + drift)
       notePlace(s)
@@ -349,37 +359,26 @@ export function MobileNativeChatPageList({
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => drawAndFetch(s, keepPlace(s))
+      () => drawAndFetch(s, !sendPin.layout(s) && keepPlace(s))
     )
-  }, [scroller, roots, keepPlace, drawAndFetch, redraw])
+  }, [scroller, roots, keepPlace, drawAndFetch, redraw, sendPin])
 
-  const scrolled = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      onScroll(event)
-      const s = scroller()
-      if (!s) {
-        return
-      }
-      const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
-      // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.
-      if (byReader) {
-        own.current = null
-        readerScrolledAt.current = Date.now()
-      }
-      chatWindow.trackScrollMotion(scrollMotion.current, s.scrollTop, byReader)
-      onEndDistance(Math.max(0, -s.scrollTop), byReader)
-      if (isFollowing() && !touching.current) {
-        unhold()
-      } else if (byReader) {
-        hold()
-      }
-      if (byReader) {
-        notePlace(s, rowBox())
-      }
-      drawAndFetch(s)
-    },
-    [onScroll, scroller, onEndDistance, isFollowing, hold, unhold, notePlace, rowBox, drawAndFetch]
-  )
+  const scrolled = useMobileNativeChatPageScrollEvents({
+    onScroll,
+    scroller,
+    onEndDistance,
+    isFollowing,
+    hold,
+    unhold,
+    notePlace,
+    rowBox,
+    drawAndFetch,
+    sendPin,
+    own,
+    readerScrolledAt,
+    scrollMotion,
+    touching
+  })
 
   const renderedRows = useMemo(
     () =>

@@ -29,6 +29,7 @@ export type MobileNativeChatPinchAnchor = {
   /** The transcript's scroller: the pinch's focal point is measured from it, and the text under it read before each resize. */
   bindScroller: (scroller: (() => MobileNativeChatScrollNode | null) | null) => void
   begin: (focalX: number, focalY: number) => void
+  move: (focalX: number, focalY: number) => void
   /** Reads the point under the pinch from the current layout; call just before a new size renders. */
   mark: () => void
   end: () => void
@@ -41,22 +42,26 @@ export function createMobileNativeChatPinchAnchor(): MobileNativeChatPinchAnchor
   let pageX = 0
   let pageY: number | null = null
   let anchor: Anchor | null = null
+  const move = (focalX: number, focalY: number): void => {
+    // The gesture handler sits on the scroller itself, so its focal point is relative to it.
+    const s = scroller?.()
+    if (!s) {
+      pageY = null
+      return
+    }
+    const box = s.getBoundingClientRect()
+    pageX = ('left' in box && typeof box.left === 'number' ? box.left : 0) + focalX
+    pageY = box.top + focalY
+  }
   return {
     bindScroller: (next) => {
       scroller = next
     },
     begin: (focalX, focalY) => {
       anchor = null
-      // The gesture handler sits on the scroller itself, so its focal point is relative to it.
-      const s = scroller?.()
-      if (!s) {
-        pageY = null
-        return
-      }
-      const box = s.getBoundingClientRect()
-      pageX = ('left' in box && typeof box.left === 'number' ? box.left : 0) + focalX
-      pageY = box.top + focalY
+      move(focalX, focalY)
     },
+    move,
     mark: () => {
       const s = scroller?.()
       const at =

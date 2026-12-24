@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -61,9 +61,25 @@ export function MobileBotGroupTranscript({
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
-  const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
+  const { fontScale, pinchGesture, pinchAnchor } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
+  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const scroller = useCallback(() => {
+    const node: unknown = scrollRef.current?.getScrollableNode()
+    return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null
+  }, [])
+  useEffect(() => {
+    pinchAnchor.bindScroller(scroller)
+    return () => pinchAnchor.bindScroller(null)
+  }, [pinchAnchor, scroller])
+  useLayoutEffect(() => {
+    const node = scroller()
+    const drift = pinchAnchor.settle()
+    if (node && drift && !tail.pageListProps.isFollowing()) {
+      node.scrollTop += drift()
+    }
+  }, [fontScale, pinchAnchor, scroller, tail.pageListProps.isFollowing])
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
@@ -71,7 +87,8 @@ export function MobileBotGroupTranscript({
     readerAt.current = Date.now()
   }
   const ref = useCallback(
-    (scroll: ScrollViewInstance | null) =>
+    (scroll: ScrollViewInstance | null) => {
+      scrollRef.current = scroll
       attach(
         scroll
           ? {
@@ -79,7 +96,8 @@ export function MobileBotGroupTranscript({
               scrollToOffset: ({ offset, animated }) => scroll.scrollTo({ y: offset, animated })
             }
           : null
-      ),
+      )
+    },
     [attach]
   )
   const folderId = data?.group.folderWorkspaceId

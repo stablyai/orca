@@ -65,6 +65,7 @@ function ArrowButton({
 /** The current picture large with its wrapped neighbours dimmed beside it; arrows, clicks or ←/→ move,
  *  and a click, Enter or Space on the current picture picks it. */
 export function BotPictureCarousel({
+  ref,
   faces,
   index,
   description,
@@ -73,6 +74,7 @@ export function BotPictureCarousel({
   onIndexChange,
   onPick
 }: {
+  ref?: React.Ref<HTMLDivElement>
   faces: readonly BotPictureFace[]
   index: number
   /** A picture is dragged in: the current face shows the drop target. */
@@ -115,6 +117,9 @@ export function BotPictureCarousel({
     return () => clearTimeout(timer)
   }, [sliding, index])
   const go = (next: number): void => {
+    if (count < 2) {
+      return
+    }
     const target = ((next % count) + count) % count
     // The face already current: nothing moves, so nothing slides.
     if (target === index) {
@@ -134,11 +139,15 @@ export function BotPictureCarousel({
   )
   return (
     <div
+      ref={ref}
       role="group"
       aria-roledescription="carousel"
       aria-label={t('bots.new.picture', 'Picture')}
       tabIndex={0}
-      className="group relative grid h-30 grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-1 outline-none"
+      className={cn(
+        'group relative grid h-30 grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-1 outline-none',
+        count < 2 && '[&>button]:invisible'
+      )}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()

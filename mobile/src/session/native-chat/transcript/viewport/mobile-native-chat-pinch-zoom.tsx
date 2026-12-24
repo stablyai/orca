@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode
-} from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import type { LegacyComposedGesture } from 'react-native-gesture-handler'
@@ -37,6 +29,8 @@ export function useMobileNativeChatPinchGesture(): {
   const live = useRef<number | null>(null)
   const drawn = useRef(false)
   const pinchBase = useRef(size)
+  const committedPreview = useRef<number | null>(null)
+  const gestureRevision = useRef(0)
   const [preview] = useState(createMobileNativeChatPinchAnchor)
   const frame = useRef<number | null>(null)
   const dropFrame = (): void => {
@@ -71,10 +65,12 @@ export function useMobileNativeChatPinchGesture(): {
         Gesture.Pinch()
           .runOnJS(true)
           .onStart((e) => {
-            pinchBase.current = live.current ?? saved.current
+            gestureRevision.current += 1
+            pinchBase.current = live.current ?? committedPreview.current ?? saved.current
             preview.begin(e.focalX, e.focalY)
           })
           .onUpdate((e) => {
+            preview.move(e.focalX, e.focalY)
             const next = nativeChatPinchLiveSize(pinchBase.current, e.scale, Platform.OS === 'web')
             if (next !== live.current) {
               live.current = next
@@ -90,18 +86,28 @@ export function useMobileNativeChatPinchGesture(): {
             if (hadPreview || next !== null) {
               preview.mark()
             }
-            if (next !== null) {
-              void updateNativeChatTextSettings({ size: next })
-            }
             preview.end()
-            setPinched(null)
+            if (next === null) {
+              committedPreview.current = null
+              setPinched(null)
+              return
+            }
+            const completing = gestureRevision.current
+            committedPreview.current = next
+            setPinched(next)
+            void updateNativeChatTextSettings({ size: next }).then(() => {
+              if (gestureRevision.current === completing) {
+                committedPreview.current = null
+                setPinched(null)
+              }
+            })
           })
       ),
     [preview]
   )
   useEffect(() => dropFrame, [])
   // The transcript takes the mark as it lays out the new size; drop one no size change drew.
-  useLayoutEffect(() => {
+  useEffect(() => {
     preview.settle()
   })
 
