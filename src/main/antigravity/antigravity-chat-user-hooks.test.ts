@@ -27,11 +27,47 @@ function tempFolder(prefix = 'agy-user-hooks-'): string {
   return path
 }
 
-function readCopiedHooks(chatHome: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(chatHome, 'config', 'hooks.json'), 'utf8')) as Record<
-    string,
-    unknown
-  >
+type HookEntry = { command: string }
+type HookGroup = {
+  enabled?: boolean
+  PreInvocation?: HookEntry[]
+  PreToolUse?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isHookEntry(value: unknown): value is HookEntry {
+  return isRecord(value) && typeof value.command === 'string'
+}
+
+function isHookGroup(value: unknown): value is HookGroup {
+  return (
+    isRecord(value) &&
+    (value.enabled === undefined || typeof value.enabled === 'boolean') &&
+    (value.PreInvocation === undefined ||
+      (Array.isArray(value.PreInvocation) && value.PreInvocation.every(isHookEntry)))
+  )
+}
+
+function parseHooksJson(raw: string): Record<string, HookGroup> {
+  const parsed: unknown = JSON.parse(raw)
+  if (!isRecord(parsed)) {
+    throw new Error('Expected hooks JSON object')
+  }
+  const hooks: Record<string, HookGroup> = {}
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!isHookGroup(value)) {
+      throw new Error(`Invalid hook group: ${key}`)
+    }
+    hooks[key] = value
+  }
+  return hooks
+}
+
+function readCopiedHooks(chatHome: string): Record<string, HookGroup> {
+  return parseHooksJson(readFileSync(join(chatHome, 'config', 'hooks.json'), 'utf8'))
 }
 
 it.skipIf(process.platform === 'win32')(
@@ -73,10 +109,8 @@ it.skipIf(process.platform === 'win32')(
 
     await copyAntigravityUserHooks(chatHome, userHome)
 
-    const copied = readCopiedHooks(chatHome) as {
-      user: { PreInvocation: { command: string }[] }
-    }
-    const commands = copied.user.PreInvocation.map((entry) => entry.command)
+    const copied = readCopiedHooks(chatHome)
+    const commands = (copied.user?.PreInvocation ?? []).map((entry) => entry.command)
     const runDir = join(chatHome, 'config')
     const outputs = commands
       .slice(0, 6)
@@ -144,15 +178,12 @@ it("drops Orca's managed entries, keeps a user entry in orca-status and enabled:
 
   await copyAntigravityUserHooks(chatHome, userHome)
 
-  const copied = readCopiedHooks(chatHome) as {
-    'orca-status': { PreInvocation: { command: string }[]; PreToolUse?: unknown }
-    mine: { enabled: boolean; PreInvocation: { command: string }[] }
-  }
-  expect(copied['orca-status'].PreInvocation).toHaveLength(1)
-  expect(copied['orca-status'].PreInvocation[0].command).toContain('./keep-in-orca-status.sh')
-  expect(copied['orca-status'].PreToolUse).toBeUndefined()
-  expect(copied.mine.enabled).toBe(false)
-  expect(copied.mine.PreInvocation[0].command).toContain('./disabled.sh')
+  const copied = readCopiedHooks(chatHome)
+  expect(copied['orca-status']?.PreInvocation).toHaveLength(1)
+  expect(copied['orca-status']?.PreInvocation?.[0]?.command).toContain('./keep-in-orca-status.sh')
+  expect(copied['orca-status']?.PreToolUse).toBeUndefined()
+  expect(copied.mine?.enabled).toBe(false)
+  expect(copied.mine?.PreInvocation?.[0]?.command).toContain('./disabled.sh')
   expect(readFileSync(sourcePath).equals(beforeBytes)).toBe(true)
 })
 
@@ -203,10 +234,8 @@ it('formats Windows commands for special folder characters and leading ~', () =>
     }
   })
 
-  const parsed = JSON.parse(antigravityChatHooksJson(raw, folder, 'win32')) as {
-    win: { PreInvocation: { command: string }[] }
-  }
-  expect(parsed.win.PreInvocation.map((entry) => entry.command)).toEqual([
+  const parsed = parseHooksJson(antigravityChatHooksJson(raw, folder, 'win32'))
+  expect(parsed.win?.PreInvocation?.map((entry) => entry.command)).toEqual([
     'cd /d C:\\Users\\Jane ^& ^(Bo^)\\.gemini\\config&& .\\hook.cmd',
     'cd /d C:\\Users\\Jane ^& ^(Bo^)\\.gemini\\config&& %USERPROFILE%\\.gemini\\config\\hook.cmd',
     'cd /d C:\\Users\\Jane ^& ^(Bo^)\\.gemini\\config&& %USERPROFILE%',
