@@ -78,8 +78,9 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   after: ClaudeAccountSnapshot
   /** Switched from a phone or the CLI, where no one can answer a dialog on this computer. */
   madeElsewhere?: true
-  /** With `madeElsewhere`: the terminals main found unsent text in. */
+  /** With `madeElsewhere`: the terminals that may have unsent text, and when main read them. */
   unsentPtyIds?: readonly string[]
+  promptsReadAt?: number
   /** What a server did with its own running sessions; absent from older servers. */
   hostMove?: ClaudeHostRunningSessionsMove
 }): Promise<'show-confirmation' | 'handled'> {
@@ -260,7 +261,11 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     queueRestarts: queueClaudeRestarts
   }
   if (args.madeElsewhere) {
-    restartSessionsWithoutUnsentText({ ...move, unsentPtyIds: args.unsentPtyIds ?? [] })
+    restartSessionsWithoutUnsentText({
+      ...move,
+      unsentPtyIds: args.unsentPtyIds ?? [],
+      promptsReadAt: args.promptsReadAt
+    })
   } else {
     applySmartSwitchSessions(move)
   }

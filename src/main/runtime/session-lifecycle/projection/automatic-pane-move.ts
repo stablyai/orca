@@ -20,8 +20,8 @@ export type AutomaticPaneMoveDeps = {
   phaseOf: (paneKey: string) => AgentPhase
   /** `UNSENT_INPUT` when the restart would discard text in the prompt. */
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
-  /** Whether the prompt holds unsent text once its screen has caught up. */
-  readUnsentText?: (ptyId: string) => Promise<boolean>
+  /** Whether the prompt holds unsent text once its screen has caught up; null, which still moves, when unreadable. */
+  readUnsentText?: (ptyId: string) => Promise<boolean | null>
   onHeldForUnsentText?: (
     provider: AutomaticSwitchProvider,
     pane: AutomaticSwitchTerminalPane

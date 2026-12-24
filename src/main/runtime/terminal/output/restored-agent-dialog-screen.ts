@@ -226,34 +226,47 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     )
   }
 
-  /** Whether a restart would discard text the person typed; false when no current screen can be read. */
-  composerHoldsUnsentText(ptyId: string): boolean {
+  /** Whether a restart would discard text the person typed; null when no current screen can tell. */
+  private readUnsentTextNow(ptyId: string): boolean | null {
     const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
-    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
+    if (this.providerSnapshotPreferredPtys.has(ptyId) || !this.headlessTerminals.has(ptyId)) {
       return providerScreenHoldsUnsentText(
         this.readCurrentProviderVisibleState(ptyId),
         isAntigravity
       )
     }
     const state = this.readWholeScreenModel(ptyId)
-    return (
-      !!state &&
-      state.unrepaintedReflowGrid === undefined &&
-      state.outputSequence >= this.getPtyOutputSequence(ptyId) &&
-      !state.emulator.isSynchronizedOutput &&
-      agentComposerHoldsUnsentText(
-        state.emulator.getCursorLineContext(),
-        isAntigravity ? 'antigravity' : this.getPaneTerminalAgent(ptyId)
-      )
+    if (
+      !state ||
+      state.unrepaintedReflowGrid !== undefined ||
+      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
+      state.emulator.isSynchronizedOutput
+    ) {
+      return null
+    }
+    return agentComposerHoldsUnsentText(
+      state.emulator.getCursorLineContext(),
+      isAntigravity ? 'antigravity' : this.getPaneTerminalAgent(ptyId)
     )
   }
 
-  /** `composerHoldsUnsentText` once the screen has caught up with its output. */
-  readUnsentText(ptyId: string): Promise<boolean> {
-    return this.catchUpTrustedScreen(ptyId).then(
-      () => this.composerHoldsUnsentText(ptyId),
-      () => false
-    )
+  /** Unsent text shown right now; false while the screen is behind its output. */
+  composerHoldsUnsentText(ptyId: string): boolean {
+    return this.readUnsentTextNow(ptyId) === true
+  }
+
+  /** `readUnsentTextNow` once the screen has caught up with its output. */
+  async readUnsentText(ptyId: string): Promise<boolean | null> {
+    try {
+      await this.catchUpTrustedScreen(ptyId)
+      // Why: after a relaunch only the provider has the screen of a terminal nothing has shown yet.
+      if (!this.headlessTerminals.has(ptyId) && this.readUnsentTextNow(ptyId) === null) {
+        await this.captureProviderVisibleState(ptyId)
+      }
+      return this.readUnsentTextNow(ptyId)
+    } catch {
+      return null
+    }
   }
 
   private readCurrentDialogScreenWithoutRead(ptyId: string): readonly string[] | null {

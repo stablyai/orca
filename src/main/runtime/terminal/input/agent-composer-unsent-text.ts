@@ -34,14 +34,17 @@ export function agentComposerHoldsUnsentText(
   )
 }
 
-/** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context. */
+/** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
   isAntigravity: boolean
-): boolean {
+): boolean | null {
+  if (!screen) {
+    return null
+  }
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, true, false)
   }
-  // Why both: only a daemon that sends `composerDraft` keeps dim suggestions out of `draft`.
-  return Boolean(screen?.composerDraft && screen.draft)
+  // Why null: a daemon too old to send `composerDraft` reports dim suggestions as `draft` too.
+  return screen.draft && screen.composerDraft === undefined ? null : Boolean(screen.draft)
 }

@@ -65,6 +65,16 @@ async function runtimeShowing(panes: [ptyId: string, agent: TuiAgent, screen: st
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => 'claude',
+    serializeProviderBuffer: async (ptyId) =>
+      ptyId.startsWith('unshown')
+        ? {
+            data: ptyId === 'unshown-draft' ? CLAUDE_DRAFT : CLAUDE_EMPTY,
+            cols: 100,
+            rows: 30,
+            seq: 1,
+            source: 'headless'
+          }
+        : null,
     // The sizes the recordings were made at.
     getSize: (ptyId) =>
       ptyId.startsWith('agy')
@@ -104,12 +114,20 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
   ])
 })
 
-it('names the Claude terminals with unsent text when the CLI or a phone switches accounts', async () => {
+it('names the Claude terminals that may have unsent text when the CLI or a phone switches accounts', async () => {
   const panes = await runtimeShowing([
     ['draft', 'claude', CLAUDE_DRAFT],
     ['empty', 'claude', CLAUDE_EMPTY],
+    // Stopped inside a synchronized frame, so what the prompt holds is unknown.
+    ['mid-frame', 'claude', `${CLAUDE_EMPTY}\x1b[?2026h`],
     ['codex', 'codex', CODEX_TALL_DRAFT]
   ])
+  // Reattached after a relaunch, before anything showed them: only the provider has their screens.
+  for (const ptyId of ['unshown-draft', 'unshown-empty']) {
+    panes.registerPty(ptyId, 'wt-1')
+    panes['ptysById'].get(ptyId)!.launchAgent = 'claude'
+    shown.push(ptyId)
+  }
   panes.attachWindow(1)
   const accountSelectedElsewhere = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch calls only this notice.
@@ -121,7 +139,16 @@ it('names the Claude terminals with unsent text when the CLI or a phone switches
 
   await vi.waitFor(() => expect(accountSelectedElsewhere).toHaveBeenCalled())
   expect(accountSelectedElsewhere.mock.calls).toEqual([
-    ['claude', { ...A_TO_B, before: at('b'), after: at('a'), unsentPtyIds: ['draft'] }]
+    [
+      'claude',
+      {
+        ...A_TO_B,
+        before: at('b'),
+        after: at('a'),
+        unsentPtyIds: ['draft', 'mid-frame', 'unshown-draft'],
+        promptsReadAt: expect.any(Number)
+      }
+    ]
   ])
 })
 

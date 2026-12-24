@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import { findClaudeSwitchSessions } from '../agent-session/accounts/claude/claude-session-account-move'
+import { callOffRestartTypedIn } from './restart-typing-hold'
+import { queueClaudeRestarts } from './claude-account-switch-prompt'
 import { handleRunningClaudeSessionsAfterSwitch } from './claude-account-switch-sessions'
 
 vi.mock('sonner', () => ({
@@ -54,4 +56,21 @@ it('restarts every terminal but the ones with unsent text when the CLI or a phon
     'pty-busy',
     'pty-idle'
   ])
+})
+
+it('calls off a queued restart typed in since main read its prompt, unless a person chose it', () => {
+  const { recordTerminalInput } = useAppStore.getState()
+  const pending = () => Object.keys(useAppStore.getState().pendingPaneAccountRestarts)
+  const typed = pane('typed')
+  const untouched = pane('untouched')
+  recordTerminalInput(`${typed.tabId}:${typed.leafId}`, 200)
+  recordTerminalInput(`${untouched.tabId}:${untouched.leafId}`, 50)
+
+  queueClaudeRestarts([typed.ptyId, untouched.ptyId], 100)
+  expect(callOffRestartTypedIn(typed.ptyId, typed)).toBe(true)
+  expect(callOffRestartTypedIn(untouched.ptyId, untouched)).toBe(false)
+  expect(pending()).toEqual([untouched.ptyId])
+
+  queueClaudeRestarts([typed.ptyId])
+  expect(callOffRestartTypedIn(typed.ptyId, typed)).toBe(false)
 })

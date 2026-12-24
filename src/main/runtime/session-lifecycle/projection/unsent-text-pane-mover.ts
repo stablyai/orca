@@ -3,7 +3,7 @@ import { AutomaticPaneMover, UNSENT_INPUT, type AutomaticPaneMoveDeps } from './
 
 type ComposerReader = {
   composerHoldsUnsentText: (ptyId: string) => boolean
-  readUnsentText: (ptyId: string) => Promise<boolean>
+  readUnsentText: (ptyId: string) => Promise<boolean | null>
 }
 
 /** The mover for real terminals: it leaves a pane alone while its composer holds unsent text. */

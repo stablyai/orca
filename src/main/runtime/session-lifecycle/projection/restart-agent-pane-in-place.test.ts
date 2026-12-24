@@ -452,7 +452,7 @@ it.each(['claude', 'antigravity', 'fresh'] as const)(
             pty: runtime['ptysById'].get(RUNNING)!,
             paneKey: `${TAB}:${LEAF}`,
             session: providerSession,
-            keepsUnsentText: true
+            keepsUnsentText: false
           })
         : agent === 'antigravity'
           ? runtime['restartAgyTerminal'](RUNNING, providerSession)

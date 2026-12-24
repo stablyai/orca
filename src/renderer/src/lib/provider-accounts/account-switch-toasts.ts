@@ -3,6 +3,10 @@ import { translate } from '@/i18n/i18n'
 import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { useAppStore } from '@/store/index'
+import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import type { AccountSwitchCopy } from './account-switch-copy'
 
 /** Asks the server to restart the sessions it left running under Ask; resolves with what it did. */
@@ -84,12 +88,12 @@ export function heldUnsentNote(count: number, previous: string): string {
   return count === 1
     ? translate(
         'accounts.claude.switchSessions.heldUnsentOne',
-        '1 session has unsent text and stayed on {{previous}}.',
+        '1 session may have unsent text and stayed on {{previous}}.',
         { previous }
       )
     : translate(
         'accounts.claude.switchSessions.heldUnsentOther',
-        '{{count}} sessions have unsent text and stayed on {{previous}}.',
+        '{{count}} sessions may have unsent text and stayed on {{previous}}.',
         { count, previous }
       )
 }
@@ -250,16 +254,20 @@ export function announceHeldAccountSessions(args: {
   })
 }
 
-/** Main left an agent on its account because a restart would discard the text in its prompt. */
-export function announceAgentHeldForUnsentText(agentName: string, workspace: string): void {
+/** An agent stayed on its account because a restart could discard the text in its prompt. */
+export function announceAgentHeldForUnsentText({
+  agent,
+  worktreeId
+}: AgentHeldForUnsentTextEvent): void {
+  const workspace = getNotificationWorkspaceLabels(useAppStore.getState(), worktreeId).worktreeLabel
   toast.warning(
     translate('accounts.heldForUnsentText.title', "{{agent}} wasn't moved to the new account", {
-      agent: agentName
+      agent: tuiAgentDisplayName(agent) ?? agent
     }),
     {
       description: translate(
         'accounts.heldForUnsentText.description',
-        'Its prompt in {{workspace}} has unsent text.',
+        'Its prompt in {{workspace}} may have unsent text.',
         { workspace }
       )
     }

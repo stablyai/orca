@@ -127,14 +127,15 @@ type SwitchSessionsArgs = {
   review?: () => void
   toastId: string
   isCurrent: () => boolean
-  queueRestarts: (ptyIds: string[]) => void
+  queueRestarts: (ptyIds: string[], promptsReadAt?: number) => void
 }
 
-/** Restarts every session of a switch made on the CLI or a phone except those with unsent text. */
+/** Restarts every session of a switch made on the CLI or a phone except those that may have unsent text. */
 export function restartSessionsWithoutUnsentText(
   args: SwitchSessionsArgs & {
     sessions: readonly AccountSwitchSessionCandidate[]
     unsentPtyIds: readonly string[]
+    promptsReadAt?: number
     previousAccountLabel: string
   }
 ): void {
@@ -145,7 +146,8 @@ export function restartSessionsWithoutUnsentText(
     args.sessions.filter((session) => !unsent.has(session.ptyId)),
     held,
     heldUnsentNote(held.length, args.previousAccountLabel),
-    switchedElsewhereNote(args.previousAccountLabel, args.nextAccountLabel)
+    switchedElsewhereNote(args.previousAccountLabel, args.nextAccountLabel),
+    args.promptsReadAt
   )
 }
 
@@ -169,10 +171,14 @@ function restartAndAnnounce(
   safe: readonly AccountSwitchSessionCandidate[],
   held: readonly (AccountSwitchSessionCandidate & { reason?: string })[],
   heldNote: string,
-  switchNote?: string
+  switchNote?: string,
+  promptsReadAt?: number
 ): void {
   if (safe.length > 0) {
-    args.queueRestarts(safe.map((session) => session.ptyId))
+    args.queueRestarts(
+      safe.map((session) => session.ptyId),
+      promptsReadAt
+    )
   }
   const restartedCount = safe.length + (args.extraRestarting ?? 0)
   if (held.length === 0) {

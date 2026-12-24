@@ -36,7 +36,7 @@ type ClaudePaneRestart = ClaudePane & {
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
 export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRuntimeWithRestartAgentPaneInPlace {
   abstract composerHoldsUnsentText(ptyId: string): boolean
-  abstract readUnsentText(ptyId: string): Promise<boolean>
+  abstract readUnsentText(ptyId: string): Promise<boolean | null>
   private claudePanePlans: Promise<unknown> = Promise.resolve()
   private claudePaneRestarts: Promise<unknown> = Promise.resolve()
   /** Panes queued or mid-restart; their new terminal takes whatever account is selected then. */
@@ -154,7 +154,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         (holders.get(pane.session.id) ?? 0) > 1 ||
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
         this.restartRefusalBeforeStop(pane.pty) !== null ||
-        (policy === 'restart' && keepsUnsentText && (await this.readUnsentText(pane.pty.ptyId)))
+        (policy === 'restart' &&
+          keepsUnsentText &&
+          (await this.readUnsentText(pane.pty.ptyId)) !== false)
       ) {
         notMoved += 1
         continue
@@ -178,20 +180,24 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return summary ? { summary, restart } : undefined
   }
 
-  /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
-  protected listClaudePanes(): ClaudePane[] {
-    const panes: ClaudePane[] = []
+  protected listConnectedPtys(): RuntimePtyWorktreeRecord[] {
+    const connected: RuntimePtyWorktreeRecord[] = []
     for (const [ptyId, pty] of this.ptysById) {
-      if (!pty.connected) {
+      if (pty.connected) {
+        connected.push(pty)
+      } else {
         this.restartedClaudePanes.delete(ptyId)
-        continue
-      }
-      const pane = this.claudePaneOf(pty)
-      if (pane && !this.restartingClaudePanes.has(pane.paneKey)) {
-        panes.push(pane)
       }
     }
-    return panes
+    return connected
+  }
+
+  /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
+  protected listClaudePanes(): ClaudePane[] {
+    return this.listConnectedPtys().flatMap((pty) => {
+      const pane = this.claudePaneOf(pty)
+      return pane && !this.restartingClaudePanes.has(pane.paneKey) ? [pane] : []
+    })
   }
 
   protected claudePaneOf(pty: RuntimePtyWorktreeRecord): ClaudePane | null {
@@ -297,7 +303,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         // Read again here: earlier restarts take seconds, long enough to type a prompt.
         async () =>
           (await this.claudePaneStillMoves(restarting, session, attempt > 0)) &&
-          !(keepsUnsentText && (await this.readUnsentText(restarting))),
+          (!keepsUnsentText || (await this.readUnsentText(restarting)) === false),
         () => !(keepsUnsentText && this.composerHoldsUnsentText(restarting))
       )
       if (!result.ok) {
