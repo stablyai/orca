@@ -190,7 +190,8 @@ export function reconsiderCreatorRest(mailbox: string, deps: WorkerTurnStopRepor
       creator &&
       helper.status !== 'pending' &&
       helper.status !== 'dispatched' &&
-      !db.hasOpenHelperDispatch(creator)
+      !db.hasOpenHelperDispatch(creator) &&
+      !db.hasUnreadMessages(`dispatch:${creator}`)
     ) {
       reconsiderWorkerRest(db, creator, deps)
     }
@@ -273,7 +274,7 @@ function reconcileWorkerReport(
     const transientlyHeld =
       deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
       db.awaitsAnswerToLatestQuestion(dispatchId) ||
-      (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))
+      db.hasOpenHelperDispatch(dispatchId)
     if (
       rest.reason === 'finished' &&
       !transientlyHeld &&
