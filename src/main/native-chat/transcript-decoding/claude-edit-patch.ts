@@ -96,12 +96,18 @@ export function claudeJournalEditPatch(
   message: Record<string, unknown>,
   input: unknown
 ): NativeChatEditPatch | null {
-  const patch = claudeEditPatch(
-    message.tool_use_result ?? message.toolUseResult,
-    MAX_PRESERVED_EDIT_INPUT_BYTES
-  )
+  const toolUseResult = message.tool_use_result ?? message.toolUseResult
+  const patch = claudeEditPatch(toolUseResult, MAX_PRESERVED_EDIT_INPUT_BYTES)
+  if (!patch || !snippetsHoldEdit(input)) {
+    return patch
+  }
+  // Without the file its tabs cannot be restored; the call's own rows still have them.
+  const fileMissing = typeof asRecord(toolUseResult)?.originalFile !== 'string'
+  if (fileMissing && JSON.stringify(input).includes('\\t')) {
+    return null
+  }
   // The card then draws the call's own rows, which are whole, with the patch's counts.
-  return patch?.cut && snippetsHoldEdit(input) ? { ...patch, hunks: [] } : patch
+  return patch.cut ? { ...patch, hunks: [] } : patch
 }
 
 /** Whether the call's snippets hold every changed row; a replace_all call names only one place. */
