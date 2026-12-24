@@ -11,6 +11,7 @@ import type { RuntimeStore } from './runtime-store-contract'
 import type { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
+import { TerminalListHostScope } from '../terminal/query/terminal-list-host-scope'
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
 import type { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import type {
@@ -97,6 +98,11 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected readonly automation!: RuntimeAutomationController
 
   readonly artifacts = new RuntimeArtifactController(() => this.store?.getSettings?.())
+
+  protected readonly terminalHostScope = new TerminalListHostScope({
+    getStore: () => this.store,
+    tryGetExecutionHostIdForWorktree: (id) => this.tryGetExecutionHostIdForWorktree(id)
+  })
 
   protected readonly orchestrationEnvironmentTransport!: OrchestrationEnvironmentTransport | null
 

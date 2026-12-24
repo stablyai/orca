@@ -261,14 +261,6 @@ export function unlinkOwnedDaemonPidFile(
   })
 }
 
-/** Claim before checking content so concurrent valid replacements survive cleanup. */
-export function unlinkDaemonPidFileWhen(
-  pidPath: string,
-  matches: (content: string) => boolean
-): boolean {
-  return claimAndUnlinkOwnedFile(pidPath, matches)
-}
-
 export function unlinkOwnedDaemonTokenFile(tokenPath: string, expectedToken: string): boolean {
   return claimAndUnlinkOwnedFile(tokenPath, (content) => content.trim() === expectedToken)
 }
@@ -303,7 +295,7 @@ function claimAndUnlinkOwnedFile(
   return false
 }
 
-export function restoreClaimedDaemonArtifact(
+function restoreClaimedDaemonArtifact(
   claimedPath: string,
   canonicalPath: string,
   operations: {
