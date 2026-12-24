@@ -210,10 +210,11 @@ export function MobileHomeScreen() {
       allClients.find((entry) => entry.hostId === pairedHostId)?.client ?? null,
     [allClients]
   )
-  const targetConnected = actionTarget && data.hostStates[actionTarget.id] === 'connected'
-  const targetPath = targetConnected && data.hostConnections[actionTarget.id]?.path
-  const targetEndpoint = targetConnected
-    ? clientOf(actionTarget.id)?.getActiveEndpoint?.()
+  const targetClient = actionTarget ? clientOf(actionTarget.id) : null
+  const connectedTarget = targetClient?.getState() === 'connected' ? targetClient : null
+  const targetPath = connectedTarget?.getActivePath?.()
+  const targetEndpoint = connectedTarget
+    ? connectedTarget.getActiveEndpoint?.()
     : actionTarget?.endpoint
 
   const newWorkspace = () =>
