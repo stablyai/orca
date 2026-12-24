@@ -1,7 +1,16 @@
 import type * as core from './runtime-environment-store-operations'
 import { pairedTeammateViewHost } from '../pairing/paired-teammate-views'
+import { isRemoteAccessDisabledByPolicy } from '../remote-access-policy'
+import { remoteServerPairingStoreError } from './runtime-environment-store-records'
 import { submitEnvironmentStoreCommand } from './runtime-environment-store-worker-client'
 import { sharedHostEnvironment } from '../pairing/shared-host-keys'
+
+/** Every way a pasted link is saved comes through here; the worker thread cannot see the policy. */
+function assertRemoteAccessAllowed(): void {
+  if (isRemoteAccessDisabledByPolicy()) {
+    throw remoteServerPairingStoreError('remoteAccessDisabled')
+  }
+}
 
 export async function listEnvironments(
   ...args: Parameters<typeof core.listEnvironments>
@@ -16,6 +25,7 @@ export async function listEnvironments(
 export async function addEnvironmentFromPairingCode(
   ...args: Parameters<typeof core.addEnvironmentFromPairingCode>
 ): Promise<ReturnType<typeof core.addEnvironmentFromPairingCode>> {
+  assertRemoteAccessAllowed()
   const reply = await submitEnvironmentStoreCommand({
     operation: 'addEnvironmentFromPairingCode',
     args
@@ -29,6 +39,7 @@ export async function addEnvironmentFromPairingCode(
 export async function addOrUpdateEnvironmentFromPairingCode(
   ...args: Parameters<typeof core.addOrUpdateEnvironmentFromPairingCode>
 ): Promise<ReturnType<typeof core.addOrUpdateEnvironmentFromPairingCode>> {
+  assertRemoteAccessAllowed()
   const reply = await submitEnvironmentStoreCommand({
     operation: 'addOrUpdateEnvironmentFromPairingCode',
     args
@@ -62,6 +73,7 @@ export async function removeEnvironment(
 export async function updateEnvironmentFromPairingCode(
   ...args: Parameters<typeof core.updateEnvironmentFromPairingCode>
 ): Promise<ReturnType<typeof core.updateEnvironmentFromPairingCode>> {
+  assertRemoteAccessAllowed()
   const reply = await submitEnvironmentStoreCommand({
     operation: 'updateEnvironmentFromPairingCode',
     args

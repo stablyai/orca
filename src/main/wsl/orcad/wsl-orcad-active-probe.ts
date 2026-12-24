@@ -17,7 +17,11 @@ import {
 import { computeLocalOrcadBuildHash } from '../../managed-server/install/orcad-local-build-hash'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { isRemoteAccessDisabledByPolicy } from '../../../shared/remote-runtime/remote-access-policy'
+import {
+  ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV,
+  ORCAD_WSL_HOST_ENV
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 
@@ -46,13 +50,20 @@ function pidCommand(context: WslContext, fullVersion: string): string {
 /**
  * The readiness file says nothing of the launch, so read the process's own environment. An
  * unreadable or empty one (another user's process, a kernel thread) prints nothing: unknown.
+ * One started before policy disabled remote access is also `other`, so it restarts when idle.
  */
 function launchModeCommand(context: WslContext, fullVersion: string): string {
+  const markers = [
+    ORCAD_WSL_HOST_ENV,
+    ...(isRemoteAccessDisabledByPolicy() ? [ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV] : [])
+  ]
+  const carriesMarkers = markers
+    .map((name) => `printf '%s\\n' "$orcad_le" | grep -qx ${quotePosixShell(`${name}=1`)}`)
+    .join(' && ')
   return (
     `orcad_lp=$(cat ${pidFile(context, fullVersion)} 2>/dev/null); case "$orcad_lp" in "" | *[!0-9]*) ;; ` +
     `*) orcad_le=$(tr '\\0' '\\n' 2>/dev/null < "/proc/$orcad_lp/environ"); ` +
-    `if [ -n "$orcad_le" ]; then if printf '%s\\n' "$orcad_le" | ` +
-    `grep -qx ${quotePosixShell(`${ORCAD_WSL_HOST_ENV}=1`)}; then echo ${WSL_HOST_LAUNCH}; ` +
+    `if [ -n "$orcad_le" ]; then if ${carriesMarkers}; then echo ${WSL_HOST_LAUNCH}; ` +
     `else echo ${OTHER_LAUNCH}; fi; fi;; esac`
   )
 }

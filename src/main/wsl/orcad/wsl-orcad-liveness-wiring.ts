@@ -3,7 +3,7 @@ import {
   probeThenWatchWslOrcadBridges,
   type WslOrcadBridgeActivity
 } from './wsl-orcad-bridge-activity'
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { orcaDeployedConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import {
   type OrcadTerminalCensus,
@@ -36,7 +36,7 @@ function targetFor(distro: string, environmentId = defaultWslOrcadEnvironmentId(
 function collectWslOrcadCensus(connection: WslOrcadConnection): Promise<OrcadTerminalCensus> {
   const offer = parsePairingCode(connection.pairingOffer)
   return offer
-    ? requestOrcadTerminalCensus(pairedRuntimeConnectionFromOffer(offer), 0)
+    ? requestOrcadTerminalCensus(orcaDeployedConnectionFromOffer(offer), 0)
     : Promise.resolve(UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
 }
 

@@ -16,6 +16,7 @@ import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
 export const orcaProfilesApi = {
   initialManagedDevice: process.argv.includes('--orca-managed-device'),
+  remoteAccessDisabled: process.argv.includes('--orca-remote-access-disabled'),
   list: () => ipcRenderer.invoke('orcaProfiles:list'),
   authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
   onAuthStatusChanged: (callback: () => void): (() => void) => {

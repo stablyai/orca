@@ -1,5 +1,5 @@
 /** E1: open a temporary bridge for incumbent census before activation. Unproven state is unverifiable, never zero; WSL has no standing deploy tunnel. */
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { orcaDeployedConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -250,7 +250,7 @@ async function countIncumbentTerminals(
       return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
     }
     return await dependencies.census(
-      pairedRuntimeConnectionFromOffer(offer),
+      orcaDeployedConnectionFromOffer(offer),
       activatedAt,
       undefined,
       options

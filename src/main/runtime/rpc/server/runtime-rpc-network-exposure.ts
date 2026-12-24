@@ -1,5 +1,6 @@
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { writeWsFallbackPort } from '../transports/websocket/ws-fallback-port-store'
+import { isRemoteAccessDisabledByPolicy } from '../../../../shared/remote-runtime/remote-access-policy'
 import { RuntimeRpcLifecycle } from './runtime-rpc-lifecycle'
 import { WS_BIND_HOST_ALL_INTERFACES, WS_BIND_HOST_LOOPBACK } from './runtime-rpc-pairing-types'
 
@@ -17,7 +18,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
   // LAN opt-in rebinds loopback and disconnects local clients; reuse their already-issued port so all endpoints can reconnect (STA-2370).
   async ensureNetworkExposure(): Promise<void> {
     // A pinned bind is the operator's exposure choice: never widen it; offers advertise only what it answers.
-    if (this.pinnedBindHost) {
+    if (this.pinnedBindHost || isRemoteAccessDisabledByPolicy()) {
       return
     }
     if (

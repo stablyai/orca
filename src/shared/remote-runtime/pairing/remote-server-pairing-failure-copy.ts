@@ -35,6 +35,7 @@ export const REMOTE_SERVER_PAIRING_FAILURE_COPY = {
     'Orca verified the host but could not save it. Check local settings storage and try again.',
   repairSaveFailed:
     'Orca verified the server but could not save the new pairing. Check local settings storage and try again.',
+  remoteAccessDisabled: 'Remote access is disabled by your administrator.',
   repairCloudWorkspace:
     'This server belongs to a cloud workspace, which pairs it again when it resumes.'
 } as const

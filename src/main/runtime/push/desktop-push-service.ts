@@ -4,6 +4,7 @@ import type {
   MobilePushRegisterInput,
   MobilePushRegisterResult
 } from '../../../shared/notifications/mobile-push-contract'
+import { isRemoteAccessDisabledByPolicy } from '../../../shared/remote-runtime/remote-access-policy'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { DeviceRegistry } from '../rpc/server/pairing/device-registry'
 import type { OrcaRuntimeService } from '../orca-runtime'
@@ -72,7 +73,8 @@ export class DesktopPushService {
     this.registry = registry
     this.client = client
     this.outbox = options.runtimeRpc.getPushUnregisterOutbox()
-    this.deliveryMode = readMobilePushDeliveryMode()
+    // Disabled still removes the registrations of phones unpaired meanwhile.
+    this.deliveryMode = isRemoteAccessDisabledByPolicy() ? 'disabled' : readMobilePushDeliveryMode()
     this.badgeSync = new PushBadgeSync({ client, registry, runtime: options.runtime })
     this.dispatcher = new PushDispatcher({
       client,

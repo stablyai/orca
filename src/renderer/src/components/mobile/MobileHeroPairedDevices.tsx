@@ -1,10 +1,12 @@
 import { Smartphone, Trash2 } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { RemoteAccessDisabledNotice } from '../remote-access/RemoteAccessDisabledNotice'
 import type { PairedMobileDevice } from './paired-mobile-devices'
 
 type HeroPairedProps = {
   devices: readonly PairedMobileDevice[]
-  onPairAnother: () => void
+  /** Absent when policy disables remote access: the phones stay removable. */
+  onPairAnother?: () => void
   onRevoke: (deviceId: string) => void
   revokingDeviceIds: readonly string[]
 }
@@ -29,12 +31,16 @@ export function HeroPaired({
           ? t('auto.components.mobile.MobileHero.051978a785', 'Your phone is paired.')
           : t('auto.components.mobile.MobileHero.d0b52871ce', 'Your phones are paired.')}
       </h1>
-      <p className="mp-lead-sm">
-        {t(
-          'auto.components.mobile.MobileHero.266c18c105',
-          'Open Orca Mobile to pick up where you left off, or pair another device.'
-        )}
-      </p>
+      {onPairAnother ? (
+        <p className="mp-lead-sm">
+          {t(
+            'auto.components.mobile.MobileHero.266c18c105',
+            'Open Orca Mobile to pick up where you left off, or pair another device.'
+          )}
+        </p>
+      ) : (
+        <RemoteAccessDisabledNotice />
+      )}
       <ul className="mp-paired-list">
         {devices.map((device) => {
           const revoking = revokingDeviceIds.includes(device.deviceId)
@@ -69,13 +75,15 @@ export function HeroPaired({
           )
         })}
       </ul>
-      <div className="mp-flow-actions">
-        <button type="button" className="mp-secondary-action" onClick={onPairAnother}>
-          <Smartphone className="size-3.5" />
-          {t('auto.components.mobile.MobileHero.ff48d9d520', 'Pair another device')}
-        </button>
-        <span />
-      </div>
+      {onPairAnother ? (
+        <div className="mp-flow-actions">
+          <button type="button" className="mp-secondary-action" onClick={onPairAnother}>
+            <Smartphone className="size-3.5" />
+            {t('auto.components.mobile.MobileHero.ff48d9d520', 'Pair another device')}
+          </button>
+          <span />
+        </div>
+      ) : null}
     </div>
   )
 }

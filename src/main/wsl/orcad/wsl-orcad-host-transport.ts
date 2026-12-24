@@ -1,3 +1,4 @@
+import { isRemoteAccessDisabledByPolicy } from '../../../shared/remote-runtime/remote-access-policy'
 import { once } from 'node:events'
 import { spawnProcess } from '@orca/process-host'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
@@ -33,7 +34,10 @@ import {
   noteWslDistroMayHaveStopped
 } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
-import { ORCAD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import {
+  ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV,
+  ORCAD_WSL_DISTRO_GUID_ENV
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   ORCAD_IDLE_TIMEOUT_ENV,
   WSL_ORCAD_IDLE_EXIT_TIMEOUT_MS
@@ -260,6 +264,9 @@ export function createWslOrcadHostTransport(
         )
         return [
           ...(id ? [[ORCAD_WSL_DISTRO_GUID_ENV, id] as const] : []),
+          ...(isRemoteAccessDisabledByPolicy()
+            ? [[ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV, '1'] as const]
+            : []),
           [ORCAD_IDLE_TIMEOUT_ENV, String(WSL_ORCAD_IDLE_EXIT_TIMEOUT_MS)]
         ]
       },

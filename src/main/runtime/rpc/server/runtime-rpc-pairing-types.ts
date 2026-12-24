@@ -19,6 +19,10 @@ import type {
   RelayDeviceBinding,
   RelayRevokeOutboxItem
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
+import {
+  isRemoteAccessDisabledByPolicy,
+  REMOTE_ACCESS_DISABLED_MESSAGE
+} from '../../../../shared/remote-runtime/remote-access-policy'
 import type { PairingOfferUnavailableReason } from '../../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 
 export const DEFAULT_WS_PORT = 6768
@@ -135,6 +139,13 @@ export function pairingUnavailable(
   guidance: string
 ): PairingOfferUnavailable {
   return { available: false, reason, guidance }
+}
+
+/** The refusal for every kind of pairing code while an OS policy disables remote access. */
+export function remoteAccessDisabledOffer(): PairingOfferUnavailable | null {
+  return isRemoteAccessDisabledByPolicy()
+    ? pairingUnavailable('disabled_by_policy', REMOTE_ACCESS_DISABLED_MESSAGE)
+    : null
 }
 
 export const DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE =

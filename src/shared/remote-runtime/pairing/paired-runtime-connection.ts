@@ -12,6 +12,8 @@ export type PairedRuntimeConnection = {
   /** A pairing's device token, or a device key (a shared agent's host, signed in by key alone). */
   credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
   pairedDeviceId?: string
+  /** A server Orca itself runs in WSL or over SSH, still reachable when policy disables remote access. */
+  orcaDeployed?: true
 }
 
 type OfferConnectionFields = Pick<
@@ -29,6 +31,13 @@ export function pairedRuntimeConnectionFromOffer(
     credential: { kind: 'token', deviceToken: offer.deviceToken },
     ...(offer.pairedDeviceId ? { pairedDeviceId: offer.pairedDeviceId } : {})
   }
+}
+
+/** For servers Orca deployed itself; a link someone pasted never goes through here. */
+export function orcaDeployedConnectionFromOffer(
+  offer: OfferConnectionFields
+): PairedRuntimeConnection {
+  return { ...pairedRuntimeConnectionFromOffer(offer), orcaDeployed: true }
 }
 
 // The token request envelopes still carry on the wire; a keyed socket carries none.

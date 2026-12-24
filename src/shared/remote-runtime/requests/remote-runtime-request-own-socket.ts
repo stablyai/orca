@@ -1,3 +1,4 @@
+import { assertRemoteAccessAllowed } from '../remote-access-policy'
 import WebSocket from 'ws'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -55,6 +56,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
   responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
+  assertRemoteAccessAllowed(connection)
   throwIfSignalAborted(signal)
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
     throw new RemoteRuntimeClientError(

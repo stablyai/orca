@@ -13,6 +13,7 @@ export type OrcaManagedPolicy = {
   ssoDomainHint?: string
   offlineGraceHours: number
   disableTelemetry?: boolean
+  disableRemoteAccess?: boolean
   source: OrcaManagedPolicySource
 }
 
@@ -35,6 +36,7 @@ export type OrcaManagedPolicyErrorCode =
   | 'invalid-sso-domain-hint'
   | 'invalid-offline-grace-hours'
   | 'invalid-disable-telemetry'
+  | 'invalid-disable-remote-access'
   | 'allowed-org-ids-without-sign-in'
 
 export type OrcaManagedAuthGateReason =
@@ -231,6 +233,27 @@ export function parseRawManagedPolicy(
     }
   }
 
+  const remoteAccessEntry = readCaseInsensitiveKey(entries, 'disableRemoteAccess')
+  let disableRemoteAccess: boolean | undefined
+  if (
+    remoteAccessEntry.found &&
+    remoteAccessEntry.value !== undefined &&
+    remoteAccessEntry.value !== null
+  ) {
+    const parsed = parseBooleanValue(remoteAccessEntry.value)
+    if (parsed === null) {
+      return {
+        status: 'invalid',
+        source,
+        error: 'Invalid disableRemoteAccess value in managed policy.',
+        errorCode: 'invalid-disable-remote-access'
+      }
+    }
+    if (parsed) {
+      disableRemoteAccess = true
+    }
+  }
+
   const effectiveRequireSignIn = requireSignIn ?? Boolean(allowedOrgIds?.length)
   if (!effectiveRequireSignIn && allowedOrgIds?.length) {
     return {
@@ -240,7 +263,7 @@ export function parseRawManagedPolicy(
       errorCode: 'allowed-org-ids-without-sign-in'
     }
   }
-  if (!effectiveRequireSignIn && !disableTelemetry) {
+  if (!effectiveRequireSignIn && !disableTelemetry && !disableRemoteAccess) {
     return { status: 'none' }
   }
 
@@ -252,7 +275,16 @@ export function parseRawManagedPolicy(
       ...(ssoDomainHint ? { ssoDomainHint } : {}),
       offlineGraceHours,
       ...(disableTelemetry ? { disableTelemetry: true } : {}),
+      ...(disableRemoteAccess ? { disableRemoteAccess: true } : {}),
       source
     }
   }
+}
+
+/** A policy that can't be read already blocks the app, so it leaves no way in from outside either. */
+export function managedPolicyDisablesRemoteAccess(state: OrcaManagedPolicyLoadState): boolean {
+  return (
+    state.status === 'invalid' ||
+    (state.status === 'active' && state.policy.disableRemoteAccess === true)
+  )
 }

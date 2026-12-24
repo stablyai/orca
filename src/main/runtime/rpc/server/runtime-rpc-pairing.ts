@@ -235,6 +235,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   protected validatePairingOfferPrerequisites(args: {
     address?: string | null
     createdByDeviceId?: string
+    scope?: 'mobile' | 'runtime'
   }): PairingOfferPrerequisites {
     return validatePairingOfferPrerequisites(
       {

@@ -1,4 +1,4 @@
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { orcaDeployedConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { ServeReadiness } from '../../server/serve-readiness'
@@ -105,7 +105,7 @@ export async function verifyWslOrcadIdentity(
 ): Promise<OrcadTunnelIdentity> {
   const offer = parsePairingCode(pairingOffer)
   return offer
-    ? verifyOrcadPairingIdentity(pairedRuntimeConnectionFromOffer(offer), {
+    ? verifyOrcadPairingIdentity(orcaDeployedConnectionFromOffer(offer), {
         runtimeId: readiness.runtimeId || null
       })
     : { verdict: 'foreign', detail: 'The Orca server in WSL published an invalid pairing offer.' }

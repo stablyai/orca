@@ -14,6 +14,7 @@ import {
   type RemotePairingFailure,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import { REMOTE_ACCESS_DISABLED_CODE } from '../../../../shared/remote-runtime/remote-access-policy'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { exchangeSavedEnvironmentPairing } from '../../../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -200,6 +201,14 @@ function pairingSaveFailure(
 
 function classifyPairingVerificationError(error: unknown, endpoint: string): RemotePairingFailure {
   if (error instanceof RemoteRuntimeClientError) {
+    if (error.code === REMOTE_ACCESS_DISABLED_CODE) {
+      return {
+        ok: false,
+        kind: 'environment-save-failed',
+        message: error.message,
+        errorCode: 'remoteAccessDisabled'
+      }
+    }
     if (error.code === 'invalid_argument') {
       return invalidAccessLinkResult()
     }

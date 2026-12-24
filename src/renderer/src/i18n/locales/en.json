@@ -30479,6 +30479,7 @@
       "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Orca.",
       "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
       "repairSaveFailed": "Orca verified the server but could not save the new pairing. Check local settings storage and try again.",
+      "remoteAccessDisabled": "Remote access is disabled by your administrator.",
       "repairCloudWorkspace": "This server belongs to a cloud workspace, which pairs it again when it resumes."
     }
   },
@@ -36195,6 +36196,7 @@
         "invalidSsoDomainHint": "Invalid ssoDomainHint value in managed policy.",
         "invalidOfflineGraceHours": "offlineGraceHours must be an integer between 1 and {{max}}.",
         "invalidDisableTelemetry": "Invalid disableTelemetry value in managed policy.",
+        "invalidDisableRemoteAccess": "Invalid disableRemoteAccess value in managed policy.",
         "allowedOrgIdsWithoutSignIn": "allowedOrgIds cannot be set when requireSignIn is false."
       }
     }

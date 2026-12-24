@@ -57,7 +57,11 @@ export const mobileApi = {
     // Gate host-wide exposure on the chosen reach: a loopback address may front an SSH tunnel.
     reach?: RuntimePairingReach
   }): Promise<
-    | { available: false; reason?: 'network_exposure_failed'; guidance?: string }
+    | {
+        available: false
+        reason?: 'network_exposure_failed' | 'disabled_by_policy'
+        guidance?: string
+      }
     | {
         available: true
         pairingUrl: string

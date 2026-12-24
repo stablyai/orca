@@ -7,7 +7,7 @@ import {
   wasWslDistroLastSeenRunningSettled
 } from '../discovery/wsl-background-distro-gate'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { orcaDeployedConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { verifyOrcadPairingIdentity } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import { resolveEnvironmentPairingOffer } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
@@ -155,7 +155,7 @@ export function createWslHostConnector(options: {
     if (!offer) {
       return 'unreachable'
     }
-    const identity = await verifyOrcadPairingIdentity(pairedRuntimeConnectionFromOffer(offer), {
+    const identity = await verifyOrcadPairingIdentity(orcaDeployedConnectionFromOffer(offer), {
       runtimeId: null
     })
     return identity.verdict === 'verified' && manager.get(distro) === connection

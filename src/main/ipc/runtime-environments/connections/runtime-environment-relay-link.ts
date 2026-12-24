@@ -20,6 +20,7 @@ import {
   isRuntimeRelayEndpoint,
   parseRuntimeRelayEndpoint
 } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { remoteAccessRefusal } from '../../../../shared/remote-runtime/remote-access-policy'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
 import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../shared/remote-runtime/relay/client/node/node-relay-client-platform'
@@ -111,7 +112,12 @@ export function relayControlChannelOpener(
       liveRelayChannels.add(live)
       return { ok: true, channel: { ...channel, close } }
     }
-    return member ? member.opener(own, clientCapabilities) : own
+    const opener = member ? member.opener(own, clientCapabilities) : own
+    // Checked before the link: finding the host's Relay cell is a request too.
+    return (events) => {
+      const refusal = remoteAccessRefusal(connection)
+      return refusal ? { ok: false, error: refusal } : opener(events)
+    }
   }
 }
 

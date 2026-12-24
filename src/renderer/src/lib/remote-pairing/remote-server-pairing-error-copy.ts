@@ -129,6 +129,11 @@ const COPY: Record<RemoteServerPairingFailureCode, (name: string | null) => stri
       'runtime.remoteServerPairingErrors.repairSaveFailed',
       REMOTE_SERVER_PAIRING_FAILURE_COPY.repairSaveFailed
     ),
+  remoteAccessDisabled: () =>
+    translate(
+      'runtime.remoteServerPairingErrors.remoteAccessDisabled',
+      REMOTE_SERVER_PAIRING_FAILURE_COPY.remoteAccessDisabled
+    ),
   repairCloudWorkspace: () =>
     translate(
       'runtime.remoteServerPairingErrors.repairCloudWorkspace',

@@ -30593,6 +30593,7 @@
       "idNeedsNewerOrca": "Ya existe un servidor con este ID en un formato que requiere una versión más reciente de Orca.",
       "hostSaveFailed": "Orca verificó el host, pero no pudo guardarlo. Comprueba el almacenamiento local de ajustes y vuelve a intentarlo.",
       "repairSaveFailed": "Orca verificó el servidor, pero no pudo guardar el nuevo emparejamiento. Comprueba el almacenamiento local de ajustes y vuelve a intentarlo.",
+      "remoteAccessDisabled": "Tu administrador ha desactivado el acceso remoto.",
       "repairCloudWorkspace": "Este servidor pertenece a un espacio de trabajo en la nube, que lo vuelve a emparejar al reanudarse."
     }
   },
@@ -36622,6 +36623,7 @@
         "allowedOrgIdsWithoutSignIn": "No se puede establecer allowedOrgIds cuando requireSignIn es false.",
         "invalidAllowedOrgIds": "Valor de allowedOrgIds no válido en la política administrada.",
         "invalidDisableTelemetry": "Valor de disableTelemetry no válido en la política administrada.",
+        "invalidDisableRemoteAccess": "Valor de disableRemoteAccess no válido en la política administrada.",
         "invalidOfflineGraceHours": "offlineGraceHours debe ser un número entero entre 1 y {{max}}.",
         "invalidRequireSignIn": "Valor de requireSignIn no válido en la política administrada.",
         "invalidSsoDomainHint": "Valor de ssoDomainHint no válido en la política administrada.",

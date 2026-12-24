@@ -149,7 +149,7 @@ export function registerMobileHandlers(
       const offer = direct.available ? await rpcServer.withTestRelayInvite(direct) : direct
       if (!offer.available) {
         // Preserve actionable widening failure guidance rather than generic unavailability.
-        return offer.reason === 'network_exposure_failed'
+        return offer.reason === 'network_exposure_failed' || offer.reason === 'disabled_by_policy'
           ? { available: false as const, reason: offer.reason, guidance: offer.guidance }
           : { available: false as const }
       }

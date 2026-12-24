@@ -2,6 +2,7 @@ import { toAuthenticatedDevice } from '../server/pairing/device-principal'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import type { DeviceKeyResolution } from './e2ee/mobile-e2ee-auth-validation'
 import { resolveSocketDeviceKey, type SocketDeviceStores } from './mobile-socket-device-key'
+import { mayDeviceSignIn } from '../server/own-desktop-access'
 import type { MobileSocketTransportMetadata } from './mobile-socket-wiring'
 
 export function createMobileDeviceAuthResolvers(
@@ -18,7 +19,7 @@ export function createMobileDeviceAuthResolvers(
         return null
       }
       const device = stores.registry.validateToken(token)
-      if (!device) {
+      if (!device || !mayDeviceSignIn(device)) {
         return null
       }
       // Outer relay authorization cannot choose Orca identity; E2EE resolves the device before readiness.

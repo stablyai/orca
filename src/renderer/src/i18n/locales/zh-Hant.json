@@ -30127,6 +30127,7 @@
       "idNeedsNewerOrca": "具有此 ID 的伺服器已存在，其格式需要較新版本的 Orca。",
       "hostSaveFailed": "Orca 已驗證主機，但無法儲存。請檢查本機設定儲存區後再試一次。",
       "repairSaveFailed": "Orca 已驗證伺服器，但無法儲存新的配對。請檢查本機設定儲存區後再試一次。",
+      "remoteAccessDisabled": "遠端存取已被管理員停用。",
       "repairCloudWorkspace": "此伺服器屬於雲端工作區，該工作區恢復執行時會再次與其配對。"
     }
   },
@@ -36123,6 +36124,7 @@
         "invalidSsoDomainHint": "管理原則中的 ssoDomainHint 值無效。",
         "invalidOfflineGraceHours": "offlineGraceHours 必須是介於 1 到 {{max}} 之間的整數。",
         "invalidDisableTelemetry": "管理原則中的 disableTelemetry 值無效。",
+        "invalidDisableRemoteAccess": "管理原則中的 disableRemoteAccess 值無效。",
         "allowedOrgIdsWithoutSignIn": "當 requireSignIn 為 false 時，無法設定 allowedOrgIds。"
       }
     }

@@ -66,7 +66,7 @@ export type MobileApi = {
   }) => Promise<
     | {
         available: false
-        reason?: 'network_exposure_failed'
+        reason?: 'network_exposure_failed' | 'disabled_by_policy'
         guidance?: string
       }
     | {

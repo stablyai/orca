@@ -3,6 +3,7 @@
 // loads, signed out or offline with no saved session: nothing of sharing shows or runs, and what
 // is stored stays as it was. A dev build may force it on for rigs and tests.
 import { ORCA_CLOUD_TEAM_SHARING_FLAG } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import { isRemoteAccessDisabledByPolicy } from '../../../shared/remote-runtime/remote-access-policy'
 import { unshippedTestSwitchOn } from '../../../shared/app-lifecycle/unshipped-test-switch'
 import {
   isActiveCloudFlagOn,
@@ -12,7 +13,11 @@ import {
 const TEAM_SHARING_TEST_SWITCH = 'ORCA_TEST_TEAM_SHARING'
 
 export function teamSharingOn(): boolean {
-  return isActiveCloudFlagOn(ORCA_CLOUD_TEAM_SHARING_FLAG) || teamSharingForcedForRigs()
+  // Teammates reach a shared agent only through Relay.
+  return (
+    !isRemoteAccessDisabledByPolicy() &&
+    (isActiveCloudFlagOn(ORCA_CLOUD_TEAM_SHARING_FLAG) || teamSharingForcedForRigs())
+  )
 }
 
 /** A dev build's forced switch: a rig has no Orca Cloud to answer that it takes shares. */

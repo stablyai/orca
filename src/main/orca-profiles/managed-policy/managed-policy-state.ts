@@ -1,16 +1,28 @@
-import type {
-  OrcaManagedPolicy,
-  OrcaManagedPolicyLoadState
+import {
+  managedPolicyDisablesRemoteAccess,
+  type OrcaManagedPolicy,
+  type OrcaManagedPolicyLoadState
 } from '../../../shared/orca-profiles/orca-managed-policy'
+import { setRemoteAccessDisabledByPolicy } from '../../../shared/remote-runtime/remote-access-policy'
+import { ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { loadManagedPolicy } from './managed-policy-reader'
 
 let currentState: OrcaManagedPolicyLoadState = { status: 'none' }
 let initialized = false
 
+function setState(next: OrcaManagedPolicyLoadState): void {
+  currentState = next
+  // The desktop's marker only ever adds the restriction to what this machine's own policy says.
+  setRemoteAccessDisabledByPolicy(
+    managedPolicyDisablesRemoteAccess(next) ||
+      process.env[ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV] === '1'
+  )
+}
+
 export async function initializeManagedPolicy(
   options?: Parameters<typeof loadManagedPolicy>[0]
 ): Promise<OrcaManagedPolicyLoadState> {
-  currentState = await loadManagedPolicy(options)
+  setState(await loadManagedPolicy(options))
   initialized = true
   if (currentState.status === 'invalid') {
     console.warn(
@@ -49,11 +61,11 @@ export function isManagedPolicyInitialized(): boolean {
 }
 
 export function setManagedPolicyStateForTests(state: OrcaManagedPolicyLoadState): void {
-  currentState = state
+  setState(state)
   initialized = true
 }
 
 export function resetManagedPolicyStateForTests(): void {
-  currentState = { status: 'none' }
+  setState({ status: 'none' })
   initialized = false
 }
