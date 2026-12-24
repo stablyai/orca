@@ -157,7 +157,7 @@ export async function endedTurn(
   const onlyAsker = openedUnnamed(endedChatTurnRow(items, turnId))
     ? await chat
         .journalReads(sessionId)
-        .then((reads) => reads.onlyAsker(cursor.sequence))
+        .then((reads) => reads.onlyAsker(cursor))
         .catch(() => null)
     : null
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)

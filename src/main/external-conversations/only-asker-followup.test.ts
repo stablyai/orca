@@ -204,7 +204,7 @@ function openChat(agent: string, options: { conversation?: typeof TOPIC; home?: 
     await new Promise((resolve) => setImmediate(resolve))
     return posted
   }
-  return { turn, wake: (text: string, endedAt?: number) => turn(text, undefined, endedAt) }
+  return { reads, turn, wake: (text: string, endedAt?: number) => turn(text, undefined, endedAt) }
 }
 
 describe.each(['pi', 'opencode'])('a turn %s opens by itself', (agent) => {
@@ -218,6 +218,10 @@ describe.each(['pi', 'opencode'])('a turn %s opens by itself', (agent) => {
 
   it.each<[string, Asked]>([
     ['a request typed in Orca', TYPED_IN_ORCA],
+    [
+      'compact instructions typed in Orca',
+      { ...TYPED_IN_ORCA, command: { name: 'compact', instructions: 'Keep the private plan' } }
+    ],
     ['a schedule', { origin: 'automation-run' }],
     ['mail from another agent', mail(false)],
     ['another topic', from(topic(8), 'other-1')]
@@ -239,6 +243,21 @@ describe.each(['pi', 'opencode'])('a turn %s opens by itself', (agent) => {
     await chat.turn('Started.', from(TOPIC, 'maya-1'))
     await chat.turn('Worker finished.', mail(true))
     expect(await chat.wake('Build done.')).toEqual(['7: Build done.'])
+  })
+
+  it('still answers after a compact that says nothing', async () => {
+    const chat = openChat(agent)
+    await chat.turn('Started.', from(TOPIC, 'maya-1'))
+    await chat.turn('Compacted.', { ...TYPED_IN_ORCA, command: { name: 'compact' } })
+    expect(await chat.wake('Build done.')).toEqual(['7: Build done.'])
+  })
+
+  it('names no asker for a turn from before a rewind', async () => {
+    const chat = openChat(agent)
+    await chat.turn('Started.', from(TOPIC, 'maya-1'))
+    const now = { epoch: target.epoch, sequence: Number.MAX_SAFE_INTEGER }
+    expect(await chat.reads.onlyAsker(now)).toEqual(TOPIC)
+    expect(await chat.reads.onlyAsker({ ...now, epoch: 'before-rewind' })).toBeNull()
   })
 
   it('keeps two topics apart', async () => {

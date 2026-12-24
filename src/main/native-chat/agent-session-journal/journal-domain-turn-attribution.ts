@@ -114,13 +114,17 @@ export function readJournalDomainTurnAnswersConversation(
  *  Orca's own continues and reports on that conversation's work ask for nothing new. */
 export function readJournalDomainOnlyAsker(
   scope: JournalSqlScope,
-  through: number
+  through: AgentJournalCursor
 ): JournalConversation | null {
+  // A rewind since then may have dropped a request from elsewhere.
+  if (scope.epoch !== through.epoch) {
+    return null
+  }
   const rows = scope.db.prepare(`SELECT payload_json FROM journal_items
     INDEXED BY journal_items_user_message WHERE session_id=? AND epoch=? AND hidden=0
     AND kind='message' AND message_role='user' AND root=1 AND sequence<=? ORDER BY ordinal DESC`)
   let only: JournalConversation | null = null
-  for (const row of rows.iterate(...scope.prefix, through)) {
+  for (const row of rows.iterate(...scope.prefix, through.sequence)) {
     const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     if (body.kind !== 'message') {
       return null
@@ -133,7 +137,7 @@ export function readJournalDomainOnlyAsker(
       only = asker
     } else if (
       body.origin !== 'restart-continuation' &&
-      body.command?.name !== 'compact' &&
+      !(body.command?.name === 'compact' && !body.command.instructions) &&
       !isConversationReport(body)
     ) {
       return null

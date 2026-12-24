@@ -79,7 +79,7 @@ export type JournalSqlPointRead = {
     | { kind: 'bot-asks'; limit: number }
     | { kind: 'provider-turn-in-namespace'; namespace: string; sinceFence?: number }
     | { kind: 'saved-item-ids'; itemIds: readonly string[] }
-    | { kind: 'only-asker'; through: number }
+    | { kind: 'only-asker'; through: AgentJournalCursor }
     | {
         kind: 'turn-answers-conversation'
         turnId: string
