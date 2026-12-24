@@ -89,9 +89,13 @@ export function createTerminalEphemeralActions(
         }
       })
     },
-    clearNativeChatLaunchPrompt: (tabId) => {
+    clearNativeChatLaunchPrompt: (tabId, expected) => {
       set((s) => {
-        if (!s.nativeChatLaunchPromptByTabId[tabId]) {
+        const current = s.nativeChatLaunchPromptByTabId[tabId]
+        if (
+          !current ||
+          (expected && (current.createdAt !== expected.createdAt || current.text !== expected.text))
+        ) {
           return s
         }
         const next = { ...s.nativeChatLaunchPromptByTabId }
@@ -107,7 +111,7 @@ export function createTerminalEphemeralActions(
         }
       }))
     },
-    markNativeChatLaunchDraftAdopted: (tabId) => {
+    markNativeChatLaunchDraftAdopted: (tabId, scopeKey) => {
       set((s) => {
         const current = s.nativeChatLaunchDraftByTabId[tabId]
         if (!current || current.adopted) {
@@ -116,7 +120,11 @@ export function createTerminalEphemeralActions(
         return {
           nativeChatLaunchDraftByTabId: {
             ...s.nativeChatLaunchDraftByTabId,
-            [tabId]: { ...current, adopted: true }
+            [tabId]: {
+              ...current,
+              adopted: true,
+              ...(scopeKey ? { adoptedByScopeKey: scopeKey } : {})
+            }
           }
         }
       })
@@ -140,9 +148,13 @@ export function createTerminalEphemeralActions(
         }
       })
     },
-    clearNativeChatLaunchDraft: (tabId) => {
+    clearNativeChatLaunchDraft: (tabId, expected) => {
       set((s) => {
-        if (!s.nativeChatLaunchDraftByTabId[tabId]) {
+        const current = s.nativeChatLaunchDraftByTabId[tabId]
+        if (
+          !current ||
+          (expected && (current.createdAt !== expected.createdAt || current.text !== expected.text))
+        ) {
           return s
         }
         const next = { ...s.nativeChatLaunchDraftByTabId }

@@ -26,6 +26,8 @@ import {
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import { classifyNativeChatSend } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import type { NativeChatLaunchDraft } from '../../drafts/native-chat-launch-prompt'
+import { useAppStore } from '../../../../store/index'
 
 vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
   emitNativeChatMessageSent: vi.fn()
@@ -427,17 +429,26 @@ describe('replying to a message from a terminal chat', () => {
     classification: 'chat' | 'command' | 'unknown-token' = 'chat',
     imagePaths: string[] = [],
     inputLine = '',
-    onOptimisticSend?: () => string | undefined
+    onOptimisticSend?: () => string | undefined,
+    options: {
+      agent?: 'codex' | 'copilot'
+      launchDraft?: NativeChatLaunchDraft
+      ownsTabWideLaunchDraft?: boolean
+    } = {}
   ) {
     const hook = renderHook(() =>
       useNativeChatPtyComposerSend({
-        agent: 'codex',
+        agent: options.agent ?? 'codex',
         draft,
         draftScopeKey: ptyScope,
         imageAttachments: imagePaths.map((path) => ({ path })),
         disabled: false,
         isDispatchingSessionOption: false,
-        launchDraftResolved: true,
+        launchSeed: {
+          launchDraft: options.launchDraft ?? null,
+          launchDraftResolved: !options.launchDraft,
+          ownsTabWideLaunchDraft: options.ownsTabWideLaunchDraft ?? false
+        },
         resolveTarget: (): NativeChatResolvedTarget => ({ ptyId: 'pty-1' }),
         readTerminalDraft: () => inputLine,
         onOptimisticSend,
@@ -551,6 +562,196 @@ describe('replying to a message from a terminal chat', () => {
     )
     expect(readNativeChatReplyTarget(ptyScope)?.id).toBe('reply-1')
   })
+
+  const launchDraft: NativeChatLaunchDraft = {
+    tabId: 'tab-1',
+    agent: 'copilot',
+    text: 'seeded launch text',
+    createdAt: 123,
+    adopted: true
+  }
+
+  const storedLaunchDraft = () => useAppStore.getState().nativeChatLaunchDraftByTabId['tab-1']
+
+  it('a sibling pane send keeps the owning pane’s launch draft', async () => {
+    useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend('sibling text', 'chat', [], 'seeded launch text', undefined, {
+      agent: 'copilot',
+      launchDraft,
+      ownsTabWideLaunchDraft: false
+    })
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenCalled()
+    expect(storedLaunchDraft()).toEqual(launchDraft)
+    useAppStore.getState().clearNativeChatLaunchDraft('tab-1')
+  })
+
+  it('a split pane retires its adopted seed once text appended after it is submitted', async () => {
+    useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend(
+      'seeded launch text\nmore text',
+      'chat',
+      [],
+      'seeded launch text',
+      undefined,
+      {
+        agent: 'copilot',
+        launchDraft,
+        ownsTabWideLaunchDraft: false
+      }
+    )
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenLastCalledWith(
+      'pty-1',
+      'seeded launch text\nmore text',
+      expect.anything()
+    )
+    expect(storedLaunchDraft()).toBeUndefined()
+  })
+
+  it('a sibling sending the adopted text plus more does not retire another pane’s seed', async () => {
+    const adoptedElsewhere: NativeChatLaunchDraft = {
+      ...launchDraft,
+      adoptedByScopeKey: 'pane:owner'
+    }
+    useAppStore.getState().seedNativeChatLaunchDraft(adoptedElsewhere)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend(
+      'seeded launch text\nmore text',
+      'chat',
+      [],
+      'seeded launch text\nmore text',
+      undefined,
+      {
+        agent: 'copilot',
+        launchDraft: adoptedElsewhere,
+        ownsTabWideLaunchDraft: false
+      }
+    )
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenLastCalledWith(
+      'pty-1',
+      'seeded launch text\nmore text',
+      expect.anything()
+    )
+    expect(storedLaunchDraft()).toEqual(adoptedElsewhere)
+    useAppStore.getState().clearNativeChatLaunchDraft('tab-1')
+  })
+
+  it('the adopting pane retires its seed when text appended after it is submitted', async () => {
+    const adoptedHere: NativeChatLaunchDraft = { ...launchDraft, adoptedByScopeKey: ptyScope }
+    useAppStore.getState().seedNativeChatLaunchDraft(adoptedHere)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend(
+      'seeded launch text\nmore text',
+      'chat',
+      [],
+      'seeded launch text',
+      undefined,
+      {
+        agent: 'copilot',
+        launchDraft: adoptedHere,
+        ownsTabWideLaunchDraft: false
+      }
+    )
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(storedLaunchDraft()).toBeUndefined()
+  })
+
+  it('a sibling send is not refused by an oversized seed it never adopted', async () => {
+    const oversized: NativeChatLaunchDraft = {
+      ...launchDraft,
+      text: Array.from({ length: 20 }, () => 'seeded launch text').join('\n')
+    }
+    useAppStore.getState().seedNativeChatLaunchDraft(oversized)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    const send = ptySend('sibling text', 'chat', [], 'sibling text', undefined, {
+      agent: 'copilot',
+      launchDraft: oversized,
+      ownsTabWideLaunchDraft: false
+    })
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(runtimeSend.sendNativeChatMessage).toHaveBeenLastCalledWith(
+      'pty-1',
+      'sibling text',
+      expect.anything()
+    )
+    expect(storedLaunchDraft()).toEqual(oversized)
+    useAppStore.getState().clearNativeChatLaunchDraft('tab-1')
+  })
+
+  it('the owning pane retires the launch draft it used only after submitted delivery', async () => {
+    useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
+    let settle: (outcome: 'not-submitted' | 'submitted') => void = () => {}
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: new Promise((resolve) => {
+        settle = resolve
+      })
+    })
+    const send = ptySend('owner text', 'chat', [], 'seeded launch text', undefined, {
+      agent: 'copilot',
+      launchDraft,
+      ownsTabWideLaunchDraft: true
+    })
+    act(() => {
+      send()
+    })
+    expect(storedLaunchDraft()).toEqual(launchDraft)
+    await act(async () => settle('submitted'))
+    expect(storedLaunchDraft()).toBeUndefined()
+  })
+
+  it('an unsubmitted owner send keeps the launch draft until a retry lands', async () => {
+    useAppStore.getState().seedNativeChatLaunchDraft(launchDraft)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'not-submitted'>('not-submitted')
+    })
+    const send = ptySend('seeded launch text', 'chat', [], 'seeded launch text', undefined, {
+      agent: 'copilot',
+      launchDraft,
+      ownsTabWideLaunchDraft: false
+    })
+    act(() => {
+      send()
+    })
+    await act(async () => {})
+    expect(storedLaunchDraft()).toEqual(launchDraft)
+    runtimeSend.sendNativeChatMessage.mockReturnValueOnce({
+      outcome: Promise.resolve<'submitted'>('submitted')
+    })
+    act(() => {
+      send({ text: 'seeded launch text' })
+    })
+    await act(async () => {})
+    expect(storedLaunchDraft()).toBeUndefined()
+  })
 })
 
 describe('sent replies keep no record of the message they answered', () => {
@@ -596,7 +797,7 @@ describe('sent replies keep no record of the message they answered', () => {
         imageAttachments: [],
         disabled: false,
         isDispatchingSessionOption: false,
-        launchDraftResolved: true,
+        launchSeed: { launchDraft: null, launchDraftResolved: true, ownsTabWideLaunchDraft: false },
         resolveTarget: (): NativeChatResolvedTarget => ({ ptyId: 'pty-1' }),
         // An input line too tall to clear: the send stops with "Message not sent".
         readTerminalDraft: () => 'line\n'.repeat(400),

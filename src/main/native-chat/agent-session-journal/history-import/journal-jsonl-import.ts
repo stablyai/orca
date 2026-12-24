@@ -3,6 +3,7 @@ import type * as ids from '../../../../shared/agent-session/journal/agent-sessio
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { nativeChatDecodedMessages } from '../../transcript-decoding/transcript-decoded-line'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { createCopilotTranscriptDecoder } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
@@ -71,6 +72,8 @@ export async function decodeJsonlReplacementItems(input: {
     tracker.identify(line, lineIndex)
   )
   const forkTip = createImportedForkTip()
+  const copilotDecoder =
+    input.transcriptAgent === 'copilot' ? createCopilotTranscriptDecoder() : null
   let lineIndex = 0
   // A Claude file of metadata alone is one nothing was sent in; an undecodable turn still counts.
   let conversation = input.transcriptAgent !== 'claude'
@@ -94,7 +97,7 @@ export async function decodeJsonlReplacementItems(input: {
           return null
         }
         const messages = nativeChatDecodedMessages(
-          TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
+          (copilotDecoder ?? TRANSCRIPT_DECODERS[input.transcriptAgent])(line, fallbackId)
         )
         conversation ||= messages.length > 0 || mayBeClaudeConversationRecord(line)
         messages.forEach((message, position) => {

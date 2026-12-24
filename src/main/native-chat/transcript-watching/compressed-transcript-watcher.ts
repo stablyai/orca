@@ -58,13 +58,14 @@ export async function installCompressedTranscriptWatcher(
   decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
   signal?: AbortSignal,
-  deps: { observeTwinCheck?: (check: () => Promise<void>) => () => void } = {}
+  deps: { observeTwinCheck?: (check: () => Promise<void>) => () => void } = {},
+  createSnapshotDecode?: () => NativeChatLineDecoder
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWsl = isWslTranscriptWatcherPath(filePath)
   const isSsh = Boolean(parseSshTranscriptPath(filePath))
   let [closed, pendingCheck, activePath] = [false, false, filePath]
   let inFlight: Promise<void> | null = null
-  let current = await installTranscriptWatcher(filePath, decode, args, signal)
+  let current = await installTranscriptWatcher(filePath, decode, args, signal, createSnapshotDecode)
   if (signal?.aborted || !current) {
     current?.unsubscribe()
     signal?.throwIfAborted()
@@ -83,7 +84,13 @@ export async function installCompressedTranscriptWatcher(
           ? args.onReplace(m, h, b, lc)
           : args.onInitialSnapshot?.(m, h, b, e, lc)
     }
-    const next = await installTranscriptWatcher(nextPath, decode, nextArgs, abort.signal)
+    const next = await installTranscriptWatcher(
+      nextPath,
+      decode,
+      nextArgs,
+      abort.signal,
+      createSnapshotDecode
+    )
     if (!next || closed) {
       next?.unsubscribe()
       return

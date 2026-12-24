@@ -13,7 +13,10 @@ import {
   readIncrementalTranscriptMessages,
   resetIncrementalTranscriptState
 } from './transcript-incremental-reader'
-import { readNativeChatTranscriptTailFile } from '../transcript-tail-reader'
+import {
+  nativeChatLineDecoderForAgent,
+  readNativeChatTranscriptTailFile
+} from '../transcript-tail-reader'
 import { emitTranscriptUnavailableSnapshot } from './transcript-unavailable-snapshot'
 import { transcriptWatcherPathIsInstallable } from './transcript-watcher-install-probe'
 import { nativeChatTurnLifecycleDecoderForAgent } from '../transcript-decoding/transcript-turn-lifecycle'
@@ -35,7 +38,8 @@ export async function installTranscriptWatcher(
   filePath: string,
   decode: NativeChatLineDecoder,
   args: SubscribeNativeChatTranscriptArgs,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  createSnapshotDecode?: () => NativeChatLineDecoder
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWslPath = isWslTranscriptWatcherPath(filePath)
   const zst = createCompressedFailureGuard(filePath)
@@ -78,9 +82,7 @@ export async function installTranscriptWatcher(
         }
       },
       decodeLifecycle ?? undefined,
-      (nextLifecycle) => {
-        lifecycle = nextLifecycle
-      },
+      (nextLifecycle) => (lifecycle = nextLifecycle),
       gateAbort.signal,
       args.sourceOrder
     )
@@ -90,17 +92,20 @@ export async function installTranscriptWatcher(
   }
 
   async function readSnapshot(limit: number) {
+    // Why: a forward append decoder cannot canonicalize a reverse scan; build a reverse one.
+    const snapshotDecode =
+      createSnapshotDecode?.() ?? nativeChatLineDecoderForAgent(args.agent, 'reverse') ?? decode
+    // Why: a reused decoder carries primed forward dedup state that would discard this scan's answer.
+    snapshotDecode.resetState?.()
     return readNativeChatTranscriptTailFile(
       filePath,
       limit,
-      decode,
+      snapshotDecode,
       false,
       undefined,
       decodeLifecycle,
       gateAbort.signal,
-      (boundary) => {
-        state.boundary = boundary
-      },
+      (boundary) => (state.boundary = boundary),
       args.sourceOrder
     )
   }
@@ -108,13 +113,10 @@ export async function installTranscriptWatcher(
   async function finishSuccessfulDrain(startVersion: TranscriptFileVersion): Promise<void> {
     zst.clear()
     const completedVersion = await readTranscriptFileVersion(filePath, gateAbort.signal)
-    if (transcriptFileVersionChanged(completedVersion, startVersion)) {
-      // Writes racing this drain need another pass even at new EOF; timestamp-only rewrites may replace content.
-      watchedVersion = startVersion
-      pendingReadRequested = true
-    } else {
-      watchedVersion = completedVersion
-    }
+    // Writes racing this drain need another pass even at new EOF; timestamp-only rewrites may replace content.
+    const replaced = transcriptFileVersionChanged(completedVersion, startVersion)
+    watchedVersion = replaced ? startVersion : completedVersion
+    pendingReadRequested ||= replaced
     pendingReadRequested ||= completedVersion.size !== state.offset
     if (closed) {
       return
@@ -160,6 +162,8 @@ export async function installTranscriptWatcher(
       if (!closed) {
         state.offset = state.pendingStart = s.consumedTo
         state.latestTimestamp = s.latestTimestamp ?? Number.NEGATIVE_INFINITY
+        // Why: a reverse snapshot leaves dedup state at its oldest turn; reseed at the boundary.
+        decode.primeFromSnapshot?.(s.messages)
         emit(s)
       }
     }

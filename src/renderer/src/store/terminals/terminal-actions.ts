@@ -45,20 +45,19 @@ export type HostTerminalStop =
   | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
   | { failed: true; stoppedPtyIds: readonly string[] }
 
+type DraftKey<T extends { createdAt: number; text: string }> = Pick<T, 'createdAt' | 'text'>
+
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
   setRecentQuickCommandForGroup: (groupId: string, quickCommandId: string) => void
   claimAutomaticAgentResume: (tabId: string, claim: AutomaticAgentResumeClaim) => void
   seedNativeChatLaunchPrompt: (prompt: NativeChatLaunchPrompt) => void
   markNativeChatLaunchPromptFailed: (tabId: string) => void
-  clearNativeChatLaunchPrompt: (tabId: string) => void
+  clearNativeChatLaunchPrompt: (tabId: string, expected?: DraftKey<NativeChatLaunchPrompt>) => void
   seedNativeChatLaunchDraft: (draft: NativeChatLaunchDraft) => void
-  markNativeChatLaunchDraftAdopted: (tabId: string) => void
-  resolveNativeChatLaunchDraft: (
-    tabId: string,
-    resolution: Pick<NativeChatLaunchDraft, 'createdAt' | 'text'>
-  ) => void
-  clearNativeChatLaunchDraft: (tabId: string) => void
+  markNativeChatLaunchDraftAdopted: (tabId: string, scopeKey?: string) => void
+  resolveNativeChatLaunchDraft: (tabId: string, resolution: DraftKey<NativeChatLaunchDraft>) => void
+  clearNativeChatLaunchDraft: (tabId: string, expected?: DraftKey<NativeChatLaunchDraft>) => void
   markDefaultTerminalTabsApplied: (worktreeId: string) => void
   setHydrationSucceeded: (value: boolean) => void
   consumePendingSnapshot: (ptyId: string) => {

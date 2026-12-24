@@ -80,6 +80,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
+      draftScopeKey,
       agent,
       launchSeed,
       draft,
@@ -253,8 +254,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...ptyCommandRouting,
       draft,
       imageAttachments,
-      launchDraft: launchSeed?.launchDraft,
-      launchDraftResolved: launchSeed?.launchDraftResolved === true,
+      launchSeed,
       classifySend: picker.classifySend,
       onOptimisticSend,
       optimisticSendOutcome,

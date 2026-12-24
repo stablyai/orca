@@ -78,13 +78,14 @@ export function useNativeChatLaunchDraftSignal(args: {
 /** Only the owning pane adopts a seed: into an empty composer, or under the composer's own text for a terminal seed. Resolution clears untouched copies even after ownership ends. */
 export function useNativeChatLaunchDraftAdoption(args: {
   terminalTabId: string
+  draftScopeKey: string
   agent: string
   launchSeed: NativeChatLaunchSeed | undefined
   draft: string
   setDraft: (next: string, options?: { unsaved?: boolean }) => void
   setCaret: (next: number) => void
 }): void {
-  const { terminalTabId, agent, launchSeed, draft, setDraft, setCaret } = args
+  const { terminalTabId, draftScopeKey, agent, launchSeed, draft, setDraft, setCaret } = args
   const launchDraft = launchSeed?.launchDraft
   const launchDraftResolved = launchSeed?.launchDraftResolved === true
   const ownsTabWideLaunchDraft = launchSeed?.ownsTabWideLaunchDraft === true
@@ -108,8 +109,11 @@ export function useNativeChatLaunchDraftAdoption(args: {
         setCaret(withoutTerminalCopy.length)
       }
       // Only the owner or its untouched copy may drop a seed; the owner may not have mirrored it yet.
-      if (ownsTabWideLaunchDraft || holdsUntouchedCopy) {
-        useAppStore.getState().clearNativeChatLaunchDraft(terminalTabId)
+      const adoptedByThisPane =
+        launchDraft.adoptedByScopeKey === undefined ||
+        launchDraft.adoptedByScopeKey === draftScopeKey
+      if (ownsTabWideLaunchDraft || (holdsUntouchedCopy && adoptedByThisPane)) {
+        useAppStore.getState().clearNativeChatLaunchDraft(terminalTabId, launchDraft)
       }
       return
     }
@@ -121,7 +125,7 @@ export function useNativeChatLaunchDraftAdoption(args: {
       return
     }
     // Mark before copying so composer text that declined an Orca seed keeps declining it after clearing.
-    useAppStore.getState().markNativeChatLaunchDraftAdopted(terminalTabId)
+    useAppStore.getState().markNativeChatLaunchDraftAdopted(terminalTabId, draftScopeKey)
     if (draft === '' || draft === launchDraft.replacesText) {
       // Do not persist the untouched copy; after reload its seed can no longer replace the TUI input.
       setDraft(launchDraft.text, { unsaved: true })
@@ -138,6 +142,7 @@ export function useNativeChatLaunchDraftAdoption(args: {
   }, [
     agent,
     draft,
+    draftScopeKey,
     launchDraft,
     launchDraftResolved,
     ownsTabWideLaunchDraft,

@@ -3,13 +3,16 @@ import type { NativeChatLineDecoder } from './transcript-decoded-line'
 import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/native-chat-agent-support'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
-import { decodeCopilotTranscriptLine } from './transcript-line-decoders-copilot'
+import { createCopilotTranscriptDecoder } from './transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from './transcript-line-decoders-grok'
 import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
 import { decodeOmpChatTranscriptLine } from './transcript-line-decoders-omp'
 
 // Keep worker-transcript-capability's agent set in step with these decoders.
-export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineDecoder | null {
+export function nativeChatLineDecoderForAgent(
+  agent: AgentType,
+  scanDirection: 'forward' | 'reverse' = 'forward'
+): NativeChatLineDecoder | null {
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
   if (transcriptAgent === 'claude') {
     return decodeClaudeChatTranscriptLine
@@ -18,7 +21,7 @@ export function nativeChatLineDecoderForAgent(agent: AgentType): NativeChatLineD
     return decodeCodexTranscriptLine
   }
   if (transcriptAgent === 'copilot') {
-    return decodeCopilotTranscriptLine
+    return createCopilotTranscriptDecoder(scanDirection)
   }
   if (transcriptAgent === 'grok') {
     return decodeGrokTranscriptLine
