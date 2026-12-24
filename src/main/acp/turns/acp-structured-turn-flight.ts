@@ -124,7 +124,7 @@ export class AcpTurnFlight {
     this.queueBoundary.clear()
     const entry: AcpInFlightTurn = { send, sent: false }
     this.waiting.add(entry)
-    this.readPoint.steerSent(this.steering.length === 1)
+    this.readPoint.steerSent(this.steering.length === 1, this.ctx.deps.dialect)
     this.send(entry, acpPromptTurnId(send.clientMessageId))
     // Ends the running prompt's held answer if the agent reads this steer at once.
     this.releaseHeldAnswer()

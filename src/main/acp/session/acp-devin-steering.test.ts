@@ -420,3 +420,52 @@ it('gates steering on cognition.ai/midTurnPrompts === true so older Devin CLIs k
     expect(await upgraded.readSteering()).toBe('inject')
   })
 })
+
+it.each(['refusal', 'original failure'])(
+  'keeps the original prompt authoritative until the next step on %s',
+  async (scenario) => {
+    const chat = await openDevinChat({ capabilitiesMeta: MID_TURN_PROMPTS_META })
+    const send = (text: string) => chat.rig.send(text, undefined, { sessionId: chat.sessionId })
+    const original = send('Write a summary.')
+    expect(await original.result).toMatchObject({ ok: true })
+    const first = await chat.request(PROMPT)
+    chat.say('Part one.')
+    chat.endStep()
+    const followUp = send('Make it shorter.')
+    expect(await followUp.result).toMatchObject({ ok: true })
+    const second = await chat.request(PROMPT, 1)
+
+    if (scenario === 'refusal') {
+      chat.agent.fail(second, -32602, 'Follow-up refused')
+      chat.say(' Part two.')
+      chat.agent.reply(first, { stopReason: 'end_turn' })
+    } else {
+      chat.agent.fail(first, -32603, 'Original prompt failed')
+      chat.say('Short summary.')
+      chat.agent.reply(second, { stopReason: 'end_turn' })
+    }
+    await eventually(async () => {
+      expect(chat.rig.host.readStatusSummary(chat.sessionId)?.status).toBe('idle')
+      const history = await chat.rig.host.history({ sessionId: chat.sessionId, direction: 'tail' })
+      if (!history.ok) {
+        throw new Error('history read failed')
+      }
+      const { items, submissions } = history.page
+      const outcomes = items.flatMap(({ body }) => (body.kind === 'turn' ? [body.outcome] : []))
+      if (scenario === 'refusal') {
+        expect(submissions.map((s) => s.dispatchState)).toEqual(['accepted', 'rejected'])
+        expect(outcomes).toEqual(['success'])
+        expect(await chat.drawn()).toContain('Part one. Part two.')
+      } else {
+        expect(outcomes).toEqual(['failure', 'success'])
+      }
+    })
+
+    expect(await send('Continue.').result).toMatchObject({ ok: true })
+    chat.agent.reply(await chat.request(PROMPT, 2), { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(chat.rig.host.readStatusSummary(chat.sessionId)?.status).toBe('idle')
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
+  }
+)
