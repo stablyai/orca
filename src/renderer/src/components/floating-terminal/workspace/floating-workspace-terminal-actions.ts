@@ -22,7 +22,6 @@ import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-t
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import '../shortcuts/floating-workspace-shortcut-policy'
 
 type FloatingWorkspaceTabSwitchMode = 'same-type' | 'all-types' | 'terminal'
 

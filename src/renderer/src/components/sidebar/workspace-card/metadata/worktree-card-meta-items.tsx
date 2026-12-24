@@ -4,7 +4,6 @@ import { AlertCircle, AlertTriangle } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
-import '../activity/worktree-card-empty-inputs'
 import { conflictOperationLabel } from './worktree-conflict-label'
 import { getDirectoryName } from '../controller/worktree-card-model'
 

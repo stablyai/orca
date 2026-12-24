@@ -60,11 +60,6 @@ export function withTeammateHomeName<R extends NamedRecord>(
   return next
 }
 
-/** A teammate's Home title, for a Home row with no chat yet (the chats tree's placeholder). */
-export function teammateHomeTitle(bot: Pick<Bot, 'shares'>, accountId: string): string {
-  return botHomeName(bot, { accountId })
-}
-
 /** Each teammate Home's title by the session its share points at: what a share change is compared
  *  by, and what the chats-tree index keys its cache on. */
 export function teammateHomeTitlesBySession(

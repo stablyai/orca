@@ -48,6 +48,7 @@ function hostDeps() {
       isHostReady: () => ready,
       removalPending: () => false,
       hasHost: () => true,
+      keptDisconnected: () => false,
       connect,
       add: async (): Promise<WslHostAddResult> => ({ ok: true, environmentId: 'unused' })
     }
