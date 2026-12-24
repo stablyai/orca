@@ -48,8 +48,8 @@ export type HomeRowBase = {
   age: string | null
   unread: boolean
   /** Its Needs you count (`mobileBotRowNeedsYou`), from the facts its computer's Bots list counts:
-   *  its asks, its workers', its items and the people asking. The Bots badge sums these, and they sort
-   *  it first. */
+   *  its asks, its workers', its items and the people asking. These
+   *  sort it first. */
   needsYou: number
   activityAt: number
   /** Kept from before its computer went offline: dimmed, and tapping it says so. */
@@ -66,8 +66,12 @@ export type HomeBotRow =
       dot: BotRowStatus | null
       /** What `preview` says, which a usage-limit stop takes the place of while it is quiet. */
       line: BotRowLine | null
+      /** Its own side chats and group chat seats, for how a usage-limit stop is named; absent on a kept row. */
+      chats?: readonly BotRowLineChat[]
       /** `preview` lists what waits on the owner. */
       asking: boolean
+      /** What its line says without that list, for a list that says the asks in words instead. */
+      lineText?: string
       /** Its items in Needs you, as its computer counts them; absent on a kept row. */
       itemsNeedingYou?: number
       /** The people asking it for access; absent on a kept row. */
@@ -82,6 +86,7 @@ export type HomeBotRow =
     })
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
+export const NO_ACCESS_REQUESTS: readonly ConnectorAccessRequest[] = []
 
 /** One home by the host it runs on: a relayed host's worktree id can equal one of the computer's own. */
 export function homeAgentsKey(executionHost: ExecutionHostId, worktreeId: string): string {
@@ -140,13 +145,12 @@ export function botRow(
   },
   t: Translate
 ): HomeBotRow {
-  const accessRequests = asks.access.filter(
-    (request) => request.botId === bot.id && request.expiresAt > now
-  )
-  const othersWork = asks.own?.others
+  const accessRequests =
+    asks.access.length === 0
+      ? NO_ACCESS_REQUESTS
+      : asks.access.filter((request) => request.botId === bot.id && request.expiresAt > now)
   const facts = {
     paused: bot.paused,
-    ...(othersWork ? { othersWork } : {}),
     line: {
       chatSessionId: bot.chatSessionId ?? null,
       chatStartedAt: bot.chatStartedAt,
@@ -159,13 +163,14 @@ export function botRow(
   }
   const rows = readersRows(
     agents.map((entry) => entry.agent),
-    othersWork
+    asks.own?.others
   )
   const line = mobileBotRowLine(facts, rows, now, t)
   const lineAt = line?.kind === 'activity' ? line.at : null
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
+  const lineText = line ? mobileBotRowLineText(line, now, t) : ''
   return {
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
@@ -177,11 +182,12 @@ export function botRow(
     title: bot.name,
     bot,
     dot: homeBotDot(
-      agents.filter(({ agent }) => readersRows([agent], othersWork).length > 0),
+      agents.filter(({ agent }) => readersRows([agent], asks.own?.others).length > 0),
       bot.paused,
       now
     ),
     line,
+    ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
     asking,
     itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
     accessRequests,
@@ -195,9 +201,8 @@ export function botRow(
           },
           t
         )
-      : line
-        ? mobileBotRowLineText(line, now, t)
-        : '',
+      : lineText,
+    ...(asking ? { lineText } : {}),
     age: lineAt === null ? null : formatTimeAgo(lineAt, now, t),
     unread: agents.some((entry) => listedAgentVerdict(entry.agent)?.unread === true),
     needsYou,
@@ -263,7 +268,7 @@ export function keptRows(
       executionHost: place.executionHost,
       hostLabel: place.hostLabel,
       title,
-      // Nothing names the computer on the row, so the line says why it's dimmed.
+      // The row adds its computer's name, so the line says why its picture is dimmed.
       preview: offline ? botsOfflineWord(t) : '',
       age: offline && at > 0 ? formatTimeAgo(at, now, t) : null,
       unread: false,

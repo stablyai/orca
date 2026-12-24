@@ -130,7 +130,19 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    bot.seenPeople[person.userId] = { ...person, lastSeenAt: now }
+    const prev = bot.seenPeople[person.userId]
+    const { seenInDm: incomingDm, ...rest } = person
+    const seenInDm =
+      incomingDm === true || prev?.seenInDm === true
+        ? true
+        : incomingDm === false && !(prev && prev.seenInDm === undefined)
+          ? false
+          : prev?.seenInDm
+    bot.seenPeople[person.userId] = {
+      ...rest,
+      ...(seenInDm !== undefined ? { seenInDm } : {}),
+      lastSeenAt: now
+    }
     if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
       const entries = Object.entries(bot.seenPeople).sort(
         (a, b) => b[1].lastSeenAt - a[1].lastSeenAt
@@ -165,7 +177,12 @@ export class TelegramStateStore {
     const mergedIds = (
       existing ? [...new Set([...existing.messageIds, ...thread.messageIds])] : thread.messageIds
     ).slice(-MAX_MESSAGE_IDS_PER_THREAD)
-    bot.threads[thread.conversationId] = { ...thread, messageIds: mergedIds }
+    const lastHandledMessageId = thread.lastHandledMessageId ?? existing?.lastHandledMessageId
+    bot.threads[thread.conversationId] = {
+      ...thread,
+      messageIds: mergedIds,
+      ...(lastHandledMessageId !== undefined ? { lastHandledMessageId } : {})
+    }
     const entries = Object.entries(bot.threads)
     if (entries.length > MAX_THREADS_PER_BOT) {
       entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt)
@@ -177,7 +194,7 @@ export class TelegramStateStore {
   async addMessageToThread(
     telegramBotId: string,
     conversationId: string,
-    messageId: number,
+    messageId: number | readonly number[],
     now = Date.now()
   ): Promise<void> {
     await this.load()
@@ -185,8 +202,11 @@ export class TelegramStateStore {
     if (!thread) {
       return
     }
-    if (!thread.messageIds.includes(messageId)) {
-      thread.messageIds = [...thread.messageIds, messageId].slice(-MAX_MESSAGE_IDS_PER_THREAD)
+    const added = (Array.isArray(messageId) ? messageId : [messageId]).filter(
+      (id) => !thread.messageIds.includes(id)
+    )
+    if (added.length > 0) {
+      thread.messageIds = [...thread.messageIds, ...added].slice(-MAX_MESSAGE_IDS_PER_THREAD)
     }
     thread.updatedAt = now
     this.schedulePersist()

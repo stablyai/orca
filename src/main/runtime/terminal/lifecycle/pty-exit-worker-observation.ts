@@ -221,6 +221,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       return
     }
     this.retireStatusAfterProvenAgentExit(ptyId)
+    void this.clearAgentTitleAtShell(ptyId)
     this.settleEndedAgentSession(ptyId, {
       error: "The worker's agent exited",
       gone: { reason: 'exited', cause: 'its agent exited; its terminal is still open' },
@@ -288,7 +289,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
           ending.startDecides &&
           (state === 'starting' ||
             state === 'start_unknown' ||
-            (active && this.terminalWorkerRestartResume.isHeld(active.id)))
+            (active && this.terminalWorkerRestartResume.deferAgentExit(active.id)))
         ) {
           return
         }

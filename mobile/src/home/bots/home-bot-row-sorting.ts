@@ -19,7 +19,8 @@ const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 /** One computer's bots' own workers' counts by home worktree id (local or relayed), from Home's worktree read. */
 export function workersByHome(
   info: HostWorktreeInfo | undefined,
-  computer?: { installationId?: string; executionHost?: ExecutionHostId } | string
+  computer?: { installationId?: string; executionHost?: ExecutionHostId } | string,
+  botCount = 1
 ) {
   const ownInstallationId = typeof computer === 'string' ? computer : computer?.installationId
   const executionHost =
@@ -55,7 +56,8 @@ export function workersByHome(
       executionHost === LOCAL_EXECUTION_HOST_ID
         ? [[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]]
         : []
-    )
+    ),
+    botCount
   )
   return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
     const home = homes.get(homeWorktreeId)

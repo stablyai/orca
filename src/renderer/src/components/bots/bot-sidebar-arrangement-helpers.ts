@@ -5,8 +5,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { BotSidebarSortBy } from '../../../../shared/bots/bot-sidebar-view'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
+  getConnectionExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -25,9 +24,7 @@ export const createBotAgentActivitySelector = () =>
       if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) {
         continue
       }
-      const hostId = status.connectionId
-        ? toRuntimeExecutionHostId(status.connectionId)
-        : LOCAL_EXECUTION_HOST_ID
+      const hostId = getConnectionExecutionHostId(status.connectionId)
       const key = `${hostId}\0${status.worktreeId}`
       const prev = latestByHome.get(key) ?? 0
       if (at > prev) {

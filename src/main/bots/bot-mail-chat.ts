@@ -66,6 +66,7 @@ export async function closeMemberChat(
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
   const closed = await closeStructuredAgentSessionChild(member.sessionId, {
+    evictedBy: 'bot-group-member-close',
     runtime,
     skipBotHandover: true
   })

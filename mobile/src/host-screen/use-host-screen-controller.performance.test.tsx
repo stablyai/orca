@@ -93,13 +93,6 @@ vi.mock('../layout/responsive-layout', () => ({
   useResponsiveLayout: () => ({ isWideLayout: true, contentMaxWidth: 960 })
 }))
 
-vi.mock('../hooks/use-active-worktree-scroll', () => ({
-  useActiveWorktreeScroll: () => ({
-    sectionListRef: { current: null },
-    onScrollToIndexFailed: () => {}
-  })
-}))
-
 vi.mock('../components/host-connection/host-protocol-gates-context', () => ({
   useHostProtocolGates: () => ({
     hostCapabilities: activeCapabilities,
@@ -110,11 +103,13 @@ vi.mock('../components/host-connection/host-protocol-gates-context', () => ({
   })
 }))
 
-vi.mock('../transport/connection/client-context', () => ({
-  useRpcClientContext: () => ({
-    getAllClients: () => []
-  })
-}))
+vi.mock('../transport/connection/client-context', () => {
+  const context = {
+    getAllClients: () => [],
+    subscribeAllHosts: () => () => {}
+  }
+  return { useRpcClientContext: () => context }
+})
 
 vi.mock('../transport/connection/host-client-hooks', () => ({
   useHostClient: () => ({ client: activeClient, state: activeConnState }),

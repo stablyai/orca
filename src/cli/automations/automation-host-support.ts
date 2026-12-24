@@ -13,16 +13,20 @@ import { RuntimeClientError } from '../runtime/connection/types'
 const SETUP_CHOICE_HOST_UPDATE_REQUIRED =
   "This host's Orca is too old for --setup on automations. Update Orca on that host, or run the command without --setup."
 
+export async function readAutomationHostCapabilities(client: RuntimeClient) {
+  return (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+}
+
 // Older runtimes silently strip these fields and would run without the requested arguments or setup choice.
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
   fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip' }
-): Promise<void> {
+) {
   const needsExtraAgentArgs = hasExtraAgentArgs(fields.extraAgentArgs)
   if (!needsExtraAgentArgs && fields.setupDecision === undefined) {
     return
   }
-  const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+  const capabilities = await readAutomationHostCapabilities(client)
   if (
     needsExtraAgentArgs &&
     !capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)
@@ -35,4 +39,5 @@ export async function assertAutomationFieldsSupported(
   ) {
     throw new RuntimeClientError('incompatible_runtime', SETUP_CHOICE_HOST_UPDATE_REQUIRED)
   }
+  return capabilities
 }

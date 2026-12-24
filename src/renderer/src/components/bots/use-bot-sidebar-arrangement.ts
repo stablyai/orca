@@ -1,3 +1,5 @@
+import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { dedupeMultiHostBots } from '../../../../shared/bots/bot-sidebar-multi-host'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
@@ -19,7 +21,8 @@ import {
 import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import {
   selectBotStoreInstallationId,
-  selectStampedBotWorktrees,
+  useStampedBotWorktrees,
+  workerStampsFor,
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
@@ -60,6 +63,8 @@ import {
   resolveEffectiveBotSortBy
 } from './bot-sidebar-arrangement-helpers'
 
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
@@ -71,10 +76,11 @@ export type BotHomeWorkersEntry = {
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
+  homes: readonly BotHomeWorkerInput[],
+  botCount: number
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const stampedRows = useAppStore(selectStampedBotWorktrees)
+  const stampedRows = useStampedBotWorktrees(botCount > 0)
   const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
     homes
       .map(({ bot }) => (bot ? (selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '') : ''))
@@ -88,14 +94,11 @@ export function useBotHomeWorkers(
           home,
           childrenByParent,
           bot
-            ? {
-                rows: stampedRows,
-                owner: {
-                  botId: bot.id,
-                  hostId: bot.hostId,
-                  installationId: installationIds[index] || undefined
-                }
-              }
+            ? workerStampsFor(stampedRows, {
+                botId: bot.id,
+                hostId: bot.hostId,
+                installationId: installationIds[index] || undefined
+              })
             : undefined
         ).childWorktrees
     )
@@ -211,20 +214,27 @@ export function useBotSidebarArrangement(
     )
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
-  const ranked = arrangeBotSidebarEntries(
-    withoutPoppedOutBots(
-      withoutSharedBots(
-        filterBotSidebarEntriesByHost(
-          entries.map((entry, index) => ({ ...entry, index })),
-          effectiveVisibleHostIds,
-          isShared
-        ),
-        effectiveView,
-        (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
+  const visible = withoutPoppedOutBots(
+    withoutSharedBots(
+      filterBotSidebarEntriesByHost(
+        entries.map((entry, index) => ({ ...entry, index })),
+        effectiveVisibleHostIds,
+        isShared
       ),
-      canHide ? effectiveView : { ...effectiveView, hidePoppedOutBots: false },
-      (entry) => poppedOutIds?.has(entry.id) === true
+      effectiveView,
+      (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
     ),
+    canHide ? effectiveView : { ...effectiveView, hidePoppedOutBots: false },
+    (entry) => poppedOutIds?.has(entry.id) === true
+  )
+  const keptBots = new Set(
+    dedupeMultiHostBots(
+      visible.flatMap((entry) => (entry.kind === 'bot' ? [entry.bot] : [])),
+      (hostId) => readBotHostState(hostId) === 'live'
+    )
+  )
+  const ranked = arrangeBotSidebarEntries(
+    visible.filter((entry) => entry.kind !== 'bot' || keptBots.has(entry.bot)),
     effectiveView,
     ({ index, ...entry }) => {
       const { own, workers, workerStatuses } = homeWorkers[index]!
