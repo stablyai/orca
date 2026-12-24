@@ -124,7 +124,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     if (pty) {
       const worktreesById = await this.getResolvedWorktreeMap()
       const summary = this.buildPtyTerminalSummary(pty.pty, worktreesById)
-      const preview = await this.visibleSnapshotPreview(pty.pty.ptyId, summary.preview)
+      const preview = await this.paintedReads.preview(pty.pty.ptyId, summary.preview)
       this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
       const agentWait = await this.getTerminalInteractiveWait(handle)
       const recorded = this.paneOfPty(pty.pty)
@@ -145,7 +145,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     const leaf = this.unmountedSleptAgentLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
     const summary = this.buildTerminalSummary(leaf, worktreesById)
     const preview = leaf.ptyId
-      ? await this.visibleSnapshotPreview(leaf.ptyId, summary.preview)
+      ? await this.paintedReads.preview(leaf.ptyId, summary.preview)
       : summary.preview
     this.assertStableReadyGraph(graphEpoch)
     if (leaf.ptyId) {
@@ -190,7 +190,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       const read = this.readPtyTerminal(handle, pty.pty, opts)
       const visibleRead = opts.screen
         ? await this.readRenderedScreen(pty.pty.ptyId, read, opts)
-        : await this.withVisibleSnapshotFallback(pty.pty.ptyId, read, opts, providerSnapshot)
+        : await this.paintedReads.withFallback(pty.pty.ptyId, read, opts, providerSnapshot)
       this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
       return labelTerminalReadSource(visibleRead)
     }
@@ -225,7 +225,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     }
     const visibleRead = opts.screen
       ? await this.readRenderedScreen(leaf.ptyId, read, opts)
-      : await this.withVisibleSnapshotFallback(leaf.ptyId, read, opts, providerSnapshot)
+      : await this.paintedReads.withFallback(leaf.ptyId, read, opts, providerSnapshot)
     this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId)
     return labelTerminalReadSource(visibleRead)
   }
@@ -253,10 +253,10 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     read: RuntimeTerminalRead,
     opts: { limit?: number } = {}
   ): Promise<RuntimeTerminalRead> {
-    const visibleState = await this.readVisibleTerminalState(ptyId)
+    const visibleState = await this.terminalScreens.readVisible(ptyId)
     const projection =
       visibleState ??
-      (await this.readProviderTerminalTailLines(ptyId, opts.limit, { visibleScreenOnly: true }))
+      (await this.paintedReads.readProviderTail(ptyId, opts.limit, { visibleScreenOnly: true }))
     if (projection.lines.length === 0) {
       return { ...read, source: 'screen-unavailable' }
     }

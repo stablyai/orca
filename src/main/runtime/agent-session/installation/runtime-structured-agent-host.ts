@@ -223,7 +223,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           }
         },
         readLiveTerminalScreenLines: (ptyId) =>
-          this.readHeadlessVisibleTerminalState(ptyId).then(
+          this.terminalScreens.readModelVisible(ptyId).then(
             (state) => state?.lines ?? null,
             () => null
           ),
