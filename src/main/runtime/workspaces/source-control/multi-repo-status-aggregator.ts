@@ -188,13 +188,16 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
 async function queryRepoStatus(
   root: StatusCandidate,
   ceilingDir: string,
-  includeStatusTokens = true
+  { includeStatusTokens = true, discoveryOptions }: CollectMultiRepoStatusOptions
 ): Promise<MultiRepoRepositoryStatus> {
   try {
     // A status poll is no user act: a member in a stopped WSL distro reports it, untouched (E9).
     await assertWslUncPathRunning(root.rootPath)
     if (root.member) {
-      await assertStatusMemberCheckout(root.member, !includeStatusTokens)
+      await assertStatusMemberCheckout(
+        root.member,
+        includeStatusTokens ? undefined : (discoveryOptions?.authorizedRoots ?? [])
+      )
     }
     const result = await runProcess({
       program: 'git',
@@ -305,7 +308,7 @@ export async function collectMultiRepoWorkspaceStatus(
         const ceilingDir = candidate.memberId
           ? path.dirname(await safeRealpath(candidate.rootPath))
           : discoveredCeilingDir
-        return queryRepoStatus(candidate, ceilingDir, options.includeStatusTokens)
+        return queryRepoStatus(candidate, ceilingDir, options)
       })
     )
     repositories.push(...batchResults)

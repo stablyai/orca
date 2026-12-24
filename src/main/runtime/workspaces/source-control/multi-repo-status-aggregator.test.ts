@@ -66,6 +66,42 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     expect(await read()).toMatchObject({ upstream: 'base', ahead: 0, upstreamCompared: true })
   })
 
+  it('requires a host grant for separate Git storage when checking a task anchor', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-storage-'))
+    tempDirs.push(root)
+    const workspaceRoot = path.join(root, 'workspace')
+    const sourcePath = path.join(workspaceRoot, 'source')
+    const checkoutPath = path.join(workspaceRoot, 'task')
+    const storage = path.join(root, 'storage')
+    await initGitRepo(sourcePath, 'main', 'file.txt')
+    await execFileAsync('git', ['init', '--separate-git-dir', storage], { cwd: sourcePath })
+    await execFileAsync('git', ['worktree', 'add', '-b', 'topic', checkoutPath], {
+      cwd: sourcePath
+    })
+    const read = async (authorizedRoots: string[]) =>
+      (
+        await collectMultiRepoWorkspaceStatus({
+          workspaceRoot,
+          explicitMembers: [
+            {
+              memberId: 'anchor',
+              kind: 'git',
+              displayName: 'Source',
+              relativePath: 'task',
+              sourcePath,
+              checkoutPath
+            }
+          ],
+          discoveryOptions: { authorizedRoots },
+          discoverNested: false,
+          includeStatusTokens: false
+        })
+      ).repositories[0]
+    const workspace = await fs.realpath(workspaceRoot)
+    expect((await read([workspace]))?.error).toMatch(/outside authorized workspace roots/)
+    expect(await read([workspace, await fs.realpath(storage)])).toMatchObject({ branch: 'topic' })
+  })
+
   it('retains both rename paths without consuming the following porcelain record', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-rename-'))
     tempDirs.push(root)
