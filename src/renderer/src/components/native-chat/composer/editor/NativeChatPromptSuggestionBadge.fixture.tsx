@@ -27,6 +27,7 @@ function Composer({ suggestion }: { suggestion: string }): React.JSX.Element {
           />
           <NativeChatPromptSuggestionBadge
             suggestion={suggestion}
+            direction="auto"
             onAccept={() => insertNativeChatPromptSuggestion(suggestion, inputRef.current)}
           />
         </div>
