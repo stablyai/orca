@@ -7354,6 +7354,7 @@
           "antigravityNoQuotaReported": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額。",
           "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
           "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
+          "antigravityAccountUnconfirmed": "無法取得 Antigravity 用量。Orca 無法確認這份用量屬於哪個帳戶。請重新整理用量後再試一次。",
           "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
           "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
           "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",

@@ -4,7 +4,7 @@ import {
   type SubmissionRejectionFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 function nonemptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
@@ -19,9 +19,9 @@ export function claudeFocusedPlugin(message: Record<string, unknown>): string | 
     return null
   }
   const pane = Array.isArray(message.panes)
-    ? message.panes.find((entry) => isProviderRecord(entry) && entry.id === paneId)
+    ? message.panes.find((entry) => isPlainRecord(entry) && entry.id === paneId)
     : undefined
-  return (isProviderRecord(pane) && nonemptyString(pane.plugin)) || paneId
+  return (isPlainRecord(pane) && nonemptyString(pane.plugin)) || paneId
 }
 
 export class ClaudePluginInputError extends Error {
