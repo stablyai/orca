@@ -168,7 +168,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     addedNodesOverflowed = false
     lastFullDocumentWalkAt = Date.now()
     observeShadowRoots(document)
-    scanner.pruneShadowRoots()
+    scanner.activeShadowRoots()
   }
   const discoverAddedShadowRoots = (): void => {
     if (addedNodesOverflowed) {
@@ -186,7 +186,8 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
         observeShadowRoots(node)
       }
     }
-    scanner.pruneShadowRoots()
+    // Lets the page free removed roots without waiting for a scan.
+    scanner.activeShadowRoots()
   }
   function runDomCheck(): void {
     domCheckTimer = null

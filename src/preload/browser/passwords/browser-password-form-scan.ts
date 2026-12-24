@@ -34,10 +34,8 @@ export type BrowserPasswordFormScanner = {
   noteTypeChange: (input: HTMLInputElement, oldType: string | null) => void
   /** Finds open shadow roots under `node`; returns the ones not seen before. */
   discoverShadowRoots: (node: Node) => ShadowRoot[]
-  /** Holds detached roots only weakly, so the page can free them; re-attached ones are tracked again. */
-  pruneShadowRoots: () => void
   hasAnyInput: () => boolean
-  /** Connected open shadow roots currently tracked by the scanner (prunes detached hosts). */
+  /** Connected open shadow roots known to the scanner; detached ones become weakly held, so the page can free them. */
   activeShadowRoots: () => ShadowRoot[]
   /** True when any connected input toggled away from `type=password` is currently rendered. */
   hasVisibleToggledPassword: () => boolean
@@ -186,27 +184,30 @@ export function createBrowserPasswordFormScanner(
     return found
   }
 
-  const pruneShadowRoots = (): void => {
+  const connectedShadowRoots = (): ShadowRoot[] => {
+    const connected: ShadowRoot[] = []
+    for (const ref of detachedShadowRoots) {
+      const root = ref.deref()
+      if (!root || shadowRoots.has(root)) {
+        detachedShadowRoots.delete(ref)
+      } else if (root.host.isConnected) {
+        // Only discovery tracks it again: marking it seen here would hide roots added inside it meanwhile.
+        connected.push(root)
+      }
+    }
     for (const root of shadowRoots) {
-      if (!root.host.isConnected) {
+      if (root.host.isConnected) {
+        connected.push(root)
+      } else {
         shadowRoots.delete(root)
         detachedShadowRoots.add(new WeakRef(root))
       }
     }
-    for (const ref of detachedShadowRoots) {
-      const root = ref.deref()
-      if (!root || root.host.isConnected) {
-        detachedShadowRoots.delete(ref)
-      }
-      if (root?.host.isConnected) {
-        shadowRoots.add(root)
-      }
-    }
+    return connected
   }
 
   const collectInputs = (): HTMLInputElement[] => {
-    pruneShadowRoots()
-    if (shadowRoots.size === 0) {
+    if (connectedShadowRoots().length === 0) {
       return Array.from(document.querySelectorAll('input'))
     }
     // Why a full walk only with shadow roots: it is the only way to keep composed document order.
@@ -293,15 +294,9 @@ export function createBrowserPasswordFormScanner(
       }
     },
     discoverShadowRoots,
-    pruneShadowRoots,
-    hasAnyInput() {
-      pruneShadowRoots()
-      return shadowRoots.size > 0 || document.querySelector('input') !== null
-    },
-    activeShadowRoots() {
-      pruneShadowRoots()
-      return Array.from(shadowRoots)
-    },
+    hasAnyInput: () =>
+      connectedShadowRoots().length > 0 || document.querySelector('input') !== null,
+    activeShadowRoots: connectedShadowRoots,
     hasVisibleToggledPassword: () => toggledPasswords.hasMatching(isRenderedElement),
     scan() {
       const forms: ScannedPasswordForm[] = []
