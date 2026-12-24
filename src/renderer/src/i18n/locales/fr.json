@@ -24083,7 +24083,7 @@
         "expand": "Afficher l'objectif complet",
         "pause": "Suspendre l'objectif",
         "resume": "Reprendre l'objectif",
-        "pursuing": "Objectif en cours",
+        "pursuing": "Objectif",
         "paused": "Objectif suspendu",
         "blocked": "Objectif bloqué",
         "limited": "Objectif limité",
@@ -24092,7 +24092,7 @@
         "checks_other": "{{count}} vérifications",
         "checks_many": "{{count}} vérifications",
         "last-check": "Dernière vérification de l’objectif",
-        "set": "Objectif défini"
+        "set": "Objectif"
       },
       "fileLinks": {
         "notFound": "Fichier introuvable : {{value0}}",

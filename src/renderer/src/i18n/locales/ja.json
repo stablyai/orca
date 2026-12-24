@@ -23126,14 +23126,14 @@
         "expand": "目標の全文を表示",
         "pause": "目標を一時停止",
         "resume": "目標を再開",
-        "pursuing": "目標に取り組み中",
-        "paused": "一時停止中の目標",
+        "pursuing": "目標",
+        "paused": "目標が一時停止中",
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
         "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
-        "set": "目標を設定済み",
+        "set": "目標",
         "checks_one": "{{count}} 件のチェック"
       },
       "fileLinks": {

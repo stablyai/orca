@@ -176,3 +176,40 @@ it('lists a deleted thread again once its session is resumed in the same pane', 
     }).open
   ).toEqual([[left, 'fix login', 'done']])
 })
+
+it('moves a thread closed while unread to Done after a week, and back if its pane returns', () => {
+  const day = 24 * 60 * 60 * 1000
+  const list = showThreads()
+  const finish = () =>
+    useAppStore
+      .getState()
+      .setAgentStatus(
+        left,
+        { state: 'done', prompt: 'Fix login', agentType: 'claude' },
+        undefined,
+        { updatedAt: BASE_NOW, stateStartedAt: BASE_NOW },
+        { tabId: 'tab', worktreeId },
+        { providerSession: { key: 'session_id', id: 'session-a' } }
+      )
+  const { tabsByWorktree } = useAppStore.getState()
+  const closeTab = () => {
+    useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
+    useAppStore.getState().removeAgentStatus(left)
+  }
+  const done = () => list.history().closed.doneThreads.map((row) => row.paneTitle)
+
+  list.after(() => finish())
+  expect(list.history().threads[0]?.unread).toBe(true)
+  expect(list.after(closeTab)).toEqual({ open: [], closed: ['Fix login'] })
+  list.after(() => vi.advanceTimersByTime(6 * day))
+  expect(done()).toEqual([])
+  expect(list.after(() => vi.advanceTimersByTime(day)).closed).toEqual([])
+  expect(done()).toEqual(['Fix login'])
+
+  const back = list.after(() => {
+    useAppStore.setState({ tabsByWorktree })
+    finish()
+  })
+  expect(back).toEqual({ open: [[left, 'Fix login', 'done']], closed: [] })
+  expect(done()).toEqual([])
+})
