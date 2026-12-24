@@ -31,6 +31,17 @@ export {
   type ProjectSectionSetup
 }
 
+export function isSingleWorkspaceProject<Item>(
+  section: Pick<ProjectSectionEntry<Item>, 'workspaceCount' | 'activityItems'>,
+  displayed: readonly Item[]
+): boolean {
+  return (
+    section.workspaceCount === 1 &&
+    displayed.length === 1 &&
+    displayed[0] === section.activityItems?.[0]
+  )
+}
+
 /** Actual membership, independent of where a lineage occurrence is displayed. */
 export function buildProjectOwnershipIndex<Item, R extends ProjectSectionRepo>(args: {
   items: readonly Item[]
@@ -102,6 +113,7 @@ export function buildProjectSections<
   R extends ProjectSectionRepo
 >(args: {
   items: readonly Item[]
+  allItems?: readonly Item[]
   repoIdOf: (item: Item) => string
   displayRepoIdOf?: (item: Item) => string
   repoMap: ReadonlyMap<string, R>
@@ -148,6 +160,15 @@ export function buildProjectSections<
   } else {
     for (const section of sections.values()) {
       section.activityItems = section.items
+    }
+  }
+  if (args.allItems) {
+    for (const item of args.allItems) {
+      const key = getProjectGroupingForRepo(args.repoIdOf(item), repoMap, projectIndex).key
+      const section = sections.get(key)
+      if (section) {
+        section.workspaceCount = (section.workspaceCount ?? 0) + 1
+      }
     }
   }
   return orderProjectSections(sections, repoMap, args.repoOrder, args.projectOrderBy)

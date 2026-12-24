@@ -32,8 +32,8 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
 import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
-import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
-import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
+import type { HostSectionOption } from '../hosts/host-section-rows'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
@@ -82,14 +82,6 @@ export type SidebarFeedCatalog = {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
   projectGrouping: ProjectSectionModel
-}
-
-export type SidebarFeedRows = {
-  visibleWorktrees: Worktree[]
-  rows: Row[]
-  sectionRows: HostSectionRow[]
-  /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
-  activeRowKeys: ReadonlySet<string>
 }
 
 export type SidebarFeedPlan = {
@@ -264,6 +256,7 @@ export function planSidebarFeedRows(
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
     doneLaneOrder: extras.doneLaneOrder,
+    allWorktrees,
     repoMap,
     repos,
     repoOfWorktree: index.repoOf,

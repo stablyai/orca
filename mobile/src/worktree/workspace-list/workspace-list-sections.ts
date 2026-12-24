@@ -57,6 +57,7 @@ import {
   placeInProjectGroupTree,
   planProjectGroupTree,
   bindGroupFolderRows,
+  isProjectWorkspace,
   type GroupTreePlacement
 } from '../project-sections/project-group-tree-sections'
 import { buildProjectGroupSearchScope, EMPTY_COLLAPSED_GROUPS } from './workspace-list-search'
@@ -86,6 +87,7 @@ export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
 type MobileWorkspacePlanOptions = {
   t: Translate
   worktrees: Worktree[]
+  allHostRows?: readonly Worktree[]
   sortMode: WorkspaceSortBy
   filters: FilterState
   search: string
@@ -101,6 +103,7 @@ type MobileWorkspacePlanOptions = {
 export function buildMobileWorkspacePlan({
   t,
   worktrees,
+  allHostRows = worktrees,
   sortMode,
   filters,
   search,
@@ -200,6 +203,7 @@ export function buildMobileWorkspacePlan({
         ).map((repo) => repo.id)
         const projectSections = buildProjectSections({
           items: folderLane.projectRows,
+          allItems: scopeGroups.length ? allHostRows.filter(isProjectWorkspace) : undefined,
           repoIdOf: (w) => w.repoId,
           displayRepoIdOf: (w) => folderLane.groupingRootOf(w).repoId,
           repoMap,
@@ -208,22 +212,18 @@ export function buildMobileWorkspacePlan({
           repoOrder: projectCatalog.repoOrder,
           projectOrderBy: projectCatalog.projectOrderBy
         })
-        const projectSection = ([
-          key,
-          { label, items, repo }
-        ]: (typeof projectSections)[number]) => {
-          const shown = items.filter((w) => !folderLane.bound.has(w))
-          return {
-            ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
-            ...(shown.length < items.length ? { count: items.length } : {})
-          }
-        }
         const tree = planProjectGroupTree({
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
           narrowed: query.length > 0 || listedFilterIds.length > 0,
-          projectSection,
+          projectSection: ([key, { label, items, repo }]) => {
+            const shown = items.filter((w) => !folderLane.bound.has(w))
+            return {
+              ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
+              ...(shown.length < items.length ? { count: items.length } : {})
+            }
+          },
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))
         })

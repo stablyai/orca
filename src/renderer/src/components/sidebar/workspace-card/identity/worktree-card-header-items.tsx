@@ -69,10 +69,12 @@ export function WorktreeCardRepoChip({
 
 export function WorktreeCardProjectNameBadge({
   repo,
+  label,
   card,
   hasHoverDetails = false
 }: {
   repo: Repo
+  label: string
   card: IdentityBadgeProps['card']
   hasHoverDetails?: boolean
 }): React.JSX.Element {
@@ -95,7 +97,7 @@ export function WorktreeCardProjectNameBadge({
             type="button"
             aria-haspopup="dialog"
             aria-label={t('auto.components.sidebar.WorktreeCard.35ccfe2475', 'Project {{value0}}', {
-              value0: repo.displayName
+              value0: label
             })}
             data-worktree-card-project-name=""
             data-worktree-card-identity-indicator=""
@@ -124,7 +126,7 @@ export function WorktreeCardProjectNameBadge({
             )}
           >
             <span dir="auto" className="min-w-0 truncate">
-              {repo.displayName}
+              {label}
             </span>
           </button>
         </TooltipTrigger>
@@ -138,7 +140,7 @@ export function WorktreeCardProjectNameBadge({
             'hidden'
         )}
       >
-        {repo.displayName}
+        {label}
       </TooltipContent>
     </Tooltip>
   )

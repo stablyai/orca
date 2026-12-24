@@ -1,4 +1,8 @@
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import type { Repo } from '../../repository/repo-types'
 import {
   MAIN_WINDOW_KEY,
@@ -80,22 +84,27 @@ function applyRepoModeMarkers(
   hidePoppedOut: boolean
 ): HostSectionRow[] {
   const result: HostSectionRow[] = []
-  let inPinnedSection = false
   const emittedProjectWindowKeys = new Set<string>()
+  function emitProjectMarker(
+    entry: PoppedProjectWindowEntry,
+    overrides: Parameters<ForeignProjectMarkerContext['buildProjectMarkerRow']>[1]
+  ): void {
+    if (hidePoppedOut || emittedProjectWindowKeys.has(entry.windowKey)) {
+      return
+    }
+    if (hasFilters && !ctx.worktreeRefsByProjectWindow.get(entry.windowKey)?.length) {
+      return
+    }
+    emittedProjectWindowKeys.add(entry.windowKey)
+    result.push(ctx.buildProjectMarkerRow(entry, overrides))
+  }
 
   for (const row of args.rows) {
     if (row.type === 'host-header') {
-      inPinnedSection = false
       result.push(row)
       continue
     }
     if (row.type === 'header') {
-      if (row.key === PINNED_GROUP_KEY) {
-        inPinnedSection = true
-        result.push(row)
-        continue
-      }
-      inPinnedSection = false
       if (!row.repo) {
         result.push(row)
         continue
@@ -140,50 +149,45 @@ function applyRepoModeMarkers(
         })
       }
 
-      if (!hidePoppedOut) {
-        for (const { entry, hostRepo } of popped) {
-          if (emittedProjectWindowKeys.has(entry.windowKey)) {
-            continue
-          }
-          const refs = ctx.worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
-          if (hasFilters && refs.length === 0) {
-            continue
-          }
-          emittedProjectWindowKeys.add(entry.windowKey)
-          result.push(
-            ctx.buildProjectMarkerRow(entry, {
-              repo: hostRepo,
-              label: row.label,
-              projectGroupDepth: row.projectGroupDepth,
-              hostContextLabel:
-                headerHosts.length > 1 ? args.hostLabelById?.get(entry.claim.hostId) : undefined
-            })
-          )
-        }
+      for (const { entry, hostRepo } of popped) {
+        emitProjectMarker(entry, {
+          repo: hostRepo,
+          label: row.label,
+          projectGroupDepth: row.projectGroupDepth,
+          hostContextLabel:
+            headerHosts.length > 1 ? args.hostLabelById?.get(entry.claim.hostId) : undefined
+        })
       }
       continue
     }
 
     if (row.type === 'item') {
+      if (row.inlineProjectName !== undefined) {
+        const hostId = getWorktreeExecutionHostId(row.worktree, row.repo)
+        const entry = ctx.foreignProjectById.get(projectIdentityOf(hostId, row.worktree.repoId))
+        if (entry) {
+          emitProjectMarker(entry, {
+            repo: row.repo,
+            label: row.inlineProjectName,
+            projectGroupDepth: row.groupDepth,
+            hostContextLabel: row.hostContextLabel
+          })
+        }
+      }
       // Pinned occurrences remain visible as workspace marker rows even when their project is popped out.
-      if (!inPinnedSection && ctx.isOwnedByForeignProject(row)) {
+      if (row.sectionKey !== PINNED_GROUP_KEY && ctx.isOwnedByForeignProject(row)) {
         continue
       }
       result.push(row)
       continue
     }
 
-    if (row.type === 'imported-worktrees-card' && row.placement === 'repo-group') {
-      const hostId = getRepoExecutionHostId(row.repo)
-      if (ctx.foreignProjectById.has(projectIdentityOf(hostId, row.repo.id))) {
-        continue
-      }
-    } else if (row.type === 'new-external-worktrees-inbox') {
-      const hostId = getRepoExecutionHostId(row.repo)
-      if (ctx.foreignProjectById.has(projectIdentityOf(hostId, row.repo.id))) {
-        continue
-      }
-    } else if (row.type === 'pending-creation' && row.repo) {
+    if (
+      ((row.type === 'imported-worktrees-card' && row.placement === 'repo-group') ||
+        row.type === 'new-external-worktrees-inbox' ||
+        row.type === 'pending-creation') &&
+      row.repo
+    ) {
       const hostId = getRepoExecutionHostId(row.repo)
       if (ctx.foreignProjectById.has(projectIdentityOf(hostId, row.repo.id))) {
         continue
