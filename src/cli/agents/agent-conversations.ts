@@ -1,3 +1,4 @@
+import { writeVisibleDialogueFiles, type VisibleDialogueSnapshot } from './visible-dialogue-file'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -60,6 +61,19 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
     printResult(result, json, formatAgentShow)
+  },
+  'agent export-dialogue': async ({ flags, client, json }) => {
+    const output = getRequiredStringFlag(flags, 'output')
+    const response = await client.call<VisibleDialogueSnapshot>('agent.exportDialogue', {
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
+    })
+    const result = await writeVisibleDialogueFiles(output, response.result)
+    printResult(
+      { ...response, result },
+      json,
+      () =>
+        `Saved ${result.visible_count} visible messages. Review locally before indexing. SHA-256: ${result.file_sha256}`
+    )
   },
   'agent read': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')

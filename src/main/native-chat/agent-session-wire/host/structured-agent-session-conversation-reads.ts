@@ -30,6 +30,7 @@ import {
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
+import { readPiDialogueSnapshot } from '../publication/history/read-pi-dialogue-snapshot'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
 import {
   quitKeepsStartingStructuredAgent,
@@ -138,6 +139,12 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       return page
     },
 
+    visibleDialogueSnapshot: async (id: string) =>
+      readPiDialogueSnapshot(
+        id,
+        await journalOf(id),
+        () => context().deps.store.getRecord(id)?.providerHandleChain ?? []
+      ),
     readModelCatalog,
     attentionReads: {
       workspace: async (

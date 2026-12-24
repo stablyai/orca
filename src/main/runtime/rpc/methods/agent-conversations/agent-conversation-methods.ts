@@ -19,6 +19,10 @@ import {
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
+import { requireInstalledStructuredHost } from '../structured-sessions/creation/structured-agent-session-gate'
+import { resolveLineageRunningSession } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { AgentConversationRefusal } from '../../../agent-conversations/agent-conversation-refusal'
+import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
 
@@ -62,6 +66,55 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult> =>
       readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
+  }),
+  defineMethod({
+    name: 'agent.exportDialogue',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentShowParams,
+    handler: async ({ id }, ctx) => {
+      if (
+        ctx.caller?.kind !== 'local-cli' ||
+        (ctx.callerScope && ctx.callerScope.kind !== 'owner')
+      ) {
+        throw new AgentConversationRefusal(
+          CODES.unavailable,
+          'Dialogue export requires the local owner CLI.'
+        )
+      }
+      const resolved = await resolveAgentConversation(ctx.runtime, id)
+      const unavailable = () =>
+        new AgentConversationRefusal(
+          CODES.unavailable,
+          'Full dialogue export requires an exact, unchanged Pi conversation with a saved provider binding.'
+        )
+      if (resolved.kind !== 'chat' || resolved.record.provider !== 'pi') {
+        throw unavailable()
+      }
+      const sessionId = resolved.record.sessionId
+      const current = () => {
+        const running = resolveLineageRunningSession(resolved.store, sessionId)
+        return 'sessionId' in running && running.sessionId === sessionId
+      }
+      const providerChain = () => resolved.store.getRecord(sessionId)?.providerHandleChain
+      const chain = providerChain()
+      if (
+        resolved.orcaSessionId !== sessionId ||
+        !current() ||
+        !!resolved.store.latestClearedFrom?.(sessionId) ||
+        chain?.at(-1)?.handle.transport !== 'jsonl-rpc' ||
+        chain.at(-1)?.handle.agent !== 'pi'
+      ) {
+        throw unavailable()
+      }
+      const identity = JSON.stringify(chain)
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const snapshot = await host.reads.visibleDialogueSnapshot(sessionId)
+      if (!current() || JSON.stringify(providerChain()) !== identity) {
+        throw unavailable()
+      }
+      return snapshot
+    }
   }),
   defineMethod({
     name: 'agent.send',
