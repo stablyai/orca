@@ -5,7 +5,8 @@ import {
   botGroupTurnEndFields,
   botGroupTurnItems,
   botGroupTurnOperation,
-  isBotGroupMemberSession
+  isBotGroupMemberSession,
+  type BotGroupMessage
 } from '../../shared/bots/bot-group'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../runtime/construction/bot-work-allowed'
@@ -23,6 +24,9 @@ import {
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+import { ownTurnLine } from './bot-group-own-turn-line'
+import { endedReplyOrder, placeGroupReply } from './bot-group-reply-place'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -134,8 +138,11 @@ export async function resumeBotGroupReplies(
 async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promise<boolean> {
   let afterOrder = 0
   let failed = false
+  const lost = fromWakes ? groups.store.unplacedTurns() : []
   while (current(groups)) {
-    const intents = groups.store.pendingReplyIntents(afterOrder, fromWakes)
+    const intents = lost.length
+      ? lost.splice(0)
+      : groups.store.pendingReplyIntents(afterOrder, fromWakes)
     if (!intents.length) {
       return failed
     }
@@ -220,9 +227,14 @@ async function settleReply(
       : null
   // A person post that joined a turn a person's post opened takes its reply from there on.
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
-  const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
+  const answered = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
+  // A turn the member started by itself is an operation of its own, on a line saved with its reply.
+  const own = ended ? await ownTurnLine(groups, sessionId, snapshot, ended.itemId, takesOver) : null
+  const operationId = answered ?? ended?.itemId
   // Found by its operation, however far back in the room its post is.
-  const message = operationId ? groups.store.operationMessage(operationId) : null
+  const message = operationId
+    ? (groups.store.operationMessage(operationId) ?? (answered ? null : own))
+    : null
   const turn = message?.turns.find(
     (candidate) => candidate.operationId === operationId && candidate.sessionId === sessionId
   )
@@ -234,8 +246,7 @@ async function settleReply(
     message.groupId !== groupId ||
     message.threadId !== threadId ||
     turn.revoked ||
-    (owner && owner.member.botId !== turn.botId) ||
-    (wakeOperation && !message.mailFollowUp)
+    (owner && owner.member.botId !== turn.botId)
   ) {
     return
   }
@@ -246,38 +257,30 @@ async function settleReply(
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
-  const anchor =
-    finished && message.mailFollowUp
-      ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, isCurrent)
-      : undefined
-  if (!isCurrent()) {
-    return
-  }
-  const place =
-    anchor === undefined
-      ? null
-      : { after: Math.max(message.sequence, anchor), reply: at, tie: reply }
-  const nextReply = finished?.text ?? null
-  let changed = false
-  groups.store.transaction(() => {
-    changed =
-      settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
+  // An end only its journal knows goes by its time; a noted one goes where the room was then.
+  const anchor = wakeOperation
+    ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, isCurrent)
+    : undefined
+  const result: { changed: boolean; message?: BotGroupMessage } = { changed: false }
+  const settle = (): void => {
+    if (own && !groups.store.operationMessage(ended.itemId)) {
+      groups.store.append(own)
+    }
+    result.changed = settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver)
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
-    if (!source || !currentTurn) {
+    if (!source || !currentTurn || !endsHere) {
       return
     }
-    if (!endsHere) {
-      return
-    }
-    if (place && wakeOperation) {
-      // Rollback reads this same intent by its native turn after the settled wake is gone.
-      const promoted = { ...intent, after: place.after, endedAt: at }
-      groups.store.reserveReplyIntent(promoted, ended.turnId)
-    }
+    result.message = source
+    // A quiet end shows no words, so it stays with its post.
+    const place =
+      finished || ended.outcome !== 'success' || currentTurn.answer !== undefined
+        ? endedReplyOrder(groups, intent, source, { turnId: ended.turnId, at, anchor })
+        : null
     const nextTurn = {
       ...currentTurn,
-      reply: nextReply,
+      reply: finished?.text ?? null,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
       ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {})
     }
@@ -287,7 +290,7 @@ async function settleReply(
         candidate.operationId === operationId ? nextTurn : candidate
       )
     }
-    if (place && !groups.store.roomReplies.postBotGroupReply(updated, place, finished?.text)) {
+    if (place && !placeGroupReply(groups, updated, nextTurn, place)) {
       return
     }
     if (
@@ -296,18 +299,24 @@ async function settleReply(
       currentTurn.durationMs !== nextTurn.durationMs
     ) {
       groups.store.update(updated)
-      changed = true
+      result.changed = true
     }
     if (finished) {
       const latest = { authorName: turn.botName, text: finished.text, at }
-      changed =
-        groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || changed
+      groups.store.setLatest(groupId, latest, place ?? { after, reply })
+    }
+    result.changed ||= place !== null
+  }
+  // In the room's queue: a post being sent fixes what its members read before it is saved.
+  await runKeyedSerializedOperation(groups.queues, groupId, async () => {
+    if (isCurrent()) {
+      groups.store.transaction(settle)
     }
   })
-  if (changed) {
+  if (result.changed) {
     groups.changed(groupId)
   }
-  if (finished) {
-    await handOffGroupMentions(groups, message, turn, finished, isCurrent)
+  if (finished && result.message) {
+    await handOffGroupMentions(groups, result.message, turn, finished, isCurrent)
   }
 }

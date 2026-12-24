@@ -1,15 +1,53 @@
 import { setImmediate } from 'node:timers/promises'
 import type { BotGroupReplyRange } from '../../../../../shared/bots/bot-group-command-schemas'
 import {
+  BotGroupQuestionSchema,
   BotGroupTurnSchema,
   type BotGroupMessage,
   type BotGroupPostedReply,
-  type BotGroupReplyOrder
+  type BotGroupReplyOrder,
+  type BotGroupTurn
 } from '../../../../../shared/bots/bot-group-schema'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 
 const DETACHED_REPLY_LIMIT = 40
 const FULL_WAKE_RECORD_LIMIT = 32 * 1024
+const POSTED_REPLIES = `bot_group_posted_replies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
+      message_id TEXT NOT NULL,
+      group_id TEXT NOT NULL, thread_id TEXT NOT NULL, after_sequence INTEGER NOT NULL,
+      reply_order INTEGER NOT NULL, turn_excerpt TEXT, reply_tie INTEGER, question TEXT)`
+
+/** Older builds kept one reply per message; several members can answer one post. Row ids and their
+ *  counter stay, since clients page by them. */
+function allowSeveralRepliesPerMessage({ db }: OrchestrationDbConnection): void {
+  const onePerMessage = db
+    .prepare(`SELECT 1 FROM pragma_index_list('bot_group_posted_replies') i
+      JOIN pragma_index_info(i.name) c WHERE i."unique" = 1 AND c.name = 'message_id'`)
+    .get()
+  if (!onePerMessage) {
+    return
+  }
+  const columns =
+    'id, operation_id, message_id, group_id, thread_id, after_sequence, reply_order, turn_excerpt, reply_tie'
+  db.exec('SAVEPOINT several_replies')
+  try {
+    // The trigger names the table, so a rename would carry it along; it is created again below.
+    db.exec(`DROP TRIGGER IF EXISTS bot_group_messages_drop_posted_reply;
+      ALTER TABLE bot_group_posted_replies RENAME TO bot_group_posted_replies_previous;
+      CREATE TABLE ${POSTED_REPLIES};
+      INSERT INTO bot_group_posted_replies(${columns}) SELECT ${columns} FROM bot_group_posted_replies_previous;
+      DELETE FROM sqlite_sequence WHERE name = 'bot_group_posted_replies';
+      INSERT INTO sqlite_sequence(name, seq)
+        SELECT 'bot_group_posted_replies', seq FROM sqlite_sequence WHERE name = 'bot_group_posted_replies_previous';
+      DROP TABLE bot_group_posted_replies_previous;
+      RELEASE several_replies;`)
+  } catch (error) {
+    db.exec('ROLLBACK TO several_replies; RELEASE several_replies')
+    throw error
+  }
+}
+
 export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): void {
   const legacy = db
     .prepare(`SELECT 1 FROM pragma_table_info('bot_group_mail_reply_wakes')
@@ -33,15 +71,21 @@ export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): vo
       throw error
     }
   }
+  db.exec(`CREATE TABLE IF NOT EXISTS ${POSTED_REPLIES}`)
+  const present = db.prepare("SELECT name FROM pragma_table_info('bot_group_posted_replies')").all()
+  for (const [name, type] of [
+    ['turn_excerpt', 'TEXT'],
+    ['reply_tie', 'INTEGER']
+  ]) {
+    if (!present.some((column) => column.name === name)) {
+      db.exec(`ALTER TABLE bot_group_posted_replies ADD COLUMN ${name} ${type}`)
+    }
+  }
+  allowSeveralRepliesPerMessage({ db })
   const settled = `json_type(NEW.record, '$.turns[0].reply') IS NOT NULL
     OR json_type(NEW.record, '$.turns[0].error') IS NOT NULL
     OR json_extract(NEW.record, '$.turns[0].revoked') IS 1`
-  db.exec(`CREATE TABLE IF NOT EXISTS bot_group_posted_replies (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
-      message_id TEXT NOT NULL UNIQUE,
-      group_id TEXT NOT NULL, thread_id TEXT NOT NULL, after_sequence INTEGER NOT NULL,
-      reply_order INTEGER NOT NULL, turn_excerpt TEXT, reply_tie INTEGER);
-    CREATE INDEX IF NOT EXISTS bot_group_posted_replies_room
+  db.exec(`CREATE INDEX IF NOT EXISTS bot_group_posted_replies_room
       ON bot_group_posted_replies(group_id, thread_id, after_sequence);
     CREATE INDEX IF NOT EXISTS bot_group_posted_replies_commit
       ON bot_group_posted_replies(group_id, thread_id, id);
@@ -74,38 +118,36 @@ export function ensureBotGroupReplyTables({ db }: OrchestrationDbConnection): vo
         WHERE group_id = NEW.group_id AND thread_id = NEW.thread_id AND created_at >= NEW.created_at AND sequence < NEW.sequence; END;
     CREATE TRIGGER IF NOT EXISTS bot_group_messages_delete_reply_frontier AFTER DELETE ON bot_group_messages
       BEGIN DELETE FROM bot_group_reply_anchor_frontier WHERE sequence = OLD.sequence; END;`)
-  const columns = db.prepare("SELECT name FROM pragma_table_info('bot_group_posted_replies')").all()
-  for (const [name, type] of [
-    ['turn_excerpt', 'TEXT'],
-    ['reply_tie', 'INTEGER']
-  ]) {
-    if (!columns.some((column) => column.name === name)) {
-      db.exec(`ALTER TABLE bot_group_posted_replies ADD COLUMN ${name} ${type}`)
-    }
-  }
   db.exec(`CREATE INDEX IF NOT EXISTS bot_group_posted_replies_tie
-    ON bot_group_posted_replies(reply_tie) WHERE reply_tie IS NOT NULL`)
+    ON bot_group_posted_replies(reply_tie) WHERE reply_tie IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS bot_group_posted_replies_message ON bot_group_posted_replies(message_id)`)
 }
 
+/** Saves where one turn's end stands. Work carried on to a later end moves there, as a new row that
+ *  clients page to; the same end again changes nothing. */
 export function postBotGroupReply(
   this: OrchestrationDbConnection,
   message: BotGroupMessage,
   order: BotGroupReplyOrder,
-  reply = message.turns[0]?.reply
+  turn: BotGroupTurn = message.turns[0]!,
+  question?: BotGroupPostedReply['question']
 ): boolean {
-  const { id, groupId, threadId, turns } = message
+  const { id, groupId, threadId } = message
   const {
     operationId,
     frozenItems: _frozen,
     handedOff: _handoffs,
     mailed: _mailed,
     ...excerpt
-  } = turns[0]!
-  const json = JSON.stringify({ ...excerpt, operationId, reply })
+  } = turn
+  const json = JSON.stringify({ ...excerpt, operationId })
+  this.db
+    .prepare('DELETE FROM bot_group_posted_replies WHERE operation_id = ? AND reply_order < ?')
+    .run(operationId, order.reply)
   const inserted = this.db
     .prepare(`INSERT INTO bot_group_posted_replies
-      (operation_id, message_id, group_id, thread_id, after_sequence, reply_order, turn_excerpt, reply_tie)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+      (operation_id, message_id, group_id, thread_id, after_sequence, reply_order, turn_excerpt, reply_tie, question)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
     .run(
       operationId,
       id,
@@ -114,7 +156,8 @@ export function postBotGroupReply(
       order.after,
       order.reply,
       json,
-      order.tie ?? null
+      order.tie ?? null,
+      question ? JSON.stringify(question) : null
     )
   return Number(inserted.changes) > 0
 }
@@ -125,9 +168,11 @@ function replyWake({ db }: OrchestrationDbConnection, row: Record<string, unknow
   const position = { anchor: Number(row.after_sequence), id: Number(row.id) }
   // Keep oversized frozen journals in SQLite. Their saved reply text still renders after removal.
   const stored = db
-    .prepare(`SELECT CASE WHEN octet_length(m.record) <= ? THEN json_extract(m.record, '$.turns[0]')
+    .prepare(`SELECT CASE WHEN octet_length(m.record) <= ? THEN 
+           (SELECT t.value FROM json_each(m.record, '$.turns') t
+             WHERE json_extract(t.value, '$.operationId') = p.operation_id)
            ELSE coalesce(p.turn_excerpt, json_remove(json_extract(m.record, '$.turns[0]'), '$.frozenItems')) END AS turn,
-           p.turn_excerpt IS NULL AND octet_length(m.record) > ? AS legacy_archive
+           p.question, p.turn_excerpt IS NULL AND octet_length(m.record) > ? AS legacy_archive
       FROM bot_group_posted_replies p JOIN bot_group_messages m ON m.id = p.message_id WHERE p.id = ?`)
     .get(FULL_WAKE_RECORD_LIMIT, FULL_WAKE_RECORD_LIMIT, position.id)
   const raw = stored?.turn
@@ -150,7 +195,11 @@ function replyWake({ db }: OrchestrationDbConnection, row: Record<string, unknow
     tie: row.reply_tie == null ? undefined : Number(row.reply_tie)
   }
   const workerDispatchIds = workers.map((worker) => String(worker.dispatch_id))
-  return { position, reply: { order, turn: { ...visible, workerDispatchIds } } }
+  const question =
+    typeof stored?.question === 'string'
+      ? BotGroupQuestionSchema.safeParse(JSON.parse(stored.question)).data
+      : undefined
+  return { position, reply: { order, question, turn: { ...visible, workerDispatchIds } } }
 }
 
 export function latestBotGroupReplyId(

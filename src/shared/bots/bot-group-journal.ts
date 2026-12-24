@@ -14,7 +14,11 @@ import {
   type GroupJournal
 } from './bot-group-turn-takeovers'
 
-import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
+import {
+  botGroupOrcaContinue,
+  botGroupOwnTurn,
+  indexAnsweredTurns
+} from './bot-group-turn-operations'
 
 export { botGroupSendOperation, type BotGroupTakesOver } from './bot-group-turn-takeovers'
 
@@ -95,7 +99,9 @@ function buildBotGroupJournalIndex(
       openedBy.get(promptKey) ??
       rowTurn ??
       (providerId ? openedBy.get(providerId) : undefined) ??
-      submission?.answeredInTurn?.turnItemId
+      submission?.answeredInTurn?.turnItemId ??
+      // A turn no message opened is its own operation.
+      (items.get(operationId)?.body.kind === 'turn' ? operationId : undefined)
     return { submission, prompt, turnId }
   }
   const continues = snapshot.submissions.filter(botGroupOrcaContinue)
@@ -107,7 +113,9 @@ function buildBotGroupJournalIndex(
   )
   const carriedOn = new Map<string, string[]>()
   const continuationOwners = new Map<string, string>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  const answeredTurns = continues.length
+    ? indexAnsweredTurns(turnAnchors, openers, (id) => botGroupOwnTurn(items.get(id)))
+    : undefined
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)
     const answered = turnId && answeredTurns?.get(turnId)

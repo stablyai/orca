@@ -263,7 +263,8 @@ export function reserveGroupMailTurn(
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
         agent: bot.agent,
         sessionId: member.sessionId,
-        mailbox: true
+        mailbox: true,
+        placed: true
       }
     ]
   })

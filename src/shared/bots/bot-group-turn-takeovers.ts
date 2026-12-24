@@ -54,7 +54,8 @@ export type BotGroupTurnStretch = {
 
 type TurnTakeover = { operationId: string; at: number }
 
-/** The person posts steered into this turn, in row order, when a person's post opened it. Each
+/** The person posts steered into this turn, in row order, when a person's post opened it or
+ *  the agent did by itself. Each
  *  answers from its own row on; the opener keeps the rows before the first. */
 export function turnTakeovers(
   snapshot: Pick<GroupJournal, 'submissions'>,
@@ -63,7 +64,7 @@ export function turnTakeovers(
   opener: AgentJournalSubmission | undefined,
   takesOver: BotGroupTakesOver | undefined
 ): TurnTakeover[] {
-  if (!takesOver || !opener || !takesOver(botGroupSendOperation(opener), 'opener')) {
+  if (!takesOver || (opener && !takesOver(botGroupSendOperation(opener), 'opener'))) {
     return []
   }
   const takeovers: TurnTakeover[] = []
@@ -85,8 +86,8 @@ export function turnTakeovers(
     const at =
       positions.get(promptKey) ??
       (submission.providerItemId &&
-      submission.providerItemId !== opener.providerItemId &&
-      submission.providerItemId !== agentJournalSubmissionKey(opener.clientMessageId)
+      submission.providerItemId !== opener?.providerItemId &&
+      (!opener || submission.providerItemId !== agentJournalSubmissionKey(opener.clientMessageId))
         ? positions.get(submission.providerItemId)
         : undefined)
     if (at !== undefined && !seen.has(operationId)) {

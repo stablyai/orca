@@ -6,6 +6,7 @@ import {
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
 } from '../../shared/bots/bot-group'
+import type { BotGroupPostedReply } from '../../shared/bots/bot-group-schema'
 import { replaceImageReferences } from '../../shared/native-chat/attachments/native-chat-image-reference'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { refusedAsk } from './bot-group-remote-refusal'
@@ -24,7 +25,8 @@ export function remoteAsksFor(
   history: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images' | 'command'>,
-  groupName: string
+  groupName: string,
+  placed: readonly BotGroupPostedReply[] = []
 ): { asks: BotGroupRemoteAsk[]; bodies: Map<string, string> } | null {
   if (!group.remoteMembers?.length) {
     return null
@@ -42,7 +44,7 @@ export function remoteAsksFor(
         { ...ask, state: 'failed', ...refusedAsk(new BotFailureError('groupRemoteCompact', names)) }
       ]
     }
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed))
+    bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed, placed))
     return [ask]
   })
   return { asks, bodies }
@@ -56,13 +58,19 @@ function remoteQuestionBody(
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>
+  completed: ReadonlyMap<string, string>,
+  placed: readonly BotGroupPostedReply[]
 ): string {
+  const visible = remoteVisibleHistory(history, member)
+  const shown = new Set(visible.flatMap(({ turns }) => turns.map((turn) => turn.operationId)))
   const context = maskLocalReferences(
     botGroupContext(
-      remoteVisibleHistory(history, member).map(({ images: _images, ...message }) => message),
+      visible.map(({ images: _images, ...message }) => message),
       completed,
-      { remoteKey: botGroupRemoteKey(member) }
+      { remoteKey: botGroupRemoteKey(member) },
+      undefined,
+      // An answer to a post it may not see stays out.
+      placed.filter(({ turn }) => shown.has(turn.operationId))
     )
   )
   const images = post.images?.length ?? 0

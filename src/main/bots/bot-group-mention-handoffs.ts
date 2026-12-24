@@ -72,7 +72,7 @@ export async function handOffGroupMentions(
       markHandedOff(groups, message.id, turn.operationId, [])
       return []
     }
-    const { turns, contexts } = await reserveGroupTurns(
+    const { turns, contexts, readThrough } = await reserveGroupTurns(
       groups,
       room,
       threadId,
@@ -117,6 +117,7 @@ export async function handOffGroupMentions(
           )
         )
       }
+      groups.store.moveRepliesBelow(stored.at(-1)!, readThrough)
     })
     groups.changed(groupId)
     return stored

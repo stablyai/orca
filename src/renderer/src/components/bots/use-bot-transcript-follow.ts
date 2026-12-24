@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   geometryOf,
@@ -28,6 +28,7 @@ function noCopyText(): null {
  * every scroll write is marked as Orca's own. */
 export function useBotTranscriptFollow({
   rows,
+  revealRow,
   preserveReaderOnViewportResize = false,
   disableReaderAnchor = false,
   ...input
@@ -38,6 +39,8 @@ export function useBotTranscriptFollow({
   preserveReaderOnViewportResize?: boolean
   disableReaderAnchor?: boolean
   rows?: BotGroupTranscriptRows
+  /** Goes to a loaded message whose row is not drawn. */
+  revealRow?: RefObject<((messageId: string) => boolean) | null>
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -138,7 +141,6 @@ export function useBotTranscriptFollow({
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
-  // Group transcripts render every loaded row, so a reply can jump directly to its original.
   const { scrollMessageToTop } = scroll
   const revealMessage = useCallback(
     ({ messageId }: NativeChatRevealMessage, probe: boolean) => {
@@ -148,9 +150,9 @@ export function useBotTranscriptFollow({
       if (row && !probe) {
         scrollMessageToTop(row)
       }
-      return row ? messageId : null
+      return row || (!probe && revealRow?.current?.(messageId)) ? messageId : null
     },
-    [scrollMessageToTop]
+    [revealRow, scrollMessageToTop]
   )
   useNativeChatMessageRevealAnswer(scrollRef, rows ? revealMessage : null)
   // A message drawn or gone makes a reply ask again whether its original is here.

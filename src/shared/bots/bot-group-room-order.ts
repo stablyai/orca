@@ -1,5 +1,5 @@
 import { groupedBy } from '../collections/grouped-by'
-import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
+import type { BotGroupMessage, BotGroupPostedReply, BotGroupQuestion } from './bot-group-schema'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
@@ -30,7 +30,25 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
-export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
+export type BotGroupRoomRow = BotGroupMessage & {
+  detached?: true
+  /** The post a placed answer serves, when something else stands between them. */
+  question?: BotGroupQuestion
+}
+
+/** Drops `question` from an answer that follows it with only the same request's rows in between. */
+function withNeededQuestions(rows: readonly BotGroupRoomRow[]): BotGroupRoomRow[] {
+  let above: string | undefined
+  return rows.map((row) => {
+    if (!row.detached && row.rootRequestId === undefined) {
+      above = row.id
+    } else if ((row.question?.id ?? row.rootRequestId) !== above) {
+      above = undefined
+    }
+    const { question, ...plain } = row
+    return question && question.id === above ? plain : row
+  })
+}
 
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
@@ -73,10 +91,10 @@ export function botGroupRoomTimeline(
     positions.set(sequence, position)
   }
   const repliesAtPosition = groupedBy(placed, ({ order }) => positions.get(order.after))
-  return visible.flatMap((message, index) => {
+  const rows = visible.flatMap((message, index) => {
     const turns = message.turns.filter((turn) => !detached.has(turn.operationId))
     const followUps: BotGroupRoomRow[] = (repliesAtPosition.get(index) ?? []).flatMap(
-      ({ order, turn }) => [
+      ({ order, turn, question }) => [
         {
           id: `reply:${turn.operationId}`,
           groupId: message.groupId,
@@ -86,11 +104,13 @@ export function botGroupRoomTimeline(
           text: '',
           author: { kind: 'bot', id: turn.botId, name: turn.botName },
           turns: [turn],
-          detached: true
+          detached: true,
+          ...(question ? { question } : {})
         },
         ...(handoffs.get(turn.operationId) ?? [])
       ]
     )
     return [turns.length === message.turns.length ? message : { ...message, turns }, ...followUps]
   })
+  return withNeededQuestions(rows)
 }

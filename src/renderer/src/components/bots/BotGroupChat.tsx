@@ -19,6 +19,7 @@ import {
   findBotGroupRoom,
   type BotGroupMessage
 } from '../../../../shared/bots/bot-group'
+import { requestNativeChatMessageReveal } from '../native-chat/composer/reply/native-chat-reply-context'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
@@ -88,7 +89,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, loadEarlierUntil } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -143,8 +144,10 @@ export function BotGroupChat({
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
+  const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
     rows,
+    revealRow,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -219,7 +222,14 @@ export function BotGroupChat({
     [roomScope, group, localBots]
   )
 
-  const { jumpToLatest, scrollMessageToTop } = follow
+  const { jumpToLatest, scrollMessageToTop, scrollRef } = follow
+  const openQuestion = useCallback(
+    (messageId: string) =>
+      loadEarlierUntil(() =>
+        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false })
+      ),
+    [loadEarlierUntil, scrollRef]
+  )
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -321,6 +331,8 @@ export function BotGroupChat({
                       sessions={sessions}
                       onStop={stop}
                       onReply={reply}
+                      onOpenQuestion={openQuestion}
+                      revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />

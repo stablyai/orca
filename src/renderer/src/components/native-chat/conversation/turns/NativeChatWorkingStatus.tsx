@@ -54,6 +54,7 @@ export function NativeChatWorkingStatus({
   expanded = false,
   onToggleExpanded,
   actions,
+  link,
   joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
@@ -65,6 +66,8 @@ export function NativeChatWorkingStatus({
   onToggleExpanded?: () => void
   /** Controls at the line's end. */
   actions?: ReactNode
+  /** What the turn answers: beside the time, or on a line of its own where there is little room. */
+  link?: ReactNode
   /** A work or compaction row sits right below, so the line draws it the small gap under it
    *  (`-mb-2`; the slot estimate agrees). */
   joinsBelow?: boolean
@@ -174,13 +177,24 @@ export function NativeChatWorkingStatus({
   return hasHeader ? (
     <div
       className={cn(
-        '@container/turn grid grid-cols-[minmax(0,1fr)_auto] items-center text-sm',
+        '@container/turn grid items-center text-sm',
+        link ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]',
         joinsBelow && '-mb-2'
       )}
     >
       {line}
+      {link ? (
+        <div className="min-w-0 @[32em]/turn:pl-3 @max-[32em]/turn:col-span-full @max-[32em]/turn:row-start-3 @max-[32em]/turn:pt-1">
+          {link}
+        </div>
+      ) : null}
       {actions ? (
-        <div className="col-start-2 row-start-1 flex items-center gap-1 @[18em]/turn:pl-2">
+        <div
+          className={cn(
+            'row-start-1 flex items-center gap-1 @[18em]/turn:pl-2',
+            link ? 'col-start-3' : 'col-start-2'
+          )}
+        >
           {actions}
         </div>
       ) : null}

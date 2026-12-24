@@ -13,7 +13,9 @@ import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-late
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from './bot-journal-submission.test-fixture'
 
-const journal = vi.hoisted(() => vi.fn())
+const journal = vi.hoisted(() =>
+  vi.fn(async (): Promise<unknown> => ({ snapshot: { items: [], submissions: [] } }))
+)
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -210,7 +212,7 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   lock.resolve()
   await recovery
   expect(store.message('mail:report')?.turns[0].handedOff).toBeUndefined()
-  expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'report' }])
+  expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'wake:report' }])
   journal.mockResolvedValueOnce(end)
   await resumeBotGroupReplies(groups, () => true)
   expect(store.message('mail:report')?.turns[0].handedOff).toEqual(['bot-1'])

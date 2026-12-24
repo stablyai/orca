@@ -43,6 +43,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
+    /** Its end is saved at a place of its own in the room; absent on turns older builds started. */
+    placed: z.literal(true).optional().catch(undefined),
     /** Read from the worker relation, never stored on the message. */
     workerDispatchIds: z.array(z.string()).optional(),
     error: z.string().optional(),
@@ -73,6 +75,11 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
   })
 )
 
+/** The person's post a member's work serves, by its first words. */
+export const BotGroupQuestionSchema = lazyZodSchema(() =>
+  z.object({ id: z.string(), text: z.string() })
+)
+
 export const BotGroupPostedReplySchema = lazyZodSchema(() =>
   z.object({
     order: z.object({
@@ -80,6 +87,7 @@ export const BotGroupPostedReplySchema = lazyZodSchema(() =>
       reply: z.number().int().positive(),
       tie: z.number().int().nonnegative().optional()
     }),
+    question: BotGroupQuestionSchema.optional().catch(undefined),
     turn: BotGroupTurnSchema
   })
 )
@@ -187,6 +195,7 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
 export type BotGroupRemoteAsk = z.infer<typeof BotGroupRemoteAskSchema>
 export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
 export type BotGroupReplyOrder = BotGroupPostedReply['order']
+export type BotGroupQuestion = z.infer<typeof BotGroupQuestionSchema>
 export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>

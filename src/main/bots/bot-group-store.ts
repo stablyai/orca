@@ -32,6 +32,9 @@ type BotGroupStoreBackendKeys =
   | 'storedBotGroupReplyOrder'
   | 'reserveBotGroupReplyIntent'
   | 'listBotGroupReplyIntents'
+  | 'listBotGroupUnplacedTurns'
+  | 'moveBotGroupReplyIntentsBelow'
+  | 'getBotGroupReplyIntentPlace'
   | 'deleteBotGroupReplyIntent'
   | 'listLegacyBotGroups'
   | 'getBotGroup'
@@ -128,6 +131,18 @@ export class BotGroupStore {
 
   pendingReplyIntents(...args: Parameters<BotGroupStoreBackend['listBotGroupReplyIntents']>) {
     return this.backend.listBotGroupReplyIntents(...args)
+  }
+
+  unplacedTurns() {
+    return this.backend.listBotGroupUnplacedTurns()
+  }
+
+  moveRepliesBelow(post: BotGroupMessage, readThrough: number): void {
+    this.backend.moveBotGroupReplyIntentsBelow(post, readThrough)
+  }
+
+  replyIntentPlace(order: number): number {
+    return this.backend.getBotGroupReplyIntentPlace(order)
   }
 
   deleteReplyIntent(order: number): void {

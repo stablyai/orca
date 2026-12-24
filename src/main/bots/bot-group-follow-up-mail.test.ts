@@ -22,7 +22,12 @@ import { startsBotGroupRequest } from '../../shared/bots/bot-group-schema'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 
-const { journal, retryDelay } = vi.hoisted(() => ({ journal: vi.fn(), retryDelay: vi.fn() }))
+const { journal, retryDelay } = vi.hoisted(() => ({
+  journal: vi.fn(async (_query?: unknown): Promise<unknown> => ({
+    snapshot: { items: [], submissions: [] }
+  })),
+  retryDelay: vi.fn()
+}))
 vi.mock('node:timers/promises', async (load) => {
   const timers = await load<typeof Timers>()
   return {
@@ -193,11 +198,7 @@ describe("a room worker's follow-up reports", () => {
     const current = await readBotGroupTranscript(read, null)
     const boundary = current.messages[0]!.sequence
     const snapshot = await read({ beforeSequence: boundary, includeReplies: true })
-    groups.store.roomReplies.postBotGroupReply(
-      wake,
-      { after: wake.sequence, reply: 16 },
-      'Finished 1'
-    )
+    groups.store.roomReplies.postBotGroupReply(wake, { after: wake.sequence, reply: 16 })
     groups.store.update(wake)
     const recent = await readBotGroupTranscript(read, current)
     const earlier = await readBotGroupTranscript(() => Promise.resolve(snapshot), null, boundary)

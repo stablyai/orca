@@ -1,6 +1,12 @@
 // Which group operation a member's turn answers, read from who opened it.
-import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../agent-session/journal/agent-session-journal-types'
+import {
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '../agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
 import {
@@ -39,11 +45,9 @@ export function botGroupTurnOperation(
   takesOver?: BotGroupTakesOver
 ): string | null {
   const opener = turnSubmission(snapshot, turnItemId, anchors)
-  if (!opener) {
-    return null
-  }
+  const opened = opener ? botGroupSendOperation(opener) : null
   if (!takesOver) {
-    return botGroupSendOperation(opener)
+    return opened
   }
   const takeovers = turnTakeovers(
     snapshot,
@@ -52,7 +56,32 @@ export function botGroupTurnOperation(
     opener,
     takesOver
   )
-  return takeovers.at(-1)?.operationId ?? botGroupSendOperation(opener)
+  return takeovers.at(-1)?.operationId ?? opened
+}
+
+/** Whether the agent opened this turn: one a send opened names that send, loaded here or not. */
+export function botGroupOwnTurn(record: AgentJournalRenderItem | undefined): boolean {
+  return (
+    record?.body.kind === 'turn' &&
+    parseAgentJournalItemKey(record.body.userItemId ?? '')?.provider !== 'orca'
+  )
+}
+
+/** Whether no message asked for this turn: the agent opened it, or Orca carries on one it opened. */
+export function startedByItself(snapshot: GroupJournal, turnItemId: string): boolean {
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const turns = [...anchors.keys()]
+  for (let at = turns.lastIndexOf(turnItemId); at >= 0; at--) {
+    const opener = turnSubmission(snapshot, turns[at], anchors)
+    if (!opener) {
+      return botGroupOwnTurn(snapshot.items.find(({ itemId }) => itemId === turns[at]))
+    }
+    const command = isCommandTurn(opener, turns[at])
+    if (command ? turns[at] === turnItemId : !botGroupOrcaContinue(opener)) {
+      return false
+    }
+  }
+  return false
 }
 
 /** The operation this turn answers: its opener's, or the one whose cut answer Orca carries on in it. */
@@ -64,20 +93,25 @@ export function botGroupAnsweredOperation(
   const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
   const opener = turnSubmission(snapshot, turnItemId, anchors)
   return opener && botGroupOrcaContinue(opener) && !isCommandTurn(opener, turnItemId)
-    ? botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
+    ? startedByItself(snapshot, turnItemId)
+      ? null
+      : botGroupLatestOperation(snapshot, turnItemId, takesOver, anchors)
     : botGroupTurnOperation(snapshot, turnItemId, anchors, takesOver)
 }
 
 /** The turn whose operation each turn answers, by `botGroupAnsweredOperation`'s rule, in one pass. */
 export function indexAnsweredTurns(
   anchors: ReadonlyMap<string, string>,
-  openers: ReadonlyMap<string, AgentJournalSubmission>
+  openers: ReadonlyMap<string, AgentJournalSubmission>,
+  ownTurn: (turnId: string) => boolean
 ): ReadonlyMap<string, string> {
   const answeredTurns = new Map<string, string>()
   let answered: string | undefined
   for (const turnId of anchors.keys()) {
     const opener = openers.get(turnId)
     if (!opener) {
+      // A continue after a turn the agent opened carries on no post's answer.
+      answered = ownTurn(turnId) ? undefined : answered
       continue
     }
     const command = isCommandTurn(opener, turnId)
@@ -107,8 +141,11 @@ export function botGroupTurnContinued(
     opener,
     takesOver
   )
-  return opener && takeovers.length
-    ? [botGroupSendOperation(opener), ...takeovers.slice(0, -1).map((taken) => taken.operationId)]
+  return takeovers.length
+    ? [
+        opener ? botGroupSendOperation(opener) : turnItemId,
+        ...takeovers.slice(0, -1).map((taken) => taken.operationId)
+      ]
     : []
 }
 

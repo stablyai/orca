@@ -505,6 +505,7 @@ describe('ended group turn persistence and bounded room reads', () => {
     expect(journal).toHaveBeenCalledWith(
       {
         operationIds: ['op-thread'],
+        itemIds: ['op-thread'],
         throughAnchoredTurns: true,
         anchorsOnly: true,
         withoutToolOutput: true

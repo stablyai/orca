@@ -27,10 +27,11 @@ import {
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   readBotGroupDisplayTurn,
-  type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
+import type { BotGroupQuestion } from '../../../../shared/bots/bot-group-schema'
+import { BotGroupQuestionLink } from './BotGroupQuestionLink'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -50,7 +51,6 @@ import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-gr
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
-import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -59,8 +59,10 @@ type BotGroupTurnProps = {
   groupId?: string
   threadId?: string
   turn: Turn
-  line?: BotGroupMessage
-  detached?: true
+  /** Shown with no post of a person's right above, so a quiet end draws nothing. */
+  ownLine?: boolean
+  question?: BotGroupQuestion
+  onOpenQuestion?: (messageId: string) => void
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -98,8 +100,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   groupId,
   threadId,
   turn,
-  line,
-  detached,
+  ownLine,
+  question,
+  onOpenQuestion,
   journalItems,
   openerKeepsTurn,
   workingElsewhere,
@@ -148,11 +151,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const canHide = Boolean(line || detached)
-  const quiet = useMemo(
-    () => canHide && isQuietBotGroupWake(turn, items, detached),
-    [canHide, turn, items, detached]
-  )
+  const quiet = ownLine === true && isQuietBotGroupWake(turn, items, true)
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
@@ -327,11 +326,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         : noReplyKind === 'continued'
           ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
           : null
-  if (quiet) {
+  if (quiet || (openerKeepsTurn && (!working || workingElsewhere))) {
     return null
-  }
-  if (openerKeepsTurn && (!working || workingElsewhere)) {
-    return line ? <BotGroupPeerRequestLine message={line} /> : null
   }
   return (
     <BotGroupTranscriptOwner
@@ -340,7 +336,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       tabId={tabId}
       isVisible={isVisible}
     >
-      {line ? <BotGroupPeerRequestLine message={line} /> : null}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
@@ -358,6 +353,11 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             expanded={expanded}
             onToggleExpanded={
               lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
+            }
+            link={
+              question && onOpenQuestion ? (
+                <BotGroupQuestionLink question={question} onOpen={onOpenQuestion} />
+              ) : null
             }
             actions={
               <>

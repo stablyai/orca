@@ -195,7 +195,14 @@ it('settles a run from its own turn after a restart, by how that turn ended', as
 
 it('finds a room run by the same derived id', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty room reads only its messages
-  const groups = { store: { roomMessages: () => [] }, runtime: {} } as unknown as BotGroupRuntime
+  const groups = {
+    store: {
+      roomMessages: () => [],
+      reserveReplyOrder: () => 1,
+      roomReplies: { listBotGroupRoomReplyWakes: () => [] }
+    },
+    runtime: {}
+  } as unknown as BotGroupRuntime
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only these fields
   const room = { id: 'room-1', members: [{ botId: 'b1', sessionId: 'chat-1' }] } as BotGroup
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only these fields

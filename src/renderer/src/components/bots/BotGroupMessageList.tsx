@@ -1,8 +1,15 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef
+} from 'react'
 import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
@@ -16,12 +23,13 @@ import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
+import type { BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
-type TimelineMessage = BotGroupMessage & { detached?: true }
+type TimelineMessage = BotGroupRoomRow
 type BotGroupReadingAnchor =
   | { atEnd: true }
   | { atEnd: false; messageId: string; offsetInRow: number }
@@ -49,6 +57,8 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
+  onOpenQuestion,
+  revealRef,
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
@@ -72,6 +82,9 @@ export function BotGroupMessageList({
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
+  onOpenQuestion: (messageId: string) => void
+  /** Scrolls to a loaded message's row, drawn or not; false when it is not loaded. */
+  revealRef: React.Ref<(messageId: string) => boolean>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
@@ -237,6 +250,31 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  useImperativeHandle(
+    revealRef,
+    () => (messageId: string) => {
+      const index = messages.findIndex((message) => message.id === messageId)
+      if (index === -1) {
+        return false
+      }
+      leaveEnd()
+      virtualizer.scrollToIndex(index, { align: 'start' })
+      // Drawn after that scroll, the row itself knows the header it must clear.
+      const settle = (frames: number): void => {
+        const row = scrollRef.current?.querySelector<HTMLElement>(
+          `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+        )
+        if (row) {
+          scrollMessageToTop(row)
+        } else if (frames > 0) {
+          requestAnimationFrame(() => settle(frames - 1))
+        }
+      }
+      requestAnimationFrame(() => settle(30))
+      return true
+    },
+    [leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
+  )
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">
@@ -265,7 +303,7 @@ export function BotGroupMessageList({
                     runtimeContext={roomContext?.runtimeContext ?? null}
                     onScrollMessageToTop={scrollMessageToTop}
                   />
-                ) : message.fromItems && message.turns.length === 1 ? null : (
+                ) : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
                 {message.turns.map((turn) => (
@@ -275,8 +313,11 @@ export function BotGroupMessageList({
                     groupId={groupId}
                     threadId={threadId}
                     turn={turn}
-                    line={message.fromItems && message.turns.length === 1 ? message : undefined}
-                    detached={message.detached}
+                    ownLine={
+                      message.author.kind === 'bot' && !message.requester && !message.answeredBy
+                    }
+                    question={message.question}
+                    onOpenQuestion={onOpenQuestion}
                     tabId={tabId}
                     isVisible={isVisible}
                     files={fileContexts.get(turn.botId) ?? null}

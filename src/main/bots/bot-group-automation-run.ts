@@ -54,7 +54,7 @@ export async function sendBotGroupAutomationRun(
       }
       const { group: room, threadId } = found
       assertBotRunWanted(run)
-      const { turns, contexts } = await reserveGroupTurns(
+      const { turns, contexts, readThrough } = await reserveGroupTurns(
         groups,
         room,
         threadId,
@@ -63,7 +63,7 @@ export async function sendBotGroupAutomationRun(
         () => run?.messageId
       )
       assertBotRunWanted(run)
-      return groups.store.append(
+      const stored = groups.store.append(
         {
           id: randomUUID(),
           groupId: room.id,
@@ -79,6 +79,8 @@ export async function sendBotGroupAutomationRun(
         contexts,
         botGroupMessageSummary
       )
+      groups.store.moveRepliesBelow(stored, readThrough)
+      return stored
     }
   )
   groups.changed(message.groupId)

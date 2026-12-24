@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -62,6 +62,8 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
+  const awaited = useRef<(() => boolean) | null>(null)
+  const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
   const active =
@@ -85,7 +87,10 @@ export function useBotGroupTranscript(
     earlier.current = earlierBotGroupPage(
       readRoom,
       apply,
-      (error) => setError(botErrorText(error)),
+      (error) => {
+        awaited.current = null
+        setError(botErrorText(error))
+      },
       () => !closed
     )
     let request = 0
@@ -117,10 +122,23 @@ export function useBotGroupTranscript(
     )
     return () => {
       closed = true
-      earlier.current = null
+      earlier.current = awaited.current = null
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible, setError])
   const loadEarlier = () => earlier.current?.(active)
-  return { data, apply, loadEarlier }
+  const loadOn = useEffectEvent(() => {
+    if (awaited.current?.() || !active?.hasEarlier) {
+      awaited.current = null
+    } else if (awaited.current) {
+      void loadEarlier()
+    }
+  })
+  useEffect(() => loadOn(), [active, asked])
+  /** Loads earlier pages, each once the last is drawn, until `reached` or the room's start. */
+  const loadEarlierUntil = useCallback((reached: () => boolean) => {
+    awaited.current = reached
+    ask()
+  }, [])
+  return { data, apply, loadEarlier, loadEarlierUntil }
 }

@@ -33457,8 +33457,6 @@
       "whoAnswers": "Wer standardmäßig antwortet",
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
-      "peerFollowedUp": "{{bot}} hat nachgehakt",
-      "peerReadItems": "{{bot}} hat ein Update zu seinen Elementen gelesen",
       "handoffsPaused": "Nach {{count}} Übergaben pausiert. Antworte, um fortzufahren.",
       "peerReplyRead": "{{reader}} hat die Antwort von {{peer}} gelesen",
       "deleteTitle": "{{name}} löschen?",

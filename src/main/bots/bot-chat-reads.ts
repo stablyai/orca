@@ -187,6 +187,8 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
         sessionId,
         {
           operationIds: turns.map((turn) => turn.operationId),
+          // A turn no message opened is named by its own row.
+          itemIds: turns.map((turn) => turn.operationId),
           throughAnchoredTurns: true,
           anchorsOnly: true
         },

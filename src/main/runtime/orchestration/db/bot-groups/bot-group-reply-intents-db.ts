@@ -121,8 +121,20 @@ export function reserveBotGroupReplyIntent(
   const row = this.db
     .prepare(`INSERT INTO bot_group_reply_intents(${INTENT_COLUMNS})
     SELECT ?, ?, ?, ?, ?, ?, ? WHERE ? > 0 OR EXISTS (SELECT 1 FROM bot_group_mail_reply_wakes WHERE session_id = ?)
+      OR EXISTS (SELECT 1 FROM bot_group_operations WHERE operation_id = substr(?, 6))
     ON CONFLICT(session_id, turn_id) DO UPDATE SET turn_id = excluded.turn_id RETURNING ${INTENT_COLUMNS}`)
-    .get(sessionId, turnId, groupId, threadId ?? null, after, reply, endedAt, endedAt, sessionId)
+    .get(
+      sessionId,
+      turnId,
+      groupId,
+      threadId ?? null,
+      after,
+      reply,
+      endedAt,
+      endedAt,
+      sessionId,
+      turnId
+    )
   return row && intentFromRow(row)
 }
 
@@ -142,6 +154,43 @@ export function listBotGroupReplyIntents(
       ORDER BY w.id LIMIT 32`
     : `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
   return this.db.prepare(select).all(afterOrder).map(intentFromRow)
+}
+
+/** Turns among the newest posts whose end was not saved, as a crash between the two leaves them. */
+export function listBotGroupUnplacedTurns(this: OrchestrationDbConnection): BotGroupReplyIntent[] {
+  return this.db
+    .prepare(`SELECT m.group_id, m.sequence AS after_sequence, json_extract(m.record, '$.threadId') AS thread_id,
+        json_extract(t.value, '$.sessionId') AS session_id,
+        'wake:' || json_extract(t.value, '$.operationId') AS turn_id, 0 AS reply_order, 0 AS ended_at
+      FROM (SELECT * FROM bot_group_messages ORDER BY sequence DESC LIMIT 200) m,
+        json_each(m.record, '$.turns') t
+      WHERE json_extract(t.value, '$.placed') IS 1 AND json_type(t.value, '$.reply') IS NULL
+        AND json_type(t.value, '$.error') IS NULL AND json_extract(t.value, '$.revoked') IS NOT 1
+      ORDER BY m.sequence`)
+    .all()
+    .map(intentFromRow)
+}
+
+/** Ends noted after `readThrough` were not in what `post`'s members were sent, so they go below it. */
+export function moveBotGroupReplyIntentsBelow(
+  this: OrchestrationDbConnection,
+  post: { groupId: string; sequence: number },
+  readThrough: number
+): void {
+  this.db
+    .prepare(`UPDATE bot_group_reply_intents SET after_sequence = ?
+      WHERE group_id = ? AND reply_order > ? AND ended_at > 0 AND after_sequence < ?`)
+    .run(post.sequence, post.groupId, readThrough, post.sequence)
+}
+
+export function getBotGroupReplyIntentPlace(
+  this: OrchestrationDbConnection,
+  order: number
+): number {
+  const row = this.db
+    .prepare('SELECT after_sequence FROM bot_group_reply_intents WHERE reply_order = ?')
+    .get(order)
+  return Number(row?.after_sequence ?? 0)
 }
 
 export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order: number): void {

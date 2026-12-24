@@ -82,7 +82,7 @@ export async function sendBotGroupMessage(
       input.text,
       requestedImages
     )
-    const { turns, contexts, history, completed } = await reserveGroupTurns(
+    const { turns, contexts, history, completed, placed, readThrough } = await reserveGroupTurns(
       groups,
       group,
       input.threadId,
@@ -95,7 +95,8 @@ export async function sendBotGroupMessage(
       history,
       completed,
       { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
-      groups.store.get(group.id).name
+      groups.store.get(group.id).name,
+      placed
     )
     const stored = groups.store.append(
       {
@@ -114,6 +115,7 @@ export async function sendBotGroupMessage(
       contexts,
       botGroupMessageSummary
     )
+    groups.store.moveRepliesBelow(stored, readThrough)
     if (input.threadId && !command) {
       titleThread(groups, input.threadId, stored)
     }

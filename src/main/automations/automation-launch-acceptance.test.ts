@@ -218,7 +218,11 @@ function groupRoom(): BotGroupRuntime {
       pendingContext: () => '',
       message: () => posted,
       update: () => {},
-      delivered: () => {}
+      delivered: () => {},
+      roomMessages: () => [],
+      reserveReplyOrder: () => 1,
+      moveRepliesBelow: () => {},
+      roomReplies: { listBotGroupRoomReplyWakes: () => [] }
     }
   } as unknown as BotGroupRuntime
 }
