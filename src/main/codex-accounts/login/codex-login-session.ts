@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import type { WindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
@@ -267,13 +266,12 @@ async function runCodexLoginProcess(
       if (settled) {
         return
       }
-      const code = relayExitCode ?? closeEventCode
       const failure = await resolveCodexLoginCloseError({
         authJsonPath,
         initialSnapshot: initialAuthSnapshot,
-        hasBaseline: hasAuthBaseline,
+        hasBaseline: !wslInfo,
         postAuthKillStarted,
-        code,
+        code: relayExitCode ?? closeEventCode,
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
         output
       })
@@ -287,17 +285,7 @@ async function runCodexLoginProcess(
   })
 }
 
-function createHostLoginSpawn(
-  managedHomePath: string,
-  deviceAuth: boolean,
-  codexCommand: string
-): {
-  command: string
-  args: string[]
-  env: NodeJS.ProcessEnv
-  codexCommand: string
-  interactiveLogin: WindowsHostInteractiveLoginSpawn | null
-} {
+function createHostLoginSpawn(managedHomePath: string, deviceAuth: boolean, codexCommand: string) {
   const loginArgs = deviceAuth ? ['login', '--device-auth'] : ['login']
   // Windows login needs a console to read paste-code and device-auth prompts.
   const interactiveLogin =
