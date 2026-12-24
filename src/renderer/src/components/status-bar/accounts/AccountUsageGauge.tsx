@@ -1,8 +1,6 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -18,7 +16,7 @@ import {
   usedSections
 } from '../usage/usage-headline-sections'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
@@ -26,7 +24,7 @@ import {
   formatScopedUsageTitle,
   formatUsagePercentageLabel
 } from '../usage/usage-percentage-label'
-import { getUsageHealthTone } from '../usage/usage-health-tone'
+import { getUsageHealthTone, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
@@ -106,8 +104,7 @@ export function AccountUsageGauge({
   const intlLocale = useIntlLocale()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
-  const now = useResetCountdownClock(usageResetTimes(reading))
-  const limits = usageAfterReset(reading, now)
+  const { limits } = useUsageAfterReset(reading)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
@@ -117,6 +114,7 @@ export function AccountUsageGauge({
     (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
@@ -188,6 +186,7 @@ export function AccountUsageGauge({
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
+          trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
           usedPercent={headline.window.usedPercent}

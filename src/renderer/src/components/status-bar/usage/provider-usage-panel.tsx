@@ -35,6 +35,7 @@ import {
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
+import { STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
@@ -134,7 +135,11 @@ export function ProviderPanel({
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
   const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
   const dividerClass = inverted ? 'border-background/15' : 'border-border/70'
-  const emptyBarClass = inverted ? 'bg-background/20' : embedded ? 'bg-foreground/10' : 'bg-muted'
+  const emptyBarClass = inverted
+    ? 'bg-background/20'
+    : embedded
+      ? STRONG_USAGE_TRACK_CLASS
+      : 'bg-muted'
 
   if (!p) {
     return (

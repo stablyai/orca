@@ -80,7 +80,8 @@ export function useResetCountdownClock(
   return scheduledNow
 }
 
-const MAX_TIMEOUT_MS = 2_147_483_647
+// Why: a timer pauses during sleep and ignores clock changes, so the time is reread each minute.
+const MAX_RECHECK_MS = 60_000
 
 /** Advance now only when a reset passes, for surfaces that show no countdown. */
 export function useResetExpiryClock(resetTimes: readonly (number | null | undefined)[]): number {
@@ -105,7 +106,7 @@ export function useResetExpiryClock(resetTimes: readonly (number | null | undefi
       }
       const next = times.find((resetAt) => resetAt > now)
       if (next !== undefined) {
-        timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_TIMEOUT_MS))
+        timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_RECHECK_MS))
       }
     }
     wake()
