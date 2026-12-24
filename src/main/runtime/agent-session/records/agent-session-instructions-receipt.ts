@@ -76,10 +76,15 @@ export function recordAgentSessionInstructionsKey(
 export function withOpenedAgentSessionInstructionsKey(
   record: AgentSessionRecord,
   launched: AgentSessionLaunchedInstructions | null | undefined,
-  opened: AgentSessionProviderHandleLink
+  opened: Pick<AgentSessionProviderHandleLink, 'origin'>
 ): AgentSessionRecord {
-  if (!launched || (!launched.rebuilt && opened.origin !== 'created')) {
+  if (!launched) {
     return record
+  }
+  if (!launched.rebuilt && opened.origin !== 'created') {
+    // A compaction can swap in this launch's prompt (Claude, Hermes), so neither is certain.
+    const { openedInstructionsKey, ...rest } = record
+    return openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
   }
   const kept = opened.origin === 'created' ? undefined : record.botContextKeys
   const botContextKeys = launched.botContextKeys
@@ -91,25 +96,40 @@ export function withOpenedAgentSessionInstructionsKey(
       }
     : kept
   const { botContextKeys: _prev, ...rest } = record
-  return { ...rest, instructionsKey: launched.key, ...(botContextKeys ? { botContextKeys } : {}) }
+  return {
+    ...rest,
+    instructionsKey: launched.key,
+    openedInstructionsKey: launched.key,
+    ...(botContextKeys ? { botContextKeys } : {})
+  }
 }
 
 /** A context the record no longer vouches for: the next confirmed start or taken update sets it again. */
 export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): AgentSessionRecord {
-  const { instructionsKey: _dropped, botContextKeys: _droppedContext, ...rest } = record
+  const {
+    instructionsKey: _dropped,
+    openedInstructionsKey: _droppedOpened,
+    botContextKeys: _droppedContext,
+    ...rest
+  } = record
   return rest
 }
 
-/** Compaction drops earlier messages carrying home-file updates; clear only those keys. */
-export function withoutAgentSessionBotContextKeys(
+/** Compaction drops earlier messages, and the updates they carried: the context holds only what its
+ *  own prompt gave it. */
+export function withCompactedAgentSessionContext(
   record: AgentSessionRecord,
   fence?: number
 ): AgentSessionRecord {
-  if (!record.botContextKeys || (fence !== undefined && record.lease.runtimeFence !== fence)) {
+  const { instructionsKey, openedInstructionsKey, botContextKeys } = record
+  if (
+    (!botContextKeys && instructionsKey === openedInstructionsKey) ||
+    (fence !== undefined && record.lease.runtimeFence !== fence)
+  ) {
     return record
   }
-  const { botContextKeys: _dropped, ...rest } = record
-  return rest
+  const { instructionsKey: _instructions, botContextKeys: _context, ...rest } = record
+  return openedInstructionsKey ? { ...rest, instructionsKey: openedInstructionsKey } : rest
 }
 
 /** Merge self-edited home file keys into an already-receipted context. */
