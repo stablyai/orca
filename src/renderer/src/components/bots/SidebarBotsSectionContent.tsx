@@ -1,8 +1,10 @@
 import { FolderMinus } from 'lucide-react'
+import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
-import { BotFolderRow } from './BotFolderRow'
+import { BotFolderRow, BotPinnedHeader } from './BotFolderRow'
 import { BotFolderProvider } from './BotFolderProvider'
+import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './sharing/use-review-folder'
 import React, { useRef, useState } from 'react'
@@ -90,18 +92,14 @@ export function SidebarBotsSectionContent({
   const { primaryBotId, primaryHostId, offlineStripDown } = scoped
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
-  const [creation, setCreation] = useState<'new' | 'import' | null>(null)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
-  const openNewBot = (): void => {
-    setNewMenuOpen(false)
-    setCreation('new')
-  }
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
   const foldersEnabled = !tabScoped
   const listRef = useRef<HTMLDivElement>(null)
+  const creation = useSidebarBotCreation({ order, listRef, setNewMenuOpen })
   const hasEntries = savedEntries.length > 0
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
@@ -158,7 +156,8 @@ export function SidebarBotsSectionContent({
       ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
     { selectedEntries, clearSelection },
-    windowScoped ? allEntries : undefined
+    windowScoped || list.pinned ? allEntries : undefined,
+    list.pinned?.listed
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
@@ -168,7 +167,7 @@ export function SidebarBotsSectionContent({
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
   // The focus watcher catches a newly opened search. An existing empty field leaves the row visible.
-  const busy = Boolean(search.showingResults || newMenuOpen || creation || editingGroup)
+  const busy = Boolean(search.showingResults || newMenuOpen || creation.mode || editingGroup)
   const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   const { reveal, revealId, handleRenameEntry, renameProps } = useBotSidebarRename(
     listRef,
@@ -198,13 +197,12 @@ export function SidebarBotsSectionContent({
       startWithFolder={startWithFolder}
       enabled={foldersEnabled}
       listRef={listRef}
-      layout={list.sharedLayout}
-      shownFolders={layout.folders}
+      list={list}
       order={order}
-      manualRootIds={list.manual ? grouped?.rootIds : undefined}
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
+      onNewBotInFolder={creation.openNewInFolder}
     >
       <div
         data-bot-window-sidebar={windowScoped ? '' : undefined}
@@ -243,8 +241,8 @@ export function SidebarBotsSectionContent({
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
             canCreateGroup={bots.length >= 2}
-            onNewBot={openNewBot}
-            onImport={() => setCreation('import')}
+            onNewBot={creation.openNew}
+            onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
           />
         ) : null}
@@ -271,7 +269,7 @@ export function SidebarBotsSectionContent({
               className={cn(
                 'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
                 fillsWindow && 'flex-1',
-                (rows.length > 0 || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
+                (list.shown || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
                 collapsed && 'hidden'
               )}
             >
@@ -284,10 +282,12 @@ export function SidebarBotsSectionContent({
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
                   )}
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
-                    <SidebarBotsEmptyState onNewBot={openNewBot} />
+                    <SidebarBotsEmptyState onNewBot={creation.openNew} />
                   )}
+                  <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
+                      gapBefore={list.topCount}
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
@@ -313,9 +313,9 @@ export function SidebarBotsSectionContent({
                           )
                         }
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
-                        const dragIndex = canReorder ? index : undefined
+                        const dragIndex = canReorder ? index - list.topCount : undefined
                         const rename = renameProps(entry.id)
-                        const folder = grouped?.byKey.get(entry.id)
+                        const folder = list.folderOf(entry.id)
                         const wrap = (child: React.ReactNode) =>
                           folder ? (
                             <div data-bot-parent-folder={folder.id} className="pl-3">
@@ -348,6 +348,7 @@ export function SidebarBotsSectionContent({
                         }
                         const props = {
                           bot: entry.bot,
+                          asks: list.permissions.get(botRefKey(entry.bot))?.length ?? 0,
                           home: entry.home,
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),
@@ -395,12 +396,13 @@ export function SidebarBotsSectionContent({
             </div>
           </BotsRevealProvider>
         </BotSidebarSearchHost>
-        {creation ? (
+        {creation.mode ? (
           <LazyBotCreationDialog
-            mode={creation}
-            onClose={() => setCreation(null)}
-            onCreated={onOpenBot}
-            onImport={() => setCreation('import')}
+            mode={creation.mode}
+            onClose={creation.close}
+            onOpened={onOpenBot}
+            onCreated={creation.onCreated}
+            onImport={creation.openImport}
           />
         ) : null}
         {editingGroup ? (

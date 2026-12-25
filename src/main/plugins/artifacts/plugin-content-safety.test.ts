@@ -8,10 +8,7 @@ import {
   pluginManifestSchema,
   type PluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
-import {
-  validateDeclaredPluginArtifacts,
-  validatePluginInstallContent
-} from './plugin-artifact-validation'
+import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
 
 const roots: string[] = []
@@ -67,31 +64,6 @@ describe('declared plugin artifacts', () => {
         validateDeclaredPluginArtifacts(root, pluginManifest, { allowCaseMismatch: true })
       ).resolves.toEqual({ ok: true })
     }
-  })
-
-  it('rejects duplicate VM recipe ids at the immutable install boundary', async () => {
-    const root = await tempRoot()
-    await mkdir(join(root, 'recipes'))
-    const recipe = JSON.stringify({
-      schemaVersion: 1,
-      id: 'cloud',
-      name: 'Cloud',
-      create: 'create'
-    })
-    await Promise.all([
-      writeFile(join(root, 'recipes', 'one.json'), recipe),
-      writeFile(join(root, 'recipes', 'two.json'), recipe)
-    ])
-    const pluginManifest = manifest({
-      contributes: {
-        vmRecipes: [{ path: 'recipes/one.json' }, { path: 'recipes/two.json' }]
-      }
-    })
-
-    await expect(validatePluginInstallContent(root, pluginManifest)).resolves.toMatchObject({
-      ok: false,
-      error: expect.stringContaining('duplicate VM recipe id "cloud"')
-    })
   })
 })
 

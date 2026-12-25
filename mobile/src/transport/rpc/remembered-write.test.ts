@@ -50,7 +50,10 @@ function loseReply(restarts: boolean) {
 
 it('gives a lost reply the answer of the write that is still running', async () => {
   const write = loseReply(false)
-  await expect(write.reply).resolves.toMatchObject({ ok: true, result: issue })
+  await expect(write.reply).resolves.toMatchObject({
+    reply: { ok: true, result: issue },
+    recovered: true
+  })
   expect(write.runs()).toBe(1)
 })
 
