@@ -6,7 +6,10 @@ import { agentSessionConversationView } from '../../../../shared/agent-session/l
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/items/bot-item-note'
-import { botMemorySourceLabel, botMemorySourcesOf } from '../../../../shared/bots/bot-memory-source'
+import {
+  botMemorySourceLabel,
+  botMemorySourcesOf
+} from '../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/items/bot-item-waiting-check-back'
 import { BotItemsStore } from '../../../bots/items/bot-items-store'

@@ -16,7 +16,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -26,7 +26,7 @@ import {
   BOT_AGENTS_LISTING_LINKED_SKILLS,
   type BotOwnSkillsView,
   type BotSkillProjectView
-} from '../../../../../shared/bots/bot-skill-projects'
+} from '../../../../../shared/bots/skills/bot-skill-projects'
 import type { BotAgentSkillsFolder } from '../../../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'

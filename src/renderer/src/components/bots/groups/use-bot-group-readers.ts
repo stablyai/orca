@@ -1,7 +1,11 @@
 import { useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
-import { isBotGroupPersonPost } from '../../../../../shared/bots/bot-group-turn-takeovers'
+import type {
+  BotGroup,
+  BotGroupMessage,
+  BotGroupTurn
+} from '../../../../../shared/bots/groups/bot-group'
+import { isBotGroupPersonPost } from '../../../../../shared/bots/groups/bot-group-turn-takeovers'
 
 export type BotGroupReader = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: string[]
