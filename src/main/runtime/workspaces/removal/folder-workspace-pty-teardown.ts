@@ -12,7 +12,8 @@ export type FolderWorkspacePtyTeardownDeps = {
 export async function teardownFolderWorkspacePtys(
   deps: FolderWorkspacePtyTeardownDeps,
   worktreeId: string,
-  connectionId: string | null
+  connectionId: string | null,
+  deferTabRetirement?: (retire: () => Promise<void>) => void
 ): Promise<void> {
   const ptyProvider = deps.getLocalProvider()
   if (!ptyProvider) {
@@ -20,6 +21,7 @@ export async function teardownFolderWorkspacePtys(
   }
   await killAllProcessesForWorktree(worktreeId, {
     runtime: deps.runtime,
+    deferTabRetirement,
     resolvedWorktreeId: worktreeId,
     ...(connectionId ? { resolvedConnectionId: connectionId } : {}),
     localProvider: ptyProvider,
