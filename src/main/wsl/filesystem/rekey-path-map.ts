@@ -2,6 +2,7 @@
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 import {
+  movedFolderInDistro,
   movedFolderPath,
   movedFolderUrl,
   type MovedFolder
@@ -13,6 +14,8 @@ export type RekeyPathMap = {
   owned: OrcadMigrationPathRewriter
   /** A path or file URL that names no owner. */
   bare: (value: string) => string
+  /** A path as the distro names it, for a field that can hold no other host's. */
+  inDistro?: (value: string) => string
 }
 
 /** The distro's `/mnt/<x>` folders as drive paths; a bare path only at or under one of `folders`. */
@@ -101,6 +104,7 @@ export function movedFolderPathMap(folders: readonly MovedFolder[]): RekeyPathMa
           ? value
           : first(value, form === 'url' ? movedFolderUrl : movedFolderPath)
     },
+    inDistro: (value) => first(value, movedFolderInDistro),
     bare: (value) => first(value, /^file:/i.test(value) ? movedFolderUrl : movedFolderPath)
   }
 }

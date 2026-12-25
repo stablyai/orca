@@ -163,7 +163,7 @@ function collectRewrittenWorktreeIds(
 }
 
 /** The worktree id inside an owner key or a host-qualified one; null for any other string. */
-export function bareWorktreeId(value: string): string | null {
+function bareWorktreeId(value: string): string | null {
   const local = `${LOCAL_EXECUTION_HOST_ID}|`
   const unqualified = value.startsWith(local) ? value.slice(local.length) : value
   const key = parseWorkspaceKey(unqualified)

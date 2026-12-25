@@ -33,6 +33,8 @@ export type WslDriveUncRewriteScope = {
 export type WslDriveUncRewriter = {
   /** A path, file URL, worktree id, owner key, host-qualified key, PTY session id or editor id. */
   identity: (value: string) => string
+  /** The start folder of a tab of `worktreeId`, which may be a Linux path. */
+  startFolder?: (worktreeId: string, folder: string) => string
 }
 
 /** Kept as written: the ids a worktree used to have, so stragglers naming them still resolve. */
@@ -82,7 +84,14 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
     }
     return paths.bare(value)
   }
-  return { identity }
+  const { inDistro } = paths
+  return inDistro
+    ? {
+        identity,
+        startFolder: (worktreeId, folder) =>
+          identity(worktreeId) === worktreeId ? folder : inDistro(folder)
+      }
+    : { identity }
 }
 
 /** Two keys of one record that both carry data, and differ, after the re-key. */
@@ -100,20 +109,20 @@ export class WslDriveUncKeyCollisionError extends Error {
  */
 export function rewriteWslDriveUncValue<T>(value: T, rewriter: WslDriveUncRewriter): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rewriteNode maps strings to strings and rebuilds arrays and records in place, so the shape of T is kept.
-  return rewriteNode(value, rewriter.identity, false) as T
+  return rewriteNode(value, rewriter, false) as T
 }
 
-function rewriteNode(value: unknown, map: (value: string) => string, skip: boolean): unknown {
+function rewriteNode(value: unknown, rewriter: WslDriveUncRewriter, skip: boolean): unknown {
   if (skip) {
     return value
   }
   if (typeof value === 'string') {
-    return map(value)
+    return rewriter.identity(value)
   }
   if (Array.isArray(value)) {
     let changed = false
     const next = value.map((item) => {
-      const mapped = rewriteNode(item, map, false)
+      const mapped = rewriteNode(item, rewriter, false)
       changed ||= mapped !== item
       return mapped
     })
@@ -126,8 +135,12 @@ function rewriteNode(value: unknown, map: (value: string) => string, skip: boole
   const entries = new Map<string, { child: unknown; rekeyed: boolean }>()
   for (const [key, child] of Object.entries(value)) {
     const verbatim = WSL_MOVE_FREE_TEXT_KEYS.has(key) || VERBATIM_KEYS.has(key)
-    const nextKey = map(key)
-    const nextChild = rewriteNode(child, map, verbatim)
+    const nextKey = rewriter.identity(key)
+    const nextChild = rewriteNode(
+      key === 'startupCwd' ? withMovedStart(value, child, rewriter) : child,
+      rewriter,
+      verbatim
+    )
     changed ||= nextKey !== key || nextChild !== child
     const rekeyed = nextKey !== key
     const other = entries.get(nextKey)
@@ -144,6 +157,16 @@ function rewriteNode(value: unknown, map: (value: string) => string, skip: boole
   return changed
     ? Object.fromEntries([...entries].map(([key, entry]) => [key, entry.child]))
     : value
+}
+
+/** Left as it was, the tab would open in the old folder. */
+function withMovedStart(tab: object, folder: unknown, rewriter: WslDriveUncRewriter): unknown {
+  return rewriter.startFolder &&
+    typeof folder === 'string' &&
+    'worktreeId' in tab &&
+    typeof tab.worktreeId === 'string'
+    ? rewriter.startFolder(tab.worktreeId, folder)
+    : folder
 }
 
 /** The re-keyed entry wins a tie: it is the one the user's UNC project wrote. */

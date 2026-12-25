@@ -12,6 +12,7 @@ import {
   convertedQuickOpenHistoryScope,
   wslDriveUncRendererKeys
 } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
+import { movedFolderPath } from '../../../shared/wsl-move/moved-folder-path'
 import { rekeyMovedWorktrees } from './moved-worktree-rekey'
 
 describe('rekeyMovedWorktrees', () => {
@@ -24,6 +25,7 @@ describe('rekeyMovedWorktrees', () => {
   // Neighbours that only share a prefix, letters or the Linux path.
   const siblingId = `repo-a::${share('/home/dev/app feature-2')}`
   const otherCaseId = `repo-a::${share('/home/dev/App feature')}`
+  const OTHER_URL = `file://wsl.localhost/${WSL_MOVER_DISTRO}/home/dev/app%20feature-2/x.html`
   const folder = {
     distro: WSL_MOVER_DISTRO,
     from: OLD,
@@ -67,14 +69,9 @@ describe('rekeyMovedWorktrees', () => {
         },
         activeFileIdByWorktree: { [oldId]: editorId(oldId, file) },
         browserUrlHistory: [
-          {
-            url: `file://wsl.localhost/${WSL_MOVER_DISTRO}/home/dev/app%20feature/docs/a%23b.html#top`,
-            normalizedUrl: '',
-            title: '',
-            lastVisitedAt: 0,
-            visitCount: 1
-          }
-        ]
+          `file://wsl.localhost/${WSL_MOVER_DISTRO}/home/dev/app%20feature/docs/a%23b.html#top`,
+          OTHER_URL
+        ].map((url) => ({ url, normalizedUrl: '', title: '', lastVisitedAt: 0, visitCount: 1 }))
       }
     }
   }
@@ -97,9 +94,10 @@ describe('rekeyMovedWorktrees', () => {
     expect(session.activeFileIdByWorktree).toEqual({
       [newId]: editorId(newId, `${NEW}\\src\\a.ts`)
     })
-    expect(session.browserUrlHistory?.[0]?.url).toBe(
-      'file:///C:/orca/app/feature%202/docs/a%23b.html#top'
-    )
+    expect(session.browserUrlHistory?.map(({ url }) => url)).toEqual([
+      'file:///C:/orca/app/feature%202/docs/a%23b.html#top',
+      OTHER_URL
+    ])
     expect(state.worktreeMeta[newId]).toMatchObject({
       displayName: 'feature',
       priorWorktreeIds: [oldId]
@@ -150,6 +148,7 @@ describe('rekeyMovedWorktrees', () => {
       JSON.stringify([newId, 'local', null, `${NEW}\\src\\a.ts`])
     )
     expect(keys.path(share('/home/dev/app feature-2/x'))).toBeNull()
+    expect(movedFolderPath(`//wsl/ubuntu${OLD}/Src`, folder)).toBe('c:/orca/app/feature 2/src')
     expect(keys.path(`${OLD}/x`)).toBeNull()
   })
 })
