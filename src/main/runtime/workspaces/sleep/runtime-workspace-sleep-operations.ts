@@ -1,5 +1,5 @@
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce } from '../../session-tabs/chat/structured-session-tab-restoration'
+import { RuntimeStructuredSessionTabs } from '../../session-tabs/chat/runtime-structured-session-tabs'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceSleepNotice,
@@ -38,7 +38,7 @@ export type RecipeWorkspaceRemovalHooks = {
     | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 }
 
-export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
+export abstract class RuntimeWorkspaceSleepOperations extends RuntimeStructuredSessionTabs {
   // Switch point: only a build where main produces the sidebar's inputs queues lifecycle commands.
   readonly workspaceLifecycle = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new WorkspaceLifecycleQueue() : null
   private recipeWorkspaceRemoval: RecipeWorkspaceRemovalHooks | null = null
@@ -86,6 +86,11 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     admit?: WorkspaceChatStopAdmission
   ): Promise<WorkspaceSleepOutcome[]> {
     return this.workspaceSleep.sleep(request, admit)
+  }
+
+  /** A project move's stop of a workspace's chats on this host, for one its Sleep could not reach. */
+  stopLocalWorkspaceChats(worktreeId: string) {
+    return this.workspaceSleep.stopOwnChats(worktreeId)
   }
 
   /** The window or a phone opened the workspace: a sleep still running leaves its VM up. */
@@ -187,8 +192,14 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   }
 
   /** The window opened a slept pane; main resumes it and the window attaches. */
-  resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean> {
-    return this.workspaceSleep.resumePane(pane, automatic)
+  async resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean | 'removing'> {
+    if (!automatic && !(pane.passive && this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId))) {
+      this.workspaceSleep.noteReopened(pane.worktreeId)
+    }
+    const resumed = await this.workspaceSleep.resumePane(pane, automatic)
+    return !resumed && pane.passive && this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId)
+      ? 'removing'
+      : resumed
   }
 
   /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */

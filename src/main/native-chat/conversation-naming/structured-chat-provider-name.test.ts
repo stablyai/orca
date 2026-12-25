@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
+import { botRecentChatsSection } from '../../bots/bot-recent-chats'
+import { setAgentSessionRecordConversationName } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
+import { createStructuredChatProviderNamer } from './structured-chat-provider-name'
+
+const now = Date.UTC(2026, 11, 25)
+
+function sideChat(saved: Partial<AgentSessionRecord> = {}) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the namer reads only these fields.
+  let record = {
+    sessionId: 'chat-1',
+    provider: 'copilot',
+    location: { workspaceId: 'bot-home', executionHostId: 'local', wslDistro: null },
+    updatedAt: now,
+    ...saved
+  } as AgentSessionRecord
+  const namer = createStructuredChatProviderNamer(
+    {
+      getStore: () => ({
+        getRecord: () => record,
+        compareAndSetConversationName: async (_id, name, expected) => {
+          if (expected !== undefined && (record.conversationName ?? null) !== expected) {
+            return null
+          }
+          record = setAgentSessionRecordConversationName(record, name, now)
+          return record
+        },
+        setUserConversationName: async () => ({ record, applied: false, changed: false })
+      }),
+      getSettings: () => ({ nativeChatAutoName: true }),
+      workerTaskTitle: () => null
+    },
+    () => {},
+    () => {}
+  )
+  return { namer, record: () => record }
+}
+
+const recentChats = botRecentChatsSection(
+  'Ada',
+  [
+    {
+      id: 'chat-0',
+      title: 'Release notes',
+      lastActivityAt: now - 60_000,
+      lastSaid: 'Done',
+      workers: [],
+      self: false
+    }
+  ],
+  now
+)!.text
+
+describe('provider titles made of Orca context', () => {
+  it.each([
+    ['recent chats', recentChats],
+    ['rules update', formatBotRulesUpdate({ block: '## Tools', name: 'Ada' })]
+  ])('never names a chat after the %s sent ahead of its first message', async (_part, context) => {
+    const chat = sideChat({ conversationName: 'Fix the login page' })
+
+    expect(await chat.namer.setProviderName('chat-1', context)).toBe(false)
+    expect(chat.record().conversationName).toBe('Fix the login page')
+
+    expect(await chat.namer.setProviderName('chat-1', 'Repair login redirects')).toBe(true)
+    expect(chat.record().conversationName).toBe('Repair login redirects')
+  })
+})

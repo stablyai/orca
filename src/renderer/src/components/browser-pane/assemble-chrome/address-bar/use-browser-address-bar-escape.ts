@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { requestBrowserFocus } from '../../host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
 /** Escape in the bar, in the order of Chromium's OmniboxEditModel::OnEscapeKeyPressed. */
 export function useBrowserAddressBarEscape({

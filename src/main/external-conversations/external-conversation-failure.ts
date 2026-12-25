@@ -79,7 +79,9 @@ export function connectorFailure(
         )
       : undefined
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category: fact?.modelConfirmedGone
+      ? 'model_unavailable'
+      : ((fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'),
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})
@@ -93,10 +95,12 @@ export async function rejectedSendRefusal(
   send: RejectedSend | null | undefined
 ): Promise<Delivery> {
   // Read just after the rejection, so the latest Stop is the one that could have caused it.
-  if (send && stopMayHaveRejected(send)) {
-    if (personStopTookBack(send, await savedStop(chat, link.sessionId))) {
-      return refused('conversation_cancelled')
-    }
+  if (
+    send &&
+    stopMayHaveRejected(send) &&
+    personStopTookBack(send, await savedStop(chat, link.sessionId))
+  ) {
+    return refused('conversation_cancelled')
   }
   const fact = readAgentSessionFailureFact(send?.rejection)
   const agent = chat.deps?.store?.getConversation(link.sessionId)?.provider ?? link.agent

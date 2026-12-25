@@ -1,4 +1,3 @@
-import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
@@ -29,7 +28,6 @@ export type WorktreeItemRowContext = {
   groupBy: WorktreeGroupBy
   multipleProjects: boolean
   groupKeyByRowKey: ReadonlyMap<string, string>
-  groupIndexByRowKey: ReadonlyMap<string, number>
   agentSendTargetWorktreeId: string | null
   worktreeDragState: WorktreeRowDragState
   nativeLineageDropTargetIdentity: string | null
@@ -54,12 +52,6 @@ export type WorktreeItemRowContext = {
     worktree: Worktree,
     rowKey: string
   ) => void
-  onCardDragStart: (
-    event: React.DragEvent<HTMLDivElement>,
-    worktreeId: string,
-    draggedCopies: DraggedWorktreeCopies
-  ) => void
-  onCardDragEnd: () => void
 }
 
 export function renderWorktreeItemRow(
@@ -70,7 +62,6 @@ export function renderWorktreeItemRow(
 ): React.JSX.Element {
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
-  const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
   const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   const isLineageDropTarget =
@@ -91,7 +82,7 @@ export function renderWorktreeItemRow(
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
-  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
+  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active).
   const isActiveWorktree =
     !isWindowMarker &&
     isActiveSidebarWorkspace(itemRow.worktree, {
@@ -110,9 +101,9 @@ export function renderWorktreeItemRow(
       data-worktree-row-key={itemRow.rowKey}
       data-worktree-section-key={itemRow.sectionKey}
       data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
-      data-worktree-drag-id={worktreeDragGroupKey ? itemRow.worktree.id : undefined}
-      data-worktree-drag-group-key={worktreeDragGroupKey}
-      data-worktree-drag-group-index={ctx.groupIndexByRowKey.get(itemRow.rowKey)}
+      data-worktree-drag-id={
+        ctx.groupKeyByRowKey.get(itemRow.rowKey) ? itemRow.worktree.id : undefined
+      }
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
@@ -159,8 +150,6 @@ export function renderWorktreeItemRow(
         onSelectionGesture={ctx.onSelectionGesture}
         onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
-        onCardDragStart={ctx.onCardDragStart}
-        onCardDragEnd={ctx.onCardDragEnd}
         hideRepoBadge={groupedByProject && !itemRow.showProjectName}
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}

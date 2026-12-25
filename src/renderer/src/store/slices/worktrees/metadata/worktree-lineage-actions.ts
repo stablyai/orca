@@ -1,5 +1,5 @@
+import { settleAllOrThrowFirst } from '../../../../../../shared/concurrency/map-with-concurrency'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -24,12 +24,13 @@ import {
   runtimeStatusSubscriptionsFor,
   type RuntimeStatusStore
 } from '../../runtime-status/views/runtime-status-subscriptions'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 // Why: this runs inside a catch, so letting the refresh reject would replace the failure it recovers from.
 async function refreshWorktreeLineageBestEffort(
   ownerTarget: RuntimeClientTarget,
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Promise<void> {
   try {
     await refreshWorktreeLineageForTarget(ownerTarget, set, get)
@@ -43,8 +44,8 @@ async function refreshWorktreeLineageBestEffort(
 function requestOtherStoresCrossStoreLineage(
   focusedTarget: RuntimeClientTarget,
   hostIds: Iterable<ExecutionHostId>,
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): void {
   const focusedStoreKey = lineageStoreKeyOfTarget(focusedTarget)
   const otherStores = new Map<string, RuntimeClientTarget>()
@@ -62,8 +63,8 @@ function requestOtherStoresCrossStoreLineage(
 }
 
 export function createFetchWorktreeLineage(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchWorktreeLineage'] {
   return async (options) => {
     try {
@@ -90,8 +91,8 @@ export function createFetchWorktreeLineage(
 }
 
 export function createUpdateWorktreeLineage(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeLineage'] {
   return async (worktreeId, { executionHostId, ...args }) => {
     // User-initiated unresolved routes must reject so both callers can toast, rather than silently skip.
@@ -111,8 +112,8 @@ export function createUpdateWorktreeLineage(
 }
 
 export function createAssignWorktreeParent(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['assignWorktreeParent'] {
   return async (worktreeId, { executionHostId, ...args }) => {
     const ownerRoute = hostRouteForWorktreeOwner(get(), worktreeId, executionHostId)
@@ -134,8 +135,8 @@ export function createAssignWorktreeParent(
 /** Set Parent to a workspace on another machine: each child's store saves a ref built from verified
  * ids. Every ref is built first, so a refusal (an older Orca, an unconfirmed parent) writes nothing. */
 export function createAssignCrossStoreWorktreeParent(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   store: RuntimeStatusStore
 ): WorktreeSlice['assignCrossStoreWorktreeParent'] {
   return async (children, parent, options) => {
@@ -155,7 +156,7 @@ export function createAssignCrossStoreWorktreeParent(
           )
         }))
       )
-      await Promise.all(
+      await settleAllOrThrowFirst(
         prepared.map(({ child, target, crossStoreParent }) =>
           callRuntimeRpc(
             target,

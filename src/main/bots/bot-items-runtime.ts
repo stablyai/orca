@@ -1,6 +1,6 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
 import type { Bot } from '../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../shared/bots/items/bot-items'
 import {
   botItemsChangeScope,
   type BotChangeScope,
@@ -49,8 +49,8 @@ export type BotItemsHostDeps = {
   chatRoot: (sessionId: string) => string
   /** Connector threads' chats, by the session each link names. */
   threadChats: () => readonly { sessionId: string; title: string | null }[]
-  /** Automation runs' chats. */
-  automationRunChats: () => readonly string[]
+  /** Whether an automation's run started the chat (by its /clear root). */
+  automationRunChat: (chatId: string) => boolean
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
@@ -198,7 +198,7 @@ export class BotItemsHost {
     if (thread) {
       return { kind: 'thread', title: thread.title || title }
     }
-    if (this.deps.automationRunChats().some((sessionId) => root(sessionId) === chatId)) {
+    if (this.deps.automationRunChat(chatId)) {
       return { kind: 'automation', title }
     }
     return { kind: 'chat', title }
@@ -215,7 +215,8 @@ export class BotItemsHost {
   }: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>): BotItem['chat'] {
     const gone = this.deps.chatExists(id) ? {} : { gone: true as const }
     const { kind, title } = this.currentSource(ownerBotId, id, source)
-    return { id, kind, title: this.deps.chatTitle(id) ?? title, ...gone }
+    const wasHome = kind === 'chat' ? { wasHome: source.kind === 'home' } : {}
+    return { id, kind, title: this.deps.chatTitle(id) ?? title, ...gone, ...wasHome }
   }
 
   /** `bot new-chat` leaves items made in the old Home Chat recording `home`; that chat is a plain

@@ -6,6 +6,7 @@ import {
   pendingClipboardImages
 } from '../attachments/chips/native-chat-pending-attachment-scopes'
 import {
+  capturePaneAttachmentDestination,
   resolveNativeChatRuntimeSessionAttachmentOwner,
   resolveNativeChatStructuredDraftAttachmentOwner,
   type NativeChatAttachmentOwner
@@ -132,6 +133,7 @@ export function useNativeChatClipboardImagePaste({
       /** The name a drawn image is saved under. */
       fileName?: string
     ): Promise<boolean> => {
+      const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
       const stageLocally =
         acceptsImages &&
         owner.kind === 'runtime-session' &&
@@ -169,7 +171,9 @@ export function useNativeChatClipboardImagePaste({
         reason = 'removed'
       } else if (pendingId && scope !== undefined) {
         const scopedOwner = composerScope === scope ? composer.resolveAttachmentOwner : undefined
-        const currentOwner = resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
+        const currentOwner = paneDestination
+          ? paneDestination(scope)
+          : resolveImagePasteDestinationOwner(scope, composer.mounted, scopedOwner)
         if (!imagePasteDestinationCanUsePath(scope, owner, currentOwner)) {
           reason = 'owner-changed'
         } else {
