@@ -191,7 +191,7 @@ export class UpdateInstaller {
 
         // Synchronous error dispatch may already have cleared the handoff; skip destructive prep.
         if (!handoff.inProgress) {
-          // Recovery set currentStatus; mark the span failed rather than return traced success.
+          // Recovery set the status; mark the span failed rather than return traced success.
           span.fail(
             status.current.state === 'error'
               ? status.current.message
