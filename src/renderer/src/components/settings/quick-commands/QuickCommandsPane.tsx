@@ -270,8 +270,10 @@ export function QuickCommandsPane({
     if (!confirmed) {
       return
     }
-    pins.onPinnedChange(command, false)
-    void useAppStore.getState().deleteTerminalQuickCommand(selectedHostId, command.id)
+    // A command its host kept keeps its pin.
+    if (await useAppStore.getState().deleteTerminalQuickCommand(selectedHostId, command.id)) {
+      pins.onPinnedChange(command, false)
+    }
   }
 
   const openAddDialog = (): void =>
