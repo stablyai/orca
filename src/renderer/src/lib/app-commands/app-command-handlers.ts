@@ -15,7 +15,7 @@ import {
   getRenderedLineageChipKeys,
   resolveChildWorkspacesToggleGroupKey
 } from '../../components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
-import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
+import { requestTerminalTabRename } from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
 import {
   leaveRailPageForWorkspaces,

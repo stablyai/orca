@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../../bots/connectors/bot-link-open-authority'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'

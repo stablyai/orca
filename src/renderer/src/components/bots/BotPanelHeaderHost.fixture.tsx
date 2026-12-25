@@ -220,7 +220,13 @@ function stampCrew(): void {
 const crew = (hostId: ExecutionHostId): BotGroup => stampedCrews.get(hostId) ?? CREW
 
 function groupRows(width: number): React.JSX.Element {
-  const groups: { label: string; group: BotGroup; members: Bot[]; working: number }[] = [
+  const groups: {
+    label: string
+    group: BotGroup
+    members: Bot[]
+    working: number
+    everywhere?: boolean
+  }[] = [
     {
       label: 'group · this computer (unchanged)',
       group: crew('local'),
@@ -229,6 +235,13 @@ function groupRows(width: number): React.JSX.Element {
     },
     { label: 'group · Work Mac, idle', group: crew(M4), members: [on(M4)], working: 0 },
     { label: 'group · Work Mac, working', group: crew(M4), members: [on(M4)], working: 2 },
+    {
+      label: 'group · Everywhere, items filter',
+      group: crew(M4),
+      members: [on(M4)],
+      working: 2,
+      everywhere: true
+    },
     {
       label: 'group · Work Mac, disconnected',
       group: crew(M4_DOWN),
@@ -256,7 +269,8 @@ function groupRows(width: number): React.JSX.Element {
               countedSessions={NO_COUNTED_SESSIONS}
               next={{ bot: on(row.group.hostId), at: now + 2 * 3_600_000 }}
               now={now}
-              filter={null}
+              onReturnToGroup={row.everywhere ? () => {} : undefined}
+              filter={row.everywhere ? filterButton : null}
             />
           </PanelFrame>
         </div>
