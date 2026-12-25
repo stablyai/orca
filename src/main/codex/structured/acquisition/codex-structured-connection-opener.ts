@@ -23,6 +23,7 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
+import { trackSeparateCodexServer } from '../../app-server/codex-separate-server-telemetry'
 import {
   reportCodexServerLaunch,
   reportCodexSharedServerProblem,
@@ -118,19 +119,17 @@ export function codexConnectionOpener(
     ...(appBound ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
-  const own =
-    (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
-    async (connectionLaunch, handlers) => {
+  const own = (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen => {
+    const mode = wantsShared ? 'fallback' : 'dedicated'
+    const reason = wantsShared ? fallbackReason : undefined
+    const open = trackSeparateCodexServer(launchOwn, launch.codexVersion, mode, reason)
+    return async (connectionLaunch, handlers) => {
       if (launch.checkNamed) {
         connectionLaunch.beforeSpawn = launch.checkNamed
       }
-      const connection = await launchOwn(connectionLaunch, handlers)
-      reportCodexServerLaunch(
-        wantsShared ? 'fallback' : 'dedicated',
-        wantsShared ? fallbackReason : undefined
-      )
-      return connection
+      return open(connectionLaunch, handlers)
     }
+  }
   // A run kept on a shared server is reattached there whatever the setting says now.
   const currentPooledRun = () => codexPooledRunOf(sessionId)
   const pooledRun = currentPooledRun()
@@ -231,9 +230,12 @@ export function codexConnectionOpener(
         if (error instanceof CodexSharedServerUncontainedError && !stopped) {
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
-          const connection = await spawnCodexAppServerConnection(connectionLaunch, handlers)
-          reportCodexServerLaunch('fallback', 'uncontained')
-          return connection
+          return trackSeparateCodexServer(
+            spawnCodexAppServerConnection,
+            launch.codexVersion,
+            'fallback',
+            'uncontained'
+          )(connectionLaunch, handlers)
         }
         if (!stopped) {
           reportCodexSharedServerProblem(
@@ -311,16 +313,14 @@ export async function prepareCodexConnectionLaunch(
 export async function initializeNamedCodexLaunch(
   connection: CodexAppServerConnection,
   cwd: string,
-  signal?: AbortSignal
+  mcpApps: boolean,
+  { signal }: Pick<StructuredAgentSessionAcquireInput, 'signal'>
 ) {
-  const init = await waitForPromiseWithSignal(
-    initializeCodexAppServerConnection(connection, DEFAULT_CODEX_REQUEST_TIMEOUT_MS),
-    signal
+  const wait = <T>(work: Promise<T>): Promise<T> => waitForPromiseWithSignal(work, signal)
+  const init = await wait(
+    initializeCodexAppServerConnection(connection, DEFAULT_CODEX_REQUEST_TIMEOUT_MS, { mcpApps })
   )
-  const configured = await waitForPromiseWithSignal(
-    readCodexConfiguredLaunchDefaults(connection, undefined, cwd),
-    signal
-  )
+  const configured = await wait(readCodexConfiguredLaunchDefaults(connection, undefined, cwd))
   if (!configured?.hostCredentials) {
     throw new Error('Codex could not confirm the requested sign-in')
   }

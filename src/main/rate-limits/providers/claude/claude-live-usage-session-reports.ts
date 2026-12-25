@@ -1,5 +1,5 @@
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isSameClaudeUsageReset, isSameClaudeUsageWindow } from './claude-usage-window'
+import { isSameClaudeUsageReset } from './claude-usage-window'
 
 export type ClaudeLiveUsageWindowKind = 'session' | 'weekly'
 
@@ -16,7 +16,7 @@ function resetWindowKey(configDir: string | null, kind: ClaudeLiveUsageWindowKin
 }
 
 // Bounds memory to recently posting sessions; an evicted one needs one more post before changes count.
-const MAX_TRACKED_CLAUDE_SESSIONS = 64
+const MAX_TRACKED_CLAUDE_SESSIONS = 1024
 
 // A session learns quota only from its own API responses, so its reports are ordered while sessions' are not.
 export class ClaudeLiveUsageSessionReports {
@@ -32,23 +32,13 @@ export class ClaudeLiveUsageSessionReports {
     }
   }
 
-  private lastWindow(
+  lastWindow(
     sessionId: string | null,
     configDir: string | null,
     kind: ClaudeLiveUsageWindowKind
   ): RateLimitWindow | null {
     const last = sessionId === null ? undefined : this.lastBySession.get(sessionId)
     return last?.configDir === configDir ? last[kind] : null
-  }
-
-  isUnchanged(
-    sessionId: string | null,
-    configDir: string | null,
-    kind: ClaudeLiveUsageWindowKind,
-    incoming: RateLimitWindow
-  ): boolean {
-    const previous = this.lastWindow(sessionId, configDir, kind)
-    return Boolean(previous && isSameClaudeUsageWindow(previous, incoming))
   }
 
   // Usage only grows within a window, so a session's own drop is a redeemed reset.

@@ -1,4 +1,3 @@
-import type { RuntimeTerminalWait } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -24,8 +23,6 @@ import {
   sendPromptWithGuardedPasteAndEnter,
   sendPromptWithLegacyCombinedSend
 } from './active-agent-note-send-delivery'
-
-import './active-agent-note-send-result'
 
 const ACTIVE_AGENT_SEND_TIMEOUT_MS = 8000
 
@@ -113,7 +110,7 @@ async function sendNotesToActiveAgentSessionInternal({
     )
   }
   try {
-    const { wait } = await callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
+    const { wait } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.wait',
       { terminal: terminal.handle, for: 'tui-idle', timeoutMs: effectiveTimeoutMs },
