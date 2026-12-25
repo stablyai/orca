@@ -53,6 +53,8 @@ export type WslBridgeMovePromptInput = {
   now: number
   /** The drives its projects' folders sit on that map into a distro. */
   mappedDrives?: readonly WslMappedDrive[]
+  /** By repo id, the distro whose Git makes a drive-letter project's worktrees. */
+  gitDistros?: ReadonlyMap<string, string>
 }
 
 export type WslBridgeMovePrompt = { distro: string; projects: number }
@@ -135,7 +137,8 @@ export function wslBridgeMovableProjectCount(
   distro: string,
   hostIds: ReadonlySet<string>,
   /** Drives mapped into a distro: a project saved under one counts by its share path. */
-  mappedDrives: readonly WslMappedDrive[] = []
+  mappedDrives: readonly WslMappedDrive[] = [],
+  gitDistros?: ReadonlyMap<string, string>
 ): number {
   const catalog: WslBridgeCatalog =
     mappedDrives.length === 0
@@ -175,7 +178,7 @@ export function wslBridgeMovableProjectCount(
     if (
       movable.has(repo.id) &&
       getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-      wslMoveOutsideFolders(repo, distro, mappedDrives)
+      wslMoveOutsideFolders(repo, distro, mappedDrives, gitDistros?.get(repo.id))
     ) {
       movable.delete(repo.id)
     }
@@ -218,7 +221,13 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
         .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
         .map((status) => toRuntimeExecutionHostId(status.environmentId))
     )
-    const projects = wslBridgeMovableProjectCount(input, distro, hostIds, input.mappedDrives)
+    const projects = wslBridgeMovableProjectCount(
+      input,
+      distro,
+      hostIds,
+      input.mappedDrives,
+      input.gitDistros
+    )
     if (projects > 0) {
       prompts.push({ distro, projects })
     }

@@ -71,12 +71,13 @@ const share = (accountId: string, name: string) => ({
 class HeldMessageServer extends OrcaRuntimeRpcServer {
   /** A live call from the device, as its socket would make it. */
   callAs(device: BotShareDevice, method: string, params: unknown): Promise<unknown> {
-    return this.callAsBotShareDevice(device, method, params)
+    return this.parts.shareRequests.callAs(device, method, params)
   }
 }
 
 let userDataPath: string
 let db: OrchestrationDb
+let runtime: OrcaRuntimeService
 let server: HeldMessageServer
 let sends: { envelope: { sessionId: string; clientOperationId: string } }[]
 const devices: Record<string, { keys: nacl.SignKeyPair; row: BotShareDevice }> = {}
@@ -84,7 +85,7 @@ const devices: Record<string, { keys: nacl.SignKeyPair; row: BotShareDevice }> =
 beforeEach(async () => {
   started.count = 0
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-held-dispatch-'))
-  const runtime = new OrcaRuntimeService()
+  runtime = new OrcaRuntimeService()
   db = new OrchestrationDb(join(userDataPath, 'orchestration.db'))
   vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
@@ -194,7 +195,7 @@ describe('a held message through the dispatcher', () => {
     // Its record isn't gone yet.
     const teammates = new TeammatePhones({ passes: { verify: vi.fn() }, endPhones: () => {} })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a held message reads only the teammates' phones.
-    server['runtime'].phoneAccess = { teammates } as unknown as PhoneAccountAccess
+    runtime.phoneAccess = { teammates } as unknown as PhoneAccountAccess
     const accountPhone = { accountId: 'acct-alice', sessionId: 'rtf_alice', phoneKey: 'key' }
     const row = await server.getBotShareDevices()!.add({
       botId: 'bot-1',
@@ -209,7 +210,9 @@ describe('a held message through the dispatcher', () => {
       outcome: 'accepted'
     })
     // It won the phone no time: a live call still needs its pass.
-    expect(server['teammateDevices'].phones.refuses(accountPhone, 'agentSession.send')).toBe(true)
+    expect(server['parts'].teammateDevices.phones.refuses(accountPhone, 'agentSession.send')).toBe(
+      true
+    )
 
     teammates.heard(['rtf_alice'])
     expect(await deliverHeld('acct-alice', { sessionId: OWN_CHAT }, 'msg-2')).toEqual({

@@ -23,18 +23,13 @@ import {
 
 export {
   RuntimeAccessEndpointSchema,
-  PublicRuntimeAccessEndpointSchema,
-  RuntimeEnvironmentSourceSchema,
   RuntimeSshTunnelLinkSchema,
-  OrcadSshDeploymentLinkSchema,
-  OrcadDeploymentLinkSchema,
   RuntimeSshAccessLinkSchema,
   RuntimeSshAccessOperationSchema,
   PersistedRuntimeEnvironmentSchema,
   KnownRuntimeEnvironmentSchema,
   RuntimeEnvironmentStoreSchema,
   getPreferredLoopbackRuntimePort,
-  type PublicRuntimeAccessEndpoint,
   type RuntimeEnvironmentSource,
   type RuntimeSshTunnelLink,
   type OrcadSshDeploymentLink,
@@ -124,7 +119,7 @@ export function isEphemeralVmRuntimeEnvironment(
   return environment.source === 'ephemeral-vm'
 }
 
-export function isUserManagedRuntimeEnvironment(
+function isUserManagedRuntimeEnvironment(
   environment: Pick<PublicKnownRuntimeEnvironment, 'source'>
 ): boolean {
   return !isEphemeralVmRuntimeEnvironment(environment)
