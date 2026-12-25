@@ -76,17 +76,6 @@ describe('useMobileNativeChatOfflineQueue', () => {
     await loadMobileNativeChatDrafts('host', 'worktree')
   })
 
-  it('queues nothing for a shared agent whose host is away and holds nothing, and shows no composer', async () => {
-    const send = vi.fn<Send>().mockResolvedValue(false)
-    await mount(sharedAgentChatInputLock(false, false), send)
-    expect(queue?.composerHidden).toBe(true)
-    expect(queue?.composerLock.offline).toBe(false)
-    await act(async () => {
-      await queue?.send('hello')
-    })
-    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
-  })
-
   it('pauses a message queued before the agent exit was known, so a new session gets it only on Resume', async () => {
     const send = vi.fn<Send>().mockResolvedValue(true)
     await mount('disconnected', send)

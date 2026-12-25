@@ -88,8 +88,8 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     }
   }
 
-  protected override noteCommandStarted(ptyId: string): void {
-    super.noteCommandStarted(ptyId)
+  protected override onShellCommandStarted(ptyId: string): void {
+    super.onShellCommandStarted(ptyId)
     const jobs = this.stoppedJobs(ptyId)
     for (const stopped of jobs) {
       if (stopped.process) {

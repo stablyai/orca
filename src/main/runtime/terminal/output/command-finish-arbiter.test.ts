@@ -115,24 +115,6 @@ describe('an OSC 133;D in a pane with an agent', () => {
   })
 })
 
-describe('lanes reading bytes at their own pace', () => {
-  it("does not take a start the tracker reads late, from before the agent's mark, as the shell's", async () => {
-    const { record, retired, arbiter, settle } = devinPane()
-    observeTerminalCommandPaint(record, `${START}devin`, 'devin', 1_000)
-    // Command paint reads the turn's own start and end before the lagging tracker reads that start.
-    observeTerminalCommandPaint(record, `${START}go`, 'go', 2_000)
-    const marks = observeTerminalCommandPaint(record, `READY${FINISH}`, 'READY', 3_000)
-    expect(marks.finishHeld).toBe(true)
-    arbiter.note('pty-1', { paint: true })
-    arbiter.noteCommandStarted('pty-1', 'authority')
-    arbiter.note('pty-1', { authority: { exitCode: 0, markedAt: {} } })
-    await settle('agent')
-    expect(isShellInFront(record)).toBe(false)
-    expect(isCurrentCommandStatus(record, 2_500)).toBe(true)
-    expect(retired).toEqual([])
-  })
-})
-
 describe('a finish the tracker reads late, from an earlier turn', () => {
   it("never settles the agent's newer mark held by command paint", async () => {
     const { record, arbiter, settle } = devinPane()

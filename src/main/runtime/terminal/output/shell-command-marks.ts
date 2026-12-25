@@ -14,6 +14,7 @@ export type ShellCommandMarksHost = {
   /** The shell is back in front; `startedAt` is when the finished command began, if seen. */
   /** When a finish mark arrived, read as it arrives before any foreground read can hold it. */
   markedAt(exitCode: number | null): StopMoment
+  onStarted(ptyId: string): void
   onFinished(
     ptyId: string,
     exitCode: number | null,
@@ -63,6 +64,7 @@ export class ShellCommandMarks {
     this.finishes.noteCommandStarted(ptyId, 'authority')
     // After the settle above: a mark it releases belongs to the command before this one.
     this.startedAt.set(ptyId, Date.now())
+    this.host.onStarted(ptyId)
   }
 
   notePaintMarks(ptyId: string, marks: CommandPaintMarks): void {

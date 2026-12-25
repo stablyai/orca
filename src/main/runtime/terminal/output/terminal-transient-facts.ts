@@ -85,6 +85,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     hostProvesAgent: (ptyId) => this.launchedAgentHostProvesAgent(ptyId),
     readForeground: (ptyId, agent) => this.readCommandMarkForeground(ptyId, agent),
     markedAt: (exitCode) => this.finishMarkMoment(exitCode),
+    onStarted: (ptyId) => this.onShellCommandStarted(ptyId),
     onFinished: (ptyId, exitCode, startedAt, markedAt) =>
       this.applyShellCommandFinished(ptyId, exitCode, startedAt, markedAt)
   })
@@ -119,6 +120,9 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
     this.onShellCommandFinished(ptyId, exitCode, markedAt)
   }
+
+  /** A shell in this pane started a command (OSC 133;C). */
+  protected onShellCommandStarted(_ptyId: string): void {}
 
   /** A shell in this pane finished a command; a chat's watchdog reads it as its agent's exit. */
   protected onShellCommandFinished(..._finish: ShellCommandFinish): void {}
