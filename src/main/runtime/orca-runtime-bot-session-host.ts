@@ -27,7 +27,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
+import type { BotWorkspacePlace } from '../../shared/bots/work/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
