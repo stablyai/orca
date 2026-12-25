@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+import type { BotMemoryHistoryRow } from '../../shared/bots/soul-memory/bot-memory-history'
 import { linesToKeepOut } from './bot-memory-readd-guard'
 
 const NOW = 1_700_000_000_000

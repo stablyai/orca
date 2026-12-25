@@ -7,12 +7,12 @@ import {
   type BotLookAround,
   type BotUpNext,
   type LookAroundEvery
-} from '../../../../src/shared/bots/bot-look-around'
+} from '../../../../src/shared/bots/look-around/bot-look-around'
 import {
   lookAroundEveryInZone,
   lookAroundEveryLabel,
   lookAroundIntlClock
-} from '../../../../src/shared/bots/bot-look-around-every-label'
+} from '../../../../src/shared/bots/look-around/bot-look-around-every-label'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { TextField } from '../../components/composer-input/TextField'

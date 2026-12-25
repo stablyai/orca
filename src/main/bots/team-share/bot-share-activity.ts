@@ -1,7 +1,7 @@
 // A teammate's Activity on the shared bot: built as the owner's is, from the teammate's own chats alone,
 // so only work those chats started shows. The owner's chats, automations, waits and Up next never do.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotActivityRead } from '../../../shared/bots/bot-activity-schema'
+import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotChats } from '../../runtime/rpc/methods/bots-chats'

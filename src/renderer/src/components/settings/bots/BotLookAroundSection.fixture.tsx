@@ -1,7 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import type { Bot } from '../../../../../shared/bot-types'
-import { deviceTimeZone, type BotLookAround } from '../../../../../shared/bots/bot-look-around'
+import {
+  deviceTimeZone,
+  type BotLookAround
+} from '../../../../../shared/bots/look-around/bot-look-around'
 import { BotLookAroundSection } from './BotLookAroundSection'
 
 const now = Date.now()

@@ -1,5 +1,5 @@
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { HomeBotRow } from './bots/home-bot-row-views'

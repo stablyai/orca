@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { LOOK_AROUND_DEFAULTS, type BotLookAround } from '../../shared/bots/bot-look-around'
+import {
+  LOOK_AROUND_DEFAULTS,
+  type BotLookAround
+} from '../../shared/bots/look-around/bot-look-around'
 import { beginRun, EMPTY_BOT_LOOK, endRun, type BotLookState } from './bot-look-around-state'
 import { lookAroundDueAt, lookAroundSpreadMs } from './bot-look-around-schedule'
 

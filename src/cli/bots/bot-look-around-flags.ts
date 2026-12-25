@@ -4,7 +4,7 @@ import {
   isKnownTimeZone,
   unknownTimeZoneMessage
 } from '../../shared/automations/scheduling/automation-schedule-calendar'
-import { TIDY_UP_TIME_PATTERN } from '../../shared/bots/bot-tidy-up'
+import { TIDY_UP_TIME_PATTERN } from '../../shared/bots/soul-memory/bot-tidy-up'
 
 type Flags = Map<string, string | boolean>
 

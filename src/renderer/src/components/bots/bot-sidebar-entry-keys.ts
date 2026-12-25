@@ -5,7 +5,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import {
   getBotSidebarEntries,
   type BotSidebarEntry
-} from '../../../../shared/bots/bot-sidebar-entries'
+} from '../../../../shared/bots/sidebar/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WindowOwnershipLookup } from '../../../../shared/window-ownership/window-ownership-lookup'
@@ -15,7 +15,7 @@ import {
   sharedBotHostOf,
   useSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 /** A row's key across hosts: ids are random per host, so the same id on two hosts is two rows. */

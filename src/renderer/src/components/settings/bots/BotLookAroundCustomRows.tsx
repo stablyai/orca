@@ -8,16 +8,19 @@ import {
 } from '@/components/ui/select'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useTranslate } from '@/i18n/use-translate'
-import { deviceTimeZone, type BotLookAround } from '../../../../../shared/bots/bot-look-around'
+import {
+  deviceTimeZone,
+  type BotLookAround
+} from '../../../../../shared/bots/look-around/bot-look-around'
 import {
   LOOK_AROUND_INTERVAL_CHOICES,
   type LookAroundCustom
-} from '../../../../../shared/bots/bot-look-around-custom'
+} from '../../../../../shared/bots/look-around/bot-look-around-custom'
 import {
   formatTidyUpTime,
   TIDY_UP_TIME_PATTERN,
   tidyUpTimeChoices
-} from '../../../../../shared/bots/bot-tidy-up'
+} from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 const clock = (time: string): string =>

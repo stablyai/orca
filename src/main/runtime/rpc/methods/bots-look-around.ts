@@ -14,11 +14,11 @@ import {
   lookAroundSlotMinutes,
   lookAroundSupported,
   type BotLookAround
-} from '../../../../shared/bots/bot-look-around'
+} from '../../../../shared/bots/look-around/bot-look-around'
 import {
   lookAroundEveryLabel,
   lookAroundIntlClock
-} from '../../../../shared/bots/bot-look-around-every-label'
+} from '../../../../shared/bots/look-around/bot-look-around-every-label'
 import type { Bot } from '../../../../shared/bot-types'
 import { resolve, suggest } from '../../../bots/bot-look-around-state'
 import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around-seen'
