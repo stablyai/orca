@@ -46,7 +46,7 @@ export const BotNameSchema = lazyZodSchema(() =>
   BotNameText.refine((name) => name.length > 0, 'Missing bot name')
 )
 
-/** A new bot's name; empty names it `UNNAMED_BOT_NAME`, numbered past the host's bots that hold it. */
+/** A blank name lets the host suggest a free name from the new bot's picture. */
 export const NewBotNameSchema = BotNameText
 
 /** A person the owner lets ask the bot, by their user id on one connector's service. */

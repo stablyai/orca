@@ -49,6 +49,7 @@ import {
   editedProposal,
   hasUnsavedNewBotDraft,
   identityTooLong,
+  suggestedDraftName,
   shownDraft,
   shownTemplateIdentity
 } from './new-bot-draft'
@@ -94,10 +95,9 @@ export function NewBotDialogBody({
   const t = useTranslate()
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const formRef = useRef<HTMLFormElement>(null)
-  // A link's name is only suggested until the owner types one: free on the picked computer.
-  const [typedName, setName] = useState<string | null>(
-    fromShare ? null : (proposal?.name ?? initialName ?? '')
-  )
+  // Null follows the picture or share. An explicitly cleared field stays blank.
+  const startingName = fromShare ? null : (proposal?.name ?? initialName ?? null)
+  const [typedName, setName] = useState(startingName)
   const [addHostMode, setAddHostMode] = useState<AddRemoteHostMode | null>(null)
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
   const shown = shownDraft(proposal, draft, t)
@@ -106,7 +106,6 @@ export function NewBotDialogBody({
   const { hostChoice, create } = offer
   const { hostId, blocked, label } = hostChoice.host
   const hostBots = useHostBots(hostId)
-  const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable =
@@ -117,7 +116,6 @@ export function NewBotDialogBody({
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
-  const trimmedName = name.trim()
   const { markCreated, onCloseAutoFocus } = useNewBotFocusReturn(returnFocusTo)
   const picture = useNewBotPicture(
     useNewBotHostLooks(hostId),
@@ -126,6 +124,8 @@ export function NewBotDialogBody({
     fromShare && sharedLook(fromShare.review)
   )
   const { intake, face } = useNewBotDialogPicture(picture, creating)
+  const name = typedName ?? suggestedDraftName(picture, hostBots, fromShare)
+  const trimmedName = name.trim()
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameField = useBotNameError(hostId, trimmedName, submitted)
@@ -164,7 +164,7 @@ export function NewBotDialogBody({
   const close = (made?: Bot): void => {
     setSubmitted(false)
     nameField.clear()
-    setName(fromShare ? null : (proposal?.name ?? ''))
+    setName(startingName)
     setAddHostMode(null)
     projectField.reset()
     setDraft(draftOf(proposal, initialPurpose))
@@ -272,7 +272,7 @@ export function NewBotDialogBody({
 
   const shownOrigin = useShareOrigin(fromShare) ?? origin
   const pictureButton = { picture, intake, submitted, generate: face, disabled: creating }
-  const showTemplateLink = !proposal && !fromShare && !fromTemplates && !name && !draft.purpose
+  const showTemplateLink = !proposal && !fromShare && !fromTemplates && !typedName && !draft.purpose
   const band = picture.shownUpload
     ? pictureTintFor(picture.shownUpload)
     : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
