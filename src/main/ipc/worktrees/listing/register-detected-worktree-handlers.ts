@@ -7,8 +7,7 @@ import type {
 } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import {
   parseExecutionHostId,
-  getRepoDialableSshTargetId,
-  getRepoExecutionHostId
+  getRepoDialableSshTargetId
 } from '../../../../shared/execution-host/execution-host'
 import {
   registerSshProviderRequestAbort,
@@ -23,7 +22,7 @@ import {
 import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-listing'
 import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { withWorkspacesRemovedInOrca } from '../../../workspaces/removal/workspaces-removed-in-orca'
+import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { notifyWatchedWorktreeCatalogChanged } from './watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
@@ -128,7 +127,7 @@ export function registerDetectedWorktreeHandlers(
       dropWorkspacesTheListingInvalidates(store, result)
 
       return result && !('providerAbortStatus' in result)
-        ? withWorkspacesRemovedInOrca(getRepoExecutionHostId(repo), result)
+        ? withAbsenceReasons(store, repo, result)
         : {
             repoId: repo.id,
             authoritative: false,

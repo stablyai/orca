@@ -300,4 +300,6 @@ export type DetectedWorktreeListResult = {
   wslDistroStopped?: { distro: string; state: 'stopped' | 'unverifiable' }
   /** Workspaces the user removed from this repo: their absence is a removal, any other's may pass. */
   removedInOrca?: string[]
+  /** Archived without a checkout: they keep their unsaved texts until they are restored. */
+  archivedInOrca?: string[]
 }

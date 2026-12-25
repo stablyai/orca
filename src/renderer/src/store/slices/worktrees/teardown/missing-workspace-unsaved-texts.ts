@@ -2,11 +2,13 @@ import {
   currentUnsavedText,
   lastViewUnsavedFiles
 } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -82,7 +84,10 @@ export function strandMissingWorkspaceTexts(
     if (held.some((other) => isSameUnsavedText(other, draft))) {
       continue
     }
-    if (size + textLength(draft) > MISSING_WORKSPACE_TEXT_LIMIT) {
+    if (
+      size + textLength(draft) > MISSING_WORKSPACE_TEXT_LIMIT &&
+      isKnownUnsaved(s, file.worktreeId, file.filePath)
+    ) {
       noteTextTooLargeToKeep(file.id)
       continue
     }
@@ -91,6 +96,25 @@ export function strandMissingWorkspaceTexts(
     stranded[file.worktreeId] = [...held, draft]
   }
   return { strandedEditorDrafts: stranded }
+}
+
+/** Whether the saved session is known to hold no text of the file; refusing a saved one would delete it. */
+function isKnownUnsaved(s: AppState, workspaceId: string, filePath: string): boolean {
+  const repo = s.repos.find(({ id }) => id === getRepoIdFromWorktreeId(workspaceId))
+  const saved =
+    repo &&
+    windowAcknowledgedSessionEntries.acknowledgedField(
+      getRepoExecutionHostId(repo),
+      'openFilesByWorktree'
+    )
+  return (
+    isPlainRecord(saved) &&
+    Array.isArray(saved[workspaceId]) &&
+    !saved[workspaceId].some(
+      (file) =>
+        isPlainRecord(file) && file.filePath === filePath && file.dirtyDraftContent !== undefined
+    )
+  )
 }
 
 const textLength = (draft: PersistedOpenFile): number => draft.dirtyDraftContent?.length ?? 0

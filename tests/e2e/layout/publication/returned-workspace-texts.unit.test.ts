@@ -374,3 +374,28 @@ it('keeps the text of a missing folder that still shows a chat of this computer'
   await settle()
   expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed']], waiting: [] })
 })
+
+it.each([
+  ['a first text', undefined],
+  ['a newer text', 'typed']
+])('keeps %s typed just before the host left the workspace out', async (_name, saved) => {
+  const { openFiles, setEditorDraft, clearEditorDraft, markFileDirty } = useAppStore.getState()
+  const { id } = openFiles.find(({ worktreeId }) => worktreeId === AWAY)!
+  if (saved === undefined) {
+    markFileDirty(id, false)
+    clearEditorDraft(id)
+    await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+  }
+  setEditorDraft(id, 'typed later')
+  markFileDirty(id, true)
+  patches.length = 0
+
+  hostPublishes({ key: HERE, withFile: false })
+  await vi.waitFor(() => expect(patches).toHaveLength(2))
+  expect(shownTexts()).toEqual({ tabs: [], waiting: [] })
+  expect(keptTexts(AWAY)).toEqual(['typed later'])
+
+  hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([[FILE, 'typed later']]))
+  expect(keptTexts(AWAY)).toEqual(['typed later'])
+})

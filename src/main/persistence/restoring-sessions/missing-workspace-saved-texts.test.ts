@@ -20,6 +20,7 @@ import {
   forgetWorkspacesRemovedInOrca,
   withWorkspacesRemovedInOrca
 } from '../../workspaces/removal/workspaces-removed-in-orca'
+import { withAbsenceReasons } from '../../workspaces/removal/listing-absence-reasons'
 import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import { windowViewPatchForMain } from '../window-save-view'
@@ -227,3 +228,20 @@ it.each([['typed'], [undefined]])(
     expect(savedTexts(hostId)).toEqual(dirtyDraftContent && [dirtyDraftContent])
   }
 )
+
+it('marks each of two texts of one file, and names an archived workspace to the windows', () => {
+  openStore('local', { ...row, strandedDrafts: [{ ...row, dirtyDraftContent: 'other' }] })
+  scanLeavesOut()
+  expect(store.getWorkspaceSession('local').openFilesByWorktree?.[AWAY]).toMatchObject([
+    {
+      dirtyDraftContent: 'typed',
+      workspaceMissing: true,
+      strandedDrafts: [{ dirtyDraftContent: 'other', workspaceMissing: true }]
+    }
+  ])
+  store.setWorktreeMeta(hostWorktreeTarget({ id: AWAY, hostId: 'local' }), {
+    isArchived: true,
+    archivedCheckout: { branch: 'away', archivedAt: 1 }
+  })
+  expect(withAbsenceReasons(store, store.getRepos()[0]!, emptyScan).archivedInOrca).toEqual([AWAY])
+})

@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { useAppStore } from '@/store/index'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
@@ -31,6 +32,13 @@ const catalog = {
   activeWorktreeId: main.id,
   activeWorkspaceExecutionHostId: 'local' as const,
   workspaceSessionReady: true
+}
+
+const savedRow = {
+  filePath: '/away/a.txt',
+  relativePath: 'a.txt',
+  worktreeId: away.id,
+  language: 'plaintext'
 }
 
 function open(text: string): void {
@@ -121,7 +129,12 @@ beforeEach(() => {
   })
   vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
   vi.stubGlobal('window', {
-    api: { session: {}, worktrees: {}, fs: {} },
+    api: {
+      session: {},
+      worktrees: {},
+      fs: {},
+      repos: { removeForHost: async () => ({ removed: true }) }
+    },
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true
@@ -215,9 +228,86 @@ it('opens the text nowhere when the workspace is removed after a restart, before
   expect(created).toEqual([])
 })
 
-it('says that a text over the size limit is not kept', async () => {
-  open('x'.repeat(16 * 1024 * 1024 + 1))
+it('drops both texts of one file when the workspace is removed after a restart', async () => {
+  open('typed')
+  scan([main])
+  restart([])
+  const [file] = savedFiles()[away.id]!
+  const both = { ...file!, strandedDrafts: [{ ...file!, dirtyDraftContent: 'other' }] }
+  useAppStore.getState().hydrateEditorSession({
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [away.id]: [both] }
+  })
+  expect(savedFiles()[away.id]).toMatchObject([
+    { strandedDrafts: [{ dirtyDraftContent: 'other' }] }
+  ])
+  scan([main], { removedInOrca: [away.id] })
+  await settled()
+  expect(savedTexts()).toEqual([])
+  expect(created).toEqual([])
+})
+
+it('drops the text when its project is removed while the workspace is missing', async () => {
+  open('typed')
+  scan([main])
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  await useAppStore.getState().removeProject('repo', { hostId: 'local' })
+  expect(useAppStore.getState().repos).toEqual([])
+  expect(savedTexts()).toEqual([])
+})
+
+it('keeps the text of an archived workspace for its restore, also after a restart', async () => {
+  open('typed')
+  scan([main], { archivedInOrca: [away.id] })
+  restart([])
+  scan([main], { archivedInOrca: [away.id] })
+  await settled()
+  expect(created).toEqual([])
+  expect(savedTexts()).toEqual(['typed'])
+
+  scan([main, away])
+  await vi.waitFor(() => expect(created).toEqual([away.id]))
+  await settled()
+  expect(savedTexts()).toEqual(['typed'])
+})
+
+const LIMIT = 16 * 1024 * 1024
+
+/** What main took from the window's last save. */
+function saves(dirtyDraftContent?: string): void {
+  onTestFinished(() => windowAcknowledgedSessionEntries.forget('local'))
+  windowAcknowledgedSessionEntries
+    .diff('local', {
+      openFilesByWorktree: { [away.id]: [{ ...savedRow, dirtyDraftContent }] }
+    })
+    .acknowledge()
+}
+
+it('says that a new text over the size limit is not kept', async () => {
+  saves(undefined)
+  open('x'.repeat(LIMIT + 1))
   scan([main])
   await vi.waitFor(() => expect(notice?.description).toContain('1 file is too large to keep'))
   expect(savedTexts()).toEqual([])
+})
+
+it('counts the texts it already keeps towards the limit', async () => {
+  saves(undefined)
+  open('x'.repeat(LIMIT))
+  scan([main])
+  expect(savedTexts()).toHaveLength(1)
+  open('y')
+  scan([main])
+  await vi.waitFor(() => expect(notice?.description).toContain('1 file is too large to keep'))
+  expect(savedTexts()).toEqual(['x'.repeat(LIMIT)])
+})
+
+it('keeps a text over the size limit that main had already saved', async () => {
+  const text = 'x'.repeat(LIMIT + 1)
+  saves(text)
+  open(text)
+  scan([main])
+  await vi.waitFor(() => expect(notice).toBeDefined())
+  expect(notice?.description).toBeUndefined()
+  expect(savedTexts()).toEqual([text])
 })

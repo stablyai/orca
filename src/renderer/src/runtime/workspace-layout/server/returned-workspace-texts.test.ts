@@ -62,7 +62,11 @@ function openWindow(kept: PersistedOpenFile[]) {
     useAppStore.setState({ groupsByWorktree: {}, openFiles: [], editorDrafts: {} })
     controller.onStoreChange(useAppStore.getState(), true)
   }
-  return { draws, purges, get, lastPatch: () => patches.at(-1) }
+  const closesFiles = (): void => {
+    useAppStore.setState({ openFiles: [], editorDrafts: {} })
+    controller.onFrameDrawn([WS])
+  }
+  return { draws, purges, closesFiles, get, lastPatch: () => patches.at(-1) }
 }
 
 it('offers a text again, once, when its workspace returns without the tab', async () => {
@@ -95,6 +99,14 @@ it('offers the text of a workspace that is back before the window reported it mi
   await vi.waitFor(() =>
     expect(useAppStore.getState().strandedEditorDrafts).toEqual({ [WS]: [kept] })
   )
+})
+
+it('still calls a workspace missing whose files close with a later change', () => {
+  const { draws, closesFiles, lastPatch } = openWindow([])
+  draws(undefined, true)
+  expect(lastPatch()?.workspacesGone).toBeUndefined()
+  closesFiles()
+  expect(lastPatch()).toMatchObject({ workspacesGone: [WS] })
 })
 
 it('does not call a workspace missing that another window took', () => {

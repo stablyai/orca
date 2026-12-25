@@ -63,7 +63,11 @@ function missingWorkspaceTexts(
         ...(text ?? file),
         fromProjectMove: true,
         workspaceMissing: true,
-        ...(strandedDrafts.length > 0 ? { strandedDrafts } : {})
+        ...(strandedDrafts.length > 0
+          ? {
+              strandedDrafts: strandedDrafts.map((draft) => ({ ...draft, workspaceMissing: true }))
+            }
+          : {})
       }
     })
 }
