@@ -39,6 +39,12 @@ export const ORCA_HOST_CREDENTIAL_ENV_KEYS = [
   'ORCA_BITBUCKET_API_TOKEN'
 ] as const
 
+// Each agent forces these on its shell tool; any other value, or no such parent, is the user's own choice.
+const PARENT_AGENT_TOOL_OVERRIDES = [
+  { marker: 'CLAUDECODE', value: 'true', keys: ['GIT_EDITOR'] },
+  { marker: 'CODEX_CI', value: 'cat', keys: ['PAGER', 'GIT_PAGER', 'GH_PAGER'] }
+] as const
+
 const stampKeys = new Set<string>([
   ...PARENT_AGENT_SESSION_STAMP_ENV_KEYS,
   ...ORCA_HOST_CREDENTIAL_ENV_KEYS
@@ -47,6 +53,30 @@ const stampKeys = new Set<string>([
 export function canonicalAgentSessionStampEnvKey(key: string, platform: NodeJS.Platform): string {
   const normalized = platform === 'win32' ? key.toUpperCase() : key
   return stampKeys.has(normalized) ? normalized : key
+}
+
+function stripParentAgentToolOverrides(
+  env: NodeJS.ProcessEnv,
+  launchEnv: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): void {
+  const matches = (key: string, name: string): boolean =>
+    (platform === 'win32' ? key.toUpperCase() : key) === name
+  for (const { marker, value, keys } of PARENT_AGENT_TOOL_OVERRIDES) {
+    if (!Object.keys(env).some((key) => matches(key, marker) && env[key] === '1')) {
+      continue
+    }
+    for (const name of keys) {
+      if (Object.keys(launchEnv).some((key) => matches(key, name))) {
+        continue
+      }
+      for (const key of Object.keys(env)) {
+        if (matches(key, name) && env[key] === value) {
+          delete env[key]
+        }
+      }
+    }
+  }
 }
 
 /** The separate launch overlay, never the merged environment, owns any deliberate session values. */
@@ -62,6 +92,8 @@ export function stripInheritedAgentSessionEnv(
     platform?: NodeJS.Platform
   } = {}
 ): void {
+  // Runs first: the stamps removed below identify the parent agent.
+  stripParentAgentToolOverrides(env, launchEnv ?? {}, platform)
   const explicit = Object.entries(launchEnv ?? {})
   for (const key of Object.keys(env)) {
     if (stampKeys.has(canonicalAgentSessionStampEnvKey(key, platform))) {
