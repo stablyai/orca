@@ -907,6 +907,7 @@
     "browser.profileRefreshCookies",
     "browser.profileSetDefault",
     "browser.screencast.reclaimForDesktop",
+    "clientWrite.answer",
     "computer.capabilities",
     "computer.click",
     "computer.drag",
