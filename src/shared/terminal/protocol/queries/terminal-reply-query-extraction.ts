@@ -93,9 +93,10 @@ export function extractHiddenStartupRendererQueryData(
   return { statelessQueryData, statefulQueryData, oscColorQueryData, pending: '' }
 }
 
-// Every query above starts a match; a CSI match is the whole sequence because its body stops at any final byte or ESC/CAN/SUB.
-// oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
-const RENDERER_QUERY_CANDIDATE = /\x1b\[[^\x18\x1a\x1b@-~]*[cnpqt]|\x1b\]1[01];/g
+// Must match every query classified below, whole; near misses stay unmatched so a flood of them is never parsed one by one.
+const RENDERER_QUERY_CANDIDATE =
+  // oxlint-disable-next-line no-control-regex -- ESC, CAN and SUB delimit the escape sequences this matches.
+  /\x1b\[(?:[^\x18\x1a\x1b@-~]*c|[56]n|>q|1[46]t|\?[^\x18\x1a\x1b@-~]*\$p)|\x1b\]1[01];\?(?:;\?)?(?:\x07|\x1b\\)/g
 
 /** Queries in complete data, grouped like extractHiddenStartupRendererQueryData; parses only regex candidates and stops at `maxChars`, so bulk output costs at most one pass. */
 export function extractCompleteRendererQueryData(data: string, maxChars: number): string {
