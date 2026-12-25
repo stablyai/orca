@@ -1,7 +1,7 @@
 import { AppState } from 'react-native'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 import type { PhoneAccount, PhoneAccountState, PhoneToken, SignInResult } from './phone-account'
-import { noAccountDeletion } from './phone-account-deletion'
+import { phoneAccountDeletion } from './phone-account-deletion'
 import { PhoneAccountStore, type PhoneSession, type SignInAttempt } from './phone-account-store'
 import {
   answersAttempt,
@@ -277,6 +277,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     },
     freshToken,
     signOut,
-    ...noAccountDeletion
+    ...phoneAccountDeletion(service, {
+      freshToken,
+      signOut,
+      session: () => store.current.session
+    })
   }
 }

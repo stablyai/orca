@@ -47,6 +47,8 @@ it('stays off in a release build: the app is as it was, and nothing is asked, re
   await phoneAccount.freshToken()
   await phoneAccount.signIn({ method: 'google' })
   await phoneAccount.signOut()
+  await phoneAccount.previewDeletion()
+  await phoneAccount.startDeletion('alex@example.com')
   stop()
   const state = phoneAccount.getState()
   expect(state).toBe('off')

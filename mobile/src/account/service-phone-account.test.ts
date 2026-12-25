@@ -53,7 +53,8 @@ const service = {
   issued: 0,
   beforeRefreshAnswer: async (): Promise<void> => {},
   beforeSessionAnswer: async (): Promise<void> => {},
-  signOutAnswer: () => Response.json({ ok: true })
+  signOutAnswer: () => Response.json({ ok: true }),
+  deletionAnswer: async (_init?: RequestInit): Promise<Response> => refused('invalid_token')
 }
 
 function issue(): Response {
@@ -68,10 +69,11 @@ function issue(): Response {
   })
 }
 
-const refused = (error: string) => Response.json({ error }, { status: 401 })
+const refused = (error: string, status = 401) => Response.json({ error }, { status })
 
 async function answer(url: string, init?: RequestInit): Promise<Response> {
-  const path = new URL(url).pathname.replace('/v1/desktop/auth/', '')
+  const path = new URL(url).pathname.replace(/^\/v1\/desktop\/(auth\/)?/, '')
+  expect(init?.redirect).toBe('error')
   requests.push(path)
   if (!service.online) {
     throw new TypeError('Network request failed')
@@ -99,6 +101,9 @@ async function answer(url: string, init?: RequestInit): Promise<Response> {
     const next = issue()
     await service.beforeRefreshAnswer()
     return next
+  }
+  if (path === 'account/deletion') {
+    return service.deletionAnswer(init)
   }
   service.ended = true
   signedOut.push(body.refreshToken)
@@ -472,4 +477,62 @@ it('forgets at the next start a sign-in that was never finished', async () => {
   expect(device.keychain.size + device.storage.size).toBe(0)
   await reopened.takeReturn(url)
   expect(requestsTo('session')).toBe(0)
+})
+
+const deletionPreview = {
+  email: 'alex@example.com',
+  blocked: false,
+  blockerReason: null,
+  teams: []
+}
+const sentWith = (init?: RequestInit) => new Headers(init?.headers).get('authorization')
+
+it('deletes the account with a proof of this sign-in, and signs out', async () => {
+  const account = await signedInApp()
+  const asked: unknown[] = []
+  service.deletionAnswer = async (init) => {
+    asked.push([sentWith(init), init?.method ?? 'GET', init?.body])
+    return Response.json(init?.body ? { status: 'deleting' } : deletionPreview)
+  }
+  expect(await account.previewDeletion()).toEqual({ status: 'ok', preview: deletionPreview })
+  expect(await settled(account)).toBe('alex@example.com')
+  expect(await account.startDeletion('alex@example.com')).toEqual({ status: 'deleting' })
+  expect(asked).toEqual([
+    ['Bearer access-1', 'GET', undefined],
+    ['Bearer access-1', 'POST', '{"email":"alex@example.com","refreshToken":"refresh-1"}']
+  ])
+  expect(await settled(account)).toBe('signed out')
+})
+
+it('asks once more with a new token when the first is refused', async () => {
+  const account = await signedInApp()
+  vi.setSystemTime(Date.now() + 2 * 60_000)
+  service.deletionAnswer = async (init) =>
+    sentWith(init) === 'Bearer access-2' ? Response.json(deletionPreview) : refused('invalid_token')
+  expect(await account.previewDeletion()).toMatchObject({ status: 'ok' })
+  expect(requestsTo('account/deletion')).toBe(2)
+})
+
+it.each([
+  ['a lost answer', () => Promise.reject(new TypeError('Network request failed')), undefined],
+  ['a page in between', async () => loginPage(200), undefined],
+  ['a wrong email', async () => refused('email_mismatch', 400), 'email_mismatch'],
+  ['a refused sign-in', async () => refused('invalid_grant'), 'reconnect_required']
+])('stays signed in when a deletion ends in %s', async (_name, deletionAnswer, errorCode) => {
+  const account = await signedInApp()
+  service.deletionAnswer = deletionAnswer
+  const result = await account.startDeletion('alex@example.com')
+  expect(result).toMatchObject({ status: 'failed' })
+  expect('errorCode' in result && result.errorCode).toBe(errorCode)
+  expect(await settled(account)).toBe('alex@example.com')
+})
+
+it('sends no deletion without a connection for a token', async () => {
+  const account = await signedInApp()
+  service.online = false
+  vi.setSystemTime(Date.now() + 61 * 60_000)
+  expect(await account.startDeletion('alex@example.com')).toMatchObject({
+    errorCode: 'reconnect_required'
+  })
+  expect(requestsTo('account/deletion')).toBe(0)
 })

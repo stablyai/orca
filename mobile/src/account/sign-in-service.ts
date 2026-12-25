@@ -9,9 +9,11 @@ import { PHONE_PROFILE_ID, SIGN_IN_RETURN_ADDRESS } from './sign-in-page'
 const REQUEST_TIMEOUT_MS = 15_000
 // A new phone shows an empty page until this answers.
 const OPEN_TIMEOUT_MS = 3_000
+// The service locks the account before it answers.
+const DELETION_TIMEOUT_MS = 60_000
 
 /** `status` null: no answer came, so the service may or may not have acted. */
-type ServiceAnswer = { status: number | null; body?: unknown; date?: string | null }
+export type ServiceAnswer = { status: number | null; body?: unknown; date?: string | null }
 
 const SessionAnswer = lazyZodSchema(() =>
   z.object({
@@ -53,19 +55,24 @@ export function signInService(serviceUrl: string) {
   async function call(
     path: string,
     body?: object,
-    timeoutMs = REQUEST_TIMEOUT_MS
+    {
+      timeoutMs = REQUEST_TIMEOUT_MS,
+      accessToken
+    }: { timeoutMs?: number; accessToken?: string } = {}
   ): Promise<ServiceAnswer> {
     // Hermes has no AbortSignal.timeout.
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), timeoutMs)
     try {
-      const response = await fetch(`${serviceUrl}/v1/desktop/auth/${path}`, {
+      const response = await fetch(`${serviceUrl}/v1/desktop/${path}`, {
         credentials: 'omit',
-        ...(body && {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body)
-        }),
+        // Another address must never get what is sent here.
+        redirect: 'error',
+        headers: {
+          ...(accessToken && { authorization: `Bearer ${accessToken}` }),
+          ...(body && { 'content-type': 'application/json' })
+        },
+        ...(body && { method: 'POST', body: JSON.stringify(body) }),
         signal: abort.signal
       })
       // Only a page in between, like a Wi-Fi login, answers in HTML; the service was not reached.
@@ -84,7 +91,9 @@ export function signInService(serviceUrl: string) {
   return {
     /** Whether the service takes phone sign-ins at all; null when it can't be asked. */
     async isOpen(): Promise<boolean | null> {
-      const { status, body } = await call('clients/orca-mobile', undefined, OPEN_TIMEOUT_MS)
+      const { status, body } = await call('auth/clients/orca-mobile', undefined, {
+        timeoutMs: OPEN_TIMEOUT_MS
+      })
       return status === 200 && Open.safeParse(body).success ? true : status === 404 ? false : null
     },
 
@@ -97,7 +106,7 @@ export function signInService(serviceUrl: string) {
         publicKeyB64: encodeBase64Bytes(publicKey),
         secretKeyB64: encodeBase64Bytes(secretKey)
       }
-      const answer = await call('session', {
+      const answer = await call('auth/session', {
         code,
         codeVerifier,
         nonce,
@@ -115,7 +124,7 @@ export function signInService(serviceUrl: string) {
       refreshToken,
       phoneKey
     }: PhoneSession): Promise<PhoneSession | 'ended' | 'unavailable'> {
-      const answer = await call('refresh', { refreshToken, phoneKey: phoneKey.publicKeyB64 })
+      const answer = await call('auth/refresh', { refreshToken, phoneKey: phoneKey.publicKeyB64 })
       if (answer.status === 401 && Ended.safeParse(answer.body).success) {
         return 'ended'
       }
@@ -127,8 +136,14 @@ export function signInService(serviceUrl: string) {
      * service ends the whole sign-in.
      */
     async signOut(refreshToken: string): Promise<boolean> {
-      const { status, body } = await call('logout', { refreshToken })
+      const { status, body } = await call('auth/logout', { refreshToken })
       return (status === 200 && body !== undefined) || [204, 401, 404].includes(status ?? 0)
-    }
+    },
+
+    /** Asks what stops the deletion, or starts it. */
+    deletion: (accessToken: string, start?: { email: string; refreshToken: string }) =>
+      call('account/deletion', start, { accessToken, timeoutMs: DELETION_TIMEOUT_MS })
   }
 }
+
+export type SignInService = ReturnType<typeof signInService>
