@@ -36,7 +36,6 @@ import type {
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { PullRequestPageProjectOrigin } from '../page-types'
@@ -162,12 +161,12 @@ export function ConversationTab({
           parsedSlug: bodySlug
         })
         onBodyUpdated(draft, representation)
-        announce(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
+        announce(t('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
       })
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
-          translate('auto.components.PullRequestPage.d94810f652', 'Failed to update description.')
+          t('auto.components.PullRequestPage.d94810f652', 'Failed to update description.')
       )
     }
   }

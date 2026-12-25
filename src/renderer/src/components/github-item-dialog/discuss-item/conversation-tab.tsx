@@ -165,12 +165,12 @@ export function ConversationTab({
         })
         onBodyUpdated(draft, representation)
         useAppStore.getState().recordFeatureInteraction('github-tasks')
-        announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
+        announce(t('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
       })
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
-          translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
+          t('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
       )
     }
   }
