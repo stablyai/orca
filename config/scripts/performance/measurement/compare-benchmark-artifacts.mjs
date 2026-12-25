@@ -143,6 +143,10 @@ function normalizePlaywrightArtifact(path, artifact) {
         unit: parsed.unit,
         values: []
       }
+      // Once units disagree, later samples cannot make this group comparable again.
+      if (metricGroup.unit !== parsed.unit) {
+        metricGroup.unit = null
+      }
       metricGroup.values.push(parsed.value)
       groupedMetrics.set(key, metricGroup)
     }
@@ -151,7 +155,7 @@ function normalizePlaywrightArtifact(path, artifact) {
     direction: 'lower-is-better',
     key,
     unit: metricGroup.unit,
-    value: mean(metricGroup.values)
+    value: metricGroup.unit === null ? null : mean(metricGroup.values)
   }))
   return {
     kind: 'playwright',
@@ -233,6 +237,10 @@ export function compareBenchmarkArtifacts({
 
   for (const baselineMetric of baseline.metrics) {
     const candidateMetric = candidateMetrics.get(baselineMetric.key)
+    if (baselineMetric.unit === null || candidateMetric?.unit === null) {
+      skippedMetrics.push({ key: baselineMetric.key, reason: 'mixed units within a metric' })
+      continue
+    }
     if (!isComparableMetric(baselineMetric)) {
       skippedMetrics.push({ key: baselineMetric.key, reason: 'missing baseline metric' })
       continue
