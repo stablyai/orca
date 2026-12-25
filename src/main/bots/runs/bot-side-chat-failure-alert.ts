@@ -234,7 +234,7 @@ export async function alertBotSideChatFailure(
     !host ||
     chatWorkerDispatches(failure.sessionId, db).length > 0 ||
     inFlightAlerts.has(id) ||
-    db.getMessageById(id)
+    db.inbox.getMessageById(id)
   ) {
     return
   }
@@ -268,7 +268,7 @@ export async function alertBotSideChatFailure(
       if (
         !isOrcaSessionId(homeSessionId) ||
         rootOf(homeSessionId) === root ||
-        db.getMessageById(id) ||
+        db.inbox.getMessageById(id) ||
         chatWorkerDispatches(failure.sessionId, db).length > 0
       ) {
         return null
@@ -286,7 +286,7 @@ export async function alertBotSideChatFailure(
         'Look at the chat or send a message to retry.'
       ].join('\n')
       const to = formatOrcaSessionAddress(homeSessionId)
-      db.insertMessage({ id, from, to, type: 'status', subject, body })
+      db.messages.insertMessage({ id, from, to, type: 'status', subject, body })
       return to
     }
     const chats = runtimeBotChats(runtime)
