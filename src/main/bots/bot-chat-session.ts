@@ -259,7 +259,8 @@ export async function startBotSession(
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
-    runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
+    const { botConversationActsFor } = runtime.getOrchestrationDb()
+    botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.

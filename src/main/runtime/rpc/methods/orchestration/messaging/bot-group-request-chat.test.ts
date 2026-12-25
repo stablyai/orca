@@ -111,7 +111,7 @@ describe('mail to a room member from outside the room', () => {
         acceptedAt: 2
       }
     ]
-    mail.db.recordBotConversationActsFor(RANGER_THREAD, {
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
       actsFor: [
         {
           kind: 'person',

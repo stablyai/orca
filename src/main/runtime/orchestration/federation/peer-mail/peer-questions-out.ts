@@ -102,7 +102,7 @@ export function tellUnpairedPeerQuestions(
   for (const row of waiting) {
     const id = String(row.message_id)
     const threadKey = typeof row.thread_id === 'string' ? row.thread_id : id
-    const conversation = db.getPeerMailConversation(String(row.conversation_id))
+    const conversation = db.peerMail.getPeerMailConversation(String(row.conversation_id))
     const handle = conversation ? peerMailLocalRecipient(runtime, conversation) : String(row.asker)
     const recipient = resolveBareOrchestrationRecipient({
       runtime,
