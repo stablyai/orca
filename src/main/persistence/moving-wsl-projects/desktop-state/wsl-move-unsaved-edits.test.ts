@@ -205,6 +205,23 @@ it('strands a moved edit on the one the window already holds there', async () =>
   expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
 })
 
+it('keeps a newer text whose tab goes to another window while the moved one still waits', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('moved')])
+  commit(partitions, 'move-1')
+  reloadPending = true
+  expect(read(partitions)).toEqual([[HOST_FILE, 'moved']])
+  const newer = { ...draft('newer', HOST_FILE), worktreeId: HOST_ID }
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: newer } })
+  partitions.applyDesktopOverlayPatch(
+    ENV,
+    'main',
+    { draftsRemove: [TAB_KEY] },
+    { draft: () => true }
+  )
+  expect(read(partitions)).toEqual([[HOST_FILE, 'newer', 'moved']])
+})
+
 it("keeps an earlier move's edits that no window has read when another project moves", async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('first')])
@@ -272,6 +289,23 @@ it('puts the hand-over on disk at once, so a crash cannot repeat it', async () =
   read(partitions)
   const released = readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
   expect(released).toContain('__moved__:move-1')
+})
+
+it('counts edits as handed over from the moment they are kept, for good once windows read them', async () => {
+  const partitions = await launch()
+  const isHandedOver = (id: string): boolean => partitions.overlay.isMoveHandedOver(ENV, id)
+  expect(isHandedOver('move-1')).toBe(false)
+  keepEdits(partitions, 'move-1', [draft('one')])
+  expect(isHandedOver('move-1')).toBe(true)
+  commit(partitions, 'move-1')
+  read(partitions)
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(isHandedOver('move-1')).toBe(true)
+
+  keepEdits(partitions, 'move-2', [draft('two')])
+  putBack.add('move-2')
+  read(partitions)
+  expect(isHandedOver('move-2')).toBe(false)
 })
 
 it('throws when the edits cannot reach the disk', async () => {
@@ -355,4 +389,34 @@ it('takes up text first typed during the commit when another workspace was remov
   localFiles = [draft('late')]
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([[HOST_FILE, 'late']])
+})
+
+it("hands over a folder workspace's unsaved text, whose key is the same on the host", () => {
+  const folder = 'folder:notes'
+  const cutover = wslMoveCutoverFixture(
+    'move-1',
+    'destination-committed',
+    { rewrittenStores: ['ui-routing', 'host-session-seed'] },
+    { repoIds: [], folderWorkspaceIds: ['notes'] }
+  )
+  seedWslMoveCutover(profileDir, cutover)
+  const text = {
+    ...draft('typed', '\\\\wsl.localhost\\Ubuntu\\srv\\notes\\a.txt'),
+    worktreeId: folder
+  }
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: { [folder]: [text], 'folder:other': [text] }
+  }
+  const handed = readKeptWslMoveUnsavedEdits(
+    { getWorkspaceSession: () => session },
+    profileDir,
+    'move-1'
+  )
+  expect(handed).toMatchObject({
+    [folder]: [
+      { filePath: '/srv/notes/a.txt', dirtyDraftContent: 'typed', runtimeEnvironmentId: ENV }
+    ]
+  })
+  expect(handed).not.toHaveProperty(['folder:other'])
 })

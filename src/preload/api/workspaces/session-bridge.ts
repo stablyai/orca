@@ -9,7 +9,7 @@ export const sessionApi = {
   patchEntries: (args, hostId, view) =>
     ipcRenderer.invoke('session:patch-entries', args, hostId, view),
   closeTerminalSurface: (args) => ipcRenderer.invoke('session:close-terminal-surface', args),
-  flush: () => ipcRenderer.invoke('session:flush'),
+  flush: (options) => ipcRenderer.invoke('session:flush', options),
   confirmRehydration: (hostId, workspaceKeys) =>
     ipcRenderer.invoke('session:confirm-rehydration', hostId, workspaceKeys),
   releaseRehydrationBarrier: (hostId) =>

@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import {
@@ -26,6 +25,7 @@ import {
 import { workspacePinsStamp } from '../../../providers/accounts/workspace-pinned-switch-cuts'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  switchRuntimeCurrent,
   switchVerdictCutKey,
   takeDeferredSwitchCuts
 } from './structured-agent-session-switch-eligibility'
@@ -96,7 +96,7 @@ export function createAccountSwitchController(
     let acquireCommit:
       | { id: string; provider: AutomaticSwitchProvider; signal?: AbortSignal }
       | undefined
-    const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
+    const check = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
       return (
         record !== undefined &&
@@ -108,7 +108,6 @@ export function createAccountSwitchController(
         live.location.executionHostId === record.location.executionHostId &&
         live.location.workspaceId === record.location.workspaceId &&
         live.location.wslDistro === record.location.wslDistro &&
-        live.lease?.runtimeFence === record.lease?.runtimeFence &&
         live.launchedAccount?.fence === record.launchedAccount?.fence &&
         live.launchedAccount?.accountId === record.launchedAccount?.accountId &&
         (live.launchedAccount?.accountHome === record.launchedAccount?.accountHome ||
@@ -120,7 +119,6 @@ export function createAccountSwitchController(
             ))) &&
         sameAccountHome(live.accountHome, record.accountHome) &&
         live.launchDirectory === record.launchDirectory &&
-        isDeepStrictEqual(live.providerHandleChain, record.providerHandleChain) &&
         live.options?.model === record.options?.model &&
         isUsageLimitChatOpen(store, id) &&
         !cancelsCut(live.usageLimitContinueCancel, cut) &&
@@ -133,9 +131,11 @@ export function createAccountSwitchController(
           live.location.workspaceId,
           live.location.executionHostId,
           live.sleptAt === undefined
-        )
+        ) &&
+        switchRuntimeCurrent(record, live, () => attributionCurrent(id))
       )
     }
+    const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const entry = eligibleAccountSwitchCut(
@@ -162,9 +162,13 @@ export function createAccountSwitchController(
         let movedAny = false
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
           const currentAfter = adapter.after()
-          const candidates = batch.filter(
-            (candidate) => candidate.cut.turnEndedAt > currentAfter && isCurrent(candidate)
-          )
+          const candidates = batch.filter((candidate) => {
+            const current = candidate.cut.turnEndedAt > currentAfter && check(candidate)
+            if (current === 'defer') {
+              deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
+            }
+            return current === true
+          })
           if (!candidates.length || !active()) {
             skipped.delete(provider)
             continue
@@ -186,8 +190,13 @@ export function createAccountSwitchController(
             const changed = verdicts.recordCandidates(
               batchCuts,
               moved,
-              (c) =>
-                isCurrent(c) && (attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'),
+              (c) => {
+                const current = check(c)
+                if (current !== true) {
+                  return current
+                }
+                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+              },
               deferredKeys,
               processedKeys,
               released,

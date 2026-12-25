@@ -1,8 +1,7 @@
-import { OrcaRuntimeWithHasRecentTerminalOutputPath } from '../output/terminal-output-path'
+import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
-import { PtyExitListeners } from './pty-exit-listeners'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
+import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
@@ -26,7 +25,7 @@ import { agentExitEnding, CLOSED_WORKER_GONE } from './agent-exit-ending'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
-export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHasRecentTerminalOutputPath {
+export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTerminalSizes {
   abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
 
   protected readonly ptyExitFacts = new PtyExitFacts(
@@ -48,12 +47,6 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHas
     },
     this.ptyExitFacts
   )
-
-  protected readonly ptyExitListeners = new PtyExitListeners({
-    hasRecord: (ptyId) => this.ptysById.has(ptyId),
-    isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId)
-  })
 
   private readonly terminalWorkerModelWait = new TerminalWorkerModelWait({
     getDb: () => this._orchestrationDb,
@@ -123,14 +116,17 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHas
       const taker = named && named !== exited.ptyId ? this.ptysById.get(named) : undefined
       const moved =
         taker?.connected &&
-        db.getActiveDispatchForTerminal(handle, paneKey ?? undefined)?.process_incarnation
+        db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey ?? undefined)
+          ?.process_incarnation
       if (taker && moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)) {
         return
       }
     }
     // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
     const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
-    const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined
+    const dispatch = respawning
+      ? db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+      : undefined
     if (
       respawning &&
       dispatch &&
@@ -275,9 +271,13 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHas
         if (handle === undefined) {
           continue
         }
-        const active = db.getActiveDispatchForTerminal(handle, paneKey)
-        const attachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
-        const state = active ? db.getWorkerDispatch(active.id)?.state : attachment?.state
+        const active = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+        const attachment = paneKey
+          ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+          : undefined
+        const state = active
+          ? db.workerDispatches.getWorkerDispatch(active.id)?.state
+          : attachment?.state
         if (
           ending.startDecides &&
           (state === 'starting' ||

@@ -9,7 +9,7 @@ import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
-import { hasSavedValue, type SecretDraft } from '../../../../../shared/bots/bot-tool-draft'
+import { hasSavedValue, type SecretDraft } from '../../../../../shared/bots/tools/bot-tool-draft'
 
 // A saved value in a dense row: hidden, but plainly there.
 const SAVED_DOTS = '\u2022'.repeat(16)

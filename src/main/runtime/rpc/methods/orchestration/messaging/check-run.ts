@@ -68,7 +68,10 @@ export async function checkRunMailbox(
     directHandle: string,
     routePage: (throughSequence: number) => { routedCount: number; hasMore: boolean }
   ): Promise<void> => {
-    const throughSequence = db.getLatestUnreadDirectMessageSequenceForRun(runId, directHandle)
+    const throughSequence = db.directMail.getLatestUnreadDirectMessageSequenceForRun(
+      runId,
+      directHandle
+    )
     if (throughSequence !== undefined) {
       await routeAllMailboxPages(() => routePage(throughSequence), signal)
     }
@@ -86,12 +89,16 @@ export async function checkRunMailbox(
   const address = `run:${run.id}`
   runtime.ensureOrchestrationFederationRelay(run.id)
   await routeDirectSnapshot(run.id, handle, (throughSequence) =>
-    db.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
+    db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
   )
   const coordinatorHandle = run.coordinator_handle
   if (coordinatorHandle && coordinatorHandle !== handle) {
     await routeDirectSnapshot(run.id, coordinatorHandle, (throughSequence) =>
-      db.routeUnreadDirectMessagesToRunMailbox(run.id, coordinatorHandle, throughSequence)
+      db.directMail.routeUnreadDirectMessagesToRunMailbox(
+        run.id,
+        coordinatorHandle,
+        throughSequence
+      )
     )
   }
   const revalidateConsumer = (): void => {
@@ -132,7 +139,7 @@ export async function checkRunMailbox(
   }
   const acknowledged = pending.acknowledged
   if (params.all || (params.unread === false && !params.peek)) {
-    const messages = db.getRunMailboxHistory(run.id, 100, typeFilter)
+    const messages = db.runDeliveries.getRunMailboxHistory(run.id, 100, typeFilter)
     const result = {
       messages: exposeMessages(messages),
       count: messages.length,
@@ -142,7 +149,7 @@ export async function checkRunMailbox(
       return {
         ...result,
         formatted: messages
-          .map((message) => formatMessageBanner(message, { peerMail: db }))
+          .map((message) => formatMessageBanner(message, { senderRecords: db }))
           .join('\n\n'),
         runId: run.id
       }
@@ -158,7 +165,7 @@ export async function checkRunMailbox(
     ...(params.format || params.inject
       ? {
           formatted: messages
-            .map((message) => formatMessageBanner(message, { peerMail: db }))
+            .map((message) => formatMessageBanner(message, { senderRecords: db }))
             .join('\n\n')
         }
       : {})
@@ -173,7 +180,7 @@ export async function checkRunMailbox(
   const readPeek = () =>
     audienceReader
       ? audienceReader.readPeek(100, typeFilter)
-      : db.getUnreadRunMailbox(run.id, 100, typeFilter)
+      : db.runDeliveries.getUnreadRunMailbox(run.id, 100, typeFilter)
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -258,7 +265,7 @@ export async function checkRunMailbox(
         }
         return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
       }
-      const latestRun = db.getRun(run.id)
+      const latestRun = db.runs.getRun(run.id)
       if (!latestRun || latestRun.consumer_generation !== generation) {
         if (acknowledged) {
           return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')

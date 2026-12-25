@@ -5,6 +5,7 @@
  */
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL,
   type WslMoveDroppedProject,
@@ -30,6 +31,8 @@ import {
   readWslMoveDriveWorkspaces,
   settledWslMoveDrivePaths
 } from '../manifest-scope/wsl-move-drive-workspaces'
+import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { refuseForTextEarlierMoveWaitsFor } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
 import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
 import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
@@ -79,7 +82,7 @@ export async function settleInterruptedWslMove(
   }
   if (head.phase === 'destination-committed') {
     // Committed, its desktop rewrite still owed (e.g. an automatic settle left it for a restart).
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   if (
     WSL_MOVE_CUTOVER_PHASES.indexOf(head.phase) >
@@ -95,7 +98,7 @@ export async function settleInterruptedWslMove(
     return refusal('wsl_move_already_in_flight', { detail: reset.reason })
   }
   if (reset.outcome === 'committed') {
-    return finishCommittedOnDesktop(deps, settle)
+    return finishCommittedOnDesktop(deps, request.distro, settle)
   }
   return null
 }
@@ -103,6 +106,7 @@ export async function settleInterruptedWslMove(
 /** The desktop half of a committed earlier move: now, or the next start's pass before any window. */
 async function finishCommittedOnDesktop(
   deps: WslMoveDriverDeps,
+  distro: string,
   settle: WslMoveInterruptedSettle
 ): Promise<WslMoveRefusal> {
   if (settle === 'finish-at-restart') {
@@ -114,8 +118,18 @@ async function finishCommittedOnDesktop(
   await deps.finishOnDesktop().catch((error: unknown) => {
     console.warn('[wsl-move] Finishing an interrupted move on this desktop paused:', error)
   })
-  // The window must reload before another move starts under it.
-  return refusal('wsl_move_finished_earlier_move')
+  const head = listWslMoveCutoverChain(deps.userDataPath, wslMoveJournalKey(distro)).at(-1)
+  const pending = pendingWslMoveDesktopRewriteStores(head?.rewrittenStores ?? []).filter(
+    ({ side }) => side === 'main'
+  )
+  if (head?.phase !== 'destination-committed' || pending.length === 0) {
+    // The window must reload before another move starts under it.
+    return refusal('wsl_move_finished_earlier_move')
+  }
+  // A reload cannot finish these; only a later pass can.
+  const windowsWait = pending.some((store) => store.side === 'main' && store.windowState)
+  const waitsForText = windowsWait ? await refuseForTextEarlierMoveWaitsFor() : null
+  return waitsForText ?? refusal('wsl_move_already_in_flight')
 }
 
 /** The distro's host, connected and able to take a move; `resetIfUnregistered`: an earlier move whose distro is gone resets. */
@@ -182,6 +196,12 @@ export async function prepareWslMove(
     : null
   if (unsettled) {
     return unsettled
+  }
+  // Able, yet its row offers a restart: it would refuse the manifest, after every terminal was paused.
+  if (host.serverState === 'restart-offered') {
+    return refusal('wsl_move_host_update_required', {
+      detail: WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL
+    })
   }
   const selection =
     request.repoIds || request.folderWorkspaceIds

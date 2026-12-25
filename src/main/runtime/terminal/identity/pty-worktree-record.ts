@@ -46,10 +46,8 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends OrcaRuntimeWithRe
     observedAt: number
   ): void
 
-  protected abstract invalidatePtyIncarnationHandle(ptyId: string): void
-
   /** Invoked only when a PTY is created or its worktree/connection changes (off the output hot path). */
-  protected onPtyWorkspaceAssigned(_pty: RuntimePtyWorktreeRecord): void {}
+  protected abstract onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void
 
   /** Date changed inventory titles once so reconciliation cannot masquerade as new shell evidence. */
   protected recordPtyWorktree(
@@ -176,7 +174,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends OrcaRuntimeWithRe
         pty.lastExitCause = null
 
         if (pty.incarnationId) {
-          this.invalidatePtyIncarnationHandle(ptyId)
+          this.terminalHandleRetirement.retireIncarnation(ptyId)
           this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
           this.retirePredecessorPtyExitEvidence(pty)
         }
