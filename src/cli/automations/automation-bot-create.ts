@@ -20,14 +20,12 @@ import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
-  getOptionalStringFlagAllowingEmpty,
-  getPresentNonBlankStringFlag,
   getPresentStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getPromptFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { resolveBotAgentId } from '../bots/bot-agent-id'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
@@ -38,6 +36,10 @@ import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
+
+import { getBotFallbackFlag, resolveBotAgentSetupEdit } from './automation-bot-agent-flags'
+
+export { getBotAgentSetupEdit, resolveBotAgentSetupEdit } from './automation-bot-agent-flags'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -61,45 +63,12 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
     "A bot's runs are chats and take no agent arguments; use --model and --effort."
 }
 
-/** Read like worker-start's --agent, --model and --effort; undefined when none is given. */
-export function getBotAgentSetupEdit(
-  flags: Map<string, string | boolean>
-): BotAgentSetupEdit | undefined {
-  // Blank --agent/--model/--effort must fail instead of falling back to the bot's default.
-  const agent = getPresentNonBlankStringFlag(flags, 'agent')
-  const model = getPresentNonBlankStringFlag(flags, 'model')
-  const effort = getPresentNonBlankStringFlag(flags, 'effort')
-  if (agent === undefined && model === undefined && effort === undefined) {
-    return undefined
-  }
-  if (agent === 'bot') {
-    if (model !== undefined || effort !== undefined) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        "--agent bot uses the bot's own model; drop --model and --effort."
-      )
-    }
-    return { kind: 'clear' }
-  }
-  return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
-}
-
-/** The edit with a custom ACP agent's name as its ID. */
-export async function resolveBotAgentSetupEdit(
-  client: HandlerContext['client'],
-  flags: Map<string, string | boolean>
-): Promise<BotAgentSetupEdit | undefined> {
-  const edit = getBotAgentSetupEdit(flags)
-  return edit?.kind === 'set' && edit.agent
-    ? { ...edit, agent: await resolveBotAgentId(client, edit.agent) }
-    : edit
-}
-
 /** The target with an agent edit applied; one that continues a chat keeps that chat's agent. */
 function withAgentSetup(
   target: AutomationBotTarget,
   edit: BotAgentSetupEdit | undefined,
-  bot: Pick<Bot, 'agent' | 'launch'> | undefined
+  bot: Pick<Bot, 'agent' | 'launch'> | undefined,
+  askedFallback = false
 ): AutomationBotTarget {
   const next = { ...target }
   if (edit) {
@@ -117,8 +86,17 @@ function withAgentSetup(
   if (next.agentSetup && next.runsIn !== 'new') {
     throw new RuntimeClientError('invalid_argument', chatRunAgentSetupRefusal())
   }
+  if (next.useBotFallback && !next.agentSetup && askedFallback) {
+    throw new RuntimeClientError('invalid_argument', BOT_FALLBACK_NEEDS_AGENT)
+  }
+  if (!next.useBotFallback || !next.agentSetup) {
+    delete next.useBotFallback
+  }
   return next
 }
+
+const BOT_FALLBACK_NEEDS_AGENT =
+  "--bot-fallback is for an automation on its own --agent; a run on the bot's agent already follows the bot's fallback agents."
 
 type RunsInChoice = Pick<AutomationBotTarget, 'runsIn' | 'chat'>
 
@@ -194,10 +172,10 @@ export async function getBotTargetFlags(
         '--runs-in, --results-to, --on and --once need --bot'
       )
     }
-    if (agentEdit) {
+    if (agentEdit || flags.has('bot-fallback')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--agent, --model and --effort need --bot; a project automation takes --provider.'
+        '--agent, --model, --effort and --bot-fallback need --bot; a project automation takes --provider.'
       )
     }
     return null
@@ -230,17 +208,27 @@ export async function getBotTargetFlags(
   }
   const resultsTo =
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
+  const useBotFallback = getBotFallbackFlag(flags)
   return {
     bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
+    target: withAgentSetup(
+      { botId: bot.id, ...runsInChoice, resultsTo, ...(useBotFallback ? { useBotFallback } : {}) },
+      agentEdit,
+      bot,
+      useBotFallback !== undefined
+    )
   }
 }
 
-/** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+type BotTargetEdits = Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'useBotFallback'>
+>
+
+/** What an edit's --runs-in, --results-to and --bot-fallback change; parsed before any host call, so a bad one fails first. */
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEdits {
+  const useBotFallback = getBotFallbackFlag(flags)
   return {
+    ...(useBotFallback !== undefined ? { useBotFallback } : {}),
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
       ? { chat: undefined, ...parseRunsIn(getRequiredStringFlag(flags, 'runs-in'), 'new') }
@@ -262,20 +250,21 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: BotTargetEdits,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
-  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit) {
+  const fallback = edits.useBotFallback !== undefined
+  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit && !fallback) {
     return undefined
   }
   if (!automation.bot) {
     throw new RuntimeClientError(
       'invalid_argument',
-      "--runs-in, --results-to, --agent, --model and --effort apply only to a bot's automation"
+      "--runs-in, --results-to, --agent, --model, --effort and --bot-fallback apply only to a bot's automation"
     )
   }
-  return withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot)
+  return withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot, fallback)
 }
 
 /** A bot automation names only the bot; the host fills in its folder and agent. */

@@ -136,6 +136,17 @@ function wireBotSessions(
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
     ownNames: (bot, chat) => knownBotOwnNames(bots, bot, chat),
-    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
+    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    automationTargetOf: (sessionId) => {
+      const root = createChatOrcaSessionIdResolver()(sessionId)
+      const id = orchestration
+        .getExistingOrchestrationDbForReceipts()
+        ?.getBotConversationActsFor(root)?.automationId
+      return id
+        ? store()
+            .listAutomations?.()
+            .find((entry) => entry.id === id)?.bot
+        : undefined
+    }
   })
 }
