@@ -249,7 +249,7 @@ export function BotWhoCanAskPicker({
     ) : null
 
   return (
-    <Command shouldFilter={false} className="h-auto min-h-0">
+    <Command shouldFilter={false} className="h-auto min-h-0 overflow-y-auto scrollbar-sleek">
       <CommandInput
         autoFocus
         wrapperClassName="shrink-0"
@@ -257,7 +257,8 @@ export function BotWhoCanAskPicker({
         onValueChange={setQuery}
         placeholder={service.searchPlaceholder}
       />
-      <CommandList className="min-h-0">
+      {/* Keep at least a heading and one row readable on short windows; Command scrolls past that. */}
+      <CommandList className="min-h-[72px]">
         {selectedGroup}
         {selectedGroup && peopleGroup ? <CommandSeparator className="mx-0" /> : null}
         {peopleGroup}

@@ -186,6 +186,7 @@ export function BotWhoCanAskInsetList({
           <PopoverContent
             align="start"
             collisionPadding={8}
+            wheelScroll
             className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
           >
             {list.pickerOpen ? (

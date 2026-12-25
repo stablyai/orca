@@ -211,6 +211,7 @@ export function BotWhoCanAskList({
       <PopoverContent
         align={compact ? 'end' : 'start'}
         collisionPadding={8}
+        wheelScroll
         className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
       >
         {pickerOpen ? (
