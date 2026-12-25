@@ -42,6 +42,8 @@ export type PtySpawnHostEnv = {
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
+  /** After a wait for a slow WSL start: throws once the workspace was put to sleep. */
+  refuseIfSlept?: () => void
 }
 
 export type PtySpawnHostEnvArgs = {

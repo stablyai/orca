@@ -1,8 +1,10 @@
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+
 type WorkspaceSleepListener = (worktreeId: string) => void
 
-const JUST_SLEPT_MS = 2_000
+const MAX_WORKSPACES = 256
 const listeners = new Set<WorkspaceSleepListener>()
-const justSlept = new Set<string>()
+const sleptAt = new Map<string, number>()
 
 /** Someone put a workspace to sleep. Starts it has no terminal for yet are the listener's to end. */
 export function onWorkspaceSleep(listener: WorkspaceSleepListener): () => void {
@@ -12,13 +14,17 @@ export function onWorkspaceSleep(listener: WorkspaceSleepListener): () => void {
   }
 }
 
-/** For a start asked for before the sleep that listens only after it. */
-export function justSleptWorkspaces(): readonly string[] {
-  return [...justSlept]
+/** Whether the workspace was put to sleep after `since` (Date.now()). */
+export function workspaceSleptSince(worktreeId: string, since: number): boolean {
+  return (sleptAt.get(worktreeIdentityKey(worktreeId)) ?? -1) >= since
 }
 
 export function notifyWorkspaceSleep(worktreeId: string): void {
-  justSlept.add(worktreeId)
-  setTimeout(() => justSlept.delete(worktreeId), JUST_SLEPT_MS).unref()
+  const key = worktreeIdentityKey(worktreeId)
+  sleptAt.delete(key)
+  sleptAt.set(key, Date.now())
+  if (sleptAt.size > MAX_WORKSPACES) {
+    sleptAt.delete(sleptAt.keys().next().value!)
+  }
   listeners.forEach((listener) => listener(worktreeId))
 }

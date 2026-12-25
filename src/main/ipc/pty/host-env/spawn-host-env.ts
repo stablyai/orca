@@ -164,7 +164,8 @@ async function resolvePtySpawnHostEnvForAct(
         skipCodexHomeEnv,
         settings: ptySettings
       }),
-    ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
+    ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {}),
+    ...(paneStartWatch ? { refuseIfSlept: paneStartWatch.refuseIfSlept } : {})
   }
   const sessionId = args.sessionId
   if (

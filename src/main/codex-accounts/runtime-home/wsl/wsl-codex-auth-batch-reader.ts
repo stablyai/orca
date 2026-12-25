@@ -19,7 +19,7 @@ export async function readWslCodexAuths(
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
-  if (result.code !== 0 || result.timedOut) {
+  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     return linuxHomePaths.map(() => ({ kind: 'unreadable' }))
   }
   const rows = result.stdout.split('\n')

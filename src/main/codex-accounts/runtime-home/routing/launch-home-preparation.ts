@@ -116,6 +116,7 @@ export class LaunchHomePreparation {
     // Drain potentially fresher retired-home credentials before the first direct-home spawn.
     await legacyWslDrains.start(wslTarget, {
       throwOnFailure: true,
+      codexHome: () => wslHomes.getSelectedHomePath(wslTarget),
       paneStartWatch: options?.paneStartWatch
     })
     // Again: the account can be switched during a slow WSL start.

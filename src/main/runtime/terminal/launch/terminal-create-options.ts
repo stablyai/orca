@@ -104,8 +104,9 @@ export type TerminalCreateOptions = {
   /** May start an existing pane again rather than new work in the workspace: a saved pane's
    *  restore, a lost pane's recovery, or a paired window mounting its panes. */
   reopensPane?: true
-  /** The pane shows its own start, so no caller times out while it waits for a slow WSL start. */
-  waitsForSlowWsl?: true
+  /** Date.now() when the user asked, on a pane that shows its own start: no caller times out while
+   *  it waits for a slow WSL start. */
+  waitsForSlowWsl?: number
   /** Refuse, rather than attach, when `tabId`/`leafId` name a pane whose PTY is already live. */
   requireFreshPane?: boolean
   sessionId?: string
@@ -138,10 +139,11 @@ export type TerminalCreateOptions = {
 }
 
 /** The window's own new tab. Background: the window already shows it, so main reveals nothing. */
-export const WINDOW_TAB_START = {
-  presentation: 'background',
-  keepPaneOnStartFailure: true,
-  waitsForSlowWsl: true,
-  // A user act, as New Terminal is for a window spawn.
-  wslUserAct: true
-} as const satisfies TerminalCreateOptions
+export const windowTabStart = (askedAt: number) =>
+  ({
+    presentation: 'background',
+    keepPaneOnStartFailure: true,
+    waitsForSlowWsl: askedAt,
+    // A user act, as New Terminal is for a window spawn.
+    wslUserAct: true
+  }) as const satisfies TerminalCreateOptions

@@ -138,7 +138,7 @@ export type RuntimePtyController = {
     spawnIntent?: SpawnIntent
     signal?: AbortSignal
     refuseSleptWorktree?: boolean
-    waitsForSlowWsl?: true
+    waitsForSlowWsl?: number
     onPtySpawnCommitted?: () => void
     /** Whether a fresh start resumed its agent, told before its bind is written. */
     onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void

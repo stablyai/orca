@@ -98,6 +98,7 @@ export type RuntimePtySpawnState = {
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
+  refuseIfSlept?: () => void
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined
@@ -154,8 +155,9 @@ export type RuntimePtySpawnArgs = {
   resumeOrigin?: 'saved'
   /** The user's own act (a CLI command, a paired client's create, a launch); without it a stopped WSL distro holds the start. */
   wslUserAct?: true
-  /** The pane shows its own start, so no caller times out while it waits for a slow WSL start. */
-  waitsForSlowWsl?: true
+  /** Date.now() when the user asked, on a pane that shows its own start: no caller times out while
+   *  it waits for a slow WSL start. */
+  waitsForSlowWsl?: number
   connectionId?: string | null
   worktreeId?: string
   preAllocatedHandle?: string

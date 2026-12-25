@@ -62,6 +62,8 @@ export type PtySpawnOperationState = Pick<
   paneSpawnOperation?: PaneSpawnOperation
   spawnTiming?: PtySpawnTiming
   validateCodexResumeDispatch?: () => void
+  /** After a wait for a slow WSL start: throws once the workspace was put to sleep. */
+  refuseIfSlept?: () => void
   /** Shared cold deferred daemon startup promise so beginPtySpawn doesn't serialize before prepare. */
   deferredStartupPromise?: Promise<void>
 }

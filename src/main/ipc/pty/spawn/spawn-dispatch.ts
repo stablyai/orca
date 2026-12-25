@@ -18,6 +18,7 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
     args,
     deps: { runtime }
   } = ctx
+  ctx.refuseIfSlept?.()
   const acquire = runtime?.acquireWorktreeTerminalSpawn
   ctx.releaseWorktreeSpawn = acquire
     ? await acquire.call(

@@ -36,14 +36,14 @@ function callerSpawnScope(
   refuseSleptWorktree?: true
   spawnIntent?: SpawnIntent
   wslUserAct?: true
-  waitsForSlowWsl?: true
+  waitsForSlowWsl?: number
 } {
   return {
     ...(opts.signal ? { signal: opts.signal } : {}),
     ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
     ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
     ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-    ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: true } : {})
+    ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: opts.waitsForSlowWsl } : {})
   }
 }
 

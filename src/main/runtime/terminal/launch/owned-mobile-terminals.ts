@@ -114,7 +114,7 @@ export class OwnedMobileTerminals {
         ...(opts.resumeProviderSession && { resumeProviderSession: opts.resumeProviderSession }),
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-        ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: true } : {}),
+        ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: opts.waitsForSlowWsl } : {}),
         ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
         ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
         ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),

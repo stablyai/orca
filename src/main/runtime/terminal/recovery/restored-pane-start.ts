@@ -45,8 +45,9 @@ export type RestoredPaneTrigger = {
   reboot?: ResumedAgentSession & { onResume: (terminal: RuntimeTerminalCreate) => void }
   /** A user's own tab open or Start; without it a stopped WSL distro holds the start. */
   wslUserAct?: true
-  /** The pane's own window asked, so no caller times out while it waits for a slow WSL start. */
-  waitsForSlowWsl?: true
+  /** Date.now() when the user asked, on a pane that shows its own start: no caller times out while
+   *  it waits for a slow WSL start. */
+  waitsForSlowWsl?: number
   targetsHost?: boolean
   targetGroupId?: string
   /** A mail wake's attempt id: the resumed process launches under it. */

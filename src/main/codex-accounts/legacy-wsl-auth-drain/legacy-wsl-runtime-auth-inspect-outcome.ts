@@ -5,7 +5,10 @@
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { INSPECT_STARTED_MARKER } from './legacy-wsl-runtime-auth-drain-scripts'
-import type { LegacyWslAuthDrainStatus } from './legacy-wsl-auth-drain-outcomes'
+import type {
+  LegacyWslAuthDrainStartOptions,
+  LegacyWslAuthDrainStatus
+} from './legacy-wsl-auth-drain-outcomes'
 import { decodeWslBase64Payload } from '../runtime-home/wsl/wsl-codex-auth-batch-reader'
 
 type DrainStepResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean }
@@ -29,13 +32,16 @@ export function inspectNeverStarted(result: DrainStepResult): boolean {
  */
 export class LegacyWslAuthInspectUnavailableError extends Error {}
 
+/** The same, right after an inspect that timed out: that killed wsl.exe while the distro booted. */
+export class LegacyWslKilledBootError extends LegacyWslAuthInspectUnavailableError {}
+
 /** WSL did not get as far as the inspect's first statement within its limit. */
 export class LegacyWslInspectNotStartedError extends Error {}
 
 /** With `unknownError`, a drain that can't rule out an older login refuses; else it is only logged. */
 export function refuseUnknown(
   task: Promise<LegacyWslAuthDrainStatus>,
-  unknownError: unknown
+  { unknownError, paneStartWatch }: LegacyWslAuthDrainStartOptions
 ): Promise<void> {
   const refuse = (): never => {
     // Plain, so that a pane which joined doesn't take it for a slow start of its own and wait again.
@@ -48,11 +54,15 @@ export function refuseUnknown(
       }
     },
     (error) => {
-      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+      const unavailable = error instanceof LegacyWslAuthInspectUnavailableError
+      if (unknownError && (unavailable || error instanceof LegacyWslInspectNotStartedError)) {
+        refuse()
+      }
+      if (!unavailable) {
         throw error
       }
-      if (unknownError) {
-        refuse()
+      if (paneStartWatch && error instanceof LegacyWslKilledBootError) {
+        throw new LegacyWslInspectNotStartedError(error.message)
       }
       console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
     }
@@ -74,6 +84,16 @@ export function describeDrainStepFailure(
   const wslCode = stdoutIsWslExeOnly ? WSL_ERROR_CODE.exec(result.stdout)?.[0] : undefined
   const detail = result.stderr.trim().slice(0, DETAIL_LIMIT) || wslCode
   return `Legacy WSL auth drain ${step} failed (${result.timedOut ? 'timeout' : `exit ${result.code}`})${detail ? `: ${detail}` : ''}`
+}
+
+export function assertSuccessfulDrainStep(
+  step: string,
+  result: { code: number | null; stdout: string; stderr: string; timedOut: boolean }
+): void {
+  if (result.code === 0 && !result.timedOut) {
+    return
+  }
+  throw new Error(describeDrainStepFailure(step, result))
 }
 
 export type LegacyWslRuntimeInspection = {

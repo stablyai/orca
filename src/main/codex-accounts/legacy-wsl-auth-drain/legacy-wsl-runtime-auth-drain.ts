@@ -4,11 +4,13 @@ import { wslCodexRuntimeHomeForGuestHome } from '../../pty/shell-startup/codex-h
 import { WSL_SESSION_BRIDGE_TIMEOUT_MS } from '../../codex/history/bridges/wsl-codex-session-bridge-script'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
+  assertSuccessfulDrainStep,
   describeDrainStepFailure,
   inspectNeverStarted,
   inspectPayload,
   LegacyWslAuthInspectUnavailableError,
   LegacyWslInspectNotStartedError,
+  LegacyWslKilledBootError,
   parseLegacyRuntimeInspection,
   refuseUnknown
 } from './legacy-wsl-runtime-auth-inspect-outcome'
@@ -30,7 +32,8 @@ import {
   type LegacyWslAuthDrainOutcome,
   type LegacyWslAuthDrainStartOptions,
   type LegacyWslAuthDrainStatus,
-  type LegacyWslRuntimeAuthDestinationResult
+  type LegacyWslRuntimeAuthDestinationResult,
+  type RunningDrain
 } from './legacy-wsl-auth-drain-outcomes'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
 import { dropLegacyWslAuthProof } from './legacy-wsl-auth-free-distros'
@@ -44,11 +47,13 @@ type LegacyWslRuntimeAuthDrainOptions = {
   ) => LegacyWslRuntimeAuthDestinationResult | Promise<LegacyWslRuntimeAuthDestinationResult>
 }
 
-type RunningDrain = { task: Promise<LegacyWslAuthDrainStatus>; unknownError?: unknown }
 const drainQueueByDistro = new Map<string, RunningDrain>()
 const completedDistroKeys = new Set<string>()
 const pendingSessionBridgeRouteByDistro = new Map<string, string>()
 const MAX_DRAIN_DISTRO_ENTRIES = 128
+// wsl.exe killed while its distro boots makes every call fail at once for 14+ s.
+const KILLED_BOOT_FAILS_MS = 20_000
+const killedBootAt = new Map<string, number>()
 
 function rememberCompletedDistro(key: string): void {
   completedDistroKeys.delete(key)
@@ -88,9 +93,20 @@ export function startLegacyWslRuntimeAuthDrain(
     if (inFlight.unknownError && startOptions.paneStartWatch) {
       startOptions.paneStartWatch.waited ??= 'drain'
     }
-    return startOptions.throwOnFailure
-      ? refuseUnknown(inFlight.task, startOptions.unknownError ?? inFlight.unknownError)
-      : logDrainFailure(inFlight.task)
+    if (!startOptions.throwOnFailure) {
+      return logDrainFailure(inFlight.task)
+    }
+    if (inFlight.unknownError && startOptions.codexHome?.() !== inFlight.codexHome) {
+      // Another account's launch checks for itself, as it would without the slow start.
+      const checkAgain = () => startLegacyWslRuntimeAuthDrain(options, startOptions)
+      return inFlight.task.then((status) => {
+        return status === 'unknown' ? checkAgain() : undefined
+      }, checkAgain)
+    }
+    return refuseUnknown(inFlight.task, {
+      ...startOptions,
+      unknownError: startOptions.unknownError ?? inFlight.unknownError
+    })
   }
   const next = drainLegacyWslRuntimeAuth(options).then(
     (status) => {
@@ -110,16 +126,18 @@ export function startLegacyWslRuntimeAuthDrain(
       throw error
     }
   )
-  drainQueueByDistro.set(key, { task: next, unknownError: startOptions.unknownError })
+  const { unknownError } = startOptions
+  drainQueueByDistro.set(key, {
+    task: next,
+    ...(unknownError ? { unknownError, codexHome: startOptions.codexHome?.() } : {})
+  })
   const clearQueue = (): void => {
     if (drainQueueByDistro.get(key)?.task === next) {
       drainQueueByDistro.delete(key)
     }
   }
   void next.then(clearQueue, clearQueue)
-  return startOptions.throwOnFailure
-    ? refuseUnknown(next, startOptions.unknownError)
-    : logDrainFailure(next)
+  return startOptions.throwOnFailure ? refuseUnknown(next, startOptions) : logDrainFailure(next)
 }
 
 /** The drain now running for a distro, whoever asked for it. */
@@ -167,11 +185,13 @@ export async function drainLegacyWslRuntimeAuth(
     return 'pending'
   }
   if (inspectNeverStarted(inspection)) {
-    throw new LegacyWslAuthInspectUnavailableError(
-      describeDrainStepFailure('inspect', inspection, true)
-    )
+    const message = describeDrainStepFailure('inspect', inspection, true)
+    throw Date.now() - (killedBootAt.get(distroKey) ?? 0) < KILLED_BOOT_FAILS_MS
+      ? new LegacyWslKilledBootError(message)
+      : new LegacyWslAuthInspectUnavailableError(message)
   }
   if (inspection.timedOut && !inspection.stdout.includes(INSPECT_STARTED_MARKER)) {
+    killedBootAt.set(distroKey, Date.now())
     throw new LegacyWslInspectNotStartedError(describeDrainStepFailure('inspect', inspection))
   }
   assertSuccessfulDrainStep('inspect', inspection)
@@ -291,16 +311,6 @@ async function finalizeAbsentLegacyAuth(
   }
   assertSuccessfulDrainStep('finalize', result)
   return 'complete'
-}
-
-function assertSuccessfulDrainStep(
-  step: string,
-  result: { code: number | null; stdout: string; stderr: string; timedOut: boolean }
-): void {
-  if (result.code === 0 && !result.timedOut) {
-    return
-  }
-  throw new Error(describeDrainStepFailure(step, result))
 }
 
 function sha256(contents: string): string {

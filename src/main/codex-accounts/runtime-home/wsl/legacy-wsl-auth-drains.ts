@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   getCodexSelectionLaneKey,
   getWslSelectionKey,
   type CodexAccountSelectionTarget
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -12,7 +14,10 @@ import {
   findCodexAccount,
   normalizeCodexRuntimeSelection
 } from '../../account-management/runtime-selection'
-import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
+import {
+  codexAuthMatchesSystemDefaultIdentity,
+  readCodexAuthIdentity
+} from '../../credentials/codex-auth-identity'
 import type {
   LegacyWslAuthDrainStartOptions,
   LegacyWslRuntimeAuthDestinationResult
@@ -67,14 +72,26 @@ export class LegacyWslAuthDrains {
         if (!watch) {
           throw error
         }
-        return this.drainAfterSlowStart(target, { watch, distro, guestHomeLinuxPath, error })
+        return this.drainAfterSlowStart(target, {
+          watch,
+          distro,
+          guestHomeLinuxPath,
+          error,
+          codexHome: options.codexHome
+        })
       })
   }
 
   /** Once WSL answers, does what a retry would, unless there is no old login to move. */
   private async drainAfterSlowStart(
     target: CodexAccountSelectionTarget,
-    failed: { watch: PaneStartWatch; distro: string; guestHomeLinuxPath: string; error: unknown }
+    failed: {
+      watch: PaneStartWatch
+      distro: string
+      guestHomeLinuxPath: string
+      error: unknown
+      codexHome?: () => string | null
+    }
   ): Promise<void> {
     const { waitForSlowWslStart } = await import('../../legacy-wsl-auth-drain/slow-wsl-start-wait')
     let { drainNeeded } = await waitForSlowWslStart(failed)
@@ -96,9 +113,12 @@ export class LegacyWslAuthDrains {
     }
     failed.watch.signal.throwIfAborted()
     if (drainNeeded) {
-      await this.start(target, { throwOnFailure: true, unknownError: failed.error })
+      await this.start(target, {
+        throwOnFailure: true,
+        unknownError: failed.error,
+        codexHome: failed.codexHome
+      }).finally(() => failed.watch.signal.throwIfAborted())
     }
-    failed.watch.signal.throwIfAborted()
   }
 
   /** Preserve refreshed auth from retained legacy WSL panes before restart. */
@@ -138,12 +158,7 @@ export class LegacyWslAuthDrains {
     distro: string,
     runtimeAuthContents: string
   ): Promise<LegacyWslRuntimeAuthDestinationResult> {
-    const accountHomes = this.store.getSettings().codexManagedAccounts.flatMap((account) => {
-      const wslHome = getWslManagedHomeIdentity(account)
-      return wslHome?.distro.toLowerCase() === distro.toLowerCase()
-        ? [{ account, linuxPath: wslHome.linuxHomePath }]
-        : []
-    })
+    const accountHomes = this.accountHomes(distro)
     const accounts = accountHomes.map(({ account }) => account)
     const systemHome = getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro })
     const parsedSystemHome = systemHome ? parseWslUncPath(systemHome) : null
@@ -182,11 +197,25 @@ export class LegacyWslAuthDrains {
       return null
     }
     const systemAuth = reads[accountHomes.length] ?? { kind: 'unreadable' }
+    // An account added meanwhile, or a login caught half-written, may still own it.
+    const settled =
+      isDeepStrictEqual(this.accountHomes(distro), accountHomes) &&
+      reads.every((read) => read.kind !== 'present' || readCodexAuthIdentity(read.contents))
+    const noMatch = settled ? 'no-matching-login' : null
     if (systemAuth.kind !== 'present') {
-      return systemAuth.kind === 'missing' ? 'no-matching-login' : null
+      return systemAuth.kind === 'missing' ? noMatch : null
     }
     return codexAuthMatchesSystemDefaultIdentity(runtimeAuthContents, systemAuth.contents)
       ? { authContents: systemAuth.contents, linuxHomePath: parsedSystemHome.linuxPath }
-      : 'no-matching-login'
+      : noMatch
+  }
+
+  private accountHomes(distro: string): { account: CodexManagedAccount; linuxPath: string }[] {
+    return this.store.getSettings().codexManagedAccounts.flatMap((account) => {
+      const wslHome = getWslManagedHomeIdentity(account)
+      return wslHome?.distro.toLowerCase() === distro.toLowerCase()
+        ? [{ account, linuxPath: wslHome.linuxHomePath }]
+        : []
+    })
   }
 }

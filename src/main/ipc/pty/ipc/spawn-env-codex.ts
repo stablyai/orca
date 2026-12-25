@@ -39,7 +39,11 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
       attachOnlyViewOf(args) ||
       args.wslPassiveRestore === true
         ? undefined
-        : { paneKey: ctx.reservationPaneKey, worktreeId: args.worktreeId },
+        : {
+            paneKey: ctx.reservationPaneKey,
+            worktreeId: args.worktreeId,
+            askedAt: ctx.spawnRequestedAt
+          },
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps: ctx.deps,
@@ -62,5 +66,6 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
   ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
+  ctx.refuseIfSlept = hostEnv.refuseIfSlept
   ctx.spawnTiming.mark('host_env')
 }

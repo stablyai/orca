@@ -16,8 +16,8 @@ import {
   onCallerAwaitedTab
 } from '../../runtime/terminal/view/caller-awaited-tabs'
 import {
-  justSleptWorkspaces,
-  onWorkspaceSleep
+  onWorkspaceSleep,
+  workspaceSleptSince
 } from '../../runtime/terminal/stop/workspace-sleep-signal'
 import { onHostShutdown } from '../../startup/quit/host-shutdown-state'
 
@@ -29,16 +29,23 @@ export type PaneStartWatch = {
   waited?: 'start' | 'drain'
   /** Throws for an ended start that waited; one that met a quick WSL goes on as it always did. */
   throwIfEnded: () => void
+  /** For the rest of the start, which no longer listens. */
+  refuseIfSlept: () => void
   stop: () => void
 }
 
 /** A pane that may wait for a slow WSL start, and the workspace whose sleep or removal ends that. */
-export type SlowWslStartPane = { paneKey: string | null; worktreeId?: string }
+export type SlowWslStartPane = {
+  paneKey: string | null
+  worktreeId?: string
+  /** Date.now() when the user asked: a sleep after that ends the start. */
+  askedAt: number
+}
 
 /** Watches from the launch on, so nothing that ends it can fall between two steps. */
 export function watchPaneStart(
   store: Store | undefined,
-  { paneKey, worktreeId }: SlowWslStartPane
+  { paneKey, worktreeId, askedAt }: SlowWslStartPane
 ): PaneStartWatch | null {
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (!paneKey || !pane) {
@@ -58,9 +65,16 @@ export function watchPaneStart(
       left.abort(callerAwaits)
     }
   }
-  const leaveIfSlept = (slept: string): void => {
-    if (worktreeId && worktreeIdsEqual(slept, worktreeId)) {
-      left.abort(new Error(WORKSPACE_SLEPT_BEFORE_START))
+  const refuseIfSlept = (): void => {
+    if (worktreeId && workspaceSleptSince(worktreeId, askedAt)) {
+      throw new Error(WORKSPACE_SLEPT_BEFORE_START)
+    }
+  }
+  const leaveIfSlept = (): void => {
+    try {
+      refuseIfSlept()
+    } catch (error) {
+      left.abort(error)
     }
   }
   const workspace = worktreeId ? physicalWorkspaceOf(worktreeId) : null
@@ -81,7 +95,7 @@ export function watchPaneStart(
     onHostShutdown(() => left.abort(new LocalPtyHostShuttingDownError()))
   ]
   leaveIfClosed()
-  justSleptWorkspaces().forEach(leaveIfSlept)
+  leaveIfSlept()
   leaveIfAwaited(pane.tabId)
   const watch: PaneStartWatch = {
     paneKey,
@@ -90,6 +104,11 @@ export function watchPaneStart(
       // Sharing a drain only is no wait: a caller's tab goes on, as it does with a quick WSL.
       if (watch.waited === 'start' || (watch.waited && left.signal.reason !== callerAwaits)) {
         left.signal.throwIfAborted()
+      }
+    },
+    refuseIfSlept: () => {
+      if (watch.waited) {
+        refuseIfSlept()
       }
     },
     stop: () => forgets.forEach((forget) => forget())

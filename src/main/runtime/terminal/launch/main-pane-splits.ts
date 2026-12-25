@@ -122,7 +122,7 @@ export class MainPaneSplits {
       commandDelivery: 'provider',
       envToDelete: opts.envToDelete,
       ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-      ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: true } : {}),
+      ...(opts.waitsForSlowWsl ? { waitsForSlowWsl: opts.waitsForSlowWsl } : {}),
       connectionId,
       worktreeId: source.worktreeId,
       ...teammateTerminalStart(source.worktreeId),

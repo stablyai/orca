@@ -48,9 +48,9 @@ const { notifyOwnershipItemGone, notifyWorkspaceOwnershipGone } =
 
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
 let home: string
-const wait = async (worktreeId = 'repo::/work/app') => {
+const wait = async (worktreeId = 'repo::/work/app', askedAt = Date.now()) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
-  const watch = watchPaneStart({} as never, { paneKey, worktreeId })!
+  const watch = watchPaneStart({} as never, { paneKey, worktreeId, askedAt })!
   const error = new LegacyWslInspectNotStartedError('timeout')
   return waitForSlowWslStart({ watch, distro: 'd', guestHomeLinuxPath: home, error }).finally(
     watch.stop
@@ -90,7 +90,10 @@ const oldLogin = `ORCA_DRAIN_INSPECT_STARTED\n${login('old')}\nmissing\n`
 const timedOut = { code: null, timedOut: true }
 
 /** Codex launches in panes of one distro whose first wsl.exe times out; `repeat` answers after that. */
-const slowLaunches = async (repeat: ReturnType<typeof wsl>[]) => {
+const slowLaunches = async (
+  repeat: ReturnType<typeof wsl>[],
+  getSettings = () => createSettings()
+) => {
   setupRuntimeHomeTest()
   installFakeAppEnvironment({ getPath: () => testState.userDataDir })
   const scripts: string[] = []
@@ -105,13 +108,14 @@ const slowLaunches = async (repeat: ReturnType<typeof wsl>[]) => {
   const { rememberWslHome } = await import('../../wsl/discovery/wsl-home-cache')
   rememberWslHome('d', '\\\\wsl.localhost\\d\\home\\u')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only getSettings here.
-  const service = new CodexRuntimeHomeService({ getSettings: () => createSettings() } as never)
+  const service = new CodexRuntimeHomeService({ getSettings } as never)
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   const launch = (key = paneKey) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the closed-pane check reads an empty store as holding no pane.
     const paneStartWatch = watchPaneStart({} as never, {
       paneKey: key,
-      worktreeId: 'repo::/work/app'
+      worktreeId: 'repo::/work/app',
+      askedAt: Date.now()
     })!
     const outcome = runAsWslLaunchUserAct({ isWsl: true, passiveRestore: false, distro: 'd' }, () =>
       service.prepareForCodexLaunchAsync({ runtime: 'wsl', wslDistro: 'd' }, undefined, {
@@ -119,7 +123,7 @@ const slowLaunches = async (repeat: ReturnType<typeof wsl>[]) => {
       })
     )
       .then(
-        (home) => (home?.includes('.codex') ? 'starts' : 'no home'),
+        (home) => `starts in ${home}`,
         (error: Error) => error.message
       )
       .finally(paneStartWatch.stop)
@@ -162,9 +166,81 @@ it.each(joins)('a pane joining a repeated drain: %s', async (_name, destination,
   endLaunches()
 })
 
-it('refuses the start when the workspace slept just before the pane was watched', async () => {
-  notifyWorkspaceSleep('repo::/work/just-slept')
-  await expect(wait('repo::/work/just-slept')).rejects.toThrow('was put to sleep')
+const withAccount = (id: string) => {
+  const wslLinuxHomePath = `/home/u/.local/share/orca/codex-accounts/${id}/home`
+  const account = {
+    id,
+    email: `${id}@synthetic.test`,
+    managedHomePath: `\\\\wsl.localhost\\d${wslLinuxHomePath.replaceAll('/', '\\')}`,
+    managedHomeRuntime: 'wsl' as const,
+    wslDistro: 'd',
+    wslLinuxHomePath,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1
+  }
+  return createSettings({
+    codexManagedAccounts: [account],
+    activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { d: id } }
+  })
+}
+
+it('starts a pane of another account whose shared drain refused the first pane', async () => {
+  const read = Promise.withResolvers<typeof timedOut>()
+  let settings = createSettings()
+  const { launch, scripts } = await slowLaunches(
+    [Promise.resolve(oldLogin), read.promise, Promise.resolve(oldLogin)],
+    () => settings
+  )
+  const first = launch()
+  await vi.waitFor(() => expect(scripts).toHaveLength(4))
+  settings = withAccount('b')
+  const joining = launch('tab:22222222-2222-4222-8222-222222222222')
+  await vi.waitFor(() => expect(joining.paneStartWatch.waited).toBe('drain'))
+  read.resolve(timedOut)
+
+  expect(await first.outcome).toContain('inspect failed (timeout)')
+  expect(await joining.outcome).toMatch(/starts in .*codex-accounts\\b\\home/)
+  expect(scripts[4]).toBe(scripts[0])
+  endLaunches()
+})
+
+it('refuses Codex when an account that may own the old login came during the read', async () => {
+  let settings = createSettings()
+  const read = Promise.withResolvers<string>()
+  const { launch, scripts } = await slowLaunches(
+    [Promise.resolve(oldLogin), read.promise],
+    () => settings
+  )
+  const { outcome } = launch()
+  await vi.waitFor(() => expect(scripts).toHaveLength(4))
+  settings = withAccount('old')
+  read.resolve(`present:${login('current')}\n`)
+  expect(await outcome).toContain('inspect failed (timeout)')
+  endLaunches()
+})
+
+it('waits when wsl.exe fails right after an inspect that was killed while WSL booted', async () => {
+  const failed = Promise.resolve({ code: 0xffffffff, timedOut: false })
+  const { launch } = await slowLaunches([
+    failed,
+    failed,
+    Promise.resolve('ORCA_WSL_ANSWERED\nORCA_NO_LEGACY_SIGN_IN\n')
+  ])
+  expect(await launch().outcome).toContain('inspect failed (timeout)')
+  const second = launch('tab:22222222-2222-4222-8222-222222222222')
+  expect(await second.outcome).toContain('starts')
+  expect(second.paneStartWatch.waited).toBe('start')
+  endLaunches()
+})
+
+it('refuses a start asked for before the workspace slept, not one asked for after', async () => {
+  const worktreeId = 'repo::/work/just-slept'
+  wsl = async () => 'ORCA_WSL_ANSWERED\nORCA_NO_LEGACY_SIGN_IN\n'
+  const asked = Date.now()
+  notifyWorkspaceSleep(worktreeId)
+  await expect(wait(worktreeId, asked)).rejects.toThrow('was put to sleep')
+  expect(await wait(worktreeId, Date.now() + 1)).toEqual({ drainNeeded: false })
 })
 
 const ends: [string, (worktreeId: string) => void, string][] = [

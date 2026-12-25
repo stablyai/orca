@@ -10,7 +10,7 @@ import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contr
 import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
-import { WINDOW_TAB_START, type TerminalCreateOptions } from './terminal-create-options'
+import { windowTabStart, type TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RestoredPane } from '../recovery/restored-pane-start'
 import type { WorktreeStartupDraftPaste } from '../../workspaces/startup/runtime-worktree-agent-startup'
@@ -55,6 +55,7 @@ export class WindowTabStarts {
     if (!mainOwnsTabLayout(this.host.getSessionHostIdsForTab(worktreeId, pane.tabId))) {
       return Promise.reject(new Error('host_not_owned'))
     }
+    const askedAt = Date.now()
     const target = { worktreeId, ...pane }
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>
       this.host
@@ -75,7 +76,7 @@ export class WindowTabStarts {
           this.host.createTerminal(`id:${worktreeId}`, {
             ...createOpts,
             ...pane,
-            ...WINDOW_TAB_START
+            ...windowTabStart(askedAt)
           })
       )
     const paneKey = `${pane.tabId}:${pane.leafId}`

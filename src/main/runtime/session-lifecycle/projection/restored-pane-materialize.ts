@@ -216,7 +216,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   async startWslHeldTerminalPanes(panes: readonly RestoredPane[]): Promise<{ started: boolean }> {
     const results = await Promise.allSettled(
       panes.map((pane) =>
-        this.ensureRestoredPaneStarted(pane, { wslUserAct: true, waitsForSlowWsl: true })
+        this.ensureRestoredPaneStarted(pane, { wslUserAct: true, waitsForSlowWsl: Date.now() })
       )
     )
     return { started: results.every((r) => r.status === 'fulfilled' && r.value) }
@@ -301,7 +301,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           launchRuntime: agentStartup.launchRuntime,
           targetGroupId: trigger.targetGroupId,
           ...(wslUserAct ? { wslUserAct } : {}),
-          ...(trigger.waitsForSlowWsl ? { waitsForSlowWsl: true } : {}),
+          ...(trigger.waitsForSlowWsl ? { waitsForSlowWsl: trigger.waitsForSlowWsl } : {}),
           onPtySpawnDispatched: () => {
             dispatched = true
           },

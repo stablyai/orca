@@ -173,7 +173,9 @@ export async function prepareRuntimePtySpawn(
     emptySessionIdSkipsHostEnv: true,
     // The distro may stop after the hold read: a background start's prep must not wake it.
     wslPassiveRestore: args.wslUserAct !== true,
-    slowWslStartPane: args.waitsForSlowWsl ? (ptySpawnPaneFromIds(args) ?? undefined) : undefined,
+    slowWslStartPane: args.waitsForSlowWsl
+      ? { paneKey: null, ...ptySpawnPaneFromIds(args), askedAt: args.waitsForSlowWsl }
+      : undefined,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps:
@@ -201,6 +203,7 @@ export async function prepareRuntimePtySpawn(
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
   ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
+  ctx.refuseIfSlept = hostEnv.refuseIfSlept
 
   return null
 }
