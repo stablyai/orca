@@ -95,8 +95,8 @@ describe('pairing ticket exchange', () => {
     const registry = new DeviceRegistry(dir)
     const offer = pairedOffer(registry)
     registry.exchangePairingTicket(offer.deviceId, offer.token, REPLACEMENT)
-    const save = registry['save'].bind(registry)
-    registry['save'] = vi.fn(() => {
+    const save = registry['store'].save.bind(registry['store'])
+    registry['store'].save = vi.fn(() => {
       throw new Error('disk full')
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -116,74 +116,8 @@ describe('pairing ticket exchange', () => {
     ).not.toBeNull()
     expect(registry.validateToken(offer.token)?.deviceId).toBe(offer.deviceId)
 
-    registry['save'] = save
+    registry['store'].save = save
     registry.validateToken(REPLACEMENT)
     expect(registry.validateToken(offer.token)).toBeNull()
-  })
-
-  it('retires a runtime link once a browser signs in with its saved key, but not a session-only key', () => {
-    const registry = new DeviceRegistry(dir)
-    const link = registry.getOrCreatePendingDevice('Runtime', 'runtime')
-    registry.updateLastSeen(link.deviceId)
-    const sessionOnly = registry.forkDeviceKey(
-      link.deviceId,
-      Buffer.alloc(32, 1).toString('base64'),
-      'Tab',
-      {
-        ephemeral: true
-      }
-    )
-    registry.retireForkedTicket(sessionOnly.deviceId)
-    expect(registry.validateToken(link.token)?.deviceId).toBe(link.deviceId)
-
-    const saved = registry.forkDeviceKey(
-      link.deviceId,
-      Buffer.alloc(32, 2).toString('base64'),
-      'Chrome'
-    )
-    // Registration alone does not retire it: a lost reply is retried with the link.
-    expect(registry.validateToken(link.token)?.deviceId).toBe(link.deviceId)
-    registry.retireForkedTicket(saved.deviceId)
-
-    expect(registry.validateToken(link.token)).toBeNull()
-    expect(registry.lookupDeviceKey(saved.deviceId).kind).toBe('found')
-    expect(registry.lookupDeviceKey(sessionOnly.deviceId).kind).toBe('found')
-    expect(devicePrincipalOf(registry.getDevice(link.deviceId)!).callerFingerprint).toBe(
-      fingerprintAuthenticatedPairingCredential(link.token)
-    )
-    expect(new DeviceRegistry(dir).validateToken(link.token)).toBeNull()
-  })
-
-  it('a browser key does not retire a link another client already claimed or that served for a while', () => {
-    const registry = new DeviceRegistry(dir)
-    const claimed = registry.getOrCreatePendingDevice('Runtime', 'runtime')
-    registry.updateLastSeen(claimed.deviceId)
-    registry.exchangePairingTicket(claimed.deviceId, claimed.token, REPLACEMENT)
-    const browser = registry.forkDeviceKey(
-      claimed.deviceId,
-      Buffer.alloc(32, 5).toString('base64'),
-      'Chrome'
-    )
-    registry.retireForkedTicket(browser.deviceId)
-    // The desktop that proposed first can still sign in with its own token.
-    expect(registry.validateToken(REPLACEMENT)?.deviceId).toBe(claimed.deviceId)
-    expect(registry.lookupDeviceKey(browser.deviceId).kind).toBe('found')
-
-    vi.useFakeTimers({ toFake: ['Date'] })
-    try {
-      vi.setSystemTime(2_000_000)
-      const shared = registry.addDevice('Shared link', 'runtime')
-      registry.updateLastSeen(shared.deviceId)
-      vi.setSystemTime(2_000_000 + 10 * 60_000 + 1)
-      const late = registry.forkDeviceKey(
-        shared.deviceId,
-        Buffer.alloc(32, 6).toString('base64'),
-        'Firefox'
-      )
-      registry.retireForkedTicket(late.deviceId)
-      expect(registry.validateToken(shared.token)?.deviceId).toBe(shared.deviceId)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })

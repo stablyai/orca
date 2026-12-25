@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 
 /** A done or canceled item's closing note, above its fields. */
 export function BotItemCloseNote({ item }: { item: BotItem }): React.JSX.Element | null {

@@ -67,10 +67,6 @@ function countSerializedNodeLines(
   return lineCount
 }
 
-export function buildRichMarkdownCommentBlocks(editor: Editor): RichMarkdownCommentBlock[] {
-  return buildCommentBlocksWithCounts(editor, createCommentBlockCounts())
-}
-
 function buildCommentBlocksWithCounts(
   editor: Editor,
   counts: RichMarkdownCommentBlockCounts,

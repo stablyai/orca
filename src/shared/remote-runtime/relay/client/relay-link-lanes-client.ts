@@ -1,3 +1,4 @@
+import { runEachDespiteErrors } from '../../../errors/run-each-despite-errors'
 import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../../remote-runtime-memory-limits'
 import {
   decodeLaneFrame,
@@ -87,9 +88,7 @@ export class RelayLinkLanesClient {
 
   /** The link closed: so did every socket on it. */
   closeAll(code: number, reason: string): void {
-    for (const lane of Array.from(this.lanes.keys())) {
-      this.end(lane, code, reason)
-    }
+    runEachDespiteErrors(this.lanes.keys(), (lane) => this.end(lane, code, reason))
   }
 
   private end(lane: number, code: number, reason: string): void {

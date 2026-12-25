@@ -60,7 +60,7 @@ async function stoppedTerminals(
       return []
     }
     const db = runtime.openedOrchestrationDb()
-    const dispatch = worker.dispatchId && db?.getDispatchContextById(worker.dispatchId)
+    const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -126,7 +126,7 @@ async function stoppedTerminals(
             if (
               prior?.report &&
               prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+              db.inbox.getMessageById(presenceReportId(dispatch.id, prior.generation))
             ) {
               return
             }
@@ -284,10 +284,11 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (settings.automaticAccountSwitching && switchedAt) {
-      void usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
-        console.warn('[accounts] Could not continue stopped agents', error)
-      )
+    if (!settings.automaticAccountSwitching || !switchedAt) {
+      return undefined
     }
+    return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
+      console.warn('[accounts] Could not continue stopped agents', error)
+    )
   })
 }

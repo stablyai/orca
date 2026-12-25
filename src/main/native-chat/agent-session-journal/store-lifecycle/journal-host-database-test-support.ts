@@ -1,32 +1,22 @@
-import { insertJournalDomainQueueRow } from '../journal-domain-queue-rows'
-import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import {
   openTestAgentSessionDatabase,
   closeTestAgentSessionDatabase,
   closeTestAgentSessionRecordStores
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { withTestAgentSessionDatabase } from '../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
-import type { AgentSessionJournalProviderHandle } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { journalRowSchemaVersion } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { JournalHostDatabase } from '../database/journal-host-database'
-import { restoreJournal, type JournalLoad } from '../replay/journal-open'
-import { fields } from '../outcomes/journal-state-schema'
-import { journalOutcomeSource } from '../outcomes/journal-outcome-format'
-import { decodeJournalOutcome, type JournalOutcome } from '../outcomes/journal-outcome-codec'
 
 import '../durable-rows/journal-row-schema'
 import { serializeJournalRow } from '../durable-rows/journal-row-encoding'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import {
-  iterateJournalEpochRows,
   publishJournalSessionEpoch,
-  readJournalSessionEpoch,
-  type JournalStoredRow
+  readJournalSessionEpoch
 } from '../durable-rows/journal-row-table'
-import type { AgentSessionJournal } from '../journal-store'
+import type { AgentSessionJournal } from '../store/journal-store'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
 // Share one connection per test profile to match production host ownership.
 
@@ -60,11 +50,11 @@ export async function closeTestJournalHostDatabases(): Promise<void> {
   opened.clear()
 }
 
-export type TestJournalOptions = Omit<AgentSessionJournalOptions, 'database'> & {
+type TestJournalOptions = Omit<AgentSessionJournalOptions, 'database'> & {
   stateDirectory: string
 }
 
-export type TrackedJournalOpener = {
+type TrackedJournalOpener = {
   open: (options: TestJournalOptions) => Promise<AgentSessionJournal>
   track: <T extends AgentSessionJournal>(journal: T) => T
   closeAll: () => Promise<void>
@@ -81,7 +71,7 @@ export function createTrackedJournalOpener(
       if (fixture.legacyInputs) {
         seedLegacyTestJournal(openTestJournalHostDatabase(stateDirectory), options)
       }
-      const { openAgentSessionJournal } = await import('../journal-store-factory')
+      const { openAgentSessionJournal } = await import('../store/journal-store-factory')
       const journal = await openAgentSessionJournal({
         ...options,
         database: await openTestAgentSessionDatabase(stateDirectory)
@@ -130,17 +120,6 @@ export function seedLegacyTestJournal(
   })
 }
 
-export const SAVED_BY_NEWER_ORCA = {
-  refusal: {
-    code: 'agent_session_journal_unreadable',
-    details: { reason: 'journalWrittenByNewerOrca' }
-  }
-}
-
-export function loadTestJournal(stateDirectory: string, sessionId: string): JournalLoad | null {
-  return restoreJournal(openTestJournalHostDatabase(stateDirectory).db, sessionId)
-}
-
 function liveEpoch(db: Database.Database, sessionId: string): string {
   const epoch = readJournalSessionEpoch(db, sessionId)
   if (epoch === null) {
@@ -149,38 +128,11 @@ function liveEpoch(db: Database.Database, sessionId: string): string {
   return epoch
 }
 
-export function publishTestJournalEpoch(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string
-): void {
-  publishJournalSessionEpoch(db, { sessionId, workspaceId: 'ws-1' }, epoch)
-}
-
-export function readTestJournalRows(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string
-): JournalStoredRow[] {
-  return readJournalSessionEpoch(db, sessionId) === epoch
-    ? [...iterateJournalEpochRows(db, sessionId, epoch)]
-    : []
-}
-
-export function liveTestJournalRows(db: Database.Database, sessionId: string): JournalStoredRow[] {
-  const epoch = readJournalSessionEpoch(db, sessionId)
-  return epoch === null ? [] : [...iterateJournalEpochRows(db, sessionId, epoch)]
-}
-
-export function insertTestJournalRow(
-  db: Database.Database,
-  sessionId: string,
-  row: JournalRow
-): void {
+function insertTestJournalRow(db: Database.Database, sessionId: string, row: JournalRow): void {
   insertTestJournalRowJson(db, sessionId, row.seq, serializeJournalRow(row), row.ts)
 }
 
-export function insertTestJournalRowJson(
+function insertTestJournalRowJson(
   db: Database.Database,
   sessionId: string,
   seq: number,
@@ -190,118 +142,4 @@ export function insertTestJournalRowJson(
   db.prepare(
     'INSERT INTO journal_rows (session_id, epoch, seq, ts, row_json) VALUES (?, ?, ?, ?, ?)'
   ).run(sessionId, liveEpoch(db, sessionId), seq, ts, rowJson)
-}
-
-export function updateTestJournalRowJson(
-  db: Database.Database,
-  sessionId: string,
-  seq: number,
-  rowJson: string
-): void {
-  db.prepare(
-    'UPDATE journal_rows SET row_json = ? WHERE session_id = ? AND epoch = ? AND seq = ?'
-  ).run(rowJson, sessionId, liveEpoch(db, sessionId), seq)
-}
-
-export function deleteTestJournalRow(db: Database.Database, sessionId: string, seq: number): void {
-  db.prepare('DELETE FROM journal_rows WHERE session_id = ? AND epoch = ? AND seq = ?').run(
-    sessionId,
-    liveEpoch(db, sessionId),
-    seq
-  )
-}
-
-/** Unannotated submissions and terminal rows emitted by the legacy writer in one source epoch. */
-export function writeTestLegacyTerminalGaps(
-  db: Database.Database,
-  sessionId: string,
-  base: {
-    epoch: string
-    sequence: number
-    fence: number
-    providerHandle: AgentSessionJournalProviderHandle
-  },
-  n: number
-): number {
-  let seq = base.sequence
-  const row = () => ({ v: 3, epoch: base.epoch, seq: ++seq, fence: base.fence, ts: 1 })
-  for (let i = 0; i < n; i++) {
-    const id = `terminal-${i}`
-    insertTestJournalRow(db, sessionId, {
-      ...row(),
-      kind: 'submission',
-      clientMessageId: id,
-      payloadFingerprint: id,
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }] },
-      providerHandle: base.providerHandle,
-      handoverRecorded: true,
-      origin: 'client'
-    })
-    insertTestJournalRow(db, sessionId, {
-      ...row(),
-      kind: 'dispatch',
-      clientMessageId: id,
-      state: 'rejected',
-      providerItemId: null,
-      reason: 'not sent'
-    })
-  }
-  return seq
-}
-
-/** Read current canonical contributions in commit order for persisted-outcome assertions. */
-export function readTestJournalOutcomes(
-  db: Database.Database,
-  sessionId: string
-): JournalOutcome[] {
-  const epoch = readJournalSessionEpoch(db, sessionId)
-  const source = epoch && journalOutcomeSource(db, sessionId, epoch)
-  if (!source) {
-    return []
-  }
-  return db
-    .prepare(`SELECT seq, field, entry_key, format, ordinal, value_json, deleted FROM journal_outcomes
-    WHERE generation = ? ORDER BY seq, field, entry_key`)
-    .all(source.generation)
-    .map(decodeJournalOutcome)
-}
-
-export function readTestQueueChanges(
-  db: Database.Database,
-  sessionId: string
-): {
-  messageId: string
-  op: string
-  returned: boolean
-}[] {
-  const seen = new Set<string>()
-  return readTestJournalOutcomes(db, sessionId).flatMap((value) => {
-    if (value.field !== 'queue.cards') {
-      return []
-    }
-    if (value.deleted) {
-      return [{ messageId: String(JSON.parse(value.key)), op: 'withdrawn', returned: false }]
-    }
-    const [messageId, card] = fields.queue.shape.cards.element.parse(JSON.parse(value.json))
-    const first = !seen.has(messageId)
-    seen.add(messageId)
-    return [
-      { messageId, op: first ? 'queued' : card.state, returned: first && card.state === 'returned' }
-    ]
-  })
-}
-
-/** Seed a prior-build card already converted into the domain database. */
-export async function seedTestJournalQueueCard(
-  stateDirectory: string,
-  journal: AgentSessionJournal,
-  card: Omit<QueuedMessageRow, 'fingerprint'>
-): Promise<void> {
-  await withTestAgentSessionDatabase(stateDirectory, (db) =>
-    insertJournalDomainQueueRow(
-      db,
-      { sessionId: journal.identity.sessionId, epoch: journal.cursor().epoch },
-      { ...card, fingerprint: '' }
-    )
-  )
 }

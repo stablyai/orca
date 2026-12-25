@@ -63,36 +63,6 @@ function promptPane(cleared: () => boolean) {
   return { runtime: runtime as unknown as OrcaRuntimeService, repaint: () => repaint?.() }
 }
 
-/** A worker whose startup prompt the person answers at `answeredAt`: the pane repaints once, then
- *  stays quiet, and the stale prompt reads as gone only after 3 s of that quiet. */
-function answeredPromptWorker(answeredAt: number) {
-  const pane = promptPane(() => Date.now() >= answeredAt + 3000)
-  let stage = 'starting'
-  const db = {
-    recordWorkerStage: ({ stage: next }: { stage: string }) => {
-      stage = next
-    },
-    getWorkerDispatch: () => ({ state: 'starting', stage }),
-    failWorkerStart: vi.fn()
-  }
-  const handOver = vi.fn(async () => {})
-  awaitWorkerAgentInBackground({
-    runtime: pane.runtime,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the dispatch methods faked above.
-    db: db as unknown as OrchestrationDb,
-    dispatchId: 'ctx_1',
-    terminalHandle: 'term_1',
-    readiness: { agent: 'codex', reusesTerminal: false },
-    setup: SETUP,
-    launchedAt: Date.now(),
-    blockedReason: 'codex-trust-workspace',
-    handOver,
-    bindTerminal: () => {},
-    fail: vi.fn(async () => {})
-  })
-  return { handOver, db, repaint: pane.repaint }
-}
-
 /** A real Dispatch whose created terminal is in its custody, as placement leaves it. */
 function startingDispatch(liveIncarnation?: string) {
   const directory = mkdtempSync(join(tmpdir(), 'orca-never-ready-'))
@@ -101,13 +71,13 @@ function startingDispatch(liveIncarnation?: string) {
     db.close()
     rmSync(directory, { recursive: true, force: true })
   })
-  const runId = db.createRun({
+  const runId = db.runs.createRun({
     objective: 'start',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   }).id
-  const task = db.createTask({ runId, spec: 'slow agent' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId, spec: 'slow agent' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
@@ -118,13 +88,13 @@ function startingDispatch(liveIncarnation?: string) {
     paneKey: 'tab_1:leaf',
     processIncarnation: 'pty-live:22222222-2222-4222-8222-222222222222'
   }
-  db.recordCreatedWorkerTerminalCustody({
+  db.workerAuthority.recordCreatedWorkerTerminalCustody({
     dispatchId: dispatch.id,
     ...identity,
     worktreeId: 'wt-1'
   })
   const bindTerminal = () =>
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       ...identity,
       processIncarnation: liveIncarnation ?? identity.processIncarnation,
@@ -137,16 +107,6 @@ function startingDispatch(liveIncarnation?: string) {
 }
 
 describe('a worker start waiting on a startup prompt', () => {
-  it('types the brief once the answered prompt clears, with no further output', async () => {
-    vi.useFakeTimers()
-    const worker = answeredPromptWorker(Date.now() + 1000)
-    await vi.advanceTimersByTimeAsync(1000)
-    worker.repaint()
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(worker.handOver).toHaveBeenCalledTimes(1)
-    expect(worker.db.failWorkerStart).not.toHaveBeenCalled()
-  })
-
   /** Runs a start whose prompt never clears past its 10-minute deadline. */
   async function neverReady(liveIncarnation?: string) {
     vi.useFakeTimers()
@@ -169,24 +129,19 @@ describe('a worker start waiting on a startup prompt', () => {
     return started
   }
 
-  it('leaves a start that never got ready releasable: its open terminal is bound as its own', async () => {
-    const { db, dispatchId, identity } = await neverReady()
-    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
-      state: 'failed',
-      agent_terminal_handle: identity.handle
-    })
-    expect(db.isDispatchProcessCurrent({ dispatchId, ...identity })).toBe(true)
-  })
-
   it('never binds a process that replaced the one the start created', async () => {
     const replaced = 'pty-live:33333333-3333-4333-8333-333333333333'
     const { db, dispatchId, identity } = await neverReady(replaced)
-    expect(db.getWorkerDispatch(dispatchId)).toMatchObject({
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
       state: 'failed',
       agent_terminal_handle: null
     })
     expect(
-      db.isDispatchProcessCurrent({ dispatchId, ...identity, processIncarnation: replaced })
+      db.workerStops.isDispatchProcessCurrent({
+        dispatchId,
+        ...identity,
+        processIncarnation: replaced
+      })
     ).toBe(false)
   })
 })

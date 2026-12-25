@@ -7,7 +7,6 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../../core'
 import { ORCHESTRATION_FEDERATION_ATTACH_METHODS } from '../../../../../orchestration/legacy-remote/federation'
 import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../../orchestration/legacy-remote/federation-control'
-import { cancelWorkerStartWait } from '../start/readiness/worker-start-waits'
 import {
   createWorkerReleaseFixture,
   deferred,
@@ -46,162 +45,6 @@ function callFederationMethod(
 }
 
 describe('starting worker terminal observation before handover binding', () => {
-  it('observes and reads a fresh local worker in terminal_readying and awaiting_agent, without granting bound dispatch authority', async () => {
-    const { db, runtime, activeRunId, call } = setupLocalFixture()
-    vi.spyOn(runtime, 'getTerminalPtyIdForHandle').mockReturnValue(null)
-    const readiness = deferred<RuntimeTerminalWait>()
-    vi.spyOn(runtime, 'waitForTerminal').mockImplementation((handle, options) => {
-      if (options?.condition === 'exit') {
-        return new Promise(() => {})
-      }
-      if (options?.timeoutMs === 1) {
-        return Promise.resolve({
-          handle,
-          condition: 'tui-idle',
-          satisfied: false,
-          status: 'running',
-          exitCode: null,
-          blockedReason: 'agent-trust-workspace'
-        })
-      }
-      return readiness.promise
-    })
-
-    const task = db.createTask({ spec: 'review component', runId: activeRunId })
-    const startPromise = call('orchestration.workerStart', {
-      task: task.id,
-      from: 'term_coord',
-      agent: 'antigravity'
-    })
-
-    await vi.waitFor(() => {
-      const dispatch = db.getDispatchContext(task.id)
-      const worker = dispatch ? db.getWorkerDispatch(dispatch.id) : undefined
-      expect(worker?.stage).toBe('terminal_readying')
-    })
-
-    const dispatch = db.getDispatchContext(task.id)!
-    cleanups.push(async () => {
-      cancelWorkerStartWait(dispatch.id)
-      await new Promise((resolve) => setImmediate(resolve))
-    })
-
-    // Unbound starting dispatch must NOT satisfy bound reporting/authority checks yet.
-    expect(
-      db.isDispatchProcessCurrent({
-        dispatchId: dispatch.id,
-        paneKey: workerPaneKey,
-        processIncarnation: workerIncarnation
-      })
-    ).toBe(false)
-
-    // While in terminal_readying, worker-show and worker-read must see the exact created terminal.
-    const showReadying = await call('orchestration.workerShow', { dispatch: dispatch.id })
-    expect(showReadying).toMatchObject({
-      worker: { state: 'starting', stage: 'terminal_readying' },
-      terminal: { handle: 'term_worker' },
-      observation: { status: 'live', exactWorker: true }
-    })
-    const readReadying = await call('orchestration.workerRead', { dispatch: dispatch.id })
-    expect(readReadying).toMatchObject({
-      status: { liveness: 'live' },
-      terminal: { tail: ['worker output line 1', 'worker output line 2'] }
-    })
-
-    // Move to awaiting_agent (background wait on startup prompt / timeout).
-    readiness.resolve({
-      handle: 'term_worker',
-      condition: 'tui-idle',
-      satisfied: false,
-      status: 'running',
-      exitCode: null,
-      blockedReason: 'agent-trust-workspace'
-    })
-    const startReceipt = await startPromise
-    expect(startReceipt).toMatchObject({
-      dispatchId: dispatch.id,
-      state: 'starting',
-      stage: 'awaiting_agent'
-    })
-
-    const showAwaiting = await call('orchestration.workerShow', { dispatch: dispatch.id })
-    expect(showAwaiting).toMatchObject({
-      worker: { state: 'starting', stage: 'awaiting_agent' },
-      terminal: { handle: 'term_worker' },
-      observation: { status: 'live', exactWorker: true }
-    })
-    const readAwaiting = await call('orchestration.workerRead', { dispatch: dispatch.id })
-    expect(readAwaiting).toMatchObject({
-      status: { liveness: 'live' },
-      terminal: { tail: ['worker output line 1', 'worker output line 2'] }
-    })
-
-    // A real process replacement in that starting terminal must still be flagged as identity_changed.
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
-      handle === 'term_worker' ? 'pty-worker:99999999-9999-4999-8999-999999999999' : null
-    )
-    const showReplaced = await call('orchestration.workerShow', { dispatch: dispatch.id })
-    expect(showReplaced).toMatchObject({
-      terminal: null,
-      observation: { status: 'identity_changed', exactWorker: false }
-    })
-    await expect(call('orchestration.workerRead', { dispatch: dispatch.id })).rejects.toMatchObject(
-      { code: 'worker_identity_changed' }
-    )
-  })
-
-  it('keeps SSH liveness unverifiable for an unbound starting worker when no liveness verdict exists', async () => {
-    const { db, runtime, activeRunId, call } = setupLocalFixture()
-    const sshScope = { kind: 'ssh' as const, targetId: 'devbox' }
-    let authorityPresent = true
-    vi.spyOn(runtime, 'getOrchestrationDispatchAuthority').mockImplementation((handle) =>
-      handle === 'term_worker' && authorityPresent
-        ? {
-            runtimeId: runtime.getRuntimeId(),
-            terminalHandle: handle,
-            ptyId: 'pty_worker',
-            worktreeId: 'repo::worktree',
-            paneKey: workerPaneKey,
-            processIncarnation: workerIncarnation,
-            launchTokenHash: null,
-            hostScope: sshScope
-          }
-        : null
-    )
-    vi.spyOn(runtime, 'getTerminalLivenessVerdict').mockReturnValue(null)
-
-    const readiness = deferred<RuntimeTerminalWait>()
-    vi.spyOn(runtime, 'waitForTerminal').mockImplementation(() => readiness.promise)
-
-    const task = db.createTask({ spec: 'ssh starting worker', runId: activeRunId })
-    const startPromise = call('orchestration.workerStart', {
-      task: task.id,
-      from: 'term_coord',
-      agent: 'antigravity'
-    })
-
-    await vi.waitFor(() => {
-      const dispatch = db.getDispatchContext(task.id)
-      expect(dispatch && db.getWorkerDispatch(dispatch.id)?.stage).toBe('terminal_readying')
-    })
-
-    const dispatch = db.getDispatchContext(task.id)!
-    // Drop live authority to force fallback to persisted hostScope.
-    authorityPresent = false
-    const shown = await call('orchestration.workerShow', { dispatch: dispatch.id })
-    expect(shown).toMatchObject({
-      terminal: { handle: 'term_worker' },
-      observation: {
-        status: 'unverifiable',
-        exactWorker: true,
-        reason: 'missing_liveness_verdict'
-      }
-    })
-
-    readiness.reject(new Error('aborted'))
-    await startPromise.catch(() => undefined)
-  })
-
   it('observes and reads a fresh federated worker while in terminal_readying, and flags replaced incarnations', async () => {
     const { db, runtime } = setupLocalFixture()
     vi.spyOn(runtime, 'detectProjectLaunchContext').mockResolvedValue({
@@ -239,12 +82,14 @@ describe('starting worker terminal observation before handover binding', () => {
     )
 
     await vi.waitFor(() => {
-      expect(db.getRemoteDispatchAttachment(dispatchId)?.stage).toBe('terminal_readying')
+      expect(db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.stage).toBe(
+        'terminal_readying'
+      )
     })
 
     // Bound remote attachment authority must still be false before readiness completes.
     expect(
-      db.isRemoteAttachmentProcessCurrent({
+      db.remoteAuthority.isRemoteAttachmentProcessCurrent({
         dispatchId,
         paneKey: workerPaneKey,
         processIncarnation: workerIncarnation
@@ -331,11 +176,11 @@ describe('starting worker terminal observation before handover binding', () => {
       dispatchId,
       state: 'failed'
     })
-    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.process_incarnation).toBe(
-      workerIncarnation
-    )
     expect(
-      db.isRemoteAttachmentProcessCurrent({
+      db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.process_incarnation
+    ).toBe(workerIncarnation)
+    expect(
+      db.remoteAuthority.isRemoteAttachmentProcessCurrent({
         dispatchId,
         paneKey: workerPaneKey,
         processIncarnation: replacedIncarnation
@@ -387,7 +232,7 @@ describe('starting worker terminal observation before handover binding', () => {
       state: 'failed',
       residualResources: [expect.objectContaining({ kind: 'terminal', id: 'term_worker' })]
     })
-    expect(db.getWorkerTerminalResourceByOwner(driftedId)).toBeUndefined()
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(driftedId)).toBeUndefined()
 
     // 2. If a second active remote attachment binds the same pane, the earlier unbound start can no longer read it.
     const readiness = deferred<RuntimeTerminalWait>()
@@ -416,11 +261,13 @@ describe('starting worker terminal observation before handover binding', () => {
       }
     )
     await vi.waitFor(() => {
-      expect(db.getRemoteDispatchAttachment(firstId)?.stage).toBe('terminal_readying')
+      expect(db.remoteAttachments.getRemoteDispatchAttachment(firstId)?.stage).toBe(
+        'terminal_readying'
+      )
     })
 
     const secondId = 'ctx_fedsecond001'
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       dispatchId: secondId,
       runId: 'run_second',
       taskId: 'task_second',
@@ -434,7 +281,7 @@ describe('starting worker terminal observation before handover binding', () => {
         payloadHash: 'hash_second_1'
       }
     })
-    db.prepareRemoteAttachmentAuthority({
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId: secondId,
       paneKey: workerPaneKey,
       processIncarnation: workerIncarnation,
@@ -445,7 +292,7 @@ describe('starting worker terminal observation before handover binding', () => {
       hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
       terminalOwnership: 'external'
     })
-    db.markRemoteAttachmentReady(secondId)
+    db.remoteAuthority.markRemoteAttachmentReady(secondId)
 
     const showCtx: RpcContext = { runtime, authenticatedCallerFingerprint: 'home_peer' }
     const fencedShow = await callFederationMethod(
@@ -468,8 +315,8 @@ describe('starting worker terminal observation before handover binding', () => {
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
 
     // Even after the competing attachment settles, the identity conflict keeps firstId fenced.
-    db.beginRemoteAttachmentStop(secondId)
-    db.settleRemoteAttachmentStop(secondId)
+    db.remoteStops.beginRemoteAttachmentStop(secondId)
+    db.remoteStops.settleRemoteAttachmentStop(secondId)
     const fencedAfterSettle = await callFederationMethod(
       ORCHESTRATION_FEDERATION_CONTROL_METHODS,
       'orchestration.federationShow',

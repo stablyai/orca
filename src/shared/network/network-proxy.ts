@@ -36,6 +36,7 @@ export const PROXY_ENV_KEYS = [
 const NO_PROXY_ENV_KEYS = ['NO_PROXY', 'no_proxy'] as const
 /** Every variable the environment proxy readers below consult. */
 export const PROXY_ENVIRONMENT_KEYS: readonly string[] = [...PROXY_ENV_KEYS, ...NO_PROXY_ENV_KEYS]
+export const SYSTEM_PROXY_LOOPBACK_BYPASS = ['localhost', '127.0.0.1', '::1'] as const
 
 function formatProxyUrl(url: URL): string {
   const auth =
@@ -181,17 +182,4 @@ export function buildLaunchProxyEnv(
     proxy[lower] = explicit[lower] ?? value
   }
   return proxy
-}
-
-export function redactProxyUrl(value: string): string {
-  const parsed = normalizeProxyUrl(value)
-  if (!parsed.ok || !parsed.value) {
-    return parsed.value
-  }
-  const url = new URL(parsed.value)
-  if (url.username || url.password) {
-    url.username = '***'
-    url.password = url.password ? '***' : ''
-  }
-  return formatProxyUrl(url)
 }

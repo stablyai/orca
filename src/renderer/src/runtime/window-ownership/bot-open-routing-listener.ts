@@ -21,13 +21,13 @@ import {
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/bot-item-file-open'
-import { isBotHome } from '../../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -38,7 +38,7 @@ import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browse
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
@@ -110,7 +110,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   const reveal =
     target.kind === 'item'
       ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/BotHoverNeedsYou')).revealBotHome
+      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
   if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
     return false
   }
@@ -118,8 +118,8 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   return true
 }
 
-/** Apply an owner-routed bot open locally without bouncing it back to main. */
-export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+/** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
+export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -133,7 +133,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       target.kind === 'file'
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
-    const isCurrent = beginLinkOpenRequest()
+    const isCurrent = beginLinkOpenRequest(order)
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
     if (!isCurrent()) {
@@ -267,28 +267,28 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
 }
 
 export async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promise<void> {
-  const bot = findBotByWorkspace(readHostBots(ref.hostId), ref.workspaceKey, ref.hostId)
-  const claim = bot
+  const ownerId =
+    findBotByWorkspace(readHostBots(ref.hostId), ref.workspaceKey, ref.hostId)?.id ??
+    botOfHomeWorkspace(readBotGroupsOnHost(ref.hostId) ?? [], ref.workspaceKey)?.id ??
+    null
+  const claim = ownerId
     ? ({
         kind: 'bot',
         hostId: ref.hostId,
         homeWorkspaceKey: ref.workspaceKey,
-        botId: bot.id
+        botId: ownerId
       } as const)
-    : ({
-        kind: 'workspace',
-        hostId: ref.hostId,
-        workspaceKey: ref.workspaceKey
-      } as const)
+    : ({ kind: 'workspace', hostId: ref.hostId, workspaceKey: ref.workspaceKey } as const)
+  const workspaceIdentity = workspaceIdentityOf(ref.hostId, ref.workspaceKey)
   try {
     const result = await claimWindowItem(claim, 'new-window', { select: true })
     // commit_failed already emits ownership:moveFailed inside the commit rollback.
     if (!result.ok && result.code !== 'commit_failed') {
       toast.error(
-        bot
+        ownerId
           ? formatBotClaimRefusal(result.code)
           : moveFailedMessage({
-              workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
+              workspaces: [workspaceIdentity],
               targetWindowKey: '',
               reason: result.code
             })
@@ -296,10 +296,10 @@ export async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef)
     }
   } catch {
     toast.error(
-      bot
+      ownerId
         ? translate('bots.windowMenu.failed', 'Could not open bot in a new window.')
         : moveFailedMessage({
-            workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
+            workspaces: [workspaceIdentity],
             targetWindowKey: '',
             reason: 'target_failed'
           })

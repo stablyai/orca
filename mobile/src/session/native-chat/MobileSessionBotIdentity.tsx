@@ -1,7 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import type { RouteBot } from '../../bots/use-route-bot'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ConnectionState } from '../../transport/connection/connection-state'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import {
   MobileNativeChatBotIdentityContext,
   MobileNativeChatBotWaitsContext,
@@ -20,23 +18,15 @@ export function MobileSessionBotIdentity({
   controller,
   children
 }: {
-  controller: {
-    routeBot: RouteBot | null
-    client: RpcClient | null
-    connState: ConnectionState
-    activeSessionTab?: { type: string; sessionId?: string | null } | null
-  }
+  controller: Pick<MobileSessionGroups, 'connection' | 'selection' | 'bot'>
   children: ReactNode
 }): React.JSX.Element {
-  const tab = controller.activeSessionTab
+  const { client, connState } = controller.connection
+  const { routeBot } = controller.bot
+  const tab = controller.selection.activeSessionTab
   const chatSessionId = tab?.type === 'agent-session' ? (tab.sessionId ?? null) : null
-  const turnBot = useMobileBotChatIdentity(
-    controller.routeBot,
-    controller.client,
-    controller.connState,
-    chatSessionId
-  )
-  const activity = controller.routeBot?.activity ?? null
+  const turnBot = useMobileBotChatIdentity(routeBot, client, connState, chatSessionId)
+  const activity = routeBot?.activity ?? null
   const turnBotId = turnBot?.botId ?? null
   const waits = useMemo(
     () => (turnBotId ? waitHostRead(turnBotId, activity) : null),
@@ -46,14 +36,14 @@ export function MobileSessionBotIdentity({
   const openSheet = useCallback(() => setSheetOpen(true), [])
   // Only a chat this bot owns can be its Slack thread's.
   const slackMirror = useMobileSlackMirror(
-    turnBot ? (controller.routeBot?.bot ?? null) : null,
-    controller.client,
-    controller.connState,
+    turnBot ? (routeBot?.bot ?? null) : null,
+    client,
+    connState,
     chatSessionId,
     openSheet
   )
   return (
-    <MobileNativeChatInBotChatContext.Provider value={controller.routeBot !== null}>
+    <MobileNativeChatInBotChatContext.Provider value={routeBot !== null}>
       <MobileNativeChatBotIdentityContext.Provider value={turnBot}>
         <MobileNativeChatBotWaitsContext.Provider value={waits}>
           <MobileSlackMirrorContext.Provider value={slackMirror}>
