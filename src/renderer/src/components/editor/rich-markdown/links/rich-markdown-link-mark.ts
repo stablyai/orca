@@ -12,12 +12,12 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { emphasisShortcutPatterns } from '../schema/rich-markdown-emphasis-shortcuts'
 import { typedLinkStaysText } from './rich-markdown-typed-link'
 import {
   correctMarkInputRule,
   delimiterAfterLinkRule,
-  delimiterBeforeLinkRule,
-  typedLinkOpeners
+  delimiterBeforeLinkRule
 } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
@@ -28,8 +28,7 @@ const GFM_AUTOLINK_START = /^(?:[a-z][a-z0-9+-]*:|www\.)/i
 const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
 // Linkify counts leading tildes in an email, so `~~` typed before one still opens strikethrough.
 const TYPED_EMAIL_ADDRESS = /^(?!~~)[^\s@/]+@[^\s@/]+$/
-// Linkify reads leading `~~` as part of an email, so strikethrough around one must drop them from its address.
-const STRIKETHROUGH_SPAN = /^~~(?!\s)(?:[^~]|~(?!~))+(?<!\s)~~/
+const STRIKE_PASTE = emphasisShortcutPatterns('~~').paste
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
 function isGfmAutolinkText(text: string, typed = false): boolean {
@@ -54,35 +53,41 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
   return (text, event) => {
     const matches: PasteRuleMatch[] = []
+    const openings = new Set<number>()
+    const delimiters = new Set<number>()
+    for (const match of text.matchAll(STRIKE_PASTE)) {
+      const end = match.index + match[0].length
+      const start = end - match[1].length
+      openings.add(start)
+      delimiters
+        .add(start)
+        .add(start + 1)
+        .add(end - 2)
+        .add(end - 1)
+    }
     let offset = 0
     splitAtProseUrlTerminators(text).forEach((piece, index) => {
       if (index % 2 === 0) {
         for (const found of find(piece, event) ?? []) {
-          const strike = found.text.startsWith('~~')
-            ? STRIKETHROUGH_SPAN.exec(piece.slice(found.index))
-            : null
-          if (!strike) {
-            matches.push({ ...found, index: found.index + offset })
+          const start = offset + found.index
+          const trim = openings.has(start) ? 2 : 0
+          // Removing a delimiter inside a link would hide part of its destination.
+          let pos = start + trim
+          while (pos < start + found.text.length && !delimiters.has(pos)) {
+            pos++
+          }
+          if (pos < start + found.text.length) {
             continue
           }
-          // Removing the closing delimiter inside an address would change the displayed recipient.
-          if (found.text.length > strike[0].length - 2) {
+          if (!trim) {
+            matches.push({ ...found, index: start })
             continue
           }
-          const text = found.text.slice(2)
-          const href = found.data?.href
-          matches.push({
-            ...found,
-            text,
-            index: found.index + 2 + offset,
-            data: {
-              ...found.data,
-              href:
-                typeof href === 'string' && href.endsWith(found.text)
-                  ? href.slice(0, -found.text.length) + text
-                  : href
-            }
-          })
+          const address = found.text.slice(2)
+          const validated = find(address, event)?.find((item) => item.text === address)
+          if (validated) {
+            matches.push({ ...validated, index: start + 2 })
+          }
         }
       }
       offset += piece.length
@@ -130,7 +135,6 @@ export const RichMarkdownLink = Link.extend({
     const { defaultProtocol } = this.options
     return [
       ...(this.parent?.() ?? []),
-      typedLinkOpeners,
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {

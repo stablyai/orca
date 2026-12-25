@@ -1,4 +1,5 @@
-import { InputRule } from '@tiptap/core'
+import { isHistoryTransaction, redoDepth } from '@tiptap/pm/history'
+import { InputRule, Extension } from '@tiptap/core'
 import type { MarkType } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 
@@ -30,7 +31,7 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
   const labelFrom = range.from + match[0].indexOf(label)
   const opening = { from: range.from + match[0].search(/\S/), to: labelFrom }
   const closing = { from: labelFrom + label.length, to: range.to }
-  const openingIsTyped = openerKey.getState(state)?.includes(opening.from) === true
+  const openingIsTyped = openerKey.getState(state)?.positions.includes(opening.from) === true
   return (
     rangeHasExistingMark(
       state,
@@ -42,17 +43,23 @@ function delimitersAreProtected({ state, range, match }: InputRuleProps): boolea
 }
 
 // Once text joins an active link its marks cannot distinguish typed openers from literal label text.
-const openerKey = new PluginKey<number[]>('richMarkdownTypedLinkOpeners')
+type Openers = { positions: number[]; redo: number[][] }
+const openerKey = new PluginKey<Openers>('richMarkdownTypedLinkOpeners')
 
-export const typedLinkOpeners = new Plugin<number[]>({
+const typedLinkOpeners = new Plugin<Openers>({
   key: openerKey,
   state: {
-    init: () => [],
-    apply(tr, positions) {
-      const opener: unknown = tr.getMeta(openerKey)
-      if (!tr.docChanged || (!positions.length && opener === undefined)) {
-        return positions
+    init: () => ({ positions: [], redo: [] }),
+    apply(tr, current, oldState, newState) {
+      if (!tr.docChanged) {
+        return current
       }
+      const { positions, redo } = current
+      const depth = redoDepth(newState)
+      if (isHistoryTransaction(tr) && depth < redoDepth(oldState)) {
+        return { positions: redo[depth] ?? [], redo: redo.slice(0, depth) }
+      }
+      const opener: unknown = tr.getMeta(openerKey)
       const mapped = positions.flatMap((pos) => {
         const result = tr.mapping.mapResult(pos)
         return result.deleted ? [] : [result.pos]
@@ -60,9 +67,19 @@ export const typedLinkOpeners = new Plugin<number[]>({
       if (typeof opener === 'number') {
         mapped.push(opener)
       }
-      return mapped
+      return {
+        positions: mapped,
+        redo: depth > redo.length ? [...redo, positions] : redo.slice(0, depth)
+      }
     }
   }
+})
+
+// Read redo depth after the history plugin has applied the transaction.
+export const TypedLinkOpeners = Extension.create({
+  name: 'typedLinkOpeners',
+  priority: 50,
+  addProseMirrorPlugins: () => [typedLinkOpeners]
 })
 
 export function delimiterAfterLinkRule(type: MarkType): InputRule {
@@ -70,13 +87,8 @@ export function delimiterAfterLinkRule(type: MarkType): InputRule {
     find: /\s[*_~]$/,
     undoable: false,
     handler: ({ state, range, match }) => {
-      const { $from, empty } = state.selection
-      if (
-        empty &&
-        range.from + 1 === $from.pos &&
-        type.isInSet(state.storedMarks ?? $from.marks()) &&
-        !type.isInSet($from.nodeAfter?.marks ?? [])
-      ) {
+      const { $from } = state.selection
+      if (range.from + 1 === $from.pos && type.isInSet(state.storedMarks ?? $from.marks())) {
         state.tr.insertText(match[0].slice(1)).setMeta(openerKey, $from.pos)
       }
     }

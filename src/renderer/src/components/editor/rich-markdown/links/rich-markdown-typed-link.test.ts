@@ -159,6 +159,37 @@ describe('rich markdown typed links', () => {
     expect(markdown).toBe(`[guide ${text}](u)`)
   })
 
+  it.each([
+    ['guide more', 6, ' **bold**', '[guide **bold** more](u)'],
+    ['guide old', { from: 7, to: 10 }, '**bold**', '[guide **bold**](u)']
+  ] as const)('formats text edited inside %s', (label, selection, input, expected) => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(selection)
+        type(editor, input)
+      },
+      readMarkdown,
+      `[${label}](u)`
+    )
+    expect(markdown).toBe(expected)
+  })
+
+  it('completes a typed opener restored by redo', () => {
+    const markdown = withEditor(
+      (editor) => {
+        editor.commands.setTextSelection(6)
+        type(editor, ' **a')
+        editor.commands.undo()
+        editor.commands.redo()
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+        type(editor, '**')
+      },
+      readMarkdown,
+      '[guide](u)'
+    )
+    expect(markdown).toBe('[guide **a**](u)')
+  })
+
   it('links a pasted email address that contains a tilde', () => {
     for (const email of ['foo~bar@example.com', '~~a@b.com']) {
       const markdown = withEditor((editor) => {
@@ -190,11 +221,15 @@ describe('rich markdown typed links', () => {
     )
   })
 
-  it('does not link an email across a closing strike delimiter', () => {
+  it.each([
+    ['~~foo~~bar@example.com', '~~foo~~bar@example.com'],
+    ['~~foo~x bar~~baz@example.com', '~~foo\\~x bar~~baz@example.com'],
+    ['~~@example.com~~', '~~@example.com~~']
+  ])('avoids a misleading email link in %s', (text, expected) => {
     const markdown = withEditor((editor) => {
-      editor.view.pasteText('~~foo~~bar@example.com')
+      editor.view.pasteText(text)
     }, readMarkdown)
-    expect(markdown).toBe('~~foo~~bar@example.com')
+    expect(markdown).toBe(expected)
   })
 
   it('makes an image from a typed alt text and a pasted url', () => {

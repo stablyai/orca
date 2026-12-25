@@ -3,12 +3,12 @@ import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
-import { correctMarkInputRule } from './rich-markdown-mark-input-rule'
+import { correctMarkInputRule, TypedLinkOpeners } from './rich-markdown-mark-input-rule'
 
 type EmphasisDelimiter = '**' | '__' | '*' | '_' | '~~'
 
 /** Markdown only reads a delimiter as emphasis when text touches both inner sides; Tiptap's doesn't. */
-function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
+export function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
   input: RegExp
   paste: RegExp
 } {
@@ -46,6 +46,7 @@ export function starterKitWithEmphasisShortcuts(
   options: Partial<StarterKitOptions>
 ): AnyExtension[] {
   return [
+    TypedLinkOpeners,
     Bold.extend(emphasisShortcutRules(['**', '__'])),
     Italic.extend(emphasisShortcutRules(['*', '_'])),
     Strike.extend(emphasisShortcutRules(['~~'])),
