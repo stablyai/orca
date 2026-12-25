@@ -5,6 +5,7 @@ import {
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
@@ -21,6 +22,8 @@ type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorRep
 
 export const LOCAL_REPORT_DELIVERY_PREFIX = 'report:'
 export const LOCAL_POST_DELIVERY_PREFIX = 'post:'
+/** A post that says the bot left its thread; kept within the post prefix, which older builds know. */
+const LOCAL_LEAVE_LINE_DELIVERY_PREFIX = `${LOCAL_POST_DELIVERY_PREFIX}left-`
 
 /** True for outbox rows not tied to an inbound platform message (reports, mid-turn replies, post-first). */
 export function isLocalDirectDeliveryId(deliveryId: string): boolean {
@@ -39,6 +42,21 @@ export function localPostDeliveryId(postId: string, account: string, externalId:
   return `${LOCAL_POST_DELIVERY_PREFIX}${hash}`
 }
 
+/** `localPostDeliveryId` for a leave line, so a drain can tell it from a bot's own post (42 chars). */
+export function localLeaveLineDeliveryId(
+  postId: string,
+  account: string,
+  externalId: string
+): string {
+  return localPostDeliveryId(postId, account, externalId).replace(
+    LOCAL_POST_DELIVERY_PREFIX,
+    LOCAL_LEAVE_LINE_DELIVERY_PREFIX
+  )
+}
+
+export const isLocalLeaveLineDeliveryId = (deliveryId: string): boolean =>
+  deliveryId.startsWith(LOCAL_LEAVE_LINE_DELIVERY_PREFIX)
+
 /** Writes one pre-filled proactive post row to the shared durable reply outbox; idempotent per postId. */
 export async function enqueueLocalPostRow(
   journal: ConnectorReplyJournal | null | undefined,
@@ -48,11 +66,13 @@ export async function enqueueLocalPostRow(
     conversation: ConversationKey
     sessionId: string
     text: string
+    leaveLine?: true
   }
 ): Promise<boolean> {
+  const deliveryIdOf = input.leaveLine ? localLeaveLineDeliveryId : localPostDeliveryId
   return enqueueLocalFilledReply(journal, {
     account: input.account,
-    deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
+    deliveryId: deliveryIdOf(input.postId, input.account, input.conversation.externalId),
     conversation: input.conversation,
     sessionId: input.sessionId,
     prose: capAnswer(input.text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
@@ -223,7 +243,7 @@ export async function drainLocalReplies(
   source: string,
   page: JournalConnectorReplyRow[],
   deliver: (first: Filled, ids: string[]) => Promise<boolean>,
-  onFailure?: (error: unknown) => void,
+  onFailure?: (error: unknown, first: Filled) => void,
   afterSent?: (first: Filled, ids: string[]) => void
 ): Promise<void> {
   const groups = new Map<string, Filled[]>()
@@ -245,7 +265,44 @@ export async function drainLocalReplies(
       if (!onFailure) {
         throw error
       }
-      onFailure(error)
+      onFailure(error, group[0])
     }
+  }
+}
+
+type LeaveLineLink = { source: ConnectorSource; externalId: string; sessionId: string }
+type LeaveLineJournal = ConnectorReplyJournal & {
+  unsentAnswer?: (sessionId: string, link: ConversationKey, turnId: number) => Promise<boolean>
+}
+
+/** Builds the journal-backed `localReply` and `answerPending` callbacks for `leaveLines`. */
+export function localLeaveLineJournalDeps(
+  ensureHost: (() => Promise<unknown>) | undefined,
+  getJournal: () => LeaveLineJournal | null,
+  wake: () => void,
+  replyIdOf: (link: Pick<LeaveLineLink, 'source' | 'externalId'>, turnId: number) => string
+) {
+  const ready = async () => (await Promise.resolve(ensureHost?.()), getJournal())
+  return {
+    localReply: async (link: LeaveLineLink, turnId: number, text: string) => {
+      const account = localReplyAccount(link)
+      if (!account) {
+        return false
+      }
+      const saved = await enqueueLocalPostRow(await ready(), {
+        account,
+        postId: replyIdOf(link, turnId),
+        conversation: { source: link.source, externalId: link.externalId },
+        sessionId: link.sessionId,
+        text,
+        leaveLine: true
+      })
+      if (saved) {
+        wake()
+      }
+      return saved
+    },
+    answerPending: async (link: LeaveLineLink, turnId: number) =>
+      (await (await ready())?.unsentAnswer?.(link.sessionId, link, turnId)) === true
   }
 }

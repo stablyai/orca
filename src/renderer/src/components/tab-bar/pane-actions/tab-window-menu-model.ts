@@ -1,4 +1,4 @@
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
@@ -15,14 +15,17 @@ import {
   tabWindowDestinations,
   type TabWindowDestination,
   type TabWindowWorkspace
-} from '@/lib/workspace/ownership/tab-window-moves'
+} from '../../../../../shared/window-ownership/tab-window-destinations'
 
-type TabWindowMenuModelBase = {
+type MovableTabOrGroup = {
   readonly workspace: TabWindowWorkspace
+  readonly canMoveToNewWindow: boolean
+}
+
+type TabWindowMenuModelBase = MovableTabOrGroup & {
   readonly groupId: string
   readonly thisWindowKey: string
   readonly snapshot: WindowOwnershipSnapshot
-  readonly canMoveToNewWindow: boolean
   readonly destinations: readonly TabWindowDestination[]
 }
 
@@ -56,8 +59,31 @@ export function useTabWindowMenuModel(args: TabWindowMenuArgs): TabWindowMenuMod
 
 export function buildTabWindowMenuModel(
   snapshot: WindowOwnershipSnapshot,
-  { worktreeId: knownWorktreeId, tabId, groupId, scope }: TabWindowMenuArgs
+  args: TabWindowMenuArgs
 ): TabWindowMenuModel | null {
+  const movable = findMovableTabOrGroup(args)
+  if (!movable) {
+    return null
+  }
+  const { tabId, groupId, scope } = args
+  const thisWindowKey = currentWindowKey()
+  const base: TabWindowMenuModelBase = {
+    ...movable,
+    groupId,
+    thisWindowKey,
+    snapshot,
+    destinations: tabWindowDestinations(snapshot, movable.workspace, thisWindowKey)
+  }
+  return scope === 'tab' && tabId ? { ...base, scope, tabId } : { ...base, scope: 'group' }
+}
+
+/** Null for what no other window can take. */
+export function findMovableTabOrGroup({
+  worktreeId: knownWorktreeId,
+  tabId,
+  groupId,
+  scope
+}: TabWindowMenuArgs): MovableTabOrGroup | null {
   const state = useAppStore.getState()
   const hasOwnershipBridge = typeof window !== 'undefined' && Boolean(window.api?.ownership)
   const worktreeId = knownWorktreeId ?? findWorktreeOfGroup(state.groupsByWorktree, groupId)
@@ -71,7 +97,7 @@ export function buildTabWindowMenuModel(
   ) {
     return null
   }
-  // B7: a bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
+  // A bot's locked Home tab stays in the home's window; popping out the bot moves it instead.
   const workspaceTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (scope === 'tab') {
     const targetTab = workspaceTabs.find((candidate) => candidate.id === tabId)
@@ -90,20 +116,11 @@ export function buildTabWindowMenuModel(
     return null
   }
   const workspace: TabWindowWorkspace = workspaceRefForRenderer(worktreeId, hostId)
-  const thisWindowKey = currentWindowKey()
   const inTabWindow = currentWindowKind() === 'tab'
   // A tab window's store holds only its own groups, so these counts are this window's.
   const windowGroupCount = state.groupsByWorktree[worktreeId]?.length ?? 0
   const windowTabCount = state.unifiedTabsByWorktree[worktreeId]?.length ?? 0
   const isLastInTabWindow =
     inTabWindow && (scope === 'group' ? windowGroupCount : windowTabCount) <= 1
-  const base: TabWindowMenuModelBase = {
-    workspace,
-    groupId,
-    thisWindowKey,
-    snapshot,
-    canMoveToNewWindow: !isLastInTabWindow,
-    destinations: tabWindowDestinations(snapshot, workspace, thisWindowKey)
-  }
-  return scope === 'tab' && tabId ? { ...base, scope, tabId } : { ...base, scope: 'group' }
+  return { workspace, canMoveToNewWindow: !isLastInTabWindow }
 }

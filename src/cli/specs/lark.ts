@@ -50,7 +50,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         PLACE,
         TO_PERSON,
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
-        'To @mention someone in a post, use `<at id=ou_...></at>` with the open_id from `orca lark find @name` (Feishu fills in their name).',
+        'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE
       ]

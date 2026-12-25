@@ -1,12 +1,14 @@
 import type { CreateHostedReviewResult } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { hostedReviewCreateErrorText } from '../../../source-control/hosted-review-create-error-text'
+
 export function classifyCreatePRError(error: unknown, base: string): CreateHostedReviewResult {
   const { stderr, stdout } = extractExecError(error)
   const message = `${stderr}\n${stdout}`.trim()
   if (message) {
     console.warn('createGitHubPullRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||
@@ -22,8 +24,8 @@ export function classifyCreatePRError(error: unknown, base: string): CreateHoste
       reason: 'auth_required'
     }
   }
-  // Match the permission texts; rate limits share HTTP 403.
-  if (/correct permissions|must be a collaborator|resource not accessible/.test(lower)) {
+  // Match the raw text: gh leaves some reasons in JSON, which `lower` drops. Rate limits share HTTP 403.
+  if (/correct permissions|must be a collaborator|resource not accessible/i.test(message)) {
     return {
       ok: false,
       code: 'validation',

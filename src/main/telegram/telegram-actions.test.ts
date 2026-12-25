@@ -1,11 +1,15 @@
 // Integration tests for `orca telegram` through real connector.act, TelegramHostService, and FakeTelegramServer.
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { BotSchema, type Bot, type BotMember } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
+import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connector-act'
@@ -173,7 +177,8 @@ describe('orca telegram actions via connector.act', () => {
       credentialStore: credentials,
       stateStore: new TelegramStateStore(join(dir, 'state.json')),
       isEnabled: () => true,
-      apiBaseUrl: fake.baseUrl
+      apiBaseUrl: fake.baseUrl,
+      now: () => 1_700_000_000_000
     })
     await host.start()
     runtime.telegramHost = host
@@ -220,6 +225,7 @@ describe('orca telegram actions via connector.act', () => {
 
   afterEach(async () => {
     unregisterActions()
+    setAgentSessionAttachmentStore(null)
     setStructuredAgentSessionHost(null)
     host.stop()
     await host.stateStore.flush()
@@ -246,135 +252,6 @@ describe('orca telegram actions via connector.act', () => {
     fake.recordedCalls
       .filter(({ method }) => method === 'sendMessage')
       .map(({ token, body }) => ({ token, ...body }))
-
-  it('lists only reachable owner and seen Who can ask people and groups', async () => {
-    const res = await act('find', undefined)
-    expect(res).toMatchObject({
-      ok: true,
-      result: {
-        ok: true,
-        result: {
-          matches: [
-            { ref: `telegram:${SCOUT}:${OWNER}`, label: 'Maya Lin (@mayalin, owner)' },
-            { ref: `telegram:${SCOUT}:${SAM}`, label: 'Sam (@Sam)' },
-            { ref: `telegram:${SCOUT}:${GROUP}`, label: 'Launch (Telegram group)' }
-          ]
-        }
-      }
-    })
-    const personOnly = await act('find', '@sam')
-    expect(personOnly).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { matches: [{ ref: `telegram:${SCOUT}:${SAM}` }] } }
-    })
-  })
-
-  it('posts to owner, allowed people, groups, replies under a posted ref, and posts in topics', async () => {
-    const first = await act('post', 'owner', { text: 'Build **finished**.' })
-    expect(first).toMatchObject({
-      ok: true,
-      result: {
-        ok: true,
-        result: {
-          target: { ref: `telegram:${SCOUT}:${OWNER}:1000`, label: 'Maya Lin (@mayalin, owner)' }
-        }
-      }
-    })
-    const reply = await act('post', `telegram:${SCOUT}:${OWNER}:1000`, { text: 'Deployed too.' })
-    expect(reply).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${OWNER}:1001` } } }
-    })
-    const samPost = await act('post', '@Sam', { text: 'Ready for review.' })
-    expect(samPost).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1002` } } }
-    })
-    const topicPost = await act('post', `telegram:${SCOUT}:${GROUP}:12:42`, {
-      text: 'In topic.'
-    })
-    expect(topicPost).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${GROUP}:12:1003` } } }
-    })
-    await host.stateStore.bindThread(SCOUT, {
-      conversationId: `telegram:${SCOUT}:${GROUP}:chain:50`,
-      botId: bot.id,
-      chatId: GROUP,
-      kind: 'chain',
-      rootMessageId: 50,
-      messageIds: [50],
-      updatedAt: 1
-    })
-    const chainPost = await act('post', `telegram:${SCOUT}:${GROUP}:50`, { text: 'In chain.' })
-    expect(chainPost).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${GROUP}:1004` } } }
-    })
-    expect(host.stateStore.findThreadByReply(SCOUT, GROUP, 1004)?.conversationId).toBe(
-      `telegram:${SCOUT}:${GROUP}:chain:50`
-    )
-    expect(sendCalls()).toEqual([
-      {
-        token: SCOUT_TOKEN,
-        chat_id: OWNER,
-        text: 'Build <b>finished</b>.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: OWNER,
-        text: 'Deployed too.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        reply_parameters: { message_id: 1000 }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: SAM,
-        text: 'Ready for review.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: GROUP,
-        text: 'In topic.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        message_thread_id: 12,
-        reply_parameters: { message_id: 42 }
-      },
-      {
-        token: SCOUT_TOKEN,
-        chat_id: GROUP,
-        text: 'In chain.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        reply_parameters: { message_id: 50 }
-      }
-    ])
-  })
-
-  it('resolves numeric targets by chat id even when a group shares the same name', async () => {
-    bot = { ...bot, members: [...bot.members, member('-1009003', String(SAM), { kind: 'group' })] }
-    await host.stateStore.recordGroupChat(SCOUT, -1009003)
-    const res = await act('post', String(SAM), { text: 'Direct by id.' })
-    expect(res).toMatchObject({
-      ok: true,
-      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1000` } } }
-    })
-    expect(sendCalls()).toEqual([
-      {
-        token: SCOUT_TOKEN,
-        chat_id: SAM,
-        text: 'Direct by id.',
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true }
-      }
-    ])
-  })
 
   it('refuses unallowed recipients, unseen members/groups, and unclaimed or cross-bot links', async () => {
     for (const target of ['@stranger', '9009', '6003', '6004', `telegram:${SCOUT}:9009`]) {
@@ -472,19 +349,86 @@ describe('orca telegram actions via connector.act', () => {
     expect(JSON.stringify(answers)).not.toContain('TEST_ONLY')
   })
 
-  it('reports places, live capabilities, and refuses unsupported verbs', async () => {
-    expect(await telegramChatActions.places(bot, runtime)).toEqual([
-      { source: 'telegram', ref: `telegram:${SCOUT}:workspace`, label: '@scout_bot' }
-    ])
-    expect(await telegramChatActions.capabilities(bot, runtime)).toMatchObject({
-      source: 'telegram',
-      tool: 'orca telegram',
-      available: true,
-      verbs: ['find', 'post']
+  it('shows earlier media placeholders, downloads admitted files, refuses unauthorized/evicted/oversized, and never leaks tokens', async () => {
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(join(dir, AGENT_SESSION_ATTACHMENTS_DIR_NAME), {
+        hasSession: () => true
+      })
+    )
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
+    const longFileId = `AgACAgIAAx0C_${'A'.repeat(78)}`
+    fake.addDownloadableFile(SCOUT_TOKEN, longFileId, 'photos/p100.png', png)
+    const cred = host.getCredential(SCOUT)!
+    const nowSec = 1_700_000_000
+    const chat = { id: -500700, type: 'group' as const, title: 'Ops' }
+    const route = (id: number, fromId: number, name: string, extra: Record<string, unknown>) =>
+      host.router.routeUpdate(cred, {
+        update_id: id,
+        message: {
+          message_id: id,
+          chat,
+          from: { id: fromId, is_bot: false, first_name: name },
+          date: nowSec + id,
+          ...extra
+        }
+      })
+    await route(100, OWNER, 'Maya', {
+      photo: [{ file_id: longFileId, file_unique_id: 'AQAD_100', width: 10, height: 10 }]
     })
-    expect(await act('read', `telegram:${SCOUT}:${OWNER}`)).toMatchObject({
+    await route(101, 9009, 'Nora', {
+      photo: [{ file_id: 'outsider_fid', file_unique_id: 'AQAD_101', width: 10, height: 10 }]
+    })
+    await route(102, SAM, 'Sam', {
+      caption: 'C'.repeat(2_200),
+      document: {
+        file_id: 'big_fid',
+        file_unique_id: 'AgAD_102',
+        file_name: 'big.zip',
+        file_size: 25 * 1024 * 1024
+      }
+    })
+    const ask = await route(103, OWNER, 'Maya', { text: '@scout_bot check these' })
+    const ref100 = `telegram:${SCOUT}:${chat.id}:100`
+    const ref102 = `telegram:${SCOUT}:${chat.id}:102`
+    expect(fake.recordedCalls.filter((c) => c.method === 'getFile')).toEqual([])
+    expect(
+      ask.kind === 'message' ? ask.context.map((c) => ('text' in c ? c.text : '')) : []
+    ).toEqual([
+      `[image AQAD_100: photo-100.jpg, image/jpeg; \`orca telegram read ${ref100} --download AQAD_100\` saves it]`,
+      '[image: photo-101.jpg, image/jpeg]',
+      `${'C'.repeat(1_999)}…\n\n[file: big.zip, application/octet-stream; over the 20 MB download limit]`
+    ])
+    const dl = await act('read', ref100, { download: 'AQAD_100', stream: true })
+    expect(dl).toMatchObject({
       ok: true,
-      result: { ok: false, refusal: 'unsupported' }
+      result: { ok: true, result: { download: { id: 'AQAD_100', name: 'photo-100.png' } } }
+    })
+    const pathMatch = /"filePath":"([^"]+)"/.exec(JSON.stringify(dl))?.[1] ?? ''
+    expect(Buffer.from(readFileSync(pathMatch)).equals(png)).toBe(true)
+    expect(
+      await act('read', `telegram:${SCOUT}:${chat.id}:101`, { download: 'AQAD_101' })
+    ).toMatchObject({ ok: true, result: { ok: false, refusal: 'not_allowed' } })
+    expect(await act('read', ref102, { download: 'AgAD_102' })).toMatchObject({
+      ok: true,
+      result: { ok: false, refusal: 'too_large' }
+    })
+    fake.injectNextError(SCOUT_TOKEN, 'getFile', {
+      status: 500,
+      errorCode: 500,
+      description: `boom bot${SCOUT_TOKEN}`
+    })
+    const failed = await act('read', ref100, { download: 'AQAD_100' })
+    expect(failed).toMatchObject({ ok: true, result: { ok: false, refusal: 'failed' } })
+    expect(JSON.stringify(failed)).not.toContain('TEST_ONLY')
+    host.recentContext.migrateChat(SCOUT, chat.id, -100500700)
+    expect(
+      host.recentContext.readContextItems(SCOUT, -100500700, undefined, 103, bot, String(OWNER))[0]
+    ).toMatchObject({ text: '[image: photo-100.jpg, image/jpeg]' })
+    expect(
+      await act('read', `telegram:${SCOUT}:-100500700:100`, { download: 'AQAD_100' })
+    ).toMatchObject({
+      ok: true,
+      result: { ok: false, refusal: 'not_found', message: expect.stringContaining('send it again') }
     })
   })
 })

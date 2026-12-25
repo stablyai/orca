@@ -6,7 +6,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = createChatAppHandlers({
   source: 'telegram',
   command: 'telegram',
-  verbs: ['find', 'post'],
+  verbs: ['find', 'read', 'post'],
   refOf: (verb, flags, refFlag) =>
     verb === 'find' ? getPresentStringFlag(flags, refFlag) : getRequiredStringFlag(flags, refFlag)
 })

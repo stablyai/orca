@@ -24,5 +24,7 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'qrcode',
   // Cold Windows Defender scans each loose file on first read; ~1,250 files froze the window after paint.
   'electron-updater',
-  'posthog-node'
+  'posthog-node',
+  // Dictation's Traditional Chinese tables, loaded by import() on first use; packaging ships no extra node_modules.
+  'opencc-js'
 ])

@@ -1,4 +1,3 @@
-import { observeAgentStateFile } from '../codex-path-observation'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -34,18 +33,6 @@ export type TopLevelSettingValue = {
   raw: string
   // Multiline values cannot be promoted by line edits.
   multiline: boolean
-}
-
-export function readPromotedSettingValues(configPath: string): Map<string, TopLevelSettingValue> {
-  // Unreadable settings must not be mistaken for user deletions.
-  const observation = observeAgentStateFile(configPath)
-  if (observation.kind === 'absent') {
-    return new Map()
-  }
-  if (observation.kind === 'indeterminate') {
-    throw observation.error
-  }
-  return readPromotedSettingValuesFromContent(observation.value)
 }
 
 export function readPromotedSettingValuesFromContent(
