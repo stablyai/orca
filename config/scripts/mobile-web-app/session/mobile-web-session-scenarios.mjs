@@ -1,3 +1,4 @@
+import { deepStrictEqual, ok } from 'node:assert'
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
 
@@ -40,16 +41,66 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+async function checkToolbarEnter({ page, calls, settle }) {
+  const enter = page.getByRole('button', { name: 'Enter', exact: true })
+  const sends = []
+  calls.on('terminal.send', (params) => sends.push({ text: params.text, enter: params.enter }))
+  const report = (name, value) => console.log(`[toolbar-enter] ${name} ${JSON.stringify(value)}`)
+
+  deepStrictEqual(await enter.count(), 1)
+  deepStrictEqual(await page.getByRole('button', { name: 'History', exact: true }).count(), 0)
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme })
+    await settle()
+    const icon = await enter.evaluate((key) => {
+      const svg = key.querySelector('svg')
+      const box = svg.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      const { stroke, opacity, visibility } = getComputedStyle(svg)
+      const target = key.getBoundingClientRect()
+      return {
+        text: key.textContent,
+        paths: [...svg.querySelectorAll('path')].map((path) => path.getAttribute('d')),
+        icon: [box.x, box.y, box.width, box.height],
+        target: [target.x, target.y, target.width, target.height],
+        hitsKey: key.contains(hit),
+        style: { stroke, opacity, visibility }
+      }
+    })
+    report(`icon-${colorScheme}`, icon)
+    deepStrictEqual(icon.text, '')
+    deepStrictEqual(icon.icon.slice(2), [20, 20])
+    deepStrictEqual(icon.target.slice(2), [38, 38])
+    deepStrictEqual(icon.paths, ['M20 4v7a4 4 0 0 1-4 4H4', 'm9 10-5 5 5 5'])
+    ok(icon.hitsKey)
+    const clip = { x: 0, y: Math.floor(icon.target[1]) - 8, width: 390, height: 54 }
+    report(`png-${colorScheme}`, (await page.screenshot({ clip })).toString('base64'))
+  }
+
+  await enter.tap()
+  await page.waitForTimeout(1000)
+  report('tap', sends)
+  deepStrictEqual(sends, [{ text: '\r', enter: false }])
+
+  await page.getByRole('button', { name: 'Control', exact: true }).tap()
+  await enter.tap()
+  await page.waitForTimeout(1000)
+  report('ctrl-tap', sends.slice(1))
+  deepStrictEqual(sends.length, 2)
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'home-session-terminal',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
     initialRoute: { pathname: '/h/mock-host' },
+    contextOptions: { hasTouch: true },
     async run(ctx) {
       const { page, post, calls, subscriptions, connection } = ctx
       const readyKey = page.getByRole('button', { name: 'Escape', disabled: false })
       await page.getByText('manta-1', { exact: true }).click()
       await readyKey.waitFor()
+      await checkToolbarEnter(ctx)
 
       const tabs = subscriptions.get('session.tabs.subscribe')
       if (!tabs) {
@@ -72,6 +123,8 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         connection: { ...connection, state: 'reconnecting', reconnectAttempt: 1 }
       })
       await page.getByRole('button', { name: 'Escape', disabled: true }).waitFor()
+      await page.getByRole('button', { name: 'Enter', exact: true, disabled: true }).waitFor()
+      console.log('[toolbar-enter] disabled-while-reconnecting true')
 
       const terminalResubscribed = once(calls, 'terminal.subscribe')
       await post({

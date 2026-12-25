@@ -156,7 +156,10 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   const { BRIDGE_NATIVE_GRANTS, createBridgeInitFrame, handleRequest, resetMockHostState } =
     mockHost
   resetMockHostState()
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    ...scenario.contextOptions
+  })
   context.setDefaultTimeout(ACTION_TIMEOUT_MS)
   const page = await context.newPage()
   await page.route(
@@ -334,7 +337,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
         }
         // A stream's last events can land after the scenario closes the page.
         post({ id: frame.id, ...reply }).then(
-          () => calls.emit(frame.method),
+          () => calls.emit(frame.method, frame.params),
           () => undefined
         )
       },
