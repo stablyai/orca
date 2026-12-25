@@ -20,12 +20,17 @@ public class OrcaCrashCaptureSubscriber: ExpoAppDelegateSubscriber, MXMetricMana
           crash.signal.map { "signal \($0)" },
           crash.exceptionCode.map { "code \($0)" },
         ].compactMap { $0 }
+        let stack = NativeCrashLog.crashedThreadFrames(
+          callStackTree: crash.callStackTree.jsonRepresentation())
         NativeCrashLog.append([
           "kind": "native",
           "name": codes.isEmpty ? "crash" : codes.joined(separator: ", "),
           "message": crash.terminationReason ?? "",
-          "stack": NativeCrashLog.crashedThreadFrames(
-            callStackTree: crash.callStackTree.jsonRepresentation()),
+          "stack": stack.frames,
+          "stackSelection": stack.selection,
+          "stackTruncated": stack.truncated,
+          "crashOS": String(crash.metaData.osVersion.prefix(64)),
+          "crashArchitecture": String(crash.metaData.platformArchitecture.prefix(16)),
           // The build that crashed, which is not always the one that reads the report.
           "appVersion": crash.applicationVersion,
           "appBuild": crash.metaData.applicationBuildVersion,

@@ -8,6 +8,7 @@ import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-messa
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
+  metricKitDetails,
   type MobileCrashEnvironment,
   type MobileCrashReportInput,
   type MobileCrashReport
@@ -250,7 +251,8 @@ export function importNativeCrashes(): void {
                   text(entry.message)?.split(/\r?\n/, 1)[0]
                 : crashMessageLine(entry.message, text(entry.name)),
             native_stack: text(entry.stack),
-            thread: text(entry.thread)
+            thread: text(entry.thread),
+            ...(Platform.OS === 'ios' ? metricKitDetails(entry) : {})
           }
         })
       }
