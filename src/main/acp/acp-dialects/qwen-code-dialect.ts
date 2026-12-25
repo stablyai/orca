@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import type { AcpDialect, AcpRequestSettlement } from './acp-dialect'
+import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
+import type { AcpDialect, AcpRequestPresentation, AcpRequestSettlement } from './acp-dialect'
 import { qwenCodeQuestionRequest } from './qwen-code-questions'
 
 // Since 0.24 a shell result is a `shell_result` record; earlier releases send only the output.
@@ -49,6 +50,39 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
+function qwenRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
+  if (method !== 'session/request_permission') {
+    return undefined
+  }
+  const question = qwenCodeQuestionRequest(method, params)
+  if (question) {
+    return question
+  }
+  const presentation = acpPermissionPresentation(params)
+  const { body } = presentation
+  if (body.kind !== 'approval') {
+    return undefined
+  }
+  const switchMode = 'proceed_once_and_switch_to_default'
+  const { options } = body
+  if (
+    options.length !== 3 ||
+    !options.some((o) => o.id === 'proceed_once' && o.intent === 'allow_once') ||
+    !options.some((o) => o.id === switchMode && o.intent === 'allow_once') ||
+    !options.some((o) => o.id === 'cancel' && o.intent === 'reject_once')
+  ) {
+    return undefined
+  }
+  // Qwen marks both as allow_once, but switching modes changes future requests too.
+  return {
+    ...presentation,
+    body: {
+      ...body,
+      options: options.map((o) => (o.id === switchMode ? { id: o.id, label: o.label } : o))
+    }
+  }
+}
+
 // After each tool Qwen asks for prompts queued mid-turn; Orca queues follow-ups until the turn ends.
 // A finished background task asks to start the turn that reports it.
 const DETACHED_REPLIES = {
@@ -70,7 +104,7 @@ export const QWEN_CODE_ACP_DIALECT: AcpDialect = {
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta.toolName,
   settleRequest,
   detachedReplies: DETACHED_REPLIES,
-  request: qwenCodeQuestionRequest,
+  request: qwenRequest,
   reactiveWakeups: true,
   compactCommand: '/compress',
   // Orca's /compact runs /compress, and /clear (also /reset, /new) would empty the session under
