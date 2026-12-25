@@ -32,8 +32,11 @@ const RecordedBotRequest = lazyZodSchema(() =>
   })
 )
 
-function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
-  const row = peerMail?.botRequests.getBotRequest(msg.id)
+function readBotRequestRecord(
+  msg: MessageRow,
+  senderRecords: MessageFormattingOptions['senderRecords']
+) {
+  const row = senderRecords?.botRequests.getBotRequest(msg.id)
   if (!row) {
     return null
   }
@@ -47,7 +50,7 @@ function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOption
 
 function pairedSenderOf(
   msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail'],
+  senderRecords: MessageFormattingOptions['senderRecords'],
   record: ReturnType<typeof readBotRequestRecord>
 ): string | null {
   const paired = record ? savedPairedSender(record) : null
@@ -57,7 +60,7 @@ function pairedSenderOf(
   const computer = pairedLabelComputer(msg.from_handle)
   if (
     !computer ||
-    peerMail?.peerMail.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle
+    senderRecords?.peerMail.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle
   ) {
     return null
   }
@@ -82,7 +85,7 @@ export type MessageFormattingOptions = {
   authority?: MessageFormattingAuthority
   /** Recorded links distinguish peer mail from local messages with similar sender labels; a bot
    *  request's own record names a paired sender. */
-  peerMail?: {
+  senderRecords?: {
     peerMail: { getPeerMailMessage(id: string): { sender_label: string } | undefined }
     botRequests: { getBotRequest(id: string): { record: string } | undefined }
   }
@@ -154,8 +157,8 @@ export function formatMessageBannerWithContent(
         : authority === 'legacy_read_only'
           ? ' [LEGACY READ-ONLY]'
           : ''
-  const botRequest = readBotRequestRecord(msg, options.peerMail)
-  const paired = pairedSenderOf(msg, options.peerMail, botRequest)
+  const botRequest = readBotRequestRecord(msg, options.senderRecords)
+  const paired = pairedSenderOf(msg, options.senderRecords, botRequest)
   const from =
     paired ??
     (isTerminalHandle(msg.from_handle)

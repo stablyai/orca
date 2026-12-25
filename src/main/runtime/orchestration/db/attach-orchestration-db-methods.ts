@@ -55,6 +55,7 @@ import { attachWorkerTerminalRelease } from './worker-terminal/worker-terminal-r
 import { attachWorkerTerminalResourceStore } from './worker-terminal/worker-terminal-resource-store'
 import { attachWorkerTerminalTransfer } from './worker-terminal/worker-terminal-transfer'
 
+// Older style: new code goes in a store class held by OrchestrationDb.
 export function attachOrchestrationDbMethods(ctor: { prototype: object }): void {
   attachAttemptObservationStore(ctor)
   attachLifecycleTransition(ctor)
