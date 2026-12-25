@@ -23,6 +23,13 @@ export type AiVaultHostHistoryScanSnapshot = {
   loadedSessionLimit: AiVaultSessionLimit | null
 }
 
+export type AiVaultHostMenuDeleteContext = {
+  executionHostScope: ExecutionHostScope
+  hostWide: boolean
+  authoritativeScan: AiVaultAuthoritativeScan | null
+  loadedSessionLimit: AiVaultSessionLimit | null
+}
+
 const MAX_TRACKED_DELETED_SESSION_IDS = 64
 
 function isCompleteAuthoritativeHostWideScan(
@@ -104,12 +111,8 @@ export function reconcileHostsWithHistory(
  */
 export function forgetHostAfterSessionDelete(
   known: ReadonlySet<ExecutionHostId>,
-  args: {
+  args: AiVaultHostMenuDeleteContext & {
     deletedSession: AiVaultHostMenuSessionRef
-    executionHostScope: ExecutionHostScope
-    hostWide: boolean
-    authoritativeScan: AiVaultAuthoritativeScan | null
-    loadedSessionLimit: AiVaultSessionLimit | null
     deletedSessionIds?: ReadonlySet<string>
   }
 ): ReadonlySet<ExecutionHostId> {
@@ -210,13 +213,11 @@ export function syncHostsWithHistory(args: {
   }
 }
 
-export function recordDeletedSessionForHostMenu(args: {
-  deletedSession: AiVaultHostMenuSessionRef
-  executionHostScope: ExecutionHostScope
-  hostWide: boolean
-  authoritativeScan: AiVaultAuthoritativeScan | null
-  loadedSessionLimit: AiVaultSessionLimit | null
-}): void {
+export function recordDeletedSessionForHostMenu(
+  args: AiVaultHostMenuDeleteContext & {
+    deletedSession: AiVaultHostMenuSessionRef
+  }
+): void {
   const current = hostHistoryStore.getSnapshot()
   const deletedSessionIds = addBoundedDeletedSessionId(
     current.deletedSessionIds,

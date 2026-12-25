@@ -73,12 +73,14 @@ async function runtimeHostLacksDelete(environmentId: string, hostLabel: string):
   }
 }
 
-export function useAiVaultSessionDeleteAction({
+export function useAiVaultSessionDeleteAction<TDeleteContext>({
   refresh,
+  captureDeleteContext,
   onDeleted
 }: {
   refresh: (options: { force: boolean }) => Promise<void>
-  onDeleted?: (session: AiVaultSession) => void
+  captureDeleteContext: () => TDeleteContext
+  onDeleted?: (session: AiVaultSession, deleteContext: TDeleteContext) => void
 }): (session: AiVaultSession) => Promise<void> {
   const confirm = useConfirmationDialog()
   const pendingSessionIds = useRef(new Set<string>())
@@ -86,6 +88,8 @@ export function useAiVaultSessionDeleteAction({
   const deleteChat = useDeleteOrcaChat()
   const runDelete = useCallback(
     async (session: AiVaultSession) => {
+      // Capture scope/scan state at delete start so switching host filters mid-RPC keeps the original scope.
+      const deleteContext = captureDeleteContext()
       const chat = session.structuredSession
       if (chat) {
         if (
@@ -97,7 +101,7 @@ export function useAiVaultSessionDeleteAction({
         ) {
           closeAiVaultSessionTabs(session)
           forgetAiVaultSessionResult(session.id)
-          onDeleted?.(session)
+          onDeleted?.(session, deleteContext)
           void refresh({ force: true })
         }
         return
@@ -160,7 +164,7 @@ export function useAiVaultSessionDeleteAction({
           throw new Error(result.outcome)
         }
         forgetAiVaultSessionResult(session.id)
-        onDeleted?.(session)
+        onDeleted?.(session, deleteContext)
         toast.success(
           translate('auto.components.right.sidebar.AiVaultPanel.sessionDeleted', 'Session deleted')
         )
@@ -175,7 +179,7 @@ export function useAiVaultSessionDeleteAction({
         )
       }
     },
-    [confirm, refresh, onDeleted, deleteChat]
+    [captureDeleteContext, confirm, refresh, onDeleted, deleteChat]
   )
 
   return useCallback(

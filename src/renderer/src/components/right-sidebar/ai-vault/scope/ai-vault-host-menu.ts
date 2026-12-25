@@ -26,6 +26,7 @@ import {
   recordDeletedSessionForHostMenu,
   syncHostsWithHistory,
   type AiVaultHostHistoryScanSnapshot,
+  type AiVaultHostMenuDeleteContext,
   type AiVaultHostMenuSessionRef
 } from './ai-vault-host-history-memory'
 import type { AiVaultHostScopeOption } from './ai-vault-host-scope'
@@ -35,6 +36,7 @@ export {
   reconcileHostsWithHistory,
   type AiVaultAuthoritativeScan,
   type AiVaultHostHistoryScanSnapshot,
+  type AiVaultHostMenuDeleteContext,
   type AiVaultHostMenuSessionRef
 } from './ai-vault-host-history-memory'
 
@@ -138,7 +140,11 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
     loadedSessionLimit
   }: AiVaultHostHistoryScanSnapshot
 ): AiVaultHostMenuPartition<T> & {
-  onSessionDeleted: (session: AiVaultHostMenuSessionRef) => void
+  captureDeleteContext: () => AiVaultHostMenuDeleteContext
+  onSessionDeleted: (
+    session: AiVaultHostMenuSessionRef,
+    deleteContext: AiVaultHostMenuDeleteContext
+  ) => void
 } {
   const connectedKey = useSyncExternalStore(
     subscribeRuntimeStatuses,
@@ -151,7 +157,7 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
     hostHistoryStore.getSnapshot
   )
 
-  const deleteContextRef = useRef({
+  const deleteContextRef = useRef<AiVaultHostMenuDeleteContext>({
     executionHostScope: selected,
     hostWide,
     authoritativeScan,
@@ -176,12 +182,20 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
     })
   }, [authoritativeScan, history, hostWide, loadedSessionLimit, selected])
 
-  const onSessionDeleted = useCallback((deletedSession: AiVaultHostMenuSessionRef) => {
-    recordDeletedSessionForHostMenu({
-      deletedSession,
-      ...deleteContextRef.current
-    })
-  }, [])
+  const captureDeleteContext = useCallback(
+    (): AiVaultHostMenuDeleteContext => ({ ...deleteContextRef.current }),
+    []
+  )
+
+  const onSessionDeleted = useCallback(
+    (deletedSession: AiVaultHostMenuSessionRef, deleteContext: AiVaultHostMenuDeleteContext) => {
+      recordDeletedSessionForHostMenu({
+        deletedSession,
+        ...deleteContext
+      })
+    },
+    []
+  )
 
   const partition = useMemo(() => {
     const historyHostIds = new Set(hostHistory.hosts)
@@ -203,5 +217,8 @@ export function useAiVaultHostMenu<T extends AiVaultHostScopeOption>(
     })
   }, [activeHostId, connectedKey, history, hostHistory, options, selected])
 
-  return useMemo(() => ({ ...partition, onSessionDeleted }), [onSessionDeleted, partition])
+  return useMemo(
+    () => ({ ...partition, captureDeleteContext, onSessionDeleted }),
+    [captureDeleteContext, onSessionDeleted, partition]
+  )
 }

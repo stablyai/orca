@@ -261,8 +261,9 @@ export default function AiVaultPanel({
 
   const requestDelete = useAiVaultSessionDeleteAction({
     refresh: sessionRefresh.refresh,
-    onDeleted: (session) => {
-      hostMenu.onSessionDeleted(session)
+    captureDeleteContext: hostMenu.captureDeleteContext,
+    onDeleted: (session, deleteContext) => {
+      hostMenu.onSessionDeleted(session, deleteContext)
       search.onDeleted(session)
     }
   })

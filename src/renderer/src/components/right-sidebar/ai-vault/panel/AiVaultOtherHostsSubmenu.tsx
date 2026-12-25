@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -15,7 +16,11 @@ import {
   normalizeExecutionHostScope,
   type ExecutionHostScope
 } from '#shared/execution-host/execution-host'
-import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
+import {
+  aiVaultHostScopeLabel,
+  aiVaultHostScopeSearchText,
+  type AiVaultHostScopeOption
+} from '../scope/ai-vault-host-scope'
 
 function AiVaultOtherHostsSubmenuContent({
   executionHostScope,
@@ -27,7 +32,19 @@ function AiVaultOtherHostsSubmenuContent({
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const rows = useBoundedHostRows(options)
+  const searchableOptions = useMemo(
+    () =>
+      options.map((option) => {
+        const displayLabel = aiVaultHostScopeLabel(option, t)
+        return {
+          ...option,
+          displayLabel,
+          searchText: aiVaultHostScopeSearchText(option, displayLabel)
+        }
+      }),
+    [options, t]
+  )
+  const rows = useBoundedHostRows(searchableOptions)
 
   return (
     <>
@@ -46,7 +63,7 @@ function AiVaultOtherHostsSubmenuContent({
           >
             {rows.shown.map((option) => (
               <DropdownMenuRadioItem key={option.id} value={option.id}>
-                <span className="min-w-0 truncate">{aiVaultHostScopeLabel(option, t)}</span>
+                <span className="min-w-0 truncate">{option.displayLabel}</span>
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

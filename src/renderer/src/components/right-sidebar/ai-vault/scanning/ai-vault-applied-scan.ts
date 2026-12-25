@@ -19,6 +19,8 @@ export type AiVaultAppliedScan = {
   scopeOnly: boolean
   /** The scope's last list, shown until its rescan answers. */
   stale?: true
+  /** True only for a fresh scan result, never for a cached replay or stale fallback. */
+  scanned?: true
   /** Request-time contact of the runtime hosts this panel's scan could not reach; absent for a list it did not scan. */
   runtimeHostIssueContacts?: RuntimeHostContacts
 }
@@ -29,6 +31,7 @@ export function authoritativeAiVaultScan(
   error: string | null
 ): AiVaultListResult | null {
   return shown !== null &&
+    shown.scanned === true &&
     shown.scopeKey === scanScopeKey &&
     shown.stale !== true &&
     error === null &&
@@ -50,9 +53,27 @@ export function createAiVaultAppliedScanBuilder(
       ? {
           ...scan,
           result,
+          scanned: true,
           runtimeHostIssueContacts: collectRuntimeHostIssueContacts(result, contactsAtRequest)
         }
       : { ...scan, result }
+}
+
+/** Preserve scan identity on unchanged republication while still promoting cached replays to fresh scans. */
+export function resolveNextAppliedAiVaultScan(
+  previous: AiVaultAppliedScan | null,
+  applied: AiVaultAppliedScan
+): AiVaultAppliedScan {
+  const result = reuseAiVaultListResult(previous?.result ?? null, applied.result)
+  return previous !== null &&
+    previous.result === result &&
+    previous.limit === applied.limit &&
+    previous.scopeKey === applied.scopeKey &&
+    previous.stale === applied.stale &&
+    previous.scanned === applied.scanned &&
+    sameRuntimeHostContacts(previous.runtimeHostIssueContacts, applied.runtimeHostIssueContacts)
+    ? previous
+    : { ...applied, result }
 }
 
 export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | null): {
@@ -61,23 +82,12 @@ export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | n
 } {
   const [scan, setScan] = useState<AiVaultAppliedScan | null>(initialScan ?? null)
   const acceptedScanRef = useRef(scan)
-  // Preserve identity on unchanged republication so React still bails out.
   const applyScan = useCallback(
     (applied: AiVaultAppliedScan, onApplied?: (result: AiVaultListResult) => void) => {
-      const previous = acceptedScanRef.current
-      const result = reuseAiVaultListResult(previous?.result ?? null, applied.result)
-      const next =
-        previous !== null &&
-        previous.result === result &&
-        previous.limit === applied.limit &&
-        previous.scopeKey === applied.scopeKey &&
-        previous.stale === applied.stale &&
-        sameRuntimeHostContacts(previous.runtimeHostIssueContacts, applied.runtimeHostIssueContacts)
-          ? previous
-          : { ...applied, result }
+      const next = resolveNextAppliedAiVaultScan(acceptedScanRef.current, applied)
       acceptedScanRef.current = next
       setScan(next)
-      onApplied?.(result)
+      onApplied?.(next.result)
     },
     []
   )

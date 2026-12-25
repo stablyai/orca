@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { AiVaultListResult } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import {
@@ -9,15 +11,23 @@ import {
   type RuntimeEnvironmentStatus
 } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { boundHostList } from '@/components/host-picker/bounded-host-list'
+import {
+  authoritativeAiVaultScan,
+  createAiVaultAppliedScanBuilder,
+  resolveNextAppliedAiVaultScan,
+  type AiVaultAppliedScan
+} from '../scanning/ai-vault-applied-scan'
 import {
   connectedRuntimeHostKey,
   forgetHostAfterSessionDelete,
   partitionAiVaultHostScopeOptions,
   reconcileHostsWithHistory,
   type AiVaultAuthoritativeScan,
+  type AiVaultHostMenuDeleteContext,
   type AiVaultHostMenuSessionRef
 } from './ai-vault-host-menu'
-import type { AiVaultHostScopeOption } from './ai-vault-host-scope'
+import { aiVaultHostScopeSearchText, type AiVaultHostScopeOption } from './ai-vault-host-scope'
 
 function optionIds(options: readonly AiVaultHostScopeOption[]): string[] {
   return options.map((option) => option.id)
@@ -317,6 +327,131 @@ describe('forgetHostAfterSessionDelete', () => {
         loadedSessionLimit: 250
       })
     ).toBe(known)
+  })
+
+  it('evicts the host when evaluated with the start-time delete context after switching host filters mid-delete', () => {
+    const known = new Set<ExecutionHostId>([boxA])
+    const capturedAtStart: AiVaultHostMenuDeleteContext = {
+      executionHostScope: boxA,
+      hostWide: true,
+      authoritativeScan: makeScan({ sessions: [sessionA1] }),
+      loadedSessionLimit: 250
+    }
+    const postSwitchContext: AiVaultHostMenuDeleteContext = {
+      executionHostScope: LOCAL_EXECUTION_HOST_ID,
+      hostWide: true,
+      authoritativeScan: makeScan({ sessions: [localSession] }),
+      loadedSessionLimit: 250
+    }
+
+    expect(
+      forgetHostAfterSessionDelete(known, {
+        deletedSession: sessionA1,
+        ...postSwitchContext
+      })
+    ).toBe(known)
+    expect([
+      ...forgetHostAfterSessionDelete(known, {
+        deletedSession: sessionA1,
+        ...capturedAtStart
+      })
+    ]).toEqual([])
+  })
+})
+
+describe('authoritativeAiVaultScan', () => {
+  const boxA: ExecutionHostId = 'runtime:box-a'
+  const scopeKey = `${boxA}\n250`
+  const emptyListResult: AiVaultListResult = {
+    sessions: [],
+    issues: [],
+    scannedAt: '2026-12-26T00:00:00.000Z'
+  }
+
+  it('excludes cached replays with non-empty scannedAt and promotes identical fresh scans to authoritative', () => {
+    const cachedReplay: AiVaultAppliedScan = {
+      result: emptyListResult,
+      limit: 250,
+      scopeKey,
+      scopeOnly: false
+    }
+    const known = new Set<ExecutionHostId>([boxA])
+
+    expect(authoritativeAiVaultScan(cachedReplay, scopeKey, null)).toBeNull()
+    expect(
+      reconcileHostsWithHistory(known, {
+        sessions: cachedReplay.result.sessions,
+        executionHostScope: boxA,
+        hostWide: true,
+        authoritativeScan: authoritativeAiVaultScan(cachedReplay, scopeKey, null),
+        loadedSessionLimit: cachedReplay.limit
+      })
+    ).toBe(known)
+
+    const promoted = resolveNextAppliedAiVaultScan(cachedReplay, {
+      result: { ...emptyListResult, sessions: [], issues: [] },
+      limit: 250,
+      scopeKey,
+      scopeOnly: false,
+      scanned: true
+    })
+    expect(promoted).not.toBe(cachedReplay)
+    expect(promoted.scanned).toBe(true)
+    expect(promoted.result).toBe(cachedReplay.result)
+
+    const authoritative = authoritativeAiVaultScan(promoted, scopeKey, null)
+    expect(authoritative).toBe(cachedReplay.result)
+    expect([
+      ...reconcileHostsWithHistory(known, {
+        sessions: promoted.result.sessions,
+        executionHostScope: boxA,
+        hostWide: true,
+        authoritativeScan: authoritative,
+        loadedSessionLimit: promoted.limit
+      })
+    ]).toEqual([])
+  })
+
+  it('marks only fresh scans from createAiVaultAppliedScanBuilder as scanned', () => {
+    const localScopeKey = `${LOCAL_EXECUTION_HOST_ID}\n250`
+    const build = createAiVaultAppliedScanBuilder(localScopeKey, {
+      executionHostScope: LOCAL_EXECUTION_HOST_ID,
+      scopeOnly: false,
+      sessionLimit: 250
+    })
+
+    const cached = build(emptyListResult, false)
+    const fresh = build(emptyListResult, true)
+    expect(cached.scanned).toBeUndefined()
+    expect(authoritativeAiVaultScan(cached, localScopeKey, null)).toBeNull()
+    expect(fresh.scanned).toBe(true)
+    expect(authoritativeAiVaultScan(fresh, localScopeKey, null)).toBe(emptyListResult)
+    expect(authoritativeAiVaultScan(fresh, localScopeKey, 'scan failed')).toBeNull()
+  })
+})
+
+describe('aiVaultHostScopeSearchText', () => {
+  it('makes hosts past the 50-row cap reachable by host id even when labels are identical', () => {
+    const folded = Array.from({ length: 55 }, (_, index) => {
+      const id =
+        index === 54
+          ? toRuntimeExecutionHostId('wsl:Ubuntu-55')
+          : toRuntimeExecutionHostId(`env-${String(index + 1).padStart(3, '0')}`)
+      const option: AiVaultHostScopeOption = { id, label: 'dev' }
+      return { ...option, searchText: aiVaultHostScopeSearchText(option) }
+    })
+
+    const initial = boundHostList(folded)
+    expect(initial.shown).toHaveLength(50)
+    expect(initial.hiddenCount).toBe(5)
+
+    const byEnvId = boundHostList(folded, { query: 'env-053' })
+    expect(optionIds(byEnvId.shown)).toEqual(['runtime:env-053'])
+    expect(byEnvId.hiddenCount).toBe(0)
+
+    const byDecodedWslId = boundHostList(folded, { query: 'wsl:Ubuntu-55' })
+    expect(optionIds(byDecodedWslId.shown)).toEqual([toRuntimeExecutionHostId('wsl:Ubuntu-55')])
+    expect(byDecodedWslId.hiddenCount).toBe(0)
   })
 })
 
