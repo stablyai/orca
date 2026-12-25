@@ -57,7 +57,7 @@ const holdsEveryText = (
  * A closing window's text stays beside another window's different one unless that one is known to
  * continue it: a window that typed before its first save to main leaves no mark.
  */
-export function keepTextOfClosedWindow(
+function keepTextOfClosedWindow(
   byWindow: ByWindow,
   windowKey: string,
   tabKey: string,
@@ -77,6 +77,19 @@ export function keepTextOfClosedWindow(
   for (const drafts of others) {
     drafts[tabKey] = { ...drafts[tabKey]!, startedHere: true }
   }
+}
+
+/** Every text of a closing window is kept as above; returns their keys. */
+export function keepTextsOfClosedWindow(
+  byWindow: ByWindow,
+  windowKey: string,
+  isWindowLive: (windowKey: string) => boolean
+): string[] {
+  const tabKeys = Object.keys(byWindow[windowKey]?.drafts ?? {})
+  for (const tabKey of tabKeys) {
+    keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindowLive)
+  }
+  return tabKeys
 }
 
 /** `sent` as main stores it, noting when two windows type on apart from one text. */
