@@ -16,7 +16,7 @@ import {
 } from '../authentication/ssh-auth-resolution'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
-import { sshRouteKey, type SshRoute } from './ssh-target-identity'
+import { sshRouteKey, type SshRoute, type SshRouteTokenExpander } from './ssh-target-identity'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import {
   appendSshTargetDestinationArgs,
@@ -80,34 +80,38 @@ function resolvePinnedIdentity(target: SshTarget, resolved: SshResolvedConfig): 
   return process.platform === 'win32' ? pin.toLowerCase() : pin
 }
 
-// A target may connect through ssh2 or system ssh, which order host and proxy differently, so both must agree.
-function agreedRouteKey(
+// `%n` is the destination system ssh is given.
+function routeAlias(target: SshTarget): string {
+  return target.configHost || target.host
+}
+
+function ssh2RouteKey(
   target: SshTarget,
-  resolved: SshResolvedConfig | null,
-  system: SshResolvedConfig | null
+  resolved: SshResolvedConfig,
+  expander: SshRouteTokenExpander
 ): string {
-  const systemProxy = system ? resolvedRouteProxy(system) : null
-  if (!resolved || !system || systemProxy === null) {
-    return ''
-  }
-  // `%n` is the destination system ssh is given.
-  const alias = target.configHost || target.host
-  const ssh2Key = sshRouteKey(
+  return sshRouteKey(
     {
-      alias,
+      alias: routeAlias(target),
       ...resolveEffectiveSshEndpoint(target, resolved),
       proxy: resolveEffectiveProxy(target, resolved)
     },
-    'ssh2'
+    expander
   )
-  const systemKey = sshRouteKey({
-    alias,
+}
+
+function systemSshRouteKey(target: SshTarget, system: SshResolvedConfig | null): string {
+  const proxy = system ? resolvedRouteProxy(system) : null
+  if (!system || proxy === null) {
+    return ''
+  }
+  return sshRouteKey({
+    alias: routeAlias(target),
     host: system.hostname,
     port: system.port,
     username: system.user ?? '',
-    proxy: systemProxy
+    proxy
   })
-  return ssh2Key === systemKey ? ssh2Key : ''
 }
 
 async function resolveRoute(
@@ -140,8 +144,11 @@ async function resolveRoute(
           target,
           aliasClaimed ? {} : { aliasClaimedByConfig: false }
         ).catch(() => null)
-  const key = agreedRouteKey(target, resolved, system)
-  return key ? { key, pinnedIdentity: resolvePinnedIdentity(target, resolved) } : { key: '' }
+  // A target may connect through ssh2 or system ssh, which order host and proxy differently, so both must agree.
+  const key = systemSshRouteKey(target, system)
+  return key && key === ssh2RouteKey(target, resolved, 'ssh2')
+    ? { key, pinnedIdentity: resolvePinnedIdentity(target, resolved) }
+    : { key: '' }
 }
 
 /** Routes for each target, in order, at most four `ssh -G` at once; key '' where the route is unknown. */
@@ -260,12 +267,17 @@ export async function configHostReachesTarget(target: SshTarget): Promise<boolea
   if (!target.configHost) {
     return false
   }
-  const viaHost: SshTarget = { ...target, source: 'ssh-config' }
   const [resolved, system, plain] = await Promise.all([
     resolveWithSshG(target.configHost),
     resolveSystemSshRoute(target, {}),
-    resolveSystemSshRoute(viaHost, {})
+    resolveSystemSshRoute({ ...target, source: 'ssh-config' }, {})
   ])
-  const savedKey = agreedRouteKey(target, resolved, system)
-  return savedKey !== '' && savedKey === agreedRouteKey(viaHost, plain, plain)
+  const key = systemSshRouteKey(target, plain)
+  // The editor runs OpenSSH, so ssh2's quoting of proxy tokens can't make the same command another route.
+  return (
+    key !== '' &&
+    key === systemSshRouteKey(target, system) &&
+    resolved !== null &&
+    key === ssh2RouteKey(target, resolved, 'openssh')
+  )
 }

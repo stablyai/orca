@@ -56,6 +56,11 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     expect(await open(`${DEV_BOX}  User alice\n  ProxyJump hop\n`, { jumpHost: 'hop' })).toEqual(
       OPENED
     )
+    // Quoted tokens and %n expand differently in ssh2, but the editor only runs OpenSSH.
+    const proxyCommand = `sh -c "relay --target %h --via %n 'port=%p'"`
+    expect(
+      await open(`${DEV_BOX}  User alice\n  ProxyCommand ${proxyCommand}\n`, { proxyCommand })
+    ).toEqual(OPENED)
     // The key Orca offers may differ; only the route decides.
     expect(
       await open(`${DEV_BOX}  User alice\n  IdentityFile /keys/a\n  IdentitiesOnly yes\n`, {
@@ -81,5 +86,10 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
       REFUSED
     )
     expect(await open(`${DEV_BOX}  User alice\n`, { jumpHost: 'hop' })).toEqual(REFUSED)
+    expect(
+      await open(`${DEV_BOX}  User alice\n  ProxyCommand sh -c "relay a %h"\n`, {
+        proxyCommand: 'sh -c "relay b %h"'
+      })
+    ).toEqual(REFUSED)
   })
 })
