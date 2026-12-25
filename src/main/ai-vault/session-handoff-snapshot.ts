@@ -1,3 +1,4 @@
+import { join, resolve } from 'node:path'
 import { captureForHost } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import {
   buildOpenCodeSqliteCandidatePath,
@@ -10,14 +11,25 @@ import {
   type AiVaultSessionHandoffArgs,
   type AiVaultSessionHandoffResult
 } from '../../shared/ai-vault/contracts/ai-vault-session-handoff'
+import type { AiVaultAgent } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { formatWorkerTranscriptMessage } from '../../shared/native-chat/transcript/worker-transcript-text'
 import { isWslUncPath, toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { readOpenCodeNativeChatTranscriptFull } from '../native-chat/transcript-history/opencode/transcript-opencode'
-import { writeAgentSessionContextSnapshot } from '../native-chat/conversation-context/agent-session-context-snapshots'
+import {
+  SNAPSHOT_FOLDER_MAX_BYTES,
+  writeAgentSessionContextSnapshot
+} from '../native-chat/conversation-context/agent-session-context-snapshots'
 import { wakeNativeChatTranscriptDistro } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
-import { getAiVaultWslScanHomeDirs } from './discovery/ai-vault-scan-roots'
+import { wslHomeUnlessStopped } from '../wsl/discovery/wsl-home-unless-stopped'
+import {
+  configuredAdditionalCodexHomePaths,
+  getAiVaultWslScanHomeDirs
+} from './discovery/ai-vault-scan-roots'
+import { isDiscoverableSessionFile } from './discovery/session-file-discovery'
+import { AI_VAULT_AGENT_SOURCES } from './discovery/session-scanner-agent-sources'
 import { openCodeWslPath } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { configureOpenCodeTranscriptWslReaders } from '../native-chat/transcript-history/opencode/transcript-opencode-database'
 import {
@@ -67,6 +79,30 @@ async function readCapturedSqliteHandoffText(
   return messages.map((message) => `[${message.role}] ${message.text}`).join('\n\n')
 }
 
+/** A paired client may send any path; only a file this host's history could list is opened. */
+async function historySessionPath(
+  agent: AiVaultAgent,
+  filePath: string,
+  distro: string | null
+): Promise<string> {
+  const path = resolve(filePath)
+  const source = AI_VAULT_AGENT_SOURCES[agent]
+  const wslHome = distro ? await wslHomeUnlessStopped(distro) : null
+  const roots = source?.rootDirs(
+    {
+      additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((home) =>
+        join(home, 'sessions')
+      )
+    },
+    wslHome ? [wslHome] : []
+  )
+  const root = roots?.find((dir) => dir.trim() && isPathInsideOrEqual(resolve(dir), path))
+  if (!source || !root || !isDiscoverableSessionFile(source, resolve(root), path)) {
+    throw new Error('Path is not a session of this agent')
+  }
+  return path
+}
+
 async function findKimiTranscript(statePath: string, signal: AbortSignal): Promise<string> {
   const state: unknown = JSON.parse(await wslGatedReadFile(statePath, 'utf-8', 'exact', signal))
   const path = kimiPrimaryAgentWirePath(statePath, asRecord(state))
@@ -74,15 +110,19 @@ async function findKimiTranscript(statePath: string, signal: AbortSignal): Promi
   return path
 }
 
-/** Streamed, so unpacking a huge log keeps memory flat. */
+/** Streamed, so a huge log keeps memory flat; capped, so a tiny archive cannot fill the disk. */
 async function* unpackTranscript(path: string, signal: AbortSignal): AsyncGenerator<string> {
   const archive = openTranscriptReadStream(path, {}, 'exact', signal)
-  yield* zstdTranscriptStream(archive).setEncoding('utf-8')
+  yield* zstdTranscriptStream(archive, SNAPSHOT_FOLDER_MAX_BYTES).setEncoding('utf-8')
 }
 
-async function prepareTranscriptFile(filePath: string): Promise<AiVaultSessionHandoffResult> {
+async function prepareTranscriptFile(
+  args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath'>
+): Promise<AiVaultSessionHandoffResult> {
   try {
-    await wakeNativeChatTranscriptDistro(wslDistroForPath(filePath))
+    const distro = wslDistroForPath(args.filePath)
+    await wakeNativeChatTranscriptDistro(distro)
+    const filePath = await historySessionPath(args.agent, args.filePath, distro)
     const signal = AbortSignal.timeout(AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS)
     const path = isZstdTranscriptPath(filePath)
       ? await writeAgentSessionContextSnapshot(
@@ -104,7 +144,7 @@ export async function writeAiVaultSessionHandoffSnapshot(
   args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath' | 'sessionId'>
 ): Promise<AiVaultSessionHandoffResult> {
   if (!isAiVaultDatabaseAgent(args.agent) && args.agent !== 'devin') {
-    return isHostPreparedAiVaultHandoff(args) ? prepareTranscriptFile(args.filePath) : {}
+    return isHostPreparedAiVaultHandoff(args) ? prepareTranscriptFile(args) : {}
   }
   // Rows carry `<db>#<session id>` or the bare database plus sessionId; both must name a database file.
   const candidate =

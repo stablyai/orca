@@ -2,10 +2,11 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AiVaultAgent } from '../../shared/ai-vault/contracts/ai-vault-types'
 import { isolatedScanRoots, jsonLines } from './scanner-fixtures/session-scanner-test-fixtures'
 import { prepareAiVaultSessionHandoffPrompts } from './session-handoff-prompt'
+import { writeAiVaultSessionHandoffSnapshot } from './session-handoff-snapshot'
 import { scanAiVaultSessions } from './session-scanner'
 
 const ASK = 'Add a retry queue for the webhooks'
@@ -16,7 +17,24 @@ let root: string
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-handoff-'))
 })
-afterEach(() => rm(root, { recursive: true, force: true }))
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  await rm(root, { recursive: true, force: true })
+})
+
+/** Session folders the host resolves from its own environment, as a hand-off checks them. */
+function hostScanRoots() {
+  vi.stubEnv('CODEX_HOME', join(root, 'codex'))
+  vi.stubEnv('KIMI_CODE_HOME', join(root, 'kimi'))
+  vi.stubEnv('DSH_HOME', join(root, 'dsh'))
+  return {
+    ...isolatedScanRoots(root),
+    codexSessionsDir: join(root, 'codex', 'sessions'),
+    kimiSessionsDir: join(root, 'kimi', 'sessions'),
+    dshSessionsDir: join(root, 'dsh', 'sessions')
+  }
+}
 
 async function write(path: string, content: unknown[] | Record<string, unknown>): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
@@ -25,7 +43,7 @@ async function write(path: string, content: unknown[] | Record<string, unknown>)
 }
 
 it('names a file holding the conversation when a row names metadata or a compressed log', async () => {
-  const roots = isolatedScanRoots(root)
+  const roots = hostScanRoots()
   const text = (value: string) => [{ type: 'text', text: value }]
   const grok = join(roots.grokSessionsDir, 'group')
   const kiro = join(roots.kiroSessionsDir, ID)
@@ -116,4 +134,29 @@ it('names a file holding the conversation when a row names metadata or a compres
     dsh: true
   })
   expect(withoutFile).toEqual(['Old'])
+})
+
+it('opens no file a client names outside the session folders', async () => {
+  const { codexSessionsDir, kimiSessionsDir } = hostScanRoots()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const rollout = `rollout-2026-12-01T10-00-00-${ID}.jsonl.zst`
+  const state = { agents: { main: { type: 'main' } } }
+  await Promise.all([
+    write(join(codexSessionsDir, rollout), [ASK]),
+    write(join(codexSessionsDir, 'notes.zst'), [ASK]),
+    write(join(root, 'private', rollout), [ASK]),
+    write(join(root, 'private', 'session_1', 'state.json'), state),
+    write(join(root, 'private', 'session_1', 'agents', 'main', 'wire.jsonl'), [ASK])
+  ])
+  const prepare = (agent: AiVaultAgent, filePath: string) =>
+    writeAiVaultSessionHandoffSnapshot({ agent, filePath })
+
+  const listed = await prepare('codex', join(codexSessionsDir, rollout))
+  expect(await readFile(listed.transcriptPath ?? '', 'utf-8')).toContain(ASK)
+  await rm(listed.transcriptPath ?? '')
+  expect(await prepare('codex', join(codexSessionsDir, 'notes.zst'))).toEqual({})
+  expect(await prepare('codex', join(root, 'private', rollout))).toEqual({})
+  expect(await prepare('claude', join(codexSessionsDir, rollout))).toEqual({})
+  const escape = [kimiSessionsDir, '..', '..', 'private', 'session_1', 'state.json'].join('/')
+  expect(await prepare('kimi', escape)).toEqual({})
 })
