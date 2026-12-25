@@ -56,7 +56,7 @@ describe('v47-v48 bot dispatch migrations', () => {
 
   function seedWithDispatch(path: string): string {
     const db = new OrchestrationDb(path)
-    const task = db.createTask({ runId, spec: 'seeded' })
+    const task = db.tasks.createTask({ runId, spec: 'seeded' })
     createRootDispatch(db, task.id, 'term_seeded')
     db.close()
     return task.id
@@ -93,9 +93,9 @@ describe('v47-v48 bot dispatch migrations', () => {
       expect(NEW_INDEXES.filter((name) => !hasIndex(db, name))).toEqual([])
       expect(BOT_TABLES.filter((table) => !hasTable(db, table))).toEqual([])
       if (seededTaskId) {
-        expect(db.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
+        expect(db.dispatches.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
       }
-      const task = db.createTask({ runId, spec: 'after open' })
+      const task = db.tasks.createTask({ runId, spec: 'after open' })
       const dispatch = createRootDispatch(db, task.id, `term_${task.id}`)
       expect(dispatch.creator_turn_source).toBeNull()
       expect(dispatch.origin_ref).toBeNull()

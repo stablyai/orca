@@ -7,14 +7,14 @@ import {
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './hosts/paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
-import { createBotContextClearedHook } from './bot-home-clear'
-import type { botEffectiveLaunchOptions } from './bot-start-options'
+import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
+import { createBotContextClearedHook } from './workspaces/bot-home-clear'
+import type { botEffectiveLaunchOptions } from './chats/bot-start-options'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
-import type { BotLookAroundStore } from './bot-look-around-store'
-import type { BotTurnNoteRead } from './bot-idle-items-note'
+import type { BotLookAroundStore } from './look-around/bot-look-around-store'
+import type { BotTurnNoteRead } from './items/bot-idle-items-note'
 import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
@@ -23,26 +23,26 @@ import {
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
-import { createBotTurnContext } from './bot-turn-context'
+import { createBotTurnContext } from './turns/bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import type { BotChatJournal } from './bot-turn-rows'
-import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
-import type { BotTurnNotes } from './bot-turn-notes'
-import { botFirstRun } from './bot-first-run'
-import { botOwnSkillFolders } from './bot-own-skills'
+import type { BotChatJournal } from './turns/bot-turn-rows'
+import { createBotOwnSkillsTurnSync } from './skills/bot-own-skills-turn-sync'
+import type { BotTurnNotes } from './turns/bot-turn-notes'
+import { botFirstRun } from './turns/bot-first-run'
+import { botOwnSkillFolders } from './skills/bot-own-skills'
 import {
   botTurnChatApps,
   createBotSessionInstructionsResolver,
   isWorkerSession
 } from './bot-session-instructions'
-import { createBotSessionMentions } from './bot-session-mentions'
+import { createBotSessionMentions } from './turns/bot-session-mentions'
 import type { BotController } from './bot-controller'
-import type { BotWorkRecord } from './bot-work-record'
+import type { BotWorkRecord } from './work/bot-work-record'
 import {
   botLinkedSkillsFolder,
   linkedSkillListing,
   linkedSkillProjects
-} from './bot-skill-projects'
+} from './skills/bot-skill-projects'
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -51,8 +51,8 @@ import {
   mergeBotEffectiveSkillRepoIds,
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
-} from './bot-project-runtime-env'
-import { getBotMcpWorkspaceKey } from './bot-project-session-context'
+} from './workspaces/bot-project-runtime-env'
+import { getBotMcpWorkspaceKey } from './workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */

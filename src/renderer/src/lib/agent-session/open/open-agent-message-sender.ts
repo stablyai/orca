@@ -39,8 +39,6 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
 import { agentMessageShownName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
 
-export { terminalEnvironmentId }
-
 type Sender = AgentMessageSource['senders'][number]
 const opensInFlight = new Map<string, Promise<void>>()
 

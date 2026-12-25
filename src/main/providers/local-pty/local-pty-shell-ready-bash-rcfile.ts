@@ -183,7 +183,7 @@ __orca_osc133_prompt_done() {
   # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __orca_adopt_outer_debug_trap
   unset __orca_in_prompt_command
-  trap '__orca_osc133_preexec' DEBUG
+  trap '__orca_osc133_preexec "$_"' DEBUG
 }
 __orca_osc133_preexec() {
   if [[ -n "\${__orca_prompt_status_capture_command:-}" && "$BASH_COMMAND" == "$__orca_prompt_status_capture_command" ]]; then
@@ -252,7 +252,7 @@ __orca_had_functrace=""
 set +T
 __orca_debug_trap_spec="$(trap -p DEBUG)"
 [[ -z "$__orca_had_functrace" ]] || set -T
-if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec' DEBUG" ]]; then
+if [[ -n "$__orca_debug_trap_spec" && "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec"* ]]; then
   __orca_debug_trap_command="\${__orca_debug_trap_spec#trap -- }"
   __orca_debug_trap_command="\${__orca_debug_trap_command% DEBUG}"
   eval "__orca_user_debug_trap=$__orca_debug_trap_command"
@@ -262,7 +262,7 @@ unset -f __orca_normalize_prompt_command_part __orca_normalize_prompt_command __
 unset __orca_prompt_command_normalized
 # Arm DEBUG after wrapper setup to avoid fake foreground C/D events before the first prompt.
 __orca_initial_prompt=1
-trap '__orca_osc133_preexec' DEBUG
+trap '__orca_osc133_preexec "$_"' DEBUG
 unset __orca_initializing_wrapper
 `
 }
