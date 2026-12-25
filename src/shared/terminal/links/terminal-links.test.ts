@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
-import { isPathInsideWorktree, toWorktreeRelativePath } from './terminal-links'
+import {
+  extractTerminalFileLinks,
+  isPathInsideWorktree,
+  toWorktreeRelativePath
+} from './terminal-links'
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
@@ -141,5 +145,16 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+})
+
+describe('bare filename links in `ls -F` output', () => {
+  it('keeps the other columns linkable next to a filename containing a hash', () => {
+    expect(
+      extractTerminalFileLinks('deploy@  notes.txt  run*  test#1').map(
+        (link) =>
+          `${link.pathText}:${link.line ?? '-'}:${link.column ?? '-'} ${link.startIndex}-${link.endIndex}`
+      )
+    ).toEqual(['deploy:-:- 0-6', 'notes.txt:-:- 9-18', 'run:-:- 20-23'])
   })
 })
