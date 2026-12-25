@@ -4052,6 +4052,11 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-working-pulse 100s steps(6, end) infinite;
 }
 
+/* Text shows 6 Hz steps; 12 Hz halves each jump and still lands on the spinner rings' frames. */
+.agent-working-pulse.agent-working-pulse-label {
+  animation-timing-function: steps(12, end);
+}
+
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
 [data-animation-offscreen] * {
@@ -6384,4 +6389,18 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 [data-bot-folder-drop='after'] {
   box-shadow: inset 0 -2px var(--ring);
+}
+[data-bot-sidebar-list][data-bot-folder-drop='after'] {
+  box-shadow: none;
+}
+[data-bot-sidebar-list][data-bot-folder-drop='after']::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  height: 2px;
+  margin-top: -2px;
+  background: var(--ring);
+  pointer-events: none;
 }

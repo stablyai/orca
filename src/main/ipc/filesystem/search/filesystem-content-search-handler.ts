@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { SearchOptions, SearchResult } from '../../../../shared/file-search/code-search-types'
 import {
@@ -19,7 +18,7 @@ const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])
 
 export function registerFilesystemContentSearchHandler(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, activeTextSearches } = context
   const searches = createSenderScopedRequestCancellations()
