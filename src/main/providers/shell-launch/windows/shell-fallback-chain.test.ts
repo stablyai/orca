@@ -54,11 +54,6 @@ describe('Windows PowerShell agent prompt quotes', () => {
       `agy --prompt-interactive 'rename \\"foo\\" to C:\\\\\\"bar\\"\\\\'`
     ],
     [
-      'gemini',
-      `& 'C:\\a b\\gemini.cmd' --prompt-interactive 'say "a & b" now'`,
-      `& 'C:\\a b\\gemini.cmd' --prompt-interactive '"say ""a & b"" now"'`
-    ],
-    [
       'codex',
       "& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\'",
       `& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\\\'`
@@ -87,6 +82,12 @@ describe('Windows PowerShell agent prompt quotes', () => {
       'omp'
     ],
     ['an override that may run that wrapper', `cx '--' 'say "hi"'`, 'codex'],
+    ['a script that may run that wrapper', `& 'C:\\a b\\cx.ps1' '--' 'say "hi"'`, 'codex'],
+    [
+      'a batch file override',
+      `& 'C:\\a b\\agy.cmd' --prompt-interactive 'say "hi"'`,
+      'antigravity'
+    ],
     ['a line PowerShell evaluates', `gemini $(Get-Date) --prompt-interactive 'say "hi"'`, 'gemini'],
     ['an agent whose prompt is typed after start', 'aider --read \'a "b"\'', 'aider'],
     ['a hand-escaped argument without a prompt', `copilot --cfg '{\\"a\\":1}'`, 'copilot'],

@@ -10,15 +10,18 @@ import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from './powershell-call-operator'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
-function mayRunEscapingWrapper(
+/** Whether the line runs an `.exe`, or the agent's own name where no Orca function takes it.
+ * Any other override can be a batch file, or an alias or script that reaches such a function and escapes twice. */
+function runsAgentProgram(
   program: string,
   launchAgent: TuiAgent,
   escapingWrappers: readonly string[]
 ): boolean {
-  // A bare override such as `cx` can be the user's alias for the wrapped name.
-  return escapingWrappers.includes(launchAgent)
-    ? !/[\\/]|\.(?:exe|cmd|bat|ps1)$/i.test(program)
-    : escapingWrappers.includes(program.toLowerCase())
+  const name = program.toLowerCase()
+  return (
+    name.endsWith('.exe') ||
+    (name === TUI_AGENT_CONFIG[launchAgent].detectCmd && !escapingWrappers.includes(name))
+  )
 }
 
 /** Whether the planner put a prompt last on the line, judged by the token it writes before one. */
@@ -43,12 +46,7 @@ function endsWithPrompt(tokens: readonly string[], launchAgent: TuiAgent): boole
 }
 
 /** Null when no quoting is safe; the unescaped literal then arrives whole but without its quotes. */
-function quotePromptLiteral(prompt: string, batchProgram: boolean): string | null {
-  if (batchProgram) {
-    // `""` keeps cmd.exe's quote parity, so `&` and `|` in the prompt stay quoted.
-    const doubled = prompt.replace(/(?<!\\)(\\*)("|$)/g, '$1$1$2$2')
-    return quotePowerShellLiteral(`"${doubled}"`)
-  }
+function quotePromptLiteral(prompt: string): string | null {
   if (!/\s/.test(prompt)) {
     return quotePowerShellNativeArgument(prompt)
   }
@@ -83,7 +81,7 @@ export function escapeWindowsPowerShellPrompt(
     parsed.tokens.length < 2 ||
     parsed.tokens.includes('--%') ||
     parsed.spans.some((span) => span.divergesFromShell) ||
-    mayRunEscapingWrapper(parsed.tokens[0], launchAgent, escapingWrappers) ||
+    !runsAgentProgram(parsed.tokens[0], launchAgent, escapingWrappers) ||
     !endsWithPrompt(parsed.tokens, launchAgent)
   ) {
     return command
@@ -98,7 +96,7 @@ export function escapeWindowsPowerShellPrompt(
   if (command.slice(promptStart, promptEnd) !== quotePowerShellLiteral(prompt)) {
     return command
   }
-  const literal = quotePromptLiteral(prompt, /\.(?:cmd|bat)$/i.test(parsed.tokens[0]))
+  const literal = quotePromptLiteral(prompt)
   return literal === null
     ? command
     : command.slice(0, promptStart) + literal + command.slice(promptEnd)
