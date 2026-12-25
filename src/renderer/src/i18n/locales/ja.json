@@ -829,6 +829,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "紛らわしい文字を強調表示",
+      "ambiguousCharactersDescription": "トルコ語の点のない i など、一般的な ASCII 文字に似た文字を枠で囲みます。Markdown は囲みません。",
+      "ambiguousCharactersKeywordUnicode": "Unicode",
+      "ambiguousCharactersKeywordAmbiguous": "曖昧",
+      "ambiguousCharactersKeywordConfusable": "紛らわしい",
+      "ambiguousCharactersKeywordHighlight": "強調表示",
       "settingsFile": {
         "edit": "ファイルを編集",
         "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",

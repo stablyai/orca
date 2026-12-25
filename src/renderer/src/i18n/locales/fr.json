@@ -2220,6 +2220,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Mettre en évidence les caractères ambigus",
+      "ambiguousCharactersDescription": "Encadrer les lettres qui ressemblent à des caractères ASCII courants, comme le i sans point turc. Le Markdown n'est jamais encadré.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambigu",
+      "ambiguousCharactersKeywordConfusable": "confusion",
+      "ambiguousCharactersKeywordHighlight": "surligner",
       "settingsFile": {
         "edit": "Modifier le fichier",
         "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",

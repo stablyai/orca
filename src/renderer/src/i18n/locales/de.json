@@ -1889,6 +1889,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Mehrdeutige Zeichen hervorheben",
+      "ambiguousCharactersDescription": "Buchstaben, die gängigen ASCII-Zeichen ähneln, etwa das türkische i ohne Punkt, mit einem Rahmen markieren. Markdown wird nie markiert.",
+      "ambiguousCharactersKeywordUnicode": "Unicode",
+      "ambiguousCharactersKeywordAmbiguous": "mehrdeutig",
+      "ambiguousCharactersKeywordConfusable": "verwechselbar",
+      "ambiguousCharactersKeywordHighlight": "hervorheben",
       "settingsFile": {
         "edit": "Datei bearbeiten",
         "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
