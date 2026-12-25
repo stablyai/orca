@@ -1,3 +1,4 @@
+import { PtyControllerListings } from '../terminal/lifecycle/pty-controller-listings'
 import { RuntimeAgentStatusSources } from './runtime-agent-status-sources'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ClaudeAccountSelectedHandler } from '../../../shared/agent-accounts/managed-account-types'
@@ -5,9 +6,10 @@ import type { ClaudeAccountSelectedHandler } from '../../../shared/agent-account
 import type * as Calls from './runtime-host-service-calls'
 import type { RuntimeConstructionBindings as HostBindings } from './runtime-construction-dependencies'
 
-import type { LegacyWorkerRecoveryCandidate } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-
-import type { LegacyWorkerTerminalRecoveryPlan } from '../orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
+import type {
+  LegacyWorkerTerminalAdoption,
+  LegacyWorkerTerminalRollback
+} from '../orchestration/terminal-authority/legacy-worker-terminal-surface'
 
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
@@ -17,7 +19,6 @@ import {
 } from '../terminal/lifecycle/run-terminal-client-use'
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../shared/execution-host/execution-host'
 import { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved-branch-cleanup'
-import type { AgentSessionCreateOperation } from '../session-construction/agent-session/agent-session-create-operation'
 import type * as CompatibilityAuthority from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 
 import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
@@ -40,25 +41,15 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected abstract tryGetWorkspaceSessionHostIdForWorktree(
     worktreeId: string
   ): WorkspaceSessionPartitionId | null
-  protected abstract getLegacyWorkerRecoveryActivation(
-    ...args: Calls.GetLegacyWorkerRecoveryActivationArgs
-  ): Calls.GetLegacyWorkerRecoveryActivationResult
+  protected abstract readonly legacyWorkerAdoption: LegacyWorkerTerminalAdoption
+  protected abstract readonly legacyWorkerRollback: LegacyWorkerTerminalRollback
   protected abstract hasExactPersistedTerminalSurfaceIdentity(
     ...args: Calls.HasExactPersistedTerminalSurfaceIdentityArgs
   ): Calls.HasExactPersistedTerminalSurfaceIdentityResult
   protected abstract hasExactTerminalSurfaceIdentity(
     ...args: Calls.HasExactTerminalSurfaceIdentityArgs
   ): Calls.HasExactTerminalSurfaceIdentityResult
-  protected abstract adoptLegacyWorkerTerminal(
-    ...args: Calls.AdoptLegacyWorkerTerminalArgs
-  ): Calls.AdoptLegacyWorkerTerminalResult
-  protected abstract revealLegacyWorkerTerminal(
-    candidate: LegacyWorkerRecoveryCandidate
-  ): Promise<boolean | null>
   abstract onPtyExit(...args: Calls.OnPtyExitArgs): Calls.OnPtyExitResult
-  protected abstract rollbackLegacyWorkerTerminalSurface(
-    candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
-  ): void
   abstract reconcileLegacyWorkerTerminals(
     ...args: Calls.ReconcileLegacyWorkerTerminalsArgs
   ): Calls.ReconcileLegacyWorkerTerminalsResult
@@ -153,8 +144,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly agentSessionClaimSigner!: HostBindings['agentSessionClaimSigner']
 
-  protected readonly agentSessionCreateOperations = new Map<string, AgentSessionCreateOperation>()
-
   protected readonly agentPromptLifecycleByPtyId = new Map<
     string,
     { status: AgentStatus | null; workingSequence: number; updatedAt: number }
@@ -168,8 +157,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     string,
     CompatibilityAuthority.OrchestrationCompatibilitySshAttachmentAuthority
   >()
-
-  protected sshRelayRecoveryGenerationByTargetId = new Map<string, number>()
 
   protected readonly legacyWorkerRecoveryPersistence =
     new RuntimeLegacyWorkerTerminalRecoveryPersistence(
@@ -198,17 +185,17 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
         { includeForegroundProcessEvidence: false, refreshForegroundAgents: false }
       ),
     runMutation: (worktreeId, operation) => this.runWorktreeTerminalMutation(worktreeId, operation),
-    getActivation: (worktreeId) => this.getLegacyWorkerRecoveryActivation(worktreeId),
+    getActivation: (worktreeId) => this.legacyWorkerAdoption.activationOf(worktreeId),
     hasExactPersistedSurface: (candidate) =>
       this.hasExactPersistedTerminalSurfaceIdentity(candidate),
     hasExactSurface: (candidate) => this.hasExactTerminalSurfaceIdentity(candidate),
     adopt: (candidate, workspace, inventory, activation) =>
-      this.adoptLegacyWorkerTerminal(candidate, workspace, inventory, activation),
+      this.legacyWorkerAdoption.adopt(candidate, workspace, inventory, activation),
     getRendererEpoch: () => this.rendererGraphEpoch,
-    reveal: (candidate) => this.revealLegacyWorkerTerminal(candidate),
+    reveal: (candidate) => this.legacyWorkerAdoption.reveal(candidate),
     onPtyExit: (candidate) => this.onPtyExit(candidate.ptyId, 0, candidate.incarnationId),
     persist: (resolutions) => this.legacyWorkerRecoveryPersistence.persist(resolutions),
-    rollback: (candidate) => this.rollbackLegacyWorkerTerminalSurface(candidate),
+    rollback: (candidate) => this.legacyWorkerRollback.rollback(candidate),
     reconcileMissing: (candidate) =>
       this.legacyWorkerRecoveryPersistence.reconcileMissing(candidate, this.lostWorkerReport),
     holdForRestartResume: (candidate) => this.holdLostWorkerForRestartResume(candidate),
@@ -238,11 +225,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     CompatibilityAuthority.RestoredOrchestrationAuthorityReceipt
   >()
 
-  protected ptyControllerInventorySequence = 0
-
-  protected ptyControllerAggregateInventoryGeneration = 0
-
-  protected ptyControllerInventoryGenerationByProvider = new Map<string, number>()
+  protected readonly ptyControllerListings = new PtyControllerListings(() => this.ptyController)
 
   protected readonly accounts = new RuntimeAccountController((change) =>
     this.onClaudeAccountSelected(change)

@@ -26,14 +26,14 @@ describe('getGitCloneFailureMessage', () => {
     const stderr =
       "Cloning into 'repo'...\nfatal: could not read Username for 'https://example.com': terminal prompts disabled\n"
     expect(getGitCloneFailureMessage(stderr)).toBe(
-      "fatal: could not read Username for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+      "fatal: could not read Username for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
     )
   })
 
   it('explains GCM refusing to prompt on its own', () => {
     const stderr = 'fatal: Cannot prompt because user interactivity has been disabled.\n'
     expect(getGitCloneFailureMessage(stderr)).toBe(
-      "fatal: Cannot prompt because user interactivity has been disabled. This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+      "fatal: Cannot prompt because user interactivity has been disabled. This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
     )
   })
 
@@ -44,7 +44,7 @@ describe('getGitCloneFailureMessage', () => {
       ''
     ].join('\n')
     expect(getGitCloneFailureMessage(stderr)).toBe(
-      "fatal: could not read Password for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+      "fatal: could not read Password for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
     )
   })
 

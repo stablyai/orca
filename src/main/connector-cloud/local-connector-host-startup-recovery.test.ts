@@ -642,7 +642,7 @@ describe('local connector host startup failure & recovery (Lark + Telegram real 
     }
   })
 
-  it('does not restart the host or fire onStateChanged on repeated state reads after a generic start failure (B1)', async () => {
+  it('does not restart the host or fire onStateChanged on repeated state reads after a generic start failure', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const dir = makeTempDir('local-connectors-b1-')
     const larkBot = makeBot({

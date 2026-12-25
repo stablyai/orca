@@ -81,7 +81,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
   const tokenPath = getDaemonTokenPath(dir)
   const pidPath = getDaemonPidPath(dir)
   try {
-    // Round 38 H1: Acknowledged shutdown whose process stays signal-live after unlinking artifacts suppresses
+    // Acknowledged shutdown whose process stays signal-live after unlinking artifacts suppresses
     // died_respawn telemetry WITHOUT clearing the live launch guard across consecutive automatic retries.
     const liveAckA = { pid: 9_301, startedAtMs: 1_000, launchNonce: 'r38-h1-ack-A' }
     await rm(pidPath, { force: true })
@@ -136,7 +136,6 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       trackH1.mockRestore()
     }
 
-    // Round 38 H2:
     // (a) Initial 'missing' probe followed by persistent 'unknown' probes in non-idle waitForProcessExit throws
     //     DaemonEndpointOwnershipError (never returning cleaned: false).
     // (b) Owned killStaleDaemon after confirmed SIGTERM exit STILL returns liveOwnerSurvived: true on final 'unknown' probe.
@@ -200,7 +199,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       killH2Sig.mockRestore()
     }
 
-    // Round 38 M1(a): Consuming watched exit 139 on ownership refusal retains exact exit proof so subsequent
+    // Consuming watched exit 139 on ownership refusal retains exact exit proof so subsequent
     // missing-endpoint retries launch cleanly even if an unrelated process reuses A's PID.
     const crashedM1A = { pid: 9_320, startedAtMs: 1_000, launchNonce: 'r38-m1-A' }
     const childM1A = new EventEmitter()
@@ -265,7 +264,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       clearDaemonExitRecords()
     }
 
-    // Round 38 M1(b): confirmedAbsentOnly from preflight records provenStopped in daemon-current-adapter
+    // confirmedAbsentOnly from preflight records provenStopped in daemon-current-adapter
     // without suppressing died_respawn telemetry, so a subsequent retry sees knownOwner=null even if PID is reused.
     const m1bOwner = { pid: 9_325, startedAtMs: 1_000, launchNonce: 'r38-m1b-A' }
     const m1bGuards: unknown[] = []
@@ -302,7 +301,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       trackM1b.mockRestore()
     }
 
-    // Round 38 M2: Equal (+0ms) and reversed (-500ms) wall-clock start times still rank newly installed A
+    // Equal (+0ms) and reversed (-500ms) wall-clock start times still rank newly installed A
     // ahead of stale auth X (both with watched exit 139 and unwatched adopted X), yielding guards [X, A],
     // preserving torn pidPath, and emitting no false death for live A.
     for (const [offsetMs, watchedX] of [
@@ -394,7 +393,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       }
     }
 
-    // Round 38 M3: Initial 'unknown' probe on non-idle pre-connect cleanup checks ESRCH for confirmed
+    // Initial 'unknown' probe on non-idle pre-connect cleanup checks ESRCH for confirmed
     // adopted target A and invokes onTargetStopped BEFORE rejecting with DaemonEndpointOwnershipError.
     const deadAdoptedM3 = { pid: 9_340, startedAtMs: 1_000, launchNonce: 'r38-m3-adopted-A' }
     const killM3 = vi.spyOn(process, 'kill').mockImplementation(() => {
@@ -427,7 +426,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       probeM3.mockRestore()
     }
 
-    // Round 39 gap: Failed restart health check calls disconnectOnly() on the replacement adapter, whose
+    // Failed restart health check calls disconnectOnly() on the replacement adapter, whose
     // shutdownIfIdle reply retires replacement B while B is still draining after unlinking artifacts.
     // The original adapter's next retry must keep knownOwner=B (refusing competing launch) until B exits,
     // without emitting false died_respawn telemetry for B.
@@ -517,7 +516,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       trackR39.mockRestore()
     }
 
-    // Round 40 H1: Confirmed manual retry for old A (restartOwnerStopped: true) after replacement B failed
+    // Confirmed manual retry for old A (restartOwnerStopped: true) after replacement B failed
     // health and accepted idle retirement keeps knownOwner=B through preflight while B is still draining.
     const r40OldA = { pid: 9_360, startedAtMs: 1_000, launchNonce: 'r40-h1-old-A' }
     const r40DrainB = { pid: 9_361, startedAtMs: 2_000, launchNonce: 'r40-h1-drain-B' }
@@ -608,7 +607,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       identityR40H1.mockRestore()
     }
 
-    // Round 40 H2: Automatic retry observes still-live B captured ONLY by preflight (pidPath vanishes after
+    // Automatic retry observes still-live B captured ONLY by preflight (pidPath vanishes after
     // reprobe fails) -> next automatic retry retains knownOwner=B and refuses launching C while B is live.
     const r40PreflightB = { pid: 9_370, startedAtMs: 2_000, launchNonce: 'r40-h2-preflight-B' }
     await rm(pidPath, { force: true })
@@ -675,7 +674,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       warnR40H2.mockRestore()
     }
 
-    // Round 40 M1: After telemetry consumes watched exit 139 for A and an unrelated process reuses A's PID,
+    // After telemetry consumes watched exit 139 for A and an unrelated process reuses A's PID,
     // manual restart cleanup with targetConfirmedExited from provenStoppedKeys succeeds immediately when both
     // socket and pidPath are missing (no 5-second timeout).
     const r40ReusedA = { pid: 9_380, startedAtMs: 1_000, launchNonce: 'r40-m1-reused-A' }
@@ -730,7 +729,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       clearDaemonExitRecords()
     }
 
-    // Round 41 H1: Late failed reprobe of older A must NOT bump A above B authenticated during the wait,
+    // Late failed reprobe of older A must NOT bump A above B authenticated during the wait,
     // so after A exits, B remains the active guard owner.
     const r41A = { pid: 9_390, startedAtMs: 2_000, launchNonce: 'r41-h1-A' }
     const r41B = { pid: 9_391, startedAtMs: 1_500, launchNonce: 'r41-h1-B' }
@@ -746,7 +745,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
     noteDaemonIncarnationProvenStopped(spawnerR41H1, r41A)
     expect(getKnownGuardOwner(spawnerR41H1, r41A)).toEqual(r41B)
 
-    // Round 41 H2: PID reads [missing, missing, B] in killStaleDaemon mismatch retain B via observedLiveOwner
+    // PID reads [missing, missing, B] in killStaleDaemon mismatch retain B via observedLiveOwner
     // so a subsequent missing-endpoint retry still guards B.
     const r41DiscB = { pid: 9_392, startedAtMs: 2_000, launchNonce: 'r41-h2-B' }
     await rm(pidPath, { force: true })
@@ -802,7 +801,7 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       warnR41H2.mockRestore()
     }
 
-    // Round 41 M1: PID reads [missing, B] for authenticated live B followed by a failed direct reprobe
+    // PID reads [missing, B] for authenticated live B followed by a failed direct reprobe
     // throws DaemonEndpointOwnershipError (not raw transport error) and emits NO died_respawn.
     const r41LiveB = { pid: 9_395, startedAtMs: 2_000, launchNonce: 'r41-m1-B' }
     await rm(pidPath, { force: true })

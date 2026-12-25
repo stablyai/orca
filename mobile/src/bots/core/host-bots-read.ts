@@ -1,3 +1,4 @@
+import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connector-cloud-status'
@@ -39,6 +40,10 @@ export type HostBotsRead =
   | {
       kind: 'bots'
       bots: PhoneBot[]
+      listedInstallationId?: string | null
+      listedRuntimeId?: string
+      listedPeer?: string
+      listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
       folders?: BotFolderMirror
@@ -114,6 +119,9 @@ export const botListEpoch = (
 // Scoped views share a client across relay returns. Detail readers need the listing's generation too.
 export const botRelayFeeds = new WeakMap<RpcClient, RelayHostsFeed>()
 
+export const botRelayFeed = (client: RpcClient) =>
+  botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+
 const installs = new WeakMap<readonly MobileRelayHost[], Map<string, string | null>>()
 export function relayInstall(feed: RelayHostsFeed | undefined, exec: string) {
   const hosts = feed?.getAllSnapshot()
@@ -166,7 +174,7 @@ export async function readHostBots(
   try {
     const exec = key.slice(key.indexOf('\n') + 1)
     const generation = () => {
-      const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+      const feed = botRelayFeed(client)
       const install = relayInstall(feed, exec)
       const returns = feed?.getServerReturns(exec)?.count
       return JSON.stringify([key, hostConnectionEpoch(client), install, returns])
@@ -225,9 +233,16 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+    const feed = botRelayFeed(client)
     const verifiedInstall = installation ?? relayInstall(feed, exec) ?? null
-    publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
+    const listedEpoch = botListEpoch(client, exec, feed)
+    if (options?.signal) {
+      read.listedRuntimeId = status?.runtimeId
+      read.listedInstallationId = verifiedInstall
+      read.listedEpoch = listedEpoch
+      read.listedPeer = typeof peer === 'string' ? peer : undefined
+    }
+    publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
     return read
   } catch {
@@ -238,6 +253,21 @@ export async function readHostBots(
     }
   }
 }
+
+export function botHostChanged(error: unknown): boolean {
+  const code = error && typeof error === 'object' && 'code' in error && error.code
+  return (
+    code === 'runtime_source_mismatch' ||
+    code === 'runtime_source_unverifiable' ||
+    code === 'runtime_environment_changed'
+  )
+}
+
+class UnverifiedBotHomeError extends Error {}
+
+export type BotHomeSource = { runtimeId: string; sourceId?: string }
+
+type HomeOptions = SendRequestOptions & { source?: BotHomeSource }
 
 const botHomeChatOpen = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -254,13 +284,30 @@ const botHomeChatOpen = bindDeferredRpcOperation(
 export async function openBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions,
+  options?: HomeOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
 ): Promise<{ sessionId: string } | { refusal: string }> {
+  const { source, ...request } = options ?? {}
+  if (source?.sourceId) {
+    const expectedRuntimeSource: ExpectedRuntimeSource = {
+      sourceId: source.sourceId,
+      runtimeId: source.runtimeId
+    }
+    request.envelope = { ...request.envelope, expectedRuntimeSource }
+  }
+  let awaitingReply = !!source
   try {
-    return botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
+    const response = await botHomeChatOpen.request(client, { botId }, source ? request : options)
+    awaitingReply = false
+    if (source && response._meta?.runtimeId !== source.runtimeId) {
+      throw new UnverifiedBotHomeError()
+    }
+    return botHomeChatOpen.interpret(response)
   } catch (error) {
+    if (awaitingReply) {
+      throw new UnverifiedBotHomeError()
+    }
     const refusal = readAgentSessionErrorRefusal(error)
     if (refusal) {
       return { refusal: mobileAgentSessionRefusalText(refusal, translate, hostUpdate) }
@@ -275,18 +322,19 @@ export async function openBotHomeChat(
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions,
+  options?: HomeOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
-): Promise<{ sessionId: string | null; refusal: string | null }> {
+): Promise<{ sessionId: string | null; refusal: string | null; unverified?: boolean }> {
   try {
     const opened = await openBotHomeChat(client, botId, options, hostUpdate)
     return 'refusal' in opened
       ? { sessionId: null, refusal: opened.refusal }
       : { sessionId: opened.sessionId, refusal: null }
-  } catch {
-    // Opening the workspace without the chat beats not opening it.
-    return { sessionId: null, refusal: null }
+  } catch (error) {
+    // A verified host can fail to start Chat and still open its workspace.
+    const unverified = error instanceof UnverifiedBotHomeError || botHostChanged(error)
+    return { sessionId: null, refusal: null, unverified }
   }
 }
 

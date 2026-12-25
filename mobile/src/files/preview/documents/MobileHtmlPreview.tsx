@@ -17,7 +17,7 @@ export type MobileHtmlPreviewProps = {
 }
 
 // Deny scripts/same-origin: artifact gets opaque origin without storage/cookies or shell bridge; native also rejects non-main-frame messages.
-// Grant user-activated top navigation only after externalNavigation negotiation (C8.1/ruling 37.2): shell cancels tapped links and opens them externally.
+// Grant user-activated top navigation only after externalNavigation negotiation: shell cancels tapped links and opens them externally.
 // Chromium/WebKit probes allow human tap only; meta refresh/forms/_blank produce no top request and script navigation throws. Older shells render inert links as text.
 export const MOBILE_HTML_PREVIEW_SANDBOX = 'allow-top-navigation-by-user-activation'
 

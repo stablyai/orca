@@ -34,7 +34,7 @@ import { clearProviderPtyState } from '../provider/state-cleanup'
 
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL
- * distro it runs in. A passive restore's prep goes through the E9 gates and skips on a stopped one.
+ * distro it runs in. A passive restore's prep goes through the background gates and skips on a stopped one.
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
@@ -108,7 +108,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const validateCodexResumeDispatch = skipResumePrep
     ? undefined
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
-  // Its pending check reads the home's state DB, which starts a stopped distro's UNC home (E9).
+  // Its pending check reads the home's state DB, which starts a stopped distro's UNC home.
   if (
     launchesCodex &&
     selectedCodexHomePath &&

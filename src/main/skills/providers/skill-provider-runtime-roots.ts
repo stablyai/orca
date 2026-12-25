@@ -11,6 +11,7 @@ import {
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
@@ -157,6 +158,9 @@ export function resolveHomeSkillFolderRoot(
   if (owner === 'omp') {
     return resolveOmpSkillsRoot(homeDir, env)
   }
+  if (owner === 'qoder') {
+    return resolveQoderSkillsRoot(homeDir, env)
+  }
   const override = HOME_SKILL_ENV_OVERRIDES[owner]
   const value = override ? env[override.variable]?.trim() : undefined
   const relocated = normalizedRoot(
@@ -169,6 +173,18 @@ export function resolveHomeSkillFolderRoot(
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
   return join(resolveDefaultHermesHome(input), 'skills')
+}
+
+export function resolveQoderSkillsRoot(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const candidate = normalizedRoot(qoderUserConfigDir(env, homeDir, '.qoder'))
+  const configDir =
+    candidate && isUsableProviderHome(candidate, resolve(homeDir), path)
+      ? candidate
+      : join(homeDir, '.qoder')
+  return join(configDir, 'skills')
 }
 
 export function resolveQwenCodeSkillsRoot(
