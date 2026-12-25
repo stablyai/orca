@@ -510,6 +510,12 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       allowFirstTurnOpen = false
       await vi.advanceTimersByTimeAsync(200)
       const callsBeforePatch = httpCalls.length
+      const pane = {
+        conversation: { source: 'lark' as const, externalId: liveExternalId },
+        worktreeId: 'ws-1',
+        paneKey: 'pane:1'
+      }
+      seamHandler?.({ kind: 'turn-started', ...pane, at: 1, answers: ['om_in_1'] })
 
       seamHandler?.({
         kind: 'activity',
@@ -517,6 +523,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         worktreeId: 'ws-1',
         paneKey: 'pane:1',
         text: 'Step 1',
+        answers: ['om_in_1'],
         turnId: 1
       })
       await vi.waitFor(() => expect(httpCalls).toHaveLength(callsBeforePatch + 1))
@@ -529,6 +536,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         worktreeId: 'ws-1',
         paneKey: 'pane:1',
         text: 'Step 2',
+        answers: ['om_in_1'],
         turnId: 1
       })
       await vi.advanceTimersByTimeAsync(500)
@@ -538,6 +546,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         worktreeId: 'ws-1',
         paneKey: 'pane:1',
         text: 'Step 3',
+        answers: ['om_in_1'],
         turnId: 1
       })
       await vi.advanceTimersByTimeAsync(500)

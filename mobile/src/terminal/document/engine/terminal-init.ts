@@ -38,8 +38,8 @@ import { activateOrcaTerminalUnicodeProvider } from '../../../../../src/shared/t
 
 function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
   const term = scope.createTerminal({
-    cols: cols,
-    rows: rows,
+    cols,
+    rows,
     theme: scope.terminalTheme,
     minimumContrastRatio: scope.terminalMinimumContrastRatio,
     ...terminalFontOptions(scope),
@@ -220,7 +220,7 @@ export function init(
       applyFitScale(scope, 'init-replay')
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
-      notify(scope, { type: 'ready', cols: cols, rows: rows })
+      notify(scope, { type: 'ready', cols, rows })
     })
   })
 }
@@ -251,7 +251,7 @@ export function resize(scope: TerminalDocumentScope, cols: number, rows: number)
   resizeTerminal(scope, cols || scope.term.cols, rows || scope.term.rows)
   emitKeyboardAvoidanceMetrics(scope)
   applyFitScale(scope, 'resize-msg')
-  notify(scope, { type: 'ready', cols: cols, rows: rows })
+  notify(scope, { type: 'ready', cols, rows })
 }
 
 // Invalidate queued init frames by generation and dispose both committed and pending-swap engines, deduping identical instances.

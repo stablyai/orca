@@ -4,6 +4,7 @@ import { recomputeOn } from '../../hooks/recompute-on'
 import { useShellStorage } from '../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 export const BROWSER_VIEW_MODES_STORAGE_KEY = 'orca:browserViewModes'
 const BROWSER_VIEW_MODE_STATE_LIMIT = 40
@@ -20,13 +21,11 @@ let hydrated = false
 let lastAdoptedShellRaw: string | null | undefined = undefined
 let writes: Promise<void> = Promise.resolve()
 let initialHydration: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function emitStoreChange(): void {
   storeVersion += 1
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function isViewMode(value: unknown): value is MobileBrowserViewMode {
@@ -246,13 +245,6 @@ export function saveMobileBrowserViewMode(
   return writes
 }
 
-function subscribeMobileBrowserViewModes(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 /** Adopts a web-shell storage snapshot once per distinct raw value so remounts and settings refreshes never revert local toggles. */
 export function adoptShellBrowserViewModesSnapshot(shellRaw: string | null): void {
   if (shellRaw === lastAdoptedShellRaw) {
@@ -290,7 +282,7 @@ export function useMobileBrowserViewMode(
     }
   }, [shellRaw, shellStorage])
   const version = useSyncExternalStore(
-    subscribeMobileBrowserViewModes,
+    listeners.subscribe,
     () => storeVersion,
     () => storeVersion
   )

@@ -6,7 +6,7 @@ import {
 } from '@/hooks/theme/usePrefersReducedMotion'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupFaces, type BotGroupFace } from '../../../../shared/bots/bot-group-face-layout'
-import { BotAvatar, BotAvatarTile } from './BotAvatar'
+import { BotAvatar, BotAvatarTile } from './avatars/BotAvatar'
 import { botRefKey } from '@/lib/bot-hosts'
 
 const POP = 'cubic-bezier(0.34, 1.56, 0.64, 1)'

@@ -9,7 +9,7 @@ import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requ
 import { readCodexMessageSteeringInputs } from '../../../../codex/structured/turns/codex-structured-message-options'
 import type { CodexSession } from '../../../../codex/structured/session-lifecycle/codex-structured-session-state'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../../shared/agent-session/options/codex-message-compiler'
-import { combinedQueueBody } from '../../../agent-session-journal/journal-domain-queue-batch-body'
+import { combinedQueueBody } from '../../../agent-session-journal/queued-messages/journal-domain-queue-batch-body'
 import { MAX_PROMPT_BYTES } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   batchRequest,

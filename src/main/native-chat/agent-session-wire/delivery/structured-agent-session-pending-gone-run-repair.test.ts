@@ -17,7 +17,7 @@ import { readCodexGoneRunRollout } from '../../../foreign-sqlite-readers/readers
 import * as relays from '../../../provider-relay/app-provider-relays'
 import * as testDb from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import SyncDatabase from '../../../sqlite/sync-database'
-import * as journalFactory from '../../agent-session-journal/journal-store-factory'
+import * as journalFactory from '../../agent-session-journal/store/journal-store-factory'
 import { JournalDamageError } from '../../agent-session-journal/replay/journal-open-failure'
 import * as resolver from '../../session-file-resolver'
 import { openStructuredAgentSessionConversationJournal as openJournal } from '../host/structured-agent-session-conversation-open'
@@ -30,7 +30,7 @@ import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-se
 import { rebindKeptStructuredAgentSessionAgent as rebindKept } from '../startup/structured-agent-session-kept-agent'
 import { createStructuredAgentSessionPendingGoneRunRepairs as createRepairs } from './structured-agent-session-pending-gone-run-repair'
 
-vi.mock('../../agent-session-journal/journal-store-factory', { spy: true })
+vi.mock('../../agent-session-journal/store/journal-store-factory', { spy: true })
 vi.mock('../../../provider-relay/app-provider-relays', { spy: true })
 
 const { NOW } = fx
@@ -300,7 +300,7 @@ describe('foreground gone-run pending repair in host memory (Proof #3)', () => {
     expect(await statusCount(j)).toBe(1)
   })
 
-  it('handles eviction temp-handle cleanup, remount, uncertain commits, already-committed status, kept-agent F3 forwarding, and fresh host start', async () => {
+  it('handles eviction temp-handle cleanup, remount, uncertain commits, already-committed status, kept-agent forwarding, and fresh host start', async () => {
     const env = await createEnv()
     const { v: vDone } = await seedClaude(env, 'chat-done', 'done-1', { withStatus: true })
     const doneOpen = await env.openFg(vDone)
@@ -430,7 +430,7 @@ describe('foreground gone-run pending repair in host memory (Proof #3)', () => {
     expect(cnt).toEqual([0, 0, 0])
   })
 
-  it('F1+F2: recovers end_turn after transient first runningTurn failure, retries unknown relay liveness outside serialize, and drops kept', async () => {
+  it('recovers end_turn after transient first runningTurn failure, retries unknown relay liveness outside serialize, and drops kept', async () => {
     const env = await createEnv()
     const { v, rootId } = await seedClaude(env, 'chat-f1', 'f1-1')
     await writeClaudeFile(env.home, NOW + 5_000, true)

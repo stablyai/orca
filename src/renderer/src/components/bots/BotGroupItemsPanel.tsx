@@ -18,7 +18,7 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
-import { shareGroupAvatarUploads } from './bot-avatar-image'
+import { shareGroupAvatarUploads } from './avatars/bot-avatar-image'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotItemsFilterButton } from './items/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from './items/BotItemsAllClear'
@@ -36,9 +36,10 @@ import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-s
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import { loadedBotItemWalkList, useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
+import { useBotGroupItemsScope } from './use-bot-group-items-scope'
 import type { BotNeedView } from './use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
@@ -59,7 +60,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
   }, [walkKey, heldKey])
   const members = useBotGroupMembers(group, heldKey)
-  const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
+  const [scope, setScopeState] = useBotGroupItemsScope(group)
   const [botIds, setBotIds] = useState<readonly string[] | null>(null)
   const [needsYouOnly, setNeedsYouOnly] = useState(false)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
@@ -118,7 +119,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
-  const walk = useBotItemWalk(merged.list, walkKey)
+  const walk = useBotItemWalk(
+    isHeld ? loadedBotItemWalkList(merged.list.groups) : merged.list,
+    walkKey
+  )
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
@@ -337,6 +341,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             countedSessions={merged.countedSessions}
             next={merged.next}
             now={clock}
+            onReturnToGroup={scope === 'all' ? () => setScope('group') : undefined}
             filter={
               members.length > 0 ? (
                 <BotItemsFilterButton

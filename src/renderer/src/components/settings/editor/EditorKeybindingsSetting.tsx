@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
@@ -14,20 +14,17 @@ export function getEditorKeybindingsSearchEntry(t: Translate = translate) {
       'settings.editorKeybindings.description',
       'Use Vim motions and commands in editable files and diffs.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'settings.editorKeybindings.vimMode',
-        'Vim mode',
-        { aliases: ['modal', 'keybindings'] },
-        t
-      ),
-      ...translateSearchKeyword(
-        'settings.editorKeybindings.clipboard.title',
-        'Vim clipboard',
-        { aliases: ['yank', 'register', 'unnamed', 'unnamedplus'] },
-        t
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        ['settings.editorKeybindings.vimMode', 'Vim mode', { aliases: ['modal', 'keybindings'] }],
+        [
+          'settings.editorKeybindings.clipboard.title',
+          'Vim clipboard',
+          { aliases: ['yank', 'register', 'unnamed', 'unnamedplus'] }
+        ]
+      ],
+      t
+    )
   }
 }
 

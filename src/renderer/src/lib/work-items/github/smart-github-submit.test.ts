@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { lookupSmartGitHubSubmitItem } from './smart-github-submit'
 
-it('runs a waking submit lookup instead of joining a passive one still in flight (E9)', async () => {
+it('runs a waking submit lookup instead of joining a passive one still in flight', async () => {
   const workItem = vi.fn((_args: { wakeWslDistro?: boolean }) => new Promise<null>(() => {}))
   const lookup = {
     repoId: 'fixture-repo',

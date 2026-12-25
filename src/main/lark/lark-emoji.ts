@@ -1,12 +1,13 @@
 // Normalizes Unicode emojis, :shortcodes:, and raw Feishu/Lark enum names for reactions.
 
+/** Values are `emoji_type` names from Feishu's list, which is case-sensitive: any other name is refused. */
 const EMOJI_MAP: Readonly<Record<string, string>> = {
   '👍': 'THUMBSUP',
   thumbsup: 'THUMBSUP',
   '+1': 'THUMBSUP',
-  '👎': 'THUMBSDOWN',
-  thumbsdown: 'THUMBSDOWN',
-  '-1': 'THUMBSDOWN',
+  '👎': 'ThumbsDown',
+  thumbsdown: 'ThumbsDown',
+  '-1': 'ThumbsDown',
   '✅': 'DONE',
   white_check_mark: 'DONE',
   check: 'DONE',
@@ -34,8 +35,8 @@ const EMOJI_MAP: Readonly<Record<string, string>> = {
   '👏': 'APPLAUSE',
   clap: 'APPLAUSE',
   applause: 'APPLAUSE',
-  '🔥': 'FIRE',
-  fire: 'FIRE',
+  '🔥': 'Fire',
+  fire: 'Fire',
   '👌': 'OK',
   ok_hand: 'OK',
   ok: 'OK',
@@ -44,12 +45,8 @@ const EMOJI_MAP: Readonly<Record<string, string>> = {
   thanks: 'THANKS',
   '💪': 'MUSCLE',
   muscle: 'MUSCLE',
-  '🚀': 'ROCKET',
-  rocket: 'ROCKET',
-  '⭐': 'STAR',
-  star: 'STAR',
-  '💯': 'JIAYI',
-  '100': 'JIAYI',
+  '💯': 'Hundred',
+  '100': 'Hundred',
   '➕': 'JIAYI',
   plus1: 'JIAYI'
 }
