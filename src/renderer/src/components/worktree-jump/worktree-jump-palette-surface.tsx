@@ -16,7 +16,7 @@ import { getPaletteFilterSelectionCount } from '@/components/cmd-j/palette-filte
 import { hasPaletteFilterChoices } from '@/components/cmd-j/palette-filter-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { handleTabReferencePalettePaste } from '@/components/cmd-j/palette-tab-reference-paste'
+import * as tabRefInput from '@/components/cmd-j/palette-tab-reference-paste'
 import { usePalettePendingEnter } from './selection/use-palette-pending-enter'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
@@ -138,11 +138,12 @@ export function WorktreeJumpPaletteSurface({
         aria-describedby={botsEnabled && !scoped ? scopeHintId : undefined}
         value={controller.query}
         onCompositionStart={pendingEnter.cancel}
-        onValueChange={(value) => {
-          pendingEnter.cancel()
-          controller.emojiInput.handleValueChange(value)
-        }}
-        onPaste={(e) => handleTabReferencePalettePaste(e, controller, pendingEnter.cancel)}
+        onValueChange={(v) =>
+          tabRefInput.handlePaletteQueryValueChange(v, controller, pendingEnter.cancel)
+        }
+        onPaste={(e) =>
+          tabRefInput.handleTabReferencePalettePaste(e, controller, pendingEnter.cancel)
+        }
         onClick={(event) => controller.emojiInput.syncCursor(event.currentTarget)}
         onSelect={(event) => controller.emojiInput.syncCursor(event.currentTarget)}
         onKeyDown={(event) => {

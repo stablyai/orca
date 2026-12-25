@@ -1,15 +1,36 @@
 import type React from 'react'
-import { normalizeMultiLineTabReferencePaste } from '../../../../shared/tab-reference/parsed-tab-reference'
+import {
+  normalizeMultiLineTabReferencePaste,
+  parseTabReferenceQuery
+} from '../../../../shared/tab-reference/parsed-tab-reference'
 
 type PasteController = {
   query: string
   inputRef: React.RefObject<HTMLInputElement | null>
+  handleQueryChange: (value: string) => void
   emojiInput: { handleValueChange: (value: string, cursor?: number) => void }
 }
 
 /**
+ * Route recognized tab references straight to `handleQueryChange` so emoji shortcode
+ * replacement never alters literal paths (e.g. `filePath: /repo/ :smile:`).
+ */
+export function handlePaletteQueryValueChange(
+  value: string,
+  controller: PasteController,
+  cancelPendingEnter: () => void
+): void {
+  cancelPendingEnter()
+  if (parseTabReferenceQuery(value) !== null) {
+    controller.handleQueryChange(value)
+    return
+  }
+  controller.emojiInput.handleValueChange(value)
+}
+
+/**
  * Normalize multi-line copied tab references into single-line space-separated text on paste,
- * preserving cursor/selection replacement and leaving all other pastes on the native path.
+ * preserving cursor/selection replacement and bypassing emoji shortcode rewriting.
  */
 export function handleTabReferencePalettePaste(
   event: React.ClipboardEvent<HTMLInputElement>,
@@ -28,7 +49,7 @@ export function handleTabReferencePalettePaste(
   const nextValue = `${current.slice(0, start)}${normalized}${current.slice(end)}`
   const nextCursor = start + normalized.length
   cancelPendingEnter()
-  controller.emojiInput.handleValueChange(nextValue, nextCursor)
+  controller.handleQueryChange(nextValue)
   requestAnimationFrame(() => {
     if (controller.inputRef.current === input) {
       input.setSelectionRange(nextCursor, nextCursor)
