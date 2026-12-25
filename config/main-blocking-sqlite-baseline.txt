@@ -7,14 +7,14 @@
 14 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: resume_points side table created at database open, read on a restart restore, written per grown >=8 MB Codex rollout, deleted with its row; not Electron main
 13 src/main/ai-vault/parse-cache/session-scope-cwds-table.ts
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
-8 src/main/bots/bot-items-edits.ts
-2 src/main/bots/bot-items-linked-worker-print-reads.ts
-2 src/main/bots/bot-items-linked-worker-prints.ts
 26 src/main/bots/bot-items-reads.ts
-2 src/main/bots/bot-launch-sync.ts
-17 src/main/bots/bot-replaced-home-requests.ts
-13 src/main/bots/bot-side-chat-active-runs.ts
-2 src/main/bots/bot-work-server-owned-worker-rows.ts
+2 src/main/bots/chats/bot-launch-sync.ts
+8 src/main/bots/items/bot-items-edits.ts
+2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
+2 src/main/bots/items/bot-items-linked-worker-prints.ts
+17 src/main/bots/requests/bot-replaced-home-requests.ts
+13 src/main/bots/runs/bot-side-chat-active-runs.ts
+2 src/main/bots/work/bot-work-server-owned-worker-rows.ts
 5 src/main/browser-passwords/browser-password-chromium-import.ts
 1 src/main/browser/cookies/chromium/prepare-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
@@ -76,12 +76,12 @@
 5 src/main/runtime/orchestration/crew/orchestration-projection-invalidations.ts
 4 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
-46 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
-8 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
+38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
+16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
 32 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
-4 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
+2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
 27 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
-27 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
 22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
@@ -195,10 +195,10 @@
 4 src/main/runtime/orchestration/db/schema/ensure-runtime-schema-indexes.ts # one-shot post-migration column check and runtime index/trigger install moved out of orchestration-db.ts at database open
 13 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
 2 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts
-3 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
+2 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
 22 src/main/runtime/orchestration/db/schema/migrate-v13-v30.ts
 19 src/main/runtime/orchestration/db/schema/migrate-v2-v12.ts
-8 src/main/runtime/orchestration/db/schema/migrate-v35.ts
+7 src/main/runtime/orchestration/db/schema/migrate-v35.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v36.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v37.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v38.ts

@@ -22,6 +22,7 @@ const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
 type HeldAgentPrompt = {
   baseline: AgentPromptActivity
   readActivity: () => AgentPromptActivity
+  isEarlierPromptTurn: (baseline: AgentPromptActivity, current: AgentPromptActivity) => boolean
   /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
   assertWritable?: () => void
   prompt: string | undefined
@@ -54,6 +55,11 @@ function armsDshBriefRetry(options: RuntimeAgentPromptWriteOptions): boolean {
 export type HeldAgentPromptRetriesHost = {
   getPtyAgent(ptyId: string): TerminalAgent | null
   getActivity(handle: string, ptyId: string): AgentPromptActivity
+  isEarlierPromptTurn(
+    ptyId: string,
+    baseline: AgentPromptActivity,
+    current: AgentPromptActivity
+  ): boolean
   isStopRequested(ptyId: string): boolean
   blocksMail(ptyId: string): boolean
   /** Aborts when the PTY's process ends or is replaced. */
@@ -142,6 +148,7 @@ export class HeldAgentPromptRetries {
     const held: HeldAgentPrompt = {
       baseline,
       readActivity: () => this.host.getActivity(handle, ptyId),
+      isEarlierPromptTurn: (...activities) => this.host.isEarlierPromptTurn(ptyId, ...activities),
       assertWritable: assertMailNoticeWritable,
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.

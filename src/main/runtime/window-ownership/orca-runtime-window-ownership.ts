@@ -46,7 +46,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     {
       onQuitAborted: () =>
         resumeQuitAbortedRuntimeProjection(this, this.getOwnershipLayoutStream(), () =>
-          this.restoreHeadlessGraphIfDetached()
+          this.graphLifecycle.headlessFallback.restoreIfDetached()
         )
     }
   )
@@ -71,7 +71,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected abstract getOwnershipWorkspaceRows(): WorkspaceRowsProducer | null
   protected abstract getOwnershipPairedServerRows(): PairedServerRowsProducer | null
 
-  protected override isFrozenForQuit(): boolean {
+  protected isFrozenForQuit(): boolean {
     return this.windowOwnership.isFrozenForQuit()
   }
 
@@ -85,7 +85,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
   }
 
-  protected override isPureClientPartitionExcluded(hostId: string): boolean {
+  protected isPureClientPartitionExcluded(hostId: string): boolean {
     return this.remoteServerLayouts.isPartitionExcludedFromLocalCaches(hostId)
   }
 
@@ -101,7 +101,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
           this.remoteServerLayouts.publishOwnerChange(workspaces)
         },
-        reportedEditorFiles: (key, id) => this.windowPublishers.views.editorFilesForWindow(key, id),
+        reportedEditorFiles: (key, id) =>
+          this.graphAuthority.publishers.views.editorFilesForWindow(key, id),
         isOutdatedHost: this.remoteServerLayouts.isOutdatedHost,
         ...this.splitWorkspaces.layoutPort()
       },
@@ -166,9 +167,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubBotsOff = watchBotsDisabledForOwnership({
         onClientEvent: (listener, options) => this.onClientEvent(listener, options),
         isBotsEnabled: () => this.bots.enabled(),
-        onBotsDisabled: () => {
-          void this.windowOwnership.dropAllBotClaims()
-        }
+        onBotsDisabled: () => void this.windowOwnership.dropAllBotClaims()
       })
       // Claim pruning and the strip-chip rebroadcast run after layout writes, only while windows hold claims.
       const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
@@ -193,7 +192,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
    * Register a newly created or re-created worktree with ownership immediately (before the async git scan
    * refreshes WorkspaceRowsProducer) so PTY binding and ownerWindowKey reflect its project window right away.
    */
-  override async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
+  async noteWorkspaceCreated(worktree: Worktree): Promise<void> {
     if (!this.windowOwnership.hasSecondaryClaims()) {
       return
     }
@@ -215,12 +214,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
-  /** Read this runtime's own ownership table (overrides OrcaRuntimeWithSidebarTemporal when active). */
+  /** Read this runtime's own ownership table. */
   protected resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string {
     return this.windowOwnership.groups.ownerOfTab(ws, tabId)
   }
 
-  protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
+  protected onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
       // Only a split workspace needs the tab; the lookup stays off every other spawn.
@@ -246,7 +245,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
   }
 
-  protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
+  protected ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
     this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
 
   hasLayoutSubscription(windowKey: string): boolean {
@@ -279,7 +278,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.layoutReadyWindowCounts.set(windowKey, next)
   }
 
-  protected override getSecondaryWindowActiveWorkspaces() {
+  protected getSecondaryWindowActiveWorkspaces() {
     return this.windowOwnership
       .listWindows()
       .windows.flatMap((win) =>
@@ -293,11 +292,11 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.ptysById.get(ptyId)?.worktreeId ?? null
   }
 
-  override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
+  ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
 
-  override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
+  ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
     resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it.

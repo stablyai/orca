@@ -4,12 +4,15 @@ import { tmpdir } from 'node:os'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
+import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
@@ -17,7 +20,10 @@ import {
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  eventually,
+  type RigSendOptions
+} from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const RESET = NOW + 60_000
@@ -179,6 +185,95 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   expect(await current.handoff(card)).toBeUndefined()
   await completeContinue({ current, journal, fence }, id, NOW + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+})
+
+function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
+  return {
+    internal: true,
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId }
+    }
+  }
+}
+
+/** Queues a brief behind the usage-limited turn and returns its card. */
+async function queuedBrief(current: QueuedMessageTestRig, dispatchId?: string): Promise<string> {
+  const sent = await current.send('follow up', 'queue-if-active', taskBrief(dispatchId)).result
+  if (!sent.ok || !('queued' in sent.value)) {
+    throw new Error('Expected the brief to queue behind the limited request')
+  }
+  return sent.value.queued.messageId
+}
+
+it('hands over a task brief sent after a limit nobody continues resets', async () => {
+  const { current, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  expect(await journal.queuedMessages.failureHolds()).toBe(false)
+  const brief = current.send('follow up', 'queue-if-active', taskBrief())
+  expect(await brief.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+  await eventually(async () =>
+    expect((await current.submission(brief.id))?.handedOverAt).toBeDefined()
+  )
+})
+
+it('releases a waiting task brief but not a queued draft once the limit resets', async () => {
+  const { current, fence, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await journal.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
+  const card = await queuedBrief(current)
+  await pass(5_000, reading(100, NOW + 5_000))
+  expect(await journal.queuedMessages.get(card)).toMatchObject({ state: 'waiting' })
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await completeContinue({ current, journal, fence }, await current.handoffId(card), NOW + 80_001)
+  expect(await journal.queuedMessages.pauses()).toMatchObject([{ messageIds: ['draft'] }])
+  expect(await journal.queuedMessages.get('draft')).toMatchObject({ state: 'waiting' })
+})
+
+it('never hands over a held brief whose Dispatch was stopped or abandoned', async () => {
+  const { current, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  const db = new OrchestrationDb(':memory:')
+  const runtime = new OrcaRuntimeService()
+  runtime.setOrchestrationDb(db)
+  current.host.deps.queuedAgentMessageOwed = (id, from) =>
+    runtime.structuredSessionMail.owed(id, from)
+  const run = db.createRun({ objective: 'x', coordinatorHandle: null, coordinatorPaneKey: null })
+  const heldBrief = async () => {
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskSpec: 'follow up',
+      taskRunId: run.id,
+      creator: { kind: 'terminal', handle: 'term_coordinator' },
+      maxDepth: 3,
+      startOptions: {},
+      runtimeEpoch: 'epoch'
+    })
+    db.markWorkerStartUnknown(dispatch.id, 'turn_start_unobserved', 'queued')
+    return { dispatchId: dispatch.id, card: await queuedBrief(current, dispatch.id) }
+  }
+  try {
+    const abandoned = await heldBrief()
+    const stopped = await heldBrief()
+    const live = await heldBrief()
+    db.abandonWorkerDispatch(abandoned.dispatchId, 'epoch')
+    db.beginWorkerStop(stopped.dispatchId, 'epoch')
+    await pass(65_000, reading(0, NOW + 65_000))
+    await pass(80_000, reading(0, NOW + 80_000))
+    await eventually(async () =>
+      expect((await current.handoff(live.card))?.handedOverAt).toBeDefined()
+    )
+    for (const { card } of [abandoned, stopped]) {
+      expect(await journal.queuedMessages.get(card)).toMatchObject({ state: 'withdrawn' })
+      expect(await current.handoff(card)).toBeUndefined()
+    }
+  } finally {
+    db.close()
+  }
 })
 
 it('discards stale quota when the chat relaunches while its account is being resolved', async () => {

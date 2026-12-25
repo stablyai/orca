@@ -24076,7 +24076,8 @@
         "unverifiable": "Impossible de vérifier {{value0}} : {{value1}}",
         "unresolved": "Impossible de résoudre {{value0}} dans cet espace de travail",
         "folderUnavailable": "Cet ordinateur ne peut pas ouvrir le dossier {{value0}}",
-        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca"
+        "orcaBrowserFailed": "Impossible d’ouvrir {{value0}} dans le navigateur Orca",
+        "movedProjectUnavailable": "{{project}} a été déplacé vers {{distro}}, mais Orca ne le trouve pas à cet endroit."
       },
       "contextUsage": {
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
@@ -25898,7 +25899,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Impossible de coller le fichier copié. Essayez de le faire glisser dans le terminal."
-      }
+      },
+      "draftRestored": "Brouillon non envoyé restauré dans le chat",
+      "draftChanged": "Le volet ou le brouillon a changé. Rouvrez le menu pour réessayer.",
+      "restoreDraft": "Restaurer le brouillon de chat précédent",
+      "draftCopied": "Texte du brouillon et références de fichiers copiés",
+      "draftCopyFailed": "Impossible de copier le brouillon",
+      "copyPreviousDraft": "Copier le brouillon de chat précédent"
     },
     "settings": {
       "TerminalInteraction": {
@@ -28610,6 +28617,10 @@
     "fullShort": "Complet"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} n'a pas été déplacé vers le nouveau compte",
+      "description": "Son prompt dans {{workspace}} contient peut-être du texte non envoyé."
+    },
     "wslAccountNotApplied": {
       "title": "Sélection de compte non appliquée dans {{distro}}",
       "description": "Les agents y utilisent les comptes Claude et Codex par défaut de la distribution jusqu'à la mise à jour d'Orca dans WSL."
@@ -28856,6 +28867,9 @@
         "sharedOther": "{{count}} sessions Claude restent sur {{previous}} car la même conversation est ouverte dans un autre volet. Un redémarrage pourrait rouvrir la conversation de l’autre volet.",
         "strandedOne": "1 session Claude est peut-être encore sur {{previous}}. Redémarrez-la manuellement pour basculer.",
         "strandedOther": "{{count}} sessions Claude sont peut-être encore sur {{previous}}. Redémarrez-les manuellement pour basculer.",
+        "switchedElsewhere": "Passé de {{previous}} à {{next}} depuis la ligne de commande ou un autre appareil.",
+        "heldUnsentOne": "1 session contient peut-être du texte non envoyé et est restée sur {{previous}}.",
+        "heldUnsentOther": "{{count}} sessions contiennent peut-être du texte non envoyé et sont restées sur {{previous}}.",
         "hostAskOne": "1 session Claude est encore sur {{previous}}.",
         "hostAskOther": "{{count}} sessions Claude sont encore sur {{previous}}.",
         "hostAskDescription": "Le redémarrage interrompt le travail en cours.",
@@ -29024,6 +29038,9 @@
         "keyring": "Clé API enregistrée par Vibe dans le trousseau du système",
         "oidc": "Connexion à Vibe via le navigateur"
       }
+    },
+    "switchSessions": {
+      "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
     }
   },
   "osDocumentOpen": {
@@ -34828,6 +34845,10 @@
         "failedFor": "Impossible de générer une image pour {{name}}.",
         "cancel": "Annuler",
         "cancelRunning": "Annuler la génération",
+        "tryAgain": "Réessayer",
+        "discard": "Abandonner",
+        "unsaved": "Nouvelle image, pas encore enregistrée : {{description}}",
+        "readyFor": "Nouvelle image prête pour {{name}}",
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
         "signIn": "Se connecter",
         "signInAgent": "Se connecter à {{agent}}",
@@ -34839,7 +34860,8 @@
         "face": "Générer une image",
         "agent": "Générer avec {{agent}}",
         "setupAgents": "Configurez Codex, Grok ou Antigravity pour générer des images.",
-        "signInForPicture": "Connectez-vous pour générer une image"
+        "signInForPicture": "Connectez-vous pour générer une image",
+        "checking": "Vérification…"
       }
     },
     "linear": {

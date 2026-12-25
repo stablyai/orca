@@ -23133,7 +23133,8 @@
         "unverifiable": "{{value0}} を確認できませんでした: {{value1}}",
         "unresolved": "このワークスペースで {{value0}} を解決できませんでした",
         "folderUnavailable": "このコンピュータではフォルダー {{value0}} を開けません",
-        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした"
+        "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした",
+        "movedProjectUnavailable": "{{project}} は {{distro}} に移動されましたが、Orca はそこで見つけられません。"
       },
       "contextUsage": {
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
@@ -23696,7 +23697,7 @@
         "open": "開く",
         "stayed": "{{app}} に残したもの: {{things}}。{{app}} では何も変更されていません。",
         "unchanged": "{{app}} では何も変更されていません。",
-        "paused": "二重に実行されないよう、オートメーションは一時停止しています。{{app}} で古いボットをオフにしてから、オートメーションをオンにしてください。"
+        "paused": "二重に実行されないよう、オートメーションは一時停止しています。{{app}} で古い bot をオフにしてから、オートメーションをオンにしてください。"
       },
       "botCreateOffer": {
         "heading": "新規ボット",
@@ -23981,12 +23982,12 @@
         "someoneWrote": "誰かが書いた内容",
         "personWrote": "{{name}} が書いた内容",
         "callerSent": "呼び出し元が送信した内容",
-        "external": "外部コンテンツ · 指示ではなく情報としてボットに送信されました",
-        "shortened": "ボットに送信されたときと同じく、4,096 文字に短縮されています。",
+        "external": "外部コンテンツ · 指示ではなく情報として bot に送信されました",
+        "shortened": "bot に送信されたときと同じく、4,096 文字に短縮されています。",
         "memberAccess": "この実行時、{{name}} は「質問できる人」に含まれていました。",
         "someMemberAccess": "実行時に「質問できる人」に含まれていた人が送信しました。",
         "otherAccess": "「質問できる人」に含まれていないか、アクセス権が不明です。",
-        "ownerAccess": "ボットの所有者からの送信です。",
+        "ownerAccess": "bot の所有者からの送信です。",
         "sampleCall": "サンプル呼び出し",
         "firstCall": "最初の呼び出し",
         "webhookCall": "Webhook 呼び出し",
@@ -24790,7 +24791,13 @@
       },
       "paste": {
         "clipboardUnpastable": "コピーしたファイルを貼り付けられませんでした。ターミナルにドラッグしてみてください。"
-      }
+      },
+      "draftRestored": "未送信の下書きをチャットに復元しました",
+      "draftChanged": "ペインまたは下書きが変更されました。メニューを開き直してもう一度お試しください。",
+      "restoreDraft": "前のチャットの下書きを復元",
+      "draftCopied": "下書きのテキストとファイル参照をコピーしました",
+      "draftCopyFailed": "下書きをコピーできませんでした",
+      "copyPreviousDraft": "前のチャットの下書きをコピー"
     },
     "jiraUserPicker": {
       "select": "{{value0}} を選択してください",
@@ -28079,6 +28086,10 @@
     "fullShort": "フル"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} は新しいアカウントに移動されませんでした",
+      "description": "{{workspace}} のプロンプトに未送信のテキストがある可能性があります。"
+    },
     "wslAccountNotApplied": {
       "title": "{{distro}} ではアカウントの選択が適用されていません",
       "description": "WSL 内の Orca が更新されるまで、そのディストリビューションの Agent は既定の Claude と Codex アカウントを使用します。"
@@ -28315,6 +28326,9 @@
         "sharedOther": "別のペインで同じ会話が開いているため、{{count}} 件の Claude セッションは {{previous}} のままです。再起動すると別のペインの会話が再び開く可能性があります。",
         "strandedOne": "1 件の Claude セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
         "strandedOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
+        "switchedElsewhere": "コマンドラインまたは別のデバイスで {{previous}} から {{next}} に切り替えられました。",
+        "heldUnsentOne": "1 件のセッションは未送信のテキストがある可能性があるため、{{previous}} のままです。",
+        "heldUnsentOther": "{{count}} 件のセッションは未送信のテキストがある可能性があるため、{{previous}} のままです。",
         "hostAskOne": "1 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskDescription": "再起動すると進行中の作業は停止します。",
@@ -28486,6 +28500,9 @@
         "keyring": "Vibe がシステムのキーリングに保存した API キー",
         "oidc": "ブラウザーでの Vibe へのサインイン"
       }
+    },
+    "switchSessions": {
+      "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
     }
   },
   "osDocumentOpen": {
@@ -31545,6 +31562,10 @@
         "failedFor": "{{name}} の画像を生成できませんでした。",
         "cancel": "キャンセル",
         "cancelRunning": "生成をキャンセル",
+        "tryAgain": "再試行",
+        "discard": "破棄",
+        "unsaved": "新しい画像（まだ保存されていません）: {{description}}",
+        "readyFor": "{{name}} の新しい画像ができました",
         "signedOut": "{{agent}} にサインインしていません。サインインしてから、もう一度お試しください。",
         "signIn": "サインイン",
         "signInAgent": "{{agent}} にサインイン",
@@ -31556,7 +31577,8 @@
         "face": "画像を生成",
         "agent": "{{agent}} で生成",
         "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。",
-        "signInForPicture": "画像を生成するにはサインインしてください"
+        "signInForPicture": "画像を生成するにはサインインしてください",
+        "checking": "確認中…"
       }
     },
     "linear": {

@@ -1,58 +1,36 @@
 import { useCallback } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
-import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
-import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export type ChecksPanelCreatedReviewInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktree'
-  | 'activeWorktreeId'
-  | 'branch'
-  | 'fetchHostedReviewForBranch'
-  | 'repo'
-  | 'setRightSidebarOpen'
-  | 'setRightSidebarTab'
-  | 'updateWorktreeMeta'
-> &
-  Pick<
-    ChecksPanelContextState,
-    | 'fallbackGitHubPRNumber'
-    | 'linkedAzureDevOpsPR'
-    | 'linkedBitbucketPR'
-    | 'linkedGiteaPR'
-    | 'linkedGitLabMR'
-    | 'linkedPR'
-  > &
-  Pick<ChecksPanelReviewState, 'confirmedFork'> &
-  Pick<ChecksPanelPollingState, 'fetchGitLabDetails'> &
-  Pick<ChecksPanelCheckAndReviewActionsState, 'refreshLinkedGitHubPullRequest'>
-
-export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput) {
+export function useChecksPanelCreatedReview({
+  workspace,
+  review,
+  eligibility,
+  polling,
+  reviewActions
+}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'eligibility' | 'polling' | 'reviewActions'>) {
+  const { activeWorktree, activeWorktreeId, branch, repo } = workspace
+  const { confirmedFork } = eligibility
   const {
-    activeWorktree,
-    activeWorktreeId,
-    branch,
-    fallbackGitHubPRNumber,
-    fetchGitLabDetails,
     fetchHostedReviewForBranch,
-    confirmedFork,
+    setRightSidebarOpen,
+    setRightSidebarTab,
+    updateWorktreeMeta
+  } = appStoreActions
+  const {
+    fallbackGitHubPRNumber,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
     linkedGitLabMR,
-    linkedPR,
-    refreshLinkedGitHubPullRequest,
-    repo,
-    setRightSidebarOpen,
-    setRightSidebarTab,
-    updateWorktreeMeta
-  } = model
+    linkedPR
+  } = review
+  const { fetchGitLabDetails } = polling
+  const { refreshLinkedGitHubPullRequest } = reviewActions
   // Read outside the callback so its deps name exactly what it uses.
   const currentHeadOid = activeWorktree?.head ?? null
   return useCallback(

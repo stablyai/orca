@@ -15,20 +15,24 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { releaseBotHomeOwners } from '../runtime/workspaces/metadata/release-bot-home-owners'
 import * as botChatSession from './bot-chat-session'
 import { BotController } from './bot-controller'
-import { createBotGroup, deleteBotGroup } from './bot-group-membership'
-import type { BotGroupRuntime } from './bot-group-runtime'
-import { BotGroupStore } from './bot-group-store'
-import { localBotHomeFilesystem } from './bot-home'
+import { createBotGroup, deleteBotGroup } from './groups/bot-group-membership'
+import type { BotGroupRuntime } from './groups/bot-group-runtime'
+import { BotGroupStore } from './groups/bot-group-store'
+import { localBotHomeFilesystem } from './workspaces/bot-home'
 import {
   removeBotGroupHome,
   removeBotGroupHomeFolder,
   resolveBotGroupHomeFolder
-} from './bot-home-workspace'
+} from './workspaces/bot-home-workspace'
 import type { BotItemBotActor } from './bot-items-input'
-import { BotItemsStore } from './bot-items-store'
-import * as botMailChat from './bot-mail-chat'
-import { BotSalvageStore, salvageFileIo, salvageStoreFile } from './bot-memory-salvage-store'
-import { botOwnerOf } from './bot-workspace-place'
+import { BotItemsStore } from './items/bot-items-store'
+import * as botMailChat from './chats/bot-mail-chat'
+import {
+  BotSalvageStore,
+  salvageFileIo,
+  salvageStoreFile
+} from './soul-memory/bot-memory-salvage-store'
+import { botOwnerOf } from './workspaces/bot-workspace-place'
 import { teammateTabListKey } from './team-share/teammate-rules'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs supply only fields read by the unit under test.
@@ -307,12 +311,15 @@ describe('bot deletion & group cleanup invariants', () => {
     const db = openDb()
     const owner = { actsFor: [{ kind: 'owner' as const }] }
     const prefix = teammateTabListKey({ botId: 'b-dead', accountId: '' })
-    db.recordBotConversationActsFor('s-dead', owner)
-    db.recordBotConversationActsFor('s-mate', { ...owner, listHolder: `${prefix}a1` })
-    db.recordBotConversationActsFor('s-live', owner)
+    db.botConversationActsFor.recordBotConversationActsFor('s-dead', owner)
+    db.botConversationActsFor.recordBotConversationActsFor('s-mate', {
+      ...owner,
+      listHolder: `${prefix}a1`
+    })
+    db.botConversationActsFor.recordBotConversationActsFor('s-live', owner)
 
     const admit = (id: string, toBotId: string, purpose: 'handoff' | 'question') =>
-      db.admitBotRequest({
+      db.botRequests.admitBotRequest({
         rootKey: id,
         fromBotId: 'b-live',
         toBotId,
@@ -325,7 +332,7 @@ describe('bot deletion & group cleanup invariants', () => {
     const settled = (id: string, toBotId: string, outcome: 'dropped' | 'answered') => {
       admit(id, toBotId, 'handoff')
       db.markAsRead([id], taker)
-      db.recordBotRequestOutcome(id, outcome)
+      db.botRequestOutcomes.recordBotRequestOutcome(id, outcome)
     }
     settled('m-settled', 'b-dead', 'dropped')
     settled('m-reply', 'b-dead', 'dropped')
@@ -346,13 +353,19 @@ describe('bot deletion & group cleanup invariants', () => {
     ).toBe(true)
 
     const delArgs = { sessionIds: ['s-dead'], listHolderPrefix: prefix }
-    expect(db.deleteBotConversationActsFor(delArgs)).toBe(2)
+    expect(db.botConversationActsFor.deleteBotConversationActsFor(delArgs)).toBe(2)
     expect(
-      db.getBotConversationActsFor('s-dead') ?? db.getBotConversationActsFor('s-mate')
+      db.botConversationActsFor.getBotConversationActsFor('s-dead') ??
+        db.botConversationActsFor.getBotConversationActsFor('s-mate')
     ).toBeUndefined()
-    expect(db.getBotConversationActsFor('s-live')).toBeDefined()
-    expect(db.pruneSettledBotRequests('b-dead')).toBe(1)
-    expect(db.getBotRequest('m-settled') ?? db.getBotRequestOutcome('m-settled')).toBeNull()
-    expect(['m-reply', 'm-open', 'm-live'].every((id) => Boolean(db.getBotRequest(id)))).toBe(true)
+    expect(db.botConversationActsFor.getBotConversationActsFor('s-live')).toBeDefined()
+    expect(db.botRequests.pruneSettledBotRequests('b-dead')).toBe(1)
+    expect(
+      db.botRequests.getBotRequest('m-settled') ??
+        db.botRequestOutcomes.getBotRequestOutcome('m-settled')
+    ).toBeNull()
+    expect(
+      ['m-reply', 'm-open', 'm-live'].every((id) => Boolean(db.botRequests.getBotRequest(id)))
+    ).toBe(true)
   })
 })

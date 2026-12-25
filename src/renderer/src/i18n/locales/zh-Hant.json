@@ -24336,7 +24336,8 @@
         "unverifiable": "無法檢查 {{value0}}：{{value1}}",
         "unresolved": "無法在此工作區中解析 {{value0}}",
         "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
-        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
+        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}",
+        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -30665,6 +30666,21 @@
       "title": "正在完成專案移動…",
       "giveBackTitle": "正在準備再次移動專案…",
       "description": "未儲存的文字會保留。稍後即可繼續輸入。終端機和聊天會繼續執行。"
+    },
+    "leftOut": {
+      "remove": "從這台電腦移除",
+      "nowOnHost": "其資料夾現在已是 {{distro}} 主機上的專案。",
+      "removeFolderConfirm": "這只會從這台電腦上的 Orca 移除 {{name}}。其檔案會保留在原處，所屬群組的封存指令碼也不會執行。",
+      "adding": "正在新增…",
+      "openChats_one": "此專案中開啟的 {{count}} 個聊天將會關閉。",
+      "openChats_other": "此專案中開啟的 {{count}} 個聊天將會關閉。",
+      "openTerminals_one": "此專案中開啟的 {{count}} 個終端機將會關閉。",
+      "openTerminals_other": "此專案中開啟的 {{count}} 個終端機將會關閉。",
+      "addConfirm": "這會在 {{distro}} 主機上將同一個資料夾開啟為新專案；如果 {{distro}} 已停止，也會啟動它。其聊天、歷史記錄和自動化會留在這台電腦上，不會一併帶過去。這裡的副本會一直保留到你將其移除，但無法再移動到該主機。",
+      "addFolderConfirm": "這會在 {{distro}} 主機上將同一個資料夾開啟為新的資料夾專案，不放入它在這裡所屬的群組；如果 {{distro}} 已停止，也會啟動它。其聊天、歷史記錄和自動化會留在這台電腦上，不會一併帶過去。這裡的副本會一直保留到你將其移除。",
+      "removeFailed": "無法從 Orca 移除 {{name}}",
+      "removeLeavesHistory": "{{distro}} 主機上不會有任何變化。此副本的分頁和終端機歷史記錄會從 Orca 移除，其聊天也不再顯示在任何專案下。其自動化仍會列出，但會停止執行。這些都不會轉移到主機上。",
+      "nowInHostProject": "在 {{distro}} 主機上，其資料夾會在位於 {{path}} 的專案中開啟。"
     }
   },
   "automations": {
