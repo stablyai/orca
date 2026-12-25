@@ -173,7 +173,8 @@ describe('an Antigravity chat open', () => {
     expect(failure.retry).toBe('never')
     expect(failure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-carbon-medium', audience: 'log' }
+      detail: { text: 'gemini-4-carbon-medium', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 
@@ -367,7 +368,8 @@ describe('an Antigravity chat open', () => {
     expect(failure.retry).toBe('never')
     expect(failure.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-carbon', audience: 'log' }
+      detail: { text: 'gemini-4-carbon', audience: 'log' },
+      modelConfirmedGone: true
     })
   })
 })

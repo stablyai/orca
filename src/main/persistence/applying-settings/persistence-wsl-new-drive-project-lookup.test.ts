@@ -47,7 +47,7 @@ vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
   driveLetterClassifiedAt: () => drives.classifiedAt
 }))
 // Root preparation would compute and mkdir a real root; this test only needs to see when it starts.
-vi.mock('../../ipc/worktrees/paths/worktree-logic', () => ({
+vi.mock('../../workspaces/paths/worktree-logic', () => ({
   computeWorkspaceRootAsync: vi.fn(async () => {
     throw new Error('not prepared in this test')
   }),

@@ -5,7 +5,6 @@ import {
   parseWslMoveCutover,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { assertOrcadMigrationManifestDigest } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import {
   createMigrationJournalDirectory,
@@ -16,6 +15,7 @@ import {
   isWslMoveDesktopRewriteRegistryComplete,
   pendingWslMoveDesktopRewriteStores
 } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export class WslMoveJournalUnreadableError extends Error {
   constructor(detail: string) {
@@ -64,7 +64,7 @@ export function scanWslMoveCutovers(userDataPath: string): readonly Readonly<Wsl
 function parseVerifiedWslMoveCutover(value: unknown): WslMoveCutover {
   const cutover = parseWslMoveCutover(value)
   // Verify raw fields: parsing drops fields signed by newer builds.
-  assertOrcadMigrationManifestDigest(isRecord(value) ? value.manifest : undefined)
+  assertOrcadMigrationManifestDigest(isPlainRecord(value) ? value.manifest : undefined)
   return cutover
 }
 
@@ -148,7 +148,9 @@ function assertWslMoveUpdate(
     next.manifestSha256 !== existing.manifestSha256 ||
     next.supersedesMigrationId !== existing.supersedesMigrationId ||
     // Recovery maps the moved paths with these, so they never change after `prepared`.
-    JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives)
+    JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives) ||
+    JSON.stringify(next.driveFolders) !== JSON.stringify(existing.driveFolders) ||
+    JSON.stringify(next.unmovedWorktreePaths) !== JSON.stringify(existing.unmovedWorktreePaths)
   ) {
     throw new Error('wsl_move_binding_changed')
   }

@@ -11,6 +11,8 @@ import type {
 } from './journal-sql-protocol'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
+import { isSqliteStorageFailure } from '../../sqlite/sqlite-read-failure'
 import {
   journalStoredOutputWritesForLaunch,
   watchJournalStoredOutputRollout
@@ -25,6 +27,14 @@ import type { JournalSqlWriteVolumeReport } from './journal-sql-write-volume-rep
 
 export class JournalIndeterminateWriteError extends Error {
   override readonly name = 'JournalIndeterminateWriteError'
+}
+
+export const JOURNAL_WRITER_EXITED_CODE = 'journal_writer_exited'
+
+export function journalWriterExitedError(code: number): Error {
+  return Object.assign(new Error(`journal SQL owner exited (${code})`), {
+    code: JOURNAL_WRITER_EXITED_CODE
+  })
 }
 
 export type JournalSqlWorkerSpawnParams = {
@@ -210,6 +220,17 @@ export function rejectPendingJournalSqlRequests(
     )
   }
   pending.clear()
+}
+
+/** A failed open that can succeed later, such as one on a disk that was full. */
+export function retryableJournalSqlOpenFailure(response: JournalSqlResponse): Error | undefined {
+  if (response.type !== 'failed' || response.id !== undefined) {
+    return undefined
+  }
+  const cause = restoreJournalSqlFailure(response.error)
+  return storageCapacityErrorCode(cause) !== null || isSqliteStorageFailure(cause)
+    ? cause
+    : undefined
 }
 
 export function settleJournalSqlResponse(
