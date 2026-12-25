@@ -19,9 +19,13 @@ export async function adjustCellReservation(
   const row = (
     await database.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [cellId])
   )[0]
-  if (!row) throw new Error('assigned_cell_missing')
+  if (!row) {
+    throw new Error('assigned_cell_missing')
+  }
   const next = integer(row, 'reserved_requests') + delta
-  if (next > integer(row, 'capacity_requests')) throw new Error('relay_capacity_exhausted')
+  if (next > integer(row, 'capacity_requests')) {
+    throw new Error('relay_capacity_exhausted')
+  }
   await database.query(
     `UPDATE relay_cells SET reserved_requests =
          CASE WHEN reserved_requests + ? < 0 THEN 0 ELSE reserved_requests + ? END,
@@ -44,7 +48,9 @@ export async function adjustCellReservationAtomically(
     delta,
     delta
   ])
-  if (rows.length === 0) await refuseCellReservation(database, cellId)
+  if (rows.length === 0) {
+    await refuseCellReservation(database, cellId)
+  }
 }
 
 // Commit with the final cell write in one round trip or its lock lasts across the remote reply.
@@ -66,7 +72,9 @@ export async function commitCellReservationDelta(
   cellId: string,
   delta: number
 ): Promise<void> {
-  if (delta === 0) return
+  if (delta === 0) {
+    return
+  }
   await context.database.query(
     `UPDATE relay_cells SET reserved_requests =
          CASE WHEN reserved_requests + ? < 0 THEN 0 ELSE reserved_requests + ? END,
@@ -80,6 +88,8 @@ async function refuseCellReservation(database: RelayDatabase, cellId: string): P
   const cell = (
     await database.query(`SELECT cell_id FROM relay_cells WHERE cell_id = ?`, [cellId])
   )[0]
-  if (!cell) throw new Error('assigned_cell_missing')
+  if (!cell) {
+    throw new Error('assigned_cell_missing')
+  }
   throw new Error('relay_capacity_exhausted')
 }

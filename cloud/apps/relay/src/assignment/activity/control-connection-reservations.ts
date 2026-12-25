@@ -21,7 +21,9 @@ export async function insertControlConnectionReservation(
        LIMIT 1`,
     [identity.userId, identity.relayHostId, assignmentEpoch, cellId]
   )
-  if (existing.length > 0) return
+  if (existing.length > 0) {
+    return
+  }
   const reservationId = randomUUID()
   await database.query(
     `INSERT INTO relay_control_connection_reservations
@@ -89,7 +91,9 @@ export async function claimControlConnectionReservation(
        ORDER BY created_at ASC, reservation_id ASC`,
     [identity.userId, identity.relayHostId, assignmentEpoch, cellId, activityId]
   )
-  if (alreadyClaimed.length > 0) return
+  if (alreadyClaimed.length > 0) {
+    return
+  }
   const reservation = (
     await database.queryLocked(
       `SELECT * FROM relay_control_connection_reservations
@@ -100,7 +104,9 @@ export async function claimControlConnectionReservation(
       [identity.userId, identity.relayHostId, assignmentEpoch, cellId]
     )
   )[0]
-  if (!reservation) return
+  if (!reservation) {
+    return
+  }
   await database.query(
     `UPDATE relay_control_connection_reservations
        SET state = 'claimed', inclusion_watermark = ?, claim_activity_id = ?,

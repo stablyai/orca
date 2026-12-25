@@ -44,23 +44,24 @@ export async function cellEvacuationStatus(
           relayHostId: text(row, 'relay_host_id')
         }
         const assignmentEpoch = integer(row, 'assignment_epoch')
-        if (sourceFenced) {
-          await completeEvacuationFromDeadSource(context, identity, {
-            assignmentEpoch,
-            sourceCellId,
-            targetCellId
-          })
-        } else {
-          await completeEvacuation(context, identity, assignmentEpoch)
-        }
+        await (sourceFenced
+          ? completeEvacuationFromDeadSource(context, identity, {
+              assignmentEpoch,
+              sourceCellId,
+              targetCellId
+            })
+          : completeEvacuation(context, identity, assignmentEpoch))
         completed++
       } catch (error) {
         if (error instanceof Error && error.message === 'migration_cell_inventory_busy') {
           blocked += candidates.length - index
           break
         }
-        if (isIncompleteMigration(error)) blocked++
-        else if (!(error instanceof Error && error.message === 'migration_not_found')) throw error
+        if (isIncompleteMigration(error)) {
+          blocked++
+        } else if (!(error instanceof Error && error.message === 'migration_not_found')) {
+          throw error
+        }
       }
     }
   }

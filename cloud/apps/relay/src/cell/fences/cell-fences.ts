@@ -15,8 +15,12 @@ export async function attestCellFence(
     const cell = (
       await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [cellId])
     )[0]
-    if (!cell) throw new Error('cell_not_found')
-    if (integer(cell, 'enabled') !== 0) throw new Error('cell_fence_admission_enabled')
+    if (!cell) {
+      throw new Error('cell_not_found')
+    }
+    if (integer(cell, 'enabled') !== 0) {
+      throw new Error('cell_fence_admission_enabled')
+    }
     const runtime = (
       await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [cellId])
     )[0]
@@ -52,8 +56,12 @@ export async function adoptLegacyCellFence(
     const cell = (
       await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [cellId])
     )[0]
-    if (!cell) throw new Error('cell_not_found')
-    if (integer(cell, 'enabled') !== 0) throw new Error('cell_fence_admission_enabled')
+    if (!cell) {
+      throw new Error('cell_not_found')
+    }
+    if (integer(cell, 'enabled') !== 0) {
+      throw new Error('cell_fence_admission_enabled')
+    }
     const runtime = (
       await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [cellId])
     )[0]
@@ -71,7 +79,9 @@ export async function adoptLegacyCellFence(
         [cellId]
       )
     )[0]
-    if (attempt) throw new Error('legacy_cell_fence_attempt_exists')
+    if (attempt) {
+      throw new Error('legacy_cell_fence_attempt_exists')
+    }
     const expiresAt = now + CELL_FENCE_TTL_MS
     await transaction.query(
       `INSERT INTO relay_cell_fences
@@ -97,8 +107,12 @@ export async function commitLegacyCellFenceAdoption(
     const cell = (
       await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [cellId])
     )[0]
-    if (!cell) throw new Error('cell_not_found')
-    if (integer(cell, 'enabled') !== 0) throw new Error('cell_fence_admission_enabled')
+    if (!cell) {
+      throw new Error('cell_not_found')
+    }
+    if (integer(cell, 'enabled') !== 0) {
+      throw new Error('cell_fence_admission_enabled')
+    }
     const runtime = (
       await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [cellId])
     )[0]
@@ -112,7 +126,9 @@ export async function commitLegacyCellFenceAdoption(
         [cellId]
       )
     )[0]
-    if (attempt) throw new Error('legacy_cell_fence_attempt_exists')
+    if (attempt) {
+      throw new Error('legacy_cell_fence_attempt_exists')
+    }
     if (
       !runtime ||
       !fence ||
@@ -250,6 +266,8 @@ export async function deadCellFenceRequirement(
       [cellId, identity.userId, identity.relayHostId, assignmentEpoch, cellId]
     )
   )[0]
-  if (!row) return { capped: false, pinned: false }
+  if (!row) {
+    return { capped: false, pinned: false }
+  }
   return { capped: integer(row, 'capped') === 1, pinned: integer(row, 'pinned') === 1 }
 }

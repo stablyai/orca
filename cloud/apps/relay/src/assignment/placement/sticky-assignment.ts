@@ -87,7 +87,9 @@ async function assignStickyOnce(
       identity,
       pinIsLiveGeneral ? STICKY_ASSIGNMENT_ROW_WAIT_MS : undefined
     )
-    if (!existing) return null
+    if (!existing) {
+      return null
+    }
     const activityLeases = await lockAssignmentActivities(transaction, identity, true)
     await recordRegionPreference(transaction, identity, preferredRegion, now)
     // A live reserve cell's hosts hold no activity here, so idle is not evidence they left.
@@ -156,7 +158,9 @@ async function assignStickyOnce(
               { failIfUnavailable: true }
             )
           )[0]
-    if (!currentRow) throw new Error('assigned_cell_missing')
+    if (!currentRow) {
+      throw new Error('assigned_cell_missing')
+    }
     if (context.requireLiveCells && !(await cellIsLive(context, transaction, currentCellId, now))) {
       return null
     }
@@ -172,7 +176,9 @@ async function assignStickyOnce(
       )
     }
     if (!hadControl && !(await cellHasConnectionHeadroom(context, transaction, currentCellId))) {
-      if (requestUnits(existing) === 0) return null
+      if (requestUnits(existing) === 0) {
+        return null
+      }
       throw new Error('relay_connection_headroom_exhausted')
     }
 

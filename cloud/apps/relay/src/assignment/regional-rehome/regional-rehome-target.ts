@@ -14,8 +14,8 @@ import type { RelayDatabase, SqlRow } from '../../database/database.js'
 // another writer such as an admission change (target-row-busy).
 export type RegionalRehomeTargetDeferral = 'target-not-admitting' | 'target-row-busy'
 
-export // Log skips to distinguish them from idle; only cell IDs/counters, never free-form errors.
-type RegionalRehomeCandidateSkip = {
+// Log skips to distinguish them from idle; only cell IDs/counters, never free-form errors.
+export type RegionalRehomeCandidateSkip = {
   reason:
     | 'candidate_stale'
     | 'host_cooldown'
@@ -183,7 +183,9 @@ export async function reserveRegionalRehomeTargetRow(
     )
     return rows.length > 0 ? 'reserved' : 'target-not-admitting'
   } catch (error) {
-    if (isDatabaseLockUnavailable(error)) return 'target-row-busy'
+    if (isDatabaseLockUnavailable(error)) {
+      return 'target-row-busy'
+    }
     throw error
   }
 }

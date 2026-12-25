@@ -9,17 +9,23 @@ export async function evacuateDeadCells(
   placement: AssignmentPlacement,
   limit = 100
 ): Promise<number> {
-  if (!context.requireLiveCells) return 0
+  if (!context.requireLiveCells) {
+    return 0
+  }
   const cutoff = context.now() - context.heartbeatTtlMs
   const reserveCells = await context.reserveModes.reserveModeCells()
-  if (reserveCells === null) return 0
+  if (reserveCells === null) {
+    return 0
+  }
   // A reserve-mode cell that stops heartbeating is unverifiable, never gone: its hosts
   // re-place themselves when their control drops.
   const cellIds = (await deadCellEvacuationCandidates(context, cutoff)).filter(
     (cellId) => !reserveCells.has(cellId)
   )
   // Without candidates, this scans all assignments for nothing (~574ms in production on stale existing-only cells).
-  if (cellIds.length === 0) return 0
+  if (cellIds.length === 0) {
+    return 0
+  }
   const rows = await context.database.query(
     `SELECT assignment.user_id, assignment.relay_host_id, assignment.cell_id
        FROM relay_assignments assignment
@@ -95,7 +101,9 @@ export async function evacuateDeadCells(
         undefined,
         'pool-default'
       )
-      if (assignment.cellId !== text(row, 'cell_id')) moved++
+      if (assignment.cellId !== text(row, 'cell_id')) {
+        moved++
+      }
     } catch (error) {
       // One unplaceable or busy host must not end the sweep for the rest; a
       // busy host is mid-release and the next tick takes it.

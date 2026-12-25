@@ -32,7 +32,9 @@ export async function prepareRegisteredCellSupersession(
         [identity.userId, identity.relayHostId, input.assignmentEpoch]
       )
     )[0]
-    if (!assignment || !staleMigration) throw new Error('migration_assignment_mismatch')
+    if (!assignment || !staleMigration) {
+      throw new Error('migration_assignment_mismatch')
+    }
     assertMigrationPair(staleMigration, input.sourceCellId, input.currentTargetCellId)
     if (
       optionalInteger(staleMigration, 'completed_at') !== undefined ||

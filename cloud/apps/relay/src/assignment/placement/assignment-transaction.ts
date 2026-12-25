@@ -147,7 +147,9 @@ export async function assignOnce(
           // Same region full: try the other regions. All full: decide under the
           // all-rows lock, which keeps the pin as before.
           if (!isolatedTarget) {
-            if (isolatedTier === 'same-region') throw new AssignmentIsolatedTierExhausted(source)
+            if (isolatedTier === 'same-region') {
+              throw new AssignmentIsolatedTierExhausted(source)
+            }
             throw new AssignmentInventoryScopeChanged()
           }
           isolatedIncumbent = source
@@ -162,7 +164,9 @@ export async function assignOnce(
         const currentRow = lockedCells.find(
           (row) => text(row, 'cell_id') === text(existing, 'cell_id')
         )
-        if (!currentRow) throw new Error('assigned_cell_missing')
+        if (!currentRow) {
+          throw new Error('assigned_cell_missing')
+        }
         const current = cellFromRow(
           currentRow,
           await cellRegion(transaction, text(existing, 'cell_id'))
@@ -213,7 +217,9 @@ export async function assignOnce(
             admission,
             now
           })
-          if (kept) return { assignment: kept, events }
+          if (kept) {
+            return { assignment: kept, events }
+          }
           connectionHeadroomReassignment = true
         }
         // Live isolated cells verify epochs (4409); a post-roll process restart proves the old sockets gone.
@@ -284,12 +290,16 @@ export async function assignOnce(
       }
       throw error
     })
-  for (const event of outcome.events) console.warn(event)
+  for (const event of outcome.events) {
+    console.warn(event)
+  }
   return outcome.assignment
 }
 
 async function unlockedCell(database: RelayDatabase, cellId: string): Promise<CellRow> {
   const row = (await database.query(`SELECT * FROM relay_cells WHERE cell_id = ?`, [cellId]))[0]
-  if (!row) throw new Error('assigned_cell_missing')
+  if (!row) {
+    throw new Error('assigned_cell_missing')
+  }
   return cellFromRow(row, await cellRegion(database, cellId))
 }

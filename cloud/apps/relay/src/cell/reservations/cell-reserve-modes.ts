@@ -64,7 +64,9 @@ export class CellReserveModes {
     }
     if (!this.reserveModeInFlight) {
       const read: Promise<void> = this.readReserveModes(database).finally(() => {
-        if (this.reserveModeInFlight === read) this.reserveModeInFlight = null
+        if (this.reserveModeInFlight === read) {
+          this.reserveModeInFlight = null
+        }
       })
       this.reserveModeInFlight = read
     }
@@ -90,7 +92,9 @@ export class CellReserveModes {
          WHERE m.admit_mode <> 'db'`,
         [this.now() - CELL_ADMIT_EFFECTIVE_FRESH_MS]
       )
-      if (generation !== this.reserveModeGeneration) return
+      if (generation !== this.reserveModeGeneration) {
+        return
+      }
       this.reserveModeRead = {
         cells: new Set(rows.map((row) => text(row, 'cell_id'))),
         admitsDatabase: new Set(
@@ -100,7 +104,9 @@ export class CellReserveModes {
       }
     } catch (error) {
       // A read begun before an admit-mode write says nothing about the table after it.
-      if (generation === this.reserveModeGeneration) this.reserveModeFailedAt = performance.now()
+      if (generation === this.reserveModeGeneration) {
+        this.reserveModeFailedAt = performance.now()
+      }
       // Keep the last read until it is stale. Logged at most once a minute: while it fails,
       // sweeps soon stop and admin operations are refused, so the cause must be on the record.
       if (at - this.reserveModeFailureLoggedAt >= RESERVE_MODE_FAILURE_LOG_MS) {
@@ -164,7 +170,9 @@ export class CellReserveModes {
 
   // Heartbeating reserve cells retain in-memory hosts even when DB brownouts clear ready; use break-glass liveness to avoid duplicate placement.
   async liveReserveCell(cellId: string, database: RelayDatabase, now: number): Promise<boolean> {
-    if (!(await this.mayBeReserveCell(cellId, database))) return false
+    if (!(await this.mayBeReserveCell(cellId, database))) {
+      return false
+    }
     return !this.requireLiveCells || (await this.heartbeatFresh(database, cellId, now))
   }
 
@@ -184,8 +192,12 @@ export class CellReserveModes {
     database: Pick<RelayDatabase, 'query'> = this.database
   ): Promise<void> {
     const cells = await this.reserveModeCells(database)
-    if (cells === null) throw new RelayCellInReserveModeError(null)
-    if (cells.has(cellId)) throw new RelayCellInReserveModeError(cellId)
+    if (cells === null) {
+      throw new RelayCellInReserveModeError(null)
+    }
+    if (cells.has(cellId)) {
+      throw new RelayCellInReserveModeError(cellId)
+    }
   }
 
   async cellAdmitMode(
@@ -237,8 +249,9 @@ export class CellReserveModes {
           ]
         ]
         for (const [kind, sql, params] of openFlows) {
-          if ((await transaction.queryLocked(sql, params))[0])
+          if ((await transaction.queryLocked(sql, params))[0]) {
             throw new Error(`cell_has_open_${kind}`)
+          }
         }
       }
       await transaction.query(

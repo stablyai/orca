@@ -49,7 +49,9 @@ async function retireObsoleteDrainMigration(
         [identity.userId, identity.relayHostId, assignmentEpoch, sourceCellId]
       )
     )[0]
-    if (!migrationRow) return
+    if (!migrationRow) {
+      return
+    }
     if (!assignment || integer(assignment, 'assignment_epoch') <= assignmentEpoch) {
       throw new Error('migration_assignment_mismatch')
     }

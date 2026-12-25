@@ -21,7 +21,9 @@ export async function cellIsLive(
   cellId: string,
   now: number
 ): Promise<boolean> {
-  if (!context.requireLiveCells) return true
+  if (!context.requireLiveCells) {
+    return true
+  }
   const rows = await database.query(
     `SELECT cell.cell_id FROM relay_cells cell
        JOIN relay_cell_runtime runtime ON runtime.cell_id = cell.cell_id
@@ -56,10 +58,16 @@ export async function homeCellUnavailableCause(
       [cellId]
     )
   )[0]
-  if (!row) return 'booting'
-  if (integer(row, 'enabled') === 0) return 'draining'
+  if (!row) {
+    return 'booting'
+  }
+  if (integer(row, 'enabled') === 0) {
+    return 'draining'
+  }
   const heartbeatAt = optionalInteger(row, 'last_heartbeat_at')
-  if (heartbeatAt === undefined) return 'booting'
+  if (heartbeatAt === undefined) {
+    return 'booting'
+  }
   // Readiness is all that is left: `cellIsLive` already refused this cell.
   return heartbeatAt <= now - context.heartbeatTtlMs ? 'unheard' : 'not_ready'
 }

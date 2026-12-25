@@ -45,7 +45,9 @@ export async function startActiveCellEvacuations(
       targetCellId,
       sourceCellId
     )
-    if (migration) started++
+    if (migration) {
+      started++
+    }
   }
   return started
 }
@@ -65,7 +67,9 @@ export async function cellEvacuationCapacity(
     throw new Error('source_cell_not_found')
   }
   const target = cells.find((row) => text(row, 'cell_id') === targetCellId)
-  if (!target) throw new Error('target_cell_not_found')
+  if (!target) {
+    throw new Error('target_cell_not_found')
+  }
   if (!(await cellIsLive(context, context.database, targetCellId, context.now()))) {
     throw new Error('target_cell_unavailable')
   }
@@ -115,11 +119,15 @@ export async function startEvacuation(
   await context.reserveModes.reserveModeCells()
   return await context.database.transaction(async (transaction) => {
     const assignment = await assignmentRow(transaction, identity)
-    if (!assignment) throw new Error('assignment_not_found')
+    if (!assignment) {
+      throw new Error('assignment_not_found')
+    }
     const sourceCellId = text(assignment, 'cell_id')
     // Bulk selection is intentionally staleable; fence it before considering
     // an existing migration that already moved the assignment to its target.
-    if (expectedSourceCellId && sourceCellId !== expectedSourceCellId) return null
+    if (expectedSourceCellId && sourceCellId !== expectedSourceCellId) {
+      return null
+    }
     const existing = (
       await transaction.queryLocked(
         `SELECT * FROM relay_assignment_migrations
@@ -135,14 +143,18 @@ export async function startEvacuation(
       }
       return assignmentMigration(identity, existing)
     }
-    if (sourceCellId === targetCellId) throw new Error('target_matches_source')
+    if (sourceCellId === targetCellId) {
+      throw new Error('target_matches_source')
+    }
     await context.reserveModes.refuseReserveCell(sourceCellId, transaction)
     await context.reserveModes.refuseReserveCell(targetCellId, transaction)
     await lockAssignmentActivities(transaction, identity)
     await lockControlConnectionReservations(transaction, identity)
     const cells = await lockCellInventory(transaction, 'request')
     const target = cells.find((row) => text(row, 'cell_id') === targetCellId)
-    if (!target || integer(target, 'enabled') !== 1) throw new Error('target_cell_unavailable')
+    if (!target || integer(target, 'enabled') !== 1) {
+      throw new Error('target_cell_unavailable')
+    }
     if (!(await cellIsLive(context, transaction, targetCellId, now))) {
       throw new Error('target_cell_unavailable')
     }
@@ -271,29 +283,5 @@ export async function startEvacuation(
       assignmentEpoch,
       expiresAt
     }
-  })
-}
-
-export async function markMigrationTargetRegistered(
-  context: AssignmentStoreContext,
-  identity: AssignmentIdentity,
-  input: { cellId: string; assignmentEpoch: number }
-): Promise<boolean> {
-  const now = context.now()
-  return await context.database.transaction(async (transaction) => {
-    const rows = await transaction.queryLocked(
-      `SELECT * FROM relay_assignment_migrations
-         WHERE user_id = ? AND relay_host_id = ? AND assignment_epoch = ?
-           AND target_cell_id = ? AND completed_at IS NULL AND aborted_at IS NULL`,
-      [identity.userId, identity.relayHostId, input.assignmentEpoch, input.cellId]
-    )
-    if (!rows[0]) return false
-    await transaction.query(
-      `UPDATE relay_assignment_migrations
-         SET target_registered_at = COALESCE(target_registered_at, ?), updated_at = ?
-         WHERE user_id = ? AND relay_host_id = ? AND assignment_epoch = ?`,
-      [now, now, identity.userId, identity.relayHostId, input.assignmentEpoch]
-    )
-    return true
   })
 }

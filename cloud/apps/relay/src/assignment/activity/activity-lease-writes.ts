@@ -85,7 +85,9 @@ export async function removeSupersededSameCellControls(
       text(lease, 'cell_id') === cellId &&
       text(lease, 'activity_id') !== retainedActivityId
   )
-  if (superseded.length === 0) return 0
+  if (superseded.length === 0) {
+    return 0
+  }
   if (
     superseded.some((lease) => integer(lease, 'request_units') !== ACTIVITY_REQUEST_UNITS.control)
   ) {

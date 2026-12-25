@@ -106,7 +106,9 @@ export async function recordCellDrainApplicationReceipt(
     ) {
       throw new Error('drain_attempt_not_found')
     }
-    if (text(row, 'state') === 'application-receipt') return cellDrainAttempt(row)
+    if (text(row, 'state') === 'application-receipt') {
+      return cellDrainAttempt(row)
+    }
     if (
       text(row, 'state') !== 'send-may-have-started' ||
       input.backendStatus < 200 ||
@@ -160,7 +162,9 @@ export async function proveCellDrainNotDelivered(
     if (!row || text(row, 'cell_incarnation') !== input.cellIncarnation) {
       throw new Error('drain_attempt_not_found')
     }
-    if (text(row, 'state') === 'proven-not-delivered') return cellDrainAttempt(row)
+    if (text(row, 'state') === 'proven-not-delivered') {
+      return cellDrainAttempt(row)
+    }
     if (text(row, 'state') !== 'send-may-have-started') {
       throw new Error('drain_delivery_proof_invalid')
     }
@@ -227,7 +231,9 @@ export async function prepareCellDrainRecovery(
     ) {
       throw new Error('drain_application_receipt_missing')
     }
-    if (now < retryAfter) throw new Error('drain_recovery_too_early')
+    if (now < retryAfter) {
+      throw new Error('drain_recovery_too_early')
+    }
     const attemptId = text(attempt, 'attempt_id')
     if (text(attempt, 'cell_incarnation') !== input.cellIncarnation) {
       const priorRecovery = (
@@ -237,7 +243,9 @@ export async function prepareCellDrainRecovery(
           [attemptId, input.cellIncarnation]
         )
       )[0]
-      if (priorRecovery) return { shouldSend: false, retryAfter }
+      if (priorRecovery) {
+        return { shouldSend: false, retryAfter }
+      }
       await transaction.query(
         `INSERT INTO relay_cell_drain_recovery_attempts
            (drain_attempt_id, cell_incarnation, attempted_at) VALUES (?, ?, ?)`,

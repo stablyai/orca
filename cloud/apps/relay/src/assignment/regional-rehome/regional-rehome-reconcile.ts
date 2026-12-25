@@ -31,8 +31,9 @@ export async function reconcileIdleRegionalRehome(
       !assignment ||
       assignment.cell_id !== request.sourceCellId ||
       Number(assignment.assignment_epoch) !== request.sourceAssignmentEpoch
-    )
+    ) {
       return 'stale'
+    }
     const control = (
       await transaction.query(
         `SELECT capability.generation, capability.cell_incarnation

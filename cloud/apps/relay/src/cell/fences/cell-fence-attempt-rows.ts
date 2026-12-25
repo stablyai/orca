@@ -56,7 +56,9 @@ export async function lockedCellFenceAttempt(
       attemptId
     ])
   )[0]
-  if (!row) throw new Error('cell_fence_attempt_not_found')
+  if (!row) {
+    throw new Error('cell_fence_attempt_not_found')
+  }
   return row
 }
 
@@ -146,6 +148,10 @@ export function assertActiveCellFenceAttempt(
   if (integer(row, 'expires_at') <= now && optionalInteger(row, 'apply_started_at') === undefined) {
     throw new Error('cell_fence_attempt_expired')
   }
-  if (row.completed_at !== null) throw new Error('cell_fence_attempt_completed')
-  if (row.aborted_at !== null) throw new Error('cell_fence_attempt_aborted')
+  if (row.completed_at !== null) {
+    throw new Error('cell_fence_attempt_completed')
+  }
+  if (row.aborted_at !== null) {
+    throw new Error('cell_fence_attempt_aborted')
+  }
 }

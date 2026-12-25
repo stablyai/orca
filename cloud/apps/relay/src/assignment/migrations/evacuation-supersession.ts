@@ -70,7 +70,9 @@ async function supersedeRegisteredEvacuationOnce(
         [identity.userId, identity.relayHostId, input.assignmentEpoch]
       )
     )[0]
-    if (!existing) throw new Error('migration_not_found')
+    if (!existing) {
+      throw new Error('migration_not_found')
+    }
     assertMigrationPair(existing, input.sourceCellId, input.currentTargetCellId)
     if (optionalInteger(existing, 'completed_at') !== undefined) {
       throw new Error('migration_already_completed')
@@ -91,7 +93,9 @@ async function supersedeRegisteredEvacuationOnce(
           ]
         )
       )[0]
-      if (!successor) throw new Error('migration_already_superseded')
+      if (!successor) {
+        throw new Error('migration_already_superseded')
+      }
       return assignmentMigration(identity, successor)
     }
     if (optionalInteger(existing, 'target_registered_at') === undefined) {

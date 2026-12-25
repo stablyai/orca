@@ -105,7 +105,9 @@ export async function completeReadyEvacuations(
       )
       completed++
     } catch (error) {
-      if (!isIncompleteMigration(error) && !isMissingMigration(error)) throw error
+      if (!isIncompleteMigration(error) && !isMissingMigration(error)) {
+        throw error
+      }
     }
   }
   for (const { sourceCellId, targetCellId } of pairs.values()) {
@@ -133,7 +135,9 @@ export async function completeEvacuation(
         [identity.userId, identity.relayHostId, assignmentEpoch]
       )
     )[0]
-    if (!row) throw new Error('migration_not_found')
+    if (!row) {
+      throw new Error('migration_not_found')
+    }
     if (optionalInteger(row, 'target_registered_at') === undefined) {
       throw new Error('migration_target_not_registered')
     }
@@ -148,7 +152,9 @@ export async function completeEvacuation(
     }
     const activityLeases = await lockAssignmentActivities(transaction, identity)
     const sourceUnits = activityUnitsForCell(activityLeases, sourceCellId)
-    if (sourceUnits > 0) throw new Error('migration_source_still_active')
+    if (sourceUnits > 0) {
+      throw new Error('migration_source_still_active')
+    }
     // A reserve source keeps no activity rows, so "no source units" proves nothing there.
     await context.reserveModes.refuseReserveCell(sourceCellId, transaction)
     let cellsLocked = false
@@ -206,10 +212,16 @@ export async function completeEvacuation(
         integer(lease, 'expires_at') > now &&
         integer(lease, 'updated_at') >= targetStartedAt
     )
-    if (!targetIsActive) throw new Error('migration_target_not_active')
+    if (!targetIsActive) {
+      throw new Error('migration_target_not_active')
+    }
     const lease = activityLeaseById(activityLeases, migrationActivityId(assignmentEpoch))
-    if (lease && !cellsLocked) await lockCellInventory(transaction, 'pool-default')
-    if (lease) await removeActivityLease(context, transaction, identity, lease, now)
+    if (lease && !cellsLocked) {
+      await lockCellInventory(transaction, 'pool-default')
+    }
+    if (lease) {
+      await removeActivityLease(context, transaction, identity, lease, now)
+    }
     await transaction.query(
       `UPDATE relay_assignment_migrations SET completed_at = ?, updated_at = ?
          WHERE user_id = ? AND relay_host_id = ? AND assignment_epoch = ?`,

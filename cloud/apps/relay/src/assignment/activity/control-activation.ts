@@ -90,35 +90,33 @@ async function activateControlOnce(
           [expiresAt, now, identity.userId, identity.relayHostId, activityId]
         )
         await touchAssignment(transaction, identity, expiresAt, now)
-      } else {
-        if (pending && text(pending, 'cell_id') === input.cellId) {
-          await transaction.query(
-            `UPDATE relay_assignment_activity_leases
+      } else if (pending && text(pending, 'cell_id') === input.cellId) {
+        await transaction.query(
+          `UPDATE relay_assignment_activity_leases
                SET activity_id = ?, expires_at = ?, updated_at = ?
                WHERE user_id = ? AND relay_host_id = ? AND activity_id = ?`,
-            [activityId, expiresAt, now, identity.userId, identity.relayHostId, pendingId]
-          )
-          await touchAssignment(transaction, identity, expiresAt, now)
-        } else {
-          reservationDelta += ACTIVITY_REQUEST_UNITS.control
-          await adjustActivityCount(transaction, identity, 'control', 1, expiresAt, now)
-          await transaction.query(
-            `INSERT INTO relay_assignment_activity_leases
+          [activityId, expiresAt, now, identity.userId, identity.relayHostId, pendingId]
+        )
+        await touchAssignment(transaction, identity, expiresAt, now)
+      } else {
+        reservationDelta += ACTIVITY_REQUEST_UNITS.control
+        await adjustActivityCount(transaction, identity, 'control', 1, expiresAt, now)
+        await transaction.query(
+          `INSERT INTO relay_assignment_activity_leases
                (user_id, relay_host_id, activity_id, activity_kind, cell_id,
                 request_units, expires_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              identity.userId,
-              identity.relayHostId,
-              activityId,
-              'control',
-              input.cellId,
-              1,
-              expiresAt,
-              now
-            ]
-          )
-        }
+          [
+            identity.userId,
+            identity.relayHostId,
+            activityId,
+            'control',
+            input.cellId,
+            1,
+            expiresAt,
+            now
+          ]
+        )
       }
       await claimControlConnectionReservation(
         transaction,

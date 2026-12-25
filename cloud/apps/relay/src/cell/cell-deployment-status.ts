@@ -78,9 +78,13 @@ export async function reserveAwareCellDeploymentStatus(
   cellId: string
 ): Promise<ReserveAwareCellDeploymentStatus> {
   const reserveCells = await context.reserveModes.reserveModeCells()
-  if (reserveCells === null) throw new RelayCellInReserveModeError(null)
+  if (reserveCells === null) {
+    throw new RelayCellInReserveModeError(null)
+  }
   const base = await cellDeploymentBaseStatus(context, cellId)
-  if (reserveCells.has(cellId)) return { admitMode: 'reserve', status: base }
+  if (reserveCells.has(cellId)) {
+    return { admitMode: 'reserve', status: base }
+  }
   return { admitMode: 'db', status: { ...base, ...(await cellPerHostCounts(context, cellId)) } }
 }
 
@@ -108,7 +112,9 @@ async function cellDeploymentBaseStatus(
       [cellId]
     )
   )[0]
-  if (!cellRow) throw new Error('cell_not_found')
+  if (!cellRow) {
+    throw new Error('cell_not_found')
+  }
   const connectionRow = (
     await context.database.query(
       `SELECT ${CONNECTION_CAP_COLUMNS_SQL},
@@ -202,7 +208,9 @@ async function cellPerHostCounts(
       [cellId, cellId]
     )
   )[0]
-  if (!activityRow) throw new Error('cell_not_found')
+  if (!activityRow) {
+    throw new Error('cell_not_found')
+  }
   const assignmentRow = (
     await context.database.query(
       `SELECT COUNT(*) AS assignment_count FROM relay_assignments WHERE cell_id = ?`,

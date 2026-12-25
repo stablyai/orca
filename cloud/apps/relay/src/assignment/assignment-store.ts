@@ -54,7 +54,6 @@ import { abortExpiredEvacuations } from './migrations/evacuation-expiry.js'
 import {
   type CellEvacuationCapacity,
   cellEvacuationCapacity,
-  markMigrationTargetRegistered,
   startActiveCellEvacuations,
   startEvacuation
 } from './migrations/evacuation-start.js'
@@ -64,6 +63,7 @@ import {
   supersedeRegisteredEvacuation
 } from './migrations/evacuation-supersession.js'
 import type { RelayAssignmentMigration } from './migrations/migration-checks.js'
+import { markMigrationTargetRegistered } from './migrations/migration-target-registration.js'
 import { AssignmentPlacement } from './placement/assignment-placement.js'
 import { evacuateDeadCells } from './placement/dead-cell-evacuation.js'
 import { rebalanceDormant } from './placement/dormant-rebalance.js'

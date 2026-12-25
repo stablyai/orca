@@ -24,8 +24,12 @@ export async function prepareCellFenceAttempt(
     const cell = (
       await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [input.cellId])
     )[0]
-    if (!cell) throw new Error('cell_not_found')
-    if (integer(cell, 'enabled') !== 0) throw new Error('cell_fence_admission_enabled')
+    if (!cell) {
+      throw new Error('cell_not_found')
+    }
+    if (integer(cell, 'enabled') !== 0) {
+      throw new Error('cell_fence_admission_enabled')
+    }
     const runtime = (
       await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [
         input.cellId
@@ -56,7 +60,9 @@ export async function prepareCellFenceAttempt(
           [input.cellId, input.cellIncarnation, now]
         )
       )[0]
-      if (activeFence) throw new Error('cell_fence_already_attested')
+      if (activeFence) {
+        throw new Error('cell_fence_already_attested')
+      }
     }
     const expiresAt = createdAt + CELL_FENCE_ATTEMPT_TTL_MS
     await transaction.query(
@@ -111,8 +117,12 @@ export async function bindCellFencePlanGeneration(
   return await context.database.transaction(async (transaction) => {
     const row = await lockedCellFenceAttempt(transaction, input.attemptId)
     assertCellFenceAttemptBase(row, input)
-    if (integer(row, 'expires_at') <= now) throw new Error('cell_fence_attempt_expired')
-    if (row.apply_started_at !== null) throw new Error('cell_fence_apply_already_started')
+    if (integer(row, 'expires_at') <= now) {
+      throw new Error('cell_fence_attempt_expired')
+    }
+    if (row.apply_started_at !== null) {
+      throw new Error('cell_fence_apply_already_started')
+    }
     if (row.completed_at !== null || row.aborted_at !== null) {
       throw new Error('cell_fence_attempt_terminal')
     }
@@ -197,7 +207,9 @@ export async function recordCellFenceOperation(
     }
     const row = await lockedCellFenceAttempt(transaction, input.attemptId)
     assertActiveCellFenceAttempt(row, input, now)
-    if (row.apply_started_at === null) throw new Error('cell_fence_apply_not_started')
+    if (row.apply_started_at === null) {
+      throw new Error('cell_fence_apply_not_started')
+    }
     const invocation = (
       await transaction.queryLocked(
         `SELECT * FROM relay_cell_fence_apply_invocations WHERE invocation_id = ?`,
@@ -242,7 +254,9 @@ export async function latestCellFenceAttempt(
        WHERE attempts.cell_id = ? ORDER BY attempts.created_at DESC LIMIT 1`,
     [cellId]
   )
-  if (rows.length === 0) return null
+  if (rows.length === 0) {
+    return null
+  }
   const attempt = cellFenceAttempt(rows[0]!)
   const invocations = await context.database.query(
     `SELECT * FROM relay_cell_fence_apply_invocations
@@ -262,8 +276,12 @@ export async function abortCellFenceAttempt(
   return await context.database.transaction(async (transaction) => {
     const row = await lockedCellFenceAttempt(transaction, input.attemptId)
     assertCellFenceAttemptBase(row, input)
-    if (row.completed_at !== null) throw new Error('cell_fence_attempt_completed')
-    if (row.aborted_at !== null) throw new Error('cell_fence_attempt_aborted')
+    if (row.completed_at !== null) {
+      throw new Error('cell_fence_attempt_completed')
+    }
+    if (row.aborted_at !== null) {
+      throw new Error('cell_fence_attempt_aborted')
+    }
     if (row.apply_started_at !== null || row.gce_operation !== null) {
       throw new Error('cell_fence_apply_may_have_started')
     }

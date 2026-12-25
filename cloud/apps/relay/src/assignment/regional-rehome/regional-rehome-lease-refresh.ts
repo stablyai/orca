@@ -112,7 +112,9 @@ export async function refreshRegionalRehomeLeases(
         const protectedLeases = leases.filter((lease) =>
           protectedIds.has(text(lease, 'activity_id'))
         )
-        if (protectedLeases.length === 0) return false
+        if (protectedLeases.length === 0) {
+          return false
+        }
         const expiresAt = now + ASSIGNMENT_LIMITS.migrationLeaseMs
         await transaction.query(
           `UPDATE relay_assignment_activity_leases
@@ -142,11 +144,14 @@ export async function refreshRegionalRehomeLeases(
         )
         return true
       })
-      if (changed) refreshed++
+      if (changed) {
+        refreshed++
+      }
       quarantine.clearFailures(attemptId)
     } catch (error) {
-      if (!isDatabaseLockUnavailable(error))
+      if (!isDatabaseLockUnavailable(error)) {
         quarantine.recordRegionalRehomeCandidateFailure('refresh', attemptId, now, error)
+      }
     }
   }
   return refreshed

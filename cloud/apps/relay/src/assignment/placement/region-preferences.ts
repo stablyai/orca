@@ -12,7 +12,9 @@ export async function recordRegionPreference(
   preferredRegion: RelayRegion | undefined,
   observedAt: number
 ): Promise<void> {
-  if (!preferredRegion) return
+  if (!preferredRegion) {
+    return
+  }
   await database.query(
     `INSERT INTO relay_assignment_region_preferences
        (user_id, relay_host_id, preferred_region, observed_at)

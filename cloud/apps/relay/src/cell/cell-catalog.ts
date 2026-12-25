@@ -83,7 +83,9 @@ export async function regionCatalog(
   for (const row of rows) {
     const region = optionalRelayRegion(row, 'region') ?? RELAY_DEFAULT_REGION
     const current = origins.get(region) ?? []
-    if (current.length < 2) current.push(text(row, 'cell_url'))
+    if (current.length < 2) {
+      current.push(text(row, 'cell_url'))
+    }
     origins.set(region, current)
   }
   return RELAY_REGIONS.flatMap((region) => {

@@ -75,9 +75,13 @@ export async function reconcileReservationAccounting(
 
     for (const lease of leases) {
       const key = assignmentKey(text(lease, 'user_id'), text(lease, 'relay_host_id'))
-      if (!assignmentKeys.has(key)) throw new Error('activity_lease_assignment_missing')
+      if (!assignmentKeys.has(key)) {
+        throw new Error('activity_lease_assignment_missing')
+      }
       const cellId = text(lease, 'cell_id')
-      if (!cellIds.has(cellId)) throw new Error('activity_lease_cell_missing')
+      if (!cellIds.has(cellId)) {
+        throw new Error('activity_lease_cell_missing')
+      }
       const current = assignmentCounts.get(key) ?? {
         counts: emptyActivityCounts(),
         leaseExpiresAt: 0
@@ -98,7 +102,9 @@ export async function reconcileReservationAccounting(
       )
       const expiryDiffers =
         current !== undefined && integer(row, 'lease_expires_at') !== current.leaseExpiresAt
-      if (!differs && !expiryDiffers) continue
+      if (!differs && !expiryDiffers) {
+        continue
+      }
       await transaction.query(
         `UPDATE relay_assignments SET reserved_controls = ?, reserved_splices = ?,
              reserved_invites = ?, pending_installs = ?, pending_confirmations = ?,
@@ -125,7 +131,9 @@ export async function reconcileReservationAccounting(
       if (expected > integer(row, 'capacity_requests')) {
         throw new Error('relay_capacity_exhausted')
       }
-      if (integer(row, 'reserved_requests') === expected) continue
+      if (integer(row, 'reserved_requests') === expected) {
+        continue
+      }
       await transaction.query(
         `UPDATE relay_cells SET reserved_requests = ?, updated_at = ? WHERE cell_id = ?`,
         [expected, now, cellId]

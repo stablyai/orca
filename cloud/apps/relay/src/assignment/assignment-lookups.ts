@@ -56,7 +56,9 @@ export async function resolve(
   )
   const row = rows[0]
   const now = context.now()
-  if (!row) return null
+  if (!row) {
+    return null
+  }
   if (
     context.requireLiveCells &&
     !(await cellIsLive(context, context.database, text(row, 'cell_id'), now))
@@ -122,7 +124,9 @@ export async function hostWhereabouts(
       [identity.userId, identity.relayHostId]
     )
   )[0]
-  if (!row) return null
+  if (!row) {
+    return null
+  }
   const migrations = await context.database.query(
     `SELECT source_cell_id, target_cell_id, previous_epoch, assignment_epoch, expires_at,
               target_registered_at

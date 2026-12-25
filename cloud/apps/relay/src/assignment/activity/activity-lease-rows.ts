@@ -29,12 +29,16 @@ export const ACTIVITY_REQUEST_UNITS: Record<AssignmentActivityKind, number> = {
 
 export function activityKind(row: SqlRow): AssignmentActivityKind {
   const value = text(row, 'activity_kind')
-  if (!(value in ACTIVITY_REQUEST_UNITS)) throw new Error('invalid_activity_kind')
+  if (!(value in ACTIVITY_REQUEST_UNITS)) {
+    throw new Error('invalid_activity_kind')
+  }
   return value as AssignmentActivityKind
 }
 
 export function validateActivityId(activityId: string): void {
-  if (!activityId || activityId.length > 256) throw new Error('invalid_activity_id')
+  if (!activityId || activityId.length > 256) {
+    throw new Error('invalid_activity_id')
+  }
 }
 
 export function pendingControlActivityId(assignmentEpoch: number): string {
@@ -57,7 +61,9 @@ export function holdsControlLease(
 ): boolean {
   const pendingId = pendingControlActivityId(assignmentEpoch)
   return rows.some((row) => {
-    if (activityKind(row) !== 'control' || text(row, 'cell_id') !== cellId) return false
+    if (activityKind(row) !== 'control' || text(row, 'cell_id') !== cellId) {
+      return false
+    }
     const activityId = text(row, 'activity_id')
     return activityId === pendingId || !activityId.startsWith('control-pending:')
   })
@@ -76,7 +82,9 @@ export function emptyActivityCounts(): Record<AssignmentActivityKind, number> {
 
 export function activityCounts(rows: SqlRow[]): Record<AssignmentActivityKind, number> {
   const counts = emptyActivityCounts()
-  for (const row of rows) counts[activityKind(row)]++
+  for (const row of rows) {
+    counts[activityKind(row)]++
+  }
   return counts
 }
 

@@ -104,7 +104,9 @@ export async function requireDeadCellFence(
       (await context.reserveModes.reserveModeCells(transaction))?.has(current.cellId) === true
         ? context.deadCellVerdict?.(current.cellId, now)
         : undefined
-    if (!verdict?.dead) throw new RelayHomeCellUnavailableError(current.cellId, cause)
+    if (!verdict?.dead) {
+      throw new RelayHomeCellUnavailableError(current.cellId, cause)
+    }
     return { cell: current, verdict }
   }
   return undefined

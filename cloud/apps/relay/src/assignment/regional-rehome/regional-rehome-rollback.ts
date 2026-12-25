@@ -131,7 +131,9 @@ async function rollBackStalledRegionalRehomes(
           throw new Error('regional_rehome_assignment_mismatch')
         }
         const leases = await lockAssignmentActivities(transaction, identity)
-        if (activityUnitsForCell(leases, sourceCellId) > 0) return false
+        if (activityUnitsForCell(leases, sourceCellId) > 0) {
+          return false
+        }
         const targetActive = leases.some(
           (lease) =>
             text(lease, 'cell_id') === targetCellId &&
@@ -139,7 +141,9 @@ async function rollBackStalledRegionalRehomes(
             !text(lease, 'activity_id').startsWith('control-pending:') &&
             integer(lease, 'expires_at') > now
         )
-        if (targetActive) return false
+        if (targetActive) {
+          return false
+        }
         await lockControlConnectionReservations(transaction, identity, 'nowait')
         const cells = await lockCellInventory(transaction, 'nowait')
         const source = cells.find((cell) => text(cell, 'cell_id') === sourceCellId)
@@ -157,7 +161,9 @@ async function rollBackStalledRegionalRehomes(
           migrationActivityId(assignmentEpoch)
         ]) {
           const lease = activityLeaseById(leases, activityId)
-          if (lease) await removeActivityLease(context, transaction, identity, lease, now)
+          if (lease) {
+            await removeActivityLease(context, transaction, identity, lease, now)
+          }
         }
         await releaseSupersededControlConnectionReservations(
           transaction,
@@ -203,10 +209,15 @@ async function rollBackStalledRegionalRehomes(
       })
       quarantine.clearFailures(attemptId)
     } catch (error) {
-      if (isDatabaseLockUnavailable(error)) inventoryBusy++
-      else quarantine.recordRegionalRehomeCandidateFailure('abort', attemptId, now, error)
+      if (isDatabaseLockUnavailable(error)) {
+        inventoryBusy++
+      } else {
+        quarantine.recordRegionalRehomeCandidateFailure('abort', attemptId, now, error)
+      }
     }
-    if (changed) aborted++
+    if (changed) {
+      aborted++
+    }
   }
   warnSweepCellInventoryBusy(input.sweep, inventoryBusy)
   return aborted

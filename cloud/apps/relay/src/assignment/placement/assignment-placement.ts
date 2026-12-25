@@ -45,7 +45,9 @@ export class AssignmentPlacement {
       lockMode,
       preferredRegion
     )
-    if (sticky && !('isolatedFrom' in sticky)) return sticky
+    if (sticky && !('isolatedFrom' in sticky)) {
+      return sticky
+    }
     let isolatedFrom = sticky?.isolatedFrom
     // Off a roll-isolated cell: the canary counts the move whichever pool takes it.
     const reservedOn = (reserved: RelayAssignment) => {
@@ -78,7 +80,9 @@ export class AssignmentPlacement {
       return reserved && reservedOn(reserved)
     }
     const booked = step5.placeFresh ? await bookReserve(step5.placeFresh) : null
-    if (booked) return booked
+    if (booked) {
+      return booked
+    }
     // Serialize placement’s global inventory section locally so bursts do not become NOWAIT storms.
     const placeOnDatabase = async (keepRegion: boolean) =>
       await this.serializeAssignment(
@@ -116,7 +120,9 @@ export class AssignmentPlacement {
     try {
       return await placeOnDatabase(true)
     } catch (error) {
-      if (!(error instanceof AssignmentRegionFull)) throw error
+      if (!(error instanceof AssignmentRegionFull)) {
+        throw error
+      }
       isolatedFrom ??= error.isolatedSource
     }
     return (await bookReserve(regionReserve)) ?? (await placeOrSpill(true))

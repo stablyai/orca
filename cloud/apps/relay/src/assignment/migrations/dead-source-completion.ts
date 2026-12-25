@@ -93,7 +93,9 @@ async function completeEvacuationFromDeadSourceOnce(
         [identity.userId, identity.relayHostId, input.assignmentEpoch]
       )
     )[0]
-    if (!row) throw new Error('migration_not_found')
+    if (!row) {
+      throw new Error('migration_not_found')
+    }
     assertMigrationPair(row, input.sourceCellId, input.targetCellId)
     if (optionalInteger(row, 'completed_at') !== undefined) {
       return deadSourceCompletionResult(row, false)

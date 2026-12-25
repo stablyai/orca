@@ -149,8 +149,12 @@ export async function lockCellRows(
 }
 
 function cellInventoryLockOptions(mode: CellInventoryLockMode): RelayLockOptions {
-  if (mode === 'nowait') return { failIfUnavailable: true, measureHoldMs: true }
-  if (mode === 'pool-default') return { measureHoldMs: true }
+  if (mode === 'nowait') {
+    return { failIfUnavailable: true, measureHoldMs: true }
+  }
+  if (mode === 'pool-default') {
+    return { measureHoldMs: true }
+  }
   return { lockTimeoutMs: CELL_INVENTORY_LOCK_TIMEOUT_MS, measureHoldMs: true }
 }
 
@@ -163,7 +167,9 @@ export async function withAssignmentLockRetry<T>(
     try {
       return await operation(inventoryFirst)
     } catch (error) {
-      if (!isDatabaseLockUnavailable(error) || Date.now() >= deadline) throw error
+      if (!isDatabaseLockUnavailable(error) || Date.now() >= deadline) {
+        throw error
+      }
       inventoryFirst = true
     }
     // The retry joins the cell queue without holding later legacy-cycle locks.
@@ -188,6 +194,8 @@ export function isDatabaseLockTimeout(error: unknown): boolean {
 
 // NOWAIT skips re-derive from durable state next tick; log one contention summary, never sweep failure or quarantine.
 export function warnSweepCellInventoryBusy(sweep: string, skipped: number): void {
-  if (skipped === 0) return
+  if (skipped === 0) {
+    return
+  }
   console.warn(JSON.stringify({ event: 'orca_relay_sweep_cell_inventory_busy', sweep, skipped }))
 }

@@ -91,10 +91,14 @@ export async function abortExpiredEvacuations(context: AssignmentStoreContext): 
             ]
           )
         )[0]
-        if (!row) return false
+        if (!row) {
+          return false
+        }
         const targetCellId = text(row, 'target_cell_id')
         const activityLeases = await lockAssignmentActivities(transaction, identity)
-        if (!assignment) throw new Error('migration_assignment_missing')
+        if (!assignment) {
+          throw new Error('migration_assignment_missing')
+        }
         const currentAssignmentEpoch = integer(assignment, 'assignment_epoch')
         const assignmentEpochMatches =
           text(assignment, 'cell_id') === targetCellId && currentAssignmentEpoch === assignmentEpoch
@@ -114,7 +118,9 @@ export async function abortExpiredEvacuations(context: AssignmentStoreContext): 
             text(lease, 'activity_kind') === 'control' &&
             text(lease, 'activity_id') !== pendingControlActivityId(assignmentEpoch)
         )
-        if (targetGrantIsFresh) return false
+        if (targetGrantIsFresh) {
+          return false
+        }
         if (targetIsActive && assignmentEpochMatches) {
           // A committed target control is stronger evidence than a failed follow-up
           // write; repair the marker instead of rolling a live desktop backward.
@@ -214,13 +220,17 @@ export async function abortExpiredEvacuations(context: AssignmentStoreContext): 
             text(sourceAdmission, 'admission_state') === 'general' &&
             (await cellIsLive(context, transaction, sourceCellId, now)))
         const rollbackToSource = rollbackReason && regionalRollbackSourceAvailable
-        if (!retireOnTarget && !rollbackToSource) return false
+        if (!retireOnTarget && !rollbackToSource) {
+          return false
+        }
         for (const activityId of [
           pendingControlActivityId(assignmentEpoch),
           migrationActivityId(assignmentEpoch)
         ]) {
           const lease = activityLeaseById(activityLeases, activityId)
-          if (lease) await removeActivityLease(context, transaction, identity, lease, now)
+          if (lease) {
+            await removeActivityLease(context, transaction, identity, lease, now)
+          }
         }
         await releaseSupersededControlConnectionReservations(
           transaction,
@@ -266,11 +276,15 @@ export async function abortExpiredEvacuations(context: AssignmentStoreContext): 
       .catch((error: unknown): boolean => {
         // Expiry is durable; another director settling this row is not a failure.
         // Invariant failures remain fatal so operators see corrupt migration state.
-        if (!isDatabaseLockUnavailable(error)) throw error
+        if (!isDatabaseLockUnavailable(error)) {
+          throw error
+        }
         inventoryBusy++
         return false
       })
-    if (didAbort) aborted++
+    if (didAbort) {
+      aborted++
+    }
   }
   warnSweepCellInventoryBusy('abort-expired-evacuations', inventoryBusy)
   return aborted

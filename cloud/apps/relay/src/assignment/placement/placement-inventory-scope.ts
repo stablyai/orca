@@ -63,7 +63,9 @@ export async function lockIsolatedReplacementCells(
   tier: IsolatedReplacementTier,
   mode: CellInventoryLockMode
 ): Promise<SqlRow[]> {
-  if (sourceCellId === undefined) throw new AssignmentInventoryScopeChanged()
+  if (sourceCellId === undefined) {
+    throw new AssignmentInventoryScopeChanged()
+  }
   const sourceRegion = await cellRegion(database, sourceCellId)
   const candidates = await database.query(
     `SELECT admission.cell_id FROM relay_cell_admission admission

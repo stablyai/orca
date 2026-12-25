@@ -208,7 +208,9 @@ export async function disableRegionalRehomeForSafety(
     [now]
   )
   // Return disable reason for logging after commit; inspection alone shows only enabled=false, and rolled-back decisions must not log.
-  if (disabled.length === 0) return null
+  if (disabled.length === 0) {
+    return null
+  }
   return {
     event: 'orca_relay_regional_rehome_safety_disabled',
     reason,
@@ -261,7 +263,9 @@ async function incrementRegionalRehomeWorkerFailure(
        WHERE worker_id = 'global'`,
     [failures, spent ? now + 5 * 60_000 : 0, now]
   )
-  if (!spent) return null
+  if (!spent) {
+    return null
+  }
   const disabled = await transaction.query(
     `UPDATE relay_region_rehome_control
        SET generation = generation + 1, enabled = 0, updated_at = ?
@@ -271,7 +275,9 @@ async function incrementRegionalRehomeWorkerFailure(
   )
   // The disable is otherwise invisible: inspection only shows enabled=false and
   // nothing records that the failure budget, not an operator, turned it off.
-  if (disabled.length === 0) return null
+  if (disabled.length === 0) {
+    return null
+  }
   return {
     event: 'orca_relay_regional_rehome_failure_budget_disabled',
     controlGeneration: integer(disabled[0]!, 'generation'),

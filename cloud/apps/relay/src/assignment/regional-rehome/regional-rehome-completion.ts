@@ -68,7 +68,9 @@ export async function completeReadyRegionalRehomes(
         integer(candidate, 'assignment_epoch'),
         now
       )
-      if (changed) completed++
+      if (changed) {
+        completed++
+      }
       quarantine.clearFailures(attemptId)
     } catch (error) {
       if (isDatabaseLockUnavailable(error)) {
@@ -127,7 +129,9 @@ async function completeRegionalRehomeCandidate(
       throw new Error('regional_rehome_assignment_mismatch')
     }
     const leases = await lockAssignmentActivities(transaction, identity)
-    if (activityUnitsForCell(leases, sourceCellId) !== 0) return false
+    if (activityUnitsForCell(leases, sourceCellId) !== 0) {
+      return false
+    }
     await repairAssignmentActivityCounts(
       transaction,
       identity,
@@ -166,7 +170,9 @@ async function completeRegionalRehomeCandidate(
         integer(lease, 'expires_at') > now &&
         integer(lease, 'updated_at') >= integer(targetRuntime, 'started_at')
     )
-    if (!targetActive) return false
+    if (!targetActive) {
+      return false
+    }
     const migrationLease = activityLeaseById(leases, migrationActivityId(assignmentEpoch))
     if (migrationLease) {
       await removeActivityLease(context, transaction, identity, migrationLease, now)
@@ -220,7 +226,9 @@ async function repairAssignmentActivityCounts(
     ]
   )
   const repaired = await assignmentRow(transaction, identity)
-  if (!repaired) throw new Error('regional_rehome_assignment_mismatch')
+  if (!repaired) {
+    throw new Error('regional_rehome_assignment_mismatch')
+  }
   assertAssignmentActivityAccounting(repaired, leases, migrationRow)
   noteRegionalRehomeActivityCountsRepaired(attemptId)
 }

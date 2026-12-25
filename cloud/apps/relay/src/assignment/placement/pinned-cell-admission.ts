@@ -67,7 +67,9 @@ export async function pinnedCellAdmission(
     )
   )[0]
   // Unknown admission must retain the pin; never throw from the per-dial sticky reader that authorizes moves.
-  if (!row || !isCellAdmissionState(row['admission_state'])) return undefined
+  if (!row || !isCellAdmissionState(row['admission_state'])) {
+    return undefined
+  }
   return {
     state: row['admission_state'],
     rollIsolatedAt: optionalInteger(row, 'roll_isolated_at')
@@ -130,10 +132,16 @@ export async function incumbentCellIsolatedForRoll(
   // Placement's map answers the common "not parked at all" case for free; the
   // stamp itself is only on the row, so a migration-only incumbent still pays
   // the single-row read.
-  if (admission && admission.get(cellId) !== ROLL_ISOLATED_ADMISSION) return false
+  if (admission && admission.get(cellId) !== ROLL_ISOLATED_ADMISSION) {
+    return false
+  }
   const pinned = pinnedAdmission ?? (await pinnedCellAdmission(database, cellId))
-  if (!rollIsolationIsCurrent(pinned, now)) return false
-  if (integer(existing, 'migration_leases') > 0) return false
+  if (!rollIsolationIsCurrent(pinned, now)) {
+    return false
+  }
+  if (integer(existing, 'migration_leases') > 0) {
+    return false
+  }
   // Durable migration owns both epochs beyond the 15-minute counter lease; counter-only checks could move a stalled migration’s host.
   const open = (
     await database.query(

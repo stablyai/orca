@@ -50,8 +50,12 @@ export class RegionalRehomeQuarantine {
   quarantinedRegionalRehomeAttemptIds(now: number): string[] {
     const excluded: string[] = []
     for (const [attemptId, entry] of this.regionalRehomeCandidateQuarantine) {
-      if (entry.until > now) excluded.push(attemptId)
-      if (excluded.length >= REGIONAL_REHOME_QUARANTINE_EXCLUSION_LIMIT) break
+      if (entry.until > now) {
+        excluded.push(attemptId)
+      }
+      if (excluded.length >= REGIONAL_REHOME_QUARANTINE_EXCLUSION_LIMIT) {
+        break
+      }
     }
     return excluded
   }

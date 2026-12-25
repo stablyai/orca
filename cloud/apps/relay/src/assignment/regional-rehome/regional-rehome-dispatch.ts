@@ -69,8 +69,12 @@ export class RegionalRehomeDispatch {
       this.regionalRehomePollTelemetry.record({ now, gate, candidates: 0 })
       return []
     }
-    if (!processSafety) return gated('process-safety-unavailable')
-    if (this.regionalRehomeCohortPercent === 0) return gated('cohort-zero')
+    if (!processSafety) {
+      return gated('process-safety-unavailable')
+    }
+    if (this.regionalRehomeCohortPercent === 0) {
+      return gated('cohort-zero')
+    }
     const control = (
       await this.context.database.query(
         `SELECT enabled, not_before, preference_max_age_ms, host_cooldown_ms
@@ -109,12 +113,15 @@ export class RegionalRehomeDispatch {
         'sql_failures',
         fleetSafety
       )
-      if (event) console.warn(JSON.stringify({ ...event, sustainedMs: now - sqlBreach.since }))
+      if (event) {
+        console.warn(JSON.stringify({ ...event, sustainedMs: now - sqlBreach.since }))
+      }
       this.regionalRehomeSqlFailuresBreach = null
       return gated('fleet-safety')
     }
-    if (regionalRehomeFleetSafetyFailure(processSafety, fleetSafety, now))
+    if (regionalRehomeFleetSafetyFailure(processSafety, fleetSafety, now)) {
       return gated('fleet-safety')
+    }
     const startedAt = performance.now()
     const selection = await selectIdleRegionalRehomes({
       database: this.context.database,
@@ -138,7 +145,9 @@ export class RegionalRehomeDispatch {
     })
     // Neither side of an idle rehome may be a reserve-mode cell: the commit moves rows here.
     const reserveCells = await this.context.reserveModes.reserveModeCells()
-    if (reserveCells === null) return []
+    if (reserveCells === null) {
+      return []
+    }
     // Nor the relay edge: its hosts' data lives there and comes back only through the assign path.
     return selection.candidates.filter(
       (candidate) =>
@@ -155,8 +164,12 @@ export class RegionalRehomeDispatch {
     cohortPercent = this.regionalRehomeCohortPercent
   ): Promise<IdleRegionalRehomeCommit> {
     const prior = await reconcileIdleRegionalRehome(this.context, request)
-    if (prior !== 'not-committed') return { outcome: prior }
-    if (!processSafety) return { outcome: 'deferred', reason: 'director-safety-stale' }
+    if (prior !== 'not-committed') {
+      return { outcome: prior }
+    }
+    if (!processSafety) {
+      return { outcome: 'deferred', reason: 'director-safety-stale' }
+    }
     if (!Number.isInteger(cohortPercent) || cohortPercent <= 0 || cohortPercent > 100) {
       return { outcome: 'deferred', reason: 'cohort-closed' }
     }
@@ -258,7 +271,9 @@ export class RegionalRehomeDispatch {
         return { outcome: 'committed' }
       })
       .catch((error: unknown): IdleRegionalRehomeCommit => {
-        if (!(error instanceof RegionalRehomeTargetDeferred)) throw error
+        if (!(error instanceof RegionalRehomeTargetDeferred)) {
+          throw error
+        }
         // Rolled back whole: no attempt, migration or reservation survives, so the
         // outcome report never sees it and the director moves to its next candidate.
         console.warn(
@@ -271,7 +286,9 @@ export class RegionalRehomeDispatch {
         )
         return { outcome: 'deferred', reason: 'candidate-ineligible' }
       })
-    if (safetyDisable) console.warn(JSON.stringify(safetyDisable))
+    if (safetyDisable) {
+      console.warn(JSON.stringify(safetyDisable))
+    }
     return result
   }
 

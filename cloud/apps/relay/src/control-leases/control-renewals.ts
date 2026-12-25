@@ -43,7 +43,9 @@ export class ControlRenewals {
     let outcome: ControlRenewalOutcome = 'database_error'
     try {
       outcome = await renewOneControlActivity(this.context, { identity, ...input }, now)
-      if (outcome !== 'renewed') throw new Error(outcome)
+      if (outcome !== 'renewed') {
+        throw new Error(outcome)
+      }
     } catch (error) {
       outcome = controlRenewalOutcomeOfError(error)
       throw error
@@ -63,12 +65,17 @@ export class ControlRenewals {
     const accepted: (ControlRenewalRequest & { index: number })[] = []
     for (const [index, row] of rows.entries()) {
       const rejection = controlRenewalRejection(row, now)
-      if (rejection) outcomes[index] = rejection
-      else accepted.push({ ...row, index })
+      if (rejection) {
+        outcomes[index] = rejection
+      } else {
+        accepted.push({ ...row, index })
+      }
     }
     const startedAt = performance.now()
     try {
-      if (accepted.length === 0) return outcomes
+      if (accepted.length === 0) {
+        return outcomes
+      }
       let results: ControlRenewalOutcome[]
       try {
         results = await executeControlRenewals(this.context, accepted, now)
@@ -79,13 +86,17 @@ export class ControlRenewals {
         }
         results = accepted.map(() => 'database_error')
       }
-      for (const [position, row] of accepted.entries()) outcomes[row.index] = results[position]!
+      for (const [position, row] of accepted.entries()) {
+        outcomes[row.index] = results[position]!
+      }
       return outcomes
     } finally {
       // Every path, so a rethrown lone renewal and an all-invalid batch are
       // counted the same as a batch that reached PostgreSQL.
       const durationMs = performance.now() - startedAt
-      for (const outcome of outcomes) this.recordControlRenewal?.(durationMs, outcome)
+      for (const outcome of outcomes) {
+        this.recordControlRenewal?.(durationMs, outcome)
+      }
     }
   }
 }
@@ -95,7 +106,9 @@ async function executeControlRenewals(
   rows: readonly ControlRenewalRequest[],
   now: number
 ): Promise<ControlRenewalOutcome[]> {
-  if (rows.length === 1) return [await renewOneControlActivity(context, rows[0]!, now, 'priority')]
+  if (rows.length === 1) {
+    return [await renewOneControlActivity(context, rows[0]!, now, 'priority')]
+  }
   if (context.database.dialect !== 'postgres') {
     // Correctness over throughput: the SQLite writer is serialized anyway, and
     // this is the dialect the unit suites run on.
@@ -112,7 +125,9 @@ async function executeControlRenewals(
       ),
       ordered.length
     )
-    for (const [position, row] of ordered.entries()) outcomes[row.index] = parsed[position]!
+    for (const [position, row] of ordered.entries()) {
+      outcomes[row.index] = parsed[position]!
+    }
     return outcomes
   } catch (error) {
     // One contended host can fail the batch; fall back to per-host writes so other leases still renew.
@@ -186,7 +201,9 @@ async function renewOneControlActivity(
     return await renewTransactionalControlActivity(context, row.identity, row, now)
   } catch (error) {
     const message = String((error as { message?: unknown }).message)
-    if (!CONTROL_RENEWAL_STATEMENT_OUTCOMES.has(message as ControlRenewalOutcome)) throw error
+    if (!CONTROL_RENEWAL_STATEMENT_OUTCOMES.has(message as ControlRenewalOutcome)) {
+      throw error
+    }
     return message as ControlRenewalOutcome
   }
 }
@@ -200,7 +217,9 @@ async function renewTransactionalControlActivity(
   // Bypass the process queue so a network-stalled activity call cannot suppress renewal.
   await context.database.transaction(async (transaction) => {
     const assignment = await assignmentRow(transaction, identity)
-    if (!assignment) throw new Error('assignment_not_found')
+    if (!assignment) {
+      throw new Error('assignment_not_found')
+    }
     const assignmentCellId = text(assignment, 'cell_id')
     if (input.cellId !== assignmentCellId) {
       const migration = (
@@ -219,7 +238,9 @@ async function renewTransactionalControlActivity(
           ]
         )
       )[0]
-      if (!migration) throw new Error('activity_cell_not_authoritative')
+      if (!migration) {
+        throw new Error('activity_cell_not_authoritative')
+      }
     }
     const lease = (
       await transaction.queryLocked(
@@ -228,7 +249,9 @@ async function renewTransactionalControlActivity(
         [identity.userId, identity.relayHostId, input.activityId]
       )
     )[0]
-    if (!lease) throw new Error('control_activity_not_found')
+    if (!lease) {
+      throw new Error('control_activity_not_found')
+    }
     if (text(lease, 'activity_kind') !== 'control' || text(lease, 'cell_id') !== input.cellId) {
       throw new Error('control_activity_moved')
     }

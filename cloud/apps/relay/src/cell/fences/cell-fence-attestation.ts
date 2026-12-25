@@ -26,8 +26,12 @@ export async function attestCellFenceAttempt(
       const cell = (
         await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [input.cellId])
       )[0]
-      if (!cell) throw new Error('cell_not_found')
-      if (integer(cell, 'enabled') !== 0) throw new Error('cell_fence_admission_enabled')
+      if (!cell) {
+        throw new Error('cell_not_found')
+      }
+      if (integer(cell, 'enabled') !== 0) {
+        throw new Error('cell_fence_admission_enabled')
+      }
       const runtime = (
         await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [
           input.cellId
@@ -71,8 +75,12 @@ export async function attestCellFenceAttempt(
     const cell = (
       await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [input.cellId])
     )[0]
-    if (!cell) throw new Error('cell_not_found')
-    if (integer(cell, 'enabled') !== 0) throw new Error('cell_fence_admission_enabled')
+    if (!cell) {
+      throw new Error('cell_not_found')
+    }
+    if (integer(cell, 'enabled') !== 0) {
+      throw new Error('cell_fence_admission_enabled')
+    }
     const runtime = (
       await transaction.queryLocked(`SELECT * FROM relay_cell_runtime WHERE cell_id = ?`, [
         input.cellId

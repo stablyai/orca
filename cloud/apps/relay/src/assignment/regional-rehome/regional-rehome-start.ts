@@ -234,7 +234,9 @@ export async function startRegionalRehomeCandidate(
       safetyRows
     }
   )
-  if (!targetCandidates) return null
+  if (!targetCandidates) {
+    return null
+  }
   const sourceRequestUnits = activityUnitsForCell(activityLeases, input.sourceCellId)
   const targetReservedUnits = sourceRequestUnits + 1
   const target = targetCandidates.find(

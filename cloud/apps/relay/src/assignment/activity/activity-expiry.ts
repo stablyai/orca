@@ -22,7 +22,9 @@ export async function releaseExpiredActivityLeases(
   context: AssignmentStoreContext
 ): Promise<number> {
   const reserveCells = await context.reserveModes.reserveModeCells()
-  if (reserveCells === null) return 0
+  if (reserveCells === null) {
+    return 0
+  }
   const now = context.now()
   await context.database.query(
     `UPDATE relay_control_connection_reservations
@@ -82,7 +84,9 @@ export async function releaseExpiredActivityLeases(
         await assignmentRow(transaction, identity, true)
         const activityLeases = await lockAssignmentActivities(transaction, identity, true)
         const lease = activityLeaseById(activityLeases, text(candidate, 'activity_id'))
-        if (!lease || integer(lease, 'expires_at') > now) return false
+        if (!lease || integer(lease, 'expires_at') > now) {
+          return false
+        }
         await lockCellInventory(transaction, 'nowait')
         await removeActivityLease(context, transaction, identity, lease, now)
         return true
@@ -90,17 +94,23 @@ export async function releaseExpiredActivityLeases(
     } catch (error) {
       // Released cell images can still hold their legacy cell-first lock;
       // expiry is durable, so a later maintenance sweep can safely retry it.
-      if (isDatabaseLockUnavailable(error)) continue
+      if (isDatabaseLockUnavailable(error)) {
+        continue
+      }
       throw error
     }
-    if (didRelease) released++
+    if (didRelease) {
+      released++
+    }
   }
   return released
 }
 
 export async function releaseExpiredActivity(context: AssignmentStoreContext): Promise<number> {
   const reserveCells = await context.reserveModes.reserveModeCells()
-  if (reserveCells === null) return 0
+  if (reserveCells === null) {
+    return 0
+  }
   const now = context.now()
   try {
     return await context.database.transaction(async (transaction) => {
@@ -139,7 +149,9 @@ export async function releaseExpiredActivity(context: AssignmentStoreContext): P
         [now, ...reserveCells],
         { failIfUnavailable: true }
       )
-      if (expired.length > 0) await lockCellInventory(transaction, 'nowait')
+      if (expired.length > 0) {
+        await lockCellInventory(transaction, 'nowait')
+      }
       for (const row of expired) {
         await adjustCellReservation(context, transaction, text(row, 'cell_id'), -requestUnits(row))
         await transaction.query(
@@ -155,7 +167,9 @@ export async function releaseExpiredActivity(context: AssignmentStoreContext): P
   } catch (error) {
     // Aggregate expiry is reconstructible from durable leases; never wait
     // long enough to form a mixed-version cell/assignment lock cycle.
-    if (isDatabaseLockUnavailable(error)) return 0
+    if (isDatabaseLockUnavailable(error)) {
+      return 0
+    }
     throw error
   }
 }

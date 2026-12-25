@@ -37,7 +37,9 @@ export async function changeActivity(
           [identity.userId, identity.relayHostId]
         )
       )[0]
-      if (!row) return
+      if (!row) {
+        return
+      }
       const before = integer(row, column)
       const after = Math.max(0, before + delta)
       await transaction.query(
@@ -73,7 +75,9 @@ export async function acquireActivity(
     const now = context.now()
     await context.database.transaction(async (transaction) => {
       const assignment = await assignmentRow(transaction, identity)
-      if (!assignment) throw new Error('assignment_not_found')
+      if (!assignment) {
+        throw new Error('assignment_not_found')
+      }
       const assignmentCellId = text(assignment, 'cell_id')
       if (input.cellId !== assignmentCellId) {
         // Origin controls may renew work only while the exact forward
@@ -94,7 +98,9 @@ export async function acquireActivity(
             ]
           )
         )[0]
-        if (!migration) throw new Error('activity_cell_not_authoritative')
+        if (!migration) {
+          throw new Error('activity_cell_not_authoritative')
+        }
       }
       const activityLeases = await lockAssignmentActivities(transaction, identity)
       const existing = activityLeaseById(activityLeases, input.activityId)
@@ -159,7 +165,9 @@ export async function releaseActivity(
       await assignmentRow(transaction, identity)
       const activityLeases = await lockAssignmentActivities(transaction, identity)
       const existing = activityLeaseById(activityLeases, activityId)
-      if (!existing) return false
+      if (!existing) {
+        return false
+      }
       await transaction.query(
         `DELETE FROM relay_assignment_activity_leases
            WHERE user_id = ? AND relay_host_id = ? AND activity_id = ?`,

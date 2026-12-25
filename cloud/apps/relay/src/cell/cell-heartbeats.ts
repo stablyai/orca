@@ -44,8 +44,12 @@ export async function recordCellHeartbeat(
     const configured = (
       await transaction.queryLocked(`SELECT * FROM relay_cells WHERE cell_id = ?`, [input.cellId])
     )[0]
-    if (!configured) throw new Error('cell_not_found')
-    if (text(configured, 'cell_url') !== input.cellUrl) throw new Error('cell_origin_mismatch')
+    if (!configured) {
+      throw new Error('cell_not_found')
+    }
+    if (text(configured, 'cell_url') !== input.cellUrl) {
+      throw new Error('cell_origin_mismatch')
+    }
     if ((await cellRegion(transaction, input.cellId)) !== (input.region ?? RELAY_DEFAULT_REGION)) {
       throw new Error('cell_region_mismatch')
     }

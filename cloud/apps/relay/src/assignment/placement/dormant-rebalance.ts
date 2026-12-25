@@ -28,11 +28,16 @@ export async function rebalanceDormant(
   await context.reserveModes.reserveModeCells()
   return await context.database.transaction(async (transaction) => {
     const assignment = await assignmentRow(transaction, identity)
-    if (!assignment) throw new Error('assignment_not_found')
-    if (!mayNormallyReassign(assignmentActivity(assignment), now))
+    if (!assignment) {
+      throw new Error('assignment_not_found')
+    }
+    if (!mayNormallyReassign(assignmentActivity(assignment), now)) {
       throw new Error('assignment_active')
+    }
     const sourceCellId = text(assignment, 'cell_id')
-    if (sourceCellId === targetCellId) throw new Error('target_matches_source')
+    if (sourceCellId === targetCellId) {
+      throw new Error('target_matches_source')
+    }
     await context.reserveModes.refuseReserveCell(sourceCellId, transaction)
     await context.reserveModes.refuseReserveCell(targetCellId, transaction)
     await lockAssignmentActivities(transaction, identity)
@@ -42,7 +47,9 @@ export async function rebalanceDormant(
     const targetRow = cells.find(
       (row) => text(row, 'cell_id') === targetCellId && admission.get(targetCellId) === 'general'
     )
-    if (!targetRow) throw new Error('target_cell_unavailable')
+    if (!targetRow) {
+      throw new Error('target_cell_unavailable')
+    }
     if (!(await cellIsLive(context, transaction, targetCellId, now))) {
       throw new Error('target_cell_unavailable')
     }
