@@ -76,29 +76,38 @@ function picksNewLaunchModel(
   return body !== null && requiresModelTransitionRestart(next)
 }
 
-/** Loop-free while a start launches under the account `current` reads; a read that throws is no
- *  answer, so unreadable account evidence replaces nothing. In one home, the account key a start
+/** Whether a child launched under the account a start would use now. A child still starting or
+ *  closing, or an account that cannot be read, is `unknown`. In one home, the account key a start
  *  would record now tells accounts apart (agy swaps its one login there). */
-export async function launchedUnderOtherAccount(
+async function childLaunchAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined,
   authRetired?: () => boolean
-): Promise<boolean> {
+): Promise<'same' | 'other' | 'unknown'> {
   if (!child || child.phase === 'starting' || child.close) {
-    return false
+    return 'unknown'
   }
   if (authRetired?.() === true) {
-    return true
+    return 'other'
   }
-  if (child.accountHome && current) {
-    const home = await current().catch(() => null)
-    if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
-      return true
-    }
+  const home = child.accountHome && current ? await current().catch(() => null) : undefined
+  if (home && !agentSessionAccountHomesEqual(home, child.accountHome!)) {
+    return 'other'
   }
   const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
-  return key !== null && key !== child.accountKey
+  if (key !== null && key !== child.accountKey) {
+    return 'other'
+  }
+  return home || (home === undefined && key !== null) ? 'same' : 'unknown'
+}
+
+/** Loop-free while a start launches under the account `current` reads; unreadable account evidence
+ *  replaces nothing. */
+export async function launchedUnderOtherAccount(
+  ...reads: Parameters<typeof childLaunchAccount>
+): Promise<boolean> {
+  return (await childLaunchAccount(...reads)) === 'other'
 }
 
 /** The bot's tools changed since this child launched; a start reads them again. */
@@ -140,7 +149,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchCliOutdated?: () => Promise<boolean>
     /** The chat's own account pick made since the last send; a picked account replaces the agent
      *  even while it owes work, so no prompt after the pick runs on the old account. It stays
-     *  pending until no agent runs on the old account. */
+     *  pending until the agent is known to run on the picked account. */
     accountRepick?: { pending: () => boolean; settle: () => void }
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -236,7 +245,17 @@ export async function retireOutgrownStructuredAgentSessionChild(
           deps.launchAccountKey,
           deps.launchAuthRetired
         ))))
-  if (repicked && !repickApplies) {
+  // Only proof settles it: a reattached child still starting may turn out to run on the old account.
+  if (
+    repicked &&
+    !repickApplies &&
+    (await childLaunchAccount(
+      session.child,
+      deps.launchAccountHome,
+      deps.launchAccountKey,
+      deps.launchAuthRetired
+    )) === 'same'
+  ) {
     deps.accountRepick?.settle()
   }
   if (reason === null) {
