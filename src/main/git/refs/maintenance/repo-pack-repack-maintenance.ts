@@ -14,7 +14,7 @@ import {
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
-import type { PackRepackFacts } from './repo-pack-repack-policy'
+import { isMissingObjectError, type PackRepackFacts } from './repo-pack-repack-policy'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
@@ -310,6 +310,6 @@ export async function repackRepoPacks(
       return outcome('deferred')
     }
     span.setAttribute('git.pack_repack_error', String(error))
-    return outcome('failed')
+    return isMissingObjectError(error) ? blocked('failed', 'missing_object') : outcome('failed')
   }
 }

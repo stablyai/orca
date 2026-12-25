@@ -21,7 +21,9 @@ export const gitPackRepackSchema = lazyZodSchema(() =>
         'deferred',
         'failed'
       ]),
-      blocked_by: z.enum(['shallow', 'maintenance_lock', 'gc_pid', 'other']).optional(),
+      blocked_by: z
+        .enum(['shallow', 'maintenance_lock', 'gc_pid', 'missing_object', 'other'])
+        .optional(),
       shallow: z.boolean().optional(),
       partial_clone: z.boolean().optional(),
       shallow_repack_enabled: z.boolean(),

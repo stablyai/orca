@@ -2,11 +2,20 @@ import type { PackRepackMaintenanceOutcome } from '../../../../shared/git/mainte
 
 /** What one attempt learned about the repo, for telemetry. */
 export type PackRepackFacts = {
-  blockedBy?: 'shallow' | 'maintenance_lock' | 'gc_pid'
+  blockedBy?: 'shallow' | 'maintenance_lock' | 'gc_pid' | 'missing_object'
   shallow?: boolean
   partialClone?: boolean
   packsBefore?: number
   packsAfter?: number
+}
+
+/** Git stops when a branch needs an object the clone lacks; Orca never downloads it during a repack. */
+export function isMissingObjectError(error: unknown): boolean {
+  return /bad (?:tree|blob|commit) object|missing (?:tree|blob|commit)|could not parse object|unable to read (?:tree|[0-9a-f]{40})/i.test(
+    [String(error), error instanceof Error && 'stderr' in error ? String(error.stderr) : ''].join(
+      '\n'
+    )
+  )
 }
 
 export type PackRepackAttempt = {
