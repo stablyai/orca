@@ -18,6 +18,21 @@ type IssuedHandleSource = {
   mainSurfacesRevision?: () => unknown
 }
 
+const surfaceRevisions = new WeakMap<object, object>()
+
+/** Stands in for a surfaces object: holding an old one keeps its map's undo history alive. */
+function surfacesRevision(surfaces: object | undefined): object | undefined {
+  if (!surfaces) {
+    return undefined
+  }
+  let revision = surfaceRevisions.get(surfaces)
+  if (!revision) {
+    revision = {}
+    surfaceRevisions.set(surfaces, revision)
+  }
+  return revision
+}
+
 export function readIssuedTerminalHandlesFromIdentity(
   getIdentity: () => {
     readonly leafHandles: ReadonlyMap<string, string>
@@ -30,7 +45,7 @@ export function readIssuedTerminalHandlesFromIdentity(
   },
   getLeafKey: (tabId: string, leafId: string) => string,
   runtimeId: () => string,
-  mainSurfacesRevision?: () => unknown
+  mainSurfaces: () => object | undefined
 ): AgentSenderHandleReads {
   return readIssuedTerminalHandles({
     leafHandle: (leaf) => getIdentity().leafHandles.get(getLeafKey(leaf.tabId, leaf.leafId)),
@@ -41,7 +56,7 @@ export function readIssuedTerminalHandlesFromIdentity(
     runtimeId,
     rendererGraphEpoch: () => getIdentity().rendererGraphEpoch,
     revision: () => getIdentity().revision,
-    mainSurfacesRevision
+    mainSurfacesRevision: () => surfacesRevision(mainSurfaces())
   })
 }
 
