@@ -8,6 +8,7 @@ import {
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -34,6 +35,7 @@ function pointerEnterDelayMs(hostDelayMs: number | null): number {
 type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   deps: PointerDeliveryDependencies<TWaiter>
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
   terminal: OrchestrationMailboxTerminal
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
@@ -71,6 +73,11 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   ) {
     return
   }
+  // A plain check already reads the terminal's default Dispatch, and older CLIs refuse --dispatch.
+  const isDefaultDispatch =
+    args.mailboxHandle.startsWith('dispatch:') &&
+    args.deps.mailboxOwner.resolve(args.terminal, undefined, { routeDirectMail: false }) ===
+      args.mailboxHandle
   const flight = args.state.beginFlight(ptyId)
   flight.processIncarnation = expectedTarget.processIncarnation
   flight.mailboxHandle = args.mailboxHandle
@@ -94,7 +101,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
   const pointer = formatMessagePointer(
     args.messages.length,
-    args.mailboxHandle,
+    isDefaultDispatch ? undefined : args.mailboxHandle,
     args.deps.getCliCommand(expectedTarget.terminal.handle),
     args.heldDeliveryId,
     expectedTarget.terminal.handle
@@ -123,6 +130,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.settle(ptyId, flight)
   }
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
+  args.deps.noteTypedNotice?.(ptyId, pointer)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
@@ -164,11 +172,14 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
         {
           mailboxOwner: args.deps.mailboxOwner,
           state: args.state,
+          holds: args.holds,
+          getRunningTurnStart: args.deps.getRunningTurnStart,
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
+          confirmForegroundBeforeEnter: args.deps.confirmForegroundBeforeEnter,
           isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
           canResumeDeferredEnter: args.deps.canResumeDeferredEnter,
           readTypedInputRevision: args.deps.readTypedInputRevision,

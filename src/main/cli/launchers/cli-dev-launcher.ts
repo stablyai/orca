@@ -7,6 +7,7 @@ import {
   isAbsoluteForPlatform
 } from '../command-paths/cli-install-path-format'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { INTERNAL_COMPILE_CACHE_SENTINEL } from '../../../shared/runtime/internal-compile-cache-env'
 
 export async function ensureDevLauncher(args: {
   platform: NodeJS.Platform
@@ -68,7 +69,8 @@ export function buildUnixCliLauncher(
   cliEntryPath: string,
   userDataPath: string,
   runtime: 'electron' | 'node' | 'bun-compiled' | 'bun-aot' = 'electron',
-  launcherPath?: string
+  launcherPath?: string,
+  nodeCompileCacheDir?: string
 ): string {
   if (runtime === 'bun-aot') {
     return `#!/usr/bin/env sh
@@ -82,9 +84,18 @@ exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)} --orca-internal-chi
     const bunModeLine = runtime === 'bun-compiled' ? '\nexport BUN_BE_BUN=1' : ''
     // Prevent BUN_BE_BUN interpreter mode from autoloading cwd bunfig.toml preloads or .env files.
     const bunSecurityFlags = runtime === 'bun-compiled' ? ' --config=/dev/null --no-env-file' : ''
+    // The CLI clears a cache marked internal, so an operator's own cache must stay unmarked.
+    const compileCacheLines =
+      runtime === 'node' && nodeCompileCacheDir
+        ? `
+if [ -z "\${NODE_COMPILE_CACHE:-}" ]; then
+  export NODE_COMPILE_CACHE=${quotePosixShellDoubleQuotedApostrophe(nodeCompileCacheDir)}
+  export ${INTERNAL_COMPILE_CACHE_SENTINEL}=1
+fi`
+        : ''
     return `#!/usr/bin/env sh
 set -eu
-export ORCA_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}${bunModeLine}
+export ORCA_USER_DATA_PATH=${quotePosixShellDoubleQuotedApostrophe(userDataPath)}${bunModeLine}${compileCacheLines}
 unset BUN_OPTIONS NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)}${bunSecurityFlags} ${quotePosixShellDoubleQuotedApostrophe(cliEntryPath)} "$@"
 `

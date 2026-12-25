@@ -56,11 +56,70 @@ export function effectiveAgentCliUpdateMode(
       : policy
 }
 
+/** 'on' once an unset mode means auto-update; until then, when a new user's quiet first day ends. */
+export type AgentCliAutoUpdateDefault = 'on' | { installedVersion: string; startsAt: number }
+
+type AgentCliModeSettings = {
+  checkAgentCliUpdates?: boolean
+  agentCliUpdateMode?: unknown
+  agentCliAutoUpdateDefault?: unknown
+}
+
+export const AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS = 24 * 60 * 60 * 1000
+
+/** Auto-update applies only by default: the user has not chosen a mode, here or in an older build. */
+export function isAgentCliAutoUpdateByDefault(settings?: AgentCliModeSettings | null): boolean {
+  return (
+    settings?.agentCliAutoUpdateDefault === 'on' &&
+    settings.agentCliUpdateMode === undefined &&
+    settings.checkAgentCliUpdates !== false
+  )
+}
+
+/** The unfinished first day of a new user who has not chosen a mode. */
+export function pendingAgentCliAutoUpdateDefault(settings?: AgentCliModeSettings | null) {
+  const value = settings?.agentCliAutoUpdateDefault
+  return settings?.agentCliUpdateMode === undefined &&
+    settings?.checkAgentCliUpdates !== false &&
+    typeof value === 'object' &&
+    value !== null &&
+    'installedVersion' in value &&
+    typeof value.installedVersion === 'string' &&
+    'startsAt' in value &&
+    typeof value.startsAt === 'number' &&
+    Number.isFinite(value.startsAt)
+    ? { installedVersion: value.installedVersion, startsAt: value.startsAt }
+    : undefined
+}
+
+/** The value to save next, or undefined to leave it. Open onboarding marks a new user. */
+export function nextAgentCliAutoUpdateDefault(
+  settings: AgentCliModeSettings,
+  onboardingOpen: boolean,
+  installedVersion: string,
+  now: number
+): AgentCliAutoUpdateDefault | undefined {
+  if (
+    settings.agentCliAutoUpdateDefault === 'on' ||
+    settings.agentCliUpdateMode !== undefined ||
+    settings.checkAgentCliUpdates === false
+  ) {
+    return undefined
+  }
+  const pending = pendingAgentCliAutoUpdateDefault(settings)
+  const latestStart = now + AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS
+  if (onboardingOpen) {
+    return pending ? undefined : { installedVersion, startsAt: latestStart }
+  }
+  if (!pending || pending.installedVersion !== installedVersion || now >= pending.startsAt) {
+    return 'on'
+  }
+  // A clock set back must not stretch the wait past a day.
+  return pending.startsAt > latestStart ? { ...pending, startsAt: latestStart } : undefined
+}
+
 export function resolveAgentCliUpdateMode(
-  settings?: {
-    checkAgentCliUpdates?: boolean
-    agentCliUpdateMode?: unknown
-  } | null
+  settings?: AgentCliModeSettings | null
 ): AgentCliUpdateMode {
   if (settings?.checkAgentCliUpdates === false) {
     return 'off'
@@ -69,7 +128,9 @@ export function resolveAgentCliUpdateMode(
   if (settings?.agentCliUpdateMode === 'off' && settings.checkAgentCliUpdates !== true) {
     return 'off'
   }
-  return settings?.agentCliUpdateMode === 'auto' ? 'auto' : 'remind'
+  return settings?.agentCliUpdateMode === 'auto' || isAgentCliAutoUpdateByDefault(settings)
+    ? 'auto'
+    : 'remind'
 }
 
 export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {

@@ -21,6 +21,7 @@ import {
   SshConnectionReconnector,
   type SshConnectionReconnectHost
 } from './reconnect/ssh-connection-reconnect'
+import type { KeyboardInteractiveSession } from '../authentication/ssh-keyboard-interactive'
 import type { HostKeyTrustSources } from '../host-keys/ssh2-host-key-verification'
 
 /** The sign-in a connection holds in memory, handed to the connection that replaces it. */
@@ -64,7 +65,10 @@ export abstract class SshConnectionBase {
   protected keyboardInteractiveCancelled = false
   protected openCredentialPrompts = 0
   // A rejected cached password must reach the user on the next round.
-  protected keyboardInteractivePasswordState = { passwordAutoAnswered: false }
+  protected keyboardInteractivePasswordState: KeyboardInteractiveSession['state'] = {
+    passwordAutoAnswered: false,
+    unprovenNewPassword: null
+  }
   protected hostKeyFingerprint: string | undefined
   protected connectGeneration = 0
 
@@ -164,7 +168,10 @@ export abstract class SshConnectionBase {
       return true
     }
     const retrying = this.state.status === 'connecting' || this.state.status === 'reconnecting'
-    return retrying && !this.signInVerified && this.hasCachedCredential()
+    const answered =
+      this.hasCachedCredential() ||
+      this.keyboardInteractivePasswordState.unprovenNewPassword !== null
+    return retrying && !this.signInVerified && answered
   }
 
   /** Null unless the host accepted it, so a wrong password is asked for again, not replayed. */

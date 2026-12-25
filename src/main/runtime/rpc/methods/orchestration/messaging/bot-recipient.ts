@@ -6,17 +6,20 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
-import type { BotActingTurn, BotRequestConversation } from '../../../../../bots/bot-request-asker'
-import { withCarriedAskers } from '../../../../../bots/bot-request-askers-of'
+import type {
+  BotActingTurn,
+  BotRequestConversation
+} from '../../../../../bots/access/bot-request-asker'
+import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers-of'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
   type BotRequestRefusal
-} from '../../../../../bots/bot-request-policy'
+} from '../../../../../bots/requests/bot-request-policy'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -124,6 +127,8 @@ export type ActingSender = {
   triggeredBy?: AutomationTriggeredBy | null
   /** A bot's worker's Dispatch: it acts for its conversation's record, not another asker's newer turn. */
   worker?: string
+  /** The sender has neither an identified chat session nor a worker Dispatch. */
+  sessionless?: true
   /** The sending worker's own Dispatch, whoever started it. */
   dispatchId?: string
 }
@@ -262,7 +267,7 @@ async function readOwnActingSender(
     }
   }
   if (!callerSessionId) {
-    return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null }
+    return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null, sessionless: true }
   }
   const bot = botOfSession(runtime.bots, callerSessionId)
   const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)

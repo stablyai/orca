@@ -1,5 +1,5 @@
 import { NotchRemoteSessions } from './notch-remote-sessions'
-import { app, type Event } from 'electron'
+import { app, type BrowserWindow, type Event } from 'electron'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { mainProcessState as state } from '../startup/main-process-state'
 import { mainWindow } from '../window/app-window-registry'
@@ -26,7 +26,7 @@ let remoteSessions: NotchRemoteSessions | null = null
 let pendingReveal: NotchFocusPaneRequest | null = null
 let readyRendererId: number | null = null
 
-export function clearNotchViewedPanes(): void {
+function clearNotchViewedPanes(): void {
   service?.setViewedPanes([])
   const window = mainWindow()
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -34,9 +34,16 @@ export function clearNotchViewedPanes(): void {
   }
 }
 
-export function resetNotchRevealReadiness(): void {
+function resetNotchRevealReadiness(): void {
   readyRendererId = null
   service?.setViewedPanes([])
+}
+
+export function trackNotchMainWindow(window: BrowserWindow): void {
+  window.webContents.on('did-start-loading', resetNotchRevealReadiness)
+  window.on('hide', clearNotchViewedPanes)
+  window.on('minimize', clearNotchViewedPanes)
+  window.on('closed', clearNotchViewedPanes)
 }
 
 function deliverPendingReveal(): void {
