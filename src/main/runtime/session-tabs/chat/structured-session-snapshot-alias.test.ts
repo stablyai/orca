@@ -84,9 +84,13 @@ function createRuntime(
   const runtime = new OrcaRuntimeService({
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
     getRepos: () => [repo],
-    getMobileClientTabSelections: () => initialPersistedSelections,
-    setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
-      onPersistSelections?.(next)
+    parts: {
+      mobileTabSelections: {
+        getMobileClientTabSelections: () => initialPersistedSelections,
+        setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
+          onPersistSelections?.(next)
+      }
+    }
   } as never)
   runtime.attachWindow(1)
   return runtime

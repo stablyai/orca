@@ -1,7 +1,7 @@
 // Pi's terminal: an extension Orca loads with it registers the host list's servers for that run.
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/bot-tools-pi'
+import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/tools/bot-tools-pi'
 import {
   getDefaultPiAgentDir,
   ORCA_MANAGED_EXTENSION_MARKER,

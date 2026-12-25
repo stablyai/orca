@@ -59,6 +59,7 @@ import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
+import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -95,6 +96,8 @@ const unsavedEditsKeeper =
       cutover
     )
 
+const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id === senderId
+
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
   setWslMoveReloadableWindows(() =>
@@ -108,14 +111,12 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveHandlers(
     () => app.getPath('userData'),
-    (senderId) => mainWindowWebContents()?.id === senderId,
+    isMainWindow,
     () => createWslMoveDriverDeps(store, runtime, 'user', 'move'),
     () => store.getSettings()
   )
-  registerWslMoveWorktreeRepairHandler(
-    store,
-    (senderId) => mainWindowWebContents()?.id === senderId
-  )
+  registerWslMoveWorktreeRepairHandler(store, isMainWindow)
+  registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
   registerWslMoveOrchestrator(store, (hostConnect) =>
     createWslMoveDriverDeps(store, runtime, hostConnect, 'move')
   )
@@ -178,7 +179,7 @@ export function createWslMoveDriverDeps(
         }
       : {}),
     scrollbackBytes: async (tabId, leafId) =>
-      (await store.statTerminalScrollbackSnapshotSize(
+      (await store.parts.sessions.statTerminalScrollbackSnapshotSize(
         makeTerminalScrollbackSnapshotRef(tabId, leafId)
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
@@ -279,7 +280,7 @@ export function createWslMoveDriverDeps(
           )
         )
     },
-    snapshots: store,
+    snapshots: store.parts.orcadSourceExport,
     sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
       readWslMoveSleptScrollbackFromHistory(
         new HistoryReader(getDaemonHistoryDir()),
