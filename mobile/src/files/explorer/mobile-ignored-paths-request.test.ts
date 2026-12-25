@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import * as z from 'zod'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { requestIgnoredPaths } from './mobile-ignored-paths-request'
+
+const checkIgnoredParams = z.object({ worktree: z.string(), paths: z.array(z.string()) })
 
 type Reply = { result: unknown } | { error: { code: string; message: string } }
 
@@ -9,7 +12,7 @@ function host(answer: (paths: string[]) => Reply) {
   return {
     calls,
     sendRequest: async (_method: string, params?: unknown): Promise<RpcResponse> => {
-      const call = params as { worktree: string; paths: string[] }
+      const call = checkIgnoredParams.parse(params)
       calls.push(call)
       const reply = answer(call.paths)
       const base = { id: '1', _meta: { runtimeId: 'r' } }
