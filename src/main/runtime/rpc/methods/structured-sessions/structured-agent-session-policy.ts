@@ -14,6 +14,11 @@ import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choi
 import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readAgentLaunchModeSettings } from '../../../../agent-launch/agent-launch-mode'
 import type { RpcContext } from '../../core'
+import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
+
+export function canEndAgentForSwitch(context: RpcContext): boolean {
+  return context.clientKind === 'runtime' && isConsentDesktop(context)
+}
 
 export function clientReadsOptionsWithoutModel(
   context: Pick<RpcContext, 'clientCapabilities' | 'clientKind'>

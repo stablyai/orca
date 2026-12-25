@@ -1,5 +1,4 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import type { ReviewedSwitch } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -77,12 +76,7 @@ export function useStructuredNativeChatSubagents({
     />
   )
   const recovery = useStructuredAgentSessionHostCapabilityState(
-    isVisible &&
-      background.isMonitoring &&
-      !isWebClientLocation() &&
-      !answersAsTeammateDevice(target)
-      ? target
-      : null,
+    isVisible && background.isMonitoring && !isWebClientLocation() ? target : null,
     AGENT_SESSION_SWITCH_RECOVERY_RUNTIME_CAPABILITY
   )
   const { children, finishedRuns } = background
