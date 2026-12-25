@@ -115,6 +115,12 @@ const MOBILE_WEB_APP_PREFIXES = [
   'src/shared/native-chat/visuals/'
 ]
 
+// The page's builder, not its content: these can break on Windows alone, so Windows packaging builds its own copy.
+const MOBILE_WEB_BUILDER_PREFIXES = [
+  'config/scripts/build/mobile-web-app/',
+  'config/scripts/mobile-web-app/mobile-web-app-'
+]
+
 function changesMobileWebApp(changedFiles) {
   return changedFiles.some((file) => matchesPrefix(file, MOBILE_WEB_APP_PREFIXES))
 }
@@ -435,6 +441,9 @@ export function classifyPrJobs(
   jobs.static_analysis = jobs.static_analysis || mainBundle
   // Page-bundle gate must bypass desktop should_run or mobile-only diffs skip the very build they change.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
+  const mobileWebBuilder =
+    forceAll || changedFiles.some((file) => isPackageInput(file, MOBILE_WEB_BUILDER_PREFIXES))
+  jobs.package_windows = jobs.package_windows || mobileWebBuilder
   return {
     should_run: shouldRun,
     // Relay contracts exercise host/cloud code; any input outside the renderer keeps them.
@@ -444,6 +453,7 @@ export function classifyPrJobs(
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     main_bundle: mainBundle,
+    mobile_web_builder: mobileWebBuilder,
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs

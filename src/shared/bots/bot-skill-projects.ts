@@ -1,4 +1,4 @@
-import type { BotAgentSkillsFolder } from './bot-package'
+import type { BotAgentSkillsFolder } from './sharing/bot-package'
 
 /** A linked project's skills as Settings shows them. */
 export type BotSkillProjectView = {

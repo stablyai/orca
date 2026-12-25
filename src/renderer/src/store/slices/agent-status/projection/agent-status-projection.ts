@@ -49,11 +49,16 @@ const UNCHANGED: PreparedAgentProjection = { changed: false, commit: () => {} }
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
   private changes = new KeyedChangeJournal()
+  private acceptedCursor = 0
   private worktreeJournal = new KeyedChangeJournal()
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
   readonly worktreeChanges: Pick<KeyedChangeJournal, 'cursor' | 'since'> = this.worktreeJournal
   changeCursor(): number {
     return this.changes.cursor()
+  }
+  // Foreground agents and titles can advance the projection without changing any accepted row.
+  acceptedRowsChangedSince(cursor: number): boolean {
+    return this.acceptedCursor > cursor
   }
   changesSince(cursor: number): ReadonlySet<string> | null {
     return this.changes.since(cursor)
@@ -273,6 +278,9 @@ export class AgentStatusProjection {
           ? null
           : changed
       )
+      if (fullResync || changes.length > 0) {
+        this.acceptedCursor = this.changes.cursor()
+      }
       // Cleared only once published, so a commit that threw part-way hands its workspaces to the next.
       if (fullResync || data.touchedWorktrees.size) {
         this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))

@@ -8,6 +8,7 @@ import {
 } from '../../daemon/protocol/daemon-errors'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../../daemon/transport/client/daemon-client-listener-registry'
 import {
   installProviderRelayRoute,
   takeProviderRelayRunPlacement
@@ -157,6 +158,7 @@ function createFakeRelayDaemon(
       eventListeners.add(listener)
       return () => eventListeners.delete(listener)
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: (listener: (explicit: boolean) => void) => {
       disconnectListeners.add(listener)
       return () => disconnectListeners.delete(listener)

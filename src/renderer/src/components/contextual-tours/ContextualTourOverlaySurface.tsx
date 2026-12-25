@@ -296,7 +296,7 @@ export function ContextualTourOverlaySurface({
   )
 }
 
-export { handleContextualTourGlobalKeyDown, handleContextualTourOverlayKeyDown }
+export { handleContextualTourOverlayKeyDown }
 
 export function getContextualTourFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(

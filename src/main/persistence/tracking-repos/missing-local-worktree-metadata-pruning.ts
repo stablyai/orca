@@ -25,10 +25,7 @@ import {
 } from './local-worktree-metadata-scan-expectation'
 
 export { captureNativeLocalWorktreeMetadataScanExpectation } from './local-worktree-metadata-scan-expectation'
-export type {
-  LocalWorktreeMetadataPruneExpectation,
-  NativeLocalWorktreeMetadataScanExpectation
-} from './local-worktree-metadata-scan-expectation'
+export type { NativeLocalWorktreeMetadataScanExpectation } from './local-worktree-metadata-scan-expectation'
 
 function collectPersistedWorkspaceOwners(
   state: PersistedState,

@@ -12,11 +12,14 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     batchContext,
     worktreeId,
     nextTerminalTabs,
+    options,
     nextBrowserTabs,
+    mirroredBrowserWorkspaceIds,
     nextUnifiedTabs,
     nextGroups,
     clientOwnedPlacement,
     adoptsInitialHostGroups,
+    placesWaitingTabs,
     retainedUnifiedTabs,
     mirroredUnifiedTabs,
     mirroredTerminalIds,
@@ -31,18 +34,28 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     sameTerminalTabs,
     batchContext
   )
+  const shownBrowserTabs =
+    nextBrowserTabs && options?.contentScope === 'browser'
+      ? nextBrowserTabs.map((tab) =>
+          mirroredBrowserWorkspaceIds.has(tab.id)
+            ? { ...tab, isPairedDesktopPage: true as const }
+            : tab
+        )
+      : nextBrowserTabs
   const nextBrowserTabsByWorktree = withWorktreeEntry(
     state,
     'browserTabsByWorktree',
     worktreeId,
-    nextBrowserTabs,
+    shownBrowserTabs,
     sameBrowserWorkspaces,
     batchContext
   )
 
   // Group membership is the source of truth for client placement and initial host adoption.
   const placedUnifiedTabs = (() => {
-    const groups = clientOwnedPlacement?.groups ?? (adoptsInitialHostGroups ? nextGroups : null)
+    const groups =
+      clientOwnedPlacement?.groups ??
+      (adoptsInitialHostGroups || placesWaitingTabs ? nextGroups : null)
     if (!groups || !nextUnifiedTabs) {
       return nextUnifiedTabs
     }

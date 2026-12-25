@@ -935,6 +935,7 @@
     "bots.discord.setup.isOn",
     "bots.discord.setup.linkButton",
     "bots.discord.setup.newLink",
+    "bots.discord.setup.newServers",
     "bots.discord.setup.preparingLink",
     "bots.discord.setup.preview.ask",
     "bots.discord.setup.preview.label",

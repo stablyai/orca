@@ -10,7 +10,7 @@ import {
 import {
   admitTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { createTerminalPtyReleaseActions } from '@/store/terminals/pty/terminal-pty-release'
 import type { AppStoreGet, AppStoreSet } from '@/store/types'
 

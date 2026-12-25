@@ -57,7 +57,9 @@ export function chatPersonOf(
   // Tab writes and closes ask on every profile; with no database no chat has a Run or a record.
   const db = sources.getExistingOrchestrationDb()
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db?.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker
+    ? db?.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    : undefined
   if (worker && run) {
     const starter = runStarter(run)
     const agent = sharedHomeAgent(worker.worktreeId, bots)

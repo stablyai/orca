@@ -1,5 +1,5 @@
 import { titledSessionTabs } from './titled-session-tabs'
-import { OrcaRuntimeWithScheduleMobileSessionTabsChanged } from '../../session-tabs/publication/session-tabs-change-publication'
+import { RuntimeSessionTabsPublication } from '../../session-tabs/publication/runtime-session-tabs-publication'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
@@ -25,7 +25,7 @@ import {
   createMobileTerminalPtyLookup,
   type MobileTerminalPtyLookup
 } from './mobile-terminal-pty-lookup'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
+import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { mobileTerminalTabPaneKey } from './mobile-terminal-tab-pane-key'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
 import { retitleConversationsAndForks } from '../../session-tabs/chat/structured-conversation-tab-title'
@@ -36,14 +36,14 @@ import {
 } from './host-mobile-terminal-theme'
 import { createLazyRuntimeBrowserEngineSessionTabsReader } from '../../browser/installation/runtime-browser-commands-factory'
 
-export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
+export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends RuntimeSessionTabsPublication {
   private readonly hostMobileTerminalTheme = hostMobileTerminalTheme(this.store, () =>
     notifyHostMobileTerminalThemeSnapshots(
       this.mobileSessionTabListeners.size > 0,
       this.mobileSessionTabsByWorktree.values(),
-      () => this.createMobileSessionTabsDelivery(),
+      () => this.sessionTabsPublication.createDelivery(),
       (s) => this.toMobileSessionTabsResult(s),
-      () => ++this.mobileSessionTabsChangeSequence
+      () => this.sessionTabsPublication.nextSequence()
     )
   )
 
@@ -156,7 +156,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     const mainWrites = this.captureMainOwnership()
     const engineTabs = createLazyRuntimeBrowserEngineSessionTabsReader()
     return {
-      getRendererStatus: (paneKey) => this.mobileRendererStatus(paneKey),
+      getRendererStatus: (paneKey) => this.paneAgentStatuses.windowStatus(paneKey),
       tabs: this.tabs,
       leaves: this.leaves,
       ptysById: this.ptysById,
