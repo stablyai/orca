@@ -272,7 +272,7 @@ it('skips spawning agy on a signed-out host and resumes once a credential file a
       PATH: '/usr/bin',
       HOME: home,
       USERPROFILE: home,
-      SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22'
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
     }
 
     const signedOut = await fetchAntigravityRateLimits({

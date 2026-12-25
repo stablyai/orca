@@ -1,7 +1,7 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const PAGE_RECEIPTS = new Set<BrowserClientAutomationMethod>([
   'browser.snapshot',
@@ -63,7 +63,7 @@ function redactRows(value: Record<string, unknown>, field: string, urlField: str
   }
   let changed = false
   const safe = rows.map((row: unknown) => {
-    const redacted = isRecord(row) ? redactFields(row, [urlField]) : row
+    const redacted = isPlainRecord(row) ? redactFields(row, [urlField]) : row
     changed ||= redacted !== row
     return redacted
   })
@@ -72,7 +72,7 @@ function redactRows(value: Record<string, unknown>, field: string, urlField: str
 
 function redactOrigin(value: Record<string, unknown>, field: string) {
   const raw = value[field]
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return value
   }
   const safe = redactFields(raw, ['origin'])
@@ -84,10 +84,10 @@ export function redactClientBrowserAutomationResult(
   value: unknown,
   params?: unknown
 ): unknown {
-  if (method === 'browser.get' && isRecord(params)) {
+  if (method === 'browser.get' && isPlainRecord(params)) {
     value = redactBrowserMetadataGetter(params.what, value)
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return value
   }
   let safe = redactFields(value, ['checkedUrl'])
@@ -101,7 +101,7 @@ export function redactClientBrowserAutomationResult(
   } else if (method === 'browser.get') {
     safe = redactFields(safe, ['url', 'title'])
   }
-  if (!ACTION_RECEIPTS.has(method) || !isRecord(value.effects)) {
+  if (!ACTION_RECEIPTS.has(method) || !isPlainRecord(value.effects)) {
     return safe
   }
   let effects = redactFields(value.effects, ['url', 'title'])

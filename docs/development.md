@@ -61,6 +61,29 @@ pnpm dev:fresh [--keep] [--seed-from[=<profile dir>]]   # temporary profile, rem
 - On macOS, `pnpm build` and `pnpm build:native` build universal (arm64 + x86_64) Swift helpers, which need full Xcode. If the Command Line Tools are the active developer directory, run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer pnpm build` or `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 - On Linux, `pnpm build`, `pnpm build:native`, and packaging need a running Docker daemon for the clipboard helper. For native Wayland development, run `pnpm build:native` before `pnpm dev`. See the [clipboard build guide](../native/wayland-clipboard/README.md#building-and-testing).
 
+## Scripts You Will Use
+
+Run these from the repository root. Scripts for the phone app are in [`mobile/README.md`](../mobile/README.md).
+
+| Script                                       | Use it to                                                                                                                  |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                   | Run the desktop app from source                                                                                            |
+| `pnpm dev:web`                               | Serve the web client's UI                                                                                                  |
+| `pnpm dev:fixtures`                          | Browse [component fixtures](./agents-md-refs/component-fixtures.md) in a browser                                           |
+| `pnpm fixtures:shot <id>`                    | Screenshot one fixture without starting the app                                                                            |
+| `pnpm test <file> --maxWorkers=2`            | Run one test file                                                                                                          |
+| `pnpm test:changed <dir> --maxWorkers=2`     | Run the tests your uncommitted changes affect                                                                              |
+| `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli` | Typecheck main and shared code, the renderer, or the CLI                                                                   |
+| `pnpm check:changed`                         | Run every check your changes need, once, right before pushing                                                              |
+| `pnpm check:ratchets`                        | Run the checks whose lists may only shrink ([how to prune one](../config/scripts/static-analysis/README.md#run-and-prune)) |
+| `pnpm generate:rpc-params-catalog`           | Update the generated catalog after adding an RPC method or changing its schema                                             |
+| `pnpm generate:bundled-skill-guides`         | Update the generated guides after editing `src/cli/skills/guides/` or `stubs/`                                             |
+| `pnpm generate:skill-bundle-manifest`        | Update the skill manifest when a file in `skills/` changed                                                                 |
+| `pnpm sync:localization-catalog`             | Add new desktop UI text to `en.json`                                                                                       |
+| `pnpm sync:mobile-localization`              | Add new phone UI text to its `en.json`                                                                                     |
+| `pnpm build:cli`                             | Build the CLI of this checkout                                                                                             |
+| `pnpm build:mobile-web`                      | Build the workspace pages the desktop serves to phones                                                                     |
+
 ## Troubleshooting
 
 - Main-process source maps are off in local builds and `pnpm dev` to save disk space and build time; set `ORCA_DEV_MAIN_SOURCEMAPS=1` (or `ORCA_MAIN_SOURCEMAPS=1` for `pnpm build`) when you need them.

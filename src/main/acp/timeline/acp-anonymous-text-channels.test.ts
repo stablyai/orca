@@ -129,6 +129,35 @@ describe('ACP anonymous text channel transitions', () => {
     }
   )
 
+  it.each([false, true])(
+    'saves one row per Kimi step and retry when every delta opens a block (numbered=%s)',
+    (numbersMessages) => {
+      const named = (messageId: string, update: ReturnType<typeof thought>) => ({
+        ...update,
+        messageId
+      })
+      expect(
+        runUpdates(
+          [
+            named('thought_1_344_0', thought('Read ')),
+            named('thought_1_344_1', thought('the ')),
+            named('thought_1_344_12', thought('file.')),
+            named('thought_1_344_1_0', thought('Retry ')),
+            named('thought_1_344_1_1', thought('it.')),
+            named('msg_1_344_1', message('Done.')),
+            named('thought_1_345_0', thought('Next step.'))
+          ],
+          { dialect: KIMI_ACP_DIALECT, numbersMessages }
+        ).messages
+      ).toEqual([
+        { role: 'reasoning', text: 'Read the file.' },
+        { role: 'reasoning', text: 'Retry it.' },
+        { role: 'assistant', text: 'Done.' },
+        { role: 'reasoning', text: 'Next step.' }
+      ])
+    }
+  )
+
   it('closes the anonymous stream at a reply boundary without dropping the close', () => {
     const usage = { sessionUpdate: 'usage_update', used: 1, size: 10 }
     expect(runUpdates([message('Before.'), usage, message('After.')]).messages).toEqual([

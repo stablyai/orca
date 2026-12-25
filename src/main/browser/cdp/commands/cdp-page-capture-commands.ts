@@ -6,6 +6,7 @@ import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { buildPrintToPdfOptions, CdpPdfStreamStore } from './cdp-print-to-pdf'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export class CdpPageCaptureCommands {
   private readonly pdfStreams = new CdpPdfStreamStore()
@@ -49,7 +50,7 @@ export class CdpPageCaptureCommands {
       }
       this.responder.sendResult(clientId, { data: buffer.toString('base64') }, client)
     } catch (err) {
-      this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      this.responder.sendError(clientId, errorMessage(err), client)
     }
   }
 
@@ -85,7 +86,7 @@ export class CdpPageCaptureCommands {
       )
       this.responder.sendResult(clientId, result, client)
     } catch (err) {
-      this.responder.sendError(clientId, err instanceof Error ? err.message : String(err), client)
+      this.responder.sendError(clientId, errorMessage(err), client)
     }
   }
 }

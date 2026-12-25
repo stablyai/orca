@@ -3,17 +3,20 @@ import { act, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { expect, it } from 'vitest'
 import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useWorkspaceEmojiShortcodeInput } from './useWorkspaceEmojiShortcodeInput'
 
 function renderShortcodeInput(initial: string, maxLength?: number) {
   const input = Object.assign(document.createElement('input'), { value: initial })
   input.setSelectionRange(initial.length, initial.length)
+  const pendingShortcodes = new PendingWorkspaceEmojiShortcodes()
   return renderHook(() => {
     const [value, setValue] = useState(initial)
     const emoji = useWorkspaceEmojiShortcodeInput({
       inputRef: { current: input },
       maxLength,
       onValueChange: setValue,
+      pendingShortcodes,
       value
     })
     return { value, emoji }

@@ -6,6 +6,7 @@ import {
   type ComposedSearchQuery,
   includesComposedSearchText
 } from '../../../src/shared/quick-open/quick-open-path-search'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import type { AgentStatusGroup } from './agent-list-rows'
@@ -34,12 +35,13 @@ type AgentPreviewSource = Pick<RuntimeWorktreeAgentRow, 'prompt'> & {
 
 function lastMessage(agent: AgentPreviewSource): string {
   const message = agent.lastAssistantMessage
-  return message ? oneLine(withoutNativeChatVisualDirectiveLines(message)) : ''
+  return message ? markdownPreviewLine(withoutNativeChatVisualDirectiveLines(message)) : ''
 }
 
 /**
  * The row's second line: what it waits on or is doing, else what it last said. A last-seen row
- * (`group` null) shows no tool, since the tool call is long over.
+ * (`group` null) shows no tool, since the tool call is long over. Messages lose their Markdown;
+ * tool text stays exact, since it can be a command to approve.
  */
 export function agentListPreview(
   agent: AgentPreviewSource,
@@ -55,8 +57,9 @@ export function agentListPreview(
   if (preview) {
     return preview
   }
-  const prompt = oneLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
-  return prompt === title ? '' : prompt
+  const prompt = getAgentRowPrimaryText({ prompt: agent.prompt })
+  // Titles keep their Markdown, so compare before cleaning.
+  return oneLine(prompt) === title ? '' : markdownPreviewLine(prompt)
 }
 
 /** Search covers what the row shows plus the prompt. */

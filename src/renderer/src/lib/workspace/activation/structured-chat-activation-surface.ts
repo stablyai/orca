@@ -41,7 +41,7 @@ function orderedTabs(state: StructuredChatActivationState, worktreeId: string): 
   return group.tabOrder.flatMap((tabId) => byId.get(tabId) ?? [])
 }
 
-/** A chat already running in an untouched Git worktree is its opening surface, not the seeded shell. */
+/** A chat already running in an untouched workspace is its opening surface, not the seeded shell. */
 export function structuredChatTabForWorktreeActivation(
   state: StructuredChatActivationState,
   worktree: WorktreeVisitOwner

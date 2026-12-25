@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { publishBots, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { SlackAdminPress } from '../../../../../shared/bots/slack-orca-setup'
 import { useBotSlackSetup } from './use-bot-slack-setup'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
@@ -36,7 +37,8 @@ let answer: object
 let sent: Record<string, unknown>[]
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-const press = (ask?: true) => act(async () => void (await setup.setUp('T1', undefined, ask)))
+const press = (press?: SlackAdminPress) =>
+  act(async () => void (await setup.setUp('T1', undefined, press)))
 
 async function open(id: string): Promise<void> {
   const bot = stampBotHost('runtime:box', {
@@ -75,8 +77,8 @@ async function ask(id: string): Promise<void> {
   await press()
   expect(setup.step).toMatchObject({ kind: 'admin', approval: 'needed' })
   answer = admin('requested')
-  await press(true)
-  expect(setup.step).toMatchObject({ kind: 'admin', approval: 'requested' })
+  await press('ask')
+  expect(setup.step).toEqual({ kind: 'admin', teamId: 'T1', approval: 'requested' })
   expect(sent.map((call) => call.adminRequest)).toEqual(['offer', 'send'])
   sent.length = 0
 }
@@ -121,7 +123,7 @@ it('asks nothing without a press: an hour, a hidden window, or a return', async 
 
 it('shows each answer to Check again, which never asks the admin', async () => {
   const cases: [object, object][] = [
-    [admin('requested'), { kind: 'admin', approval: 'requested' }],
+    [admin('requested'), { kind: 'admin', approval: 'requested', checked: true }],
     [admin('denied'), { kind: 'admin', approval: 'denied' }],
     [admin('needed'), { kind: 'admin', approval: 'needed' }],
     [answered({ state: 'installed' }), { kind: 'installed' }],
@@ -145,7 +147,7 @@ it('shows each answer to Check again, which never asks the admin', async () => {
   for (const [reply, step] of cases) {
     await ask('answers')
     answer = reply
-    await press()
+    await press('check')
     expect(setup.step).toMatchObject(step)
     expect(sent.map((call) => call.adminRequest)).toEqual(['offer'])
     act(() => root.unmount())

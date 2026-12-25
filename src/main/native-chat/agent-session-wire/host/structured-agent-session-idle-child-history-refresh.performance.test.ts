@@ -17,7 +17,7 @@ import {
 } from '../../../claude/transcripts/claude-at-rest-history.test-fixture'
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import type { DispatchWorkCheck } from './structured-agent-session-idle-child-history-refresh'
-import { ReaderSlot } from '../../agent-session-journal/journal-sql-reader-slot'
+import { ReaderSlot } from '../../agent-session-journal/sql-reader/journal-sql-reader-slot'
 import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import {

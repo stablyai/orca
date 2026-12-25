@@ -26,10 +26,10 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 vi.mock('../platform/haptics/haptics', () => ({ triggerError: vi.fn() }))
-vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('../bots/avatars/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('./use-session-route-request', () => ({ useSessionRouteRequest: () => null }))
-vi.mock('../bots/use-route-bot', () => ({ useRouteBot: () => mockRouteBot }))
+vi.mock('../bots/panel/use-route-bot', () => ({ useRouteBot: () => mockRouteBot }))
 vi.mock('../worktree/execution-hosts/use-workspace-client', () => ({
   useRouteCapability: () => true
 }))

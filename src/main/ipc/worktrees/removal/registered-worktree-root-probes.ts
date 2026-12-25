@@ -64,7 +64,7 @@ export async function listWorktreeRootsWithConcurrency(
             results[index] = savedRoots()
             continue
           }
-          // Any authorization miss rebuilds; listing a stopped distro's repo would boot it (E9).
+          // Any authorization miss rebuilds; listing a stopped distro's repo would boot it.
           if (
             wslDistroForPath(repoPath, wslDistro) &&
             (await blockedWslDistroForPath(repoPath, wslDistro))

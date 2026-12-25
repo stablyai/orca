@@ -46,6 +46,7 @@ type Internals = {
 /** A Claude session left on a question when Orca restarted: its process and PTY survived. */
 async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
   const store = partialRuntimeStore({
+    getProjectGroups: () => [],
     getRepos: () => [fake(REPO)],
     getRepo: () => fake(REPO),
     getSettings: () => fake({ workspaceDir: '/home/user/orca/workspaces', nestWorkspaces: true }),
@@ -77,8 +78,8 @@ async function listAfterRestart(state: 'waiting' | 'working', screen: string) {
     getSize: () => ({ cols: 120, rows: 40 })
   })
   vi.spyOn(
-    fake<{ listResolvedWorktreeSnapshot: () => Promise<unknown> }>(runtime),
-    'listResolvedWorktreeSnapshot'
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    'snapshot'
   ).mockResolvedValue({
     worktrees: [
       {

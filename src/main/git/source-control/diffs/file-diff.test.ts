@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -44,6 +44,37 @@ it('shows a file untracked by git rm --cached as added in the unstaged diff', as
     modifiedContent: 'line one\n'
   })
 })
+
+// Windows has no unreadable mode bits, and root ignores them.
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'fails on an unreadable file instead of showing it as deleted',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+    repo = dir
+    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+    await git(['init', '-q'])
+    await mkdir(join(dir, 'folder'))
+    await writeFile(join(dir, 'folder', 'gone.txt'), 'old\n')
+    await writeFile(join(dir, 'locked.txt'), 'old\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+    await writeFile(join(dir, 'locked.txt'), 'new\n')
+    await chmod(join(dir, 'locked.txt'), 0)
+    await rm(join(dir, 'folder'), { recursive: true })
+    await writeFile(join(dir, 'folder'), 'now a file')
+
+    await expect(getDiff(dir, 'locked.txt', false)).rejects.toThrow('Could not read locked.txt')
+    // Changes mode draws the editor's text beside this HEAD side.
+    expect(await getDiff(dir, 'locked.txt', false, true)).toMatchObject({
+      originalContent: 'old\n'
+    })
+    expect(await getDiff(dir, 'folder/gone.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'old\n',
+      modifiedContent: ''
+    })
+  }
+)
 
 it('previews a cached LFS image only once the object matches the pointer digest', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))

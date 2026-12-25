@@ -1,4 +1,4 @@
-// Slice 10: opening an offline bridge project never probes WSL, stats over 9P or spawns the WSL
+// Opening an offline bridge project never probes WSL, stats over 9P or spawns the WSL
 // watcher. Gate off (the control), the same project installs its watcher as today.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalWatcherInstallToken } from './filesystem-watcher-lifecycle-state'

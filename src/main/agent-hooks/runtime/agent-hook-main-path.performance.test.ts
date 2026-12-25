@@ -88,7 +88,7 @@ describe('agent hook main-path perf contracts', () => {
       ]
     })
 
-    const beforeSnapshot = (await runtime.listAllMobileSessionTabs()).find(
+    const beforeSnapshot = (await runtime.sessionTabsInventory.listAll()).find(
       (snap) => snap.worktree === workspaceId
     )
     const versionBefore = beforeSnapshot?.snapshotVersion ?? 0
@@ -128,7 +128,7 @@ describe('agent hook main-path perf contracts', () => {
       expect(chatTabPersonSpy).toHaveBeenCalledTimes(0)
 
       // Even with no listener attached, the workspace snapshot owes a version bump so a later reader updates.
-      const afterSnapshot = (await runtime.listAllMobileSessionTabs()).find(
+      const afterSnapshot = (await runtime.sessionTabsInventory.listAll()).find(
         (snap) => snap.worktree === workspaceId
       )
       expect(afterSnapshot?.snapshotVersion).toBe(versionBefore + 1)

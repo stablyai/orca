@@ -52,8 +52,8 @@ it('keeps scripted charts working with missing images and reads only the entry f
     expect(call).toHaveBeenCalledTimes(1)
   }
 
-  const visualPolicy = previewPolicy.replace("img-src 'self' data:", 'img-src data:')
-  expect(visualPolicy.split('; ')).toContain('img-src data:')
+  // Images a script picks stay as paths, so a filled-in page must still be able to request them.
+  expect(previewPolicy.split('; ')).toContain("img-src 'self' data:")
   const loaded = await open(scratch, '<img src="day.png">', {
     ok: true,
     revision: 'r1',
@@ -63,13 +63,13 @@ it('keeps scripted charts working with missing images and reads only the entry f
     base64: 'iVBORw0KGgo='
   })
   expect(await loaded.text()).toBe('<img src="data:image/png;base64,iVBORw0KGgo=">')
-  expect(loaded.headers.get('Content-Security-Policy')).toBe(visualPolicy)
+  expect(loaded.headers.get('Content-Security-Policy')).toBe(previewPolicy)
 
   const visual = await open(scratch, page)
   const body = await visual.text()
   expect(body).toContain(chart)
   expect(decodeURIComponent(body)).toContain('Image not found')
   expect(body).not.toContain('src="missing.png"')
-  expect(visual.headers.get('Content-Security-Policy')).toBe(visualPolicy)
+  expect(visual.headers.get('Content-Security-Policy')).toBe(previewPolicy)
   expect(visual.headers.get('Content-Length')).toBe(String(Buffer.byteLength(body)))
 })

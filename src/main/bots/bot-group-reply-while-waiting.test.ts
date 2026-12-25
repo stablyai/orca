@@ -11,7 +11,7 @@ import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-late
 import { room, setup } from './bot-group-recovery.test-fixture'
 
 const holder: { host?: () => StructuredAgentSessionHost } = vi.hoisted(() => ({}))
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => holder.host!()
 }))

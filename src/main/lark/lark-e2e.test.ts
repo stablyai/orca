@@ -742,7 +742,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       (op) => op.kind === 'patch' && op.messageId === approvalCard.messageId
     )!
     expect(patched.content).not.toContain('ou_owner_maya')
-    expect(patched.content).toContain('Answered by the owner: **Allow**')
+    expect(patched.content).toContain('"✓ **Allow**"')
 
     // When ownerName is already known (e.g. QR registration), resolved card uses it without extra scopes.
     server.registerApp({
@@ -820,7 +820,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       (op) => op.kind === 'patch' && op.messageId === secondCard.messageId
     )!
     expect(secondPatched.content).not.toContain('ou_owner_named')
-    expect(secondPatched.content).toContain('Answered by Maya Lin: **Deny**')
+    expect(secondPatched.content).toContain('✓ **Deny** · Maya Lin')
 
     // If posting an interactive prompt card fails, log a warning and fall back to a short text prompt.
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
