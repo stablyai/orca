@@ -55,6 +55,8 @@ export type WorkflowRunView = {
   done: number
   total: number
   failed: number
+  /** Working now; the rest of `total` has yet to start or its state is not known. */
+  running: number
   phases: WorkflowRunPhase[]
   /** Where a running run stands: its `position`th phase of `count`, with that phase's counts. */
   current?: {
@@ -92,6 +94,24 @@ function runState(view: AgentChildWorkView): WorkflowRunState {
     case undefined:
       return 'unknown'
   }
+}
+
+/** Claude fails what was running when its run is stopped, and says so only in the error. */
+function stoppedWithRun(agent: AgentChildWorkWorkflowAgent, run: WorkflowRunState): boolean {
+  return (
+    run === 'stopped' &&
+    agent.state === 'failed' &&
+    agent.error?.startsWith('Stopped because the workflow was stopped') === true
+  )
+}
+
+/** Why a run failed, without the run's own name before it or the script's stack after it. */
+export function workflowRunReason(text: string): string {
+  const reason = text
+    .replace(/^Dynamic workflow "[^"]*" failed:\s*/, '')
+    .replace(/^Error:\s*/, '')
+    .replace(/(?:\s+at \S+(?: \S+)? ?\([^()]*:\d+:\d+\))+\s*$/, '')
+  return reason.trim() ? reason : text
 }
 
 /** A recorded ending outranks everything; only work still open reads the run's. */
@@ -211,16 +231,24 @@ export function workflowRunView(
   const phases = groups.map((group): WorkflowRunPhase => {
     const { index, title, total, done, queued, listed } = group
     const agents = listed
-      .map(({ phaseIndex: _phaseIndex, ...agent }) => ({
-        ...agent,
-        ...(agent.startedAt !== undefined
-          ? { startedAt: agent.startedAt + (options.clockOffsetMs ?? 0) }
-          : {}),
-        state: agentState(agent, state)
-      }))
+      .map(({ phaseIndex: _phaseIndex, ...listedAgent }) => {
+        const { error: _error, ...unfailed } = listedAgent
+        const agent = stoppedWithRun(listedAgent, state)
+          ? { ...unfailed, state: 'running' as const }
+          : listedAgent
+        return {
+          ...agent,
+          ...(agent.startedAt !== undefined
+            ? { startedAt: agent.startedAt + (options.clockOffsetMs ?? 0) }
+            : {}),
+          state: agentState(agent, state)
+        }
+      })
       .sort((a, b) => AGENT_ORDER.indexOf(a.state) - AGENT_ORDER.indexOf(b.state))
     // The host counts every agent, so what was still running turns into failures by count.
-    const failed = ended ? total - done - queued : group.failed
+    const failed = ended
+      ? total - done - queued
+      : group.failed - listed.filter((agent) => stoppedWithRun(agent, state)).length
     const shown = agents.slice(0, WORKFLOW_RUN_PHASE_AGENT_LIMIT)
     return {
       index,
@@ -241,6 +269,7 @@ export function workflowRunView(
     done: phases.reduce((sum, phase) => sum + phase.done, 0),
     total: phases.reduce((sum, phase) => sum + phase.total, 0),
     failed: phases.reduce((sum, phase) => sum + phase.failed, 0),
+    running: state === 'running' ? groups.reduce((sum, group) => sum + runningCount(group), 0) : 0,
     phases,
     ...(current ? { current } : {})
   }
