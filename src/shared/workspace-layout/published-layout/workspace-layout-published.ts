@@ -8,7 +8,7 @@ import {
 } from '../../workspace-session/teammate-homes-session-partition'
 import type { AiVaultSessionTitle } from '../../ai-vault/contracts/ai-vault-session-title'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { TabContentType, TabGroupLayoutNode } from '../tab-groups/tab-types'
+import type { AutomationRunMark, TabContentType, TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { pickStoredFields } from '../persistence/stored-record-fields'
 import {
@@ -93,6 +93,7 @@ export type PublishedTab = {
   isPreview?: boolean
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  automationRun?: AutomationRunMark
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
   editorView?: LayoutEditorView
@@ -190,7 +191,8 @@ function publishTab(
       'viewMode',
       'isPreview',
       'sourceControlOwnerHostId',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'automationRun'
     ])
   }
   const editorView = workspace.editorViews?.[tab.id]

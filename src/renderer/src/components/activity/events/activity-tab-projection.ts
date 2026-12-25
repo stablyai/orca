@@ -26,6 +26,8 @@ function activityTabFieldsEqual(a: Tab, b: Tab): boolean {
     a.customLabel === b.customLabel &&
     a.color === b.color &&
     a.isPinned === b.isPinned &&
+    a.automationRun?.pane === b.automationRun?.pane &&
+    a.automationRun?.over === b.automationRun?.over &&
     a.sortOrder === b.sortOrder &&
     a.createdAt === b.createdAt
   )

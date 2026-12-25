@@ -288,7 +288,7 @@ export function openWorkspaceLayoutFrameSync(
       // window's own main provides it; a paired server's stream would replace it with its own.
       if (isLocalSource) {
         stopWorkspaceReader = provideLayoutFrameWorkspaces((worktreeId) =>
-          streamOpen ? cacheStore.get(worktreeId) : undefined
+          streamOpen && snapshotReceived ? (cacheStore.get(worktreeId) ?? null) : undefined
         )
       }
       // Before its snapshot, the snapshot starts it; a stream that ends first leaves restore's.

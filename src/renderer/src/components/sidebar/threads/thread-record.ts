@@ -9,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -27,6 +28,8 @@ export type SavedThread = {
   /** When its idle CLI last reopened the session; a resume opens no turn. */
   resumedAt?: number
   protectedFromCompletion?: boolean
+  /** What its host says of an automation run's own work; `over` moves it to Done once. */
+  automationRun?: 'running' | 'over'
   key: string
   host: ExecutionHostId
   workspace: string
@@ -74,7 +77,11 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
-export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
+export function describe(
+  thread: SidebarThread,
+  reported: string | undefined,
+  automationRuns?: ReadonlyMap<string, SavedThread['automationRun']>
+): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
@@ -84,6 +91,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
   const provider = chat ? null : (entry?.providerSession?.id ?? reported ?? null)
   const host = getWorktreeExecutionHostId(worktree, thread.repo ?? undefined)
   const workspace = worktree.id
+  const run = automationRuns?.get(chat ?? parsePaneKey(pane)?.leafId ?? '')
   const key = JSON.stringify([
     host,
     workspace,
@@ -113,7 +121,8 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
       !entry ||
       ['working', 'blocked', 'waiting'].includes(entry.state)
     ),
-
+    // A new turn can show here before its host takes the mark away.
+    automationRun: run && entry && entry.state !== 'done' ? 'running' : run,
     at: thread.latestTimestamp || tab.createdAt
   }
 }
@@ -121,9 +130,13 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 export function completionDeadline(row: SavedThread) {
-  return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
-    ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
+  if (row.done || row.archived || row.at <= 0) {
+    return Infinity
+  }
+  if (row.automationRun === 'over' && !row.completionAt && !row.pendingClose) {
+    return 0
+  }
+  return row.protectedFromCompletion ? Infinity : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
 }
 
 /** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
@@ -135,7 +148,7 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, done: true, completionAt: now }
+  return { ...row, done: true, completionAt: Math.max(now, row.at) }
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -228,6 +241,7 @@ export function mergeThread(
     old.turn === turn &&
     old.reopenedAt === reopenedAt &&
     old.resumedAt === row.resumedAt &&
+    old.automationRun === row.automationRun &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
     return settleInactive(old, now)

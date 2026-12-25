@@ -128,15 +128,16 @@ export type LayoutCommand =
   | (On & { type: 'setPaneGrid'; tabId: string; leafId: string; grid: TerminalGrid })
   /** Main only: unbinds the pane from `ptyId` if it still names it, stopping nothing. */
   | (On & { type: 'releasePaneTerminal'; tabId: string; leafId: string; ptyId: string })
-  | (On & {
-      type: 'setTabProps'
-      tabId: string
-      color?: string | null
-      isPinned?: boolean
-      viewMode?: 'terminal' | 'chat'
-      /** The tab's agent launched and ended: a restore must not launch it again. */
-      clearLaunchAgent?: true
-    })
+  | (On &
+      Pick<LayoutModel.LayoutTab, 'isPinned' | 'viewMode'> & {
+        type: 'setTabProps'
+        tabId: string
+        color?: string | null
+        /** The tab's agent launched and ended: a restore must not launch it again. */
+        clearLaunchAgent?: true
+        /** Clients may only clear it. */
+        automationRun?: LayoutModel.LayoutTab['automationRun'] | null
+      })
   | (On & { type: 'setChatPane'; tabId: string; leafId: string | null })
   | (On & {
       type: 'openEditorTab'

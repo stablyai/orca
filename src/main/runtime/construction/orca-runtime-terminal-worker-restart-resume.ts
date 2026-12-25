@@ -1,4 +1,6 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../shared/orchestration/orchestration-timing-budgets'
+import { AutomationRunMarks } from '../session-tabs/layout/automation-run-marks'
+import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
   TerminalWorkerRestartResume,
@@ -160,6 +162,25 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
         ...(await this.getResolvedWorktreeMap()).values()
       ])
   })
+
+  readonly automationRunMarks = this.createAutomationRunMarks()
+
+  private createAutomationRunMarks(): AutomationRunMarks {
+    const marks = new AutomationRunMarks({
+      tabOf: (workspace, tabId) => startedMainTerminalSurfaces(this)?.ownedTabOf(workspace, tabId),
+      statusesOf: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
+      orchestration: () => this.agentProjections.orchestrationReply.current(),
+      hasUnreadMail: (mailbox) =>
+        this.getExistingOrchestrationDb()?.hasUnreadMessages(mailbox) ?? false,
+      applyLayoutCommand: (command) => this.applyLayoutCommand(command)
+    })
+    this.subscribeAgentStatusRowChanges((paneKey) => marks.observe(paneKey))
+    this.onClientEvent(
+      (event) => event.type === 'agentOrchestrationChanged' && marks.workersChanged(),
+      { consumesTerminalSideEffects: false }
+    )
+    return marks
+  }
 
   private offersNoticeQueued = false
   protected readonly terminalWorkerRestartResume = createTerminalWorkerRestartResume(this, {

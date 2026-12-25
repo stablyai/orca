@@ -197,7 +197,8 @@ export function setTabProps(
   const props = {
     ...(command.color !== undefined ? { color: command.color } : {}),
     ...(command.isPinned !== undefined ? { isPinned: command.isPinned } : {}),
-    ...(command.viewMode !== undefined ? { viewMode: command.viewMode } : {})
+    ...(command.viewMode !== undefined ? { viewMode: command.viewMode } : {}),
+    ...('automationRun' in command ? { automationRun: command.automationRun ?? undefined } : {})
   }
   const next: LayoutTab =
     command.clearLaunchAgent && tab.kind === 'terminal'

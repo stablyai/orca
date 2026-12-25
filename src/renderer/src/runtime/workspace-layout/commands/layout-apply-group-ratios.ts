@@ -20,7 +20,7 @@ export function translateLocalGroupRatios(
   command: WindowLayoutCommand
 ): WindowLayoutCommand {
   return command.type === 'setGroupRatios'
-    ? translateDrawnGroupRatios(command, layoutFrameWorkspace(worktreeId), {
+    ? translateDrawnGroupRatios(command, layoutFrameWorkspace(worktreeId) ?? undefined, {
         view: { ownHostClientId: readBrowserClientHostId(), hides: 'everyHosted' },
         worktreeId
       })

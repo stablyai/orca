@@ -65,6 +65,14 @@ export function toVisibleTabType(contentType: TabContentType): WorkspaceVisibleT
   return TAB_CONTENT_TRAITS[contentType].visibleType
 }
 
+/** Kept by the host while an automation run's own work counts; absent from older hosts. */
+export type AutomationRunMark = {
+  /** The pane (leaf id) or chat the run started in. */
+  pane: string
+  /** Its work and its workers' are over, however they ended. */
+  over?: true
+}
+
 export type Tab = {
   id: string // UUID for terminals, filePath for editors (preserves current convention)
   entityId: string // ID of the backing content (terminal tab ID, file path, browser workspace ID)
@@ -87,6 +95,7 @@ export type Tab = {
   /** Provider backing a structured agent-session tab. */
   sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
+  automationRun?: AutomationRunMark
   /** Chat overlays retain the mounted terminal; missing/legacy mode uses raw xterm. */
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */

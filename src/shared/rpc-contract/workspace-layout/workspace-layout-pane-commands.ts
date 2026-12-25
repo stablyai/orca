@@ -188,7 +188,8 @@ export function buildWorkspaceLayoutPaneCommands() {
     color: z.union([z.string(), z.null()]).optional(),
     isPinned: z.boolean().optional(),
     viewMode: z.enum(['terminal', 'chat']).optional(),
-    clearLaunchAgent: z.literal(true).optional()
+    clearLaunchAgent: z.literal(true).optional(),
+    automationRun: z.null().optional()
   })
 
   return {

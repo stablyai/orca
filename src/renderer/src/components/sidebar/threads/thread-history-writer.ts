@@ -1,4 +1,7 @@
 import { readHistory, saveChanges, type SavedThread } from './thread-record'
+import { useAppStore } from '@/store'
+import { sendTabChangeToLayoutOwner } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export function restoreCompletion(latest: SavedThread, record: SavedThread): SavedThread {
   return {
@@ -128,5 +131,18 @@ function createHistoryWriter(profile: string) {
         }
       }
     }
+  }
+}
+
+/** Tells its host of a reopened run, so another computer does not move it to Done again. */
+export function keepReopenedRun(row: SavedThread) {
+  const state = useAppStore.getState()
+  const pane = row.chat ?? parsePaneKey(row.pane)?.leafId
+  const tab = state.unifiedTabsByWorktree[row.workspace]?.find(
+    ({ automationRun }) => automationRun?.pane === pane
+  )
+  if (!row.done && tab?.automationRun) {
+    const change = (tabId: string) => ({ type: 'setTabProps', tabId, automationRun: null }) as const
+    sendTabChangeToLayoutOwner(state, tab, change, () => {})
   }
 }

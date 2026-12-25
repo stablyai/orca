@@ -1,10 +1,22 @@
 import { useMemo } from 'react'
-import { describe, type SidebarThread } from './thread-record'
+import { describe, type SavedThread, type SidebarThread } from './thread-record'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+
+type Tabs = ActivityThreadSnapshot['storeData']['activityTabs']
+
+function automationRunsOf(tabs: Tabs): Map<string, SavedThread['automationRun']> {
+  return new Map(
+    Object.values(tabs).flatMap((bucket) =>
+      bucket.flatMap(({ automationRun: run }) =>
+        run ? [[run.pane, run.over ? 'over' : 'running'] as const] : []
+      )
+    )
+  )
+}
 
 export function useActiveThreadRecords(
   live: SidebarThread[],
@@ -38,13 +50,14 @@ export function useActiveThreadRecords(
       })
     )
   )
+  const automationRuns = useShallow(automationRunsOf)(store.activityTabs)
   const active = useMemo(
     () =>
       live.map((thread, index) => ({
         thread,
-        row: describe(thread, reported[index])
+        row: describe(thread, reported[index], automationRuns)
       })),
-    [live, reported]
+    [live, reported, automationRuns]
   )
   const excluded = useMemo(() => {
     const keys = new Set<string>()

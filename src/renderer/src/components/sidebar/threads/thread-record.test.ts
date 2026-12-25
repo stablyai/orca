@@ -216,3 +216,17 @@ it('shows an untitled chat in the current language', () => {
     untitled: true
   })
 })
+
+it('remembers across a restart whether an automation run is still to finish', () => {
+  const restart = (row: SavedThread): SavedThread => structuredClone(row)
+  const run = (automationRun: SavedThread['automationRun'], turn: number) =>
+    ({ ...session, automationRun, turn, at: turn }) as const
+  const going = mergeThread(run('running', 100), undefined, undefined, 100, false)
+  expect(going.done).toBe(false)
+  // It ended while Orca was closed.
+  const over = mergeThread(run('over', 100), restart(going), undefined, 200, false)
+  expect(over.done).toBe(true)
+  const written = mergeThread(run('running', 300), restart(over), undefined, 300, false)
+  expect(written.done).toBe(false)
+  expect(mergeThread(run(undefined, 300), restart(written), undefined, 400, false).done).toBe(false)
+})

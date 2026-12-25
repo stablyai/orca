@@ -108,7 +108,12 @@ export function saveTabBarEntry(
     color: tab.color,
     sortOrder: placement.sortOrder,
     createdAt: tab.createdAt,
-    ...pickStoredFields(tab, ['isPreview', 'agentSessionAgent', 'sourceControlOwnerHostId']),
+    ...pickStoredFields(tab, [
+      'isPreview',
+      'agentSessionAgent',
+      'automationRun',
+      'sourceControlOwnerHostId'
+    ]),
     ...(lastFocusedAt !== undefined ? { lastFocusedAt } : {})
   }
 }
