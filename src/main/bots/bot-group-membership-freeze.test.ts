@@ -8,7 +8,7 @@ import { room as recoveryRoom, setup } from './bot-group-recovery.test-fixture'
 import { groupTurnSnapshot } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
-vi.mock('./bot-structured-host', async (load) => ({
+vi.mock('./hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
     journalReads: async () => ({ operationWindow: journal })
