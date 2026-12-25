@@ -56,6 +56,8 @@ export class RuntimeAutomationController {
   botChat: BotChatLookup = async () => null
   /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */
   promptsWithdrawn: AutomationDelete.PromptsWithdrawn = async () => {}
+  /** Stops and closes new chats owned by a deleted automation's runs; set with the runtime. */
+  closeOwnedRunChats: AutomationDelete.CloseOwnedRunChats | undefined = undefined
 
   constructor(
     private readonly store: RuntimeStore | null,
@@ -111,9 +113,8 @@ export class RuntimeAutomationController {
       : this.unavailable()
   }
 
-  ownerPrecondition(id: string): AutomationOwnerPrecondition | null {
-    return this.store?.automationOwnerPrecondition?.(id) ?? null
-  }
+  ownerPrecondition = (id: string): AutomationOwnerPrecondition | null =>
+    this.store?.automationOwnerPrecondition?.(id) ?? null
 
   show(id: string): Automation {
     const automation = this.list().find((entry) => entry.id === id)
@@ -282,16 +283,18 @@ export class RuntimeAutomationController {
     return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 
-  private requireService(): AutomationService {
-    return this.service ?? this.unavailable()
-  }
+  private requireService = (): AutomationService => this.service ?? this.unavailable()
 
   async delete(id: string, expectedOwner?: AutomationOwnerPrecondition) {
     return await AutomationDelete.deleteRuntimeAutomation(
       this.store,
       this.show(id),
       this.promptsWithdrawn,
-      expectedOwner
+      expectedOwner,
+      {
+        forgetRuns: (automationId, runIds) => this.service?.forgetRuns(automationId, runIds),
+        ...(this.closeOwnedRunChats ? { closeOwnedRunChats: this.closeOwnedRunChats } : {})
+      }
     )
   }
 

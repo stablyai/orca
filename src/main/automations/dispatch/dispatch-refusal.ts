@@ -110,6 +110,18 @@ export async function recordRefusedAutomationRun(input: {
   })
 }
 
+export function recordRefusedRunFor(
+  store: Store,
+  runs: AutomationRunWriter,
+  automationId: string,
+  allowRemoteHostScheduling: boolean
+): Promise<void> {
+  const automation = store.listAutomations().find((entry) => entry.id === automationId)
+  return automation
+    ? recordRefusedAutomationRun({ store, runs, automation, allowRemoteHostScheduling })
+    : Promise.resolve()
+}
+
 /** Fold broken schedules into one retained skip without interrupting the scheduler tick. */
 export async function recordUnevaluableAutomation(input: {
   runs: AutomationRunWriter

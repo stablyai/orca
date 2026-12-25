@@ -1,6 +1,8 @@
 // Deleting an automation withdraws its prompts still waiting in their chats, so none runs once its
-// chat goes idle. A prompt that already went keeps its turn and its result, and a card a person has
-// edited since is theirs and stays.
+// chat goes idle. A chat the automation shares keeps its already-sent turn (only queued cards go). A
+// new chat the run owns (--runs-in new or a non-bot chat launch) is stopped and closed unless a
+// person took it over. A prompt that already went keeps its turn and its result, and a card a
+// person has edited since is theirs and stays.
 import { groupedBy } from '../../../../shared/collections/grouped-by'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import {
@@ -22,8 +24,28 @@ import type { AgentSessionRecordStore } from '../../agent-session/records/agent-
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type PromptRun = Pick<ReadonlyAutomationRun, 'id' | 'status' | 'createdAt'>
+type RunChatCandidate = Pick<
+  ReadonlyAutomationRun,
+  'id' | 'status' | 'createdAt' | 'sessionKind' | 'chatSessionId'
+>
 
 export type PromptsWithdrawn = (sessionId: string, messageIds: readonly string[]) => Promise<void>
+
+export type {
+  CloseDeletedAutomationRunChatsGuards,
+  CloseOwnedRunChats,
+  DeletedAutomationRunChat
+} from './runtime-automation-delete-run-chats'
+import type {
+  CloseDeletedAutomationRunChatsGuards,
+  CloseOwnedRunChats,
+  DeletedAutomationRunChat
+} from './runtime-automation-delete-run-chats'
+
+type DeleteRuntimeAutomationOptions = {
+  forgetRuns?: (automationId: string, runIds: readonly string[]) => void
+  closeOwnedRunChats?: CloseOwnedRunChats
+}
 
 type AutomationRemoved = { removed: boolean; id: string }
 
@@ -32,14 +54,24 @@ export async function deleteRuntimeAutomation(
   store: RuntimeStore | null,
   automation: Automation,
   withdrawn: PromptsWithdrawn,
-  expectedOwner?: AutomationOwnerPrecondition
+  expectedOwner?: AutomationOwnerPrecondition,
+  options?: DeleteRuntimeAutomationOptions
 ): Promise<AutomationRemoved> {
   // Read first: the delete drops the automation's runs with it.
-  const prompts = queuedPrompts(automation, store?.listAutomationRuns?.(automation.id) ?? [])
+  const runs = store?.listAutomationRuns?.(automation.id) ?? []
+  const prompts = queuedPrompts(automation, runs)
+  const ownedChats = ownedRunChatsToClose(automation, runs)
   const result = await removeRuntimeAutomation(store, automation, expectedOwner)
+  options?.forgetRuns?.(
+    automation.id,
+    ownedChats.map((chat) => chat.runId)
+  )
   if (prompts) {
     // Not awaited: a chat's lane can be busy for as long as its agent takes to start.
     withdrawQueuedPrompts(prompts, withdrawn)
+  }
+  if (ownedChats.length > 0) {
+    closeOwnedRunChatsWhenHostReady(ownedChats, options?.closeOwnedRunChats)
   }
   return result
 }
@@ -84,6 +116,74 @@ export async function deleteWithdrawsRunPrompt(
   const store = await openStore()
   const cards = await store.cardsQueuedByAutomation(prompts)
   return cards.some(({ runId }) => runId === undefined || runs.some((run) => run.id === runId))
+}
+
+/** The automation's own new-chat runs still live enough to hold a provider, restart offer or takeover. */
+function ownedRunChatsToClose(
+  automation: Pick<Automation, 'id' | 'bot' | 'surface' | 'reuseSession'>,
+  runs: readonly RunChatCandidate[]
+): DeletedAutomationRunChat[] {
+  const ownsNewChats = automation.bot
+    ? automation.bot.runsIn !== 'chat'
+    : automation.surface === 'chat' && !automation.reuseSession
+  if (!ownsNewChats) {
+    return []
+  }
+  const chats = new Map<string, DeletedAutomationRunChat>()
+  for (const run of runs) {
+    if (
+      run.sessionKind !== 'chat' ||
+      typeof run.chatSessionId !== 'string' ||
+      run.chatSessionId.length === 0 ||
+      (isFinalAutomationRunStatus(run.status) && run.status !== 'dispatch_failed') ||
+      chats.has(run.chatSessionId)
+    ) {
+      continue
+    }
+    chats.set(run.chatSessionId, {
+      sessionId: run.chatSessionId,
+      automationId: automation.id,
+      runId: run.id,
+      runMessageId: automationRunOperationId(run, automation.bot ? 'run-message' : 'fresh-launch'),
+      ...(automation.bot ? { botId: automation.bot.botId } : {})
+    })
+  }
+  return [...chats.values()]
+}
+
+function closeOwnedRunChatsWhenHostReady(
+  chats: readonly DeletedAutomationRunChat[],
+  close: CloseOwnedRunChats | undefined
+): void {
+  const closeIn = (host: StructuredAgentSessionHost): void => {
+    void Promise.resolve()
+      .then(() => (close ? close(host, chats) : closeDeletedAutomationRunChats(host, chats)))
+      .catch((error: unknown) =>
+        console.warn("[automations] could not close a deleted automation's run chats", error)
+      )
+  }
+  const host = getStructuredAgentSessionHost()
+  if (host) {
+    closeIn(host)
+    return
+  }
+  const stop = onStructuredAgentSessionHostChanged(() => {
+    const installed = getStructuredAgentSessionHost()
+    if (installed) {
+      stop()
+      closeIn(installed)
+    }
+  })
+}
+
+export async function closeDeletedAutomationRunChats(
+  host: StructuredAgentSessionHost,
+  chats: readonly DeletedAutomationRunChat[],
+  guards?: CloseDeletedAutomationRunChatsGuards
+): Promise<void> {
+  const { closeDeletedAutomationRunChats: close } =
+    await import('./runtime-automation-delete-run-chats')
+  await close(host, chats, guards)
 }
 
 function withdrawQueuedPrompts(

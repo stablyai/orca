@@ -42,6 +42,7 @@ export type MoveRunChat = (
 
 export type CancellableRunWriter = AutomationRunWriter & {
   trackCompletion: TrackRunCompletion
+  cancelCompletion: (runId: string) => void
   moveChat: MoveRunChat
 }
 
@@ -60,6 +61,10 @@ export function createAutomationRunWriter(
   publish: PublishAutomationsChanged | null
 ): CancellableRunWriter {
   const cancelCompletions = new Map<string, () => void>()
+  const cancelCompletion = (runId: string): void => {
+    cancelCompletions.get(runId)?.()
+    cancelCompletions.delete(runId)
+  }
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
     if (!publish) {
@@ -92,8 +97,7 @@ export function createAutomationRunWriter(
     markAutomationRunUnflushed(run)
     // A bot can finish and post while the accepted cancellation is still flushing.
     if (!ignored && result.cancel) {
-      cancelCompletions.get(run.id)?.()
-      cancelCompletions.delete(run.id)
+      cancelCompletion(run.id)
     }
     // A retry can flush this run without the original result. Deliver its notice when accepted.
     if (!ignored && onAccepted) {
@@ -115,6 +119,7 @@ export function createAutomationRunWriter(
       cancelCompletions.set(runId, cancel)
       return () => cancelCompletions.delete(runId)
     },
+    cancelCompletion,
     advanceNextRun: async (id, now) => {
       const automation = store.parts.automations.advanceAutomationNextRun(id, now)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })

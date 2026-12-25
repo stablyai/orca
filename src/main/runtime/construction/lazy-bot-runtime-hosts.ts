@@ -6,7 +6,10 @@ import {
 } from '../../bots/groups/bot-group-runtime-registry'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
-import type { PromptsWithdrawn } from '../integrations/automations/runtime-automation-delete'
+import type {
+  CloseOwnedRunChats,
+  PromptsWithdrawn
+} from '../integrations/automations/runtime-automation-delete'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { StructuredMailOwner } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -66,6 +69,27 @@ export function settlesWithdrawnGroupTurns(runtime: OrcaRuntimeService): Prompts
     const room = await loadGroupMember(runtime, sessionId)
     await room?.groups.settleWithdrawnTurns(sessionId, messageIds)
   }
+}
+
+/** Wires a delete's room and run-chat handling to the runtime that owns their hosts. */
+export function wiresAutomationDeletes(
+  automation: {
+    promptsWithdrawn: PromptsWithdrawn
+    closeOwnedRunChats: CloseOwnedRunChats | undefined
+  },
+  runtime: OrcaRuntimeService
+): void {
+  automation.promptsWithdrawn = settlesWithdrawnGroupTurns(runtime)
+  automation.closeOwnedRunChats = (host, chats) =>
+    import('../integrations/automations/runtime-automation-delete').then(
+      ({ closeDeletedAutomationRunChats }) =>
+        closeDeletedAutomationRunChats(host, chats, {
+          runtime,
+          bots: runtime.bots,
+          getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+          listAutomations: () => runtime.listAutomations()
+        })
+    )
 }
 
 /** Only ordinary sessions can take mail before the group owner can verify membership. */

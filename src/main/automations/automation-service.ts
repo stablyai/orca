@@ -28,7 +28,7 @@ import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
   describeScheduledTickRefusal,
-  recordRefusedAutomationRun
+  recordRefusedRunFor
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { AutomationWakeGate } from './dispatch/automation-wake-settle'
@@ -184,16 +184,8 @@ export class AutomationService {
     return runForEvent(this.triggerRunContext(), automationId, event, gate)
   }
 
-  async recordRefusedRun(automationId: string): Promise<void> {
-    const automation = this.store.listAutomations().find((entry) => entry.id === automationId)
-    if (automation) {
-      await recordRefusedAutomationRun({
-        store: this.store,
-        runs: this.runs,
-        automation,
-        allowRemoteHostScheduling: this.allowRemoteHostScheduling
-      })
-    }
+  recordRefusedRun(automationId: string): Promise<void> {
+    return recordRefusedRunFor(this.store, this.runs, automationId, this.allowRemoteHostScheduling)
   }
 
   async markDispatchResult(
@@ -226,6 +218,14 @@ export class AutomationService {
   }
 
   readonly moveRunChat: CancellableRunWriter['moveChat'] = (...args) => this.runs.moveChat(...args)
+
+  forgetRuns(automationId: string, runIds: readonly string[]): void {
+    for (const runId of runIds) {
+      this.runs.cancelCompletion(runId)
+      this.completionWatcher?.forget(runId)
+      clearAutomationDispatchTokens(automationId, runId)
+    }
+  }
 
   /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */
   private evaluateDueRuns(): Promise<void> {

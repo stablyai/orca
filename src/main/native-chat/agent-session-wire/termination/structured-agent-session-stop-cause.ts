@@ -38,6 +38,7 @@ export type StructuredAgentSessionEvictedBy =
   | 'bot-chat-orphaned'
   | 'bot-take-over-refused'
   | 'bot-request-refused'
+  | 'automation-deleted'
   | 'bot-group-member-close'
   | 'bot-group-home-move'
   | 'worker-stop'
