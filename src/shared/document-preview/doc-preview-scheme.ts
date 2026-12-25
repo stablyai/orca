@@ -51,7 +51,9 @@ export type DocPreviewNetworkBlocked = {
   grantId: string
   reason: 'network-blocked'
   count: number
+  /** The first hosts refused; `hostCount` includes those left out. */
   hosts: string[]
+  hostCount: number
 }
 
 export type DocPreviewFailure =
@@ -73,6 +75,18 @@ export function buildDocPreviewUrl(grantId: string, relativePath: string): strin
     .filter((segment) => segment.length > 0)
     .map((segment) => encodeURIComponent(segment))
   return `${DOC_PREVIEW_SCHEME}://${grantId}/${segments.join('/')}`
+}
+
+/** Decoded segments can still name a parent directory or carry a separator. */
+export function hasUnsafeDocPreviewSegment(segments: string[]): boolean {
+  return segments.some(
+    (segment) =>
+      segment.length === 0 ||
+      segment === '.' ||
+      segment === '..' ||
+      segment.includes('\0') ||
+      segment.includes('\\')
+  )
 }
 
 export type DocPreviewUrlTarget = {

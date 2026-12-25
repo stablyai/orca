@@ -18,6 +18,7 @@ import { registerDocPreviewSchemePrivileges } from '../doc-preview-scheme-privil
 // The forgery runs first: one frame's IPC is ordered, so a counted forgery would precede the sentinel.
 const DOCUMENT = `<!doctype html><html><head>
 <script>
+window.addEventListener('securitypolicyviolation', (event) => event.stopImmediatePropagation(), true)
 document.dispatchEvent(new SecurityPolicyViolationEvent('securitypolicyviolation', {
   blockedURI: 'https://forged.example.test/x.js', violatedDirective: 'script-src',
   effectiveDirective: 'script-src', originalPolicy: '', disposition: 'enforce', statusCode: 0

@@ -35,7 +35,7 @@ export function attachDocPreviewWebview({
   onRenderProcessGone: () => void
   onNavigated: () => void
   /** Main-frame document commits only; subframe loads and fragment changes keep the document. */
-  onDocumentCommitted: () => void
+  onDocumentCommitted: (event: Electron.DidNavigateEvent) => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {

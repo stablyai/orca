@@ -5,6 +5,7 @@ import { readDocPreviewGuestBoundGrantId } from './doc-preview-guest-policy'
 const OUTSIDE_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:'])
 // A document chooses its hosts; bound what reaches app chrome.
 const MAX_NOTICED_HOSTS = 20
+const MAX_COUNTED_HOSTS = 1_000
 // DNS names stop at 253 characters; the port adds at most six.
 const MAX_HOST_LENGTH = 259
 // Throttle repeated refusals so a document cannot flood the preview notice UI.
@@ -12,7 +13,7 @@ const NOTICE_MIN_INTERVAL_MS = 1_000
 
 type BlockedTally = {
   count: number
-  hosts: string[]
+  hosts: Set<string>
   publishedAt: number
   pending: ReturnType<typeof setTimeout> | null
 }
@@ -33,7 +34,7 @@ function readOutsideHost(blockedUrl: unknown): string | null {
 }
 
 function emptyTally(): BlockedTally {
-  return { count: 0, hosts: [], publishedAt: Number.NEGATIVE_INFINITY, pending: null }
+  return { count: 0, hosts: new Set(), publishedAt: Number.NEGATIVE_INFINITY, pending: null }
 }
 
 function tallyFor(guest: Electron.WebContents): BlockedTally {
@@ -66,7 +67,8 @@ function publishTally(guest: Electron.WebContents, tally: BlockedTally): void {
     grantId,
     reason: 'network-blocked',
     count: tally.count,
-    hosts: [...tally.hosts]
+    hosts: [...tally.hosts].slice(0, MAX_NOTICED_HOSTS),
+    hostCount: tally.hosts.size
   })
 }
 
@@ -82,8 +84,8 @@ export function noticeDocPreviewNetworkBlocked(
   }
   const tally = tallyFor(guest)
   tally.count += 1
-  if (!tally.hosts.includes(host) && tally.hosts.length < MAX_NOTICED_HOSTS) {
-    tally.hosts.push(host)
+  if (tally.hosts.size < MAX_COUNTED_HOSTS) {
+    tally.hosts.add(host)
   }
   if (tally.pending) {
     return

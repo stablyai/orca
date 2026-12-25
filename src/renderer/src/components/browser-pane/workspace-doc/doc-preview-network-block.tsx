@@ -5,7 +5,10 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { joinDocPreviewNamedItems } from './doc-preview-named-list'
 
-export type DocPreviewBlockedRequests = Pick<DocPreviewNetworkBlocked, 'count' | 'hosts'>
+export type DocPreviewBlockedRequests = Pick<
+  DocPreviewNetworkBlocked,
+  'count' | 'hosts' | 'hostCount'
+>
 
 function networkBlockedSentence(
   blocked: DocPreviewBlockedRequests,
@@ -19,7 +22,8 @@ function networkBlockedSentence(
         'auto.components.editor.HtmlDocPreview.networkBlockedHostsOverflow',
         '{{hosts}}, and {{count}} more',
         { hosts: named, count }
-      )
+      ),
+    blocked.hostCount
   )
   return t(
     'auto.components.editor.HtmlDocPreview.networkBlockedNotice',

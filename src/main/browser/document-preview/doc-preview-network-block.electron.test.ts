@@ -12,7 +12,7 @@ const LOCAL_READER = join(import.meta.dirname, 'testing/doc-preview-local-file-r
 
 describe('document preview outside-request notice under Electron', () => {
   // Boots a real Electron: the policy, violation events and world isolation are Chromium's.
-  it('counts what the policy refused per document, and nothing a page forges', async () => {
+  it('counts what the policy refused per document, and nothing a page forges or hides', async () => {
     const home = join(root, 'home')
     mkdirSync(home)
     await buildPopupIdentityProbe(
@@ -44,6 +44,7 @@ describe('document preview outside-request notice under Electron', () => {
       grantId: expect.stringMatching(/^[0-9a-f]{32}$/),
       reason: 'network-blocked',
       count: 5,
+      hostCount: 4,
       hosts: expect.toSatisfy(
         (hosts: string[]) =>
           [...hosts].sort().join() ===
@@ -55,7 +56,7 @@ describe('document preview outside-request notice under Electron', () => {
       firstLoad: notice,
       reload: notice,
       // document.open() strips page listeners, so this one must be re-armed.
-      rewritten: { ...notice, count: 1, hosts: ['sentinel.example.test'] }
+      rewritten: { ...notice, count: 1, hostCount: 1, hosts: ['sentinel.example.test'] }
     })
   }, 60_000)
 })

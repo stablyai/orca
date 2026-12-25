@@ -49,8 +49,8 @@ if (process.isMainFrame) {
   })
 }
 // Embedded frames are part of the page, so their refusals count too.
-installDocPreviewNetworkBlockReport((blockedUrl) => {
-  ipcRenderer.send(PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL, blockedUrl)
+installDocPreviewNetworkBlockReport((blockedOrigin) => {
+  ipcRenderer.send(PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL, blockedOrigin)
 })
 installBrowserGuestEditProtection({
   send: (channel, payload) => ipcRenderer.send(channel, payload),

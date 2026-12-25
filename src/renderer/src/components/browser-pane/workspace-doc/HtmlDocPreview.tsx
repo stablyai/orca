@@ -73,6 +73,7 @@ export function HtmlDocPreview({
   const [assetFailures, setAssetFailures] = useState<DocPreviewFileFailure[]>([])
   const [downloadBlocked, setDownloadBlocked] = useState(false)
   const [blockedRequests, setBlockedRequests] = useState<DocPreviewBlockedRequests | null>(null)
+  const [committedUrl, setCommittedUrl] = useState('')
   const [remintCount, setRemintCount] = useState(0)
   const [grant, setGrant] = useState<DocPreviewGrantHandle | null>(null)
   const grantId = grant?.grantId ?? null
@@ -199,7 +200,7 @@ export function HtmlDocPreview({
         return
       }
       if (payload.reason === 'network-blocked') {
-        setBlockedRequests({ count: payload.count, hosts: payload.hosts })
+        setBlockedRequests(payload)
         return
       }
       if (payload.reason === 'authorization-required') {
@@ -242,7 +243,10 @@ export function HtmlDocPreview({
           onLoadFailed,
           onRenderProcessGone,
           onNavigated: syncHistory,
-          onDocumentCommitted: () => setBlockedRequests(null),
+          onDocumentCommitted: (event) => {
+            setBlockedRequests(null)
+            setCommittedUrl(event.url)
+          },
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
             appStoreActions.updateBrowserPageState(previewId, { title: event.title })
@@ -344,7 +348,7 @@ export function HtmlDocPreview({
           blockedRequests={blockedRequests}
           onOpenExternally={() =>
             openDocPreviewExternally(
-              resolveCommittedDocPreviewDocument(previewDocument, grant, history.currentUrl)
+              resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl)
             )
           }
         />

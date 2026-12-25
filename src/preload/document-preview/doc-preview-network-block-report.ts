@@ -4,13 +4,14 @@ export const PRELOAD_DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL = 'docPreview:networkBl
 const OUTSIDE_URL = /^(?:https?|wss?):\/\//i
 
 /** Report CSP-refused outside loads from the isolated world; the page cannot forge trusted violation events. */
-export function installDocPreviewNetworkBlockReport(report: (blockedUrl: string) => void): void {
+export function installDocPreviewNetworkBlockReport(report: (blockedOrigin: string) => void): void {
   const onViolation = (event: SecurityPolicyViolationEvent): void => {
     if (event.isTrusted && OUTSIDE_URL.test(event.blockedURI)) {
-      report(event.blockedURI)
+      report(new URL(event.blockedURI).origin)
     }
   }
-  const listen = (): void => document.addEventListener('securitypolicyviolation', onViolation, true)
+  // Capture on window, ahead of the page's own listeners, so it cannot stop the event first.
+  const listen = (): void => window.addEventListener('securitypolicyviolation', onViolation, true)
   listen()
   // document.open() strips every listener as it empties the document; re-adding a live one is a no-op.
   new MutationObserver(listen).observe(document, { childList: true })

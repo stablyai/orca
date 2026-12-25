@@ -39,4 +39,14 @@ describe('resolveCommittedDocPreviewDocument', () => {
       relativePath: 'docs/q3 report.html'
     })
   })
+
+  it('keeps the tab document when an encoded path would leave the workspace', () => {
+    expect(
+      resolveCommittedDocPreviewDocument(
+        tabDocument,
+        grant,
+        `orca-preview://${grantId}/..%2f..%5csecrets.html`
+      )
+    ).toEqual(tabDocument)
+  })
 })
