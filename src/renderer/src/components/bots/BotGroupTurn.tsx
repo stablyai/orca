@@ -99,7 +99,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   threadId,
   turn,
   line,
-  detached,
   journalItems,
   openerKeepsTurn,
   workingElsewhere,
@@ -148,11 +147,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     hasFrozenItems: turn.frozenItems !== undefined,
     journalItems
   })
-  const canHide = Boolean(line || detached)
-  const quiet = useMemo(
-    () => canHide && isQuietBotGroupWake(turn, items, detached),
-    [canHide, turn, items, detached]
-  )
+  const quiet = useMemo(() => isQuietBotGroupWake(turn, items), [turn, items])
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null

@@ -58,11 +58,17 @@ const quiet = [...silent, answer('**NO_REPLY**')]
 
 it('hides a successful silent wake with completed text-only reasoning and a read', () => {
   expect(isQuietBotGroupWake(wake, silent)).toBe(true)
+  const legacyThought = item(3, {
+    kind: 'message',
+    role: 'reasoning',
+    blocks: [{ type: 'text', text: 'Check whether the release notes need an update.' }]
+  })
+  expect(isQuietBotGroupWake(wake, [item(1, success), prompt, legacyThought, read])).toBe(true)
 })
 
 it('hides a quiet marker, including when an older host saved it as a detached reply', () => {
   expect(isQuietBotGroupWake(wake, quiet)).toBe(true)
-  expect(isQuietBotGroupWake({ ...wake, reply: '**NO_REPLY**' }, quiet, true)).toBe(true)
+  expect(isQuietBotGroupWake({ ...wake, reply: '**NO_REPLY**' }, quiet)).toBe(true)
 })
 
 it.each<[string, Partial<BotGroupTurn>]>([
@@ -75,7 +81,7 @@ it.each<[string, Partial<BotGroupTurn>]>([
   expect(isQuietBotGroupWake({ ...wake, ...facts }, quiet)).toBe(false)
 })
 
-it('preserves a detached saved reply whose prose came before a read', () => {
+it('keeps a saved reply visible even when its prose came before a read', () => {
   const text = 'The release notes are current.'
   const narration = item(4, {
     kind: 'message',
@@ -85,8 +91,7 @@ it('preserves a detached saved reply whose prose came before a read', () => {
   const journal = [item(1, success), prompt, thought, narration, read]
   const saved = { ...wake, reply: text }
 
-  expect(isQuietBotGroupWake(saved, journal)).toBe(true)
-  expect(isQuietBotGroupWake(saved, journal, true)).toBe(false)
+  expect(isQuietBotGroupWake(saved, journal)).toBe(false)
 })
 
 it.each<[string, AgentJournalTurnItem]>([
@@ -151,6 +156,15 @@ it.each<[string, AgentJournalRenderItem]>([
   ],
   ['visual directive', answer('::orca-visual{file="chart.html" title="Release summary"}')],
   ['shortened answer', { ...answer('NO_REPLY'), shortened: true }],
+  [
+    'running reasoning',
+    item(6, {
+      kind: 'message',
+      role: 'reasoning',
+      state: 'running',
+      blocks: [{ type: 'text', text: 'Still thinking.' }]
+    })
+  ],
   ['unscoped answer', { ...answer('Older journal text.'), turnScope: undefined }],
   [
     'answer scoped to another turn',
