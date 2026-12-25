@@ -13,6 +13,7 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
+import { isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
@@ -102,7 +103,10 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
   }
 }
 
-export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
+export type WorkerEnd = Pick<
+  TerminalWorkerExit,
+  'error' | 'options' | 'processExited' | 'processDeathCertified' | 'gone'
+> & {
   /** The process or provider that ended. */
   fence: string
   from: string
@@ -117,17 +121,30 @@ export function observeWorkerEnd(
   end: WorkerEnd,
   deps: WorkerTurnStopReportDeps
 ): void {
+  // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.workerDispatches.getWorkerDispatch(dispatch.id)
   const stopInFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
-  if (isWorkerStopRequested(state?.state)) {
-    // An in-flight stop whose pane stays open settles itself; no one else will settle an older one.
+  // An unproven turn keeps its stop's outcome whenever the exit arrives, even one that leaves the pane open.
+  const claimsAnyExit = stopInFlight || (state !== undefined && isStopTurnUnproven(state))
+  const stopRequested = isWorkerStopRequested(state?.state)
+  // An earlier stop is proven only by its own process's certified death, which any other end may not be.
+  const stopProven =
+    stopRequested && end.processDeathCertified && end.fence === dispatch.process_incarnation
+  if (claimsAnyExit || stopProven) {
     if (end.processExited || !stopInFlight) {
-      // An older stop's terminal is released only by a certified exit.
-      const processExited = stopInFlight && end.processExited
+      // The certified exit releases an earlier stop's terminal itself, keeping the worker's output.
+      const processExited = claimsAnyExit && end.processExited
       db.workerStops.settleWorkerStop(dispatch.id, { error: end.error, processExited })
-      const bounceKind = end.gone.closedBy ? 'closed' : 'stopped'
-      bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, bounceKind)
+      bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
+    deps.usageLimitStall?.release(dispatch.id)
+    return
+  }
+  const bounceKind = end.gone.closedBy ? 'closed' : 'ended'
+  // Any other end of an earlier stop settles the Dispatch as failed, but sends no mail.
+  if (stopRequested) {
+    db.dispatchCompletion.failDispatch(dispatch.id, end.error, end.options)
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
@@ -152,7 +169,6 @@ export function observeWorkerEnd(
       },
       deps
     )
-    const bounceKind = end.gone.closedBy ? 'closed' : 'ended'
     bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)
   } finally {

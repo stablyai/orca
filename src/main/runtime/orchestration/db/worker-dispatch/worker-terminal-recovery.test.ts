@@ -66,14 +66,18 @@ describe('reconcileMissingWorkerTerminal', () => {
 })
 
 describe('observeTerminalWorkerExit', () => {
-  const workerExits = (processExited: boolean, processDeathCertified: boolean): boolean =>
+  const workerExits = (
+    processExited: boolean,
+    processDeathCertified: boolean,
+    processIncarnation = 'worker:1'
+  ): boolean =>
     observeTerminalWorkerExit(
       db,
       'epoch_after_restart',
       {
         handle: 'term_worker',
         paneKey: 'tab_worker:leaf_worker',
-        processIncarnation: 'worker:1',
+        processIncarnation,
         error: 'worker process exited',
         options: { workerProcessExited: true },
         processExited,
@@ -83,21 +87,21 @@ describe('observeTerminalWorkerExit', () => {
       { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
     )
 
-  it.each([
-    { pending: 'stopping', exit: 'certified', release: 'released' },
-    { pending: 'stop_unknown', exit: 'certified', release: 'released' },
-    { pending: 'stop_unknown', exit: 'uncertified', release: 'not_requested' },
-    { pending: 'stop_unknown', exit: 'agent only', release: 'not_requested' }
-  ])(
-    'settles a $pending worker as a stop on a live exit ($exit), its terminal $release',
-    ({ pending, exit, release }) => {
-      const { dispatchId, taskId } = readyWorkerOnLastAttempt()
-      db.workerStops.beginWorkerStop(dispatchId, 'epoch_before_restart')
-      if (pending === 'stop_unknown') {
-        db.workerStops.markWorkerStopUnknown(dispatchId, 'The stop outcome was not observed.')
-      }
+  const stopEarlierRuntimesWorker = (pending: string) => {
+    const worker = readyWorkerOnLastAttempt()
+    db.workerStops.beginWorkerStop(worker.dispatchId, 'epoch_before_restart')
+    if (pending === 'stop_unknown') {
+      db.workerStops.markWorkerStopUnknown(worker.dispatchId, 'The stop outcome was not observed.')
+    }
+    return worker
+  }
 
-      workerExits(exit !== 'agent only', exit === 'certified')
+  it.each(['stopping', 'stop_unknown'])(
+    'settles a %s worker as a stop once its process is certified dead, releasing its terminal',
+    (pending) => {
+      const { dispatchId, taskId } = stopEarlierRuntimesWorker(pending)
+
+      workerExits(true, true)
 
       expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
         state: 'stopped',
@@ -109,12 +113,30 @@ describe('observeTerminalWorkerExit', () => {
         last_failure: 'stopped'
       })
       expect(db.tasks.getTask(taskId)?.status).toBe('blocked')
-      const releaseState = () =>
-        db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
-      expect(releaseState()).toBe(release)
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+        'released'
+      )
+    }
+  )
 
-      workerExits(true, true)
-      expect(releaseState()).toBe('released')
+  it.each([
+    { end: 'an uncertified exit', processExited: true, certified: false },
+    { end: 'an agent that left its pane open', processExited: false, certified: false },
+    { end: "another process's death", processExited: true, certified: true, process: 'worker:2' }
+  ])(
+    'keeps the terminal of a stop_unknown worker releasable after $end',
+    ({ processExited, certified, process }) => {
+      const { dispatchId } = stopEarlierRuntimesWorker('stop_unknown')
+
+      workerExits(processExited, certified, process)
+
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
+        state: 'failed',
+        last_error: 'worker process exited'
+      })
+      expect(db.terminalReleases.requestWorkerTerminalRelease(dispatchId).disposition).toBe(
+        'requested'
+      )
     }
   )
 })
