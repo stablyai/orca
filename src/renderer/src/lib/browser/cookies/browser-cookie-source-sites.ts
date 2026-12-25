@@ -23,7 +23,7 @@ export async function listBrowserCookieImportSourceSites(args: {
     return window.api.browser.sessionListSourceSites(source)
   }
   try {
-    return await callRuntimeRpc<BrowserCookieSourceSitesResult>(
+    return await callRuntimeRpc(
       { kind: 'environment', environmentId },
       'browser.profileListSourceSites',
       source,

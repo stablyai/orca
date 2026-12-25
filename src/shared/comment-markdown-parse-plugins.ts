@@ -1,7 +1,7 @@
 import { gfmFromMarkdown, gfmToMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
-import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import type { Data, PluggableList, Processor } from 'unified'
+import { remarkCjkEmphasis } from './markdown/remark-cjk-emphasis'
 import { remarkAutolinkLiteralProseBoundary } from './remark-autolink-literal-prose-boundary'
 
 let singleTildeSyntax: ReturnType<typeof gfm> | undefined
@@ -21,6 +21,6 @@ export function remarkCommentGfm(this: Processor, options?: { singleTilde: boole
 
 export const commentMarkdownParsePlugins = [
   remarkCommentGfm,
-  remarkCjkFriendly,
+  remarkCjkEmphasis,
   remarkAutolinkLiteralProseBoundary
 ] satisfies PluggableList

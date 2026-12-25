@@ -1,5 +1,8 @@
 import type { z } from 'zod'
-import type { BotGroupRead, BotGroupTurnRows } from '../../shared/bots/bot-group-command-schemas'
+import type {
+  BotGroupRead,
+  BotGroupTurnRows
+} from '../../shared/bots/groups/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -18,7 +21,11 @@ import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { QueuedMessageAdmissionUnavailableError } from '../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
-import { assertGroupQueuedMessageAllowed, isGroupTurnReadFailure } from './bot-group-stopped-turn'
+import {
+  assertGroupQueuedMessageAllowed,
+  isGroupTurnReadFailure,
+  settleWithdrawnGroupTurns
+} from './bot-group-stopped-turn'
 import { retryBotGroupRecovery } from './bot-group-recovery'
 import {
   createBotGroup,
@@ -36,7 +43,7 @@ import {
 } from './bot-group-delivery'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
-import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import type { BotGroupTranscript } from '../../shared/bots/groups/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { groupMailHeld, holdGroupMailForRecheck } from './bot-group-held-mail'
@@ -282,7 +289,7 @@ export class BotGroupRuntime {
       if (this.pendingHomes.has(message.groupId)) {
         continue
       }
-      const group = this.db.readBotGroupRecord(message.groupId)
+      const group = this.db.botGroups.records.readBotGroupRecord(message.groupId)
       if (group === 'missing') {
         this.store.delivered([turn.operationId])
       } else if (group !== 'unreadable') {
@@ -293,6 +300,8 @@ export class BotGroupRuntime {
 
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
+  settleWithdrawnTurns = (sessionId: string, operationIds: readonly string[]) =>
+    settleWithdrawnGroupTurns(this, sessionId, operationIds)
   peerScope = (
     sessionId: string,
     targetBotId: string,

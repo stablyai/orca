@@ -6,6 +6,7 @@ import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
 import { fileIdentity } from '../native-chat/agent-model-catalog/agent-command-paths'
 import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 // An unread version (e.g. a slow first start) is asked again after this, not on every check.
 const UNREAD_RETRY_MS = 10 * 60_000
 // Each --version starts a full CLI runtime (often Node); a dozen at once spikes memory and CPU.
@@ -25,7 +26,7 @@ export async function installedVersion(
     program: cli.program,
     prefixArgs: cli.version.prefixArgs,
     cwd: homedir(),
-    env: cli.version.env
+    env: { ...cli.version.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
   }
   const programStamp = await agentModelCatalogInputStamp({
     command: cli.program,

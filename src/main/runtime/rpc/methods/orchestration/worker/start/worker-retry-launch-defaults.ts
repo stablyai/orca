@@ -8,12 +8,14 @@ import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
+  parseRetriedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/recorded-worker-launch-options'
+import {
   createPendingWorkerLaunchReceipt,
   formatDroppedInheritedLaunchWarning,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
 import {
   retryWorkspaceGoneError,
@@ -90,7 +92,7 @@ export async function withRetryWorkerLaunchDefaults<
     }
     return params
   }
-  const prior = parseRecordedWorkerLaunchOptions(priorWorker.start_options)
+  const prior = parseRetriedWorkerLaunchOptions(priorWorker.start_options, priorContext)
   if (params.terminal) {
     return {
       ...params,
@@ -118,8 +120,8 @@ export async function withRetryWorkerLaunchDefaults<
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const inheritPreferences =
-    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
+  const { model, effort } = prior
+  const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   const skill = params.skill ?? prior.skill
   const account = params.account ?? prior.account
   return {
@@ -128,9 +130,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...(skill !== undefined ? { skill } : {}),
     ...(account !== undefined ? { account } : {}),
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
-    ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
-    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
 

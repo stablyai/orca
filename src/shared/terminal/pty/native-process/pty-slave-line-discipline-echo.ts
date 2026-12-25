@@ -3,9 +3,6 @@ import { execFile, type ExecFileException } from 'node:child_process'
 // Probe line discipline for prompt readiness only. Never defer replies awaiting ECHO-clear: asynchronous writes reordered
 // replies into later programs’ stdin (#15559). Suppress echoes on output via pty-startup-reply-echo-shapes.ts.
 
-/** `unknown` means "could not be determined", never "assume quiet". */
-export type PtySlaveLineDisciplineEcho = 'echoing' | 'quiet' | 'unknown'
-
 export type PtySlaveLineEditorState = 'line-editor' | 'other' | 'unknown' | 'unavailable'
 
 export type PtySlaveLineEditorProbe = () => Promise<PtySlaveLineEditorState>

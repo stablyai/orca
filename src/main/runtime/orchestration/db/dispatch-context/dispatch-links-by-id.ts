@@ -15,6 +15,8 @@ export type DispatchCreatorLink = CreatedDispatch & {
   worktreeId: string | null
   /** Epoch ms it settled, else when it was created. */
   at: number
+  /** Epoch ms it was created. */
+  startedAt: number
   /** Whether it has a completion time on record: a settled row without one (written by an early failure
    *  path; adopted legacy runs are kept) has only its creation in `at`. */
   completedAtKnown: boolean
@@ -37,7 +39,7 @@ export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_
         AND prior.process_incarnation = d.process_incarnation AND prior.rowid < d.rowid)
     ELSE 0 END AS reassigned,
   d.assignee_orca_session_id, d.assignee_pane_key, COALESCE(w.worktree_id, r.worktree_id, f.remote_worktree_id) AS worktree_id,
-  COALESCE(d.completed_at, d.created_at) AS at, d.completed_at,
+  COALESCE(d.completed_at, d.created_at) AS at, d.created_at, d.completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
   NULL AS server_environment_id, f.environment_id AS worker_host_environment_id, NULL AS server_agent`
 export const DISPATCH_LINK_JOINS = `LEFT JOIN worker_dispatches w INDEXED BY idx_worker_dispatches_dispatch_worktree ON w.dispatch_id = d.id
@@ -62,7 +64,7 @@ export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
     ELSE rd.last_failure END AS last_failure,
   rd.creator_orca_session_id, rd.creator_pane_key,
   0 AS reassigned, NULL AS assignee_orca_session_id, NULL AS assignee_pane_key, rd.worktree_id,
-  CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at,
+  CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at, rd.created_at,
   CASE WHEN ${REMOTE_LIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
   rd.environment_id AS server_environment_id, NULL AS worker_host_environment_id, rd.agent AS server_agent`
@@ -96,6 +98,7 @@ export function dispatchLinkRows(rows: unknown[]): DispatchCreatorLink[] {
             assigneePaneKey: textOrNull('assignee_pane_key' in row ? row.assignee_pane_key : null),
             worktreeId: textOrNull('worktree_id' in row ? row.worktree_id : null),
             at: sqliteUtcMs('at' in row ? row.at : null),
+            startedAt: sqliteUtcMs('created_at' in row ? row.created_at : null),
             completedAtKnown: sqliteUtcMs('completed_at' in row ? row.completed_at : null) > 0,
             lastFailure: textOrNull('last_failure' in row ? row.last_failure : null),
             title: textOrNull('title' in row ? row.title : null),

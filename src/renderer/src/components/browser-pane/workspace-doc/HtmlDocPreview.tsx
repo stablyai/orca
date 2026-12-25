@@ -13,12 +13,13 @@ import {
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
 import { setBrowserGuestVisible } from '../host-guest/browser-guest-activity'
+import { isBrowserPageRendererRecoveryPending } from '../host-guest/webview-registry'
 import {
   buildDocPreviewGrantRequest,
   ensureDocPreviewGrant,
   type DocPreviewGrantHandle
 } from '@/lib/browser/documents/doc-preview-grants'
-import { selectWorktreeHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -38,6 +39,7 @@ import { useDocPreviewZoom } from './use-doc-preview-zoom'
 import { useDocPreviewReload } from './use-doc-preview-reload'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { subscribeDocPreviewExternalLinkConfirmation } from './doc-preview-external-link-confirmation'
@@ -52,6 +54,8 @@ export function HtmlDocPreview({
   filePath,
   relativePath,
   worktreeId,
+  worktreeRoot,
+  hostLabel,
   holdsGuestFocus = false,
   isActive = true,
   chromeShortcutScope,
@@ -65,9 +69,6 @@ export function HtmlDocPreview({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const isActiveRef = useRef(isActive)
-  useLayoutEffect(() => {
-    isActiveRef.current = isActive
-  }, [isActive])
   const reloadRef = useRef<(() => void) | null>(null)
   const [state, setState] = useState<PreviewState>('loading')
   const [documentGeneration, setDocumentGeneration] = useState(0)
@@ -119,13 +120,18 @@ export function HtmlDocPreview({
     [convertedFrom, convertedTo, history, previewId]
   )
 
-  const worktreeRoot = useAppStore((store) => store.getKnownWorktreeById(worktreeId)?.path ?? null)
-  const hostLabel = useAppStore((store) => selectWorktreeHostDisplayLabel(store, worktreeId))
   const identity = useMemo(
     () => buildDocPreviewDocumentIdentity({ filePath, worktreeRoot, hostLabel }),
     [filePath, hostLabel, worktreeRoot]
   )
   const isUnavailable = state === 'unavailable' || failureReason !== null
+  const { handleReload, handleHardReload } = useDocPreviewReload({
+    previewId,
+    failed: isUnavailable,
+    reloadRef,
+    setRemintCount
+  })
+
   const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
@@ -139,6 +145,19 @@ export function HtmlDocPreview({
     toolsReady: state === 'ready' && !isUnavailable
   })
   const { handleAnnotationViewportMessage, resetBrowserOverlayViewport } = guestTools
+  const toolsActive = guestTools.toolSwitch.activeTool !== null
+  useLayoutEffect(() => {
+    const reactivated = isActive && !isActiveRef.current
+    isActiveRef.current = isActive
+    setBrowserGuestVisible(previewId, isActive, toolsActive)
+    const rendererLost = isBrowserPageRendererRecoveryPending(previewId)
+    if (reactivated && isUnavailable) {
+      handleHardReload()
+    } else if (reactivated && (rendererLost || webviewRef.current?.isConnected === false)) {
+      setRemintCount((count) => count + 1)
+    }
+  }, [handleHardReload, isActive, isUnavailable, previewId, toolsActive])
+
   const previewDocument = useMemo(
     () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
     [externalSshTargetId, filePath, relativePath, runtimeEnvironmentId, worktreeId]
@@ -239,15 +258,13 @@ export function HtmlDocPreview({
           onNavigated: syncHistory,
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
-            useAppStore.getState().updateBrowserPageState(previewId, { title: event.title })
+            appStoreActions.updateBrowserPageState(previewId, { title: event.title })
             // A rename only — the mount already recorded this document's visit.
-            useAppStore
-              .getState()
-              .recordWorkspaceDocVisit(
-                { kind: 'workspace-doc', worktreeId, filePath },
-                event.title,
-                { bump: false }
-              )
+            appStoreActions.recordWorkspaceDocVisit(
+              { kind: 'workspace-doc', worktreeId, filePath },
+              event.title,
+              { bump: false }
+            )
           }
         })
         detach = attached.detach
@@ -286,19 +303,9 @@ export function HtmlDocPreview({
     worktreeId
   ])
 
-  useEffect(() => {
-    setBrowserGuestVisible(previewId, isActive)
-    // Eviction removes the guest, not the retained pane; only the selected preview restores it.
-    if (isActive && webviewRef.current && !webviewRef.current.isConnected) {
-      setRemintCount((count) => count + 1)
-    }
-  }, [isActive, previewId])
-
   // Record one visit per document mount; re-minting on hard reload is not a new visit.
   useEffect(() => {
-    useAppStore
-      .getState()
-      .recordWorkspaceDocVisit({ kind: 'workspace-doc', worktreeId, filePath }, null)
+    appStoreActions.recordWorkspaceDocVisit({ kind: 'workspace-doc', worktreeId, filePath }, null)
   }, [filePath, worktreeId])
 
   useDocPreviewGuestFocus({
@@ -309,13 +316,6 @@ export function HtmlDocPreview({
     remintCount
   })
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
-
-  const { handleReload, handleHardReload } = useDocPreviewReload({
-    previewId,
-    failed: failureReason !== null || state === 'unavailable',
-    reloadRef,
-    setRemintCount
-  })
 
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
   const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
@@ -334,14 +334,14 @@ export function HtmlDocPreview({
         onReload={handleReload}
         onHardReload={handleHardReload}
         onCopyPath={() =>
-          void window.api.ui.writeClipboardText(
+          void copyPathText(
             formatClipboardFilePath(
               identity.absolutePath,
               getOpenFileRevealOwner(useAppStore.getState(), previewDocument)
             )
           )
         }
-        onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
+        onCopyRelativePath={() => void copyPathText(relativePath)}
         onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
         elementTools={guestTools.elementTools}
@@ -385,7 +385,7 @@ export function HtmlDocPreview({
           currentUrl={history.currentUrl}
           toolSwitch={guestTools.toolSwitch}
           canPickElements={state === 'ready' && !isUnavailable}
-          showPaletteKeyHints={true}
+          showPaletteKeyHints
           isActive={isActive}
         />
         {state === 'loading' && failureReason === null ? (

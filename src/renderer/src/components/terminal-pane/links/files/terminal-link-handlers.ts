@@ -4,13 +4,14 @@ import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
-import { extractTerminalFileLinkReadings } from '../../../../../../shared/terminal/links/terminal-links'
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+import {
+  buildCandidateLogicalLinesForBufferPosition,
+  extractLogicalLineFileLinkReadings
+} from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
-import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import {
@@ -174,8 +175,8 @@ export function createFilePathLinkProvider(
         buffer,
         bufferLineNumber
       ).flatMap((logicalLine) => {
-        const { links, guesses, repoRootGuesses } = extractTerminalFileLinkReadings(
-          logicalLine.text,
+        const { links, guesses, repoRootGuesses } = extractLogicalLineFileLinkReadings(
+          logicalLine,
           windowsHost
         )
         // Why guesses too: every reading below is shown only once the host finds its file.

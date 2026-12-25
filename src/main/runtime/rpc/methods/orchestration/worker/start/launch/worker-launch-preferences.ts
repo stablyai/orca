@@ -5,7 +5,6 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -20,7 +19,7 @@ export type OrchestrationWorkerLaunchSelection = {
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
-  effective: OrchestrationWorkerLaunchSelection | null
+  effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
 }
 
 export function createWorkerLaunchReceipt(args: {
@@ -135,15 +134,11 @@ export function settleWorkerLaunchPreferencesForMode(
   }
 }
 
-export function resolveWorkerLaunchPreferences(args: {
-  agent: TuiAgent
-  openCodeModelLaunchSupported?: boolean
-  createsWorktree?: boolean
-  surface?: AgentLaunchSurface
-  model?: string
-  effort?: string
-  inheritedLaunchPreferences?: boolean
-}): {
+export function resolveWorkerLaunchPreferences(
+  args: Parameters<typeof checkAgentLaunchModelPreferences>[0] & {
+    inheritedLaunchPreferences?: boolean
+  }
+): {
   preferences: AgentLaunchPreferences | undefined
   receipt: OrchestrationWorkerLaunchReceipt
   warning?: string
@@ -266,11 +261,6 @@ export function resolveFederatedWorkerLaunchReceipt(
     ? { requested: requested.requested, effective: { ...requested.requested } }
     : requested
 }
-
-export {
-  parseRecordedWorkerLaunchOptions,
-  type RecordedWorkerLaunchOptions
-} from './worker-recorded-launch-options'
 
 export function withRemoteStartWarning<T>(answer: T, warning: string | undefined): T {
   if (!warning || !answer || typeof answer !== 'object') {

@@ -1,12 +1,13 @@
 import * as providerHandle from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   claudePinnedAccountEnvDeletions,
   followsDesktopClaudeSelection,
-  prepareClaudeLaunchAccount,
-  withClaudeLaunchAccountPin
+  prepareClaudeTarget,
+  claudeTargetEnv,
+  claudeAccountProbe,
+  prepareClaudeLaunchAccount
 } from './claude-launch-account'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -15,10 +16,8 @@ import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-s
 import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 
-import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
-  claudeProbeEnvAsync,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -34,7 +33,6 @@ import {
   noteSessionIgnoresHostMcp
 } from '../../../mcp-servers/session-host-mcp-delivery'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
-import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
@@ -51,11 +49,13 @@ import {
 import type {
   ClaudeStructuredInvocation,
   ClaudeStructuredLaunch,
+  ClaudeStructuredLaunchPartDeps,
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-types'
 
 export type {
   ClaudeStructuredLaunch,
+  ClaudeStructuredLaunchPartDeps,
   ClaudeStructuredSdkOptions
 } from './claude-structured-launch-types'
 
@@ -68,30 +68,9 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
   systemPrompt: { type: 'preset', preset: 'claude_code' },
   settingSources: [...CLAUDE_DEFAULT_SETTING_SOURCES],
   supportedDialogKinds: [],
+  // Orca stops background tasks one by one, so Claude's turn interrupt spares them.
+  perTaskStopAffordance: true,
   extraArgs: { 'replay-user-messages': null }
-}
-
-export type ClaudeStructuredLaunchPartDeps = {
-  resolvePinnedAccountId?: (record: AgentSessionRecord) => string | undefined
-  resolveLaunchArgs: () => Promise<string[]> | string[]
-  resolveCommand?: ClaudeEnvDeps['resolveCommand']
-  /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
-  resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
-  /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
-  artifactTool?: () => boolean
-  /** Host attachment store outside the workspace, granted to the agent at launch. */
-  attachmentDirectory?: string
-  /** Omit version-gated flags when support cannot be checked. */
-  cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
-  /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
-  promptSuggestions?: () => boolean
-  /** This host's opt-in to background compaction, read at each spawn. */
-  backgroundCompaction?: () => boolean
-  /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
-  hasTranscript?: (input: {
-    providerSessionId: string
-    claudeConfigDir: string
-  }) => Promise<boolean>
 }
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
@@ -156,19 +135,17 @@ export function claudeStructuredLaunchPart(
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
       !pinnedAccountId && !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
-    // Overlap the version probe with remaining launch preparation.
-    const probeEnv = await claudeProbeEnvAsync(sources)
-    const probeLaunch = {
-      command: sources.command,
-      prefixArgs: sources.prefixArgs,
+    const bound = basis.targetAccount
+      ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
+      : undefined
+    const probeLaunch = await claudeAccountProbe(
+      sources,
       cwd,
-      env: await withClaudeLaunchAccountPin(
-        pinnedAccountId ? undefined : router,
-        probeEnv,
-        accountHome.path,
-        followDesktopSelection
-      )
-    }
+      pinnedAccountId ? undefined : router,
+      accountHome.path,
+      followDesktopSelection,
+      bound
+    )
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
       record.sessionId,
@@ -194,6 +171,8 @@ export function claudeStructuredLaunchPart(
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid =
       head && continuesChain ? providerHandle.claudeProviderHandleLeafUuid(head) : null
+    // Each start appends a resume, so what began the conversation is the link before them.
+    const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
     const { hasTranscript } = deps
     const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
@@ -208,6 +187,7 @@ export function claudeStructuredLaunchPart(
       claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
+        adopted: continuesChain && origin === 'adopted',
         providerSessionId,
         claudeConfigDir,
         cwdBucketOnly: head === null && !active.pendingClear,
@@ -222,7 +202,7 @@ export function claudeStructuredLaunchPart(
     const {
       command,
       prefixArgs,
-      env: baseEnv
+      env: invocationEnv
     } = await resolveClaudeStructuredInvocation(
       envDeps,
       (base) =>
@@ -239,13 +219,16 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection,
-      pinnedAccountId
-    )
+    const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
+    const accountRecipe =
+      bound ??
+      (await prepareClaudeLaunchAccount(
+        router,
+        baseEnv,
+        accountHome.path,
+        followDesktopSelection,
+        pinnedAccountId
+      ))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
@@ -315,9 +298,10 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
+      configDir: launchHome,
       inheritedEnvToDelete: claudePinnedAccountEnvDeletions(
         refused.envToDelete,
-        pinnedAccountId,
+        bound ? undefined : pinnedAccountId,
         baseEnv
       ),
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.

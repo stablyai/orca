@@ -1,7 +1,13 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
+import type { ClaudeEnvDeps } from './claude-structured-child-env'
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
-import type { ClaudeCliFlagCheck } from '../../cli-capabilities/claude-cli-flag-support'
+import type {
+  ClaudeCliFlagCheck,
+  ClaudeCliFlagSupport
+} from '../../cli-capabilities/claude-cli-flag-support'
 import type { claudeBotSessionOptions } from './claude-bot-session-options'
 import type { ClaudePermissionOptions } from './claude-structured-permission-options'
 
@@ -11,6 +17,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'systemPrompt'
   | 'settingSources'
   | 'supportedDialogKinds'
+  | 'perTaskStopAffordance'
   | 'additionalDirectories'
   | 'plugins'
   | 'model'
@@ -25,6 +32,29 @@ export type ClaudeStructuredSdkOptions = Pick<
   ClaudePermissionOptions & { promptSuggestions?: boolean } & Awaited<
     ReturnType<typeof claudeBotSessionOptions>
   >
+
+export type ClaudeStructuredLaunchPartDeps = {
+  resolvePinnedAccountId?: (record: AgentSessionRecord) => string | undefined
+  resolveLaunchArgs: () => Promise<string[]> | string[]
+  resolveCommand?: ClaudeEnvDeps['resolveCommand']
+  /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
+  resolveAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
+  /** This host's setting for Claude's Artifact tool, read at each spawn; absent means off. */
+  artifactTool?: () => boolean
+  /** Host attachment store outside the workspace, granted to the agent at launch. */
+  attachmentDirectory?: string
+  /** Omit version-gated flags when support cannot be checked. */
+  cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
+  /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
+  promptSuggestions?: () => boolean
+  /** This host's opt-in to background compaction, read at each spawn. */
+  backgroundCompaction?: () => boolean
+  /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
+  hasTranscript?: (input: {
+    providerSessionId: string
+    claudeConfigDir: string
+  }) => Promise<boolean>
+}
 
 export type ClaudeStructuredLaunch = {
   /** Always Orca's resolved user CLI: the SDK's bundled binaries are excluded from the install. */
