@@ -1,19 +1,16 @@
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { MoveToBotFolder } from './BotFolderMenu'
+import { MoveToBotFolder } from './folders/BotFolderMenu'
 import React from 'react'
 import {
-  AppWindow,
   Bell,
   BellMinus,
   BellOff,
   BellRing,
   Copy,
-  LogIn,
   Pause,
   Pencil,
   Play,
   Settings,
-  SquareArrowOutUpRight,
   Trash2,
   UserPlus,
   Users
@@ -28,12 +25,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
-  claimWindowItem,
-  focusWindowByKey,
-  isMainWindow,
-  releaseWindowItem
-} from '@/lib/workspace/ownership/window-ownership-client'
-import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
@@ -46,106 +37,14 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
-import { useBotGroupDelete } from './use-bot-group-delete'
+import { useBotGroupDelete } from './groups/use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
-
-export function BotRowWindowMenuItems({
-  bot,
-  home,
-  windowKey,
-  offline,
-  allowPopOut = true
-}: {
-  bot: Pick<Bot, 'id' | 'hostId'>
-  home: FolderWorkspace
-  windowKey: string | null
-  offline: boolean
-  allowPopOut?: boolean
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
-  if (!supportsWindows) {
-    return null
-  }
-  const homeWorkspaceKey = folderWorkspaceKey(home.id)
-
-  if (windowKey) {
-    const handleShowWindow = (): void => {
-      void focusWindowByKey(windowKey).catch((error: unknown) => {
-        console.warn('[ownership] Focus bot window failed:', error)
-      })
-    }
-    const handleMoveBack = (): void => {
-      void releaseWindowItem(windowKey).catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
-        )
-      })
-    }
-    return (
-      <>
-        <ContextMenuItem onSelect={handleShowWindow}>
-          <AppWindow className="size-3.5" />
-          {t('sidebar.windowMenu.showWindow', 'Show Window')}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={handleMoveBack}>
-          <LogIn className="size-3.5 rotate-180" />
-          {t('bots.windowMenu.moveBackToMainWindow', 'Move back to main window')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-      </>
-    )
-  }
-
-  if (!allowPopOut || !isMainWindow()) {
-    return null
-  }
-
-  const handleOpenInNewWindow = (): void => {
-    const claim: BotWindowClaim = {
-      kind: 'bot',
-      hostId: bot.hostId,
-      homeWorkspaceKey,
-      botId: bot.id
-    }
-    void claimWindowItem(claim, 'new-window')
-      .then((result) => {
-        // commit_failed already raised ownership:moveFailed and its error toast.
-        if (!result.ok && result.code !== 'commit_failed') {
-          toast.error(formatBotClaimRefusal(result.code, t))
-        }
-      })
-      .catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('bots.windowMenu.failed', 'Could not open bot in a new window.')
-        )
-      })
-  }
-
-  return (
-    <>
-      <ContextMenuItem disabled={offline} onSelect={handleOpenInNewWindow}>
-        <SquareArrowOutUpRight className="size-3.5" />
-        {t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-    </>
-  )
-}
+import { BotRowWindowMenuItems } from './sidebar/rows/BotRowWindowMenuItems'
 
 function BotSidebarRowMenuItems({
   entryKey,
@@ -322,6 +221,7 @@ export function BotGroupContextMenuBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteGroup = useBotGroupDelete()
+  const offline = useBotHostOffline(group.hostId)
   return (
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(group)}
@@ -330,15 +230,7 @@ export function BotGroupContextMenuBody({
       isUnread={home.isUnread}
       onRename={onRename}
       menuHeader={
-        windowKey ? (
-          <BotRowWindowMenuItems
-            bot={group}
-            home={home}
-            windowKey={windowKey}
-            offline={false}
-            allowPopOut={false}
-          />
-        ) : null
+        <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>

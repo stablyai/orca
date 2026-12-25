@@ -3,21 +3,23 @@ import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/
 import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
 import { sliceTailAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
-import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
+import { remoteAnswerLines, remoteMemberAsked } from './groups/bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
-  botGroupLatestOperation,
-  botGroupOrcaContinue,
   botGroupOperationAdmitted,
   botGroupSendOperation,
   botGroupTurnItems,
-  botGroupTurnOperation,
   createBotGroupJournalIndexer,
   type BotGroupLiveReader,
   indexBotGroupJournal,
   type BotGroupJournalLookup
 } from './bot-group-journal'
+export {
+  botGroupLatestOperation,
+  botGroupOrcaContinue,
+  botGroupTurnOperation
+} from './bot-group-turn-operations'
 
 export {
   BotGroupCreate,
@@ -30,7 +32,7 @@ export {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupDelete
-} from './bot-group-command-schemas'
+} from './groups/bot-group-command-schemas'
 
 export {
   readBotGroupDisplayTurn,
@@ -40,7 +42,7 @@ export {
   botGroupTurnHasSavedEnd,
   type BotGroupSavedTurnNoReplyKind,
   type BotGroupSavedTurnStatus
-} from './bot-group-turn-end'
+} from './groups/bot-group-turn-end'
 
 export {
   BotGroupReplyMode,

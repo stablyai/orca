@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
 import type { Section } from '../worktree/workspace-list/workspace-list-types'
 import type { HostBotListing } from './host-bot-sections'
-import { publishHostBotOthersWork, publishHostBotStatuses } from './host-bot-store'
-import { hostBotsKey } from './host-bots-read'
+import { publishHostBotOthersWork, publishHostBotStatuses } from './core/host-bot-store'
+import { hostBotsKey } from './core/host-bots-read'
 
 /** Hands each bot's rolled-up row status, and others' work, to its home's header and panel, so
  *  both show one state. */

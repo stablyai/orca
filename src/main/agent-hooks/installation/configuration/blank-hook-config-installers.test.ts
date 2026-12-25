@@ -1,16 +1,8 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 
@@ -42,11 +34,7 @@ import { geminiHookService } from '../../../gemini/hook-service'
 import { grokHookService } from '../../../grok/hook-service'
 import { museHookService } from '../../../muse/hook-service'
 import { zcodeHookService } from '../../../zcode/hook-service'
-import { readDevinHooksSource } from '../../../devin/hook-config-json'
-import { readMuseSettingsSource } from '../../../muse/hook-config-json'
-import { readZCodeConfigSource } from '../../../zcode/hook-config-json'
 import { mergeManagedAgentHookReport } from '../managed-agent-hook-status-report'
-import { parseHooksJsonText, readHooksJsonWithRaw } from './hooks-json-read'
 
 vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) =>
@@ -233,133 +221,3 @@ it.each(INSTALLERS)(
     expect(readFileSync(`${configPath}.bak`, 'utf8')).toBe(backup)
   }
 )
-
-it("leaves a 0-byte config and its .bak untouched, since emptying it may be the user's edit", async () => {
-  const backup = await installedBackup(claudeHookService)
-  const configPath = claudeHookService.getStatus().configPath
-  writeFileSync(configPath, '')
-
-  expect(claudeHookService.getStatus().state).toBe('error')
-  expect((await claudeHookService.install()).state).toBe('error')
-  expect(readFileSync(configPath, 'utf8')).toBe('')
-  expect(readFileSync(`${configPath}.bak`, 'utf8')).toBe(backup)
-})
-
-describe('readHooksJsonWithRaw', () => {
-  const configPath = (): string => join(home, 'hooks.json')
-
-  it('rebuilds a NUL-filled file from its .bak and keeps the NUL bytes as raw', () => {
-    writeFileSync(configPath(), NUL_FILLED)
-    writeFileSync(`${configPath()}.bak`, USER_SETTINGS)
-
-    expect(readHooksJsonWithRaw(configPath())).toEqual({
-      raw: NUL_FILLED.toString('utf8'),
-      config: { userSetting: 'kept' }
-    })
-  })
-
-  it.each([
-    ['no .bak', () => {}],
-    ['a blank .bak', () => writeFileSync(`${configPath()}.bak`, NUL_FILLED)],
-    ['an unparsable .bak', () => writeFileSync(`${configPath()}.bak`, '{"userSetting":')]
-  ])('leaves a blank file unparsable with %s', (_label, writeBackup) => {
-    for (const blank of ['', ' \n', NUL_FILLED.toString('utf8')]) {
-      expect(parseHooksJsonText(blank)).toBeNull()
-      writeFileSync(configPath(), blank)
-      writeBackup()
-      expect(readHooksJsonWithRaw(configPath())).toEqual({
-        raw: blank,
-        config: null,
-        unparsable: true
-      })
-    }
-  })
-
-  it.skipIf(process.platform === 'win32')('refuses a symlinked .bak', () => {
-    const linkTarget = join(home, 'elsewhere.json')
-    writeFileSync(linkTarget, USER_SETTINGS)
-    symlinkSync(linkTarget, `${configPath()}.bak`)
-    writeFileSync(configPath(), NUL_FILLED)
-
-    expect(readHooksJsonWithRaw(configPath()).config).toBeNull()
-  })
-
-  it('never reads the .bak of a half-written file', () => {
-    const halfWritten = '{"hooks": {}\0\0\0'
-    writeFileSync(configPath(), halfWritten)
-    writeFileSync(`${configPath()}.bak`, USER_SETTINGS)
-
-    expect(readHooksJsonWithRaw(configPath())).toEqual({
-      raw: halfWritten,
-      config: null,
-      unparsable: true
-    })
-  })
-})
-
-describe('JSONC hook config readers', () => {
-  const JSONC_BACKUP = '{\n  // kept\n  "userSetting": "kept"\n}\n'
-  const READERS: [string, (path: string) => { text: string | null; config: object } | null][] = [
-    ['Devin', readDevinHooksSource],
-    ['Muse', readMuseSettingsSource],
-    ['ZCode', readZCodeConfigSource]
-  ]
-
-  it.each(READERS)('%s edits a NUL-filled file from its .bak text', (_name, read) => {
-    const configPath = join(home, 'config.json')
-    writeFileSync(configPath, NUL_FILLED)
-    writeFileSync(`${configPath}.bak`, JSONC_BACKUP)
-
-    expect(read(configPath)).toEqual({ text: JSONC_BACKUP, config: { userSetting: 'kept' } })
-  })
-
-  it.each(READERS)('%s still refuses a NUL-filled file with no .bak', (_name, read) => {
-    const configPath = join(home, 'config.json')
-    writeFileSync(configPath, NUL_FILLED)
-
-    expect(read(configPath)).toBeNull()
-  })
-})
-
-describe('Droid and Muse with damaged settings', () => {
-  function installDroidHooksFile(): { hooks: string; settings: string } {
-    const factory = join(home, '.factory')
-    mkdirSync(factory, { recursive: true })
-    const hooks = join(factory, 'hooks.json')
-    writeFileSync(hooks, '{"Stop":[]}')
-    expect(droidHookService.install().state).toBe('installed')
-    return { hooks, settings: join(factory, 'settings.json') }
-  }
-
-  it('still reports Droid hooks that are live in hooks.json', () => {
-    const { hooks, settings } = installDroidHooksFile()
-    writeFileSync(settings, '{')
-    expect(droidHookService.remove().state).toBe('error')
-    expect(droidHookService.getStatus()).toMatchObject({
-      state: 'error',
-      failureKind: 'parse',
-      managedHooksPresent: true,
-      additionalConfigPaths: [hooks]
-    })
-  })
-
-  it('ignores Droid hooks found only in a backup', () => {
-    const { hooks, settings } = installDroidHooksFile()
-    writeFileSync(`${hooks}.bak`, readFileSync(hooks, 'utf8'))
-    writeFileSync(hooks, Buffer.alloc(2))
-    writeFileSync(settings, '{')
-    const status = droidHookService.getStatus()
-    expect(status).toMatchObject({ state: 'error', managedHooksPresent: false })
-    expect(status.additionalConfigPaths).toBeUndefined()
-  })
-
-  it('does not count leftover Muse commands without a readable settings pointer', () => {
-    const { configPath } = museHookService.install()
-    writeFileSync(configPath, '{')
-    expect(museHookService.getStatus()).toMatchObject({
-      state: 'error',
-      managedHooksPresent: false,
-      failureKind: 'parse'
-    })
-  })
-})

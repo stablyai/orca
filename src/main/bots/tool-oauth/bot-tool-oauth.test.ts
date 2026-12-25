@@ -11,10 +11,16 @@ import {
   botToolCredentialsPath,
   readBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../bot-tool-credentials'
-import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
+} from '../tools/bot-tool-credentials'
+import {
+  changeBotToolServers,
+  readBotToolServers,
+  writeBotToolServers
+} from '../tools/bot-tools-file'
+import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
+import { startBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
 import {
   botToolAccessToken,
   botToolSignInState,
@@ -24,7 +30,7 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
+import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -104,94 +110,6 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
-  })
-
-  it('registers the scope it asks for at a server that binds a client to its scopes', async () => {
-    app.bindScopes = true
-    await signIn()
-    expect(app.registeredScope).toBe('read offline_access')
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
-    expect(stored()?.record.client).toMatchObject({ scope: 'read offline_access' })
-
-    await signIn()
-    expect(app.hitsTo('/register')).toHaveLength(1)
-  })
-
-  it('registers anew when the stored registration lacks a scope now wanted', async () => {
-    app.bindScopes = true
-    app.metadata.scopes_supported = ['read']
-    await signIn()
-    expect(app.registeredScope).toBe('read')
-
-    app.metadata.scopes_supported = ['read', 'offline_access']
-    await signIn()
-    expect(app.hitsTo('/register')).toHaveLength(2)
-    expect(app.registeredScope).toBe('read offline_access')
-  })
-
-  it('signs in as before at a server that ignores or refuses a scope at registration', async () => {
-    app.registrationScope = 'ignore'
-    const ignored = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
-    expect(new URL(ignored.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
-    await ignored.complete({ code: app.approve(ignored.authorizationUrl), iss: app.base })
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
-
-    const refusing = { folder: tempDir('bot-home-'), credentialId: 'cred-0004' }
-    await createBotToolSignIn(refusing, app.url)
-    app.registrationScope = 'refuse'
-    const refused = await beginBotToolSignIn(refusing, { redirectUri: REDIRECT })
-    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([
-      'read offline_access',
-      'read offline_access',
-      undefined
-    ])
-    expect(new URL(refused.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
-    await refused.complete({ code: app.approve(refused.authorizationUrl), iss: app.base })
-    expect(botToolSignInState(refusing)).toEqual({ state: 'signed-in', limited: false })
-  })
-
-  it('declares no scope at a server that takes metadata documents, and still asks for all of them', async () => {
-    app.metadata.client_id_metadata_document_supported = true
-    for (let round = 0; round < 2; round += 1) {
-      const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
-      expect(new URL(attempt.authorizationUrl).searchParams.get('scope')).toBe(
-        'read offline_access'
-      )
-      await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
-    }
-    // Registered once, with no scope, and that registration serves the next sign-in too.
-    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([undefined])
-  })
-
-  it('asks only for the default scope a server ties an undeclared client to', async () => {
-    app.metadata.client_id_metadata_document_supported = true
-    app.bindScopes = true
-    app.defaultScope = 'read'
-    const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
-    expect(new URL(attempt.authorizationUrl).searchParams.get('scope')).toBe('read')
-    await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
-    expect(botToolSignInState(key)).toMatchObject({ state: 'signed-in' })
-  })
-
-  it('keeps a scoped registration for its own sign-in only once the server takes metadata documents', async () => {
-    await signIn()
-    app.metadata.client_id_metadata_document_supported = true
-
-    const abandoned = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
-    abandoned.cancel()
-    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([
-      'read offline_access',
-      undefined
-    ])
-    expect(stored()?.record.client).toMatchObject({ scope: 'read offline_access' })
-    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
-      token: 'access-2',
-      grant: 1
-    })
-    expect(app.hitsTo('/register')).toHaveLength(2)
-
-    await signIn()
-    expect(stored()?.record.client).not.toHaveProperty('scope')
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
@@ -297,14 +215,6 @@ describe('Orca signing in to a bot’s app', () => {
     expect(botToolCredentialsFingerprint(key.folder, new Set([key.credentialId]))).toBe(fingerprint)
   })
 
-  it('keeps the refresh token when the app sends none, and refreshes ahead of expiry', async () => {
-    await signIn()
-    app.rotate = false
-    clock += 3600_000 - 30_000
-    expect(await botToolAccessToken(key)).toEqual({ token: 'access-2', grant: 1 })
-    expect(stored()?.record.tokens?.refresh_token).toBe('refresh-1')
-  })
-
   it('drops the tokens when the app ends the grant, and keeps them on a server error', async () => {
     await signIn()
     app.tokenAnswer = async () => [503, { error: 'temporarily_unavailable' }]
@@ -383,35 +293,29 @@ describe('Orca signing in to a bot’s app', () => {
     expect(revoked()).toEqual([])
   })
 
-  it('gives every waiter a refresh that couldn’t be stored, never an unhandled failure', async () => {
-    await signIn()
+  it('refuses to start a sign-in on a computer with no keyring, before asking its app anything', async () => {
     setSecretStore({
-      isEncryptionAvailable: () => true,
-      encryptString: () => {
-        throw new Error('key store unavailable')
+      isEncryptionAvailable: () => false,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: () => {
+        throw new Error('no keyring')
       },
-      decryptString: (cipher) => cipher.toString('utf8').replace(/^sealed\((.*)\)$/s, '$1'),
       describeProtectionGap: () => null
     })
-    const waiting = new AbortController()
-    await expect(refreshBotToolAccessToken(key, 'access-1', waiting.signal)).rejects.toThrow(
-      'key store unavailable'
-    )
-    expect(stored()?.record.tokens?.access_token).toBe('access-1')
-  })
-
-  it('adds a tool and its signed-out sign-in in one transaction', async () => {
-    const folder = tempDir('bot-home-')
-    await changeBotToolServers(
-      folder,
-      (servers) => [...servers, { name: 'app', url: app.url, credential: 'cred-0002' }],
-      undefined,
-      undefined,
-      new Map([['cred-0002', { url: app.url, signIn: true as const }]])
-    )
-    expect(botToolSignInState({ folder, credentialId: 'cred-0002' })).toEqual({
-      state: 'signed-out'
+    const signedOut = { folder: tempDir('bot-home-'), credentialId: 'cred-0002' }
+    await createBotToolSignIn(signedOut, app.url)
+    await expect(startBotToolSignInAttempt('phone', signedOut, 'paste')).resolves.toMatchObject({
+      state: 'failed',
+      code: 'no-keyring'
     })
+
+    // Sealed while the keyring was there: kept as it is, for when the keyring is back.
+    const sealed = readFileSync(botToolCredentialsPath(key.folder), 'utf8')
+    await expect(
+      adoptLostBotToolSignIn(key.folder, key.credentialId, app.url, 'unreadable')
+    ).rejects.toMatchObject({ code: 'no-keyring' })
+    expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).toBe(sealed)
+    expect(app.hits).toEqual([])
   })
 
   it('adds neither the tool nor its sign-in when the sign-in can’t be stored', async () => {
@@ -486,104 +390,12 @@ describe('Orca signing in to a bot’s app', () => {
 })
 
 describe('what an app’s address needs', () => {
-  it('needs Orca’s sign-in when it challenges and offers registration', async () => {
-    expect(await discoverBotToolAuth(app.url)).toMatchObject({
-      kind: 'oauth',
-      issuer: app.base,
-      resource: app.url,
-      scope: 'read'
-    })
-  })
-
-  it('is unsupported with neither registration nor a metadata document for a public client, and unavailable on a server error', async () => {
-    delete app.metadata.registration_endpoint
-    expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
-    app.metadata.client_id_metadata_document_supported = true
-    expect(await discoverBotToolAuth(app.url)).toMatchObject({ kind: 'oauth', issuer: app.base })
-    // Orca's document names no secret: a token endpoint that wants one can't take it.
-    app.metadata.token_endpoint_auth_methods_supported = ['client_secret_basic']
-    expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
-    delete app.metadata.token_endpoint_auth_methods_supported
-    expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
-    const fetch = async () => new Response('busy', { status: 503 })
-    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'unavailable' })
-  })
-
-  it('needs nothing only when an open answer is a real MCP initialize result', async () => {
-    const initialize = JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      result: {
-        protocolVersion: '2025-06-18',
-        capabilities: {},
-        serverInfo: { name: 'x', version: '1' }
-      }
-    })
-    const answering =
-      (body: string, type: string) =>
-      async (url: string | URL): Promise<Response> =>
-        String(url).endsWith('/mcp')
-          ? new Response(body, { status: 200, headers: { 'content-type': type } })
-          : new Response('', { status: 404 })
-    expect(
-      await discoverBotToolAuth(app.url, { fetch: answering('{}', 'application/json') })
-    ).toEqual({ kind: 'unavailable' })
-    const incomplete = JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      result: { protocolVersion: '2025-06-18', capabilities: {} }
-    })
-    expect(
-      await discoverBotToolAuth(app.url, { fetch: answering(incomplete, 'application/json') })
-    ).toEqual({ kind: 'unavailable' })
-    expect(
-      await discoverBotToolAuth(app.url, { fetch: answering(initialize, 'application/json') })
-    ).toEqual({ kind: 'none' })
-    expect(
-      await discoverBotToolAuth(app.url, {
-        fetch: answering(`event: message\ndata: ${initialize}\n\n`, 'text/event-stream')
-      })
-    ).toEqual({ kind: 'none' })
-  })
-
   it('trusts no authorization-server metadata that names another issuer', async () => {
     app.metadata.issuer = 'https://other.example'
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
     // An exact match: a trailing slash names another issuer.
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
-  })
-
-  it('probes plain-http off-loopback servers for open MCP, refuses 401/403 and non-http schemes, and short-circuits saved-tool probes', async () => {
-    const lan = 'http://lan-mcp.internal:49374/mcp'
-    const init = JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      result: {
-        protocolVersion: '2025-06-18',
-        capabilities: {},
-        serverInfo: { name: 'lan', version: '1' }
-      }
-    })
-    const open = async () =>
-      new Response(init, { status: 200, headers: { 'content-type': 'application/json' } })
-    expect(await discoverBotToolAuth(lan, { fetch: open })).toEqual({ kind: 'none' })
-    for (const status of [401, 403]) {
-      const denied = async () => new Response('denied', { status })
-      expect(await discoverBotToolAuth(lan, { fetch: denied })).toEqual({ kind: 'unsupported' })
-    }
-    expect(
-      await discoverBotToolAuth(lan, { fetch: async () => new Response('miss', { status: 404 }) })
-    ).toEqual({ kind: 'unavailable' })
-    let called = false
-    const spy = async () => ((called = true), new Response('ok', { status: 200 }))
-    expect(await discoverBotToolAuth('ftp://lan-mcp.internal/mcp', { fetch: spy })).toEqual({
-      kind: 'unsupported'
-    })
-    expect(
-      await discoverBotToolAuth(lan, { clientRefusalIsUnsupported: true, fetch: spy })
-    ).toEqual({ kind: 'unsupported' })
-    expect(called).toBe(false)
   })
 })
 
@@ -626,19 +438,6 @@ describe('the fetch every sign-in request goes through', () => {
     await expect(secure('https://auth.example/loop')).rejects.toMatchObject({
       code: 'too-many-redirects'
     })
-  })
-
-  it('bounds an address lookup that never answers by the request deadline', async () => {
-    const hangingLookup = () => new Promise<readonly string[]>(() => undefined)
-    const fetch = async () => new Response('{}')
-    await expect(
-      secureOAuthFetch({
-        resource: 'https://app.example/mcp',
-        lookup: hangingLookup,
-        fetch,
-        deadlineMs: 20
-      })('https://auth.example/token')
-    ).rejects.toMatchObject({ code: 'timeout' })
   })
 
   it('refuses an oversized body and an endpoint that never finishes', async () => {

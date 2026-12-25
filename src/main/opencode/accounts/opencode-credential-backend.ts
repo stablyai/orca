@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import {
   installedManagedAgentVersion,
@@ -20,10 +20,6 @@ const probes = new Map<
   { result: Promise<OpenCodeCredentialBackend | null>; expiresAt: number }
 >()
 const MAX_PROBES = 32
-
-export function resetOpenCodeCredentialBackendProbes(): void {
-  probes.clear()
-}
 
 /** managedCopy: no CLI on this host's PATH, so Orca's own copy answered. */
 type OpenCodeCredentialBackendDetection = {

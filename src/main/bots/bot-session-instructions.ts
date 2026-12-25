@@ -10,11 +10,19 @@ import {
   type BotChatAppLinks,
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
-import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
-import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
-import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
-import { appendBotBoundProjectInstructions } from './bot-project-session-context'
-import type { BotTurnContext } from './bot-turn-context'
+import type { BotSessionPlace } from './turns/bot-orca-cli-command'
+import { botSessionPreamble, type BotRulesOwner } from './turns/bot-preamble'
+import { type BotHomeFilesystem, localBotHomeFilesystem } from './workspaces/bot-home'
+import type { BotTurnContext } from './turns/bot-turn-context'
+import { botRulesCopiesFolder, createBotRulesCopies } from './turns/bot-rules-copies'
+import type { BotProjectRuntimeEnvStore } from './workspaces/bot-project-runtime-env'
+import {
+  appendBotBoundProjectInstructions,
+  buildBotBoundProjectInstructions
+} from './workspaces/bot-project-session-context'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerSession } from '../runtime/orchestration/addressing/orchestration-party'
+import type { SessionPartyReader } from '../runtime/orchestration/addressing/session-party-reader'
 
 function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
@@ -39,7 +47,7 @@ type BotSessionLaunch = Pick<
   | 'forkedFrom'
   | 'providerSwitchedAtFence'
 > & {
-  location: Pick<AgentSessionRecord['location'], 'workspaceId'>
+  location: Pick<AgentSessionRecord['location'], 'workspaceId'> & BotSessionPlace
   /** Empty until the provider has a conversation to resume. */
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
@@ -50,15 +58,38 @@ type BotSessionLaunch = Pick<
   imessageBotId?: string | null
 }
 
-/** Binds turn context, live iMessage pairing, and optional bound project store so session launch wiring stays one call. */
+/** Whether the agent needs no linked-skills update: its prompt had `section`, or none was ever linked. */
+function linkedSkillsDelivered(
+  record: BotSessionLaunch,
+  neverLinked: boolean,
+  section: string | null
+): boolean {
+  return startsFresh(record) || (neverLinked && section === null)
+}
+
+/** A failed lookup proves no worker, so that session still launches as a bot chat. */
+export function isWorkerSession(
+  sessionId: string,
+  orchestrationDb?: () => SessionPartyReader | null
+): boolean {
+  try {
+    return isOrcaSessionId(sessionId) && isStructuredWorkerSession(sessionId, orchestrationDb?.())
+  } catch (error) {
+    console.warn('[bots] worker lookup failed; launching as a bot chat', sessionId, error)
+    return false
+  }
+}
+
+/** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
+ *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
-  context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
-  options?:
-    | (() => string | null)
-    | { imessageBotId?: () => string | null; store?: () => BotProjectRuntimeEnvStore }
+  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
+  deps: {
+    store: () => BotProjectRuntimeEnvStore
+    imessageBotId?: () => string | null
+    orchestrationDb?: () => SessionPartyReader | null
+  }
 ) {
-  const imessageBotId = typeof options === 'function' ? options : options?.imessageBotId
-  const boundProjectStore = typeof options === 'function' ? undefined : options?.store
   return async (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
@@ -71,18 +102,31 @@ export function createBotSessionInstructionsResolver(
     >,
     launchDirectory: string,
     linkedSkills: string | null = null,
-    instructions: StructuredAgentInstructionsPolicy = { instructionsEachStart: false }
+    policy: StructuredAgentInstructionsPolicy = { instructionsEachStart: false }
   ): Promise<string | null> => {
-    const base = await botSessionInstructions(
+    if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+      context.workerLaunched(
+        record.sessionId,
+        bot.id,
+        linkedSkills,
+        linkedSkillsDelivered(
+          { ...record, ...policy },
+          bot.skillProjects === undefined,
+          linkedSkills
+        )
+      )
+      return linkedSkills
+        ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
+        : buildBotBoundProjectInstructions(bot, deps.store())
+    }
+    const instructions = await botSessionInstructions(
       context,
       bot ? [bot] : [],
-      { ...record, ...instructions, imessageBotId: imessageBotId?.() ?? null },
+      { ...record, ...policy, imessageBotId: deps.imessageBotId?.() ?? null },
       launchDirectory,
       linkedSkills
     )
-    return boundProjectStore
-      ? appendBotBoundProjectInstructions(base, bot, boundProjectStore())
-      : base
+    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
   }
 }
 
@@ -95,6 +139,18 @@ export function botTurnChatApps(
     const bot = botById(botId)
     return bot ? botConnectedChatApps(bot, { imessageBotId: imessageBotId?.() ?? null }) : null
   }
+}
+
+/** What the turn context words a rules update from: each bot's live connected chat apps, and the
+ *  copies of the rules text chats were given, so an update can send only what changed. */
+export function botTurnRulesSources(
+  botById: (botId: string) => BotChatAppLinks | undefined,
+  imessageBotId?: () => string | null
+) {
+  return [
+    botTurnChatApps(botById, imessageBotId),
+    createBotRulesCopies(localBotHomeFilesystem, botRulesCopiesFolder())
+  ] as const
 }
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
@@ -117,10 +173,11 @@ export async function botSessionInstructions(
       workspaceId: record.location.workspaceId,
       launchDirectory,
       provider: record.provider,
-      imessageBotId: record.imessageBotId
+      imessageBotId: record.imessageBotId,
+      location: record.location
     },
     fs,
-    (bot, files, agent, block) => {
+    (bot, files, agent, block, cliCommand) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -133,6 +190,7 @@ export async function botSessionInstructions(
           block,
           agent,
           name: bot.name,
+          cliCommand,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,
           rebuilt: record.instructionsEachStart,
@@ -151,7 +209,7 @@ export async function botSessionInstructions(
   context.linkedSkillsLaunched(
     record.sessionId,
     linkedSkills,
-    startsFresh(record) || (neverLinked && linkedSkills === null)
+    linkedSkillsDelivered(record, neverLinked, linkedSkills)
   )
   return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
 }
