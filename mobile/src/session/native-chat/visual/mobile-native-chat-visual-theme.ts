@@ -1,14 +1,12 @@
-import type { NativeChatVisualTheme } from '../../../../../src/shared/native-chat/native-chat-visual-shell'
-import { colors, getMobileColorScheme, radii } from '../../../theme/mobile-theme'
+import type { NativeChatVisualTheme } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import { paletteForScheme, radii, type MobileColorScheme } from '../../../theme/mobile-theme'
 
 // Match desktop’s chart tokens; initialize visual styles before author content runs.
-// Getters so each document build reads the current scheme.
-export const MOBILE_NATIVE_CHAT_VISUAL_THEME: NativeChatVisualTheme = {
-  get colorScheme() {
-    return getMobileColorScheme()
-  },
-  get tokens() {
-    return {
+export function mobileNativeChatVisualTheme(colorScheme: MobileColorScheme): NativeChatVisualTheme {
+  const colors = paletteForScheme(colorScheme)
+  return {
+    colorScheme,
+    tokens: {
       '--background': colors.bgBase,
       '--foreground': colors.textPrimary,
       '--card': colors.bgPanel,
@@ -20,15 +18,15 @@ export const MOBILE_NATIVE_CHAT_VISUAL_THEME: NativeChatVisualTheme = {
       '--secondary': colors.bgRaised,
       '--secondary-foreground': colors.textPrimary,
       '--muted': colors.bgRaised,
-      '--muted-foreground': colors.textMuted,
+      '--muted-foreground': colors.textSecondary,
       '--accent': colors.bgRaised,
       '--accent-foreground': colors.textPrimary,
       '--destructive': colors.statusRed,
-      '--destructive-foreground': colors.onAccent,
+      '--destructive-foreground': colors.onStatusRed,
       '--border': colors.borderSubtle,
       '--input': colors.borderSubtle,
       '--ring': colors.textMuted,
-      '--radius': `${radii.row}px`,
+      '--radius': `${radii.tile}px`,
       '--chart-1': '#8ec5ff',
       '--chart-2': '#2b7fff',
       '--chart-3': '#155dfc',

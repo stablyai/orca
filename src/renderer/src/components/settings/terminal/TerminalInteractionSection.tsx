@@ -1,0 +1,340 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { RotateCcw } from 'lucide-react'
+import { Button } from '../../ui/button'
+import { Label } from '../../ui/label'
+import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
+import { TerminalPredictiveEchoSetting } from './TerminalPredictiveEchoSetting'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
+import { getTerminalScrollOnUserInputSearchEntry } from './appearance/terminal-pane-appearance-search'
+import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
+import { getTerminalClipboardSearchEntries } from './terminal-clipboard-search'
+import { OSC52_CLIPBOARD_SETTING_ID } from '../../terminal-pane/clipboard/osc52-clipboard-setting-anchor'
+import { isMacPlatform } from '../../terminal-pane/links/terminal-link-open-hints'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
+  DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
+  normalizeTerminalFastScrollSensitivity,
+  normalizeTerminalScrollSensitivity,
+  resolveTerminalScrollOnUserInput
+} from '@/lib/pane-manager/pane-terminal-options'
+import {
+  TERMINAL_TUI_MOUSE_WHEEL_MULTIPLIER,
+  normalizeTerminalTuiMouseWheelMultiplier
+} from '@/lib/pane-manager/terminal-input/pane-terminal-tui-wheel-reports'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+
+type TerminalInteractionSectionProps = {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+  searchQuery: string
+}
+
+export function TerminalInteractionSection({
+  settings,
+  updateSettings,
+  searchQuery
+}: TerminalInteractionSectionProps): React.JSX.Element {
+  const t = useTranslate()
+  const rightClickToPasteEntries = getTerminalRightClickToPasteSearchEntry()
+  const [copyOnSelectEntry, osc52Entry, trimGutterEntry] = getTerminalClipboardSearchEntries()
+  // Context-menu escape always uses Control; call it Control-click on macOS and Ctrl+right-click elsewhere.
+  const isMac = isMacPlatform()
+  const rightClickPasteDescription = isMac
+    ? t(
+        'auto.components.settings.TerminalInteractionSection.567633ff50',
+        'Right-click pastes. Control-click opens the menu.'
+      )
+    : t(
+        'auto.components.settings.TerminalPane.af0c3b6e39',
+        'Right-click pastes. Ctrl+right-click opens the menu.'
+      )
+  const rightClickPasteSwitchDescription = isMac
+    ? t(
+        'auto.components.settings.TerminalInteractionSection.c64497148a',
+        'Right-click pastes the clipboard. Control-click opens the context menu.'
+      )
+    : t(
+        'auto.components.settings.TerminalPane.16753eea48',
+        'Right-click pastes the clipboard. Ctrl+right-click opens the context menu.'
+      )
+  return (
+    <SettingsGroup
+      key="pane-interaction"
+      title={t('auto.components.settings.TerminalPane.82e19f00f0', 'Terminal interaction')}
+      description={t(
+        'auto.components.settings.TerminalPane.96fe15def8',
+        'Scrolling, mouse, and clipboard behavior for terminal panes.'
+      )}
+    >
+      <SearchableSetting
+        title={t('auto.components.settings.TerminalPane.scrollSpeed.f7b030e015', 'Scroll speed')}
+        description={t(
+          'auto.components.settings.TerminalPane.scrollSpeed.description',
+          'Adjust normal, fast and full-screen terminal scrolling.'
+        )}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal'],
+            ['auto.components.settings.terminal.search.scroll', 'scroll'],
+            ['auto.components.settings.terminal.search.scrolling', 'scrolling'],
+            ['auto.components.settings.terminal.search.speed', 'speed'],
+            ['auto.components.settings.terminal.search.wheel', 'wheel'],
+            ['auto.components.settings.terminal.search.ea364ce6e4', 'mouse'],
+            ['auto.components.settings.terminal.search.trackpad', 'trackpad'],
+            ['auto.components.settings.terminal.search.tui', 'tui', { aliases: ['opencode'] }],
+            ['components.settings.terminal.search.fastScroll', 'fast scroll']
+          ],
+          t
+        )}
+      >
+        <div className="@container space-y-3 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <Label>
+                {t('auto.components.settings.TerminalPane.scrollSpeed.f7b030e015', 'Scroll speed')}
+              </Label>
+              <p className="max-w-xl text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.TerminalPane.scrollSpeed.helper',
+                  'Set wheel speed for scrollback and interactive apps.'
+                )}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() =>
+                updateSettings({
+                  terminalScrollSensitivity: DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
+                  terminalFastScrollSensitivity: DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
+                  terminalTuiScrollSensitivity: TERMINAL_TUI_MOUSE_WHEEL_MULTIPLIER
+                })
+              }
+            >
+              <RotateCcw className="size-3.5" />
+              {t('auto.components.settings.TerminalPane.scrollSpeed.reset', 'Reset')}
+            </Button>
+          </div>
+          <div className="grid gap-3 @min-[540px]:grid-cols-3">
+            <ScrollSpeedSlider
+              label={t('auto.components.settings.TerminalPane.scrollSpeed.normal', 'Normal')}
+              description={t(
+                'auto.components.settings.TerminalPane.scrollSpeed.normalDescription',
+                'Scrollback wheel multiplier.'
+              )}
+              value={normalizeTerminalScrollSensitivity(settings.terminalScrollSensitivity)}
+              min={0.5}
+              max={3}
+              step={0.05}
+              suffix="x"
+              onChange={(value) =>
+                updateSettings({
+                  terminalScrollSensitivity: normalizeTerminalScrollSensitivity(value)
+                })
+              }
+            />
+            <ScrollSpeedSlider
+              label={t('auto.components.settings.TerminalPane.scrollSpeed.fast', 'Fast')}
+              description={t(
+                'auto.components.settings.TerminalPane.scrollSpeed.fastDescription',
+                'Extra multiplier while scrolling with a modifier key.'
+              )}
+              value={normalizeTerminalFastScrollSensitivity(settings.terminalFastScrollSensitivity)}
+              min={1}
+              max={10}
+              step={0.5}
+              suffix="x"
+              onChange={(value) =>
+                updateSettings({
+                  terminalFastScrollSensitivity: normalizeTerminalFastScrollSensitivity(value)
+                })
+              }
+            />
+            <ScrollSpeedSlider
+              label={t('auto.components.settings.TerminalPane.scrollSpeed.tui', 'TUI')}
+              description={t(
+                'auto.components.settings.TerminalPane.scrollSpeed.tuiDescription',
+                'Discrete wheel reports for full-screen terminal apps.'
+              )}
+              value={normalizeTerminalTuiMouseWheelMultiplier(
+                settings.terminalTuiScrollSensitivity
+              )}
+              min={1}
+              max={10}
+              step={1}
+              suffix="x"
+              onChange={(value) =>
+                updateSettings({
+                  terminalTuiScrollSensitivity: normalizeTerminalTuiMouseWheelMultiplier(value)
+                })
+              }
+            />
+          </div>
+        </div>
+      </SearchableSetting>
+
+      <SearchableSetting {...getTerminalScrollOnUserInputSearchEntry()[0]}>
+        <SettingsSwitchRow
+          label={t(
+            'components.settings.TerminalInteraction.4c690cdfc3',
+            'Scroll to bottom on input'
+          )}
+          description={t(
+            'components.settings.TerminalInteraction.scrollOnUserInputDescription',
+            'Jump to the latest output when you type or paste.'
+          )}
+          checked={resolveTerminalScrollOnUserInput(settings.terminalScrollOnUserInput)}
+          onChange={() =>
+            updateSettings({
+              terminalScrollOnUserInput: !resolveTerminalScrollOnUserInput(
+                settings.terminalScrollOnUserInput
+              )
+            })
+          }
+        />
+      </SearchableSetting>
+
+      {matchesSettingsSearch(searchQuery, rightClickToPasteEntries) ? (
+        <SearchableSetting
+          title={t('auto.components.settings.TerminalPane.9c178cf8aa', 'Right-click to paste')}
+          description={rightClickPasteDescription}
+          keywords={rightClickToPasteEntries[0]?.keywords}
+        >
+          <SettingsSwitchRow
+            label={t('auto.components.settings.TerminalPane.9c178cf8aa', 'Right-click to paste')}
+            description={rightClickPasteSwitchDescription}
+            checked={settings.terminalRightClickToPaste}
+            onChange={() =>
+              updateSettings({
+                terminalRightClickToPaste: !settings.terminalRightClickToPaste
+              })
+            }
+          />
+        </SearchableSetting>
+      ) : null}
+
+      <SearchableSetting
+        title={t('auto.components.settings.TerminalPane.8c07bc4d7a', 'Focus follows mouse')}
+        description={t(
+          'auto.components.settings.TerminalPane.9129b7e805',
+          'Hovering a terminal pane activates it without needing to click.'
+        )}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.f5d1e3d472', 'focus'],
+            ['auto.components.settings.terminal.search.b5116e7b12', 'follows'],
+            ['auto.components.settings.terminal.search.ea364ce6e4', 'mouse'],
+            ['auto.components.settings.terminal.search.d1fa00a9cb', 'hover'],
+            [
+              'auto.components.settings.terminal.search.846a7a1204',
+              'pane',
+              { aliases: ['ghostty'] }
+            ],
+            ['auto.components.settings.terminal.search.f036794286', 'active']
+          ],
+          t
+        )}
+      >
+        <SettingsSwitchRow
+          label={t('auto.components.settings.TerminalPane.8c07bc4d7a', 'Focus follows mouse')}
+          description={t(
+            'auto.components.settings.TerminalPane.9129b7e805',
+            'Hovering a terminal pane activates it without needing to click.'
+          )}
+          checked={settings.terminalFocusFollowsMouse}
+          onChange={() =>
+            updateSettings({
+              terminalFocusFollowsMouse: !settings.terminalFocusFollowsMouse
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
+        description={t(
+          'components.settings.TerminalInteraction.copyOnSelectDescription',
+          'Copy selected text in terminals and chats automatically.'
+        )}
+        keywords={copyOnSelectEntry?.keywords}
+      >
+        <SettingsSwitchRow
+          label={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
+          description={t(
+            'components.settings.TerminalInteraction.copyOnSelectDescription',
+            'Copy selected text in terminals and chats automatically.'
+          )}
+          checked={settings.terminalClipboardOnSelect}
+          onChange={() =>
+            updateSettings({
+              terminalClipboardOnSelect: !settings.terminalClipboardOnSelect
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={t('components.settings.TerminalInteraction.4ed43d5060', 'Trim indentation on copy')}
+        description={t(
+          'components.settings.TerminalInteraction.copyTrimsGutterDescription',
+          'Remove only the leading spaces shared by all selected lines.'
+        )}
+        keywords={trimGutterEntry?.keywords}
+      >
+        <SettingsSwitchRow
+          label={t(
+            'components.settings.TerminalInteraction.4ed43d5060',
+            'Trim indentation on copy'
+          )}
+          description={t(
+            'components.settings.TerminalInteraction.copyTrimsGutterDescription',
+            'Remove only the leading spaces shared by all selected lines.'
+          )}
+          checked={settings.terminalCopyTrimsGutter}
+          onChange={() =>
+            updateSettings({
+              terminalCopyTrimsGutter: !settings.terminalCopyTrimsGutter
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        id={OSC52_CLIPBOARD_SETTING_ID}
+        title={t(
+          'auto.components.settings.TerminalPane.d54811df09',
+          'Allow clipboard writes (OSC 52)'
+        )}
+        description={t(
+          'auto.components.settings.TerminalPane.69c64a479c',
+          'Let terminal apps write to your system clipboard, including over SSH.'
+        )}
+        keywords={osc52Entry?.keywords}
+      >
+        <SettingsSwitchRow
+          label={t(
+            'auto.components.settings.TerminalPane.d54811df09',
+            'Allow clipboard writes (OSC 52)'
+          )}
+          description={t(
+            'auto.components.settings.TerminalPane.6e6480a7df',
+            'Let terminal apps write to your system clipboard, including over SSH.'
+          )}
+          checked={settings.terminalAllowOsc52Clipboard}
+          onChange={() =>
+            updateSettings({
+              terminalAllowOsc52Clipboard: !settings.terminalAllowOsc52Clipboard
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <TerminalPredictiveEchoSetting settings={settings} updateSettings={updateSettings} />
+    </SettingsGroup>
+  )
+}

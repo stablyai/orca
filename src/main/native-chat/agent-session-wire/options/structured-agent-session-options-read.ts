@@ -1,0 +1,204 @@
+import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
+import {
+  independentAgentModelCatalog,
+  fillsLiveModelsFromCatalog
+} from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  readStructuredAgentSessionOptionsAtRest,
+  type StructuredAgentSessionOptionsReader
+} from './structured-agent-session-resting-options'
+
+import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
+// Saved choices, catalog defaults and actual execution reports remain separate facts.
+
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import {
+  structuredAgentSessionCapabilityView,
+  type StructuredAgentSessionRestingOptions as RestingOptions
+} from './structured-agent-session-option-models'
+import { structuredAgentSessionCapabilityReport } from './structured-agent-session-capability-report'
+import { structuredAgentSessionCurrentOptions } from './structured-agent-session-current-options'
+import {
+  readStructuredAgentSessionLiveOptions,
+  type StructuredAgentSessionLiveOptionsContext
+} from './structured-agent-session-live-options-read'
+import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
+import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+
+/** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
+export async function readStructuredAgentSessionOptions(
+  context: StructuredAgentSessionLiveOptionsContext &
+    Pick<StructuredAgentSessionMutationContext, 'conversation'>,
+  sessionId: string,
+  reader: StructuredAgentSessionOptionsReader
+): Promise<AgentSessionOptionsResult> {
+  reader = reader.readsWithoutModel
+    ? reader
+    : { ...reader, deadline: reader.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
+  const { adapter, agents, store } = context.deps
+  const operation = context.deps.modelCatalog?.captureRead({
+    agent: context.deps.store.getConversation(sessionId)?.provider ?? '',
+    sessionId,
+    savedOnly: reader.readsWithoutModel,
+    deadline: reader.deadline
+  })
+  let read = await readStructuredAgentSessionLiveOptions(context, sessionId, operation, true)
+  if (read.pending) {
+    await read.pending.catch(() => undefined)
+    read = await readStructuredAgentSessionLiveOptions(context, sessionId, operation, false)
+  }
+  const catalogScope = { records: read.records ?? null, operation }
+  const live = read.options
+  let rested: RestingOptions | undefined
+  const atRest = async (): Promise<RestingOptions> =>
+    (rested ??= await readStructuredAgentSessionOptionsAtRest(
+      context.deps,
+      sessionId,
+      reader,
+      catalogScope
+    ))
+  let options: Omit<AgentSessionOptionsResult, 'rewind'>
+  if (live) {
+    const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
+    options = answer
+    // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
+    if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
+      const { listedModelIds } = await atRest()
+      options = listedModelIds ? { ...answer, listedModelIds } : answer
+    }
+  } else {
+    const { inventory, fallback: _fallback, ...answer } = await atRest()
+    options = { ...answer, ...(inventory.origin === 'unknown' ? { modelsKnown: false } : {}) }
+  }
+  // Earlier reads may have closed/reopened the handle.
+  const session = await context.conversation(sessionId)
+  const agent = session.params.provider
+  const capabilities = agents.capabilities(agent)
+  const restingOptions = await atRest()
+  const recovery = await readStructuredSessionRecovery(session, context, sessionId)
+  const { floor, goalSource, contextUsage } = await session.journal.reads.optionsContext(
+    capabilities?.contextUsage === true
+  )
+  const contextFloor = floor ? { contextFloor: floor } : {}
+  if (live && fillsLiveModelsFromCatalog(agent)) {
+    const listed = restingOptions.inventory.origin === 'unknown' ? null : restingOptions.inventory
+    options = {
+      ...options,
+      models: fillUnknownModelEfforts(options.models, listed?.models ?? []),
+      // A current model without Fast must not hide it for the listed models that have it.
+      ...(!options.fastModeSupport && listed?.fastModeSupport
+        ? { fastModeSupport: listed.fastModeSupport }
+        : {})
+    }
+  }
+  const resting = live ? restingOptions : null
+  const definition = agents.definition(agent)
+  const record = store.getConversation(sessionId)
+  const permissionMode = record
+    ? structuredAgentSessionImmediatePermission(context.deps, record)
+    : null
+  const phase = record?.rewind?.phase
+  const selected = resting ?? options
+  const independent = independentAgentModelCatalog(agent)
+  const displayDefault =
+    resting && independent
+      ? (resting.inventory.origin === 'unknown' ? resting.fallback : resting.inventory.models).find(
+          (row) => row.isDefault
+        )?.id
+      : undefined
+  const { model, saved, current, acceptedInputSources, defaulted, confirmed, reportedEffort } =
+    structuredAgentSessionCurrentOptions({
+      agent,
+      restingRules: definition?.restingOptions,
+      stored: record?.options ?? {},
+      reported: options,
+      selected,
+      restingOptions,
+      displayDefault,
+      projectCurrent: live?.projectCurrent
+    })
+  if (independent) {
+    const { inventory, fallback, listedModelIds } = restingOptions
+    if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {
+      current.model =
+        listedModelDescribing(inventory.models, undefined, current.model)?.id ?? current.model
+    }
+    const { listedServiceTiers: _tiers, ...view } = structuredAgentSessionCapabilityView(
+      agent,
+      inventory,
+      current.model,
+      fallback,
+      live?.fastModeSupport?.supported === false &&
+        live.fastModeSupport.reason !== 'model-not-supported'
+        ? live.fastModeSupport
+        : undefined
+    )
+    options = {
+      ...options,
+      ...view,
+      ...(inventory.origin === 'unknown' ? { modelsKnown: false } : {}),
+      listedModelIds,
+      current
+    }
+    const projected =
+      live && (saved.serviceTier !== undefined || saved.fastMode !== undefined)
+        ? adapter.projectOptions?.(sessionId, {
+            ...saved,
+            ...(model ? { model } : {})
+          })
+        : undefined
+    if (projected?.options.serviceTier !== undefined) {
+      current.serviceTier = projected.options.serviceTier
+    }
+  }
+  return {
+    ...options,
+    ...recovery,
+    ...structuredAgentSessionCapabilityReport({
+      agent,
+      capabilities,
+      liveSteering: definition?.liveSteering === true,
+      live,
+      reported: options
+    }),
+    ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
+    ...(live?.effortFixed
+      ? {
+          models: options.models.map(({ effortsKnown: _unknown, ...row }) => ({
+            ...row,
+            efforts: []
+          }))
+        }
+      : {}),
+    current: {
+      ...current,
+      acceptedInputSources,
+      reportedModel: undefined,
+      ...(reportedEffort !== undefined ? { reportedEffort } : {}),
+      defaulted,
+      confirmed,
+      ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
+      ...(confirmed?.length ? { confirmed } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
+      ...(live && options.current.reportedPermissionMode !== undefined
+        ? { reportedPermissionMode: options.current.reportedPermissionMode }
+        : { reportedPermissionMode: undefined })
+    },
+    rewind:
+      phase === 'prepared' || phase === 'provider-succeeded'
+        ? { supported: false, reason: 'outcome-unknown' }
+        : (adapter.rewindSupport?.(sessionId, agent) ?? {
+            supported: false,
+            reason: 'unsupported'
+          }),
+    ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
+      ...contextFloor,
+      afterFence: record?.providerContextBoundary?.afterFence
+    }),
+    ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
+  }
+}

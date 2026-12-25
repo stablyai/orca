@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
-import type { RuntimeFileStatLike, TerminalFileGrant } from './file-grants'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import type {
+  RuntimeFileStatLike,
+  TerminalFileContentBlocks,
+  TerminalFileGrant
+} from './file-grants'
+import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
   MOBILE_FILE_READ_MAX_BYTES
@@ -24,20 +31,52 @@ export async function readFileHandleBufferBounded(
   return buffer.subarray(0, bytesRead)
 }
 
-/** Pin all returnable bytes; size-rejected files need no digest. */
+export const TERMINAL_ARTIFACT_CONTENT_BLOCK_BYTES = 64 * 1024
+
+/** A whole number of blocks; hashing one slice twice stays within a few ms. */
+const HASH_SLICE_BYTES = 16 * TERMINAL_ARTIFACT_CONTENT_BLOCK_BYTES
+
+/** The whole-file digest, plus per-block ones so a page is checked without re-hashing the file. */
+export async function hashTerminalArtifactContent(
+  buffer: Buffer
+): Promise<{ contentDigest: string; contentBlocks: TerminalFileContentBlocks }> {
+  const whole = createHash('sha256')
+  const digests: string[] = []
+  for (let start = 0; start < buffer.byteLength; start += TERMINAL_ARTIFACT_CONTENT_BLOCK_BYTES) {
+    if (start > 0 && start % HASH_SLICE_BYTES === 0) {
+      await yieldToEventLoop()
+    }
+    const block = buffer.subarray(start, start + TERMINAL_ARTIFACT_CONTENT_BLOCK_BYTES)
+    whole.update(block)
+    digests.push(terminalArtifactContentDigest(block))
+  }
+  return {
+    contentDigest: whole.digest('hex'),
+    contentBlocks: { byteLength: buffer.byteLength, digests }
+  }
+}
+
+/** Pin all returnable bytes; size-rejected files need no digest. Binary is null where unread. */
 export async function localTerminalArtifactContentDigest(
   handle: FileHandle,
   size: number
-): Promise<string | null> {
+): Promise<{
+  contentDigest: string | null
+  contentBlocks: TerminalFileContentBlocks | null
+  binary: boolean | null
+}> {
   if (size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
-    return null
+    return { contentDigest: null, contentBlocks: null, binary: null }
   }
   // Why: hover probes mint grants for any path, so read only the file; procfs reports size 0 for real content.
   const buffer = await readFileHandleBufferBounded(
     handle,
     size === 0 ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1 : size + 1
   )
-  return terminalArtifactContentDigest(buffer)
+  return {
+    ...(await hashTerminalArtifactContent(buffer)),
+    binary: isBinaryBuffer(buffer)
+  }
 }
 
 export function terminalArtifactContentDigest(buffer: Buffer): string {
@@ -57,7 +96,7 @@ export function assertTerminalArtifactContentUnchanged(
   }
 }
 
-// Remote peers recompute this identity; changes require capability negotiation.
+// Host-local: grants never leave this process. ctime catches rewrites that keep size and mtime, which utimes can reset but ctime cannot.
 export function terminalFileStatIdentity(stats: RuntimeFileStatLike): string | null {
   const dev = typeof stats.dev === 'number' ? stats.dev : null
   const ino = typeof stats.ino === 'number' ? stats.ino : null
@@ -69,11 +108,12 @@ export function terminalFileStatIdentity(stats: RuntimeFileStatLike): string | n
       : typeof stats.mtime === 'number'
         ? stats.mtime
         : null
+  const ctimeMs = typeof stats.ctimeMs === 'number' ? stats.ctimeMs : 'unknown'
   if (dev !== null && ino !== null && size !== null && mtimeMs !== null) {
-    return `${dev}:${ino}:${nlink ?? 'unknown'}:${size}:${mtimeMs}`
+    return `${dev}:${ino}:${nlink ?? 'unknown'}:${size}:${mtimeMs}:${ctimeMs}`
   }
   if (size !== null && mtimeMs !== null) {
-    return `${size}:${mtimeMs}`
+    return `${size}:${mtimeMs}:${ctimeMs}`
   }
   return null
 }
@@ -98,7 +138,7 @@ export function truncateMobileFilePreview(content: string): {
     return { content, truncated: false, byteLength: buffer.byteLength }
   }
   return {
-    content: buffer.subarray(0, MOBILE_FILE_READ_MAX_BYTES).toString('utf8'),
+    content: clampUtf8TextPrefix(content, MOBILE_FILE_READ_MAX_BYTES),
     truncated: true,
     byteLength: buffer.byteLength
   }

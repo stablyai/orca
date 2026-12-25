@@ -3,36 +3,20 @@ import {
   openCookieDebuggerSession,
   type CookieClearDebugger
 } from './browser-cookie-debugger-session'
-import { normalizeCookieDomain } from './browser-cookie-import-policy'
+import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
   CookieClearStore,
-  CookieImportWriteStore
-} from './browser-cookie-import-clear'
+  CookieImportWriteStore,
+  CookieJarCdpReadStore,
+  CookiePriority
+} from './storage/cookie-store-contracts'
 import { restoreEveryCookieIdentity } from './browser-cookie-identity-restore'
 import { normalizeCookiePartitionSite } from './sources/browser-cookie-source-partition'
+import { cdpCookiesFromCommand, requireCdpCookies, type CdpCookie } from './browser-cdp-cookie'
 
-type CdpCookiePartitionKey = {
-  topLevelSite?: string
-  hasCrossSiteAncestor?: boolean
-}
-
-type CdpCookie = {
-  name: string
-  value: string
-  domain?: string
-  path?: string
-  secure?: boolean
-  httpOnly?: boolean
-  session?: boolean
-  expires?: number
-  sameSite?: string
-  partitionKey?: CdpCookiePartitionKey | null
-  partitionKeyOpaque?: boolean
-}
-
-function cdpSameSite(sameSite: Cookie['sameSite']): 'Strict' | 'Lax' | 'None' | undefined {
+export function cdpSameSite(sameSite: Cookie['sameSite']): 'Strict' | 'Lax' | 'None' | undefined {
   if (sameSite === 'strict') {
     return 'Strict'
   }
@@ -68,7 +52,7 @@ function partitionKeyFromCdp(cookie: CdpCookie): CookieClearPartitionKey | undef
   }
 }
 
-function cookieScopeKey(
+export function cookieScopeKey(
   name: string,
   domain: string | undefined,
   path: string | undefined,
@@ -78,7 +62,7 @@ function cookieScopeKey(
   return normalizedDomain ? JSON.stringify([name, normalizedDomain, path || '/', hostOnly]) : null
 }
 
-function cdpCookieScopeKey(cookie: CdpCookie): string | null {
+export function cdpCookieScopeKey(cookie: CdpCookie): string | null {
   return cookieScopeKey(cookie.name, cookie.domain, cookie.path, !cookie.domain?.startsWith('.'))
 }
 
@@ -96,7 +80,7 @@ function indexCdpCookies(cookies: readonly CdpCookie[]): Map<string, CdpCookie[]
   return index
 }
 
-function identityFromCdpCookie(url: string, cdpCookie: CdpCookie): CookieClearIdentity {
+export function identityFromCdpCookie(url: string, cdpCookie: CdpCookie): CookieClearIdentity {
   const partitionKey = partitionKeyFromCdp(cdpCookie)
   return {
     url,
@@ -111,8 +95,13 @@ function identityFromCdpCookie(url: string, cdpCookie: CdpCookie): CookieClearId
     ...(cdpCookie.session === true || cdpCookie.expires == null
       ? {}
       : { expirationDate: cdpCookie.expires }),
-    ...(partitionKey ? { partitionKey } : {})
+    ...(partitionKey ? { partitionKey } : {}),
+    ...(isCookiePriority(cdpCookie.priority) ? { priority: cdpCookie.priority } : {})
   }
+}
+
+function isCookiePriority(value: unknown): value is CookiePriority {
+  return value === 'Low' || value === 'Medium' || value === 'High'
 }
 
 export function cookieClearIdentitiesFromCdp(
@@ -165,16 +154,9 @@ export function cdpSetCookieParamsFromIdentity(
     httpOnly: identity.httpOnly,
     ...(sameSite ? { sameSite } : {}),
     ...(identity.expirationDate ? { expires: identity.expirationDate } : {}),
-    ...(identity.partitionKey ? { partitionKey: identity.partitionKey } : {})
+    ...(identity.partitionKey ? { partitionKey: identity.partitionKey } : {}),
+    ...(identity.priority ? { priority: identity.priority } : {})
   }
-}
-
-function cdpCookiesFromCommand(value: unknown): CdpCookie[] {
-  if (typeof value !== 'object' || value === null || !('cookies' in value)) {
-    return []
-  }
-  const cookies = value.cookies
-  return Array.isArray(cookies) ? cookies : []
 }
 
 function cdpSetCookieSucceeded(value: unknown): boolean {
@@ -209,7 +191,7 @@ async function writeIdentityWithCdp(
 
 export function openCookieClearStore(
   targetSession: Session
-): CookieClearStore & CookieImportWriteStore & { dispose: () => void } {
+): CookieClearStore & CookieImportWriteStore & CookieJarCdpReadStore & { dispose: () => void } {
   const { attach, dispose } = openCookieDebuggerSession(targetSession)
   return {
     get: (filter) => targetSession.cookies.get(filter),
@@ -224,6 +206,22 @@ export function openCookieClearStore(
     },
     writeCookieIdentity: async (identity) =>
       writeIdentityWithCdp((await attach()).debugger, identity, 'import'),
+    writeCookieIdentities: async (identities) => {
+      if (identities.length === 0) {
+        return
+      }
+      await (
+        await attach()
+      ).debugger.sendCommand('Network.setCookies', {
+        cookies: identities.map(cdpSetCookieParamsFromIdentity)
+      })
+    },
+    readAllCdpCookies: async () =>
+      requireCdpCookies(await (await attach()).debugger.sendCommand('Network.getAllCookies')),
+    // Matches name, exact domain spelling, path and partition only; never a wider family.
+    deleteCdpCookie: async (slot) => {
+      await (await attach()).debugger.sendCommand('Network.deleteCookies', { ...slot })
+    },
     dispose
   }
 }

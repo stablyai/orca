@@ -1,4 +1,4 @@
-import type { FolderWorkspace } from '../folder-workspace-types'
+import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationImportReceipt,
@@ -9,15 +9,14 @@ import {
   assertLocalWslScopeMatchesPayload,
   parseLocalWslSource
 } from './orcad-migration-wsl-source-validation'
-import type { ProjectGroup } from '../project-group-types'
-import type { Repo } from '../repo-types'
+import type { ProjectGroup } from '../project/groups/project-group-types'
+import type { Repo } from '../repository/repo-types'
 import {
   MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
   MAX_ORCAD_MIGRATION_REPOSITORIES,
   assertUniqueIds,
   boundedArray,
   boundedStringArray,
-  isRecord,
   requiredDate,
   requiredFiniteNumber,
   requiredString
@@ -25,7 +24,8 @@ import {
 import {
   assertOrcadMigrationDormantStateReferences,
   parseOrcadMigrationDormantState
-} from '../orcad-migration-dormant-state-validation'
+} from './orcad-migration-dormant-state-validation'
+import { isPlainRecord } from '../validation/plain-record'
 
 export { MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES, MAX_ORCAD_MIGRATION_REPOSITORIES }
 export const ORCAD_MIGRATION_MANIFEST_VERSION = 1 as const
@@ -35,7 +35,7 @@ export const MAX_ORCAD_MIGRATION_PROJECT_GROUPS = 4_096
 export const MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS = 64
 
 export function parseOrcadMigrationManifest(value: unknown): OrcadMigrationManifest {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_manifest_invalid')
   }
   if (value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
@@ -44,7 +44,7 @@ export function parseOrcadMigrationManifest(value: unknown): OrcadMigrationManif
   const migrationId = requiredString(value.migrationId, 'migrationId')
   const createdAt = requiredDate(value.createdAt, 'createdAt')
   const source = parseSource(value.source)
-  const payload = parsePayload(value.payload)
+  const payload = parseOrcadMigrationCatalogPayload(value.payload)
   const manifestSha256 = requiredString(value.manifestSha256, 'manifestSha256')
   if (!/^[a-f0-9]{64}$/.test(manifestSha256)) {
     throw new Error('orcad_migration_manifest_digest_invalid')
@@ -102,8 +102,9 @@ export function normalizeOrcadMigrationImportReceipts(
   }, [])
 }
 
-function parsePayload(value: unknown): OrcadMigrationCatalogPayload {
-  if (!isRecord(value)) {
+/** Without the manifest's size bound: commit also checks a payload rebuilt with blob-borne rows. */
+export function parseOrcadMigrationCatalogPayload(value: unknown): OrcadMigrationCatalogPayload {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_manifest_payload_invalid')
   }
   const repositories = boundedArray(
@@ -147,7 +148,7 @@ function parsePayload(value: unknown): OrcadMigrationCatalogPayload {
 }
 
 function parseSource(value: unknown): OrcadMigrationManifestSource {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_manifest_source_invalid')
   }
   if (value.kind === 'local-wsl') {
@@ -179,7 +180,7 @@ function parseRepository(value: unknown): Repo {
 // SAFETY: checks the fields import reads and throws the specific error; the rest pass through as
 // the client's own load normalized them.
 function isMigratedRepository(value: unknown): value is Repo {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_manifest_repository_invalid')
   }
   requiredString(value.id, 'repository.id')
@@ -204,7 +205,7 @@ function parseProjectGroup(value: unknown): ProjectGroup {
 // SAFETY: checks the fields import reads and throws the specific error; the rest pass through as
 // the client's own load normalized them.
 function isMigratedProjectGroup(value: unknown): value is ProjectGroup {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_manifest_project_group_invalid')
   }
   requiredString(value.id, 'projectGroup.id')
@@ -224,7 +225,7 @@ function isMigratedProjectGroup(value: unknown): value is ProjectGroup {
   if (value.color !== null && typeof value.color !== 'string') {
     throw new Error('orcad_migration_manifest_project_group_color_invalid')
   }
-  if (!['manual', 'folder-scan', 'migration'].includes(String(value.createdFrom))) {
+  if (!['manual', 'folder-scan', 'migration', 'thread-home'].includes(String(value.createdFrom))) {
     throw new Error('orcad_migration_manifest_project_group_origin_invalid')
   }
   return true
@@ -241,7 +242,7 @@ function parseFolderWorkspace(value: unknown): FolderWorkspace {
 // SAFETY: checks the fields import reads and throws the specific error; the rest pass through as
 // the client's own load normalized them.
 function isMigratedFolderWorkspace(value: unknown): value is FolderWorkspace {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_manifest_folder_workspace_invalid')
   }
   requiredString(value.id, 'folderWorkspace.id')
@@ -261,7 +262,7 @@ function isMigratedFolderWorkspace(value: unknown): value is FolderWorkspace {
 }
 
 function parseReceipt(value: unknown): OrcadMigrationImportReceipt {
-  if (!isRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
+  if (!isPlainRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
     throw new Error('orcad_migration_receipt_invalid')
   }
   const manifestSha256 = requiredString(value.manifestSha256, 'receipt.manifestSha256')

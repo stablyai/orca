@@ -1,20 +1,21 @@
 import type { WebContents } from 'electron'
-import { RendererTerminalSerializerReadiness } from '../../renderer-terminal-serializer-readiness'
-import { isValidPaneKey, paneKeyPtyId } from './key-state'
+import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
+import { RendererTerminalSerializerReadiness } from './renderer-terminal-serializer-readiness'
+import { paneKeyPtyId } from '../../../pty/pane/key-state'
 
 // Predeclare renderer serialization before spawn to suppress daemon seeding; generations fence pane-key reuse.
-export let pendingSerializerGenSeq = 0
+let pendingSerializerGenSeq = 0
 export const pendingByPaneKey = new Map<
   string,
   { gen: number; ownerWebContentsId: number | null }
 >()
-export const pendingPaneSerializerCleanupRegistered = new Set<number>()
+const pendingPaneSerializerCleanupRegistered = new Set<number>()
 // Bind declaration generation to its spawn result; reusable PTY IDs cannot identify teardown ownership.
 export const pendingPtyIdBySerializerGeneration = new Map<number, string>()
 // Readiness probes use exact PTY IDs; new spawns reset readiness and subscription abort cleans waiters.
 export const rendererSerializerReadiness = new RendererTerminalSerializerReadiness()
 
-export function cleanupPendingPaneSerializersForSender(ownerWebContentsId: number): void {
+function cleanupPendingPaneSerializersForSender(ownerWebContentsId: number): void {
   pendingPaneSerializerCleanupRegistered.delete(ownerWebContentsId)
   for (const [paneKey, pending] of pendingByPaneKey) {
     if (pending.ownerWebContentsId === ownerWebContentsId) {
@@ -24,12 +25,19 @@ export function cleanupPendingPaneSerializersForSender(ownerWebContentsId: numbe
   }
 }
 
-export function registerPendingPaneSerializerCleanup(sender: WebContents | undefined): void {
+function registerPendingPaneSerializerCleanup(sender: WebContents | undefined): void {
   if (!sender || pendingPaneSerializerCleanupRegistered.has(sender.id)) {
     return
   }
   pendingPaneSerializerCleanupRegistered.add(sender.id)
-  sender.once('destroyed', () => cleanupPendingPaneSerializersForSender(sender.id))
+  const lifetime = abortWhenRendererGone(sender)
+  lifetime.signal.addEventListener(
+    'abort',
+    () => cleanupPendingPaneSerializersForSender(sender.id),
+    {
+      once: true
+    }
+  )
 }
 
 export function declarePendingPaneSerializer(
@@ -63,6 +71,12 @@ export function settlePendingPaneSerializer(paneKey: string, gen: number): boole
   return true
 }
 
-export function hasPendingRendererSerializerForPaneKey(paneKey: string): boolean {
-  return isValidPaneKey(paneKey) && pendingByPaneKey.has(paneKey)
+/** Delete a generation-to-PTY binding unless a different live pane declaration currently owns that generation. */
+export function deletePendingPtyIdIfUnowned(gen: number): void {
+  for (const pending of pendingByPaneKey.values()) {
+    if (pending.gen === gen) {
+      return
+    }
+  }
+  pendingPtyIdBySerializerGeneration.delete(gen)
 }

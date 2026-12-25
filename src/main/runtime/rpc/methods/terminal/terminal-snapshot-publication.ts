@@ -2,12 +2,12 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
-} from '../../../../../shared/terminal-stream-protocol'
+} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import {
   MOBILE_SNAPSHOT_BYTE_BUDGET,
   MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
-} from '../../../scrollback-limits'
-import { terminalStreamByteLengthExceeds } from '../../terminal-stream-byte-length'
+} from '../../../terminal/output/mobile-scrollback-limits'
+import { terminalStreamByteLengthExceeds } from '../../terminal/terminal-stream-byte-length'
 import {
   iterateTerminalStreamTextPayloads,
   requestedSnapshotScrollbackCandidates
@@ -97,6 +97,7 @@ type SnapshotVariableMeta = Pick<
   | 'kittyKeyboardFlags'
   | 'alternateScreen'
   | 'terminalOwner'
+  | 'lastTitle'
 >
 
 type TerminalBufferSource = Pick<OrcaRuntimeService, 'serializeTerminalBuffer'>
@@ -117,6 +118,7 @@ export type MobileSnapshotByteBudget = {
     | 'kittyKeyboardFlags'
     | 'alternateScreen'
     | 'terminalOwner'
+    | 'lastTitle'
     | 'truncatedByByteBudget'
   >
 }
@@ -157,6 +159,7 @@ function budgetedPublication(
     kittyKeyboardFlags: serialized.kittyKeyboardFlags,
     alternateScreen: serialized.alternateScreen,
     terminalOwner: serialized.terminalOwner,
+    lastTitle: serialized.lastTitle,
     data
   }
 }
@@ -195,13 +198,23 @@ function publishedCandidate<T extends SnapshotVariableMeta & { cols: number; row
 export async function serializeBudgetedMobileSnapshot(
   runtime: TerminalBufferSource,
   ptyId: string,
-  snapshotByteBudget?: MobileSnapshotByteBudget
+  snapshotByteBudget?: MobileSnapshotByteBudget,
+  /** Rows to try first; only a WSL-moved pane asks for more than the default. */
+  firstRows = MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
 ): Promise<SerializedSnapshot> {
   if (isTerminalSnapshotForcedUnavailable()) {
     return null
   }
   // Include history for desktop too; screen-only snapshots lost it on remount/reconnect (#20158).
-  const candidates = [MOBILE_SUBSCRIBE_SCROLLBACK_ROWS, 500, 250, 100, 25, 0]
+  const candidates = [
+    ...(firstRows > MOBILE_SUBSCRIBE_SCROLLBACK_ROWS ? [firstRows, 2000] : []),
+    MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
+    500,
+    250,
+    100,
+    25,
+    0
+  ]
   for (const rows of candidates) {
     const serialized = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows: rows })
     if (!serialized) {
@@ -265,7 +278,9 @@ export async function sendMobileResizeRestream(
   sendFrame: (opcode: TerminalStreamOpcode, payload?: Uint8Array<ArrayBufferLike>) => void,
   event: { cols: number; rows: number; displayMode: string; reason: string; seq?: number },
   shouldSend?: () => boolean,
-  snapshotByteBudget?: MobileSnapshotByteBudget
+  snapshotByteBudget?: MobileSnapshotByteBudget,
+  /** Sends the caller's batched output now; batched bytes a caught-up screen holds would repeat after it. */
+  flushOutput?: () => void
 ): Promise<boolean> {
   // Only geometry reflow rewraps history; mode-only changes need no replay.
   if (event.reason !== 'apply-layout' || runtime.isTerminalAlternateScreen(ptyId)) {
@@ -275,8 +290,18 @@ export async function sendMobileResizeRestream(
   if (!serialized) {
     return false
   }
+  // A screen the byte budget emptied covers no output or escape tail; batched output follows it whole.
+  const emptiedByBudget = serialized.truncatedByByteBudget === true && serialized.data === ''
+  // Only a screen at exactly the host's seq holds every batched byte and nothing still in flight.
+  const caughtUp =
+    Boolean(flushOutput) &&
+    !emptiedByBudget &&
+    serialized.seq === runtime.getPtyOutputSequence(ptyId)
   if (shouldSend && !shouldSend()) {
     return true
+  }
+  if (caughtUp) {
+    flushOutput?.()
   }
   sendSnapshotFrames(sendFrame, {
     kind: 'resized',
@@ -290,7 +315,10 @@ export async function sendMobileResizeRestream(
     oscLinks: serialized.oscLinks,
     truncated: false,
     truncatedByByteBudget: serialized.truncatedByByteBudget,
-    data: serialized.data
+    // The phone resets its parser on a snapshot; the escape cut at its seq is finished by the next chunk.
+    data: emptiedByBudget
+      ? ''
+      : serialized.data + (caughtUp ? (serialized.pendingEscapeTailAnsi ?? '') : '')
   })
   return true
 }

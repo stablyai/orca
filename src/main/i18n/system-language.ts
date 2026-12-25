@@ -1,5 +1,9 @@
-import { app } from 'electron'
-import { detectUiLanguage, type UiLanguageDetection } from '../../shared/ui-locale'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  type AppEnvironment
+} from '../../shared/app-lifecycle/app-environment'
+import { detectUiLanguage, type UiLanguageDetection } from '../../shared/i18n/ui-locale'
 
 let snapshot: UiLanguageDetection | null | undefined
 
@@ -8,11 +12,15 @@ export function getSystemLanguageDetection(
 ): UiLanguageDetection | null {
   if (snapshot === undefined) {
     try {
-      if (!app.isReady()) {
+      if (!hasAppEnvironment()) {
         return null
       }
-      const preferences = app.getPreferredSystemLanguages()
-      snapshot = preferences.length ? detectUiLanguage(preferences, 'native') : null
+      const env = getAppEnvironment()
+      if (env.isAppReady && !env.isAppReady()) {
+        // Pre-ready startup-failure dialogs still need a language; cache only the post-ready read.
+        return readNativeLanguageDetection(env)
+      }
+      snapshot = readNativeLanguageDetection(env)
     } catch {
       snapshot = null
     }
@@ -21,4 +29,13 @@ export function getSystemLanguageDetection(
     snapshot = detectUiLanguage(browserPreferences, 'browser-fallback')
   }
   return snapshot
+}
+
+function readNativeLanguageDetection(env: AppEnvironment): UiLanguageDetection | null {
+  try {
+    const preferences = env.getPreferredSystemLanguages?.() ?? []
+    return preferences.length ? detectUiLanguage(preferences, 'native') : null
+  } catch {
+    return null
+  }
 }

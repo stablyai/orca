@@ -1,11 +1,17 @@
 import { useSyncExternalStore } from 'react'
 import {
   getMobileColorScheme,
+  paletteForScheme,
   subscribeMobileColorScheme,
-  type MobileColorScheme
+  type MobileColorScheme,
+  type MobilePalette
 } from './mobile-theme'
 
-// Call in every component that reads `colors` or themed styles while rendering, so a scheme change repaints it.
 export function useMobileColorScheme(): MobileColorScheme {
   return useSyncExternalStore(subscribeMobileColorScheme, getMobileColorScheme)
+}
+
+// One frozen palette per scheme, so a scheme change is a new value React Compiler can track.
+export function useMobileColors(): MobilePalette {
+  return paletteForScheme(useMobileColorScheme())
 }

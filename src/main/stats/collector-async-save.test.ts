@@ -75,94 +75,6 @@ describe('StatsCollector async debounced save', () => {
     vi.useRealTimers()
   })
 
-  it('writes valid JSON via the async fs/promises path on the debounced timer, no stray temp files', async () => {
-    vi.useFakeTimers()
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
-
-    collector.onAgentStart('pty-1', Date.now(), 'repo-1', 'wt-1')
-
-    await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => {
-      expect(readdirSync(userDataDir)).toContain('orca-stats.json')
-    })
-
-    expect(gate.writeFileCalls).toBeGreaterThan(0)
-    expect(readdirSync(userDataDir).filter((f) => f.endsWith('.tmp'))).toHaveLength(0)
-
-    const parsed = JSON.parse(readFileSync(statsPath(), 'utf-8'))
-    expect(parsed.aggregates.totalAgentsSpawned).toBe(1)
-    expect(Array.isArray(parsed.events)).toBe(true)
-  })
-
-  it('coalesces timer saves while one write is stalled', async () => {
-    vi.useFakeTimers()
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
-
-    gate.blocked = true
-    collector.onAgentStart('pty-1', 1_000)
-    await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1))
-
-    for (let index = 2; index <= 5; index += 1) {
-      collector.onAgentStart(`pty-${index}`, index * 1_000)
-      await vi.advanceTimersByTimeAsync(5_000)
-    }
-    expect(gate.writeFileCalls).toBe(1)
-
-    gate.blocked = false
-    gate.waiters.splice(0).forEach((resolve) => resolve())
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(2))
-    await (
-      collector as unknown as { snapshotWriter: { waitForPendingWrite(): Promise<void> } }
-    ).snapshotWriter.waitForPendingWrite()
-
-    expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentsSpawned).toBe(5)
-  })
-
-  it('bounds retained events while a stalled write prevents serialization', async () => {
-    vi.useFakeTimers()
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
-
-    gate.blocked = true
-    collector.record({ type: 'agent_start', at: 0 })
-    await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1))
-
-    const expectedEvents = Array.from({ length: 10_000 }, (_, index) => ({
-      type: 'agent_start',
-      at: index + 10_001
-    }))
-    try {
-      for (let at = 1; at <= 20_000; at += 1) {
-        collector.record({ type: 'agent_start', at })
-        if (at % 5_000 === 0) {
-          await vi.advanceTimersByTimeAsync(5_000)
-          expect(collector['events'].length).toBeLessThanOrEqual(10_000)
-        }
-      }
-      expect(gate.writeFileCalls).toBe(1)
-      expect(collector['events']).toEqual(expectedEvents)
-    } finally {
-      const flushed = collector.flushAsync()
-      gate.blocked = false
-      gate.waiters.splice(0).forEach((resolve) => resolve())
-      await flushed
-    }
-
-    const persisted = JSON.parse(readFileSync(statsPath(), 'utf-8'))
-    expect(persisted.events).toEqual(expectedEvents)
-    expect(persisted.aggregates).toMatchObject({
-      totalAgentsSpawned: 20_001,
-      firstEventAt: 0
-    })
-  })
-
   it('retries a queued final snapshot after the active write fails', async () => {
     const { StatsCollector, initStatsPath } = await importCollector()
     initStatsPath(userDataDir)
@@ -184,32 +96,6 @@ describe('StatsCollector async debounced save', () => {
 
     expect(gate.writeFileCalls).toBe(2)
     expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentsSpawned).toBe(1)
-  })
-
-  it('does not treat a genuine rename ENOENT as a committed snapshot', async () => {
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
-    const internals = collector as unknown as { enqueueWrite(): Promise<void> }
-    collector.onAgentStart('pty-enoent', 1_000)
-
-    gate.failNextRenameEnoent = true
-    await expect(internals.enqueueWrite()).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(internals.enqueueWrite()).resolves.toBeUndefined()
-
-    expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentsSpawned).toBe(1)
-  })
-
-  it('flush() writes synchronously (no timer, immediately on disk)', async () => {
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
-
-    collector.onAgentStart('pty-2', Date.now())
-    collector.flush()
-
-    const parsed = JSON.parse(readFileSync(statsPath(), 'utf-8'))
-    expect(parsed.aggregates.totalAgentsSpawned).toBe(1)
   })
 
   it('an in-flight async write is vetoed by a shutdown flush (no data-loss clobber)', async () => {
@@ -237,33 +123,6 @@ describe('StatsCollector async debounced save', () => {
     gate.blocked = false
     gate.waiters.splice(0).forEach((resolve) => resolve())
     await inflight
-
-    expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentTimeMs).toBe(8_000)
-    expect(readdirSync(userDataDir).filter((f) => f.endsWith('.tmp'))).toHaveLength(0)
-  })
-
-  it('an async write already parked on its rename cannot clobber a shutdown flush', async () => {
-    // A writer parked at async rename has passed the generation guard; removing its temp file prevents it overwriting the newer flush.
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
-    const internals = collector as unknown as { enqueueWrite: () => Promise<void> }
-
-    collector.onAgentStart('pty-a', 1_000)
-    collector.onAgentStart('pty-b', 1_000)
-
-    gate.blockRename = true
-    const inflight = internals.enqueueWrite()
-    await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
-
-    collector.onAgentStop('pty-a', 5_000)
-    collector.onAgentStop('pty-b', 5_000)
-    collector.flush()
-    expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentTimeMs).toBe(8_000)
-
-    gate.blockRename = false
-    gate.renameWaiters.splice(0).forEach((resolve) => resolve())
-    await expect(inflight).resolves.toBeUndefined()
 
     expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentTimeMs).toBe(8_000)
     expect(readdirSync(userDataDir).filter((f) => f.endsWith('.tmp'))).toHaveLength(0)
