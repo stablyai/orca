@@ -21,6 +21,7 @@ export function AccountSwitchRowItem({
   onFocus,
   onBlur,
   onKeyDown,
+  onPointerMove,
   ...props
 }: Omit<React.ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   label: string
@@ -51,8 +52,18 @@ export function AccountSwitchRowItem({
       <DropdownMenuItem
         title={detail ? `${label}\n${detail}` : label}
         {...props}
-        {...(resumeOnly ? { 'aria-disabled': true, 'data-disabled': '' } : { disabled })}
+        // Why no text: type-to-find must not land on a button that changes a setting.
+        {...(resumeOnly
+          ? { 'aria-disabled': true, 'data-disabled': '', textValue: '' }
+          : { disabled })}
         onSelect={resumeOnly ? (event) => event.preventDefault() : onSelect}
+        onPointerMove={(event) => {
+          onPointerMove?.(event)
+          // Why: the usage meter still takes the pointer, and hovering it must not focus the resume button.
+          if (resumeOnly) {
+            event.preventDefault()
+          }
+        }}
         onKeyDown={(event) => {
           onKeyDown?.(event)
           // Why: a key held on resume lands here once the button goes, and must not switch accounts.
