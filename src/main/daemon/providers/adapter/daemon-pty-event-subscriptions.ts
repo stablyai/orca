@@ -54,6 +54,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
   isRetainedForChats = (): boolean => this.client.getDaemonIdentity()?.retainedForChats === true
   protected removeRecoveryListener?: () => void
+  protected abstract closeHeldConnection(): void
   onLegacyReleased = (listener: (retained: boolean) => void): (() => void) => (
     this.client.legacyReleaseListeners.add(listener),
     () => this.client.legacyReleaseListeners.delete(listener)
@@ -256,6 +257,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false
       this.releasePendingRespawnAdoptionLease()
+      this.closeHeldConnection()
       this.disconnectOnlyPromise = this.finishDisconnectOnly([...this.keepHistoryShutdowns])
     }
     await this.disconnectOnlyPromise

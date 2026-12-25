@@ -96,6 +96,8 @@ export abstract class DaemonPtyRuntimeState {
   protected readonly staleBundleRecheck = new StaleBundleRecheck()
   protected writeRecoveryPromise: Promise<void> | null = null
   protected writeRecoveryAttempted = false
+  /** Input accepted while a respawn check held the connection, which a refusal would have recovered. */
+  protected inputDuringHold = false
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []
   protected exitListeners: ((payload: DaemonPtyRouterExitEvent) => void)[] = []
   protected backgroundStreamListeners: ((payload: PtyBackgroundStreamEvent) => void)[] = []

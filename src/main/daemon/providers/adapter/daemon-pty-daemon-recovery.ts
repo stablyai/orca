@@ -59,7 +59,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   }
 
   protected async withDaemonRetry<T>(fn: () => Promise<T>): Promise<T> {
-    await this.awaitHeldConnection()
+    await this.joinHeldRespawn()
     try {
       return await fn()
     } catch (err) {

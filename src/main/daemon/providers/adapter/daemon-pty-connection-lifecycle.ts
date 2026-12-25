@@ -68,36 +68,39 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       this.client.disconnect()
       return async () => {}
     }
+    this.inputDuringHold = false
     this.client.heldGeneration = held
-    this.client.abandonSpawns()
-    const releases = [
-      this.client.onConnectionClosed(() => {
-        this.client.heldGeneration = null
-        stopEventRouting()
-      }),
-      // An emptied daemon can only be replaced once no client holds it.
-      this.client.onEvent(() => {
-        if (this.activeSessionIds.size === 0) {
-          this.client.disconnect()
-        }
-      })
-    ]
+    this.client.abandonRetryable()
+    const stopWatchingClose = this.client.onConnectionClosed(() => {
+      this.client.heldGeneration = null
+      stopEventRouting()
+      if (this.inputDuringHold) {
+        // A closed connection would have refused that input and started this recovery.
+        this.reconnectAfterWriteFailure()
+      }
+    })
     return async (helloAttempts) => {
-      if (
-        !this.permanentlyClosed &&
-        (await isStrandedDaemonConnection(this.client, held, helloAttempts))
-      ) {
+      if (await isStrandedDaemonConnection(this.client, held, helloAttempts)) {
         this.client.disconnect()
       }
       this.client.heldGeneration = null
-      releases.forEach((release) => release())
+      stopWatchingClose()
     }
   }
 
-  /** A held connection may still close, so nothing new starts on it. */
-  protected async awaitHeldConnection(): Promise<void> {
+  protected abstract reconnectAfterWriteFailure(): void
+
+  /** An operation begun during the check shares its outcome, as one refused by a closed connection does. */
+  protected async joinHeldRespawn(): Promise<void> {
     if (this.client.heldGeneration) {
-      await this.respawnPromise?.catch(() => {})
+      await this.respawnPromise
+    }
+  }
+
+  /** Teardown's final requests must not wait on a daemon that is not answering. */
+  protected closeHeldConnection(): void {
+    if (this.client.heldGeneration) {
+      this.client.disconnect()
     }
   }
 

@@ -14,7 +14,7 @@ export type { DaemonClientOptions } from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
 import * as ndjson from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
-import { requestDaemonRpc } from './daemon-client-rpc-request'
+import { abortHistorySeedTransfer, requestDaemonRpc } from './daemon-client-rpc-request'
 
 const CONNECT_TIMEOUT_MS = 5000
 const CONNECTION_ATTEMPT_WAIT_MS = CONNECT_TIMEOUT_MS * 4
@@ -43,7 +43,7 @@ export class DaemonClient {
   private daemonResizeModel: string | null | undefined
   private controlCapabilities: helloHandshake.DaemonControlCapabilities | null = null
   private observedAuthenticatedDisconnect = false
-  /** Losing this connection counts as a deliberate `disconnect`, so no drop recovery starts. */
+  /** Until cleared, this connection refuses spawns, and losing it counts as a deliberate `disconnect`. */
   heldGeneration: number | null = null
 
   private pendingRequests = new DaemonPendingRequests()
@@ -63,9 +63,7 @@ export class DaemonClient {
     this.checkControlIdentity = opts.assertControlIdentity
   }
 
-  isConnected(): boolean {
-    return this.connected
-  }
+  isConnected = (): boolean => this.connected
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
@@ -241,6 +239,8 @@ export class DaemonClient {
       timeoutMs,
       ...(signal ? { signal } : {}),
       unmatchedCancelGraceMs: NOTIFY_SETTLEMENT_TIMEOUT_MS,
+      isHeld: this.heldGeneration !== null,
+      abortSeedTransfer: (transfer) => abortHistorySeedTransfer(this, transfer),
       onCreateCancellationFailure: () => this.handleDisconnect(generation),
       settleCreateCancellation: (sessionId, requestId) =>
         this.request<{ canceled: boolean }>(
@@ -299,8 +299,8 @@ export class DaemonClient {
   onConnectionClosed = (listener: (explicit: boolean) => void): (() => void) =>
     this.connectionClosedListeners.add(listener)
   disconnect = (): void => this.resetTransport(true)
-  /** Fails in-flight spawns as `disconnect` would, so callers retry them, but keeps the connection. */
-  abandonSpawns = (): void => this.pendingRequests.abandonSpawns()
+  /** Fails in-flight requests whose callers retry after a `disconnect`, but keeps the connection. */
+  abandonRetryable = (): void => this.pendingRequests.abandonRetryable()
 
   private assertConnectionAttemptCurrent(attemptGeneration: number, socket?: Socket): void {
     if (attemptGeneration === this.connectionAttemptGeneration) {
