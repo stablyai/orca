@@ -19,7 +19,7 @@ type TestRuntimeInternals = {
     stopAndWait: (ptyId: string) => Promise<boolean>
     kill: (ptyId: string) => boolean
   }
-  closeHostTerminalTab: (...args: unknown[]) => Promise<unknown>
+  closeMobileSessionTab: (...args: unknown[]) => Promise<unknown>
   resolvePtyTabCloseSurfaceAuthority: (...args: unknown[]) => unknown
   resolveTerminalCloseTarget: (...args: unknown[]) => 'last-pane' | 'pane' | 'absent' | 'tab'
   paneOfPty: (...args: unknown[]) => {
@@ -102,7 +102,7 @@ async function createPtyRuntime(options: {
   internals.resolveTerminalCloseTarget = () => 'last-pane'
   internals.getPtyIdsForExplicitTabClose = () => [PTY_ID, ...(options.siblingPtyIds ?? [])]
   internals.isTabPinnedInAnySession = () => options.tabPinned === true
-  internals.closeHostTerminalTab = vi.fn(async () => {
+  internals.closeMobileSessionTab = vi.fn(async () => {
     throw options.tabCloseError
   })
   return { runtime, handle, stoppedPtyIds, closeTerminal }
@@ -143,7 +143,7 @@ describe('OrcaRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () 
       tabCloseError: new Error('terminal_handle_stale')
     })
     const internals = asInternals(successor.runtime)
-    internals.closeHostTerminalTab = vi.fn(async () => {
+    internals.closeMobileSessionTab = vi.fn(async () => {
       internals.recordPtyWorktree(PTY_ID, WORKTREE_ID, {
         connected: true,
         incarnationId: 'inc-successor'
@@ -285,7 +285,7 @@ describe('OrcaRuntimeService.closeTerminal tab_not_found verdict (#18191)', () =
       tabCloseError: new Error('terminal_handle_stale')
     })
     const internals = asInternals(runtime)
-    internals.closeHostTerminalTab = vi.fn(async () => {
+    internals.closeMobileSessionTab = vi.fn(async () => {
       internals.recordPtyWorktree(PTY_ID, WORKTREE_ID, {
         connected: true,
         incarnationId: 'inc-successor'

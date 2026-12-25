@@ -54,7 +54,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
 
   protected async restoreStructuredAgentSessionTabsOnce(): Promise<void> {
     await this.prepareStructuredAgentSessionStartupRestoration()
-    await this.reconcileMigratedFolderWorkspaceSessions()
+    await this.workspaceChatRecords.reconcileMigratedFolders()
     const host = getStructuredAgentSessionHost()
     if (host?.getPersistedVisibleSessionTabIndex?.().present !== true) {
       await host?.deps?.store?.initializeSessionTabs?.().catch((error: unknown) =>

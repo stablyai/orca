@@ -1,3 +1,8 @@
+import type {
+  AgentLaunchPaneAddress,
+  AgentLaunchPaneVerdict
+} from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { startPaneBehindLaunch } from '../recovery/start-pane-behind-launch'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
@@ -41,6 +46,10 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
   /** Pre-kill restart facts per command, so a refused write leaves nothing behind. */
   private readonly replacedPaneStopState = new WeakMap<WindowLayoutCommand, ReplacedPaneStopState>()
 
+  abstract reportAgentLaunchPaneVerdict(
+    pane: AgentLaunchPaneAddress,
+    verdict: AgentLaunchPaneVerdict
+  ): void
   abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
 
   isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean {
@@ -157,7 +166,9 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
         })
       : undefined
     try {
-      return await super.startRestoredPaneTerminal(target, plan, trigger)
+      return await startPaneBehindLaunch(this, target, trigger, () =>
+        super.startRestoredPaneTerminal(target, plan, trigger)
+      )
     } finally {
       releaseAccountRestart?.()
     }

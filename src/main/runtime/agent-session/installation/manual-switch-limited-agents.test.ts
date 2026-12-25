@@ -619,10 +619,10 @@ it.each(dispatchScenarios)(
         wait.abort()
         return true
       }
+      vi.spyOn(runtime['providerSessionHolders'], 'isLiveInAnotherPane').mockResolvedValue(false)
       Object.assign(runtime, {
         resolveTerminalWorkspaceLaunchScope: async () => ({}),
         resolveMobileSessionResumeCommand: async () => ({ command: 'codex resume one' }),
-        isProviderSessionLiveInAnotherPane: async () => false,
         captureAgentRestartHistorySeed: async () => {
           if (scenario === 'stop') {
             db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
