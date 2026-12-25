@@ -1,12 +1,14 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
-import { deliverLarkAnswer, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import type { LarkCard2 } from './lark-cards'
-import { doneLarkTurnStepFields } from './lark-turn-progress'
-import { isLarkTransientError } from './lark-http-transport'
+import {
+  isLarkQuotaExceededError,
+  isLarkRateLimitError,
+  isLarkTransientError
+} from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
-import { recordLarkSentReply } from './lark-topic-history'
+import { findKeptCard } from './lark-unsent-cards'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
@@ -69,6 +71,12 @@ export function acquireStatusCardUpdate(
   }
 }
 
+export type LarkLivePatchOutcome =
+  | 'sent'
+  | 'rejected'
+  | 'skipped'
+  | { rateLimited: true; retryAfterSec: number | null }
+
 /** Serializes intermediate activity patches per card so a final answer patch can wait for them. */
 export async function patchLiveStatusCard(
   client: LarkRestClient,
@@ -76,7 +84,7 @@ export async function patchLiveStatusCard(
   appId: string,
   messageId: string,
   card: LarkCard2
-): Promise<void> {
+): Promise<LarkLivePatchOutcome> {
   let active = activityPatchesInFlight.get(stateStore)
   if (!active) {
     active = new Map<string, Promise<void>>()
@@ -84,6 +92,7 @@ export async function patchLiveStatusCard(
   }
   const key = pairKey(appId, messageId)
   const prev = active.get(key)
+  let outcome: LarkLivePatchOutcome = 'skipped'
   const run = (prev ? prev.then(() => undefined) : Promise.resolve()).then(async () => {
     if (
       !stateStore.hasPendingStatusCard(appId, messageId) ||
@@ -91,11 +100,20 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
-    await client.patchCardMessage(messageId, card).catch(() => undefined)
+    try {
+      // Sleeping out a rate limit in here would hold up the answer that waits for this patch.
+      await client.patchCardMessage(messageId, card, { maxRateLimitRetries: 0 })
+      outcome = 'sent'
+    } catch (error) {
+      outcome = isLarkRateLimitError(error)
+        ? { rateLimited: true, retryAfterSec: error.retryAfterSec }
+        : 'rejected'
+    }
   })
   active.set(key, run)
   try {
     await run
+    return outcome
   } finally {
     if (active.get(key) === run) {
       active.delete(key)
@@ -111,17 +129,23 @@ function findPendingCard(
   return stateStore.listPendingStatusCards(appId).find((card) => card.messageId === messageId)
 }
 
+type CardPatchState = {
+  patchedAnswerDeliveryId?: string
+  patchConfirmed?: boolean
+  patchFolded?: boolean
+}
+
 function writeCardPatchStateInMemory(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string,
-  patch: { patchedAnswerDeliveryId?: string; patchConfirmed?: boolean }
+  patch: CardPatchState
 ): boolean {
   const existing = findPendingCard(stateStore, appId, messageId)
   if (!existing) {
     return false
   }
-  const { patchedAnswerDeliveryId: _p, patchConfirmed: _c, ...base } = existing
+  const { patchedAnswerDeliveryId: _p, patchConfirmed: _c, patchFolded: _f, ...base } = existing
   stateStore.upsertPendingStatusCard({ ...base, ...patch })
   return true
 }
@@ -130,7 +154,7 @@ async function setCardPatchState(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string,
-  patch: { patchedAnswerDeliveryId?: string; patchConfirmed?: boolean }
+  patch: CardPatchState
 ): Promise<void> {
   if (!writeCardPatchStateInMemory(stateStore, appId, messageId, patch)) {
     return
@@ -145,9 +169,13 @@ export async function updateOrRecallStatusCard(
   appId: string,
   messageId: string,
   card: LarkCard2,
-  options: { answerDeliveryId?: string; releaseClaim?: () => void } = {}
+  options: {
+    answerDeliveryId?: string
+    folded?: boolean
+    releaseClaim?: () => void
+  } = {}
 ): Promise<boolean> {
-  const { answerDeliveryId, releaseClaim } = options
+  const { answerDeliveryId, folded, releaseClaim } = options
   const key = pairKey(appId, messageId)
   if (
     stateStore &&
@@ -164,7 +192,8 @@ export async function updateOrRecallStatusCard(
       if (answerDeliveryId) {
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
-          patchConfirmed: false
+          patchConfirmed: false,
+          ...(folded ? { patchFolded: true } : {})
         })
       }
     }
@@ -174,7 +203,8 @@ export async function updateOrRecallStatusCard(
       if (answerDeliveryId) {
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
-          patchConfirmed: true
+          patchConfirmed: true,
+          ...(folded ? { patchFolded: true } : {})
         })
       } else {
         stateStore.removePendingStatusCard(appId, messageId)
@@ -194,6 +224,9 @@ export async function updateOrRecallStatusCard(
     if (stateStore && answerDeliveryId) {
       writeCardPatchStateInMemory(stateStore, appId, messageId, {})
       await stateStore.flush()
+    }
+    if (isLarkQuotaExceededError(error)) {
+      throw error
     }
     console.warn('[lark-bridge] status card update failed; falling back to recall and new card', {
       appId,
@@ -231,8 +264,12 @@ export async function deletePendingStatusCard(
     return
   }
   inFlight.add(key)
+  let shownId: string | null = messageId
   try {
-    await client.deleteMessage(messageId)
+    shownId = await findKeptCard(client, stateStore, existing)
+    if (shownId) {
+      await client.deleteMessage(shownId)
+    }
   } catch (error) {
     if (isLarkTransientError(error)) {
       return
@@ -240,73 +277,5 @@ export async function deletePendingStatusCard(
   } finally {
     inFlight.delete(key)
   }
-  stateStore.removePendingStatusCard(appId, messageId)
-}
-
-/** Settles a turn-ended status card: outbox turns drain/sweep, direct turns patch in place or recall. */
-export async function settleTurnEndStatusCard(params: {
-  client: LarkRestClient
-  stateStore: LarkStateStore
-  turn: ActiveLarkTurnUi
-  stateOnly: boolean
-  markdown: string | undefined
-  nowMs: number
-  replyInThreadDisabled: Set<string>
-  drainOutbox?: () => void
-}): Promise<void> {
-  const {
-    client,
-    stateStore,
-    turn,
-    stateOnly,
-    markdown,
-    nowMs,
-    replyInThreadDisabled,
-    drainOutbox
-  } = params
-  if (stateOnly) {
-    if (turn.statusMessageId) {
-      if (drainOutbox) {
-        drainOutbox()
-      } else {
-        const cardId = turn.statusMessageId
-        turn.statusMessageId = undefined
-        await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
-      }
-    }
-    return
-  }
-  const cardId = turn.statusMessageId
-  turn.statusMessageId = undefined
-  if (!markdown) {
-    if (cardId) {
-      await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
-    }
-    return
-  }
-  const tookMs = Math.max(0, nowMs - turn.startedAt)
-  const tookSec = Math.max(1, Math.round(tookMs / 1_000))
-  const { steps, stepCount, stepCountCapped } = doneLarkTurnStepFields(turn)
-  const workSummary = steps
-    ? {
-        steps,
-        ...(stepCount !== undefined ? { totalSteps: stepCount } : {}),
-        ...(stepCountCapped ? { totalStepsCapped: true } : {}),
-        tookMs
-      }
-    : undefined
-  const footerText = workSummary ? turn.botName : `${turn.botName} · Took ${tookSec}s`
-  await deliverLarkAnswer(client, turn, markdown, footerText, {
-    replyInThreadDisabled,
-    workSummary,
-    ...(cardId
-      ? {
-          statusCardMessageId: cardId,
-          updateStatusCard: (card) =>
-            updateOrRecallStatusCard(client, stateStore, turn.appId, cardId, card)
-        }
-      : {})
-  })
-    .then((sentId) => recordLarkSentReply(sentId, markdown))
-    .catch((error: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', error))
+  stateStore.removePendingStatusCard(appId, shownId ?? messageId)
 }

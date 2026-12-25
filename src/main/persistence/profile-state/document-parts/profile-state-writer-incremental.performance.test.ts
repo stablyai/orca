@@ -19,7 +19,7 @@ import {
 } from '../database/profile-state-database-schema'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
+import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import { prepareProfileStateDomainPatches } from '../documents/profile-state-domain-patches'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import {
@@ -35,10 +35,12 @@ import {
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
 import { recordRemoteLayoutFrame } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { ipcMain } from 'electron'
 import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { persistBotStore } from '../../../bots/bot-controller-store'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
 vi.mock('electron', () => ({
@@ -59,7 +61,7 @@ afterEach(() => {
 
 function readTotalChanges(db: ReturnType<typeof openProfileStateDatabase>['db']): number {
   const row: unknown = db.prepare('SELECT total_changes() AS count').get()
-  return isRecord(row) && typeof row.count === 'number' ? row.count : -1
+  return isPlainRecord(row) && typeof row.count === 'number' ? row.count : -1
 }
 
 function makeTempDir(prefix: string): string {
@@ -411,7 +413,7 @@ describe('profile-state-writer incremental performance contract', () => {
       db.exec('BEGIN')
       try {
         existingRows.forEach((row, idx) => {
-          if (isRecord(row) && typeof row.part_key === 'string') {
+          if (isPlainRecord(row) && typeof row.part_key === 'string') {
             setLegacyOrdinal.run(idx * 1024, 'workspaceSession', row.part_key)
           }
         })
@@ -569,7 +571,7 @@ describe('profile-state-writer incremental performance contract', () => {
     const { store, authority, readState } = await fixture()
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only session:flush runs, and it reads only the Store.
-    registerSessionReadAndFlushHandlers(store, {} as OrcaRuntimeService, () => {})
+    registerSessionReadAndFlushHandlers(store, {} as OrcaRuntimeService, () => {}, ipcMain)
     const flushSession = handlers.get('session:flush')!
     const visits = Object.fromEntries(
       Array.from({ length: 1_900 }, (_, i) => [`repo::/wt/${i}`, i + 1])
@@ -658,7 +660,7 @@ describe('profile-state-writer incremental performance contract', () => {
             `SELECT revision FROM ${PROFILE_STATE_DOCUMENT_PARTS_META_TABLE} WHERE domain = ?`
           )
           .get('workspaceSession')
-        return isRecord(row) && typeof row.revision === 'number' ? row.revision : -1
+        return isPlainRecord(row) && typeof row.revision === 'number' ? row.revision : -1
       }
       const legacyBefore = readLegacyRow()
 

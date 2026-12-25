@@ -1,6 +1,9 @@
+import { botRefKey, botHostTarget } from '@/lib/bot-hosts'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAccessRequests } from '@/lib/bot-access-requests'
+import { readRequests, useAccessRequests } from '@/lib/bot-access-requests'
 import type { Bot } from '../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
@@ -12,19 +15,23 @@ import {
 } from '../../../../shared/bots/bot-now'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { usePublishBotNeedsYou } from './bot-needs-you-published'
-import { useBotActivity } from './use-bot-activity'
-import { useBotChatTree } from './use-bot-chat-tree'
-import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-entries'
+import { readBotActivity, useBotActivity } from './use-bot-activity'
+import { readBotChats, useBotChatTree } from './use-bot-chat-tree'
+import {
+  readBotConnectorsNeedingOwner,
+  useBotConnectorEntries,
+  type BotConnectorEntry
+} from './connectors/bot-connector-entries'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { usePairedServerAsks } from './use-paired-server-asks'
-import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import { readPairedServerAsks, usePairedServerAsks } from './use-paired-server-asks'
+import { readBotOthersWorkScope, useBotOthersWorkScope } from '@/lib/bot-own-work'
 import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useBotSessionFeedState } from './bot-feed-home-status'
+import { agentStatusEntryFromSessionSummary, useBotSessionFeedState } from './bot-feed-home-status'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
@@ -85,4 +92,35 @@ export function useBotNeedsYouCount(bot: Bot | null, now: Pick<BotNowView, 'need
   // The sidebar row and Cmd+J say this number too, without reads of their own.
   usePublishBotNeedsYou(bot, count)
   return count
+}
+
+// First projection only. useBotNow subscribes to these inputs and reconciles changes before paint.
+export function readBotNow(bot: Bot, view: AppStateView): BotNowView {
+  let chatState = bot.chatSessionId
+    ? (view.getState().agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
+    : null
+  if (
+    !chatState &&
+    bot.chatSessionId &&
+    !isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+  ) {
+    const summary = getStructuredAgentSessionStatusFeed(botHostTarget(bot.hostId))
+      .getSnapshot()
+      .get(bot.chatSessionId)
+    chatState = summary ? agentStatusEntryFromSessionSummary(summary).state : null
+  }
+  return botNowForReader(
+    {
+      activity: readBotActivity(bot),
+      chatState,
+      connectors: readBotConnectorsNeedingOwner(bot),
+      accessRequests: readRequests().filter(
+        (request) => request.botId === bot.id && request.hostId === bot.hostId
+      ),
+      waitingChats: botWaitingChats(readBotChats(bot)),
+      pairedAsks: readPairedServerAsks(botRefKey(bot))
+    },
+    readBotOthersWorkScope(bot),
+    bot.hostId
+  )
 }

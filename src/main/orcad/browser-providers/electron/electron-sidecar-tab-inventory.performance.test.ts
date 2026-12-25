@@ -17,6 +17,7 @@ import * as sidecarProfile from './electron-sidecar-profile'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
 import { projectSidecarSessionTabs } from './electron-sidecar-session-tabs'
 import { ElectronSidecarTabRegistry } from './electron-sidecar-tab-registry'
+import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
 
 const WORKSPACE_COUNT = 50
 const PAGES_PER_WORKSPACE = 2
@@ -78,7 +79,7 @@ async function setupFleet() {
   )
   vi.spyOn(sidecarLaunch, 'launchElectronSidecarRuntime').mockResolvedValue({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub avoids spawning Electron.
-    child: { pid: process.pid, exitCode: null, signalCode: null } as never,
+    child: { pid: process.pid, exitCode: null, signalCode: null, once: () => {} } as never,
     metadata: {
       runtimeId: 'sidecar-perf-rt',
       pid: process.pid,
@@ -118,12 +119,17 @@ async function setupFleet() {
     isAvailable: () => processHandle.isAvailable()
   })
 
-  const tabsByWorktree = Object.fromEntries(workspaces.map((w) => [w.id, []]))
+  const layout = inMemoryLayoutSession({
+    tabsByWorktree: Object.fromEntries(workspaces.map((w) => [w.id, []]))
+  })
   const store = {
     getBots: () => [],
     getRepos: () => [],
+    getProjectGroups: () => [],
     getRepo: () => undefined,
-    getWorkspaceSession: () => ({ tabsByWorktree }),
+    getWorkspaceSession: layout.read,
+    setWorkspaceSession: layout.write,
+    applyLayoutCommand: layout.apply,
     getFolderWorkspace: (id: string) => {
       const ws = workspaceById.get(folderWorkspaceKey(id))
       return ws ? { id, isArchived: false } : undefined

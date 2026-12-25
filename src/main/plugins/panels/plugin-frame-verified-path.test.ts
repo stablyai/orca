@@ -138,6 +138,49 @@ describe('installed plugin files asked for under another spelling', () => {
     expect(listedWins).toEqual({ kind: 'rewrite', specifier: './Utils.js' })
   })
 
+  it('resolves an extensionless import whose basename contains a dot', async () => {
+    const dotted = await resolvePluginModuleSpecifier(
+      'src/panel.tsx',
+      './panel.types',
+      async (candidate) => candidate === 'src/panel.types.ts'
+    )
+    expect(dotted).toEqual({ kind: 'rewrite', specifier: './panel.types.ts' })
+  })
+
+  it('resolves trailing-slash and dot-directory imports only to directory index files', async () => {
+    const files = new Set([
+      'src/api.client.ts',
+      'src/api.client/index.ts',
+      'src/foo.ts',
+      'src/foo/index.ts'
+    ])
+    const exists = async (candidate: string) => files.has(candidate)
+
+    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './api.client/', exists)).toEqual({
+      kind: 'rewrite',
+      specifier: './api.client/index.ts'
+    })
+    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './api.client/.', exists)).toEqual({
+      kind: 'rewrite',
+      specifier: './api.client/index.ts'
+    })
+    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './foo/', exists)).toEqual({
+      kind: 'rewrite',
+      specifier: './foo/index.ts'
+    })
+    expect(await resolvePluginModuleSpecifier('src/panel.tsx', './api.client', exists)).toEqual({
+      kind: 'rewrite',
+      specifier: './api.client.ts'
+    })
+    expect(
+      await resolvePluginModuleSpecifier(
+        'src/panel.tsx',
+        './api.client/',
+        async (candidate) => candidate === 'src/api.client.ts'
+      )
+    ).toMatchObject({ kind: 'refuse' })
+  })
+
   it('refuses internal symlinks and unverified files created after tree verification', async () => {
     const { root, get } = await installedPlugin({
       'entry.ts': "import './evil'\n",

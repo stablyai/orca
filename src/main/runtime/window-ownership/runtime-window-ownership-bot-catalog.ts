@@ -68,7 +68,8 @@ export function collectLocalBotGroupHomes(
     return homes
   }
   const botsProjectGroupIds = new Set(
-    (store.getProjectGroups?.() ?? [])
+    store
+      .getProjectGroups()
       .filter((group) => isBotsProjectGroup(group, botsRoot))
       .map((group) => group.id)
   )
@@ -117,7 +118,7 @@ export function hasCatalogBot(
         group.id === botId && folderWorkspaceKey(group.folderWorkspaceId) === homeWorkspaceKey
     )
   }
-  // Paired servers and shared bots live on runtime hosts whose catalog main does not own (§3.1 B3).
+  // Paired servers and shared bots live on runtime hosts whose catalog main does not own.
   return (
     parseExecutionHostId(hostId)?.kind === 'runtime' &&
     parseWorkspaceKey(homeWorkspaceKey)?.type === 'folder'
@@ -209,7 +210,16 @@ export function prunePendingWorktreesForItemGone(
   event: ItemGoneEvent
 ): void {
   if (event.kind === 'workspace') {
-    pending.delete(workspaceIdentityOf(event.hostId, event.workspaceKey))
+    const identity = workspaceIdentityOf(event.hostId, event.workspaceKey)
+    const existing = pending.get(identity)
+    if (
+      existing &&
+      (event.instanceId === undefined ||
+        existing.instanceId === undefined ||
+        existing.instanceId === event.instanceId)
+    ) {
+      pending.delete(identity)
+    }
   } else if (event.kind === 'bot') {
     pending.delete(workspaceIdentityOf(event.hostId, event.homeWorkspaceKey))
   } else {

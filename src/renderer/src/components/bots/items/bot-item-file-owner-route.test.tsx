@@ -10,6 +10,8 @@ import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/ro
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../shared/agent-session/agent-session-attachments'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'
+import { nativeChatImageFileLinkContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 import { useNativeChatFileLinkClick } from '@/components/native-chat/links/actions/use-native-chat-file-link-click'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
@@ -17,6 +19,7 @@ import { BotItemCommentFiles } from './BotItemCommentFiles'
 import {
   BotItemRoomContext,
   useBotItemFileContext,
+  useBotItemViewFileContext,
   useBotItemWebLinkSource
 } from './bot-item-link-context'
 import { handleBotItemFileLinkClick } from './bot-item-file-open'
@@ -133,6 +136,35 @@ it.each(['other window', 'owned', 'tab share', 'visible workspace', 'system'])(
     }
   }
 )
+
+it('routes image actions from the visible workspace or the remote bot home', async () => {
+  const url = 'https://example.org/diagram.png'
+  const local = vi.spyOn(links, 'openRoutedHttpLink').mockImplementation(() => {})
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: 'folder:other',
+    settings: createGlobalSettingsFixture({
+      openLinksInApp: true,
+      openLinksInAppInBackground: true
+    })
+  })
+  const { result } = renderHook(() => useBotItemViewFileContext(fixtureCos))
+  const item = result.current!
+  const context = nativeChatImageFileLinkContext({ ...item, isVisible: true })
+  await nativeChatLinkActions(url, context)?.primary.run()
+  expect(local).toHaveBeenCalledWith(url, expect.objectContaining({ worktreeId: 'folder:other' }))
+  expect(openBot).not.toHaveBeenCalled()
+
+  useAppStore.setState({ activeView: 'activity' })
+  await nativeChatLinkActions(url, context)?.primary.run()
+  expect(openBot).toHaveBeenCalledExactlyOnceWith({
+    botId: fixtureCos.id,
+    homeWorkspaceKey: home,
+    hostId: 'local',
+    target: { kind: 'web', url, background: true }
+  })
+  expect(local).toHaveBeenCalledTimes(1)
+})
 
 function Comment({ request }: { request?: (row: LinkActionRequest) => void }) {
   const context = useBotItemFileContext(fixtureCos)

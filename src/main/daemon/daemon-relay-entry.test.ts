@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const startDeadline = vi.fn()
-const cancelDeadline = vi.fn()
+const finishShutdown = vi.fn()
 const createDaemonShutdownDeadline = vi.fn((..._args: unknown[]) => ({
   start: startDeadline,
-  cancel: cancelDeadline
+  finish: finishShutdown,
+  exitIfStarted: () => {}
 }))
 const logEntries: { event: string; details?: Record<string, unknown> }[] = []
 const closeLog = vi.fn()
@@ -13,8 +14,9 @@ const serverStart = vi.fn(async () => {})
 type CapturedServerOptions = { onShutdownRequested?: () => void; onRpcShutdown?: () => void }
 let capturedServerOptions: CapturedServerOptions | null = null
 
-vi.mock('../memory/host-malloc-tunables-claim', () => ({}))
-vi.mock('../ipc/pty/host-env/inherited-orca-identity-env', () => ({
+vi.mock(import('../ipc/pty/host-env/host-process-bootstrap'), async (original) => ({
+  ...(await original()),
+  claimHostMallocTunables: vi.fn(),
   dropInheritedOrcaIdentityEnv: vi.fn()
 }))
 vi.mock('../cli/appimage/appimage-generation-lease', () => ({
@@ -121,8 +123,8 @@ describe('daemon-relay-entry', () => {
     expect(onRpcShutdown).toBeDefined()
     onShutdownRequested?.()
     expect(startDeadline).toHaveBeenCalledTimes(1)
-    expect(() => onRpcShutdown?.()).toThrow('process.exit(0)')
-    expect(cancelDeadline).toHaveBeenCalledTimes(1)
+    onRpcShutdown?.()
+    expect(finishShutdown).toHaveBeenCalledTimes(1)
 
     const uncaught = process
       .listeners('uncaughtException')

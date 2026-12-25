@@ -1,7 +1,14 @@
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { subagentMessageText } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { workerDockAgentFacts } from './dock/worker-dock-agent-facts'
 import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
+import {
+  workflowRunFailureCount,
+  workflowRunView,
+  type WorkflowRunView
+} from '../../../../../../shared/agent-status/presentation/workflow-run-view'
 import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentChildRowContext,
@@ -42,6 +49,72 @@ function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
   }
 }
 
+/** A workflow row's dock state reads its run: a stopped run is not a failure, while a run that
+ *  ended with failed agents keeps them in sight. */
+function workflowRowState(
+  row: AgentChildRowModel,
+  run: WorkflowRunView
+): WorkerDockRowView['state'] {
+  switch (run.state) {
+    case 'running':
+      return providerRowState(row)
+    case 'failed':
+      return 'failed'
+    case 'done':
+      return run.failed > 0 ? 'failed' : 'idle'
+    // Over, so never running; its marks draw the grey ring instead of the green dot.
+    case 'stopped':
+      return 'idle'
+    case 'unknown':
+      return 'unavailable'
+  }
+}
+
+/** Each listed workflow's run, read against what its row can still vouch for. */
+function childRuns(
+  views: readonly AgentChildWorkView[] | undefined,
+  rows: readonly AgentChildRowModel[],
+  clockOffsetMs = 0
+) {
+  const byId = new Map(views?.map((view) => [view.id, view]))
+  return new Map(
+    rows.flatMap((row) => {
+      const view = byId.get(row.id)
+      const run =
+        view &&
+        workflowRunView(view, {
+          unverifiable: row.displayState === 'unverifiable',
+          clockOffsetMs
+        })
+      return view && run ? [[row.id, { run, ended: view.membership === 'settled' }] as const] : []
+    })
+  )
+}
+
+/** What an agent's row says under its name, whichever provider runs it. */
+function agentLine(
+  row: AgentChildRowModel,
+  view: AgentChildWorkView | undefined,
+  t: Translate
+): Pick<WorkerDockRowView, 'activity' | 'facts'> {
+  if (row.kind !== 'agent' && row.kind !== 'workflow') {
+    return {}
+  }
+  const facts = workerDockAgentFacts({
+    model: row.model,
+    effort: view?.effort,
+    tokens: row.totalTokens
+  })
+  const says = row.detail?.kind === 'operation' || row.detail?.kind === 'message'
+  const line = says && row.kind === 'agent' ? agentChildRowDetailText(row, Date.now(), t) : ''
+  // A command is not Markdown: its `*`, `~` and `\(` are literal.
+  const activity = row.detail?.kind === 'message' ? subagentMessageText(line) : line
+  return {
+    ...(activity ? { activity: activity.replace(/\s+/g, ' ') } : {}),
+    ...(facts ? { facts } : {})
+  }
+}
+
 function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
   return [row, ...row.owned.flatMap(workerChildren)]
 }
@@ -71,6 +144,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   onStop: (taskId?: string) => void
   /** Open a listed agent's own view. */
   onShowAgent?: (providerId: string) => void
+  /** Open one agent of a workflow run. */
+  onShowWorkflowAgent?: (agentId: string) => void
   onShowProviderDetails?: (row: WorkerDockRowView, opener: HTMLElement) => void
   /** The agent whose view the pane shows. */
   currentAgentId?: string | null
@@ -126,29 +201,45 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       groups
     ]
   )
-  const countIdentities = useMemo(
-    () => [
+  const countIdentities = useMemo(() => {
+    const rows = countGroups.flatMap((group) =>
+      group.tasks.flatMap(({ row }) => workerChildren(row))
+    )
+    const runs = childRuns(liveProps.childViews, rows)
+    return [
       ...(liveProps.workerIdentities ?? []),
-      ...countGroups.flatMap((group) =>
-        group.tasks
-          .flatMap(({ row }) => workerChildren(row))
-          .map((row) => ({
-            id: `${row.kind}:${row.id}`,
-            kind: row.kind,
-            state: providerRowState(row)
-          }))
-      )
-    ],
-    [liveProps.workerIdentities, countGroups]
-  )
+      ...rows.map((row) => {
+        const found = runs.get(row.id)
+        return {
+          id: `${row.kind}:${row.id}`,
+          kind: row.kind,
+          state: found ? workflowRowState(row, found.run) : providerRowState(row),
+          ended: found?.ended,
+          ...(found
+            ? {
+                runFailures: workflowRunFailureCount(found.run),
+                runAgents: { done: found.run.done, total: found.run.total }
+              }
+            : {})
+        }
+      })
+    ]
+  }, [liveProps.workerIdentities, liveProps.childViews, countGroups])
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
+    const runs = childRuns(
+      props.childViews,
+      groups.flatMap((group) => group.tasks.flatMap(({ row }) => workerChildren(row))),
+      props.childRowContext?.hostClockOffsetMs
+    )
     return groups.flatMap((group) =>
       group.tasks
         .flatMap(({ row }) => workerChildren(row))
         .map((row): WorkerDockRowView => {
           const view = views.get(row.id)
-          const state = providerRowState(row)
+          const found = runs.get(row.id)
+          const run = found?.run
+          const state = run ? workflowRowState(row, run) : providerRowState(row)
           return {
             id: JSON.stringify([
               props.sessionId ?? '',
@@ -164,13 +255,19 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             title:
               view?.description ??
               agentChildRowName(row) ??
-              agentChildRowDetailText(row, Date.now()),
+              agentChildRowDetailText(row, Date.now(), t),
             model: row.model ?? null,
             state,
             changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
-            startedAt: row.firstObservedAt || null,
-            reason:
-              state === 'failed' || state === 'unexpected' ? (view?.lastMessage ?? null) : null,
+            // First seen dates its first run; a resumed one has run for less than that.
+            startedAt: (view?.invocation.generation ?? 1) > 1 ? null : row.firstObservedAt || null,
+            // A run's own message is its failure only when the run itself failed.
+            reason: (run ? run.state === 'failed' : state === 'failed' || state === 'unexpected')
+              ? (view?.lastMessage ?? null)
+              : null,
+            ...(run ? { workflow: run } : {}),
+            ...agentLine(row, view, t),
+            ...(found?.ended ? { ended: true } : {}),
             settlement: null,
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
@@ -184,7 +281,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
           }
         })
     )
-  }, [groups, props.childViews, props.sessionId, props.supportsTaskStop, t])
+  }, [groups, props.childViews, props.childRowContext, props.sessionId, props.supportsTaskStop, t])
   const rows = useMemo(
     () =>
       new Map([...(props.workerRows ?? []), ...providerRows.map((row) => [row.id, row] as const)]),
@@ -220,8 +317,10 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             .map((row) => row.id)
         ])
       }
-      onOpen={(row, opener) => {
-        if (row.kind === 'worker') {
+      onOpen={(row, opener, agentId) => {
+        if (agentId !== undefined) {
+          props.onShowWorkflowAgent?.(agentId)
+        } else if (row.kind === 'worker') {
           props.onOpenWorker?.(row, opener)
         } else if (row.kind !== 'agent' || row.settlement) {
           // Only an agent's activity streams into the conversation, filed under the provider's id.

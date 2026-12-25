@@ -1,4 +1,4 @@
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
   workerDockKindLabel,
@@ -9,11 +9,16 @@ import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
+import { WorkerDockWorkflowTree, workerDockWorkflowSummary } from './WorkerDockWorkflowTree'
+import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
+import { WorkerDockAgentLine } from './WorkerDockAgentLine'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { workerDockAgentFacts } from './worker-dock-agent-facts'
+import { useWorkerDockLiveTool } from './use-worker-dock-live-tool'
 import { workerDockGlyph } from './worker-dock-card-order'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { ChevronRight } from 'lucide-react'
+import { WorkerDockRowTime } from './WorkerDockRowTime'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
@@ -36,11 +41,25 @@ export type WorkerDockRowView = WorkerDockEntry & {
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
   question?: string
+  /** A workflow run with a progress snapshot: its row opens the tree in place. */
+  workflow?: WorkflowRunView
+  /** What a provider's agent does now, or what it said last. */
+  activity?: string
+  /** What it runs on and has used. */
+  facts?: string
+  /** A run that is over: it never counts beside work still listed as open. */
+  ended?: boolean
+}
+
+/** What the user opened in workflow trees, held by the list so windowing never forgets it. */
+export type WorkerDockOpenState = {
+  get: (key: string) => boolean | undefined
+  set: (key: string, open: boolean) => void
 }
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
 export function workerDockRowTitle(row: WorkerDockRowView): string {
-  return (row.state === 'needs-you' && row.question) || row.title || row.name
+  return (row.state === 'needs-you' && row.question?.trim()) || row.title || row.name
 }
 
 function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
@@ -60,26 +79,35 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
   }
 }
 
+/** Line 2's lead: a running row's note, or a state that adds to the mark and title. */
+function workerDockLineLead(row: WorkerDockRowView, state: string, note: string): string {
+  switch (row.state) {
+    case 'running':
+      return note
+    // Starting and saving last a moment, so their text would only make the row jump.
+    case 'starting':
+    case 'saving':
+    case 'idle':
+    case 'failed':
+      return ''
+    case 'needs-you':
+      return row.question?.trim() ? '' : state
+    // Their mark alone does not say what is going on.
+    case 'stopping':
+    case 'unexpected':
+    case 'waiting':
+    case 'coordinator':
+    case 'unavailable':
+      return state
+  }
+}
+
 function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate): string {
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
-function Age({ at, visible }: { at: number | null; visible: boolean }) {
-  const locale = useIntlLocale()
-  const label = useNowSnapshot(
-    30_000,
-    (now) => (at === null ? '' : formatUiShortTimeAgo(at, locale, now)),
-    visible && at !== null
-  )
-  return at === null ? null : (
-    <span className="tabular-nums" title={new Date(at).toLocaleString(locale)}>
-      {label}
-    </span>
-  )
-}
-
-/** One panel row: status mark, title and age, over a state other than plain running or its note
- *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+/** One panel row: status mark, title and age, over a line that adds to them when there is one
+ *  (workerDockLineLead); on hover or focus Stop or Clear cover the age. A row whose details have not
  *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
@@ -88,6 +116,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   visible,
   pending,
   expandedDetail,
+  opened,
   onOpen,
   onAction
 }: {
@@ -98,7 +127,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   visible: boolean
   pending: boolean
   expandedDetail?: WorkerDockExpandedDetail | null
-  onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
+  opened?: WorkerDockOpenState
+  /** `agentId`: one agent inside the row's workflow run. */
+  onOpen: (row: WorkerDockRowView, opener: HTMLElement, agentId?: string) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
 }) {
   const t = useTranslate()
@@ -108,6 +139,13 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     setWasExpanded(true)
   }
   const rowId = row?.id ?? id ?? ''
+  const workflow = row?.workflow
+  // A running run shows its agents without a press, and ending never folds it under the pointer;
+  // the user's own choice outranks both.
+  const [pointerOnTree, setPointerOnTree] = useState(false)
+  const treeOpen =
+    workflow !== undefined &&
+    (opened?.get(rowId) ?? (workflow.state === 'running' || pointerOnTree))
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   const activity = row ? workerDockActivityBadge(row) : null
@@ -116,6 +154,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     : row
       ? workerDockStateLabel(t, row.state)
       : ''
+  const workflowSummary = workflow
+    ? workerDockWorkflowSummary(
+        t,
+        workflow,
+        row?.state === 'unavailable' || row?.state === 'coordinator' ? state : '',
+        treeOpen
+      )
+    : null
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false
@@ -130,24 +176,38 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.state !== 'failed' &&
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
-    row.progressNote
+    row.progressNote?.trim()
       ? row.progressNote
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const liveTool = useWorkerDockLiveTool(row)
+  const doing = row?.activity ?? liveTool
+  const facts =
+    row?.facts ??
+    (row?.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  const failure =
+    !workflow && !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
+      ? (row.reason?.replace(/\s+/g, ' ').trim() ?? '')
+      : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
-    state,
+    workflowSummary ? workflowSummary.spoken : state,
     progress,
+    failure,
+    facts,
     remote
   ]
     .filter(Boolean)
     .join(' · ')
-  // Line 2 only when it says something the icon and title do not: a state other than plain running,
-  // else its note (the label above also says when the note was written).
-  const detail = row && row.state !== 'running' ? state : progressNote
+  // The label above always has the state, and says when the note was written.
+  const detail = row
+    ? [workerDockLineLead(row, state, progressNote), failure || doing].filter(Boolean).join(' · ')
+    : ''
+  // A model alone keeps line 2 only while running, so the row does not jump between tools.
+  const twoLines = Boolean(detail || workflow || row?.facts || (row?.state === 'running' && facts))
   return (
     <div
       data-worker-dock-row={rowId}
@@ -163,32 +223,38 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
+          aria-description={doing || undefined}
           aria-disabled={row ? undefined : true}
-          aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
-          aria-controls={expandedDetail ? detailId : undefined}
+          aria-expanded={
+            workflow ? treeOpen : expandedDetail ? true : wasExpanded ? false : undefined
+          }
+          aria-controls={expandedDetail || treeOpen ? detailId : undefined}
           className={cn(
-            expandedDetail ? 'pb-1 pt-2' : detail ? 'py-2' : 'py-1.5',
+            expandedDetail ? 'pb-1 pt-2' : twoLines ? 'py-2' : 'py-1.5',
             'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
           )}
           onClick={(event) => {
-            if (row) {
+            if (workflow) {
+              opened?.set(rowId, !treeOpen)
+            } else if (row) {
               onOpen(row, event.currentTarget)
             }
           }}
           icon={
-            // Painted last in the row (above the action's z-10): the running spinner is its own
-            // compositor layer, and whatever the row paints after it moves into a separate layer, so
-            // the row's hover fill could show in two halves. Decorative: a press reaches the row.
+            // Painted over the row's hover fill. Decorative: a press reaches the row.
             <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
               {row?.kind === 'worker' ? (
                 <NativeChatEventIcon
                   badge={activity ?? workerDockBadge(row)}
+                  staticWorkingBadge
                   badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
                 >
                   <AgentTypeIcon agentType={row.agent ?? null} size={14} />
                 </NativeChatEventIcon>
               ) : (
-                <WorkerDockGlyph glyph={row ? workerDockGlyph(row) : 'queued'} />
+                <WorkerDockGlyph
+                  glyph={row && workflow?.state !== 'stopped' ? workerDockGlyph(row) : 'queued'}
+                />
               )}
             </span>
           }
@@ -204,7 +270,17 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             </span>
           }
           meta={
-            row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
+            row && (row.changedAt !== null || workflow) ? (
+              <span className="flex items-center gap-1">
+                <WorkerDockRowTime row={row} visible={visible} />
+                {workflow ? (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn('size-3', treeOpen && 'rotate-90')}
+                  />
+                ) : null}
+              </span>
+            ) : undefined
           }
           // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
           metaClassName={
@@ -213,13 +289,28 @@ export const WorkerDockRow = memo(function WorkerDockRow({
               : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
           }
           detail={
-            detail ? (
-              <span
-                data-worker-dock-detail=""
-                className="block truncate text-2xs text-muted-foreground"
-              >
-                {detail}
-              </span>
+            workflowSummary ? (
+              <WorkerDockAgentLine
+                activity={
+                  // The failure count stays whole; what is cut is where the run stands.
+                  <span className="flex min-w-0 tabular-nums">
+                    <span className="min-w-0 truncate">{workflowSummary.visible}</span>
+                    {workflowSummary.failed ? (
+                      <span className="shrink-0 whitespace-pre text-destructive">
+                        {` · ${workflowSummary.failed}`}
+                      </span>
+                    ) : null}
+                  </span>
+                }
+                facts={facts}
+              />
+            ) : twoLines ? (
+              <WorkerDockAgentLine
+                activity={
+                  detail && failure ? <span className="text-destructive">{detail}</span> : detail
+                }
+                facts={facts}
+              />
             ) : undefined
           }
         />
@@ -232,7 +323,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             // Empty (no action applies), it draws nothing, so it never covers the age.
             'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
             // Centered on a one-line row, so a touch-sized action stays inside it.
-            detail ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+            twoLines ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
             pending
               ? 'opacity-100 [&>*]:pointer-events-auto'
               : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
@@ -245,6 +336,26 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           ) : null}
         </div>
       </div>
+      {workflow && treeOpen ? (
+        <WorkerDockWorkflowTree
+          id={detailId}
+          run={workflow}
+          error={row?.reason ?? null}
+          openPhases={(index) => opened?.get(`${rowId}\0${index}`)}
+          onTogglePhase={(index, open) => opened?.set(`${rowId}\0${index}`, open)}
+          showsAll={(index) => opened?.get(`${rowId}\0${index}\0all`) === true}
+          onToggleAll={(index, all) => opened?.set(`${rowId}\0${index}\0all`, all)}
+          onEngage={() => opened?.get(rowId) === undefined && opened?.set(rowId, true)}
+          visible={visible}
+          onPointer={(inside) => {
+            setPointerOnTree(inside)
+            if (!inside && workflow.state !== 'running' && opened?.get(rowId) === undefined) {
+              opened?.set(rowId, true)
+            }
+          }}
+          onOpenAgent={(agentId, opener) => row && onOpen(row, opener, agentId)}
+        />
+      ) : null}
       {expandedDetail && row ? (
         <WorkerDockRowDetail
           id={detailId}

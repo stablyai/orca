@@ -1,0 +1,94 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
+import { formatAgentToolPreviewLine } from '../../../../../../../shared/agent-status/presentation/agent-tool-preview'
+import type { WorkflowRunAgent } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { workflowAgentViewId } from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
+import { SubagentElapsed } from '../../../subagents/NativeChatSubagentRun'
+import { WorkerDockAgentLine } from './WorkerDockAgentLine'
+import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { workerDockAgentFacts } from './worker-dock-agent-facts'
+import { WORKFLOW_GLYPH, workflowStateWord } from './worker-dock-workflow-words'
+
+function agentTime(agent: WorkflowRunAgent, visible: boolean): React.ReactNode {
+  if (agent.state === 'running' && agent.startedAt !== undefined) {
+    return <SubagentElapsed startedAt={agent.startedAt} settledAt={null} counting={visible} />
+  }
+  return agent.durationMs === undefined ? null : (
+    <SubagentElapsed startedAt={0} settledAt={agent.durationMs} counting={false} />
+  )
+}
+
+/** One agent of a workflow run; opens its own transcript once it has one. */
+export function WorkerDockWorkflowAgentRow({
+  agent,
+  visible,
+  onOpen
+}: {
+  agent: WorkflowRunAgent
+  visible: boolean
+  onOpen?: (agentId: string, opener: HTMLElement) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { agentId, state } = agent
+  const word = workflowStateWord(t, state)
+  const time = agentTime(agent, visible)
+  const facts = workerDockAgentFacts(agent)
+  const activity =
+    state === 'running'
+      ? formatAgentToolPreviewLine(
+          { toolName: agent.toolName, toolInput: agent.activity },
+          false,
+          true
+        )
+      : ''
+  const ended =
+    state !== 'running' && agent.durationMs !== undefined
+      ? formatNativeChatDuration(agent.durationMs / 1000, t)
+      : ''
+  // The mark and a time say running or done; every other state needs its word.
+  const plain = time !== null && (state === 'running' || state === 'done')
+  const open =
+    agentId && onOpen
+      ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
+      : undefined
+  return (
+    <li data-worker-dock-workflow-agent={state}>
+      <ActivityRowButton
+        disabled={!open}
+        aria-label={[agent.label, word, agent.error, ended, facts].filter(Boolean).join(' · ')}
+        aria-description={activity || undefined}
+        data-native-chat-agent-row={agentId ? workflowAgentViewId(agentId) : undefined}
+        onClick={open}
+        className={cn(
+          'w-full rounded-md px-1 py-1',
+          open &&
+            'hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+        )}
+        icon={
+          // The nested title's line is shorter than the icon column.
+          <span className="-mt-1 flex">
+            <WorkerDockGlyph glyph={WORKFLOW_GLYPH[state]} />
+          </span>
+        }
+        nested={{ settled: state !== 'running' && state !== 'failed' }}
+        title={agent.label}
+        meta={
+          <>
+            {plain ? null : word}
+            {!plain && time ? ' · ' : null}
+            {time}
+          </>
+        }
+        detail={
+          agent.error ? (
+            <span className="block break-words text-2xs text-destructive">{agent.error}</span>
+          ) : (
+            <WorkerDockAgentLine activity={activity} facts={facts} />
+          )
+        }
+      />
+    </li>
+  )
+}

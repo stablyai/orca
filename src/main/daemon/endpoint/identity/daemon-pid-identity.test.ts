@@ -1,6 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseDaemonPidOwner } from './daemon-pid-file-parse'
-import { describe, expect, it } from 'vitest'
-import { commandLineMatchesDaemon } from './daemon-pid-identity'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  commandLineMatchesDaemon,
+  inspectDaemonProcessIdentity,
+  readVerifiedDaemonPid
+} from './daemon-pid-identity'
+import * as processIdentityQuery from './daemon-process-identity-query'
+import * as readyIdentity from './daemon-ready-identity'
 
 describe('commandLineMatchesDaemon', () => {
   const winPipe = '\\\\?\\pipe\\orca-terminal-host-v72-0123456789ab'
@@ -118,3 +127,69 @@ it('never treats ambiguous numeric notation as a legacy daemon owner', () => {
   }
   expect(parseDaemonPidOwner('123\n')?.pid).toBe(123)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'trusts recorded Linux boot_id and start ticks over a drifted wall-clock start',
+  async () => {
+    const socketPath = '/run/orca/daemon-v74.sock'
+    const tokenPath = '/run/orca/daemon-v74.token'
+    const startedAtMs = 1_797_569_329_307
+    using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    // WSL2 btime drift moved the computed start 20 minutes away from the recorded one.
+    using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
+      commandLine: `node /opt/orca/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,
+      startedAtMs: startedAtMs + 20 * 60_000
+    })
+    using _incarnation = vi
+      .spyOn(readyIdentity, 'readDaemonProcessIncarnation')
+      .mockResolvedValue({ linuxStartTicks: '45466592', bootId: 'boot-a' })
+    const inspect = (recorded: { linuxStartTicks?: string; bootId?: string }) =>
+      inspectDaemonProcessIdentity(2_147_483_647, {
+        socketPath,
+        tokenPath,
+        recorded: {
+          startedAtMs,
+          ...recorded
+        }
+      })
+
+    expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-a' })).toBe('match')
+    expect(await inspect({ linuxStartTicks: '45466593', bootId: 'boot-a' })).toBe('mismatch')
+    expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-b' })).toBe('mismatch')
+    expect(await inspect({ bootId: 'boot-a' })).toBe('unknown')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'recognizes a macOS host whose start report trails ps, without widening the check that allows a kill',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-pid-identity-'))
+    using _cleanup = { [Symbol.dispose]: () => rmSync(dir, { recursive: true, force: true }) }
+    const socketPath = join(dir, 'daemon-v75.sock')
+    const tokenPath = join(dir, 'daemon-v75.token')
+    const pid = 2_147_483_647
+    using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
+      commandLine: `node /app/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,
+      startedAtMs: 1_798_104_594_000
+    })
+    const verifiedPid = async (startedAtMs: number) => {
+      writeFileSync(join(dir, 'daemon-v75.pid'), JSON.stringify({ pid, startedAtMs }))
+      return (await readVerifiedDaemonPid(dir, socketPath, tokenPath, 75))?.pid
+    }
+
+    // Measured on an M4 MacBook Air.
+    const trailing = 1_798_104_595_891
+    expect(await verifiedPid(trailing)).toBe(pid)
+    expect(await verifiedPid(1_798_104_597_500)).toBeUndefined()
+    // A process started after the recorded host is not that host.
+    expect(await verifiedPid(1_798_104_592_000)).toBeUndefined()
+    expect(
+      await inspectDaemonProcessIdentity(pid, {
+        socketPath,
+        tokenPath,
+        recorded: { startedAtMs: trailing }
+      })
+    ).toBe('unknown')
+  }
+)

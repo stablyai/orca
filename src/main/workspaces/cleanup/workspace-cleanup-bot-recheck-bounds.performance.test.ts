@@ -47,7 +47,16 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
     ) =>
       blockedWslPathPredicate?.(path)
         ? { distro: 'Ubuntu', state: 'stopped' as const }
-        : actual.blockedWslDistroForPath(path, wslDistro, options)
+        : actual.blockedWslDistroForPath(path, wslDistro, options),
+    wslGitDistroForPath: (path: string) =>
+      blockedWslPathPredicate?.(path) ? 'Ubuntu' : actual.wslGitDistroForPath(path),
+    blockedWslGitForPath: async (
+      path: string,
+      options?: Parameters<(typeof WslAccessGateModule)['blockedWslGitForPath']>[1]
+    ) =>
+      blockedWslPathPredicate?.(path)
+        ? { distro: 'Ubuntu', state: 'stopped' as const }
+        : actual.blockedWslGitForPath(path, options)
   }
 })
 
@@ -327,6 +336,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
 
       try {
         const store = partialRuntimeStore({
+          getProjects: () => [],
           getRepos: () => [repo],
           getGitHubCache: () => ({ pr: {}, issue: {} }),
           getWorktreeMeta: (id) =>
@@ -621,6 +631,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     )
     const getExistingOrchestrationDb = vi.fn(() => null)
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => repos,
       getGitHubCache: () => cache,
       setGitHubCache: (next) => {
