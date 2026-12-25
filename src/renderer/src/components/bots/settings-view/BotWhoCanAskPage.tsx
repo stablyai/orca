@@ -13,6 +13,7 @@ import { botConnectorTitleText } from '../connectors/bot-connector-titles'
 import { ACCOUNT_CONNECTORS } from '../connectors/bot-connectors'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { useDiscordCard } from '../discord/BotDiscordCard'
+import { useDingTalkPeople } from '../dingtalk/use-dingtalk-people'
 import { useGitHubCard } from '../github/BotGitHubCard'
 import { LarkHearAppsNote } from '../lark/LarkHearAppsNote'
 import { useLarkWhoCanAsk } from '../lark/use-lark-who-can-ask'
@@ -22,7 +23,7 @@ import { useTelegramWhoCanAsk } from '../telegram/use-telegram-who-can-ask'
 
 type PeopleEntry = Extract<
   BotConnectorEntry,
-  { kind: 'slack' | 'linear' | 'discord' | 'telegram' | 'lark' | 'github' }
+  { kind: 'slack' | 'linear' | 'discord' | 'telegram' | 'lark' | 'dingtalk' | 'github' }
 >
 
 function ConnectorPeople({
@@ -48,6 +49,17 @@ function ConnectorPeople({
         {note}
       </div>
     </section>
+  )
+}
+
+function DingTalkPeople({ bot, entry }: { bot: Bot; entry: PeopleEntry }) {
+  const people = useDingTalkPeople(bot)
+  return (
+    <ConnectorPeople
+      bot={bot}
+      entry={{ ...entry, title: { service: people.connector, name: null } }}
+      people={people}
+    />
   )
 }
 
@@ -132,6 +144,7 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
       entry.kind === 'discord' ||
       entry.kind === 'telegram' ||
       entry.kind === 'lark' ||
+      entry.kind === 'dingtalk' ||
       entry.kind === 'github'
   )
   if (entries.length === 0) {
@@ -141,6 +154,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
     <>
       {entries.map((entry) => {
         switch (entry.kind) {
+          case 'dingtalk':
+            return <DingTalkPeople key={entry.key} bot={bot} entry={entry} />
           case 'slack':
             return <SlackPeople key={entry.key} bot={bot} entry={entry} />
           case 'linear':

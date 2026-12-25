@@ -1,4 +1,4 @@
-// Shared disconnect cleanup and per-connection reply fencing for local connectors (Lark, Telegram).
+// Shared disconnect cleanup and per-connection reply fencing for local connectors (Lark, Telegram, DingTalk).
 import { randomUUID } from 'node:crypto'
 import type {
   JournalConnectorFilledReply,
@@ -18,7 +18,7 @@ export const localReplyJournal = (): DiscardableReplyJournal | null =>
 
 /** Per-host helper tracking active connection bindings and discarding outbox rows on disconnect. */
 export function createLocalReplyBinding(
-  prefix: 'lark' | 'telegram',
+  prefix: 'lark' | 'telegram' | 'dingtalk',
   getResolveJournal?: () => (() => DiscardableReplyJournal | null) | undefined
 ) {
   const owner = {}

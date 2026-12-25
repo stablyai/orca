@@ -1,7 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 import React from 'react'
 import { Loader2 } from 'lucide-react'
-import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
@@ -13,6 +12,7 @@ import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { formatQrCountdown } from '../connectors/connector-qr-countdown'
 import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
+import { CopyFieldRow } from '../connectors/CopyFieldRow'
 import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
@@ -124,22 +124,6 @@ export function LarkErrorAlert(p: {
     <p id={p.id} role="alert" className="text-sm text-destructive">
       {message}
     </p>
-  )
-}
-
-export function CopyFieldRow(p: { text: string; label: string }): React.JSX.Element {
-  return (
-    <div className="flex items-center gap-2">
-      <span
-        title={p.text}
-        className="flex h-8 min-w-0 flex-1 items-center truncate rounded-md border border-border bg-muted/60 px-2.5 font-mono text-[11.5px] text-muted-foreground"
-      >
-        {p.text}
-      </span>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-card">
-        <CopyTextButton text={p.text} label={p.label} />
-      </span>
-    </div>
   )
 }
 

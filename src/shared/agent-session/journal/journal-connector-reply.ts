@@ -43,6 +43,7 @@ export const answersThroughOutbox = (source: string): boolean =>
   source === 'discord' ||
   source === 'telegram' ||
   source === 'lark' ||
+  source === 'dingtalk' ||
   source === 'imessage'
 
 /** Who may still settle a row: a cut a continuation is owed, and the committed

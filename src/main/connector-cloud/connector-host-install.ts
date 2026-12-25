@@ -27,6 +27,7 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
+import { installRuntimeDingTalkHost } from '../dingtalk/dingtalk-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
@@ -292,6 +293,14 @@ export function installConnectorHost({
     runtime.larkHostLifecycle = null
     larkInstall.stop()
   })
+  stops.push(
+    installRuntimeDingTalkHost(
+      runtime,
+      userDataPath,
+      { getBots: () => store.getBots(), host: () => runtimeConversationHost(runtime) },
+      isFenced
+    )
+  )
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
   let stopped = false
