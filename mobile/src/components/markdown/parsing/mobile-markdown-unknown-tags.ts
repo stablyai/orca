@@ -54,12 +54,14 @@ export function showTags(text: string, { typedTags }: MathEnv): string {
 }
 
 /** An HTML block with its typed tags as tokens for `env.typedTags`. */
-function hideTypedTags(html: string, env: MathEnv): string {
+function hideTypedTags(block: string, env: MathEnv): string {
   const tags = (env.typedTags ??= [])
+  // What an outer block's clean-up left can be a block itself, with tokens already in it.
+  const html = showTags(block, env)
   const hide = (typed: string): string =>
     AUTOLINK.test(typed) ? typed : `${START}${tags.push(typed) - 1}\uE000>`
   if (CODE_BLOCK.test(html)) {
-    return hide(showTags(html.trimEnd(), env))
+    return hide(html.trimEnd())
   }
   const drawn = htmlRendersAsText(html, mobileMarkdownAllowedTagNames)
     ? NO_TAGS
