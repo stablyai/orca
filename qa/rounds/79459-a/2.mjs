@@ -1,2 +1,2 @@
 import { run } from '../../paired.mjs'
-await run('shutdown')
+await run('idlereconnect', 'revoke')

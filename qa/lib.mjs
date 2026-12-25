@@ -61,7 +61,7 @@ export const wantFocus = (v) => { wanted = v }
 export async function quitApp() {
   const pid = readFileSync(pidFile, 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
   await Promise.race([mainJs("setTimeout(()=>require('electron').app.quit(),200);return 'quit'").catch(() => {}), sleep(5000)])
-  for (let i = 0; i < 40; i++) { if (!alive()) return `quit cleanly after ${i}s`; await sleep(1000) }
+  for (let i = 0; i < 40; i++) { if (!alive()) return `quit cleanly after ${i}s`; if (i === 8) { try { log('STILL OPEN 8 s after Quit: ' + JSON.stringify(await Promise.race([eachWindow(`return [document.title,...[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,500))]`), sleep(8000)]))); await Promise.race([shot('still-open-after-quit-' + Date.now()), sleep(8000)]) } catch (e) { log('STILL OPEN 8 s after Quit, windows do not answer: ' + e.message) } } await sleep(1000) }
   return 'forced: ' + sh('taskkill', ['/PID', pid, '/T', '/F'])
 }
 async function session(port, pick) {
