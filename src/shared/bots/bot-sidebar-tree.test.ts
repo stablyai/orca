@@ -44,9 +44,12 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     ...tree.stray.map((l) => l.id)
   ]
 
-  function viewLiveSideChat(folds: Partial<Record<string, BotChatFold>>) {
+  function viewLiveSideChat(
+    folds: Partial<Record<string, BotChatFold>>,
+    worker: Partial<BotChatTreeWorker> = {}
+  ) {
     const side = source()
-    side.running = [{ ...running('worker'), dispatchId: 'dispatch' }]
+    side.running = [{ ...running('worker'), dispatchId: 'dispatch', ...worker }]
     side.runningTotal = 1
     const chats = [home(), side]
     return buildBotSidebarTree({
@@ -63,15 +66,32 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     })
   }
 
-  it('keeps a live dispatch under the viewer’s idle side chat without a tab', () => {
-    const tree = viewLiveSideChat({ home: 'open', source: 'open' })
-    expect(linesOf(tree)).toEqual([
-      ['home', []],
-      ['source', ['worker']]
-    ])
-    expect(drawn(tree)).toEqual(['worker'])
-    expect(tree.stray).toEqual([])
-  })
+  it.each<Partial<BotChatTreeWorker>>([
+    { state: 'running' },
+    { state: 'needs-you' },
+    { state: 'asking-bot' },
+    { state: 'running', waitsOnBackground: true }
+  ])(
+    'keeps an unfinished dispatch under the viewer’s idle side chat without a tab: %o',
+    (worker) => {
+      const tree = viewLiveSideChat({ home: 'open', source: 'open' }, worker)
+      expect(linesOf(tree)).toEqual([
+        ['home', []],
+        ['source', ['worker']]
+      ])
+      expect(drawn(tree)).toEqual(['worker'])
+      expect(tree.stray).toEqual([])
+      expect(tree.notes.size).toBe(0)
+    }
+  )
+
+  it.each<Partial<BotChatTreeWorker>>([{ idle: true }, { state: 'unreachable' }])(
+    'leaves a side chat without a tab unlisted when its worker is not active: %o',
+    (worker) => {
+      const tree = viewLiveSideChat({ home: 'open', source: 'open' }, worker)
+      expect(tree.chats.map((c) => c.chat.chatId)).toEqual(['home'])
+    }
+  )
 
   it('draws the open line once, as a stray row, while its side chat without a tab is folded', () => {
     for (const home of [undefined, 'open'] as const) {

@@ -2,12 +2,7 @@ import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 import type { BotRowLineChat } from './bot-row-line'
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import {
-  botChatTreeWorkerIsWorking,
-  CHAT_TREE_CAPS,
-  type BotChatTreeChat,
-  type BotChatTreeWorker
-} from './bot-chat-tree'
+import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import { botWorkspaceHostKey } from './bot-workspace-chats'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
@@ -42,8 +37,7 @@ export function botSidebarListedChats(
     return (
       chat.origin === 'side' &&
       chat.running.some(
-        (worker) =>
-          worker.dispatchId && (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
+        (worker) => worker.dispatchId && !worker.idle && worker.state !== 'unreachable'
       ) &&
       ownPanes.has(chatPaneKey(chat.liveSessionId ?? chat.chatId))
     )
