@@ -1,10 +1,13 @@
 import {
   AI_VAULT_AGENTS,
   AI_VAULT_SEARCH_SORTS,
+  AI_VAULT_SORTS,
+  defaultAiVaultSortDirection,
   type AiVaultAgent,
   type AiVaultGroup,
   type AiVaultSearchSort,
-  type AiVaultSort
+  type AiVaultSort,
+  type AiVaultSortDirection
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   DEFAULT_AI_VAULT_GROUP,
@@ -23,6 +26,7 @@ export const AI_VAULT_VIEW_OPTIONS_STORAGE_KEY = 'orca.aiVault.viewOptions.v1'
 export type AiVaultViewOptions = {
   disabledAgents: AiVaultAgent[]
   sort: AiVaultSort
+  sortDirection: AiVaultSortDirection
   searchSort: AiVaultSearchSort
   group: AiVaultGroup
   hideEmptySessions: boolean
@@ -38,6 +42,7 @@ export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
   return {
     disabledAgents: [],
     sort: DEFAULT_AI_VAULT_SORT,
+    sortDirection: defaultAiVaultSortDirection(DEFAULT_AI_VAULT_SORT),
     searchSort: DEFAULT_AI_VAULT_SEARCH_SORT,
     group: DEFAULT_AI_VAULT_GROUP,
     hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
@@ -51,7 +56,11 @@ export function enabledAiVaultAgents(disabledAgents: readonly AiVaultAgent[]): A
 }
 
 function isAiVaultSort(value: unknown): value is AiVaultSort {
-  return value === 'updated' || value === 'created'
+  return AI_VAULT_SORTS.some((sort) => sort === value)
+}
+
+function isAiVaultSortDirection(value: unknown): value is AiVaultSortDirection {
+  return value === 'asc' || value === 'desc'
 }
 
 function isAiVaultSearchSort(value: unknown): value is AiVaultSearchSort {
@@ -71,10 +80,16 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
         (agent): agent is AiVaultAgent => typeof agent === 'string' && catalog.has(agent)
       )
     : []
+  const sort = isAiVaultSort(record.sort) ? record.sort : DEFAULT_AI_VAULT_SORT
 
   return {
     disabledAgents,
-    sort: isAiVaultSort(record.sort) ? record.sort : DEFAULT_AI_VAULT_SORT,
+    sort,
+    // Saves from before directions existed, or whose sort fell back, start in the sort's own direction.
+    sortDirection:
+      sort === record.sort && isAiVaultSortDirection(record.sortDirection)
+        ? record.sortDirection
+        : defaultAiVaultSortDirection(sort),
     searchSort: isAiVaultSearchSort(record.searchSort)
       ? record.searchSort
       : DEFAULT_AI_VAULT_SEARCH_SORT,

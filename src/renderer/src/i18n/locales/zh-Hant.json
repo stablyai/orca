@@ -27982,7 +27982,13 @@
       "titleMatchesOnly": "沒有全文符合項目。正在顯示標題或詳細資料符合的工作階段。",
       "resultCount_one": "{{count}} 筆結果",
       "sessionCount_one": "{{count}} 個工作階段",
-      "sessionsShownOfLoaded_one": "{{shown}} / {{count}} 個工作階段"
+      "sessionsShownOfLoaded_one": "{{shown}} / {{count}} 個工作階段",
+      "sortSessionsWithDirectionAriaLabel": "排序工作階段：{{value0}}，{{value1}}",
+      "sortName": "名稱",
+      "sortNewestFirst": "最新優先",
+      "sortOldestFirst": "最舊優先",
+      "sortAToZ": "A 到 Z",
+      "sortZToA": "Z 到 A"
     }
   },
   "sessionHistory": {

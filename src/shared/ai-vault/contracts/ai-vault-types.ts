@@ -61,7 +61,13 @@ export function aiVaultHistoryAgents(agent: AiVaultAgent): AiVaultAgent[] {
 }
 
 export type AiVaultScope = 'workspace' | 'project' | 'all'
-export type AiVaultSort = 'updated' | 'created'
+export const AI_VAULT_SORTS = ['updated', 'created', 'name'] as const
+export type AiVaultSort = (typeof AI_VAULT_SORTS)[number]
+export type AiVaultSortDirection = 'asc' | 'desc'
+/** Each sort starts in its natural direction: newest first for times, A to Z for names. */
+export function defaultAiVaultSortDirection(sort: AiVaultSort): AiVaultSortDirection {
+  return sort === 'name' ? 'asc' : 'desc'
+}
 export const AI_VAULT_SEARCH_SORTS = ['relevance', 'newest'] as const
 /** Order of full-text search results; the list above has its own `AiVaultSort`. */
 export type AiVaultSearchSort = (typeof AI_VAULT_SEARCH_SORTS)[number]

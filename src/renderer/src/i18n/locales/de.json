@@ -27859,7 +27859,13 @@
       },
       "consentTranscriptIndex": "Die Suche berücksichtigt Sitzungsdetails und Nachrichtenvorschauen. Um vollständige Unterhaltungen zu durchsuchen, die Volltextsuche aktivieren (indexiert lokale Transkripte, ohne Schwärzung). Gekoppelte Geräte können sie ebenfalls durchsuchen.",
       "noMatchesToShow": "Keine passenden Sitzungen zum Anzeigen.",
-      "titleMatchesOnly": "Keine Volltexttreffer. Angezeigt werden Sitzungen, deren Titel oder Details passen."
+      "titleMatchesOnly": "Keine Volltexttreffer. Angezeigt werden Sitzungen, deren Titel oder Details passen.",
+      "sortSessionsWithDirectionAriaLabel": "Sitzungen sortieren: {{value0}}, {{value1}}",
+      "sortName": "Name",
+      "sortNewestFirst": "Neueste zuerst",
+      "sortOldestFirst": "Älteste zuerst",
+      "sortAToZ": "A bis Z",
+      "sortZToA": "Z bis A"
     }
   },
   "sessionHistory": {

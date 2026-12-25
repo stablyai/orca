@@ -27,7 +27,11 @@ import {
   AiVaultSessionListBar,
   aiVaultSessionCountLabel
 } from '../session-list/AiVaultSessionListBar'
-import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
+import {
+  aiVaultBrowseSortDirectionOptions,
+  aiVaultBrowseSortMenu,
+  aiVaultSearchSortMenu
+} from '../scope/ai-vault-sort-options'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
@@ -95,11 +99,13 @@ export default function AiVaultPanel({
   const {
     agents,
     sort,
+    sortDirection,
     searchSort,
     group,
     hideEmptySessions,
     sessionLimit,
     setSort,
+    setSortDirection,
     setSearchSort,
     setGroup,
     setHideEmptySessions,
@@ -237,6 +243,7 @@ export default function AiVaultPanel({
     agents,
     scope,
     sort,
+    sortDirection,
     activeWorktreePaths,
     activeProjectKey,
     sessionProjectById,
@@ -347,6 +354,11 @@ export default function AiVaultPanel({
                 value={sort}
                 menu={aiVaultBrowseSortMenu(t)}
                 onChange={setSort}
+                direction={{
+                  value: sortDirection,
+                  options: aiVaultBrowseSortDirectionOptions(sort, t),
+                  onChange: setSortDirection
+                }}
               />
             )}
         {(!searching || filteredSessions.length > 0 || search.loading) && (
