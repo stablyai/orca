@@ -42,7 +42,7 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       projects_wsl_windows_drive: countBucketSchema,
       /**
        * Windows-drive WSL repos with a linked worktree WSL Git made: Git for Windows can't take
-       * them over (D1c). Optional, so older builds' payloads still validate.
+       * them over. Optional, so older builds' payloads still validate.
        */
       projects_wsl_windows_drive_wsl_worktrees: countBucketSchema.optional(),
       projects_wsl_git: countBucketSchema,
