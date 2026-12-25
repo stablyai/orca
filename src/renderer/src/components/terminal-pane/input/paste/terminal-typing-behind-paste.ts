@@ -1,4 +1,3 @@
-import type { Terminal } from '@xterm/xterm'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -30,7 +29,7 @@ function drain(terminal: object, queue: (PendingPaste | HeldInput)[]): void {
   queues.delete(terminal)
 }
 
-export function beginTerminalPaste(terminal: Terminal): TerminalPasteTurn {
+export function beginTerminalPaste(terminal: object): TerminalPasteTurn {
   if (getShortcutPlatform() !== 'darwin' || isWebClientLocation()) {
     return { ready: () => Promise.resolve(true), end: () => undefined }
   }

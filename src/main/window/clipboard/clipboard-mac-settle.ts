@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process'
 import { dirname, join } from 'node:path'
+import { spawnProcess } from '@orca/process-host'
 import { ClipboardUnresponsiveError } from '../../../shared/clipboard/clipboard-text'
 
 const HELPER_START_TIMEOUT_MS = 250
@@ -17,25 +17,25 @@ export function settleMacClipboard(...parts: ClipboardPart[]): Promise<void> {
   if (process.platform !== 'darwin') {
     return Promise.resolve()
   }
-  return new Promise((resolve, reject) => {
-    const helper = spawn(
-      join(dirname(process.execPath), 'orca-keyboard-layout'),
-      ['settle-pasteboard', ...parts],
-      { stdio: ['ignore', 'pipe', 'ignore'] }
-    )
-    const startTimer = setTimeout(resolve, HELPER_START_TIMEOUT_MS)
-    helper.stdout.once('data', () => clearTimeout(startTimer))
-    helper.once('error', () => {
-      clearTimeout(startTimer)
-      resolve()
+  return new Promise<number | null>((resolve) => {
+    const helper = spawnProcess({
+      program: join(dirname(process.execPath), 'orca-keyboard-layout'),
+      args: ['settle-pasteboard', ...parts],
+      stdio: ['ignore', 'pipe', 'ignore']
     })
-    helper.once('exit', (code) => {
+    const startTimer = setTimeout(() => resolve(null), HELPER_START_TIMEOUT_MS)
+    const finish = (code: number | null): void => {
       clearTimeout(startTimer)
+      resolve(code)
+    }
+    helper.stdout?.once('data', () => clearTimeout(startTimer))
+    helper.once('error', () => finish(null))
+    helper.once('exit', finish)
+  })
+    .catch(() => null)
+    .then((code) => {
       if (code === EXIT_REPLACED || code === EXIT_OWNER_TIMED_OUT) {
-        reject(new ClipboardUnresponsiveError())
-      } else {
-        resolve()
+        throw new ClipboardUnresponsiveError()
       }
     })
-  })
 }

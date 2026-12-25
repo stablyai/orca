@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Terminal } from '@xterm/xterm'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { sendTypingBehindPaste, writePasteAheadOfHeldTyping } from './terminal-typing-behind-paste'
 
@@ -7,7 +6,7 @@ beforeEach(() => vi.stubGlobal('navigator', { userAgent: 'Macintosh', platform: 
 afterEach(() => vi.unstubAllGlobals())
 
 function slowClipboardTerminal() {
-  const terminal = {} as Terminal
+  const terminal = {}
   const pty: string[] = []
   const type = (data: string): void =>
     sendTypingBehindPaste(terminal, data, () => void pty.push(data))

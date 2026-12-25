@@ -1,4 +1,3 @@
-import type { Terminal } from '@xterm/xterm'
 import {
   isClipboardTextTooLargeError,
   isClipboardUnresponsiveError
@@ -30,7 +29,7 @@ export type TerminalClipboardCopiedFiles = {
 }
 
 type PasteTerminalClipboardDeps = {
-  terminal: Terminal
+  terminal: object
   readClipboardContent: (
     options: ReadClipboardPasteContentOptions
   ) => Promise<ClipboardPasteContent>

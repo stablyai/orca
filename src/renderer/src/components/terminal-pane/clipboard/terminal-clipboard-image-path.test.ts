@@ -1,4 +1,3 @@
-import type { Terminal } from '@xterm/xterm'
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
@@ -45,7 +44,7 @@ describe('pasted clipboard image path', () => {
       vi.stubGlobal('api', { ui: { clipboardHasImage: async () => true } })
       const pasteText = vi.fn(() => true)
       await pasteTerminalClipboard({
-        terminal: {} as Terminal,
+        terminal: {},
         readClipboardContent: async () => ({
           text: '',
           filePaths: [],

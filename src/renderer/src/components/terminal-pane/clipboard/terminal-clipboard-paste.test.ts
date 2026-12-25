@@ -1,4 +1,3 @@
-import type { Terminal } from '@xterm/xterm'
 import { describe, expect, it, vi } from 'vitest'
 import { pasteTerminalClipboard } from './terminal-clipboard-paste'
 
@@ -7,7 +6,7 @@ describe('pasteTerminalClipboard', () => {
     const pasteFiles = vi.fn(async () => {})
     const pasteText = vi.fn(() => true)
     const result = await pasteTerminalClipboard({
-      terminal: {} as Terminal,
+      terminal: {},
       readClipboardContent: async () => ({ text: '', filePaths: [], linkHtml: '', hasImage: null }),
       eventCopiedFilePaths: ['C:\\shots\\shot.png'],
       copiedFiles: {
