@@ -83,6 +83,8 @@ export type Supervised = {
   cancelDeferral: (() => void) | null
   /** A launch check that can never clear by itself: no background launch until the user or a state change. */
   launchRefusal: Error | null
+  /** When the first bridge orcad's port refused since the last ready was opened. */
+  refusedBridgeOpenedAt: number | null
 }
 
 /** The distro's supervised entry, created on first use. */
@@ -124,7 +126,8 @@ function newSupervised(
     lastBeatMs: nowMs,
     lastExitMs: null,
     cancelDeferral: null,
-    launchRefusal: null
+    launchRefusal: null,
+    refusedBridgeOpenedAt: null
   }
 }
 
@@ -197,13 +200,13 @@ export function deferSupervisedUntilRunning(
 
 /**
  * A confirmed stop: publish it once (holder and watch exit together), retire the listener, and
- * stay down, even with visible work, until the user or a running distro.
+ * stay down, even with visible work, until the user or (with `verify`) a running distro.
  */
 export async function retireStoppedSupervised(
   entry: Supervised,
   deps: Pick<WslOrcadLivenessDependencies, 'manager' | 'wasIdleStopped' | 'deferUntilRunning'>,
   publish: (status: WslOrcadConnectionStatus) => void,
-  verify: () => unknown
+  verify: (() => unknown) | null
 ): Promise<void> {
   disarmSupervised(entry)
   entry.launchRefusal = null
@@ -213,7 +216,9 @@ export async function retireStoppedSupervised(
   // Read before the retire: a connect starting during it must make the deferred verify a no-op.
   const { generation } = entry
   await deps.manager.retireListener(entry.distro)
-  deferSupervisedUntilRunning(entry, deps, () => entry.generation === generation && verify())
+  if (verify) {
+    deferSupervisedUntilRunning(entry, deps, () => entry.generation === generation && verify())
+  }
 }
 
 // Covers the exit settle and the re-read after it, with room for a slow running-list read.
@@ -248,4 +253,18 @@ export function noteSupervisedExit(entry: Supervised, trigger: Trigger, nowMs: n
       entry.wakeWait()
     }
   }
+}
+
+/** Orcad's port refused a desktop socket; true when nothing else is already deciding why. */
+export function noteSupervisedRefusal(entry: Supervised, openedAt: number): boolean {
+  entry.refusedBridgeOpenedAt ??= openedAt
+  // Unwatched, a connect, a recovery or a scheduled verify already decides.
+  return entry.watch !== null && !entry.busy
+}
+
+export function noteSupervisedReady(entry: Supervised, nowMs: number): void {
+  entry.state = 'ready'
+  entry.refusedBridgeOpenedAt = null
+  entry.verifyStreak = 0
+  entry.backoff.noteReady(nowMs)
 }
