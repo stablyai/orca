@@ -62,9 +62,6 @@ export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBindin
   }
 
   protected emitWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
-    if (event.kind === 'removed') {
-      this.worktreeCreateIdempotency.forgetWorktree(event.worktreeId)
-    }
     this.worktreeLifecycleEvents.emit(event)
   }
 
