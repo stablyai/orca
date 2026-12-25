@@ -1,7 +1,7 @@
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { botGroupRoomChat } from '../../../../bots/bot-group-automation-run'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
+import { botGroupRoomChat } from '../../../../bots/groups/bot-group-automation-run'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import {
   botGroupRoomSeatOfTarget,
   isBotGroupMemberSession

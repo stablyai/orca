@@ -28,7 +28,7 @@ import {
   visibleRepos
 } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { repoBelongsToAnyOrcadSource } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-ownership'
-import { botsRootFolder, isBotsProjectGroup } from '../../../bots/bot-home'
+import { botsRootFolder, isBotsProjectGroup } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { folderCatalogOf, type FolderCatalog } from './workspace-selector-candidates'
 
