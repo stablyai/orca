@@ -1,4 +1,4 @@
-import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../agent-session-journal/journal-tool-output-cap'
+import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from '../../agent-session-journal/output/journal-tool-output-cap'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { estimateStructuredAgentSessionItemBytes } from './structured-agent-session-event-sink-estimate'

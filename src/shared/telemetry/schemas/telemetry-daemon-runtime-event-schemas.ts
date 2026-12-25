@@ -268,6 +268,22 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
+export const agentHookEventSchemas = {
+  agent_hook_install_failed: agentHookInstallFailedSchema,
+  agent_hook_unattributed: agentHookUnattributedSchema,
+  agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  windows_claude_hook_helper_checked: lazyZodSchema(() =>
+    z
+      .object({
+        reason: z.enum(['missing', 'denied', 'failed_to_start', 'timeout', 'bad_result'])
+      })
+      .strict()
+  )
+} as const
+export type WindowsClaudeHookHelperCheckReason = z.infer<
+  typeof agentHookEventSchemas.windows_claude_hook_helper_checked
+>['reason']
+
 // Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
 export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
   z

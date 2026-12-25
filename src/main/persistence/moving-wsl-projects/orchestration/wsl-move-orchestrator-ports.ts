@@ -1,6 +1,7 @@
 /** What the move orchestrator reads and drives, so tests and production share one shape. */
 import type {
   WslMovePreview,
+  WslMoveRefusal,
   WslMoveRequest,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
@@ -49,6 +50,12 @@ export type WslMoveStartResult = WslMoveResult & { paused?: true }
 /** The newest finished move of a distro, as the check for a gone or replaced distro needs it. */
 export type WslMoveFinishedMove = { migrationId: string; distroGuid?: string }
 
+/**
+ * The newest move, when unfinished: `in-doubt`, its host must say whether it committed;
+ * `finish-pending`, it did, and the next start finishes it here.
+ */
+export type WslMoveUnsettledMove = 'in-doubt' | 'finish-pending'
+
 export type WslMoveOrchestratorPorts = {
   now: () => number
   appVersion: string
@@ -60,12 +67,16 @@ export type WslMoveOrchestratorPorts = {
    * Readies the distro's host for an automatic step, only if the distro is confirmed running:
    * connects or adds its host then, and never boots it. A failed running-distro read is
    * `unverifiable`, never `not-running`: losing contact is no evidence either way.
-   * `onTimer`: nobody acted, so a host set not to connect at launch is left alone too.
+   * `nobodyActed`: a host set not to connect at launch is left alone too. False only when the user
+   * opens a project while their own move waits; for Orca's own, that asks for no move.
+   * `connectOnly` (settling an earlier move): a distro without a host gets none and, when nobody
+   * acted, a host stopped idle or waiting for an update is left alone as well.
    */
   prepareHost: (
     distro: string,
     stillWanted: () => boolean,
-    onTimer: boolean
+    nobodyActed: boolean,
+    connectOnly?: boolean
   ) => Promise<WslMoveHostReadiness>
   /** The user's Remove of the distro's host has not proven its server stopped. */
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
@@ -103,6 +114,10 @@ export type WslMoveOrchestratorPorts = {
     prepare?: () => Promise<void>
   ) => Promise<WslMoveStartResult>
   finishedMove: (distro: string) => WslMoveFinishedMove | null
+  /** Reads the journal only; throws when it cannot. */
+  unsettledMove: (distro: string) => WslMoveUnsettledMove | null
+  /** Settles an in-doubt move and starts none; null once it is back to zero. */
+  settleMove: (distro: string) => Promise<WslMoveRefusal | null>
   /** Reads the registry; never boots the distro. */
   checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
   /** Distros with a finished move in the journal, for the startup check for a replaced distro. */

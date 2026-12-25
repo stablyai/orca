@@ -6,7 +6,7 @@ import { ConnectorActError, actAsBot } from './connector-act'
 import { localConnectorTextOnly } from './connector-act-error'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { readBotTurn } from './orchestration/messaging/bot-recipient'
-import type { BotRequestConversation, BotWakingPlace } from '../../../bots/bot-request-asker'
+import type { BotRequestConversation, BotWakingPlace } from '../../../bots/access/bot-request-asker'
 
 /** The message a react goes on: the one the cloud named. From an older cloud, on GitHub the comment
  *  by its link, in Slack the thread's first message; Linear's links name no message it can find. */

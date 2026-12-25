@@ -6,13 +6,25 @@ import {
 
 // Chromium emits icon updates only when the URL list changes; rendering and navigation listeners must share origin/icon rules.
 
+function isInlineFavicon(faviconUrl: string | null | undefined): boolean {
+  return faviconUrl?.startsWith('data:image/') ?? false
+}
+
+/** A page can swap inline icons (a badge, an animation) several times a second, so a swap alone is not worth saving. */
+export function areInlineFavicons(
+  previous: string | null | undefined,
+  next: string | null | undefined
+): boolean {
+  return isInlineFavicon(previous) && isInlineFavicon(next)
+}
+
 export function displayableFaviconUrl(faviconUrl: string | null | undefined): string | null {
   const trimmed = faviconUrl?.trim()
   if (!trimmed) {
     return null
   }
   // Why not a plain `data:` check: Chromium reports `data:,` for a page that declares no icon.
-  if (trimmed.startsWith('data:image/')) {
+  if (isInlineFavicon(trimmed)) {
     return trimmed
   }
   try {
@@ -59,13 +71,17 @@ export function remoteTabFaviconUrl(faviconUrl: string | null | undefined): stri
     : displayable
 }
 
+// A page may draw its icon as a large inline image, such as an unread badge; the guest shrinks it to the tab limit.
+const MAX_GUEST_READ_INLINE_FAVICON_LENGTH = 64 * 1024
+
 export type ClientTabFavicon = { url: string } | { guestReadUrl: string }
 
-/** A directly loadable icon, or a dropped same-origin one only the guest itself can read. */
+/** A directly loadable icon, or a dropped same-origin or over-long inline one only the guest itself can read. */
 export function clientTabFavicon(
   favicons: readonly string[] | undefined,
   pageUrl: string | null | undefined
 ): ClientTabFavicon | null {
+  const pageOrigin = faviconOrigin(pageUrl)
   let guestReadUrl: string | null = null
   for (const candidate of favicons ?? []) {
     const displayable = displayableFaviconUrl(candidate)
@@ -77,13 +93,11 @@ export function clientTabFavicon(
       return { url: remote }
     }
     // The guest reads through the page's own route, so the client's loopback is never contacted.
-    const origin = faviconOrigin(displayable)
-    if (
-      !guestReadUrl &&
-      displayable.length <= MAX_REMOTE_TAB_FAVICON_URL_LENGTH &&
-      origin !== null &&
-      origin === faviconOrigin(pageUrl)
-    ) {
+    const guestCanRead = displayable.startsWith('data:')
+      ? displayable.length <= MAX_GUEST_READ_INLINE_FAVICON_LENGTH
+      : displayable.length <= MAX_REMOTE_TAB_FAVICON_URL_LENGTH &&
+        faviconOrigin(displayable) === pageOrigin
+    if (!guestReadUrl && pageOrigin !== null && guestCanRead) {
       guestReadUrl = displayable
     }
   }

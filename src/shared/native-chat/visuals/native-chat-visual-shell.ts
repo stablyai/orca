@@ -77,6 +77,8 @@ function bootstrapScript(channel: string): string {
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
   // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
+  // The capped class is a one-way latch against classic-scrollbar width oscillation near maxHeight.
+  // So never measure at 0px wide, where wrapped text is falsely tall; the resize listener measures again.
   // Plain ES5 so it runs before, and independent of, anything the visual loads.
   return `(function () {
 'use strict'
@@ -165,6 +167,7 @@ var reported = -1, pending = false
 function measure(force) {
   pending = false
   promoteEagerImages()
+  if (window.innerWidth === 0) return window.addEventListener('resize', schedule, { once: true })
   var docEl = document.documentElement, body = document.body, height = docEl.getBoundingClientRect().height
   // Handle html { height: 100% } overflow without looping on a viewport-height body's own padding/border/margin.
   if (docEl.scrollHeight > docEl.clientHeight) {
@@ -179,7 +182,6 @@ function measure(force) {
   }
   if (body && body.scrollHeight > body.clientHeight) height = Math.max(height, body.getBoundingClientRect().height + (body.scrollHeight - body.clientHeight))
   height = Math.ceil(height)
-  // One-way latch prevents classic-scrollbar width oscillation near maxHeight.
   if (height > C.maxHeight) docEl.classList.add('orca-visual-capped')
   if ((force === true || height !== reported) && height > 0) { reported = height; send({ type: C.size, height: height }) }
 }

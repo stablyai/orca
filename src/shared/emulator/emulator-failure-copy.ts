@@ -20,7 +20,7 @@ export const EMULATOR_FAILURE_COPY = {
   serveSimNoEndpoints: 'serve-sim did not return stream endpoints.',
   serveSimEndpointUnreachable: 'serve-sim started but its stream endpoint is not reachable.',
   deviceHubInputBlocked:
-    "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+    "Xcode's Device Hub or another automation tool has taken over input for this simulator, so taps and typing may not reach it. Quit that tool and attach the simulator again, or use Repair input in the emulator pane.",
   simulatorChanged:
     'This workspace is no longer using that simulator, so nothing was changed. Try again on the current one.',
   noAppForUrl: 'No app on this device can open that link.',

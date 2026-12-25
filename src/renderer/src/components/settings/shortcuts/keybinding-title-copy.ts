@@ -147,7 +147,7 @@ const STATIC_TITLE_COPY = {
   'terminal.focusPreviousPane': () =>
     translate('keybindings.title.terminalFocusPreviousPane', 'Focus previous pane'),
   'terminal.equalizePaneSizes': () =>
-    translate('keybindings.title.terminalEqualizePaneSizes', 'Equalize pane sizes'),
+    translate('keybindings.title.terminalEqualizePaneSizes', 'Equalize panes'),
   'terminal.expandPane': () =>
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
@@ -164,9 +164,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.terminalCopySessionId', 'Copy Session ID'),
   'terminal.closePane': () => translate('keybindings.title.terminalClosePane', 'Close active pane'),
   'terminal.splitRight': () =>
-    translate('keybindings.title.terminalSplitRight', 'Split terminal right'),
-  'terminal.splitDown': () =>
-    translate('keybindings.title.terminalSplitDown', 'Split terminal down'),
+    translate('keybindings.title.terminalSplitRight', 'Split pane right'),
+  'terminal.splitDown': () => translate('keybindings.title.terminalSplitDown', 'Split pane down'),
   'terminal.switchInputSource': () =>
     translate(
       'keybindings.title.terminalSwitchInputSource',

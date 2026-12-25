@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { RuntimeFederationOperations } from '../../orchestration/federation/runtime-federation-operations'
+import { RuntimeRestartRecovery } from '../../orchestration/terminal-authority/runtime-restart-recovery'
 import {
   TerminalSurfaceIdentity,
   type ExactPersistedTerminalSurface,
@@ -19,18 +19,13 @@ import {
 } from '../persisted-surfaces/terminal-surface-identity'
 import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
-import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 import {
   failedWorktreeRemovals,
   pendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
 import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
-export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOperations {
-  protected abstract buildResolvedWorktreeForHost(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-
+export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery {
   private readonly terminalSurfaceIdentity = new TerminalSurfaceIdentity({
     getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     getOwnWorkspaceSession: (worktreeId) => this.getOwnWorkspaceSessionForWorktree(worktreeId),
@@ -173,7 +168,7 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOpera
     }
     const worktree =
       this.resolvedWorktrees.lookup(hostId, worktreeId) ??
-      this.buildResolvedWorktreeForHost(worktreeId, hostId)
+      this.worktreeCatalog.forHost(worktreeId, hostId)
     if (!worktree?.displayName) {
       return null
     }

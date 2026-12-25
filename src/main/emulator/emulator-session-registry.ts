@@ -129,6 +129,8 @@ export class EmulatorSessionRegistry {
     return [...this.sessions.values()]
   }
 
+  attachedWorktrees = (): string[] => [...this.activeByWorktree.keys()]
+
   worktreesOf(key: string): string[] {
     return [...this.activeByWorktree].flatMap(([id, active]) => (active === key ? [id] : []))
   }
