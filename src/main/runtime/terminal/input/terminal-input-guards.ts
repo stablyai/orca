@@ -41,7 +41,8 @@ export function createTerminalInputGuards({
     {
       getRecipientAgent: (ptyId) => mail().mailForeground.getRecipientAgent(ptyId),
       hasOpenApproval: (paneKey) => workers().hasOpenApproval(paneKey),
-      getRespawnedAt: (ptyId) => agentPromptLifecycles.explicitStatusFloor(ptyId)
+      getRespawnedAt: (ptyId) => agentPromptLifecycles.explicitStatusFloor(ptyId),
+      getLastAgentStatus: (ptyId) => records.ptysById.get(ptyId)?.lastAgentStatus ?? null
     },
     records.ptyPaneKeys,
     agents.ptyHookRows,

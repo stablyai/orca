@@ -49,6 +49,8 @@ export type RuntimeHost = {
   openAgentSessionRecordStore(): Promise<AgentSessionRecordStore>
   setOwnStoreInstallationId(id: string | undefined): void
   isPureClientPartitionExcluded(hostId: string): boolean
+  /** Synchronous on every hook status row change, including clears. */
+  readonly subscribeAgentStatusRowChanges: RuntimeInputs['subscribeAgentStatusRowChanges']
   /** This computer's own name for the view of a teammate's workspace. */
   pairedDeviceName(deviceId: string): string | null
 }

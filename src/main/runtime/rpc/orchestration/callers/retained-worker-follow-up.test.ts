@@ -238,6 +238,19 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
+  it('records the settings an open chat runs on now, not the ones its worker started with', async () => {
+    visible.add(SESSION_Y)
+    h.records.get(SESSION_Y)!.options = { model: 'opus', effort: 'high' }
+    const receipt = resultOf(await send())
+    expect(receipt.delivery).toBe('follow_up')
+    const worker = h.db.workerDispatches.getWorkerDispatch(String(receipt.dispatchId))
+    expect(JSON.parse(worker!.start_options).launch).toEqual({
+      requested: { agent: null, model: null, effort: null },
+      effective: { agent: 'claude', model: 'opus', effort: 'high' },
+      effectiveSource: 'session'
+    })
+  })
+
   it('stores a competing send on the follow-up that published the tab first', async () => {
     const entered = Promise.withResolvers<void>()
     const workspace = Promise.withResolvers<typeof worktree>()

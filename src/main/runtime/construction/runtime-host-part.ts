@@ -56,7 +56,6 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly onPtyStopped: RuntimeInputs['onPtyStopped']
   /** The agent's full final reply for that finished lead turn; status rows carry only a capped preview. */
   readonly getAcceptedAgentReply: RuntimeInputs['getAcceptedAgentReply']
-  /** Synchronous on every hook status row change, including clears. */
   readonly subscribeAgentStatusRowChanges: RuntimeInputs['subscribeAgentStatusRowChanges']
 
   private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
