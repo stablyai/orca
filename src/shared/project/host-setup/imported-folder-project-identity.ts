@@ -46,6 +46,10 @@ export function resolveExplicitFolderLink(
   if (args.kind !== 'folder' || !isRepoKeyedProjectId(args.projectId)) {
     return undefined
   }
+  // Re-running setup for the project's own registration must not pin it.
+  if (getProjectIdentityKey(folder) === args.projectId) {
+    return folder.linkedFolderProjectId
+  }
   if (
     folder.kind !== 'folder' ||
     (project && project.kind !== 'folder') ||

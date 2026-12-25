@@ -7,7 +7,7 @@ import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../shared/works
 import { gateWorktreeAgentActivation } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { createWorkspaceTerminalHostAuthoritySelector } from '@/lib/workspace/ownership/workspace-terminal-host-authority'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
-import { isBotPage } from '../../bots/bot-workspace'
+import { isBotPage } from '../../bots/workspaces/bot-workspace'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 import type { TerminalColdActivationController } from './terminal-cold-activation'

@@ -55,6 +55,7 @@ export const WINDOWS_PREBUILD_CACHE_INPUTS = [
   'src/packages/process-host/src/child-termination-reporter.ts',
   'src/packages/process-host/src/process-spec.ts',
   'src/packages/process-host/src/windows-command-line.ts',
+  'src/packages/process-host/src/windows-cmd-shim-parser.ts',
   'src/packages/process-host/src/windows-cmd-shim-resolution.ts',
   'src/packages/process-host/src/windows-system-binary.ts',
   'src/packages/process-host/src/windows-tree-kill.ts',

@@ -33,7 +33,12 @@ const blockerSchema = lazyZodSchema(() =>
       'scrollback-too-large'
     ]),
     ids: z.array(z.string()),
-    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback']))
+    actions: z.array(z.enum(['wait', 'end', 'skip-project', 'clear-scrollback'])),
+    chats: z
+      .array(
+        z.object({ sessionId: z.string(), workspaceId: z.string(), title: z.string().nullable() })
+      )
+      .optional()
   })
 )
 
@@ -64,7 +69,9 @@ const stateSchema = lazyZodSchema(() =>
       nextAttemptAt: z.number(),
       reason: z.string(),
       waits: z.number().int().nonnegative().optional(),
-      retries: z.number().int().nonnegative().optional().catch(undefined)
+      retries: z.number().int().nonnegative().optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined),
+      detail: z.string().max(200).optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('parked'),
@@ -86,11 +93,11 @@ const stateSchema = lazyZodSchema(() =>
       unreachable: z.literal(true).optional().catch(undefined),
       error: z.string().max(2_000).optional().catch(undefined),
       failed: z
-        .enum(['folders-unreadable', 'registry-unreadable', 'move-running'])
+        .enum(['folders-unreadable', 'registry-unreadable', 'move-running', 'window-not-saved'])
         .optional()
         .catch(undefined)
     }),
-    // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
+    // Older builds' Restore offer for a replaced distro: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({
       kind: 'distro-replaced' as const
     }))
@@ -273,18 +280,30 @@ export function createWslMoveOrchestratorStore(
   return { load, save }
 }
 
-/** The saved records, read without blocking, for a reader that may run before the orchestrator. */
+/**
+ * The saved records, read without blocking, for a reader that may run before the orchestrator;
+ * [] when there is no file, null when it can't be read, is corrupt, or is a newer build's.
+ * `everyRecord`: null too when any record doesn't parse, since it may be a newer build's state.
+ */
 export async function readWslMoveOrchestratorRecords(
-  userDataPath: string
-): Promise<WslMoveOrchestratorRecord[]> {
-  const text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8').catch(() => null)
-  const read = text === null ? null : parseSidecar(text)
-  return read?.kind === 'readable'
-    ? Object.values(read.distros).flatMap((value) => {
-        const record = recordSchema.safeParse(value)
-        return record.success ? [record.data] : []
-      })
-    : []
+  userDataPath: string,
+  { everyRecord = false }: { everyRecord?: boolean } = {}
+): Promise<WslMoveOrchestratorRecord[] | null> {
+  let text: string
+  try {
+    text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
+  } catch (error) {
+    return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
+  }
+  const read = parseSidecar(text)
+  if (read.kind !== 'readable') {
+    return null
+  }
+  const parsed = Object.values(read.distros).map((value) => recordSchema.safeParse(value))
+  if (everyRecord && parsed.some((record) => !record.success)) {
+    return null
+  }
+  return parsed.flatMap((record) => (record.success ? [record.data] : []))
 }
 
 function parseSidecar(text: string): SidecarRead {

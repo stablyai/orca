@@ -15,10 +15,20 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { diagnosticsErrorText } from './diagnostics-bundle-error-copy'
 import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
+import {
+  ThisComputerScopeLabel,
+  usePickedSettingsHostName
+} from '../host-scope/setting-scope-label'
 
 export function PrivacyDiagnosticsSection(): React.JSX.Element {
   const t = useTranslate()
-  const { announce, statusRegion } = useStatusAnnouncement()
+  const pickedHost = usePickedSettingsHostName()
+  const { announce, statusRegion, clear } = useStatusAnnouncement()
+  const {
+    announce: confirmRemoval,
+    clear: clearRemoval,
+    statusRegion: removalStatus
+  } = useStatusAnnouncement(4000, 'block text-xs text-status-success')
   const [status, setStatus] = useState<DiagnosticsStatusPayload | null>(null)
   const [bundle, setBundle] = useState<DiagnosticsBundlePayload | null>(null)
   const [previewOpened, setPreviewOpened] = useState(false)
@@ -51,12 +61,15 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
     return () => {
       mountedRef.current = false
       if (activeBundleSubmissionIdRef.current) {
-        void window.api.diagnostics.discardBundlePreview(activeBundleSubmissionIdRef.current)
+        void window.api.diagnostics
+          .discardBundlePreview(activeBundleSubmissionIdRef.current)
+          .catch(() => console.warn('Could not discard diagnostics preview on close'))
       }
     }
   }, [])
 
   const handleCollectBundle = useCallback(async (): Promise<void> => {
+    clearRemoval()
     setCollecting(true)
     try {
       const nextBundle = await window.api.diagnostics.collectBundle()
@@ -69,7 +82,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       setBundle(nextBundle)
       setPreviewOpened(false)
       setTicketId(null)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.a2b3505c77',
           'Review file created'
@@ -89,7 +102,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setCollecting(false)
       }
     }
-  }, [])
+  }, [announce, clearRemoval])
 
   const handleOpenPreview = useCallback(async (): Promise<void> => {
     if (!bundle) {
@@ -102,7 +115,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         return
       }
       setPreviewOpened(true)
-      toast.success(
+      announce(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.db3228e01a',
           'Review file opened'
@@ -122,7 +135,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setOpeningPreview(false)
       }
     }
-  }, [bundle])
+  }, [announce, bundle])
 
   const handleUploadBundle = useCallback(async (): Promise<void> => {
     if (!bundle) {
@@ -176,7 +189,8 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
       activeBundleSubmissionIdRef.current = null
       setBundle(null)
       setPreviewOpened(false)
-      toast.success(
+      clear()
+      confirmRemoval(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.860bca9ec9',
           'Review file discarded'
@@ -196,7 +210,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setDiscarding(false)
       }
     }
-  }, [bundle])
+  }, [bundle, clear, confirmRemoval])
 
   const handleDeleteUploadedBundle = useCallback(async (): Promise<void> => {
     if (!ticketId) {
@@ -209,7 +223,8 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         return
       }
       setTicketId(null)
-      toast.success(
+      clear()
+      confirmRemoval(
         translate(
           'auto.components.settings.PrivacyDiagnosticsSection.c18cbe45df',
           'Sent diagnostics deleted'
@@ -232,7 +247,7 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         setDeletingTicket(false)
       }
     }
-  }, [ticketId])
+  }, [ticketId, clear, confirmRemoval])
 
   return (
     <>
@@ -245,7 +260,21 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
           'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
           'Send app diagnostics to support'
         )}
-        description={getDiagnosticBundleDescription({ bundle, previewOpened, ticketId }, t)}
+        description={
+          <>
+            {getDiagnosticBundleDescription({ bundle, previewOpened, ticketId }, t)}
+            {pickedHost === null ? null : (
+              <span className="block">
+                {t(
+                  'components.settings.hostScope.diagnosticsThisComputer',
+                  'The file covers Orca on this computer, not on {{host}}.',
+                  { host: pickedHost }
+                )}
+              </span>
+            )}
+            {removalStatus}
+          </>
+        }
       >
         <PrivacyDiagnosticBundleControls
           status={status}
@@ -317,7 +346,7 @@ function PrivacyDiagnosticsRow({
 }: {
   icon: React.ReactNode
   title: string
-  description: string
+  description: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -329,7 +358,10 @@ function PrivacyDiagnosticsRow({
       <div className="flex min-w-0 grow basis-56 items-start gap-2.5">
         <div className="mt-0.5 text-muted-foreground">{icon}</div>
         <div className="min-w-0 space-y-0.5">
-          <Label className="text-sm">{title}</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label className="text-sm">{title}</Label>
+            <ThisComputerScopeLabel />
+          </div>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>

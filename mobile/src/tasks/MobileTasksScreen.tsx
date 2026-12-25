@@ -5,6 +5,7 @@ import { useMobileTasksProjectRepositoryResolution } from './project-board/use-m
 import { useMobileTasksClientSettingsActions } from './screen-state/use-mobile-tasks-client-settings-actions'
 import { useMobileTasksRuntimeHydration } from './screen-state/use-mobile-tasks-runtime-hydration'
 import { useMobileTasksProviderLoadActions } from './task-list/use-mobile-tasks-provider-load-actions'
+import { useTaskStreams } from './task-list/use-task-streams'
 import { useMobileTasksTaskListLoading } from './task-list/use-mobile-tasks-task-list-loading'
 import { useMobileTasksTaskPaginationActions } from './task-list/use-mobile-tasks-task-pagination-actions'
 import { useMobileTasksProjectLoadingActions } from './project-board/use-mobile-tasks-project-loading-actions'
@@ -33,6 +34,7 @@ import { useMobileTasksTaskCreateActions } from './task-list/use-mobile-tasks-ta
 import { useMobileTasksDetailCommentRenderers } from './item-detail/use-mobile-tasks-detail-comment-renderers'
 import { useMobileTasksPickerProjection } from './project-board/use-mobile-tasks-picker-projection'
 import { useMobileTasksProviderViewProjection } from './project-board/use-mobile-tasks-provider-view-projection'
+import { useTaskWorkspaces } from './task-workspaces/use-task-workspaces'
 import { useMobileTasksConnectionPresentation } from './screen-state/use-mobile-tasks-connection-presentation'
 import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 
@@ -44,7 +46,8 @@ export function MobileTasksScreen() {
   const stage5 = useMobileTasksClientSettingsActions(stage4)
   const stage6 = useMobileTasksRuntimeHydration(stage5)
   const stage7 = useMobileTasksProviderLoadActions(stage6)
-  const stage8 = useMobileTasksTaskListLoading(stage7)
+  const stage7Streams = useTaskStreams(stage7)
+  const stage8 = useMobileTasksTaskListLoading(stage7Streams)
   const stage9 = useMobileTasksTaskPaginationActions(stage8)
   const stage10 = useMobileTasksProjectLoadingActions(stage9)
   const stage11 = useMobileTasksListAndDetailEffects(stage10)
@@ -72,6 +75,7 @@ export function MobileTasksScreen() {
   const stage33 = useMobileTasksDetailCommentRenderers(stage32)
   const stage34 = useMobileTasksPickerProjection(stage33)
   const stage35 = useMobileTasksProviderViewProjection(stage34)
-  const stage36 = useMobileTasksConnectionPresentation(stage35)
+  const stage35Workspaces = useTaskWorkspaces(stage35)
+  const stage36 = useMobileTasksConnectionPresentation(stage35Workspaces)
   return <MobileTasksLegacySurface model={stage36} />
 }

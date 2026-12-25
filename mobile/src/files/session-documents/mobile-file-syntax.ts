@@ -143,7 +143,7 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
       excludedLines.add(index)
       continue
     }
-    if (line.text.trim().length > 0) {
+    if (line.kind !== 'no-final-newline' && line.text.trim().length > 0) {
       eligible.push(index)
       if (isDeleteKind(line.kind)) {
         hasDelete = true

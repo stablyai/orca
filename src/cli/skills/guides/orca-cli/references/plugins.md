@@ -2,7 +2,8 @@
 
 Use these to make, check, load, install and manage Orca plugins (themes, terminal themes, icon
 themes, syntaxes, language packs, custom editors, panels, TSX component panels). All commands take
-`--json`; branch on `error.code`, not on wording.
+`--json`; branch on `error.code`, not on wording. To design, write and debug a plugin end to end,
+invoke the `orca-plugin-authoring` skill.
 
 ```text
 ORCA plugin create <dir> --template <theme|terminal-theme|icon-theme|syntax|language-pack|editor|panel|components|worker-panel> [--id <id>] [--name <name>] --json
@@ -132,7 +133,10 @@ changes; the running version keeps working until it is approved. `--all` updates
 `--approve` command per plugin still waiting (even if others failed), else 1 listing each update that failed, with each
 plugin's own code in `error.data.failed`; updates that installed stay installed.
 
-`plugin uninstall` and `plugin catalog rm` never need approval. `plugin catalog add` always
+`plugin uninstall` deletes the plugin and its saved data in `plugins-data/<plugin-key>` on the Orca host.
+The desktop app and servers running Electron also try to clear the plugin’s frame storage
+(localStorage, IndexedDB, cookies and cache).
+Like `plugin catalog rm`, it never needs approval. `plugin catalog add` always
 does: a catalog decides which repositories Orca installs and auto-updates from, so the first run
 returns `approval_required` with a `cat1-…` fingerprint for that exact URL and branch.
 
