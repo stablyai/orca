@@ -398,7 +398,8 @@
       "automationUpdated": "已更新「{{name}}」",
       "automationCreated": "已建立「{{name}}」",
       "title": "變更內容",
-      "remembered_other": "已記住 {{count}} 則資訊"
+      "remembered_other": "已記住 {{count}} 則資訊",
+      "remembered_one": "已記住 {{count}} 則資訊"
     },
     "card": {
       "savedForLater": "已儲存「{{what}}」，供稍後查看",
@@ -1441,7 +1442,8 @@
         "pausedTitle": "{{things}}已暫停",
         "pausedWhy": "舊的 {{name}} 關閉後，再開啟這些自動化。",
         "openAutomations": "開啟自動化",
-        "stayedUnchanged": "{{things}} 保留在 {{app}}，未做任何變更。"
+        "stayedUnchanged": "{{things}} 保留在 {{app}}，未做任何變更。",
+        "automations_one": "{{count}} 個自動化"
       },
       "composio": {
         "setUpTitle": "{{app}} 需要在 Composio 中完成一次性設定",
@@ -1571,7 +1573,8 @@
       "turnedOff_one": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
       "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
       "title": "整理已關閉",
-      "meta_other": "最近 {{count}} 次整理皆失敗"
+      "meta_other": "最近 {{count}} 次整理皆失敗",
+      "meta_one": "上次整理失敗"
     },
     "mcp": {
       "status": {
@@ -1635,7 +1638,8 @@
       "turnedOff_one": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
       "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
       "title": "「四處檢視」已關閉",
-      "meta_other": "最近 {{count}} 次檢視皆失敗"
+      "meta_other": "最近 {{count}} 次檢視皆失敗",
+      "meta_one": "上次巡視失敗"
     },
     "sharedHeld": {
       "waiting": "正在等待 {{owner}} 的電腦",
@@ -2378,7 +2382,8 @@
         "runs": "執行記錄",
         "since": "自 {{time}} 起執行了 {{count}} 次",
         "all": "全部",
-        "count_other": "{{count}} 次執行"
+        "count_other": "{{count}} 次執行",
+        "count_one": "{{count}} 次執行"
       },
       "botFold": {
         "ranTimes": "已執行 {{count}} 次",
@@ -8263,7 +8268,10 @@
           "itemsAdded_other": "已新增 {{count}} 個項目",
           "itemsDone_other": "已完成 {{count}} 個項目",
           "itemsUpdated_other": "已更新 {{count}} 個項目",
-          "fromChat": "來自「{{chat}}」"
+          "fromChat": "來自「{{chat}}」",
+          "itemsAdded_one": "已新增 {{count}} 個項目",
+          "itemsDone_one": "已完成 {{count}} 個項目",
+          "itemsUpdated_one": "已更新 {{count}} 個項目"
         },
         "opensInItems": "在「項目」中開啟",
         "marked": "將 {{items}} 標為完成",
