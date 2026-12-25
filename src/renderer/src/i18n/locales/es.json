@@ -32095,6 +32095,10 @@
         "failedFor": "No se pudo generar una imagen para {{name}}.",
         "cancel": "Cancelar",
         "cancelRunning": "Cancelar la generación",
+        "tryAgain": "Reintentar",
+        "discard": "Descartar",
+        "unsaved": "Imagen nueva, aún sin guardar: {{description}}",
+        "readyFor": "Imagen nueva lista para {{name}}",
         "signedOut": "{{agent}} no ha iniciado sesión. Inicia sesión en él y vuelve a intentarlo.",
         "signIn": "Iniciar sesión",
         "signInAgent": "Iniciar sesión en {{agent}}",
@@ -32106,7 +32110,8 @@
         "face": "Generar una imagen",
         "agent": "Generar con {{agent}}",
         "setupAgents": "Configura Codex, Grok o Antigravity para generar imágenes.",
-        "signInForPicture": "Inicia sesión para generar una imagen"
+        "signInForPicture": "Inicia sesión para generar una imagen",
+        "checking": "Comprobando…"
       }
     },
     "linear": {

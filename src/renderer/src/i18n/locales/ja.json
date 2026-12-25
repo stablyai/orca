@@ -31555,6 +31555,10 @@
         "failedFor": "{{name}} の画像を生成できませんでした。",
         "cancel": "キャンセル",
         "cancelRunning": "生成をキャンセル",
+        "tryAgain": "再試行",
+        "discard": "破棄",
+        "unsaved": "新しい画像（まだ保存されていません）: {{description}}",
+        "readyFor": "{{name}} の新しい画像ができました",
         "signedOut": "{{agent}} にサインインしていません。サインインしてから、もう一度お試しください。",
         "signIn": "サインイン",
         "signInAgent": "{{agent}} にサインイン",
@@ -31566,7 +31570,8 @@
         "face": "画像を生成",
         "agent": "{{agent}} で生成",
         "setupAgents": "画像を生成するには、Codex、Grok、Antigravity のいずれかを設定してください。",
-        "signInForPicture": "画像を生成するにはサインインしてください"
+        "signInForPicture": "画像を生成するにはサインインしてください",
+        "checking": "確認中…"
       }
     },
     "linear": {
