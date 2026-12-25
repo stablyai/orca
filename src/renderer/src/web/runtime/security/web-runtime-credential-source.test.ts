@@ -14,6 +14,7 @@ function sourceFor(args: {
   store: WebDeviceKeyStore
   deviceToken: string
   pairingRevision: number
+  keyInMemory?: boolean
 }) {
   return createWebRuntimeCredentialSource({
     environment: {
@@ -21,9 +22,9 @@ function sourceFor(args: {
       hostPublicKeyB64: 'host-key',
       deviceToken: args.deviceToken,
       pairingRevision: args.pairingRevision,
-      storage: 'persisted'
+      storage: args.keyInMemory ? 'session' : 'persisted'
     },
-    support: 'persistent',
+    support: args.keyInMemory ? 'session-no-ed25519' : 'persistent',
     store: args.store,
     subtle,
     forgetStoredToken: vi.fn()
@@ -31,7 +32,10 @@ function sourceFor(args: {
 }
 
 async function migrateOnce(store: WebDeviceKeyStore, pairingRevision: number): Promise<void> {
-  const source = sourceFor({ store, deviceToken: 'old-code', pairingRevision })
+  await migrate(sourceFor({ store, deviceToken: 'old-code', pairingRevision }))
+}
+
+async function migrate(source: WebRuntimeCredentialSource): Promise<void> {
   const plan = await source.nextPlan(true)
   if (plan.kind !== 'migrate') {
     throw new Error(`expected a migration plan, got ${plan.kind}`)
@@ -74,5 +78,20 @@ describe('a migrated pairing whose code is already forgotten', () => {
       get: () => Promise.reject(new Error('IndexedDB open failed'))
     }
     expect(await openWith(sourceFor({ store, ...pairing }))).toBe('retry-later')
+  })
+})
+
+describe('a browser that keeps its sign-in key in memory', () => {
+  it('cannot sign back in with its pairing code after the server revokes it', async () => {
+    const source = sourceFor({
+      store: createMemoryWebDeviceKeyStore(),
+      deviceToken: 'code',
+      pairingRevision: 1,
+      keyInMemory: true
+    })
+    await migrate(source)
+    expect(await openWith(source)).toBe('device-key')
+    await source.deviceRevoked('keyed-1')
+    expect(await openWith(source)).toBe('device-revoked')
   })
 })

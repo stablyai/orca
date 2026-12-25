@@ -139,8 +139,12 @@ export function createWebRuntimeCredentialSource(args: {
     if (sessionKey?.deviceId) {
       return { kind: 'device-key', deviceId: sessionKey.deviceId, key: sessionKey.key }
     }
+    if (tokenForgotten) {
+      // Why: hosts keep a memory-only browser's pairing code valid, so using it would undo a revoke.
+      throw createWebRuntimeUnauthorizedError('device-revoked')
+    }
     // Why: an existing stored pairing keeps its token exactly as before; it is never cut.
-    if (!allowMigration || unavailable || environment.storage !== 'session' || tokenForgotten) {
+    if (!allowMigration || unavailable || environment.storage !== 'session') {
       return legacy()
     }
     sessionKey ??= { key: createSessionDeviceSigningKey() }
