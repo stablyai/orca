@@ -7,7 +7,7 @@ import { AgentHookServerStatusHookLifecycle } from './server-status-hook-lifecyc
 export abstract class AgentHookServerClaudeStatusLineModel extends AgentHookServerStatusHookLifecycle {
   protected applyClaudeStatusLineUsage(statusLineEvent: ClaudeStatusLineRateLimits): void {
     const { paneKey, sessionId } = statusLineEvent
-    const row = paneKey && this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+    const row = paneKey && this.state.lastStatusByPaneKey.get(this.paneKeyAliases.resolve(paneKey))
     if (
       row &&
       row.payload.agentType === 'claude' &&
@@ -17,12 +17,12 @@ export abstract class AgentHookServerClaudeStatusLineModel extends AgentHookServ
     ) {
       statusLineEvent.turnEndedAt = row.turnEndedAt ?? row.payload.turnCompletedAt
     }
-    this.onClaudeStatusLine?.(statusLineEvent)
+    this.subscribers.claudeStatusLine?.(statusLineEvent)
   }
 
   /** Claude hooks name the model only at SessionStart; its statusline follows a later /model switch. */
   protected applyClaudeStatusLineModel(report: ClaudeStatusLineModel): void {
-    const paneKey = this.resolvePaneKeyAlias(report.paneKey)
+    const paneKey = this.paneKeyAliases.resolve(report.paneKey)
     const lead = this.state.claudeLeadStateByPaneKey.get(paneKey)
     // Another session's statusline must not relabel the conversation that owns the pane.
     if (!lead || this.state.claudeSessionOwnerByPaneKey.get(paneKey) !== report.sessionId) {
@@ -43,7 +43,7 @@ export abstract class AgentHookServerClaudeStatusLineModel extends AgentHookServ
       return
     }
     this.commitStatusRowMutation(previous, updated)
-    this.scheduleStatusPersist()
+    this.statusPersistence.schedule()
     this.emitEnrichedStatus(updated)
   }
 }
