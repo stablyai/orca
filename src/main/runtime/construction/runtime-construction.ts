@@ -194,7 +194,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
       () => this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
     )
     this.automation = Automations.installRuntimeAutomations(this, store)
-    this.wireSessionTabLists(store?.getMobileClientTabSelections?.())
+    this.wireSessionTabLists(store?.parts?.mobileTabSelections?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
     this.orchestrationFederation = new LazyRuntimeOrchestrationFederation(
