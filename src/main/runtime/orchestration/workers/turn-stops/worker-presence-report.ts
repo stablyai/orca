@@ -37,7 +37,7 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
 }
 
-export type WorkerGone = Pick<WorkerTurnStop, WorkerGoneFact> & {
+export type WorkerGone = Pick<WorkerTurnStop, WorkerGoneFact | 'closedBy'> & {
   reason: 'exited' | 'lost' | 'never-ready' | 'start-failed'
 }
 
