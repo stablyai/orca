@@ -236,6 +236,48 @@ describe('rich markdown typed links', () => {
     expect(markdown).toBe('[guide **a**](u)')
   })
 
+  it.each(['~~~foo~~~', '~~~foo@example.com~~~', '~~foo~~~'])(
+    'keeps longer tilde runs literal when pasting %s',
+    (text) => {
+      const html = withEditor(
+        (editor) => {
+          editor.view.pasteText(text)
+        },
+        (editor) => editor.view.dom.querySelector('p')?.innerHTML
+      )
+      expect(html).toBe(text)
+    }
+  )
+
+  it('keeps a typed triple tilde run literal', () => {
+    const html = withEditor(
+      (editor) => type(editor, '~~~foo~~~'),
+      (editor) => editor.view.dom.querySelector('p')?.innerHTML
+    )
+    expect(html).toBe('~~~foo~~~')
+  })
+
+  it('only links the struck address when punctuation splits the pasted text', () => {
+    const result = withEditor(
+      (editor) => {
+        editor.view.pasteText('~~a@b.com~~。~~z@b.com~~')
+      },
+      (editor) => ({
+        text: editor.view.dom.textContent,
+        struck: Array.from(editor.view.dom.querySelectorAll('s'), (node) => node.textContent),
+        links: Array.from(editor.view.dom.querySelectorAll('a'), (node) => [
+          node.textContent,
+          node.getAttribute('href')
+        ])
+      })
+    )
+    expect(result).toEqual({
+      text: 'a@b.com。~~z@b.com~~',
+      struck: ['a@b.com'],
+      links: [['a@b.com', 'mailto:a@b.com']]
+    })
+  })
+
   it('links a pasted email address that contains a tilde', () => {
     for (const email of ['foo~bar@example.com', '~~a@b.com']) {
       const markdown = withEditor((editor) => {

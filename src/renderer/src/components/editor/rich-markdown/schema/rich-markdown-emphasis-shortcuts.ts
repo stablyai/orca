@@ -12,7 +12,7 @@ export function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
   input: RegExp
   paste: RegExp
 } {
-  const mark = delimiter.replace(/[*_~]/g, '\\$&')
+  const mark = delimiter === '~~' ? '~~(?!~)' : delimiter.replace(/[*_~]/g, '\\$&')
   const char = `\\${delimiter[0]}`
   // A single tilde is not a strike delimiter, so a tilde in an email can sit inside one.
   const inner = delimiter === '~~' ? '(?:[^~]|~(?!~))+' : `[^${char}]+`

@@ -45,6 +45,15 @@ function shouldAutoLink(url: string, typed = false): boolean {
   return isGfmAutolinkText(url, typed) && shouldLinkUrl(url)
 }
 
+// A prose boundary can restart link detection without starting a strike span.
+function hasPairedTildes(piece: string, match: PasteRuleMatch): boolean {
+  if (!match.text.startsWith('~~')) {
+    return false
+  }
+  const closing = piece.indexOf('~~', match.index + 2)
+  return closing !== -1 && !/\s/.test(piece[closing - 1])
+}
+
 // Linkify reads CJK punctuation as part of a url, so pasted text is matched one prose piece at a time.
 function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   if (typeof find !== 'function') {
@@ -79,7 +88,9 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
             continue
           }
           if (!trim) {
-            matches.push({ ...found, index: start })
+            if (!hasPairedTildes(piece, found)) {
+              matches.push({ ...found, index: start })
+            }
             continue
           }
           const address = found.text.slice(2)
