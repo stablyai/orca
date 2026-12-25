@@ -121,7 +121,7 @@
 1 src/renderer/src/store/terminals/ownership/active-tab-owner-worktree.ts
 1 src/renderer/src/store/terminals/ownership/terminal-tab-location.ts
 1 src/renderer/src/store/terminals/ownership/terminal-tab-owner-index.ts
-2 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
+1 src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts
 1 src/renderer/src/store/terminals/retirement/legacy-relay-bridged-tab-close.ts
 2 src/renderer/src/store/terminals/retirement/terminal-notice-removal.ts
 1 src/renderer/src/store/terminals/retirement/terminal-pty-ownership-index.ts # walks one tab's own leaf map, read by tab id, not every workspace

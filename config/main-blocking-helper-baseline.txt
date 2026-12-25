@@ -19,9 +19,9 @@
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
-1 src/main/agent-hooks/server/server-runtime-env.ts
-1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
-4 src/main/agent-hooks/server/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+4 src/main/agent-hooks/server/exits/windows-hook-agent-process.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); afterwards each call reads a flag or opens one process (microseconds)
+1 src/main/agent-hooks/server/transport/hook-server-runtime-env.ts
+1 src/main/agent-hooks/server/transport/status-hook-owner.ts
 2 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
@@ -82,38 +82,38 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-1 src/main/bots/bot-chat-close-request.ts
-4 src/main/bots/bot-chat-replacement.ts
-2 src/main/bots/bot-chat-search-host.ts
+1 src/main/bots/chats/bot-chat-close-request.ts
+4 src/main/bots/chats/bot-chat-replacement.ts
+2 src/main/bots/chats/bot-chat-search-host.ts
 2 src/main/bots/bot-chat-session.ts
-4 src/main/bots/bot-finished-chat-close.ts
-4 src/main/bots/bot-finished-chat-sweeps.ts
-1 src/main/bots/bot-group-mail-root.ts
+4 src/main/bots/chats/bot-finished-chat-close.ts
+4 src/main/bots/chats/bot-finished-chat-sweeps.ts
+1 src/main/bots/groups/bot-group-mail-root.ts
 2 src/main/bots/bot-group-peer-requests.ts
-1 src/main/bots/bot-items-linked-worker-print-reads.ts
-1 src/main/bots/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
-5 src/main/bots/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
-1 src/main/bots/bot-launch-sync.ts
-1 src/main/bots/bot-look-around-store.ts
-1 src/main/bots/bot-mail-chat.ts
-1 src/main/bots/bot-memory-history.ts
-1 src/main/bots/bot-own-chat-panes.ts
+1 src/main/bots/items/bot-items-linked-worker-print-reads.ts
+1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
+1 src/main/bots/chats/bot-launch-sync.ts
+1 src/main/bots/look-around/bot-look-around-store.ts
+1 src/main/bots/chats/bot-mail-chat.ts
+1 src/main/bots/soul-memory/bot-memory-history.ts
+1 src/main/bots/chats/bot-own-chat-panes.ts
 1 src/main/bots/bot-recent-chats.ts
-13 src/main/bots/bot-replaced-home-requests.ts
-2 src/main/bots/bot-side-chat-active-runs.ts
-13 src/main/bots/bot-side-chat-handover.ts
+13 src/main/bots/requests/bot-replaced-home-requests.ts
+2 src/main/bots/runs/bot-side-chat-active-runs.ts
+13 src/main/bots/runs/bot-side-chat-handover.ts
 1 src/main/bots/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
-14 src/main/bots/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
+14 src/main/bots/tools/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
 5 src/main/bots/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
-2 src/main/bots/bot-tool-secret-scrub.ts
-21 src/main/bots/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
+2 src/main/bots/tools/bot-tool-secret-scrub.ts
+21 src/main/bots/tools/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
 6 src/main/bots/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
-4 src/main/bots/bot-tools-removal.ts
-4 src/main/bots/bot-tools-sign-in.ts
-1 src/main/bots/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
+4 src/main/bots/tools/bot-tools-removal.ts
+4 src/main/bots/tools/bot-tools-sign-in.ts
+1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 1 src/main/bots/bot-turn-ended.ts
-1 src/main/bots/bot-turn-for.ts
-1 src/main/bots/bot-work-runtime.ts
+1 src/main/bots/turns/bot-turn-for.ts
+1 src/main/bots/work/bot-work-runtime.ts
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/sharing/bot-package-apply.ts
@@ -135,10 +135,8 @@
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts
 1 src/main/browser-passwords/browser-password-vault-file.ts
-2 src/main/browser/agent-browser/helper-process/agent-browser-bridge-execution.ts
-1 src/main/browser/agent-browser/session-lifecycle/agent-browser-bridge-lifecycle.ts
+4 src/main/browser/agent-browser/helper-process/agent-browser-helper-process.ts # moved from agent-browser-bridge-execution.ts, -lifecycle.ts and -state.ts
 2 src/main/browser/agent-browser/session-lifecycle/agent-browser-session-reset.ts
-2 src/main/browser/agent-browser/session-routing/agent-browser-bridge-state.ts
 2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/client-hosts/lifecycle/browser-client-host-id.ts
 3 src/main/browser/cookies/browser-cookie-import.ts
@@ -1495,14 +1493,14 @@
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+2 src/main/runtime/rpc/server/pairing/host-pairing-identity.ts # moved from runtime-rpc-lifecycle.ts
+1 src/main/runtime/rpc/server/pairing/pairing-parts.ts # moved from runtime-rpc-mobile-devices.ts
+1 src/main/runtime/rpc/server/runtime-metadata-publication.ts # moved from runtime-rpc-request-admission.ts
 3 src/main/runtime/rpc/server/runtime-metadata.ts
-2 src/main/runtime/rpc/server/runtime-rpc-binary-routing.ts
-8 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
-1 src/main/runtime/rpc/server/runtime-rpc-mobile-devices.ts
-1 src/main/runtime/rpc/server/runtime-rpc-network-exposure.ts
-1 src/main/runtime/rpc/server/runtime-rpc-request-admission.ts
-1 src/main/runtime/rpc/server/runtime-rpc-share-dispatch.ts
+4 src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts
+1 src/main/runtime/rpc/server/runtime-rpc-parts.ts # moved from runtime-rpc-share-dispatch.ts
 1 src/main/runtime/rpc/server/serve-network-source-policy.ts
+5 src/main/runtime/rpc/server/websocket-listener.ts # moved from runtime-rpc-lifecycle.ts and runtime-rpc-network-exposure.ts
 1 src/main/runtime/rpc/transports/websocket/static-web-client-handler.ts
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/runtime-agent-session-resumption.ts
