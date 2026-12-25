@@ -39,6 +39,7 @@ export function createUsageLimitPauses({
 } {
   /** Unset until the saved ones are listed. */
   let paused: Map<string, PausedChat> | undefined
+  let nextLookAt = 0
 
   /** `ofTurn` changes only that turn's pause, as a later turn can save its own meanwhile. */
   const save = (sessionId: string, pause: AgentSessionUsageLimitPause | null, ofTurn?: string) =>
@@ -126,6 +127,12 @@ export function createUsageLimitPauses({
       paused?.set(sessionId, { failures: 0 })
     },
     continueDue: async () => {
+      // Asked far more often while another chat waits for a gap between two tool calls.
+      const rest = nextLookAt - Date.now()
+      if (rest > 0) {
+        return paused?.size ? rest : Infinity
+      }
+      nextLookAt = Date.now() + RETRY_MS
       paused ??= new Map(
         ctx()
           .deps.store.listRecords()
@@ -156,6 +163,7 @@ export function createUsageLimitPauses({
           }
         }
       }
+      nextLookAt = Math.min(nextLookAt, Date.now() + wait)
       return wait
     }
   }

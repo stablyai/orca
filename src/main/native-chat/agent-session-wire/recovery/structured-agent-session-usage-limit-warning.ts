@@ -19,8 +19,9 @@ import type { UsageLimitWarningAction } from '#shared/native-chat/settings/nativ
 
 // The least time between two checks of working chats, and before a turn has a place worth saving.
 const CHECK_MS = 30_000
-// How soon after a chat's news to look for the gap between two of its tool calls.
-const TOOL_GAP_MS = 1_000
+// How soon after a chat's news to look for the gap between two of its tool calls: a fast model
+// leaves less than a second.
+const TOOL_GAP_MS = 250
 // Timers can stop while the computer sleeps, so a long wait for a reset is cut into short ones.
 const MAX_WAIT_MS = 5 * 60_000
 const WARNING_CALLER = { callerKey: 'trusted-local:usage-limit-warning' }
