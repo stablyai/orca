@@ -1,5 +1,6 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
+  fileLinkFragmentIndex,
   isBareFileLinkLocation,
   parseFileLinkLocation,
   type LineHashLocation
@@ -63,7 +64,7 @@ export function parseNativeChatLineFragment(hash: string): LineHashLocation | nu
 }
 
 function stripQueryAndHash(value: string): { pathText: string; hash: string } {
-  const hashIndex = value.indexOf('#')
+  const hashIndex = fileLinkFragmentIndex(value)
   const queryIndex = value.indexOf('?')
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
