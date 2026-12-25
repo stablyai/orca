@@ -1,5 +1,5 @@
 import { tabAgentLaunchOptionDisabled } from './tab-agent-launch-options'
-import { terminalPendingLabel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   FilePlus,

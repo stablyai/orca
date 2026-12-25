@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getDefaultPersistedState,
+  getDefaultSettings,
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -26,7 +27,7 @@ import {
   removeCommittedWslMoveCutover,
   writeWslMoveCutover
 } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
+import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-rewrite-step'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { rewriteWslMoveUiRouting } from '../desktop-state/wsl-move-ui-routing-rewrite'
@@ -196,6 +197,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         getRepos: () => [APP, WINDOWS],
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
+        getSettings: () => getDefaultSettings('/home/dev'),
         inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
           collectOrcadMigrationSourceDormantState(
             source,

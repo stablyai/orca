@@ -13,6 +13,7 @@ import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
 import { ZcodePlanCredentialStatus } from './ZcodePlanCredentialStatus'
@@ -89,7 +90,8 @@ export function ZcodePlanAccountsSection({
   }
 
   const usage = zcodeUsage ?? null
-  const usageWindows = collectZcodeUsageWindows(usage)
+  const { limits: drawnUsage, now: resetNow } = useUsageAfterReset(usage)
+  const usageWindows = collectZcodeUsageWindows(drawnUsage)
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
 
   return (
@@ -281,7 +283,8 @@ export function ZcodePlanAccountsSection({
         >
           <div className="space-y-1">
             {usageWindows.map((row) => (
-              <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
+              // The minute clock can trail the reset, which would leave a countdown beside 0%.
+              <ZcodeUsageWindowView key={row.kind} row={row} now={Math.max(now, resetNow)} />
             ))}
             {usage?.planType ? (
               <p className="text-xs text-muted-foreground">
