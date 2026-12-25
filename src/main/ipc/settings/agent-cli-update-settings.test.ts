@@ -50,7 +50,7 @@ it('persists both representations without accepting a renderer prompt claim', as
 
 it('rolls back the mode and legacy key together on durable write failure', async () => {
   const store = createStore()
-  store.updateSettings({ checkAgentCliUpdates: false })
+  store.updateSettings({ checkAgentCliUpdates: false, agentCliAutoUpdateDefault: 'on' })
   await store.flushPendingOrThrowAsync()
   vi.spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains').mockImplementationOnce(
     () => {
@@ -60,6 +60,7 @@ it('rolls back the mode and legacy key together on durable write failure', async
   await expect(
     handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto' })
   ).rejects.toThrow('disk full')
+  expect(store.getSettings().agentCliAutoUpdateDefault).toBe('on')
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
   expect(store.getSettings().agentCliUpdateMode).toBeUndefined()
 })
@@ -129,6 +130,26 @@ it('keeps a newer theme when an older combined save finishes', async () => {
     themeEffects
   )
   expect(nativeTheme.themeSource).toBe('light')
+})
+
+it('keeps announcement dismissal distinct from choosing Auto across restarts', async () => {
+  const store = createStore()
+  store.updateSettings({ agentCliAutoUpdateDefault: 'on' })
+  expect(await answerAgentCliAutoUpdateCard(store, 'auto')).toEqual({ saved: true })
+  await closeTestStores()
+  const reopened = createStore()
+  expect(reopened.getSettings()).toMatchObject({
+    agentCliUpdateMode: 'auto',
+    agentCliAutoUpdateDefault: 'on'
+  })
+  await handleSettingsSet(reopened, undefined, event, { agentCliUpdateMode: 'auto' })
+  expect(reopened.getSettings().agentCliAutoUpdateDefault).toBe('on')
+  await handleSettingsSet(reopened, undefined, event, { agentCliUpdateMode: 'remind' })
+  await handleSettingsSet(reopened, undefined, event, { agentCliUpdateMode: 'auto' })
+  await closeTestStores()
+  const saved = createStore().getSettings()
+  expect(saved.agentCliUpdateMode).toBe('auto')
+  expect(saved.agentCliAutoUpdateDefault).toBeUndefined()
 })
 
 it('never lets a stale card replace a choice made elsewhere', async () => {
