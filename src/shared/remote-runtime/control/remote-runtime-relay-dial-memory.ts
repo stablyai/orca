@@ -28,6 +28,7 @@ import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError
 } from '../relay/client/relay-director-fallback'
+import type { ChannelClose } from './remote-runtime-authenticated-channel'
 import { parseRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
 
 /**
@@ -39,17 +40,23 @@ export class RelayRuntimeDialMemory {
   lastConnectedAt: number | null = null
   assignmentEpoch: number | null = null
   readonly hostOfflineStreak = new RelayHostOfflineStreak(() => this.lastConnectedAt)
-  /** Its own wait: a host that is full is no emptier for being online. */
-  readonly hostFull: RelayHostFullBackoff
+  /** A wait apart from the hold: a host that is full is no emptier for being online. */
+  private readonly ownHostFull: RelayHostFullBackoff
   private hostOfflineDials = 0
   private heldUntil = 0
   private readonly holdWaiters = new Set<() => void>()
 
   constructor(
     private readonly now: () => number = Date.now,
-    private readonly random: () => number = Math.random
+    private readonly random: () => number = Math.random,
+    // Agents shared from one computer dial it between them, so they wait together (shared-host-links.ts).
+    private readonly sharedHostFull?: () => RelayHostFullBackoff
   ) {
-    this.hostFull = new RelayHostFullBackoff(now, random)
+    this.ownHostFull = new RelayHostFullBackoff(now, random)
+  }
+
+  get hostFull(): RelayHostFullBackoff {
+    return this.sharedHostFull?.() ?? this.ownHostFull
   }
 
   /**
@@ -262,7 +269,7 @@ export function relayCredentialUnavailableError(): RemoteRuntimeClientError {
 
 export function classifyRelayChannelError(error: Error): {
   clientError: RemoteRuntimeClientError
-  close?: { code: number; reason: string }
+  close?: ChannelClose
 } {
   if (error instanceof PairedE2EEHostKeyMismatchError) {
     return { clientError: hostKeyMismatchError() }
@@ -275,6 +282,15 @@ export function classifyRelayChannelError(error: Error): {
     clientError: new RemoteRuntimeClientError('remote_runtime_unavailable', error.message, {
       closeCode: code
     }),
-    close: { code, reason: error.message }
+    close: {
+      code,
+      reason: error.message,
+      ...(error instanceof RelayOuterError && error.closeReason
+        ? { wireReason: error.closeReason }
+        : {}),
+      ...(error instanceof RelayOuterError && error.rejectedByRelayHello
+        ? { rejectedByRelayHello: true }
+        : {})
+    }
   }
 }

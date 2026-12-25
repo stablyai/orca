@@ -21,7 +21,7 @@ import {
   notifyMainWindowHidden,
   trackMainWindowShown
 } from '../../window/visibility/main-window-visibility'
-import { setTrayAttention } from '../../tray/system-tray'
+import { clearTrayAttentionOnFocus, setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
@@ -41,6 +41,7 @@ import {
   recordProcessGoneCrash
 } from './main-window-lifecycle-flags'
 import { watchGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-fallback-recovered-launch-gate'
+import { watchOsDocumentOpenReadiness } from '../open-routing/os-opened-plugin-editors'
 import { presentGpuFallbackRecoveredLaunchPrompt } from '../gpu-recovery/gpu-lifecycle'
 import {
   resumeSyntheticTitleSpinnerTimer,
@@ -54,8 +55,10 @@ import { trackBrowserExtensionMainWindowIfLoaded } from '../../browser/extension
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import {
   applyBackgroundActivationPolicy,
-  applyServeDesktopWindowActivationPolicy
+  applyServeDesktopWindowActivationPolicy,
+  isWindowlessLaunch
 } from '../../window/activation/foreground-activation-policy'
+import { watchMainWindowLaunch } from './main-window-launch-watch'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
@@ -205,6 +208,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   })
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
+  if (!state.hasOpenedMainWindow && !state.isServeMode && !isWindowlessLaunch()) {
+    watchMainWindowLaunch(window, { isQuitting: () => state.isQuitting })
+  }
   const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))
   window.once('ready-to-show', () => {
     logStartupMilestone('ready-to-show')
@@ -221,20 +227,11 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
   const rendererWebContentsId = window.webContents.id
-  // Clear on navigation start so in-flight resolutions never push into a tearing-down listener.
-  window.webContents.on('did-start-navigation', (details) => {
-    if (details?.isMainFrame && !details.isSameDocument && mainWindow() === window) {
-      state.osDocumentOpenListenerReady = false
-    }
-  })
+  watchOsDocumentOpenReadiness(window, state, mainWindow)
   const onFirstWindowLoad = (): void => {
     clearExpectedRendererReload(rendererWebContentsId)
     recordCrashBreadcrumb('main_window_loaded')
     logStartupMilestone('did-finish-load')
-    // Reload removes the listener; hold pushes until the fresh renderer pulls to prove readiness.
-    if (mainWindow() === window) {
-      state.osDocumentOpenListenerReady = false
-    }
     const currentStore = state.store
     if (currentStore && resolveConsent(currentStore.getSettings()).effective === 'enabled') {
       trackAppOpenedOnce()
@@ -243,12 +240,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.webContents.on('did-finish-load', onFirstWindowLoad)
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
-    // The registry already dropped this window; a replacement may have registered since.
-    if (!mainWindow()) {
-      state.osDocumentOpenListenerReady = false
-      if (state.isServeMode) {
-        applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
-      }
+    // The registry already dropped this window; a replacement or a pop-out window may still be open.
+    if (state.isServeMode && !hasFullTrustWindow()) {
+      applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
     }
     clearExpectedRendererReload(rendererWebContentsId)
     if (!hasFullTrustWindow()) {
@@ -299,6 +293,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('minimize', notifyMainWindowHidden)
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
+  app.off('browser-window-focus', clearTrayAttentionOnFocus)
+  app.on('browser-window-focus', clearTrayAttentionOnFocus)
   installMainWindowAgentStatusListeners({
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({

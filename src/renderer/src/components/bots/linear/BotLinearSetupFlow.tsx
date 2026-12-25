@@ -20,11 +20,11 @@ import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import { signedOutHere } from '../bot-host-copy'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botErrorMessage } from '../bot-presentation'
 import {
@@ -34,10 +34,10 @@ import {
   ConnectorWorkspacePicker,
   SignedInAs,
   connectorSetupFor
-} from '../connector-connect-parts'
-import { ConnectorTryIt } from '../ConnectorTryIt'
-import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
-import type { useSetupStepAside } from '../connector-setup-surface'
+} from '../connectors/connector-connect-parts'
+import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
+import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
+import type { useSetupStepAside } from '../connectors/connector-setup-surface'
 import {
   botLinearErrorMessage,
   linearActsAs,
@@ -47,7 +47,7 @@ import {
 } from './bot-linear-copy'
 import { LinkedPeople } from './LinearSetupParts'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
-import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const

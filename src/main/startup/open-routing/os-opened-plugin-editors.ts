@@ -271,3 +271,36 @@ export function publishOsOpenedDocumentsForState(
   deliver(builtInPaths, resolveOsOpenedDocuments)
   deliver(pluginPaths, (paths) => resolveOsOpenedDocumentsForState(state, paths))
 }
+
+/** Clear listener readiness on main-frame navigation, load, or closing the last main window. */
+export function watchOsDocumentOpenReadiness(
+  window: {
+    on: (event: 'closed', listener: () => void) => unknown
+    webContents: {
+      on(
+        event: 'did-start-navigation',
+        listener: (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => void
+      ): unknown
+      on(event: 'did-finish-load', listener: () => void): unknown
+    }
+  },
+  state: Pick<OsOpenedPublishState, 'osDocumentOpenListenerReady'>,
+  getWindow: () => unknown
+): void {
+  const clearIfCurrent = (): void => {
+    if (getWindow() === window) {
+      state.osDocumentOpenListenerReady = false
+    }
+  }
+  window.webContents.on('did-start-navigation', (details) => {
+    if (details?.isMainFrame && !details.isSameDocument) {
+      clearIfCurrent()
+    }
+  })
+  window.webContents.on('did-finish-load', clearIfCurrent)
+  window.on('closed', () => {
+    if (!getWindow()) {
+      state.osDocumentOpenListenerReady = false
+    }
+  })
+}
