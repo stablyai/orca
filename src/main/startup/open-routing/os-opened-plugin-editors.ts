@@ -1,4 +1,5 @@
 import path from 'node:path'
+import type { WebContents } from 'electron'
 import { BACKEND_RUNTIME_CALL_METHOD } from '../../../shared/backend/backend-runtime-contract'
 import type { FileDocument } from '../../../shared/file-listing/file-document'
 import { customEditorMayOpenByDefault } from '../../../shared/plugins/contributions/plugin-custom-editor-core-file-types'
@@ -7,6 +8,7 @@ import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import { isInvalidDiscoveredPlugin } from '../../plugins/discovery/plugin-discovery'
 import type { PluginService } from '../../plugins/plugin-service'
+import { registerRendererDocumentNavigation } from '../../window/security/renderer-document-navigation'
 import {
   isOsOpenedDocumentName,
   resolveOsOpenedDocuments,
@@ -79,7 +81,7 @@ function isPotentialPluginCustomEditorPath(filePath: string): boolean {
   }
   // Keep compound suffixes such as drawing.excalidraw.json until exact editor rules are loaded.
   const base = path.basename(filePath).toLowerCase()
-  const firstDot = base.indexOf('.')
+  const firstDot = base.indexOf('.', 1)
   const lastDot = base.lastIndexOf('.')
   if (firstDot > 0 && lastDot > firstDot) {
     return true
@@ -272,33 +274,38 @@ export function publishOsOpenedDocumentsForState(
   deliver(pluginPaths, (paths) => resolveOsOpenedDocumentsForState(state, paths))
 }
 
-/** Clear listener readiness on main-frame navigation, load, or closing the last main window. */
+/** Clear listener readiness on committed main-frame navigation, load, or closing the last main window. */
 export function watchOsDocumentOpenReadiness(
-  window: {
+  window: OsOpenedTargetWindow & {
     on: (event: 'closed', listener: () => void) => unknown
-    webContents: {
-      on(
-        event: 'did-start-navigation',
-        listener: (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => void
-      ): unknown
-      on(event: 'did-finish-load', listener: () => void): unknown
-    }
+    webContents: OsOpenedTargetWindow['webContents'] &
+      Pick<WebContents, 'getURL' | 'isLoadingMainFrame' | 'on'> &
+      Partial<Pick<WebContents, 'off' | 'removeListener'>>
   },
-  state: Pick<OsOpenedPublishState, 'osDocumentOpenListenerReady'>,
-  getWindow: () => unknown
+  state: OsOpenedPublishState,
+  getWindow: () => OsOpenedTargetWindow | null
 ): void {
   const clearIfCurrent = (): void => {
     if (getWindow() === window) {
       state.osDocumentOpenListenerReady = false
     }
   }
-  window.webContents.on('did-start-navigation', (details) => {
-    if (details?.isMainFrame && !details.isSameDocument) {
-      clearIfCurrent()
+  const disposeNavigationWatch = registerRendererDocumentNavigation(window.webContents, () => {
+    if (getWindow() !== window) {
+      return
+    }
+    const wasReady = state.osDocumentOpenListenerReady
+    state.osDocumentOpenListenerReady = false
+    return () => {
+      if (wasReady && getWindow() === window) {
+        state.osDocumentOpenListenerReady = true
+        publishOsOpenedDocumentsForState(state, getWindow)
+      }
     }
   })
   window.webContents.on('did-finish-load', clearIfCurrent)
   window.on('closed', () => {
+    disposeNavigationWatch()
     if (!getWindow()) {
       state.osDocumentOpenListenerReady = false
     }

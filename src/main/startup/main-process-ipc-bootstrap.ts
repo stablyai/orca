@@ -147,7 +147,16 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
   // Pull delivers built-ins immediately and dispatches plugin candidates independently.
   ipcMain.handle('ui:consumePendingMarkdownFileOpens', async (event) => {
-    if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame) {
+    const isCurrentMainSender = (): boolean => {
+      const currentMain = mainWindow()
+      return (
+        !event.sender.isDestroyed() &&
+        event.senderFrame === event.sender.mainFrame &&
+        currentMain !== null &&
+        currentMain.webContents.id === event.sender.id
+      )
+    }
+    if (!isCurrentMainSender()) {
       return []
     }
     state.osDocumentOpenListenerReady = true
@@ -155,11 +164,7 @@ export function registerMainProcessIpcHandlers(): void {
     const { publishOsOpenedDocumentsForState } =
       await import('./open-routing/os-opened-plugin-editors')
     const restoreIfStale = (): boolean => {
-      if (
-        !event.sender.isDestroyed() &&
-        event.senderFrame === event.sender.mainFrame &&
-        state.osDocumentOpenListenerReady
-      ) {
+      if (isCurrentMainSender() && state.osDocumentOpenListenerReady) {
         return false
       }
       if (builtInPaths.length > 0) {
