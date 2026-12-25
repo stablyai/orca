@@ -1,4 +1,9 @@
 {
+  "account": {
+    "delete": {
+      "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai."
+    }
+  },
   "accounts": {
     "screen": {
       "agentLogin": "Usar el inicio de sesión del propio agente",
