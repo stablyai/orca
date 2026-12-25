@@ -11,6 +11,7 @@ import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/laun
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
+import { retireStartedSweptRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { runPaneResumeAttempt } from '../startup/in-place-resume-hold'
 import type {
   PendingStartupCommand,
@@ -22,6 +23,7 @@ import type { FreshSpawnStartSession } from './fresh-spawn-start-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
+import { preSignalPaneSerializer } from './pane-serializer-pre-signal'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -55,18 +57,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
       startupOverride && 'launchConfig' in startupOverride
         ? (startupOverride as ColdRestoreAgentResumeStartup)
         : null
-    // Declare before spawn to suppress daemon seeding; ordered Electron IPC needs no await, and the captured generation later settles/clears ownership.
-    const preSignalPromise = session.runtimeEnvironmentId
-      ? Promise.resolve(null)
-      : window.api.pty.declarePendingPaneSerializer(session.cacheKey).catch(() => null)
-    const clearPreSignaledSerializer = (): void => {
-      // Slow serializer declarations must not block successor spawns; finish disposed pre-bind cleanup independently.
-      void preSignalPromise.then((gen) =>
-        typeof gen === 'number'
-          ? window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-          : undefined
-      )
-    }
+    const { preSignalPromise, clearPreSignaledSerializer } = preSignalPaneSerializer(session)
 
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null
@@ -79,6 +70,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
+    const sweptRecord = startupOverride ? undefined : effectiveStartup?.resumeSource?.record
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
         if (isClosedPaneRefusal(message)) {
@@ -205,7 +197,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           } else if (typeof gen === 'number') {
             void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
           }
-          if (!accepted) {
+          if (accepted) {
+            retireStartedSweptRecord(sweptRecord, connectResult)
+          } else {
             // A rejected reattach ends this spawn; nothing later clears the fence.
             starts.releaseDeferredCwdFence(session)
           }
@@ -230,6 +224,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           cleanupUnbound()
           return null
         }
+        retireStartedSweptRecord(sweptRecord, connectResult)
         if (connectResult?.startupCwdFallback?.kind === 'worktree') {
           writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
             foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)

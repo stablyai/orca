@@ -19,6 +19,8 @@ export type AutomaticAgentResumeClaim = {
   worktreeId: string
   launchAgent: TuiAgent
   providerSession: AgentProviderSessionMetadata
+  /** The gone pane whose sleeping record this tab resumes. */
+  recordPaneKey: string
 }
 
 /** Agents whose panes restart in place onto a newly selected account. */

@@ -15,7 +15,11 @@ import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/
 import { followSleepingRecordsInLayoutOwner } from '@/runtime/workspace-layout/sleep-records/sleeping-records-to-layout-owner'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
+import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
+import { bindStartFreshSpawn } from '@/components/terminal-pane/pty-connection/spawn/fresh-spawn-start'
 import { installSpawnDeferredSleep } from '@/components/terminal-pane/pty-connection/spawn/spawn-deferred-sleep'
+import { installSavedResumeStartupCancellation } from '@/components/terminal-pane/pty-connection/startup/saved-resume-startup-cancellation'
+import { captureTerminalLaunchContext } from '@/components/terminal-pane/pty-connection/startup/terminal-launch-result-policy'
 
 vi.mock('@/store/index', async () => {
   const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
@@ -77,6 +81,7 @@ async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
   const edits: Promise<void>[] = []
   vi.stubGlobal('window', {
     api: {
+      pty: { declarePendingPaneSerializer: async () => null },
       worktrees: {
         retireStrandedSleepRecords: (args: { worktreeId: string; paneKeys: string[] }) => {
           const edit = main.runtime.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
@@ -93,6 +98,77 @@ async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
   }
 }
 
+/** A fresh tab's pane with the real start, refusal and deferral code; only the host's answer is supplied. */
+function freshPane(
+  tabId: string,
+  connect: (pane: ConnectPanePtySession) => Promise<unknown>
+): ConnectPanePtySession {
+  const { pendingStartupByTabId, terminalLayoutsByTabId, automaticAgentResumeClaimsByTabId } =
+    useAppStore.getState()
+  const leafId = terminalLayoutsByTabId[tabId]?.activeLeafId ?? ''
+  const nothing = (): void => {}
+  const fields = {
+    cacheKey: makePaneKey(tabId, leafId),
+    pendingSpawnKey: makePaneKey(tabId, leafId),
+    paneStartup: pendingStartupByTabId[tabId],
+    savedStartupAutomaticClaim: automaticAgentResumeClaimsByTabId[tabId],
+    tabGeneration: 0,
+    transportStreamGeneration: 0,
+    runtimeEnvironmentId: null,
+    executionHostId: 'local',
+    waitTeardowns: [],
+    deps: { tabId, worktreeId: WORKTREE_ID, isVisibleRef: { current: true } },
+    pane: { id: 1, leafId, terminal: { cols: 80, rows: 24 } },
+    manager: { getActivePane: () => null },
+    transport: {
+      getPtyId: () => null,
+      ownsRecovery: () => true,
+      connect: () => connect(pane)
+    },
+    captureTransportOutputCallbacks: () => ({
+      generation: 0,
+      launchContext: captureTerminalLaunchContext(pane, pane.paneStartup),
+      callbacks: { onError: nothing }
+    }),
+    clearPaneMode2031State: nothing,
+    clearHiddenOutputRestoreState: nothing,
+    resetFreshSpawnFollowOutput: nothing,
+    groundInputModesForNewProcess: nothing,
+    prepareFreshShellViewportForSpawn: nothing,
+    shouldDeclareHiddenAtSpawn: () => false,
+    finishReattachLiveDataDeferral: nothing,
+    clearRegisteredStartupLaunchConfig: nothing,
+    registerEffectiveLaunchConfig: nothing,
+    noteBoundProcessIncarnation: nothing,
+    keepResumeRecordAfterColdRestoreSpawn: nothing,
+    showSessionRestoredBanner: nothing,
+    reconcilePtySizeAfterSpawn: nothing,
+    registerPaneSerializerFor: nothing,
+    settlePaneAttachAttempt: nothing,
+    neutralTerminalTitle: () => 'Terminal'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a start reads only these fields.
+  const pane = fields as unknown as ConnectPanePtySession
+  bindStartFreshSpawn(pane)
+  installSavedResumeStartupCancellation(pane)
+  installSpawnDeferredSleep(pane)
+  return pane
+}
+
+function reopenInFreshTabs(): string[] {
+  const tabIds: string[] = []
+  resumeSleepingAgentSessionsForWorktree(WORKTREE_ID, {
+    suppressNavigation: true,
+    onSessionLaunched: (tabId) => tabIds.push(tabId)
+  })
+  return tabIds
+}
+
+async function settled(edits: Promise<void>[]): Promise<void> {
+  await layoutApplyTestTransport.settle()
+  await Promise.all(edits)
+}
+
 afterEach(async () => {
   await layoutApplyTestTransport.settle()
   layoutApplyTestTransport.reset()
@@ -101,15 +177,93 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-it('drops the saved records of reopened agents from main in one edit', async () => {
+it('drops the records of reopened agents from main in one edit once their starts are answered', async () => {
   const main = await openWorkspaceWith([working(LIVE, 'live'), working(QUIT, 'quit')])
+  const tabIds = reopenInFreshTabs()
+  await settled(main.edits)
+  expect(main.savedKeys()).toEqual([LIVE, QUIT])
 
-  expect(resumeSleepingAgentSessionsForWorktree(WORKTREE_ID, { suppressNavigation: true })).toBe(2)
-  await layoutApplyTestTransport.settle()
-  await Promise.all(main.edits)
+  await Promise.all(
+    tabIds.map((tabId) => freshPane(tabId, async () => ({ id: `pty-${tabId}` })).startFreshSpawn())
+  )
+  await settled(main.edits)
 
   expect(main.savedKeys()).toEqual([])
   expect(main.edits).toHaveLength(1)
+})
+
+it('keeps the record in main when the start fails', async () => {
+  const main = await openWorkspaceWith([working(LIVE, 'live')])
+  const [tabId = ''] = reopenInFreshTabs()
+
+  await freshPane(tabId, async () => {
+    throw new Error('spawn failed')
+  }).startFreshSpawn()
+  await settled(main.edits)
+
+  expect(main.savedKeys()).toEqual([LIVE])
+})
+
+it('keeps the record when its resume cannot be judged, even after the shell tab is closed', async () => {
+  const record = working(LIVE, 'live')
+  const main = await openWorkspaceWith([record])
+  const [tabId = ''] = reopenInFreshTabs()
+
+  await freshPane(tabId, async () => ({
+    id: 'pty-shell',
+    agentResumeRefused: 'unverifiable',
+    agentResumeUnavailable: true
+  })).startFreshSpawn()
+  useAppStore.getState().closeTab(tabId)
+  await settled(main.edits)
+
+  expect(main.savedKeys()).toEqual([LIVE])
+  expect(useAppStore.getState().sleepingAgentSessionsByPaneKey).toEqual({ [LIVE]: record })
+})
+
+it('drops the record when a chat already continues its conversation', async () => {
+  const main = await openWorkspaceWith([working(LIVE, 'live')])
+  const [tabId = ''] = reopenInFreshTabs()
+
+  await freshPane(tabId, async () => ({
+    id: 'pty-shell',
+    agentResumeRefused: 'chat-home',
+    agentResumeUnavailable: true
+  })).startFreshSpawn()
+  await settled(main.edits)
+
+  expect(main.savedKeys()).toEqual([])
+})
+
+it('drops the record when the user closes the fresh tab before its start is answered', async () => {
+  const main = await openWorkspaceWith([working(LIVE, 'live')])
+  const [tabId = ''] = reopenInFreshTabs()
+
+  useAppStore.getState().closeTab(tabId)
+  await settled(main.edits)
+
+  expect(main.savedKeys()).toEqual([])
+})
+
+it('drops the record when a phone closes the fresh tab before its start is answered', async () => {
+  const main = await openWorkspaceWith([working(LIVE, 'live')])
+  const [tabId = ''] = reopenInFreshTabs()
+  await settled(main.edits)
+  const inTab = { workspace: WORKTREE_ID, tabId }
+  for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
+    await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
+  }
+
+  await main.runtime.applyLayoutCommand({
+    type: 'closeTabs',
+    workspace: WORKTREE_ID,
+    tabIds: [tabId],
+    recordClose: 'user'
+  })
+  await layoutApplyTestTransport.settle()
+  await settled(main.edits)
+
+  expect(main.savedKeys()).toEqual([])
 })
 
 it('keeps saved records whose tab main still lists or that name another workspace', async () => {
@@ -126,23 +280,14 @@ it('keeps saved records whose tab main still lists or that name another workspac
 
 it('saves the record under the fresh tab when the host defers its start', async () => {
   const main = await openWorkspaceWith([working(LIVE, 'live')])
-  let tabId = ''
-  resumeSleepingAgentSessionsForWorktree(WORKTREE_ID, {
-    suppressNavigation: true,
-    onSessionLaunched: (launched) => (tabId = launched)
+  const [tabId = ''] = reopenInFreshTabs()
+  const pane = freshPane(tabId, async (starting) => {
+    starting.pendingSpawnDeferral = 'paused'
   })
-  const { pendingStartupByTabId, terminalLayoutsByTabId } = useAppStore.getState()
-  const paneKey = makePaneKey(tabId, terminalLayoutsByTabId[tabId]?.activeLeafId ?? '')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keeping an unrun handle reads only these fields.
-  const pane = {
-    cacheKey: paneKey,
-    paneStartup: pendingStartupByTabId[tabId],
-    deps: { tabId, worktreeId: WORKTREE_ID }
-  } as unknown as Parameters<typeof installSpawnDeferredSleep>[0]
-  installSpawnDeferredSleep(pane)
-  pane.keepUnrunResumeHandle(null)
-  await layoutApplyTestTransport.settle()
-  await Promise.all(main.edits)
+  await pane.startFreshSpawn()
+  onTestFinished(() => pane.disposeSpawnDeferral())
+  await settled(main.edits)
+  const paneKey = pane.cacheKey
   const inTab = { workspace: WORKTREE_ID, tabId }
   for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
     await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
