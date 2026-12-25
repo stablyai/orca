@@ -33,9 +33,11 @@ it('leaves second windows waiting for the user when a failed conversion finds th
   Object.defineProperty(process, 'platform', { value: 'win32' })
   try {
     const handle = vi.fn()
-    registerWslDriveUncConversionHandlers({ getSettings: () => ({}) } as never, {} as never, {
-      handle
-    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the settings here.
+    const store = { getSettings: () => ({}) } as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the mocked driver deps take the runtime.
+    const runtime = {} as never
+    registerWslDriveUncConversionHandlers(store, runtime, { handle })
     const convert = handle.mock.calls.find(([channel]) => channel === 'wslDriveUnc:convert')?.[1]
     const request = { distro: 'Ubuntu', repoIds: ['repo-1'], folderWorkspaceIds: [] }
 
