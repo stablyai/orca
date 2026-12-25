@@ -249,9 +249,11 @@ function buildPosixCommandLookupSpec(
   shell: string
 ): CommandLookupSpec {
   const script = buildShCommandLookupScript(commands)
-  if (path.posix.basename(shell).toLowerCase() === 'fish') {
-    // Why: fish only supplies its login PATH; the POSIX walk owns the Windows-mount skip.
-    return { file: shell, args: ['-ilc', `exec /bin/sh -c ${fishQuote(script)}`] }
+  const shellName = path.posix.basename(shell).toLowerCase()
+  if (shellName === 'fish' || shellName === 'zsh') {
+    // Why: these only supply their login PATH; the walk's Windows-mount skip needs POSIX word splitting.
+    const quote = shellName === 'fish' ? fishQuote : quotePosixShell
+    return { file: shell, args: ['-ilc', `exec /bin/sh -c ${quote(script)}`] }
   }
   return { file: shell, args: [getShellCommandMode(shell), script] }
 }
