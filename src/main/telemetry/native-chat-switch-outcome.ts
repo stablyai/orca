@@ -11,8 +11,8 @@ import type { AgentJournalTurnLifecycle } from '../../shared/agent-session/journ
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { utcDayIndex } from '../../shared/telemetry/telemetry-day'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { AgentSessionJournal } from '../native-chat/agent-session-journal/journal-store'
-import type { JournalWriterCommit } from '../native-chat/agent-session-journal/journal-writer-changes'
+import type { AgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionCaller } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isTelemetryEnabled, telemetrySettings, track } from './client'
 

@@ -44,7 +44,7 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro (E9).
+      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro.
       const users = await gitLabApiFor(repoSelector).listAssignableUsers({
         ...repoSelector,
         wakeWslDistro: true

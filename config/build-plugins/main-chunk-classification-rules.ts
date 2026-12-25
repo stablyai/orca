@@ -159,7 +159,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/bots-access.ts',
   '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
   // MCP connections and WSL uploads read these; inside packed-backend-lazy-bots they would load every bot module.
-  '/src/main/bots/bot-of-caller.ts',
+  '/src/main/bots/access/bot-of-caller.ts',
   '/src/main/archive/ustar-entry-header.ts',
   // A new profile opens the home folder and a terminal.
   '/src/main/ipc/filesystem/watchers/filesystem-watcher-local-subscription.ts',

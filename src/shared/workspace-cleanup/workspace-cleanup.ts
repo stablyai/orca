@@ -69,7 +69,7 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
-  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified. */
   | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'

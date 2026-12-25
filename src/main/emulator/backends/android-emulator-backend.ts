@@ -196,8 +196,8 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     await this.input.gesture(deviceId, points)
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
-    await this.input.type(deviceId, text, paste)
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
+    await this.input.type(deviceId, text, paste, sensitive)
   }
 
   async key(deviceId: string, key: EmulatorKeyName): Promise<void> {

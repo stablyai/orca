@@ -18,10 +18,13 @@ import {
   pendingAgentHookBirthProof
 } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookHostSettings } from '../agent-hooks/installation/agent-hook-host-settings'
+import { setAgentHookFailureSink } from '../agent-hooks/installation/agent-hook-failure-sink'
 import { lastHookOutcome } from '../agent-hooks/installation/managed-agent-hook-status-report'
 import type { Store } from '../persistence/loading-store/store'
 
-type TrackHookEvent = <N extends 'agent_hook_setup_ended' | 'agent_hook_first_heard'>(
+type TrackHookEvent = <
+  N extends 'agent_hook_setup_ended' | 'agent_hook_first_heard' | 'agent_hook_failed'
+>(
   name: N,
   props: EventProps<N>
 ) => boolean
@@ -38,6 +41,7 @@ let session: { store: Store; track: TrackHookEvent; isEnabled: () => boolean } |
 let unsubscribeAvailable: (() => void) | null = null
 let firstStart: { paneKey: string; agent: AgentHookWriteTarget } | null = null
 let firstStartChecked = false
+const sentFailures = new Set<string>()
 
 // Hot hook paths read only this reference; non-null exclusively while waiting for first heard.
 export const firstHookHeardObserver: {
@@ -73,7 +77,29 @@ export function bindAgentHookTelemetrySession(
   unsubscribeAvailable = null
   firstStart = null
   firstStartChecked = false
-  session = store && trackEvent ? { store, track: trackEvent, isEnabled } : null
+  sentFailures.clear()
+  const current = store && trackEvent ? { store, track: trackEvent, isEnabled } : null
+  session = current
+  setAgentHookFailureSink(
+    current
+      ? (step, agent, reason, expectEnabled) => {
+          if (
+            expectEnabled !== undefined &&
+            agent !== 'none' &&
+            isAgentStatusHooksEnabledForAgent(current.store.getSettings(), agent) !== expectEnabled
+          ) {
+            return
+          }
+          const key = `${step}:${agent}:${reason}`
+          if (
+            !sentFailures.has(key) &&
+            current.track('agent_hook_failed', { step, agent, reason })
+          ) {
+            sentFailures.add(key)
+          }
+        }
+      : null
+  )
   if (session) {
     unsubscribeAvailable = onTelemetryAvailable?.(syncFirstHookHeardListener) ?? null
   }

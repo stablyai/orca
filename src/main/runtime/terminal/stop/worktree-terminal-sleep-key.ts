@@ -21,7 +21,6 @@ export function hostSleepKey(hostId: ExecutionHostId, worktreeId: string): HostS
   return composeWorktreeHostIdentity(hostId, worktreeIdentityKey(worktreeId))
 }
 
-/** One host's copy of a worktree's tab list, as a sleep stops and records it. */
 /** `soleLivePtyId`: stop nothing unless it is the only live terminal; `stillWanted`: asked under the
  *  lock just before the stop starts. */
 export type WorktreeTerminalSleepOptions = {
@@ -30,6 +29,7 @@ export type WorktreeTerminalSleepOptions = {
   workerRelease?: ChatWorkerRelease
 }
 
+/** One host's copy of a worktree's tab list, as a sleep stops and records it. */
 export type WorktreeSleepScope = {
   key: HostScopedWorktreeKey
   /** Which live PTYs are this copy's; a twin's PTYs are never stopped or filed under `key`. */
