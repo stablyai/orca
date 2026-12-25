@@ -28098,7 +28098,7 @@
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
       "loginNow": "現在の agy のログイン",
-      "signedInUnread": "agy はサインイン済みです",
+      "signedInUnread": "サインイン済み",
       "unreadDetail": "どのアカウントかを確認するにはアカウントを表示してください。macOS がキーチェーンへのアクセス許可を求めることがあります。",
       "showAccount": "アカウントを表示",
       "agyCli": "agy CLI",
