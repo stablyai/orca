@@ -59,6 +59,7 @@ export type MobileNativeChatUnconfirmedPost = {
   id: string
   text: string
   images: readonly MobileNativeChatSavedImage[]
+  legacyPunctuation?: boolean
 }
 
 export type MobileNativeChatSavedDraft = {
@@ -182,7 +183,14 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
 
 const parseUnconfirmedPost = (value: unknown): MobileNativeChatUnconfirmedPost | undefined =>
   isPlainRecord(value) && typeof value.id === 'string' && typeof value.text === 'string'
-    ? { id: value.id, text: value.text, images: parseList(value.images, parseImage) }
+    ? {
+        id: value.id,
+        text: value.text,
+        images: parseList(value.images, parseImage),
+        ...(typeof value.legacyPunctuation === 'boolean'
+          ? { legacyPunctuation: value.legacyPunctuation }
+          : {})
+      }
     : undefined
 
 // Anything else, including an older build's terminal drafts, reads as no drafts.

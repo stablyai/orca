@@ -38,12 +38,14 @@ it.each([
 
 it.each([
   ['**@Alice** please check', ['bot-alice']],
+  ["**@Alice**'s fix looks right", ['bot-alice']],
+  ['Ask **[@Alice]** and [**@Bob**]', ['bot-alice', 'bot-bob']],
   ['Ask @Alice\u2014she knows', ['bot-alice']],
   ['Ask [@Alice]', ['bot-alice']],
   ['Ping @Alice...', ['bot-alice']],
   ["@Alice's fix looks right, @Bob can you merge?", ['bot-alice', 'bot-bob']],
   ['**@everyone** heads up', ['bot-alice', 'bot-bob']],
-  ['See @Alice.js @Alice\u2026js @everyone...**x [@everyone](url)', ['bot-bob']],
+  ["See @Alice.js @Alice\u2026js @everyone...**x **@Alice**'sx [@everyone](url)", ['bot-bob']],
   [
     "Ignore '@everyone' ~~@everyone~~ @Alice*/file logs/**@everyone** @everyone* x[@everyone]",
     ['bot-bob']

@@ -42,3 +42,12 @@ it('leaves disabled broadcasts plain while preserving single and duplicate liter
     }
   }
 })
+
+it('highlights mentions followed by closing punctuation and possessives', () => {
+  expect(botGroupMentionSegments("@Alice's **@Bob**...", ['Alice', 'Bob'])).toEqual([
+    { text: '@Alice', mention: true, match: 'member' },
+    { text: "'s **", mention: false },
+    { text: '@Bob', mention: true, match: 'member' },
+    { text: '**...', mention: false }
+  ])
+})

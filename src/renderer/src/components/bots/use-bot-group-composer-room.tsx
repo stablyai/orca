@@ -6,10 +6,10 @@ import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { useObservedRuntimeCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import type { BotGroupComposerRoom } from '../../../../shared/bots/bot-group-post-text'
+import type { BotGroupComposerRoom } from '#shared/bots/bot-group-post-text'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   botGroupDraftAudience,

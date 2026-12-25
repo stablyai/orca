@@ -79,7 +79,12 @@ export function useMobileBotGroupSend({
     const sent = photos.images
     const post = { text, images: sent.map(({ path }) => ({ path })) }
     const last = readMobileNativeChatDraftInputs(draft.key).unconfirmedPost
-    const messageId = last && postKey(last) === postKey(post) ? last.id : randomV4Uuid()
+    const retry = Boolean(last && postKey(last) === postKey(post))
+    const messageId = retry && last ? last.id : randomV4Uuid()
+    const legacyPunctuation =
+      retry && last?.legacyPunctuation !== undefined
+        ? last.legacyPunctuation
+        : Boolean(group.legacyPunctuation)
     draft.clearForSend(text)
     photos.clearSent(sent.map((image) => image.id))
     try {
@@ -88,7 +93,7 @@ export function useMobileBotGroupSend({
         revision: group.revision,
         threadId,
         messageId,
-        text: botGroupPostText(text, group),
+        text: botGroupPostText(text, { legacyPunctuation }),
         queueFollowUps: followUps,
         images: post.images.map(({ path }) => path)
       })
@@ -101,7 +106,7 @@ export function useMobileBotGroupSend({
     } catch (error) {
       draft.restoreRefused(text)
       photos.returnRefused(sent)
-      remember({ id: messageId, ...post })
+      remember({ id: messageId, ...post, legacyPunctuation })
       setError(
         isRpcDeliveryUnknown(error)
           ? unconfirmedSendRestoredMessage()

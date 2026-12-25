@@ -8,7 +8,8 @@ const GLUED_END =
 // Dashes may touch the next word. Possessives and dot runs need a boundary.
 const PUNCTUATION =
   /^(?:[\u2013\u2014]|(?:['\u2019][sS]|[.\u2026])[.\u2026]*(?=$|[\s,:;!?)\u2013\u2014]))/u
-const CLOSER = /^(?:['\u2019][sS])?[.\u2026]*(\](?!:)|\*+)[.\u2026]*(?=$|[\s,:;!?)\u2013\u2014])/u
+const CLOSER =
+  /^(?:['\u2019][sS])?[.\u2026]*(\](?!:)|\*+)(?:\*+|\](?!:))?[.\u2026]*(?=$|[\s,:;!?)\u2013\u2014]|['\u2019][sS](?=$|[\s,:;!?)\u2013\u2014]))/u
 
 /** Only the longest name spelled at an address can end at a glued character. */
 export function gluedEnd(
@@ -29,11 +30,11 @@ export function gluedEnd(
     return false
   }
   let before = start - 2
-  while (opener === '*' && text[before] === '*') {
+  while (text[before] === '*') {
     before--
   }
   return (
-    (before < 0 || /[\s(:,;]/u.test(text[before])) &&
+    (before < 0 || /[\s(:,;[]/u.test(text[before])) &&
     CLOSER.exec(after)?.[1]?.[0] === (opener === '[' ? ']' : '*')
   )
 }
