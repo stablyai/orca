@@ -7,7 +7,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '../tools/bot-tools-client'
 import { useBotToolSignInAction } from '../tools/bot-tool-sign-in-action'

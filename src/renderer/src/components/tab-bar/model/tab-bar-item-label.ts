@@ -14,7 +14,7 @@ import { getBrowserTabLabel } from '../browser-tabs/browser-tab-label'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { isBotGroupThreadId, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { isBotGroupThreadId, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 
 /** A chat tab whose label arrives blank before its first message still names itself. */
 export function chatTabLabel(label: string, t: Translate = translate): string {

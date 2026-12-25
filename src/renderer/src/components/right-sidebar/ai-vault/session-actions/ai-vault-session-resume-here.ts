@@ -1,6 +1,6 @@
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useAppStore } from '@/store/index'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession

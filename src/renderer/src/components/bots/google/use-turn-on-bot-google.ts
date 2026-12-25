@@ -8,7 +8,7 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../../shared/google/google-who-can-ask-warning'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { setBotGoogle, type GoogleBotRead } from './set-bot-google'
 import type { BotOnHost } from '@/lib/bot-hosts'
 

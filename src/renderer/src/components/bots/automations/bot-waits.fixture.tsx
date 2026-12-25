@@ -10,7 +10,7 @@ import {
   NativeChatWaitEndedRow,
   NativeChatWaitRow
 } from '../../native-chat/automation-run/NativeChatWaitRow'
-import BotActivityPanel from '../BotActivityPanel'
+import BotActivityPanel from '../panel/BotActivityPanel'
 
 const ranger: Bot = {
   id: 'bot-ranger',

@@ -17,7 +17,7 @@ import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { joinSentences, sentenceStop } from '../../../../../shared/text/sentence-joining'
-import type { UsageLimitStopBadgeTip } from '../BotUsageLimitMark'
+import type { UsageLimitStopBadgeTip } from '../core/BotUsageLimitMark'
 
 // Drawn as 12px icons; every other status is an 8px dot.
 const ICON_STATUSES = new Set<WorktreeStatus | null>([

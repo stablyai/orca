@@ -2,7 +2,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { botErrorMessage, botFailureMessage } from '../bot-presentation'
+import { botErrorMessage, botFailureMessage } from '../core/bot-presentation'
 import { changed, subscribe } from '@/lib/bots/settings/bot-tools-revision'
 import type {
   BotOwnTool,

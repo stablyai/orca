@@ -22,7 +22,7 @@ import { appStoreActions } from '@/store/actions'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
-  import('../../../bots/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
+  import('../../../bots/groups/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
 )
 
 type StructuredAgentSessionTab = Tab & {

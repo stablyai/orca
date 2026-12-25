@@ -13,7 +13,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -24,7 +24,10 @@ import {
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import { isBotHomeTab, type HostlessChatsAreLocal } from '../../../../../shared/bots/bot-home-tab'
+import {
+  isBotHomeTab,
+  type HostlessChatsAreLocal
+} from '../../../../../shared/bots/chats/bot-home-tab'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent,
