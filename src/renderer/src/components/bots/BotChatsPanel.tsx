@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { BotChatHistoryTabs } from './BotWorkerHistory'
 import { Input } from '@/components/ui/input'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { useTranslate } from '@/i18n/use-translate'
@@ -84,13 +85,17 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   ) : null
 }
 
-export function BotChatsTab({
-  bot,
-  workspaceId
-}: {
-  bot: Bot
-  workspaceId?: string
-}): React.JSX.Element {
+type BotChatsProps = { bot: Bot; workspaceId?: string }
+
+export function BotChatsTab(props: BotChatsProps): React.JSX.Element {
+  return (
+    <BotChatHistoryTabs bot={props.bot}>
+      <BotChatList {...props} />
+    </BotChatHistoryTabs>
+  )
+}
+
+function BotChatList({ bot, workspaceId }: BotChatsProps): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.
@@ -198,7 +203,7 @@ export function BotChatsTab({
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
         tabIndex={-1}
-        className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-2.5 outline-none"
+        className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-0.5 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
         {offline ? (

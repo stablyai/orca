@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  workerSelection,
+  workerSettings
+} from '../../../../../shared/orchestration/workers/worker-settings'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { AGENT_TYPE_MAX_LENGTH } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
@@ -19,6 +23,24 @@ const launch = lazyZodSchema(() =>
     effective: salvagedOptional('effective', selection)
   })
 )
+
+export function workerLaunchSelections(json: string) {
+  const options = workerStartOptions(json)
+  const settings = workerSettings(options)
+  const parsed = launch.safeParse(options.launch)
+  const request = parsed.success ? parsed.data.requested : undefined
+  // The compact worker report omits requested values that match the launch.
+  const requested = workerSelection(request)
+  return {
+    requestedAgent: request?.agent ?? undefined,
+    requestedModel: requested?.model,
+    requestedEffort: requested?.effort,
+    launchModel: settings?.configured?.model,
+    launchEffort: settings?.configured?.effort,
+    admittedModel: settings?.runtime?.model,
+    admittedEffort: settings?.runtime?.effort
+  }
+}
 
 /** Display knowledge is independent of executable launch choices and independently salvageable. */
 export function workerLaunchAgent(value: unknown): string | null {
