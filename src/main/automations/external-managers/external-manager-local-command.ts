@@ -1,6 +1,8 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { describeExternalManagerFailure } from './external-automation-manager-cache'
 
 const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000
 const LOCAL_AUTOMATION_COMMAND_TIMEOUT_MS = 30_000
@@ -44,4 +46,19 @@ export async function runLocalAutomationCommand(command: string, args: string[])
     timeoutMs: LOCAL_AUTOMATION_COMMAND_TIMEOUT_MS,
     timeoutMessage: `Local automation command timed out after ${LOCAL_AUTOMATION_COMMAND_TIMEOUT_MS}ms.`
   })
+}
+
+export async function readLocalAutomationJson(
+  command: string,
+  args: string[]
+): Promise<Record<string, unknown>> {
+  const stdout = await runLocalAutomationCommand(command, args)
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(stdout)
+  } catch {}
+  if (!isPlainRecord(parsed)) {
+    throw new Error(describeExternalManagerFailure(null))
+  }
+  return parsed
 }

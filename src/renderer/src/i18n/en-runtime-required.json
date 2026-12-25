@@ -1599,13 +1599,6 @@
         "slackWorkspace_other": "{{count}} Slack workspaces"
       }
     },
-    "external": {
-      "errors": {
-        "incompleteInventory": "OpenClaw returned an incomplete automation job list. Manage these jobs in OpenClaw.",
-        "invalidInventory": "OpenClaw returned an invalid automation job list.",
-        "localGatewayRequired": "OpenClaw on this computer uses a Gateway on another machine. Manage its automations there."
-      }
-    },
     "extraAgentArgs": {
       "errors": {
         "controlCharacters": "Extra arguments cannot contain control characters or line breaks.",

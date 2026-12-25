@@ -6,16 +6,12 @@ import type {
   ExternalAutomationManager,
   ExternalAutomationProvider
 } from '../../../shared/automations/external/external-automation'
-import {
-  isDefiniteOpenClawAnswer,
-  OPENCLAW_AUTOMATION_FAILURE_COPY
-} from '../../../shared/automations/external/external-automation-failure-copy'
 import { describeExternalManagerFailure } from './external-automation-manager-cache'
-import { isRemoteOpenClawGateway } from './openclaw-gateway-ownership'
+import { usesLocalOpenClawGateway } from './openclaw-gateway-ownership'
 import { mapOpenClawJobs } from './openclaw-job-records'
 import {
   isExternalAutomationCommandOnPath,
-  runLocalAutomationCommand
+  readLocalAutomationJson
 } from './external-manager-local-command'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -26,56 +22,57 @@ const PROVIDER_LABELS: Record<ExternalAutomationProvider, string> = {
   openclaw: 'OpenClaw'
 }
 
-type LocalOpenClawJobs = { jobs: unknown[]; error: string | null }
+type LocalOpenClawJobs = { jobs: unknown[]; error: string | null; canManage: boolean }
 
-function parseOpenClawJobList(stdout: string): LocalOpenClawJobs {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(stdout)
-  } catch {
-    parsed = null
-  }
-  if (!isPlainRecord(parsed) || !Array.isArray(parsed.jobs)) {
-    throw new Error(OPENCLAW_AUTOMATION_FAILURE_COPY.invalidInventory)
-  }
-  return {
-    jobs: parsed.jobs,
-    error: parsed.hasMore === true ? OPENCLAW_AUTOMATION_FAILURE_COPY.incompleteInventory : null
-  }
-}
-
-async function listOpenClawGatewayJobs(): Promise<LocalOpenClawJobs> {
-  const [status, list] = await Promise.allSettled([
-    runLocalAutomationCommand('openclaw', ['status', '--json']),
-    runLocalAutomationCommand('openclaw', ['cron', 'list', '--all', '--json'])
+/** Null when OpenClaw uses another machine's gateway. */
+async function listLocalGatewayJobs(): Promise<LocalOpenClawJobs | null> {
+  const [usesLocalGateway, inventory] = await Promise.allSettled([
+    usesLocalOpenClawGateway(),
+    readLocalAutomationJson('openclaw', ['cron', 'list', '--all', '--json'])
   ])
-  if (status.status === 'fulfilled' && isRemoteOpenClawGateway(status.value)) {
-    throw new Error(OPENCLAW_AUTOMATION_FAILURE_COPY.localGatewayRequired)
+  if (usesLocalGateway.status === 'rejected') {
+    throw usesLocalGateway.reason
   }
-  if (list.status === 'rejected') {
-    throw list.reason
+  if (!usesLocalGateway.value) {
+    return null
   }
-  return parseOpenClawJobList(list.value)
+  if (inventory.status === 'rejected') {
+    throw inventory.reason
+  }
+  const { jobs, hasMore } = inventory.value
+  if (!Array.isArray(jobs)) {
+    throw new Error(describeExternalManagerFailure(null))
+  }
+  const partial = hasMore === true
+  return {
+    jobs,
+    error: partial ? describeExternalManagerFailure(null) : null,
+    canManage: !partial
+  }
 }
 
-/** The gateway's jobs; the retired jobs file only when the CLI is missing or cannot list them. */
+/** The local gateway's jobs; otherwise the retired jobs file, read-only. */
 async function readLocalOpenClawJobs(available: boolean): Promise<LocalOpenClawJobs> {
   let error: string | null = null
   if (available) {
     try {
-      return await listOpenClawGatewayJobs()
+      const live = await listLocalGatewayJobs()
+      if (live) {
+        return live
+      }
     } catch (cause) {
       error = describeExternalManagerFailure(cause)
     }
   }
   try {
     if (!existsSync(OPENCLAW_JOBS_FILE)) {
-      return { jobs: [], error }
+      return { jobs: [], error, canManage: false }
     }
     const parsed: unknown = JSON.parse(await readFile(OPENCLAW_JOBS_FILE, 'utf-8'))
-    return { jobs: isPlainRecord(parsed) && Array.isArray(parsed.jobs) ? parsed.jobs : [], error }
+    const jobs = isPlainRecord(parsed) && Array.isArray(parsed.jobs) ? parsed.jobs : []
+    return { jobs, error, canManage: false }
   } catch (cause) {
-    return { jobs: [], error: error ?? describeExternalManagerFailure(cause) }
+    return { jobs: [], error: error ?? describeExternalManagerFailure(cause), canManage: false }
   }
 }
 
@@ -83,7 +80,7 @@ export async function listLocalManager(
   provider: ExternalAutomationProvider
 ): Promise<ExternalAutomationManager | null> {
   const available = await isExternalAutomationCommandOnPath(provider).catch(() => false)
-  const { jobs, error: readError } = await readLocalOpenClawJobs(available)
+  const { jobs, error: readError, canManage } = await readLocalOpenClawJobs(available)
   if (!available && jobs.length === 0 && !readError) {
     return null
   }
@@ -110,8 +107,7 @@ export async function listLocalManager(
             '{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH.',
             { providerLabel, provider }
           )),
-    // A failed read says nothing about the actions, which run on their own.
-    canManage: available && !isDefiniteOpenClawAnswer(readError),
+    canManage,
     jobs: mapOpenClawJobs(managerId, jobs)
   }
 }

@@ -3,7 +3,6 @@ import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/s
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getExternalAutomationErrorMessage } from './external-automation-error-copy'
 
 export function isSshConnectionBusy(status: SshConnectionStatus | undefined): boolean {
   return isConnectingSshStatus(status)
@@ -28,7 +27,6 @@ export function getExternalAutomationActionDisabledMessage(
     return null
   }
   const provider = args.providerLabel ?? 'OpenClaw'
-  const error = args.manager.error ? getExternalAutomationErrorMessage(args.manager.error, t) : null
   if (args.manager.target.type === 'ssh') {
     if (isSshConnectionBusy(args.sshStatus)) {
       return t(
@@ -36,8 +34,8 @@ export function getExternalAutomationActionDisabledMessage(
         'Wait for this SSH host to finish connecting.'
       )
     }
-    if (error && !isSshDisconnectedError(error)) {
-      return error
+    if (args.manager.error && !isSshDisconnectedError(args.manager.error)) {
+      return args.manager.error
     }
     if (args.sshStatus !== 'connected') {
       return t(
@@ -47,7 +45,7 @@ export function getExternalAutomationActionDisabledMessage(
       )
     }
     return (
-      error ??
+      args.manager.error ??
       t(
         'auto.components.automations.externalActionDisabled.cannotManageOnSshHost',
         '{{provider}} cannot manage automations on this SSH host.',
@@ -56,7 +54,7 @@ export function getExternalAutomationActionDisabledMessage(
     )
   }
   return (
-    error ??
+    args.manager.error ??
     t(
       'auto.components.automations.externalActionDisabled.cannotManageLocally',
       '{{provider}} cannot manage automations on this machine.',

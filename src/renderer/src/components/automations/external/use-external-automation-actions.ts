@@ -11,7 +11,6 @@ import {
   externalAutomationActionKey,
   externalAutomationJobKey
 } from './external-automation-scope-keys'
-import { getExternalAutomationErrorMessage } from './external-automation-error-copy'
 import type { ExternalAutomationScope } from './external-automation-scope-client'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 
@@ -78,7 +77,7 @@ async function executeExternalAutomationAction({
     void scopedExternal.reload().catch(() => undefined)
     toast.error(
       error instanceof Error
-        ? getExternalAutomationErrorMessage(error.message, t)
+        ? error.message
         : t(
             'auto.components.automations.AutomationsPage.126d726546',
             'External automation action failed.'
