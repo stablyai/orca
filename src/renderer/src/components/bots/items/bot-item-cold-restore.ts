@@ -124,11 +124,17 @@ export function useGroupOpenItemOwner(
   const { uid: openUid, ownerKey, coldPhase, settleColdRestore, setOwnerKey } = walk
   const walkOwner = parseBotRefKey(ownerKey)
   const owner = openOwner?.uid === openUid ? openOwner : null
-  const rawListed = rowBot && owner?.replaced !== botRefKey(rowBot) ? rowBot : null
+  const rowBotKey = rowBot ? botRefKey(rowBot) : null
+  const rawListed = rowBot && owner?.replaced !== rowBotKey ? rowBot : null
+  const memberKeys = coldPhase === 'cold_pending' ? groupMemberKeys(group) : null
   const listed =
     rawListed &&
-    (coldPhase !== 'cold_pending' ||
-      (ownerKey ? botRefKey(rawListed) === ownerKey : rawListed.hostId === walkOwner?.hostId))
+    rowBotKey !== null &&
+    (memberKeys === null ||
+      (ownerKey !== null &&
+        rawListed.hostId === walkOwner?.hostId &&
+        memberKeys.includes(rowBotKey) &&
+        (rowBotKey === ownerKey || !memberKeys.includes(ownerKey))))
       ? rawListed
       : null
   const effectiveOwner =
@@ -168,7 +174,7 @@ export function useGroupOpenItemOwner(
     hostId === null ? subscribeToNothing : subscribeToBotChanges,
     () => readMissingColdHostResult(hostId)
   )
-  const configured = missingCold && ownerKey && groupMemberKeys(group).includes(ownerKey)
+  const configured = Boolean(missingCold && ownerKey && memberKeys?.includes(ownerKey))
   useEffect(() => {
     const result = configured ? hostResult : 'member_removed'
     if (missingCold && result) {

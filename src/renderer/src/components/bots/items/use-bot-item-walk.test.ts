@@ -258,30 +258,78 @@ it('preserves another window’s selection on late missing cleanup and automatic
 })
 
 const members = ['a', 'b'].map((id) => ({ ...fixtureCos, id }))
-const group = {
+const groupOf = (list: readonly (typeof members)[number][]) => ({
   ...fixtureCos,
   revision: 1,
   replyMode: { kind: 'mentions' as const },
-  members: members.map(({ id }) => ({ botId: id, sessionId: id }))
-}
-function mountGroup(key: string) {
+  members: list.map(({ id }) => ({ botId: id, sessionId: id }))
+})
+const group = groupOf(members)
+function mountGroup(
+  key: string,
+  groupMembers: readonly (typeof members)[number][] = members,
+  rowBot: (typeof members)[number] | null = members[1],
+  initialListed = false
+) {
+  const targetGroup = groupMembers === members ? group : groupOf(groupMembers)
   return renderHook(
     (listed: boolean) => {
       const walk = useBotItemWalk(pagedList().list, key)
       const [owner, setOwner] = useState<GroupItemOwner | null>(null)
       const { openBot } = useGroupOpenItemOwner(
-        group,
+        targetGroup,
         walk,
-        members,
-        listed ? members[1] : null,
+        groupMembers,
+        walk.uid && listed ? rowBot : null,
         owner,
         setOwner
       )
       return { ...walk, openBot }
     },
-    { initialProps: false }
+    { initialProps: initialListed }
   )
 }
+
+it('restores under a current member when the saved owner left, while preferring active owners and rejecting removed ones', () => {
+  const onlyB = [members[1]]
+  const removed = { ...fixtureCos, id: 'c' }
+
+  seed('group:keep-a', 'old', ownerA)
+  const keepA = mountGroup('group:keep-a', members, members[1], true)
+  expect(keepA.result.current).toMatchObject({
+    openBot: members[0],
+    ownerKey: ownerA,
+    coldPhase: 'cold_pending'
+  })
+  keepA.unmount()
+
+  seed('group:reassigned', 'old', ownerA)
+  const reassigned = mountGroup('group:reassigned', onlyB, members[1], true)
+  expect(reassigned.result.current).toMatchObject({
+    openBot: members[1],
+    ownerKey: ownerB,
+    coldPhase: 'cold_pending'
+  })
+  expect(saved()['group:reassigned']).toEqual({ uid: 'old', ownerKey: ownerB })
+  expect(telemetryTrack).not.toHaveBeenCalled()
+  reassigned.unmount()
+
+  for (const [key, bot] of [
+    ['group:removed-c', removed],
+    ['group:removed-a', members[0]]
+  ] as const) {
+    telemetryTrack.mockClear()
+    seed(key, 'old', ownerA)
+    const gone = mountGroup(key, onlyB, bot, true)
+    expect(gone.result.current).toMatchObject({ uid: null, openBot: null, coldPhase: null })
+    expect(saved()[key]).toBeUndefined()
+    expect(telemetryTrack).toHaveBeenCalledExactlyOnceWith('bot_item_restore_outcome', {
+      panel: 'group',
+      result: 'member_removed'
+    })
+    gone.unmount()
+  }
+})
 
 it.each(['pending', 'settled'])(
   'protects newer writes through %s owner repair and markGone',
