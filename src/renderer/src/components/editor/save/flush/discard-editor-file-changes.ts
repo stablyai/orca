@@ -5,6 +5,7 @@ import {
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { discardEditorGenerations } from './editor-discard-epoch'
+import { noteEditorBaselineWrite } from '../queue/editor-save-disk-precondition'
 import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
 import {
   flushClosingEditorBuffers,
@@ -39,6 +40,7 @@ export async function discardEditorBuffer(fileId: string): Promise<() => void> {
     editorBufferIdOfView(before, fileId),
     editorBufferSiblingViewIds(before, fileId)
   )
+  noteEditorBaselineWrite(fileId)
   try {
     flushPendingEditorBuffer(useAppStore.getState(), fileId)
   } catch (error) {

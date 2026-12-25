@@ -72,6 +72,8 @@ export type OpenFile = {
   deleteUntouchedOnClose?: boolean
   // Why: external delete/rename of an open file keeps the tab (strikethrough label); 'changed' = rewritten on disk under unsaved edits → changed-on-disk banner (#7265).
   externalMutation?: 'deleted' | 'renamed' | 'changed'
+  /** Each report has its own identity, even when a later edit restores the same text. */
+  observedDiskChange?: { readonly signature: string | undefined }
   /** Signature of the disk content this tab's edits are based on; persisted so a restore detects a changed-on-disk conflict before autosave clobbers an agent write. */
   lastKnownDiskSignature?: string
   /** Blocks saves while a restored tab's filesystem authority is being replaced. */

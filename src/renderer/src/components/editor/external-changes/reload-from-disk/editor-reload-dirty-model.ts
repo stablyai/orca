@@ -153,7 +153,8 @@ export function reconcileDirtyModelWithDisk(
   ) {
     return { kind: 'unchanged' }
   }
-  if (getDiskBaselineSignature(disk.content) === baseline) {
+  const signature = getDiskBaselineSignature(disk.content)
+  if (signature === baseline) {
     if (!hasModelConflict(state, decider)) {
       return { kind: 'unchanged' }
     }
@@ -171,7 +172,8 @@ export function reconcileDirtyModelWithDisk(
   }
   markFileChangedOnDisk(state, decider, {
     connectionId: getConnectionIdForFile(decider.worktreeId, decider.filePath) ?? undefined,
-    origin: 'live'
+    origin: 'live',
+    signature
   })
   return decider.id === shownTab.id
     ? { kind: 'conflict-shown' }

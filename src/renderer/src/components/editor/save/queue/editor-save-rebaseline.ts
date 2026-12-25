@@ -24,12 +24,13 @@ import { noteEditorConflictReport } from '../../external-changes/editor-conflict
 export function setModelExternalMutation(
   state: AppState,
   fileId: string,
-  mutation: NonNullable<OpenFile['externalMutation']> | null
+  mutation: NonNullable<OpenFile['externalMutation']> | null,
+  conflictingDiskSignature?: string
 ): void {
   if (mutation !== null) {
     noteEditorConflictReport(state.openFiles.find((tab) => tab.id === fileId)?.filePath)
   }
-  state.setExternalMutation(fileId, mutation)
+  state.setExternalMutation(fileId, mutation, conflictingDiskSignature)
 }
 
 /** The banner, deleted tombstone or non-UTF-8 notice explains a refused save and pauses autosave. */
@@ -42,7 +43,12 @@ export function markEditorSaveRefusal(
     pauseAutosaveForNonUtf8File(file, state)
     return
   }
-  setModelExternalMutation(state, file.id, diskConflict === 'missing' ? 'deleted' : 'changed')
+  setModelExternalMutation(
+    state,
+    file.id,
+    diskConflict === 'missing' ? 'deleted' : 'changed',
+    file.observedDiskChange?.signature
+  )
 }
 
 /** A Keep in any tab of this text restamps the baseline the save uses, so wait for all of them. */
@@ -58,10 +64,24 @@ export function settleEditorRecordAfterWrite(
   viewIds: readonly string[],
   source: OpenFile,
   content: string,
-  discarded: boolean
-): string[] {
+  discarded: boolean,
+  changeAtSend: OpenFile['observedDiskChange']
+): string[] | 'blocked-stale' {
   const resourceKey = editorSaveResourceKey(source, store.getState())
   const signature = getWrittenContentDiskSignature(content)
+  // A delayed reply cannot retire a newer warning or the draft it protects.
+  const preserve = (change: OpenFile['observedDiskChange']): boolean =>
+    discarded || (change !== undefined && change !== changeAtSend && change.signature !== signature)
+  const afterWrite = (record: Pick<OpenFile, 'externalMutation' | 'observedDiskChange'>) => {
+    if (preserve(record.observedDiskChange)) {
+      return { lastKnownDiskSignature: signature }
+    }
+    return {
+      lastKnownDiskSignature: signature,
+      observedDiskChange: undefined,
+      externalMutation: record.externalMutation === 'changed' ? undefined : record.externalMutation
+    }
+  }
   const moved: OpenFile[] = []
   store.setState((state) => {
     let next = state
@@ -78,7 +98,7 @@ export function settleEditorRecordAfterWrite(
       const siblings = editorModelSiblingTabs(state, file)
       const original = siblings.some((peer) => viewIds.includes(peer.id))
       const draft = state.editorDrafts[file.id]
-      const isDirty = discarded
+      const isDirty = preserve(file.observedDiskChange)
         ? file.isDirty
         : (draft === undefined ? !original && file.isDirty : draft !== content) ||
           hasPendingEditorBufferChange(state, file.id)
@@ -95,12 +115,7 @@ export function settleEditorRecordAfterWrite(
       }
       next = {
         ...next,
-        ...writeEditorBuffer(next, file.id, {
-          isDirty,
-          lastKnownDiskSignature: signature,
-          externalMutation:
-            !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation
-        }),
+        ...writeEditorBuffer(next, file.id, { isDirty, ...afterWrite(file) }),
         editorDrafts
       }
     }
@@ -116,12 +131,12 @@ export function settleEditorRecordAfterWrite(
       ) {
         continue
       }
-      if (!discarded && kept.draft === content) {
+      if (!preserve(kept.record.observedDiskChange) && kept.draft === content) {
         delete editorBufferKept[key]
       } else {
         editorBufferKept[key] = {
           ...kept,
-          record: { ...kept.record, lastKnownDiskSignature: signature }
+          record: { ...kept.record, ...afterWrite(kept.record) }
         }
       }
     }
@@ -133,14 +148,23 @@ export function settleEditorRecordAfterWrite(
       .openFiles.find(
         (view) => view.id === file.id && sameEditorSaveResource(store.getState(), source, view)
       )
+  let stale = false
   for (const previous of moved) {
     const file = currentView(previous)
     if (!file) {
       continue
     }
+    if (
+      !discarded &&
+      file.isDirty &&
+      file.externalMutation === 'changed' &&
+      viewIds.includes(file.id)
+    ) {
+      stale = true
+    }
     noteEditorBaselineWrite(file.id)
     resumeAutosaveForNonUtf8File(file, store.getState())
-    if (file.externalMutation === 'changed' && !discarded) {
+    if (previous.externalMutation === 'changed' && !file.externalMutation && !discarded) {
       trackExternalChangeConflictAction(file, 'save_overwrite')
     }
     if (
@@ -152,5 +176,5 @@ export function settleEditorRecordAfterWrite(
       notifyEditorFileCacheStale(file.id, savedContent)
     }
   }
-  return moved.filter(currentView).map((file) => file.id)
+  return stale ? 'blocked-stale' : moved.filter(currentView).map((file) => file.id)
 }

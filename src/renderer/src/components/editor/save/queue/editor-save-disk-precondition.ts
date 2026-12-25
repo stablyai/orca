@@ -10,6 +10,10 @@ import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-rout
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { grantRestoredHostFile } from '../../file-ownership/restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  captureEditorViewEditGeneration,
+  type EditorDiscardGeneration
+} from '../flush/editor-discard-epoch'
 
 export { editorModelSiblingTabs }
 
@@ -170,34 +174,50 @@ export function writeEditorSave(
   return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
 }
 
-// Release both markers when the pending Keep My Edits read settles.
-const pendingBaselineRestamps = new Map<string, Promise<void>>()
-const supersededBaselineRestamps = new Set<string>()
+type PendingRestamp = {
+  read: Promise<void>
+  generation: EditorDiscardGeneration
+  finished: PromiseWithResolvers<void>
+}
 
-/** Prevent an older Keep My Edits read from restamping a newer write’s baseline. */
+const pendingBaselineRestamps = new Map<string, PendingRestamp>()
+
+function pendingRestamp(fileId: string): PendingRestamp | undefined {
+  const pending = pendingBaselineRestamps.get(fileId)
+  return pending?.generation.discarded ? undefined : pending
+}
+
+/** An explicit reload or a completed save supersedes a Keep My Edits read in flight. */
 export function noteEditorBaselineWrite(fileId: string): void {
-  if (pendingBaselineRestamps.has(fileId)) {
-    supersededBaselineRestamps.add(fileId)
+  pendingBaselineRestamps.get(fileId)?.finished.resolve()
+  pendingBaselineRestamps.delete(fileId)
+}
+
+export function isEditorBaselineRestampSuperseded(fileId: string, read: Promise<void>): boolean {
+  return pendingRestamp(fileId)?.read !== read
+}
+
+/** Saves through any view of the buffer wait for the latest Keep My Edits read. */
+export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): Promise<void> {
+  noteEditorBaselineWrite(fileId)
+  const entry = {
+    read: restamp,
+    generation: captureEditorViewEditGeneration(fileId),
+    finished: Promise.withResolvers<void>()
   }
-}
-
-export function isEditorBaselineRestampSuperseded(fileId: string): boolean {
-  return supersededBaselineRestamps.has(fileId)
-}
-
-/** Registers Keep My Edits' disk read so saves of that tab wait for its new baseline. */
-export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): void {
-  const tracked = restamp.catch(() => undefined)
-  pendingBaselineRestamps.set(fileId, tracked)
-  supersededBaselineRestamps.delete(fileId)
-  void tracked.then(() => {
-    if (pendingBaselineRestamps.get(fileId) === tracked) {
-      pendingBaselineRestamps.delete(fileId)
-      supersededBaselineRestamps.delete(fileId)
+  pendingBaselineRestamps.set(fileId, entry)
+  void restamp.then(() => {
+    if (pendingBaselineRestamps.get(fileId) === entry) {
+      noteEditorBaselineWrite(fileId)
     }
   })
+  return entry.finished.promise
 }
 
-export function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
-  return pendingBaselineRestamps.get(fileId) ?? Promise.resolve()
+export async function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
+  let pending = pendingRestamp(fileId)
+  while (pending) {
+    await pending.finished.promise
+    pending = pendingRestamp(fileId)
+  }
 }

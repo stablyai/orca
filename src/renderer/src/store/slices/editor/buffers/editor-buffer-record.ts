@@ -10,7 +10,11 @@ import type { EditorBufferKeepRequest, EditorBufferKeptRecords } from './editor-
 /** Record owns buffer state under file identity (or private tab ID); OpenFile mirrors update atomically for existing readers. */
 export type EditorBufferRecord = Pick<
   OpenFile,
-  'isDirty' | 'lastKnownDiskSignature' | 'externalMutation' | 'pendingOwnerMigration'
+  | 'isDirty'
+  | 'lastKnownDiskSignature'
+  | 'externalMutation'
+  | 'observedDiskChange'
+  | 'pendingOwnerMigration'
 >
 
 export type EditorBufferRecords = Record<string, EditorBufferRecord>
@@ -29,6 +33,7 @@ export const EDITOR_BUFFER_FIELDS = [
   'isDirty',
   'lastKnownDiskSignature',
   'externalMutation',
+  'observedDiskChange',
   'pendingOwnerMigration'
 ] as const satisfies readonly (keyof EditorBufferRecord)[]
 
@@ -37,6 +42,7 @@ export function editorBufferRecordFromFile(file: OpenFile): EditorBufferRecord {
     isDirty: file.isDirty,
     lastKnownDiskSignature: file.lastKnownDiskSignature,
     externalMutation: file.externalMutation,
+    observedDiskChange: file.observedDiskChange,
     pendingOwnerMigration: file.pendingOwnerMigration
   }
 }
