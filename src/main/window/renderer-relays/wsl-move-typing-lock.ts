@@ -29,6 +29,9 @@ export function askWindowToLockTyping(
   contents: WebContents,
   reason: WslMoveTypingLockReason
 ): Promise<WslMoveWindowSave> {
+  if (reason === 'give-back' && !contents.isDestroyed() && contents.isLoadingMainFrame()) {
+    return Promise.resolve(NOT_SAVED)
+  }
   return ask(contents, (requestId) => ({ phase: 'lock', requestId, reason }))
 }
 
