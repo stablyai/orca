@@ -773,4 +773,33 @@ describe('workspace terminal hydration active workspace selection', () => {
     expect(useAppStore.getState().activeWorktreeId).toBe(WS_2)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
   })
+
+  it('resolves a hostless paired folder from its partition server only when no local row has that id', () => {
+    stubWindowIdentity(MAIN_WINDOW_KEY, 'main')
+    const session: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      activeWorktreeId: TWIN_FOLDER_KEY,
+      activeWorkspaceKey: TWIN_FOLDER_KEY,
+      activeWorkspaceExecutionHostId: null
+    }
+    const options = {
+      additionalValidWorkspaceKeys: [TWIN_FOLDER_KEY],
+      runtimeHostIdByWorkspaceSessionKey: { [TWIN_FOLDER_KEY]: PAIRED_HOST }
+    }
+
+    useAppStore.setState({ folderWorkspaces: [] })
+    hydrateAndSync(session, unsubs, options)
+    expect(useAppStore.getState().activeWorktreeId).toBe(TWIN_FOLDER_KEY)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
+
+    resetBetweenCases(unsubs)
+
+    stubWindowIdentity(MAIN_WINDOW_KEY, 'main')
+    useAppStore.setState({
+      folderWorkspaces: [makeFolder(TWIN_FOLDER_ID, LOCAL_EXECUTION_HOST_ID)]
+    })
+    hydrateAndSync(session, unsubs, options)
+    expect(useAppStore.getState().activeWorktreeId).toBe(TWIN_FOLDER_KEY)
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBeNull()
+  })
 })
