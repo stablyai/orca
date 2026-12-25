@@ -78,22 +78,58 @@ function getBasenameStart(relativePath: string): number {
   return relativePath.lastIndexOf('/') + 1
 }
 
+type LowerCaseUnitMap = { starts: number[]; ends: number[] }
+
+// A few code points (e.g. İ) expand when lowercased; map each folded unit back to its visible character.
+function buildLowerCaseUnitMap(name: string, lower: string): LowerCaseUnitMap | null {
+  const starts: number[] = []
+  const ends: number[] = []
+  let nameIndex = 0
+  for (const char of name) {
+    const charEnd = nameIndex + char.length
+    const foldedLength = char.toLowerCase().length
+    for (let unit = 0; unit < foldedLength; unit += 1) {
+      starts.push(nameIndex)
+      ends.push(charEnd)
+    }
+    nameIndex = charEnd
+  }
+  return starts.length === lower.length ? { starts, ends } : null
+}
+
 /** Basename ranges to highlight, sorted and non-overlapping; rendered rows compute their own. */
 export function getNameMatchRanges(
   name: string,
   tokens: readonly string[]
 ): (readonly [number, number])[] {
   const lower = name.toLowerCase()
-  // Case folding that changes length would misalign ranges with the visible name.
-  if (lower.length !== name.length) {
+  const unitMap = lower.length === name.length ? null : buildLowerCaseUnitMap(name, lower)
+  // Only fold to name offsets when every folded unit maps back to the visible name.
+  if (lower.length !== name.length && unitMap === null) {
     return []
+  }
+  const toNameRange = (start: number, end: number): [number, number] | null => {
+    if (end <= start) {
+      return null
+    }
+    if (unitMap === null) {
+      return [start, end]
+    }
+    const mappedStart = unitMap.starts[start]
+    const mappedEnd = unitMap.ends[end - 1]
+    return mappedStart !== undefined && mappedEnd !== undefined && mappedEnd > mappedStart
+      ? [mappedStart, mappedEnd]
+      : null
   }
   let folded: NormalizedText | undefined
   const ranges: [number, number][] = []
   for (const token of tokens) {
     const start = lower.indexOf(token)
     if (start !== -1 && token.length > 0) {
-      ranges.push([start, start + token.length])
+      const range = toNameRange(start, start + token.length)
+      if (range) {
+        ranges.push(range)
+      }
     } else if (NON_ASCII.test(token)) {
       // Like the matcher, retry composed for decomposed (NFD) names, then map back onto `name`.
       const composed = composeQuickOpenText(token)
@@ -102,7 +138,10 @@ export function getNameMatchRanges(
       const at = folded.normalized.indexOf(composed)
       if (at !== -1) {
         const range = mapNormalizedRange(folded, at, at + composed.length)
-        ranges.push([range.start, range.end])
+        const mapped = toNameRange(range.start, range.end)
+        if (mapped) {
+          ranges.push(mapped)
+        }
       }
     }
   }

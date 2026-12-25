@@ -93,6 +93,14 @@ describe('getNameMatchRanges', () => {
     expect(getNameMatchRanges('İndex.ts', ['index'])).toEqual([])
   })
 
+  it('highlights matching tokens in a name whose lowercase expands', () => {
+    expect(getNameMatchRanges('İndex.ts', ['ts'])).toEqual([[6, 8]])
+    expect(getNameMatchRanges('İSTANBUL.md', ['tanbul', 'md'])).toEqual([
+      [2, 8],
+      [9, 11]
+    ])
+  })
+
   it('highlights the matched letters of a decomposed name from a composed query', () => {
     expect(getNameMatchRanges('Café.md'.normalize('NFD'), ['café'])).toEqual([[0, 5]])
     expect(getNameMatchRanges('새한글.md'.normalize('NFD'), ['한글'])).toEqual([[2, 8]])
