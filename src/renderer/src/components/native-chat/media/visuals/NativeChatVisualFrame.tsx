@@ -22,6 +22,7 @@ import {
   keepPreviewOpenForChatMenu
 } from '../images/native-chat-image-copy'
 import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
+import { nominateNativeChatMediaViewerOpener } from '../notes/use-native-chat-media-viewer-focus'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
 import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 
@@ -52,6 +53,33 @@ function isActiveVisualFrameGesture(frame: HTMLIFrameElement): boolean {
   return window.document.activeElement === frame && navigator.userActivation?.isActive === true
 }
 
+function readGatedVisualOpenImage(
+  data: unknown,
+  channel: string,
+  frame: HTMLIFrameElement,
+  lastImageAt: { current: number }
+): { handled: false } | { handled: true; image: { src: string; alt: string } | null } {
+  if (!isNativeChatVisualOpenImageEnvelope(data, channel)) {
+    return { handled: false }
+  }
+  const now = performance.now()
+  if (!isActiveVisualFrameGesture(frame) || now - lastImageAt.current < IMAGE_OPEN_COOLDOWN_MS) {
+    return { handled: true, image: null }
+  }
+  lastImageAt.current = now
+  return { handled: true, image: readNativeChatVisualOpenImageMessage(data, channel) }
+}
+
+function focusHostContainerAfterClose(
+  frame: HTMLIFrameElement | null,
+  container: HTMLDivElement | null
+): void {
+  if (window.document.activeElement === frame) {
+    frame?.blur()
+    container?.focus({ preventScroll: true })
+  }
+}
+
 function VisualImageZoomDialog({
   image,
   fallbackTitle,
@@ -72,7 +100,6 @@ function VisualImageZoomDialog({
         }
       }}
       src={image?.src ?? null}
-      validatedSrc={image?.src}
       imageKey={image ? String(image.key) : undefined}
       title={image?.alt || fallbackTitle}
       source={image ? { url: image.src } : {}}
@@ -100,6 +127,7 @@ export function NativeChatVisualFrame({
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
 }): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
   // Why: a frame takes the pointer stream from Orca's document, so a tab dragged over it could not drop here.
@@ -157,7 +185,7 @@ export function NativeChatVisualFrame({
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
     let lastLinkAt = -Infinity
-    let lastImageAt = -Infinity
+    const lastImageAt = { current: -Infinity }
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -184,16 +212,13 @@ export function NativeChatVisualFrame({
         return
       }
       // Gate image opens on focus, user activation, and cooldown before touching or validating `src`.
-      if (isNativeChatVisualOpenImageEnvelope(event.data, built.channel)) {
-        const now = performance.now()
-        if (!isActiveVisualFrameGesture(frame) || now - lastImageAt < IMAGE_OPEN_COOLDOWN_MS) {
-          return
-        }
-        lastImageAt = now
-        const image = readNativeChatVisualOpenImageMessage(event.data, built.channel)
-        if (image) {
+      const imageOpen = readGatedVisualOpenImage(event.data, built.channel, frame, lastImageAt)
+      if (imageOpen.handled) {
+        if (imageOpen.image) {
+          // Restore focus to the host wrapper on dismissal so dismissal's userActivation never re-arms the iframe.
+          nominateNativeChatMediaViewerOpener(containerRef.current)
           imageOpenIdRef.current += 1
-          setZoomedImage({ src: image.src, alt: image.alt, key: imageOpenIdRef.current })
+          setZoomedImage({ ...imageOpen.image, key: imageOpenIdRef.current })
         }
         return
       }
@@ -265,7 +290,7 @@ export function NativeChatVisualFrame({
 
   return (
     <>
-      <div className="w-full" style={{ height }}>
+      <div ref={containerRef} tabIndex={-1} className="w-full outline-none" style={{ height }}>
         <iframe
           key={built.channel}
           ref={frameRef}
@@ -308,8 +333,11 @@ export function NativeChatVisualFrame({
       <VisualImageZoomDialog
         image={zoomedImage}
         fallbackTitle={title}
-        opener={frameRef}
-        onClose={() => setZoomedImage(null)}
+        opener={containerRef}
+        onClose={() => {
+          setZoomedImage(null)
+          focusHostContainerAfterClose(frameRef.current, containerRef.current)
+        }}
       />
     </>
   )

@@ -2,9 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   isNativeChatVisualOpenImageEnvelope,
+  NATIVE_CHAT_VISUAL_OPEN_IMAGE_SVG_MAX_BYTES,
   NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE,
   readNativeChatVisualOpenImageMessage
 } from './native-chat-visual-open-image'
+import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-images'
 import {
   buildNativeChatVisualDocument,
   readNativeChatVisualFrameMessage
@@ -29,13 +31,108 @@ const TINY_AVIF_DATA_URI =
 const SVG_UTF8_DATA_URI =
   'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2210%22%20height%3D%2210%22%2F%3E'
 
-// Oversized or unreadable headers (rejected pre-decode, fail-closed).
 const OVERSIZED_PNG_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAnEAAAJxACAIAAAA='
 const OVERSIZED_AVIF_DATA_URI =
   'data:image/avif;base64,AAAAFGZ0eXBhdmlmAAAAAGF2aWYAAAAwbWV0YQAAAAAAAAAkaXBycAAAABxpcGNvAAAAFGlzcGUAAAAAAACcQAAAnEA='
 const OVERSIZED_AVIF_GRID_DATA_URI =
   'data:image/avif;base64,AAAAFGZ0eXBhdmlmAAAAAGF2aWYAAABEbWV0YQAAAAAAAAA4aXBycAAAADBpcGNvAAAAFGlzcGUAAAAAAAABAAAAAQAAAAAUaXNwZQAAAAAAAB9AAAAXcA=='
 const MISSING_ISPE_AVIF_DATA_URI = 'data:image/avif;base64,AAAAFGZ0eXBhdmlmAAAAAGF2aWY='
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let n = 0; n < 256; n += 1) {
+    let c = n
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[n] = c >>> 0
+  }
+  return table
+})()
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff
+  for (let i = 0; i < bytes.length; i += 1) {
+    c = CRC32_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
+  }
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, data.length)
+  for (let i = 0; i < 4; i += 1) {
+    out[4 + i] = type.charCodeAt(i)
+  }
+  out.set(data, 8)
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)))
+  return out
+}
+
+/** Build a complete, CRC-valid 1x1 RGBA PNG (`IHDR` + `IDAT` + `tEXt` + `IEND`) of exact byte size. */
+function buildCompletePngDataUri(targetBytes: number): string {
+  const signature = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const ihdr = pngChunk('IHDR', Uint8Array.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]))
+  // Stored zlib block for 1x1 RGBA pixel (filter=0, r=0, g=0, b=0, a=255) + Adler-32.
+  const idat = pngChunk(
+    'IDAT',
+    Uint8Array.from([
+      0x78, 0x01, 0x01, 0x05, 0x00, 0xfa, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x01, 0x04, 0x01, 0x00
+    ])
+  )
+  const iend = pngChunk('IEND', new Uint8Array(0))
+  const padDataLen = targetBytes - (signature.length + ihdr.length + idat.length + iend.length + 12)
+  const padData = new Uint8Array(padDataLen)
+  padData.set([0x70, 0x61, 0x64, 0x00], 0) // "pad\0"
+  padData.fill(0x61, 4)
+  const text = pngChunk('tEXt', padData)
+  const full = new Uint8Array(targetBytes)
+  let offset = 0
+  for (const part of [signature, ihdr, idat, text, iend]) {
+    full.set(part, offset)
+    offset += part.length
+  }
+  return `data:image/png;base64,${Buffer.from(full).toString('base64')}`
+}
+
+function isoBox(type: string, body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(8 + body.length)
+  const view = new DataView(out.buffer)
+  view.setUint32(0, out.length)
+  for (let i = 0; i < 4; i += 1) {
+    out[4 + i] = type.charCodeAt(i)
+  }
+  out.set(body, 8)
+  return out
+}
+
+function ispeBox(width: number, height: number): Uint8Array {
+  const body = new Uint8Array(12)
+  const view = new DataView(body.buffer)
+  view.setUint32(4, width)
+  view.setUint32(8, height)
+  return isoBox('ispe', body)
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((sum, part) => sum + part.length, 0)
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
+}
+
+function buildAvifDataUri(ipcoChildren: Uint8Array[], trailing: Uint8Array[] = []): string {
+  const ftyp = isoBox('ftyp', new TextEncoder().encode('avif\0\0\0\0avif'))
+  const ipco = isoBox('ipco', concatBytes(ipcoChildren))
+  const iprp = isoBox('iprp', ipco)
+  const meta = isoBox('meta', concatBytes([new Uint8Array(4), iprp]))
+  return `data:image/avif;base64,${Buffer.from(concatBytes([ftyp, meta, ...trailing])).toString('base64')}`
+}
 
 function extractBootstrapScript(documentHtml: string): string {
   const match = documentHtml.match(/<script(?:\s+nonce="[0-9a-f]+")?>([\s\S]*?)<\/script>/)
@@ -141,7 +238,10 @@ describe('native chat visual open-image protocol', () => {
     ).toBe(false)
   })
 
-  it('accepts supported data:image formats with valid bounds, normalizes base64, and clamps alt without splitting emoji', () => {
+  it('accepts supported formats with valid bounds, decodes mixed-percent SVGs, and bounds alt without splitting emoji', () => {
+    const mixedPercentSvg = 'data:image/svg+xml,%3Csvg width="100%" height="100%"></svg>'
+    const malformedPercentSvg = 'data:image/svg+xml,%3Csvg%20width%3D%22100%25%22%3E%ZZ%3C/svg%3E'
+    const avifWithMdat = buildAvifDataUri([ispeBox(64, 32)], [isoBox('mdat', new Uint8Array(8192))])
     const validSources = [
       [`DATA:IMAGE/PNG;BASE64, ${TINY_PNG_BASE64}\n`, TINY_PNG_DATA_URI],
       [TINY_JPEG_DATA_URI, TINY_JPEG_DATA_URI],
@@ -149,9 +249,12 @@ describe('native chat visual open-image protocol', () => {
       [TINY_GIF_DATA_URI, TINY_GIF_DATA_URI],
       [TINY_WEBP_DATA_URI, TINY_WEBP_DATA_URI],
       [TINY_AVIF_DATA_URI, TINY_AVIF_DATA_URI],
+      [avifWithMdat, avifWithMdat],
       [TINY_BMP_DATA_URI, TINY_BMP_DATA_URI],
       ['data:image/svg+xml;charset=utf-8;base64,PHN2Zy8+', 'data:image/svg+xml;base64,PHN2Zy8+'],
-      [SVG_UTF8_DATA_URI, SVG_UTF8_DATA_URI]
+      [SVG_UTF8_DATA_URI, SVG_UTF8_DATA_URI],
+      [mixedPercentSvg, mixedPercentSvg],
+      [malformedPercentSvg, malformedPercentSvg]
     ] as const
 
     for (const [input, expected] of validSources) {
@@ -186,55 +289,84 @@ describe('native chat visual open-image protocol', () => {
           channel: CHANNEL,
           type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE,
           src: TINY_PNG_DATA_URI,
-          alt: 42
+          alt: `   ${'a'.repeat(511)}🎉${'b'.repeat(50_000)}`
         },
         CHANNEL
       )
-    ).toEqual({ kind: 'open-image', src: TINY_PNG_DATA_URI, alt: '' })
+    ).toEqual({ kind: 'open-image', src: TINY_PNG_DATA_URI, alt: `${'a'.repeat(511)}🎉` })
+
+    expect(
+      readNativeChatVisualOpenImageMessage(
+        {
+          channel: CHANNEL,
+          type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE,
+          src: TINY_PNG_DATA_URI,
+          alt: 'x'.repeat(200_000)
+        },
+        CHANNEL
+      )
+    ).toEqual({ kind: 'open-image', src: TINY_PNG_DATA_URI, alt: 'x'.repeat(512) })
   })
 
-  it('enforces the exact 8 MiB raw decoded-byte limit independently of the encoded-length ceiling', () => {
-    const pngHeader1x1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ'
-    // 8 MiB (8,388,608 bytes) encodes to 11,184,812 base64 chars with 1 trailing '=' padding char.
-    const exact8MbBase64 = `${pngHeader1x1}${'A'.repeat(11_184_811 - pngHeader1x1.length)}=`
-    const exact8MbUri = `data:image/png;base64,${exact8MbBase64}`
-
+  it('enforces exact 8 MiB raw decoded bytes on complete PNGs and 1 MiB cap on SVGs', () => {
+    const exact8MbPng = buildCompletePngDataUri(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES)
     expect(
       readNativeChatVisualFrameMessage(
         {
           channel: CHANNEL,
           type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE,
-          src: exact8MbUri,
+          src: exact8MbPng,
           alt: '8MB'
         },
         CHANNEL
       )
-    ).toEqual({ kind: 'open-image', src: exact8MbUri, alt: '8MB' })
+    ).toEqual({ kind: 'open-image', src: exact8MbPng, alt: '8MB' })
 
-    // 8 MiB + 1 byte (8,388,609 decoded bytes) still fits inside the +1024 encoded-length cap, but must fail raw-byte check.
-    const oneByteOverBase64 = `${pngHeader1x1}${'A'.repeat(11_184_812 - pngHeader1x1.length)}`
+    const over8MbPng = buildCompletePngDataUri(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES + 1)
     expect(
       readNativeChatVisualFrameMessage(
-        {
-          channel: CHANNEL,
-          type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE,
-          src: `data:image/png;base64,${oneByteOverBase64}`
-        },
+        { channel: CHANNEL, type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE, src: over8MbPng },
         CHANNEL
       )
     ).toBeNull()
 
-    // Non-base64 SVG exceeding 8 MiB UTF-8 bytes must also be rejected.
-    const over8MbSvg = `data:image/svg+xml;charset=utf-8,<svg>${'a'.repeat(8 * 1024 * 1024)}</svg>`
+    const over1MbSvg = `data:image/svg+xml;charset=utf-8,<svg>${'a'.repeat(NATIVE_CHAT_VISUAL_OPEN_IMAGE_SVG_MAX_BYTES)}</svg>`
     expect(
       readNativeChatVisualFrameMessage(
-        { channel: CHANNEL, type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE, src: over8MbSvg },
+        { channel: CHANNEL, type: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE, src: over1MbSvg },
         CHANNEL
       )
     ).toBeNull()
   })
 
-  it('rejects non-data URLs, disallowed MIME types, malformed base64, unreadable headers, non-SVG payloads, and oversized PNG/AVIF dimensions', () => {
+  it('fails closed on AVIF box-budget exhaustion, truncated containers, oversized dimensions, and disallowed inputs', () => {
+    // Small ispe followed by 510 free boxes and a hidden oversized ispe exceeds the 512-box scan budget.
+    const freeBoxes = Array.from({ length: 510 }, () => isoBox('free', new Uint8Array(0)))
+    const budgetExhaustedAvif = buildAvifDataUri([
+      ispeBox(16, 16),
+      ...freeBoxes,
+      ispeBox(40_000, 40_000)
+    ])
+
+    // Truncated ipco container whose declared size exceeds available bytes after a valid small ispe.
+    const ftyp = isoBox('ftyp', new TextEncoder().encode('avif\0\0\0\0avif'))
+    const truncatedIpco = new Uint8Array(36)
+    const truncView = new DataView(truncatedIpco.buffer)
+    truncView.setUint32(0, 200)
+    truncatedIpco.set(new TextEncoder().encode('ipco'), 4)
+    truncatedIpco.set(ispeBox(16, 16), 8)
+    const truncatedAvif = `data:image/avif;base64,${Buffer.from(
+      concatBytes([
+        ftyp,
+        isoBox('meta', concatBytes([new Uint8Array(4), isoBox('iprp', truncatedIpco)]))
+      ])
+    ).toString('base64')}`
+
+    // Top-level ispe outside meta/iprp/ipco must not satisfy AVIF validation.
+    const strayIspeAvif = `data:image/avif;base64,${Buffer.from(
+      concatBytes([ftyp, ispeBox(16, 16)])
+    ).toString('base64')}`
+
     const rejected = [
       'https://cdn.jsdelivr.net/gh/example/logo.png',
       'http://127.0.0.1:8080/secret.png',
@@ -252,10 +384,15 @@ describe('native chat visual open-image protocol', () => {
       'data:image/svg+xml;charset=utf-8,   ',
       'data:image/svg+xml;charset=utf-8,<html><script>alert(1)</script></html>',
       'data:image/svg+xml;base64,PGh0bWw+PC9odG1sPg==',
+      'data:image/svg+xml;charset=utf-8,<svg width="40000" height="40000"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="1000in" height="1000in"></svg>',
       OVERSIZED_PNG_DATA_URI,
       OVERSIZED_AVIF_DATA_URI,
       OVERSIZED_AVIF_GRID_DATA_URI,
-      MISSING_ISPE_AVIF_DATA_URI
+      MISSING_ISPE_AVIF_DATA_URI,
+      budgetExhaustedAvif,
+      truncatedAvif,
+      strayIspeAvif
     ]
 
     for (const src of rejected) {
@@ -295,7 +432,7 @@ describe('native chat visual open-image protocol', () => {
     }
   })
 
-  it('forwards trusted primary clicks after propagation, respects later document/window preventDefault, preserves surrogate pairs, and ignores exclusions', () => {
+  it('defers clicks past propagation, respects later preventDefault and src swaps, preserves surrogate pairs, and ignores exclusions', () => {
     vi.useFakeTimers()
     const boundaryAlt = `${'a'.repeat(511)}🎉`
     const overflowAlt = `${'a'.repeat(512)}🎉`
@@ -306,6 +443,7 @@ describe('native chat visual open-image protocol', () => {
         `<img id="surrogate-cut" src="${TINY_PNG_DATA_URI}" alt="${overflowAlt}">`,
         `<img id="doc-cancelled" src="${TINY_PNG_DATA_URI}" alt="Doc cancelled">`,
         `<img id="win-cancelled" src="${TINY_PNG_DATA_URI}" alt="Win cancelled">`,
+        `<img id="src-swapped" src="${TINY_PNG_DATA_URI}" alt="Swapped">`,
         `<a href="https://example.com"><img id="in-link" src="${TINY_PNG_DATA_URI}"></a>`,
         `<button type="button"><img id="in-button" src="${TINY_PNG_DATA_URI}"></button>`,
         `<label><img id="in-label" src="${TINY_PNG_DATA_URI}"></label>`,
@@ -324,13 +462,15 @@ describe('native chat visual open-image protocol', () => {
       if (event.target === document.getElementById('doc-cancelled')) {
         event.preventDefault()
       }
+      if (event.target === document.getElementById('src-swapped')) {
+        document.getElementById('src-swapped')?.setAttribute('src', TINY_JPEG_DATA_URI)
+      }
     }
     const onLateWinClick = (event: Event): void => {
       if (event.target === document.getElementById('win-cancelled')) {
         event.preventDefault()
       }
     }
-    // Registered AFTER bootstrap to mirror visual-authored scripts.
     document.addEventListener('click', onLateDocClick)
     window.addEventListener('click', onLateWinClick)
     try {
@@ -339,9 +479,9 @@ describe('native chat visual open-image protocol', () => {
       dispatchClick(document.getElementById('surrogate-cut')!)
       dispatchClick(document.getElementById('in-details')!)
 
-      // Later document/window listeners calling preventDefault must suppress open-image.
       dispatchClick(document.getElementById('doc-cancelled')!)
       dispatchClick(document.getElementById('win-cancelled')!)
+      dispatchClick(document.getElementById('src-swapped')!)
 
       for (const id of [
         'in-link',

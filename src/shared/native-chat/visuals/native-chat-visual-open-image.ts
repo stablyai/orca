@@ -1,8 +1,5 @@
 import { decodeBase64Prefix } from '../../file-preview/raster-image-base64-preview'
-import {
-  hasSvgRootElement,
-  hasValidVisualRasterDimensions
-} from './native-chat-visual-image-bounds'
+import { hasValidSvgRoot, hasValidVisualRasterDimensions } from './native-chat-visual-image-bounds'
 import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-images'
 
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'
@@ -11,10 +8,14 @@ export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_MAX_SRC_LENGTH =
   Math.ceil(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES / 3) * 4 + 1024
 
+// Cap inline SVG payloads tighter than 8 MiB raster bitmaps to bound XML/filter rendering cost.
+export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SVG_MAX_BYTES = 1024 * 1024
+
 // Safe ceiling for frame-generated blob: re-encodes so decoded bytes stay strictly <= 8 MiB.
 const BLOB_REENCODE_MAX_SRC_LENGTH = Math.floor(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES / 3) * 4
 
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_MAX_ALT_LENGTH = 512
+const MAX_ALT_LEADING_WHITESPACE = 1024
 
 const BLOB_CANVAS_MAX_SIDE = 16_384
 const BLOB_CANVAS_MAX_PIXELS = 32 * 1024 * 1024
@@ -40,6 +41,7 @@ const RASTER_IMAGE_MIME_TYPES = new Set([
 
 const DATA_IMAGE_URI = /^data:(image\/[a-z0-9.+-]+)((?:;[a-z0-9.+-]+(?:=[^;,\s]+)?)*),([\s\S]+)$/i
 const BASE64_BODY = /^[A-Za-z0-9+/]+={0,2}$/
+const PERCENT_ESCAPE_RUN = /(?:%[0-9a-fA-F]{2})+/g
 
 export type NativeChatVisualOpenImageMessage = {
   kind: 'open-image'
@@ -47,16 +49,24 @@ export type NativeChatVisualOpenImageMessage = {
   alt: string
 }
 
+/** O(MAX_ALT) code-point-safe truncation without allocating on unbounded untrusted strings. */
 function clampAlt(value: unknown): string {
   if (typeof value !== 'string') {
     return ''
   }
-  const trimmed = value.trim()
-  if (trimmed.length <= NATIVE_CHAT_VISUAL_OPEN_IMAGE_MAX_ALT_LENGTH) {
-    return trimmed
+  let start = 0
+  const maxStart = Math.min(value.length, MAX_ALT_LEADING_WHITESPACE)
+  while (start < maxStart && /\s/.test(value.charAt(start))) {
+    start += 1
   }
-  // Slice by code point so surrogate pairs are never split.
-  return Array.from(trimmed).slice(0, NATIVE_CHAT_VISUAL_OPEN_IMAGE_MAX_ALT_LENGTH).join('')
+  let end = start
+  let codePoints = 0
+  while (end < value.length && codePoints < NATIVE_CHAT_VISUAL_OPEN_IMAGE_MAX_ALT_LENGTH) {
+    const cp = value.codePointAt(end)!
+    end += cp > 0xffff ? 2 : 1
+    codePoints += 1
+  }
+  return value.slice(start, end).trim()
 }
 
 function decodedBase64Bytes(cleaned: string): number {
@@ -64,46 +74,58 @@ function decodedBase64Bytes(cleaned: string): number {
   return Math.floor((cleaned.length * 3) / 4) - padding
 }
 
-function parseValidatedBase64(payload: string): string | null {
+function parseValidatedBase64(
+  payload: string,
+  maxBytes: number
+): { cleaned: string; decodedBytes: number } | null {
   const cleaned = payload.replace(/\s/g, '')
   if (!cleaned || cleaned.length % 4 === 1 || !BASE64_BODY.test(cleaned)) {
     return null
   }
   const decodedBytes = decodedBase64Bytes(cleaned)
-  if (decodedBytes <= 0 || decodedBytes > NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES) {
+  if (decodedBytes <= 0 || decodedBytes > maxBytes) {
     return null
   }
-  return cleaned
+  return { cleaned, decodedBytes }
+}
+
+/** Decode valid `%XX` UTF-8 escapes while leaving literal `%` characters (like `width="100%"`) intact. */
+function decodePercentForgiving(payload: string): string {
+  return payload.replace(PERCENT_ESCAPE_RUN, (run) => {
+    try {
+      return decodeURIComponent(run)
+    } catch {
+      const bytes = new Uint8Array(run.length / 3)
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Number.parseInt(run.slice(i * 3 + 1, i * 3 + 3), 16)
+      }
+      return new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    }
+  })
 }
 
 function validateSvgDataUri(src: string, payload: string, isBase64: boolean): string | null {
   if (isBase64) {
-    const cleaned = parseValidatedBase64(payload)
-    if (!cleaned) {
+    const parsed = parseValidatedBase64(payload, NATIVE_CHAT_VISUAL_OPEN_IMAGE_SVG_MAX_BYTES)
+    if (!parsed) {
       return null
     }
-    const prefix = decodeBase64Prefix(cleaned, 4096)
+    const prefix = decodeBase64Prefix(parsed.cleaned, 4096)
     if (!prefix) {
       return null
     }
     const head = new TextDecoder('utf-8', { fatal: false }).decode(prefix)
-    return hasSvgRootElement(head) ? `data:image/svg+xml;base64,${cleaned}` : null
+    return hasValidSvgRoot(head) ? `data:image/svg+xml;base64,${parsed.cleaned}` : null
   }
-  const trimmed = payload.trim()
-  if (!trimmed) {
+  if (!payload.trim() || payload.length > NATIVE_CHAT_VISUAL_OPEN_IMAGE_SVG_MAX_BYTES * 3) {
     return null
   }
-  let decoded = payload
-  try {
-    decoded = decodeURIComponent(payload)
-  } catch {
-    // Allow raw UTF-8 SVG payloads without percent encoding.
-  }
+  const decoded = decodePercentForgiving(payload)
   const decodedBytes = new TextEncoder().encode(decoded).byteLength
-  if (decodedBytes <= 0 || decodedBytes > NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES) {
+  if (decodedBytes <= 0 || decodedBytes > NATIVE_CHAT_VISUAL_OPEN_IMAGE_SVG_MAX_BYTES) {
     return null
   }
-  return hasSvgRootElement(decoded) ? src : null
+  return hasValidSvgRoot(decoded) ? src : null
 }
 
 /** O(1) envelope check so the host can gate focus, activation, and cooldown before touching `src`. */
@@ -144,11 +166,11 @@ export function validateNativeChatVisualOpenImageSrc(src: unknown): string | nul
   if (!RASTER_IMAGE_MIME_TYPES.has(mimeType) || !isBase64) {
     return null
   }
-  const cleaned = parseValidatedBase64(payload)
-  if (!cleaned || !hasValidVisualRasterDimensions(cleaned, mimeType)) {
+  const parsed = parseValidatedBase64(payload, NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES)
+  if (!parsed || !hasValidVisualRasterDimensions(parsed.cleaned, mimeType, parsed.decodedBytes)) {
     return null
   }
-  return `data:${mimeType};base64,${cleaned}`
+  return `data:${mimeType};base64,${parsed.cleaned}`
 }
 
 /** Validate an `orca-visual-open-image` frame message on `channel`, or null for anything else. */
@@ -243,8 +265,12 @@ document.addEventListener('click', function (event) {
   while (node && node.nodeType !== 1) node = node.parentNode
   if (!node || node.tagName !== 'IMG') return
   if (node.closest && node.closest(IMG.interactive)) return
+  var initialSrc = (node.currentSrc || node.getAttribute('src') || '').trim()
+  if (!/^(?:data:image\\/|blob:)/i.test(initialSrc)) return
   setTimeout(function () {
     if (event.defaultPrevented || !node.isConnected) return
+    var currentSrc = (node.currentSrc || node.getAttribute('src') || '').trim()
+    if (currentSrc !== initialSrc) return
     var src = resolveVisualImageDataUrl(node)
     if (!src || src.length > IMG.maxSrc) return
     var alt = typeof node.alt === 'string' ? truncateCodePoints(node.alt.trim(), IMG.maxAlt) : ''
