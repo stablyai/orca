@@ -105,7 +105,7 @@ export type TerminalCreateOptions = {
    *  restore, a lost pane's recovery, or a paired window mounting its panes. */
   reopensPane?: true
   /** The pane shows its own start, so no caller times out while it waits for a slow WSL start. */
-  waitsForSlowWsl?: boolean
+  waitsForSlowWsl?: true
   /** Refuse, rather than attach, when `tabId`/`leafId` name a pane whose PTY is already live. */
   requireFreshPane?: boolean
   sessionId?: string

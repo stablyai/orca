@@ -12,7 +12,7 @@ import {
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { hasRecordedLegacyWslCodexPane } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { WslSlowStartWait } from '../../../wsl/execution/wsl-slow-start-wait'
-import type { LoginRead } from '../../legacy-wsl-auth-drain/slow-start-launch-login'
+import type { CodexHomeLogin } from '../../legacy-wsl-auth-drain/older-codex-login'
 import type { LegacyWslRuntimeAuthDestination } from '../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain'
 import type { WslCodexAuthRead } from './wsl-codex-auth-batch-reader'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
@@ -147,11 +147,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
           },
           {
             throwOnFailure: options.throwOnFailure,
-            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.slowWslStartPaneKey),
-            launchHome: () => {
-              const home = this.getWslCodexHomePathForSelection(target)
-              return home?.startsWith('/') ? home : parseWslUncPath(home ?? '')?.linuxPath
-            }
+            slowStartWaiter: slowWslStartWaiterForPane(this.store, options.slowWslStartPaneKey)
           }
         )
     )
@@ -161,7 +157,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     distro: string,
     runtimeAuthContents: string,
     slowStart: WslSlowStartWait | undefined,
-    loginReads: LoginRead[]
+    homeLogins: CodexHomeLogin[]
   ): Promise<LegacyWslRuntimeAuthDestination | null> {
     const accountHomes = this.store.getSettings().codexManagedAccounts.flatMap((account) => {
       const wslHome = getWslManagedHomeIdentity(account)
@@ -183,7 +179,7 @@ export abstract class CodexRuntimeHomeWsl extends CodexRuntimeHomeState {
     } catch {
       reads = linuxPaths.map(() => ({ kind: 'unreadable' }))
     }
-    loginReads.push(...reads.map((read, index) => ({ linuxPath: linuxPaths[index]!, read })))
+    homeLogins.push(...reads.map((read, index) => ({ linuxPath: linuxPaths[index]!, read })))
     if (slowStart && reads.some(({ kind }) => kind === 'unreadable')) {
       throw new Error('Legacy WSL auth drain could not read the current Codex login')
     }

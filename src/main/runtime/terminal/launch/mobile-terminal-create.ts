@@ -92,8 +92,6 @@ export type OwnedMobileTerminalCreateOptions = {
   refuseSleptWorktree?: boolean
   resumesSleepingRecord?: true
   reopensPane?: true
-  /** With `reopensPane`: takes over from a running terminal, whose waiting views stop after 30 s. */
-  replacesPane?: true
   historySeed?: PtyHistorySeed
   manualStart?: Pick<TerminalCreateOptions, 'assertManualResume' | 'onPtySpawnCommitted'>
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */

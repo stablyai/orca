@@ -99,9 +99,8 @@ export async function runWslStep({
   }
   const controller = new AbortController()
   const limitAt = performance.now() + step.timeoutMs
-  let startedAt: number | null = null
+  let started = false
   let timedOut = false
-  let pastLimit = false
   let head = ''
   const expire = (): void => {
     timedOut = true
@@ -109,16 +108,14 @@ export async function runWslStep({
   }
   const extraStartMs = Math.max(0, START_LIMIT_MS - step.timeoutMs)
   const atLimit = (): void => {
-    const startedInTime = !pastLimit && startedAt !== null && startedAt <= limitAt
-    if (startedInTime || !wait.outwait()) {
+    if (started || !wait.outwait()) {
       return expire()
     }
-    pastLimit = true
-    timer = setTimeout(expire, startedAt === null ? extraStartMs : step.timeoutMs)
+    timer = setTimeout(expire, extraStartMs)
   }
   let timer = setTimeout(atLimit, step.timeoutMs)
   wait.onAbandoned = () => {
-    if (wait.slow && startedAt === null) {
+    if (wait.slow && !started) {
       wait.gaveUp = true
       expire()
     }
@@ -131,18 +128,21 @@ export async function runWslStep({
       timeoutMs: 2 * step.timeoutMs + extraStartMs + 5_000,
       signal: controller.signal,
       onStderr: (chunk) => {
-        if (startedAt !== null || timedOut) {
+        if (started || timedOut) {
           return
         }
         head += chunk.toString()
         if (!head.includes(STARTED_LINE)) {
           return
         }
-        startedAt = performance.now()
-        // Not only from the timer: a busy event loop can deliver this line first.
-        if (pastLimit || startedAt > limitAt) {
+        started = true
+        // A busy event loop can deliver a late line before the limit's own timer.
+        if (performance.now() > limitAt && !wait.outwait()) {
+          return expire()
+        }
+        if (wait.slow) {
           clearTimeout(timer)
-          atLimit()
+          timer = setTimeout(expire, step.timeoutMs)
         }
       }
     })

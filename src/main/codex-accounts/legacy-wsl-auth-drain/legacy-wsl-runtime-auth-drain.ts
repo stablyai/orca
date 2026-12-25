@@ -15,12 +15,11 @@ import {
   INSPECT_LEGACY_AUTH_SCRIPT
 } from './legacy-wsl-runtime-auth-drain-scripts'
 import {
-  checkSlowLaunches,
   followDrain,
   LegacyWslAuthInspectUnavailableError,
   type DrainStartOptions
 } from './legacy-wsl-auth-drain-follow'
-import type { LoginRead } from './slow-start-launch-login'
+import { leavesOlderCodexLogin, type CodexHomeLogin } from './older-codex-login'
 import { FINALIZE_ABSENT_AUTH_SCRIPT } from './legacy-wsl-runtime-auth-finalize-script'
 import {
   LEGACY_HOME_ABSENT_EXIT,
@@ -48,8 +47,8 @@ type LegacyWslRuntimeAuthDrainOptions = {
   resolveDestination: (
     runtimeAuthContents: string,
     slowStart: WslSlowStartWait | undefined,
-    /** Filled with every home's login as read, so a slow launch can check its own. */
-    reads: LoginRead[]
+    /** Filled with every home's login as read. */
+    homes: CodexHomeLogin[]
   ) => LegacyWslRuntimeAuthDestination | null | Promise<LegacyWslRuntimeAuthDestination | null>
 }
 
@@ -175,10 +174,16 @@ export async function drainLegacyWslRuntimeAuth(
     note('deferred')
     return 'pending'
   }
-  const reads: LoginRead[] = []
-  const destination = await options.resolveDestination(inspected.authContents, slowStart, reads)
-  if (slowStart) {
-    checkSlowLaunches(slowStart, inspected.authContents, destination?.linuxHomePath, reads)
+  const homes: CodexHomeLogin[] = []
+  const destination = await options.resolveDestination(inspected.authContents, slowStart, homes)
+  if (
+    slowStart &&
+    leavesOlderCodexLogin(inspected.authContents, destination?.linuxHomePath, homes)
+  ) {
+    // Before anything moves, so a retry finds the same logins and is held to them again.
+    throw new Error(
+      'Another Codex home in WSL has an older copy of your login. Try again when WSL responds faster.'
+    )
   }
   if (!destination) {
     note('deferred')
@@ -217,11 +222,12 @@ export async function drainLegacyWslRuntimeAuth(
   try {
     assertSuccessfulDrainStep('apply', result)
   } catch (error) {
-    if (slowStart?.abandoned) {
+    if (slowStart && (slowStart.abandoned || result.timedOut)) {
+      // The next inspect recovers it; waiting for another slow start here gains nothing.
       throw error
     }
     // A marker found on recovery means the apply finished despite its exit; a throw notes failed.
-    const recovered = await recoverAfterFailedApply(options.distro, paths)
+    const recovered = await recoverAfterFailedApply(options.distro, paths, slowStart)
     note(recovered === 'complete' ? 'drained' : 'failed')
     if (slowStart && recovered !== 'complete') {
       throw error
@@ -237,7 +243,8 @@ export async function drainLegacyWslRuntimeAuth(
 
 async function recoverAfterFailedApply(
   distro: string,
-  paths: ReturnType<typeof resolveLegacyRuntimePaths>
+  paths: ReturnType<typeof resolveLegacyRuntimePaths>,
+  slowStart: WslSlowStartWait | undefined
 ): Promise<'complete' | 'pending'> {
   const recovery = await runWslStep({
     distro,
@@ -245,7 +252,7 @@ async function recoverAfterFailedApply(
     args: [paths.runtimeHome, paths.activeHome, paths.marker],
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024,
-    wait: undefined
+    wait: slowStart
   })
   if (recovery.code === MARKER_PRESENT_EXIT) {
     return 'complete'

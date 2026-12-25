@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest'
+import { leavesOlderCodexLogin } from './older-codex-login'
+
+const login = (accountId: string, expiresAt?: number): string =>
+  JSON.stringify({
+    tokens: {
+      account_id: accountId,
+      access_token: 'fake',
+      refresh_token: 'fake',
+      id_token: 'fake',
+      expires_at: expiresAt
+    }
+  })
+const home = (linuxPath: string, contents: string) => ({
+  linuxPath,
+  read: { kind: 'present' as const, contents }
+})
+
+it('finds an older or incomparable copy of the old login in any home the drain does not update', () => {
+  const leaves = (contents: string, updatedHome?: string): boolean =>
+    leavesOlderCodexLogin(login('a', 200), updatedHome, [
+      home('/system', contents),
+      home('/other', login('b', 100))
+    ])
+  expect(leaves(login('a', 100))).toBe(true)
+  expect(leaves(login('a', 100), '/other')).toBe(true)
+  expect(leaves(login('a'), '/system')).toBe(true)
+  expect(leaves(login('a', 100), '/system')).toBe(false)
+  expect(leaves(login('a', 300))).toBe(false)
+  expect(leaves(JSON.stringify({ OPENAI_API_KEY: 'fake' }))).toBe(false)
+})
