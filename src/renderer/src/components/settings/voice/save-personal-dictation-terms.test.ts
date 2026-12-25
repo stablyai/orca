@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { DictationTerm } from '../../../../../shared/speech/dictation/dictation-dictionary'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
 import { useAppStore } from '@/store/index'
 import { savePersonalDictationTerms } from './save-personal-dictation-terms'
 
@@ -54,4 +54,25 @@ it('keeps a word whose save is still running when a list is imported', async () 
     { term: 'Expo' },
     { term: 'Terraform' }
   ])
+})
+
+it('refuses an import that an earlier running save left no room for', async () => {
+  const settings = getDefaultSettings('/Users/test')
+  const nearlyFull = Array.from({ length: 499 }, (_, index) => ({ term: `stored${index}` }))
+  let stored: GlobalSettings = {
+    ...settings,
+    voice: { ...settings.voice!, dictationTerms: nearlyFull }
+  }
+  const write = async (updates: Partial<GlobalSettings>) => {
+    stored = { ...stored, ...updates }
+    return stored
+  }
+  vi.stubGlobal('window', { api: { settings: { set: write } } })
+  useAppStore.setState({ settings: stored })
+
+  const add = savePersonalDictationTerms((current) => [...current, { term: 'Expo' }])
+  const imported = savePersonalDictationTerms((current) => [...current, { term: 'Terraform' }])
+
+  expect(await Promise.all([add, imported])).toEqual([true, false])
+  expect(stored.voice?.dictationTerms).toEqual([...nearlyFull, { term: 'Expo' }])
 })

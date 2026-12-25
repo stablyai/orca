@@ -126,6 +126,34 @@ describe('previewDictationImport', () => {
     })
   })
 
+  it.each([
+    ['cells copied from a spreadsheet', 'kubernetis\tKubernetes\nterra form\t Terraform'],
+    ['a semicolon CSV', 'kubernetis;Kubernetes\n"terra form";"Terraform"']
+  ])('reads two columns as corrections in %s', (_name, text) => {
+    expect(previewDictationImport(text).terms).toEqual([
+      { term: 'Kubernetes', heardAs: 'kubernetis' },
+      { term: 'Terraform', heardAs: 'terra form' }
+    ])
+  })
+
+  it('counts an arrow with one side missing as invalid', () => {
+    expect(previewDictationImport('foo → \nbar →\n → baz\nterra form → Terraform')).toEqual({
+      terms: [{ term: 'Terraform', heardAs: 'terra form' }],
+      duplicates: 0,
+      invalid: 3,
+      overCapacity: 0
+    })
+    expect(previewDictationImport('foo →\nfoo→')).toMatchObject({ terms: [], invalid: 2 })
+  })
+
+  // The preview runs on every keystroke; matching this run of spaces with a backtracking regex hangs the test.
+  it('rejects a word with a very long run of spaces without hanging', () => {
+    expect(previewDictationImport(`A${' '.repeat(400_000)}B`)).toMatchObject({
+      terms: [],
+      invalid: 1
+    })
+  })
+
   it('gives the place of a removed entry to the next one over the limit', () => {
     const full = Array.from({ length: MAX_DICTATION_TERMS - 1 }, (_, index) => ({
       term: `stored${index}`
@@ -144,7 +172,7 @@ describe('previewDictationImport', () => {
     ['a quote inside a word', '6" bolt\nOrca', ['6" bolt', 'Orca']],
     ['an unclosed quote', '"Orca\nExpo', ['"Orca', 'Expo']],
     ['text after a closing quote', '"Big" Orca\nExpo', ['"Big" Orca', 'Expo']],
-    ['an escaped quote in a CSV field', '"6"" bolt";Orca', ['6" bolt', 'Orca']]
+    ['an escaped quote in a CSV field', '"6"" bolt"; Orca', ['6" bolt', 'Orca']]
   ])('keeps %s', (_name, text, expected) => {
     expect(previewDictationImport(text).terms.map((entry) => entry.term)).toEqual(expected)
   })
