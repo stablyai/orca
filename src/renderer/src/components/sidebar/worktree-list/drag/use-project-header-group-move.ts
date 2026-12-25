@@ -11,7 +11,7 @@ import {
   getHostSectionIdByRowIndex,
   getProjectGroupAncestorsByRowIndex
 } from './project-group-drop-target'
-import type { ProjectHeaderGroupMove } from './project-header-group-move'
+import { getProjectHeaderTwins, type ProjectHeaderGroupMove } from './project-header-group-move'
 
 /** The same rule the store's moveProjectToGroup applies, so a drop is offered only where it saves. */
 export function canProjectJoinGroup(
@@ -56,13 +56,24 @@ export function useProjectHeaderGroupMove(
       rows: renderRows,
       ...rowIndexes,
       sidebarRepoHeaderIdsByBucket,
-      canDropInto: (repo, groupId) =>
-        canProjectJoinGroup(useAppStore.getState().projectGroups, repo, groupId),
-      onCommitUngroup: (repo, rootOrder) => {
+      canDropInto: (repo, groupId) => {
+        const { repos, projectGroups } = useAppStore.getState()
+        return getProjectHeaderTwins(repos, repo).every((twin) =>
+          canProjectJoinGroup(projectGroups, twin, groupId)
+        )
+      },
+      onCommitUngroup: (projects, rootOrder) => {
         onScrollIntent()
-        void appStoreActions.moveProjectToGroup(repo, null).then((moved) => {
-          if (moved && rootOrder) {
-            onCommitRootProjectOrder(rootOrder.visibleKeys, `repo:${repo.id}`, rootOrder.dropIndex)
+        void Promise.all(
+          projects.map((project) => appStoreActions.moveProjectToGroup(project, null))
+        ).then((moved) => {
+          const projectId = projects[0]?.id
+          if (projectId && rootOrder && moved.every(Boolean)) {
+            onCommitRootProjectOrder(
+              rootOrder.visibleKeys,
+              `repo:${projectId}`,
+              rootOrder.dropIndex
+            )
           }
         })
       }

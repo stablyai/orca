@@ -24,7 +24,7 @@ export type ProjectHeaderGroupMove = {
   sidebarRepoHeaderIdsByBucket: ReadonlyMap<string, readonly string[]>
   canDropInto: (repo: Repo, groupId: string) => boolean
   onCommitUngroup: (
-    repo: Repo,
+    projects: readonly Repo[],
     rootOrder: { visibleKeys: string[]; dropIndex: number } | null
   ) => void
 }
@@ -37,6 +37,14 @@ export type ProjectHeaderDrop =
 export type ProjectHeaderDropResult = {
   drop: ProjectHeaderDrop | null
   dropIndicatorY: number | null
+}
+
+/** Every host's registration a project header stands for; a group move takes them together. */
+export function getProjectHeaderTwins(repos: readonly Repo[], repo: Repo): Repo[] {
+  const groupId = repo.projectGroupId ?? null
+  return repos.filter(
+    (candidate) => candidate.id === repo.id && (candidate.projectGroupId ?? null) === groupId
+  )
 }
 
 export const NO_PROJECT_HEADER_DROP: ProjectHeaderDropResult = { drop: null, dropIndicatorY: null }
@@ -177,9 +185,11 @@ export function commitProjectHeaderGroupMove(args: {
   ) {
     return
   }
+  // Why: like a reorder, a merged multi-host header moves every twin so it cannot split.
+  const twins = getProjectHeaderTwins(args.liveRepos, draggedRepo)
   if (drop.kind === 'to-root') {
     args.groupMove.onCommitUngroup(
-      draggedRepo,
+      twins,
       drop.rootKeys && drop.dropIndex !== null
         ? getRootOrderDropForUngroupedEntry({
             rootKeys: drop.rootKeys,
@@ -209,5 +219,7 @@ export function commitProjectHeaderGroupMove(args: {
             dropIndex: drop.dropIndex,
             repoOrderRankById
           })
-  args.onCommitProjectGroupOrder(draggedRepo, drop.groupId, order)
+  for (const twin of twins) {
+    args.onCommitProjectGroupOrder(twin, drop.groupId, order)
+  }
 }
