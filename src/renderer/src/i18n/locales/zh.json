@@ -69,6 +69,27 @@
       "privacySecurity": "隐私与安全",
       "usageAccounts": "用量与账户"
     },
+    "sidebarSections": {
+      "title": "侧边栏分区",
+      "hide": "隐藏此分区",
+      "customize": "自定义侧边栏",
+      "open": "侧边栏设置",
+      "intro": {
+        "title": "让侧边栏更合你心意",
+        "body": "只显示你使用的分区：项目、Bots 或新的对话视图",
+        "notNow": "暂不",
+        "preview": "试一试",
+        "previewTitle": "选择你的分区",
+        "previewBody": "切换开关时侧边栏会实时更新。返回即可撤销更改",
+        "failed": "无法保存侧边栏设置。请重试",
+        "laterTitle": "侧边栏保持不变",
+        "laterDescription": "你可以随时在“设置 › 外观”中显示或隐藏分区",
+        "keptTitle": "侧边栏分区已保存",
+        "keptDescription": "你可以随时在“设置 › 外观”中更改"
+      },
+      "description": "至少保留一个分区可见",
+      "botsUnavailable": "Bots 已关闭"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",
@@ -5745,8 +5766,6 @@
             "8c17d6786d": "关闭窗格",
             "copyTerminalId": "复制终端 ID",
             "2cf85a6a55": "复制窗格 ID",
-            "39809d152f": "设置标题...",
-            "clearPaneTitle": "清除窗格标题",
             "06c2b0f043": "均衡窗格大小",
             "98bccf4fa2": "向下拆分终端",
             "20e565d865": "向右拆分终端",
@@ -26091,6 +26110,8 @@
       "previewUnavailable": "暂无预览——请打开工作区查看此智能体"
     },
     "close": "关闭仪表板",
+    "overWorkspace": "显示在工作区上方",
+    "escClose": "关闭",
     "settingsTooltip": "看板设置",
     "filters": {
       "remove": "移除 {{label}} 筛选条件",
@@ -26885,6 +26906,7 @@
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
       "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
+      "projectsHidden": "显示“项目”以显示此工作区",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
@@ -27179,7 +27201,8 @@
     "workspaceDelete": {
       "startFailed": "无法开始删除",
       "startFailedDetail": "未删除任何内容。请重试"
-    }
+    },
+    "workspaceChangeNotSaved": "无法保存更改。请重试"
   },
   "editor": {
     "richMarkdown": {
@@ -29567,6 +29590,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "文件夹",
     "table": {
       "lastActive": "最近活动",
       "actions": "操作"
@@ -29605,7 +29629,8 @@
       "folderDetailsUnavailable": "历史扫描不会保存文件夹详情，请刷新以查看此工作区"
     },
     "status": {
-      "notManaged": "非受管"
+      "notManaged": "非受管",
+      "keepFolder": "保留：文件夹"
     },
     "scan": {
       "moreErrors": "还有 {{value0}} 个扫描错误"
@@ -29625,6 +29650,7 @@
     "delete": {
       "pending": "正在删除",
       "main": "主工作树受保护",
+      "folder": "文件夹项目受保护",
       "unmanaged": "此工作区已不再由 Orca 管理",
       "unavailable": "此工作区受保护或不可用"
     },
@@ -36456,6 +36482,9 @@
     "turnOff": "关闭",
     "gotIt": "知道了"
   },
+  "links": {
+    "openRequestFailed": "Orca 无法打开该链接。请重试"
+  },
   "repoClone": {
     "guidance": {
       "runsOnTargetHost": "克隆在存放仓库的目标机器上以非交互模式（BatchMode=yes）运行，使用目标机器上的 SSH 密钥和代理，而非本机的密钥和代理。",
@@ -36463,5 +36492,9 @@
       "untrustedHostKey": "目标机器尚未信任此主机密钥。请从目标机器的 shell 连接一次，将密钥记录到该机器的 known_hosts 中。",
       "httpsSignIn": "此克隆无法提示你登录，因此 Git 需要在执行克隆的机器上保存此主机的凭据（对于 GitHub，请先用 gh auth login 登录，再运行 gh auth setup-git）。若已保存多个账户，请在 URL 中指定要使用的账户：https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} 已重置为默认值",
+    "undo": "撤销"
   }
 }
