@@ -35,6 +35,8 @@ export type AgentJournalTurnLifecycle = {
   /** On a turn a conversation command opened: the provider turn that carried out the command,
    *  once the provider opened one. Nothing else re-derives it after the command settles. */
   providerTurnId?: string
+  /** Helpers announced on this turn. An empty array means reread their spawns on the next rebuild. */
+  codexSpawnedHelpers?: { id: string; label: string | null }[]
   /** Root turn whose background task notification opened this turn; chained notifications keep the root. */
   originTurnItemId?: string
 }
