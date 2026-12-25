@@ -89,7 +89,8 @@ function registerHandlers(store: Store): void {
     store,
     {
       enqueueRepositoryMetadata: () => undefined,
-      resolveRepositoryMetadata: async () => false
+      resolveRepositoryMetadata: async () => false,
+      proveOriginIsNotFork: async () => false
     },
     ipcMain
   )
