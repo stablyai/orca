@@ -41,7 +41,8 @@ export function FallbackAgentListEditor({
   disabled = false,
   skipped,
   label,
-  catalogTarget
+  catalogTarget,
+  hidden = 0
 }: {
   value: readonly FallbackAgentEntry[]
   onChange: (next: FallbackAgentEntry[]) => void
@@ -51,12 +52,14 @@ export function FallbackAgentListEditor({
   label: string
   /** The host that runs the list, whose listed models each row offers; null keeps the catalog's. */
   catalogTarget: RuntimeClientTarget | null
+  /** Saved entries the list does not show but still count toward the cap. */
+  hidden?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLOListElement>(null)
   const addRef = useRef<HTMLButtonElement>(null)
   const focusAfter = useRef<Focus>(null)
-  const addable = addableFallbackAgents(value)
+  const addable = addableFallbackAgents(value, hidden)
 
   // A moved or re-picked row's control keeps focus; a removed row hands it to the Add button.
   useEffect(() => {
@@ -224,7 +227,7 @@ export function FallbackAgentListEditor({
             {addable.map((agent) => (
               <DropdownMenuItem
                 key={agent}
-                onSelect={() => change(addFallbackEntry(value, agent), 'add')}
+                onSelect={() => change(addFallbackEntry(value, agent, hidden), 'add')}
               >
                 <AgentIcon agent={agent} size={14} />
                 {botAgentLabel(agent)}
@@ -232,14 +235,17 @@ export function FallbackAgentListEditor({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {value.length >= FALLBACK_AGENTS_MAX ? (
-          <span className="text-xs text-muted-foreground">
-            {t('settings.fallbackAgents.full', 'Up to {{count}} agents.', {
-              count: FALLBACK_AGENTS_MAX
-            })}
-          </span>
-        ) : null}
+        {value.length + hidden >= FALLBACK_AGENTS_MAX ? <FallbackListFullNote /> : null}
       </div>
     </div>
+  )
+}
+
+function FallbackListFullNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="text-xs text-muted-foreground">
+      {t('settings.fallbackAgents.full', 'Up to {{count}} agents.', { count: FALLBACK_AGENTS_MAX })}
+    </span>
   )
 }

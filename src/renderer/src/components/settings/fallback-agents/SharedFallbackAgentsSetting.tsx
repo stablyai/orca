@@ -60,15 +60,15 @@ export function SharedFallbackAgentsSetting({
     setWritten(pending)
   }
   const namesNow = pending ? pending.names : readNames
+  const saved = {
+    sharedFallbackAgents: namesNow,
+    sharedFallbackEntries: setting.state === 'ready' ? setting.value : []
+  }
+  // Unknown agents are kept after the shown rows, so they take up rows of the cap too.
+  const hidden = withUnknownSharedFallbackEntries(saved, []).length
   const update = async (edited: FallbackAgentEntry[]): Promise<void> => {
     const stale = JSON.stringify(readNames)
-    const next = withUnknownSharedFallbackEntries(
-      {
-        sharedFallbackAgents: namesNow,
-        sharedFallbackEntries: setting.state === 'ready' ? setting.value : []
-      },
-      edited
-    )
+    const next = withUnknownSharedFallbackEntries(saved, edited)
     if (await entries.update(next)) {
       const { sharedFallbackAgents } = sharedFallbackSettingWrite({ sharedFallbackEntries: next })
       setWritten({ scope, stale, names: sharedFallbackAgents })
@@ -107,6 +107,7 @@ export function SharedFallbackAgentsSetting({
             label={title}
             value={list}
             catalogTarget={hostScope.target}
+            hidden={hidden}
             disabled={!ready}
             onChange={editList}
           />

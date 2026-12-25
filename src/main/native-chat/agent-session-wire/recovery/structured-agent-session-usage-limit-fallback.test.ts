@@ -265,6 +265,20 @@ describe('usage-limit provider fallback', () => {
     expect(admitted).toEqual([true])
   })
 
+  it('keeps a move whose admission read failed unsent and retryable', async () => {
+    const rig = harness(['codex'])
+    ;(rig.cold as { read: unknown }).read = async () => {
+      throw new Error('read failed')
+    }
+    ;(rig.deps as { send: unknown }).send = async (params: { beforeRun?: () => Promise<void> }) => {
+      await params.beforeRun!()
+      return { ok: true }
+    }
+    await rig.move()
+    expect(rig.attempts.get('chat-1')?.sent).toBeUndefined()
+    expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+  })
+
   it('takes a restart slot for the new agent even while the old one is live', async () => {
     const rig = harness(['codex'])
     Object.assign(rig.deps, { agentBusy: () => true, hasLiveAgent: () => true })

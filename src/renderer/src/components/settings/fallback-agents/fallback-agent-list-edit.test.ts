@@ -11,7 +11,11 @@ import {
   setFallbackEntryEffort,
   setFallbackEntryModel
 } from './fallback-agent-list-edit'
-import { fallbackModelChoices } from '#shared/settings/fallback-agent-entries'
+import {
+  fallbackModelChoices,
+  sharedFallbackSettingWrite,
+  withUnknownSharedFallbackEntries
+} from '#shared/settings/fallback-agent-entries'
 import { botFallbackModeUpdate, botOwnFallbackUpdate } from '../bots/bot-fallback-mode-edit'
 
 const codex = { agent: 'codex' } as const
@@ -29,6 +33,17 @@ it('reorders, adds and removes without repeats or passing five', () => {
   expect(full).toHaveLength(5)
   expect(addFallbackEntry(full, 'goose')).toEqual(full)
   expect(addableFallbackAgents(full)).toEqual([])
+})
+
+it('counts saved agents the editor hides toward the cap, so adding a row never drops one', () => {
+  const shown = addFallbackEntry([codex, gemini, grok], 'kimi')
+  const saved = sharedFallbackSettingWrite({
+    sharedFallbackEntries: [...shown, { agent: 'future-agent' }]
+  })
+  const hidden = withUnknownSharedFallbackEntries(saved, []).length
+  expect(hidden).toBe(1)
+  expect(addableFallbackAgents(shown, hidden)).toEqual([])
+  expect(addFallbackEntry(shown, 'kiro', hidden)).toEqual(shown)
 })
 
 it('adds an agent already listed on a model the list does not have yet', () => {

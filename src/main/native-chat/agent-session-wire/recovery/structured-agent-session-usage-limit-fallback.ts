@@ -126,7 +126,10 @@ export async function sendUsageLimitProviderFallback(args: {
         launchFence: record.launchedAccount?.fence
       },
       beforeRun: async () => {
-        const read = args.reread ? await args.reread(id) : await cold.read(id)
+        const read = await (args.reread ? args.reread(id) : cold.read(id)).catch(() => {
+          // Nothing was admitted yet, so the move stays retryable.
+          throw new AgentSessionPreDispatchError('usageLimitFallbackReadFailed')
+        })
         const current = deps.host.store.getRecord(id)
         if (
           !read ||

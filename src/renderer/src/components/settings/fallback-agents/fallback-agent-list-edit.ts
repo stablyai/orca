@@ -37,9 +37,14 @@ function newEntryFor(list: readonly Entry[], agent: FallbackAgentId): Entry | nu
   return candidates.find((entry) => !used.has(fallbackEntryKey(entry))) ?? null
 }
 
-/** `list` with `agent` last, on a model the list does not have yet; unchanged when full. */
-export function addFallbackEntry(list: readonly Entry[], agent: FallbackAgentId): Entry[] {
-  const entry = list.length < FALLBACK_AGENTS_MAX ? newEntryFor(list, agent) : null
+/** `list` with `agent` last, on a model the list does not have yet; unchanged when full. `hidden`
+ *  counts saved entries the editor does not show, which the save keeps after `list`. */
+export function addFallbackEntry(
+  list: readonly Entry[],
+  agent: FallbackAgentId,
+  hidden = 0
+): Entry[] {
+  const entry = list.length + hidden < FALLBACK_AGENTS_MAX ? newEntryFor(list, agent) : null
   return entry ? normalizeFallbackEntryList([...list, entry]) : [...list]
 }
 
@@ -121,9 +126,10 @@ function replaceEntry(list: readonly Entry[], index: number, entry: Entry): Entr
  *  list does not have yet. */
 export function addableFallbackAgents(
   list: readonly Entry[],
+  hidden = 0,
   choices: readonly FallbackAgentId[] = FALLBACK_AGENT_CHOICES
 ): FallbackAgentId[] {
-  return list.length >= FALLBACK_AGENTS_MAX
+  return list.length + hidden >= FALLBACK_AGENTS_MAX
     ? []
     : choices.filter((agent) => newEntryFor(list, agent) !== null)
 }
