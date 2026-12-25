@@ -3,6 +3,7 @@ import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-
 import { WslMoveKeptEditsCard } from './WslMoveKeptEditsCard'
 
 const SIDEBAR_WIDTH = 280
+const WIDE_SIDEBAR_WIDTH = 420
 
 const edits = (count: number, projects: readonly string[]): WslMoveKeptEdit[] =>
   Array.from({ length: count }, (_, index) => ({
@@ -18,9 +19,9 @@ const edits = (count: number, projects: readonly string[]): WslMoveKeptEdit[] =>
     }
   }))
 
-const card = (kept: WslMoveKeptEdit[]) =>
+const card = (kept: WslMoveKeptEdit[], width = SIDEBAR_WIDTH) =>
   defineFixture({
-    width: SIDEBAR_WIDTH,
+    width,
     render: () => (
       <WslMoveKeptEditsCard
         edits={kept}
@@ -34,6 +35,6 @@ const card = (kept: WslMoveKeptEdit[]) =>
   })
 
 export const oneEdit = card(edits(1, ['billing']))
-export const manyEdits = card(
-  edits(23, ['billing', 'acme_platform_reconciliation_worker_service', 'docs'])
-)
+const manyKept = edits(23, ['billing', 'acme_platform_reconciliation_worker_service', 'docs'])
+export const manyEdits = card(manyKept)
+export const manyEditsWideSidebar = card(manyKept, WIDE_SIDEBAR_WIDTH)

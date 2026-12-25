@@ -29893,12 +29893,13 @@
       "folderDriveNoPathWhy": "Orca no longer opens Windows-drive folders through WSL, and these have no Windows drive path Orca can open. You can remove these folder workspaces from Orca. Your files stay where they are."
     },
     "keptEdits": {
+      "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
       "openFailed": "Some edits couldn't be opened. Open a workspace and try again.",
       "label": "Unsaved edits from before a move to WSL",
       "title_one": "Found {{count}} unsaved edit",
       "title_other": "Found {{count}} unsaved edits",
-      "fromProjects": "From before the move to WSL: {{projects}}. Open creates untitled files in the current workspace; your saved files don’t change.",
-      "fromMove": "From before the move to WSL. Open creates untitled files in the current workspace; your saved files don’t change.",
+      "fromProjects": "From before the move to WSL: {{projects}}. Open adds each as a new file in the current workspace, named after the original. Your saved files don’t change.",
+      "fromMove": "From before the move to WSL. Open adds each as a new file in the current workspace, named after the original. Your saved files don’t change.",
       "openSome": "Open {{n}}",
       "open": "Open",
       "later": "Later",

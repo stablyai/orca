@@ -84,7 +84,16 @@ export function listWslMoveKeptEdits(
             runtimeEnvironmentId: environmentId
           }
       const id = createHash('sha256')
-        .update(JSON.stringify([environmentId, worktreeId, file.filePath, text.dirtyDraftContent]))
+        .update(
+          JSON.stringify([
+            environmentId,
+            worktreeId,
+            file.runtimeEnvironmentId ?? null,
+            file.externalSshTargetId ?? null,
+            file.filePath,
+            text.dirtyDraftContent
+          ])
+        )
         .digest('hex')
         .slice(0, 32)
       const projectName = projectNameOf(cutover, owner)

@@ -6,10 +6,16 @@ const ENV = 'wsl:Ubuntu'
 const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const opened: string[] = []
-  return { state, read: vi.fn(), refused: new Set<string>(), opened, connected: true }
+  const disk = { isFull: false, drafts: 0 }
+  return { state, read: vi.fn(), refused: new Set<string>(), opened, connected: true, disk }
 })
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
+vi.mock('@/lib/workspace/persistence/open-draft-save', () => ({
+  saveOpenDraftsNow: async () => {
+    mocks.disk.drafts = mocks.opened.length
+  }
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.read }))
 vi.mock('@/store/slices/runtime-status/views/runtime-status-subscriptions', () => ({
   runtimeHostStatusEntry: () => undefined
@@ -46,6 +52,7 @@ beforeEach(() => {
   mocks.connected = true
   mocks.refused.clear()
   mocks.opened = []
+  mocks.disk = { isFull: false, drafts: 0 }
   mocks.read.mockReset().mockResolvedValue({ content: 'on disk', truncated: false })
   mocks.state = {
     settings: {},
@@ -53,8 +60,11 @@ beforeEach(() => {
     editorDrafts: {},
     strandedEditorDrafts: {},
     runtimeEnvironments: [{ id: ENV }],
-    updateSettings: async (updates: object) => {
-      mocks.state.settings = updates
+    updateSettingsOrThrow: async (updates: object) => {
+      if (mocks.disk.isFull) {
+        throw new Error('disk full')
+      }
+      mocks.state.settings = { ...updates, draftsSavedBefore: mocks.disk.drafts }
     }
   }
 })
@@ -98,4 +108,23 @@ it('opens ten at a time and keeps offering the ones that did not open', async ()
   expect(await openKeptEdits(edits)).toBe(false)
   expect(mocks.opened).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
   expect(await offered(...edits)).toEqual(['3', '10', '11'])
+})
+
+it('marks a text as answered only once its new copy is saved', async () => {
+  await openKeptEdits([edit('one'), edit('two')])
+  expect(mocks.state.settings).toEqual({
+    wslMoveKeptEditsAnswered: ['id-one', 'id-two'],
+    draftsSavedBefore: 2
+  })
+})
+
+it('does not open a text twice when the first answer could not be saved', async () => {
+  mocks.disk.isFull = true
+  await expect(openKeptEdits([edit('one')])).rejects.toThrow('disk full')
+  mocks.state.openFiles = [{ id: 'recovered' }]
+  mocks.state.editorDrafts = { recovered: 'one' }
+  mocks.disk.isFull = false
+  expect(await openKeptEdits([edit('one')])).toBe(true)
+  expect(mocks.opened).toEqual(['one'])
+  expect(mocks.state.settings).toMatchObject({ wslMoveKeptEditsAnswered: ['id-one'] })
 })

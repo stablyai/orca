@@ -2,6 +2,7 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { reopenClosedUnsavedFiles } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
+import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -14,6 +15,9 @@ import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-
 
 export const KEPT_EDITS_PER_OPEN = 10
 const CONCURRENT_READS = 4
+
+/** What this start already knows; the sidebar section unmounts the card when it collapses. */
+export const keptEditsThisStart = { isLater: false, compared: new Map<string, boolean>() }
 
 export function isKeptEditHostConnected(
   state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
@@ -85,18 +89,22 @@ export async function keptEditsToOffer(
   return open.filter((_, index) => verdicts[index])
 }
 
-/** Hides the texts for good; the saved copies stay. */
+/** Hides the texts for good, or rejects when that is not saved; the saved copies stay. */
 export function answerKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<void> {
-  const { settings, updateSettings } = useAppStore.getState()
+  const { settings, updateSettingsOrThrow } = useAppStore.getState()
   const answered = new Set(settings?.wslMoveKeptEditsAnswered)
   edits.forEach(({ id }) => answered.add(id))
-  return updateSettings({ wslMoveKeptEditsAnswered: [...answered] })
+  return updateSettingsOrThrow({ wslMoveKeptEditsAnswered: [...answered] })
 }
 
-/** Opens the first texts as untitled tabs; false when one could not be opened. */
+/** Opens the first texts as new files; false when one could not be opened, rejects when the answer is not saved. */
 export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<boolean> {
+  const batch = edits.slice(0, KEPT_EDITS_PER_OPEN)
+  const held = heldTexts(useAppStore.getState())
+  // One opened before whose answer was not saved must not open twice.
+  const missing = batch.filter(({ file }) => !held.has(file.dirtyDraftContent))
   const files = new Map<ClosedUnsavedFile, WslMoveKeptEdit>(
-    edits.slice(0, KEPT_EDITS_PER_OPEN).map((edit) => [
+    missing.map((edit) => [
       {
         fileId: edit.id,
         filePath: edit.file.filePath,
@@ -105,7 +113,10 @@ export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<
       edit
     ])
   )
-  const failed = new Set(await reopenClosedUnsavedFiles([...files.keys()], { asDirtyDrafts: true }))
-  await answerKeptEdits([...files].flatMap(([file, edit]) => (failed.has(file) ? [] : [edit])))
+  const refused = await reopenClosedUnsavedFiles([...files.keys()], { asDirtyDrafts: true })
+  const failed = new Set(refused.map((file) => files.get(file)))
+  // An answered text is never offered again, so its new copy has to be kept first.
+  await saveOpenDraftsNow()
+  await answerKeptEdits(batch.filter((edit) => !failed.has(edit)))
   return failed.size === 0
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -9,6 +9,7 @@ import {
   answerKeptEdits,
   isKeptEditHostConnected,
   KEPT_EDITS_PER_OPEN,
+  keptEditsThisStart,
   keptEditsToOffer,
   openKeptEdits
 } from './wsl-move-kept-edits-offer'
@@ -24,7 +25,6 @@ function useKeptEditsToOffer(): readonly WslMoveKeptEdit[] {
   const answered = useAppStoreKey('settings', (settings) => settings?.wslMoveKeptEditsAnswered)
   const [kept, setKept] = useState(NONE)
   const [offered, setOffered] = useState(NONE)
-  const compared = useRef(new Map<string, boolean>())
   const environmentIds = useMemo(
     () => [...new Set(kept.map(({ environmentId }) => environmentId))],
     [kept]
@@ -50,7 +50,9 @@ function useKeptEditsToOffer(): readonly WslMoveKeptEdit[] {
       return
     }
     let isCurrent = true
-    void keptEditsToOffer(kept, compared.current).then((edits) => isCurrent && setOffered(edits))
+    void keptEditsToOffer(kept, keptEditsThisStart.compared).then(
+      (edits) => isCurrent && setOffered(edits)
+    )
     return () => {
       isCurrent = false
     }
@@ -61,12 +63,24 @@ function useKeptEditsToOffer(): readonly WslMoveKeptEdit[] {
 export default function WslMoveKeptEdits(): React.JSX.Element | null {
   const t = useTranslate()
   const edits = useKeptEditsToOffer()
-  const [isLater, setIsLater] = useState(false)
+  const [isLater, setIsLater] = useState(keptEditsThisStart.isLater)
   const [opening, setOpening] = useState(false)
   useHoldWslSidebarAsk('wsl-kept-edits', opening)
   const isShown = useWslSidebarAskTurn('wsl-kept-edits', edits.length > 0 && !isLater)
   if (!isShown) {
     return null
+  }
+  const onAnswerNotSaved = (): void => {
+    toast.error(
+      t(
+        'wslMove.keptEdits.answerNotSaved',
+        "Orca couldn't save your choice, so this notice stays. Try again."
+      )
+    )
+  }
+  const later = (): void => {
+    keptEditsThisStart.isLater = true
+    setIsLater(true)
   }
   const open = (): void => {
     setOpening(true)
@@ -81,6 +95,7 @@ export default function WslMoveKeptEdits(): React.JSX.Element | null {
           )
         }
       })
+      .catch(onAnswerNotSaved)
       .finally(() => setOpening(false))
   }
   return (
@@ -89,8 +104,8 @@ export default function WslMoveKeptEdits(): React.JSX.Element | null {
       perOpen={KEPT_EDITS_PER_OPEN}
       opening={opening}
       onOpen={open}
-      onLater={() => setIsLater(true)}
-      onHide={() => void answerKeptEdits(edits)}
+      onLater={later}
+      onHide={() => void answerKeptEdits(edits).catch(onAnswerNotSaved)}
     />
   )
 }
