@@ -4572,9 +4572,9 @@
         "unreadableSkillSource": "Un dossier de skill n'a pas répondu ; cet état peut donc être incomplet."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS vient d'afficher une demande d'accès aux fichiers",
+        "fileAccessTitle": "macOS a demandé l'accès aux fichiers",
         "titleMany": "macOS a affiché {{count}} demandes d'accès aux fichiers",
-        "subtitle": "L'accès complet au disque met fin à ces demandes.",
+        "subtitle": "L'accès complet au disque peut réduire ces demandes.",
         "enable": "Activer l'accès complet au disque",
         "close": "Fermer",
         "dismiss": "Ne plus afficher"
