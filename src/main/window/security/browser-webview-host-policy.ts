@@ -121,11 +121,10 @@ export function installBrowserWebviewHostPolicy(
   }
   activeWebviewHostCount += 1
   const mainWebContentsId = mainWindow.webContents.id
-  mainWindow.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) {
-      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
-    }
-  })
+  // Not did-start-navigation: it also fires for blocked links, whose document and previews survive.
+  mainWindow.webContents.on('did-navigate', () =>
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
+  )
   mainWindow.webContents.on('destroyed', () => {
     closeBrowserMemoryRenderer(mainWebContentsId)
     revokeDocPreviewGrantsForWebContents(mainWebContentsId)
