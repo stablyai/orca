@@ -66,6 +66,17 @@ vi.mock('react-native', () => ({
   },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
+// Motion runs on reanimated, which the mock above doesn't carry; the card draws what it settles on.
+vi.mock('../../../components/motion/css-transition', () => ({
+  cssTransition: () => ({}),
+  MotionView: 'View'
+}))
+vi.mock('./kit/MobileNativeChatMorph', () => ({
+  MobileNativeChatMorph: ({ children }: { children: unknown }) => children
+}))
+vi.mock('../../../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => false
+}))
 // The update line reads routes and the host catalog; the card only shows its text.
 vi.mock('../../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: 'Needs a newer Orca on Mac', action: null })
@@ -135,11 +146,13 @@ function draw(message: NativeChatMessage) {
 
 const pill = (label: string) =>
   tree!.root.findAll(
-    (node) => node.props.label === label && typeof node.props.onPress === 'function'
+    (node) =>
+      (node.props.accessibilityLabel ?? node.props.label) === label &&
+      typeof node.props.onPress === 'function'
   )[0]
 const savedRow = () => tree!.root.findAll((node) => node.props.testID === 'automation-row')[0]
 
-it('draws the Copy URL card exactly where the shared rule says a saved row is a card', async () => {
+it('draws the webhook setup card exactly where the shared rule says a saved row is a card', async () => {
   const card = saved(HOOKED)
   expect(nativeChatSavedAutomationDrawsWebhookCard(card.automationSaved)).toBe(true)
   const client = draw(card)
@@ -150,7 +163,7 @@ it('draws the Copy URL card exactly where the shared rule says a saved row is a 
   })
   await flush()
   expect(client.requests[0]?.method).toBe('webhooks.card')
-  expect(pill('Copy URL')).toBeDefined()
+  expect(pill('Copy link')).toBeDefined()
   expect(savedRow()).toBeUndefined()
 })
 
@@ -161,7 +174,7 @@ it('keeps a saved row with no webhook, and a wait a hook can end, as rows with n
     draw(message)
     await flush()
     expect(savedRow()).toBeDefined()
-    expect(pill('Copy URL')).toBeUndefined()
+    expect(pill('Copy link')).toBeUndefined()
     act(() => tree?.unmount())
     tree = null
   }
