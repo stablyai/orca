@@ -63,6 +63,12 @@ function markdownAfterTextReplace(content: string, search: string, replacement: 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps a checklist example inside inline code as text', () => {
+    // Why: the task-list tokenizer found `- [ ]` after the backtick and turned the code into a checkbox.
+    const markdown = '`- [ ] Run tests` means pending.\n\n- [ ] Write docs'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],

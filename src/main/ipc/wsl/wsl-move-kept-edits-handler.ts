@@ -4,6 +4,7 @@ import type { WslMoveKeptEdit } from '../../../shared/wsl-move/wsl-move-kept-edi
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { Store } from '../../persistence/loading-store/store'
 import { listWslMoveKeptEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-kept-edits'
+import { hasStayingTextGoneOver } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-staying-hand-over'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { wslHostsServing } from '../../wsl/host-lifecycle/wsl-host-gate'
 
@@ -25,12 +26,22 @@ export function registerWslMoveKeptEditsHandler(
       const { partitions } = runtime.remoteServerLayouts
       await partitions.ready()
       try {
-        return listWslMoveKeptEdits(store, getUserDataPath(), (environmentId, migrationId) =>
-          partitions.overlay.isMoveHandedOver(environmentId, migrationId)
+        return listWslMoveKeptEdits(
+          store,
+          getUserDataPath(),
+          (environmentId, migrationId) =>
+            partitions.overlay.isMoveHandedOver(environmentId, migrationId),
+          (cutover, owner) =>
+            hasStayingTextGoneOver(
+              partitions.overlay.handedOverMoves(cutover.destinationEnvironmentId),
+              cutover,
+              owner
+            )
         )
       } catch (error) {
         console.warn('[wsl-move] Could not list texts older moves left:', errorMessage(error))
-        return []
+        // An empty list would read as nothing left to open.
+        throw error
       }
     }
   )

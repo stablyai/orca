@@ -97,9 +97,14 @@ export function answerKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<void
   return updateSettingsOrThrow({ wslMoveKeptEditsAnswered: [...answered] })
 }
 
-/** Opens the first texts as new files; false when one could not be opened, rejects when the answer is not saved. */
+/**
+ * Opens the first texts as new files; false when one could not be opened, rejects when the texts
+ * could not be listed again or the answer is not saved.
+ */
 export async function openKeptEdits(edits: readonly WslMoveKeptEdit[]): Promise<boolean> {
-  const batch = edits.slice(0, KEPT_EDITS_PER_OPEN)
+  // One handed over to its host since it was offered would open twice.
+  const listed = new Set((await window.api.wslMove.listKeptEdits()).map(({ id }) => id))
+  const batch = edits.filter(({ id }) => listed.has(id)).slice(0, KEPT_EDITS_PER_OPEN)
   const state = useAppStore.getState()
   const held = heldTexts(state)
   // One opened before whose answer was not saved must not open twice.

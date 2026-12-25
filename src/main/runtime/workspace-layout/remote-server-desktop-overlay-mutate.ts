@@ -33,6 +33,11 @@ import {
   noteTextTakenOver,
   readableDraft
 } from './remote-server-draft-origins'
+import {
+  asUnlistedText,
+  notClosedCheck,
+  type ListedLayoutOf
+} from './remote-server-unlisted-workspaces'
 import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
@@ -102,6 +107,8 @@ export function migrateStoredSessionIntoOverlay(
 export type OverlayHeldOutsideWindow = {
   readonly browserTab?: (browserTabId: string) => boolean
   readonly draft?: (draftTabKey: string) => boolean
+  /** The server's current list. */
+  readonly layoutOf?: ListedLayoutOf
 }
 
 export function applyOverlayPatchToEntry(
@@ -165,13 +172,18 @@ export function applyOverlayPatchToEntry(
     delete bucket[kind][wsId]
     changed = true
   }
+  const notClosed = notClosedCheck(bucket, patch.workspacesGone, heldOutside)
   // Removals first: a tab can leave with its text while others of the file stay to be recovered.
   for (const tabKey of patch.draftsRemove ?? []) {
-    if (!patch.draftsEnded?.includes(tabKey) && heldOutside?.draft?.(tabKey)) {
+    const own = bucket.drafts[tabKey]
+    const keptUnlisted = notClosed.draft(own)
+    if (!patch.draftsEnded?.includes(tabKey) && (keptUnlisted || heldOutside?.draft?.(tabKey))) {
+      if (own && keptUnlisted) {
+        bucket.drafts[tabKey] = asUnlistedText(own)
+      }
       handOffToMigrated('drafts', tabKey)
       continue
     }
-    const own = bucket.drafts[tabKey]
     if (own) {
       delete bucket.drafts[tabKey]
       changed = true
@@ -205,7 +217,7 @@ export function applyOverlayPatchToEntry(
     }
   }
   for (const wsId of patch.browserPagesRemove ?? []) {
-    if (heldOutside?.browserTab?.(wsId)) {
+    if (notClosed.browserTab(wsId)) {
       handOffToMigrated('browserPages', wsId)
       continue
     }
@@ -223,7 +235,7 @@ export function applyOverlayPatchToEntry(
     clearStale('browserTabMeta', wsId)
   }
   for (const wsId of patch.browserTabMetaRemove ?? []) {
-    if (heldOutside?.browserTab?.(wsId)) {
+    if (notClosed.browserTab(wsId)) {
       handOffToMigrated('browserTabMeta', wsId)
       continue
     }
@@ -237,38 +249,6 @@ export function applyOverlayPatchToEntry(
     delete entry.byWindow[windowKey]
   } else {
     entry.byWindow[windowKey] = bucket
-  }
-  return changed
-}
-
-export function removeWorkspacesFromOverlayEntry(
-  entry: PersistedServerOverlay,
-  removedWorktreeIds: readonly string[]
-): boolean {
-  if (removedWorktreeIds.length === 0) {
-    return false
-  }
-  const removed = new Set(removedWorktreeIds)
-  let changed = false
-  for (const [winKey, bucket] of Object.entries(entry.byWindow)) {
-    for (const [tabKey, file] of Object.entries(bucket.drafts)) {
-      if (removed.has(file.worktreeId)) {
-        delete bucket.drafts[tabKey]
-        changed = true
-      }
-    }
-    for (const [wsId, pages] of Object.entries(bucket.browserPages)) {
-      const worktreeId = pages[0]?.worktreeId
-      if (worktreeId && removed.has(worktreeId)) {
-        delete bucket.browserPages[wsId]
-        delete bucket.browserTabMeta[wsId]
-        changed = true
-      }
-    }
-    // An empty staged bucket still waits for text first typed while a move commits.
-    if (isOverlayBucketEmpty(bucket) && !isStagedDraftsKey(winKey)) {
-      delete entry.byWindow[winKey]
-    }
   }
   return changed
 }

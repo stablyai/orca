@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useCallback } from 'react'
 import {
   measuredSoftKeyboardHeight,
@@ -7,55 +8,58 @@ import { useTerminalViewportRefit } from '../../viewport/terminal-viewport-refit
 import { removeCustomKey, type CustomKey } from '../../key-input/terminal-custom-keys'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { writeLastVisitedWorktree } from '../../../worktree/navigation/last-visited-worktree-by-host'
-import type { MobileSessionLifecycleModel } from '../../../session/use-mobile-session-lifecycle'
 
 export type MobileSessionKeyboardScope = Pick<
-  MobileSessionLifecycleModel,
-  | 'activeHandleRef'
-  | 'visibleTerminalHandlesRef'
-  | 'terminalPaneViewportsRef'
-  | 'clientRef'
-  | 'connState'
-  | 'deviceTokenRef'
-  | 'hostId'
-  | 'setCustomKeys'
-  | 'showNativeChatRef'
-  | 'subscribeToTerminal'
-  | 'terminalFrameRef'
-  | 'terminalRefs'
-  | 'terminalUnsubsRef'
-  | 'terminals'
-  | 'terminalTextScale'
-  | 'terminalFontStyle'
-  | 'unsubscribeTerminal'
-  | 'viewportMeasuredRef'
-  | 'viewportRef'
-  | 'worktreeId'
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'terminalState'
+  | 'terminalPreferences'
+  | 'keyPreferences'
+  | 'connectionRefs'
+  | 'panes'
+  | 'streams'
+  | 'selection'
+  | 'nativeChat'
+  | 'subscriptions'
+  | 'terminalSubscriber'
 >
 
-export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope) {
+export function useMobileSessionKeyboardState(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'terminalState'
+    | 'terminalPreferences'
+    | 'keyPreferences'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'nativeChat'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+  >
+) {
+  const { hostId, worktreeId } = scope.route
+  const { connState } = scope.connection
+  const { terminals } = scope.terminalState
+  const { terminalTextScale, terminalFontStyle } = scope.terminalPreferences
+  const { setCustomKeys } = scope.keyPreferences
+  const { deviceTokenRef, clientRef } = scope.connectionRefs
   const {
-    hostId,
-    worktreeId,
-    connState,
-    terminals,
-    terminalTextScale,
-    terminalFontStyle,
-    setCustomKeys,
-    deviceTokenRef,
-    clientRef,
     viewportRef,
     viewportMeasuredRef,
-    terminalRefs,
-    terminalUnsubsRef,
-    activeHandleRef,
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
-    terminalFrameRef,
-    showNativeChatRef,
-    unsubscribeTerminal,
-    subscribeToTerminal
-  } = scope
+    terminalFrameRef
+  } = scope.panes
+  const { terminalRefs, terminalUnsubsRef } = scope.streams
+  const { activeHandleRef } = scope.selection
+  const { showNativeChatRef } = scope.nativeChat
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
   const {
     notifyTerminalFrameHeight,
     notifyTerminalFrameWidth,
@@ -111,6 +115,3 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     handleDeleteCustomKey
   }
 }
-
-export type MobileSessionKeyboardStateModel = MobileSessionLifecycleModel &
-  ReturnType<typeof useMobileSessionKeyboardState>

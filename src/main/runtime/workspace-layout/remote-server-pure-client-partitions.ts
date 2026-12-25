@@ -319,7 +319,7 @@ export class RemoteServerPureClientPartitions {
         return
       }
       if (liveSnapshot) {
-        this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, liveSnapshot))
+        this.overlay.noteListed(envId, this.lastSeen.update(envId, liveSnapshot))
       }
       this.ensureOverlayMigrated(envId, storedSession)
     })
