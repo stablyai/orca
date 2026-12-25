@@ -67,7 +67,7 @@ it.each([
   ['a supported effort is kept', row(LEVELS, 'medium'), 'high', 'high'],
   ['unknown levels keep the pick', { defaultReasoningEffort: 'medium' }, 'minimal', 'minimal'],
   ['an unlisted model keeps the pick', null, 'minimal', 'minimal'],
-  ['an empty level list sends none', row([]), 'minimal', undefined],
+  ['an empty level list keeps the pick', row([]), 'high', 'high'],
   ['no known default sends none', row(LEVELS), 'minimal', undefined]
 ])('%s', async (_name, listed, effort, runs) => {
   const saved = { model: MODEL, effort }
@@ -94,7 +94,10 @@ it.each([
   expect(structuredMessageSteeringOptionsDiffer(steering, { ...saved, effort: 'low' })).toBe(true)
 })
 
-it('keeps reasoning off on every message of a chat whose thread opened with it', async () => {
+it.each([
+  ['reasoning off', row(LEVELS, 'medium'), 'none'],
+  ['an effort of a model with an empty level list', row([]), 'high']
+])('keeps %s on every message of a chat opened with it', async (_name, listed, opened) => {
   let record: AgentSessionRecord = {
     ...agentSessionRecordFixture(),
     options: { model: MODEL }
@@ -102,7 +105,7 @@ it('keeps reasoning off on every message of a chat whose thread opened with it',
   const modes: unknown[] = []
   for (const clientMessageId of ['first', 'second']) {
     const saved = record.options ?? {}
-    const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved, 'none')
+    const { host, sent } = await codexHost(listed, saved, opened)
     const outcome = await dispatchCodexTurn(
       host,
       {
@@ -124,10 +127,10 @@ it('keeps reasoning off on every message of a chat whose thread opened with it',
     })
   }
 
-  expect(record.options).toMatchObject({ effort: 'none' })
+  expect(record.options).toMatchObject({ effort: opened })
   expect(modes).toMatchObject([
-    { settings: { reasoning_effort: 'none' } },
-    { settings: { reasoning_effort: 'none' } }
+    { settings: { reasoning_effort: opened } },
+    { settings: { reasoning_effort: opened } }
   ])
 })
 

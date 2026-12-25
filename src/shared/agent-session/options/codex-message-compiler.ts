@@ -23,7 +23,7 @@ export type CodexMessageCompilerInputs = {
     id: string
     serviceTiers?: readonly string[]
     fastServiceTier?: string
-    /** Absent when the model's efforts are unknown. */
+    /** Absent when the model's efforts are unknown. An empty list keeps the pick too, as in Codex. */
     efforts?: readonly string[]
     defaultEffort?: string
   }[]
@@ -65,7 +65,7 @@ function codexEffortToRun(
     return effort
   }
   const runsAsDefault = effort === 'ultra' || effort === 'persistent'
-  if (!runsAsDefault && levels.length > 0) {
+  if (!runsAsDefault) {
     if (!KNOWN_EFFORT_LEVELS.includes(effort)) {
       return effort
     }
@@ -92,7 +92,7 @@ export function normalizeCodexMessageOptions(
       reported: tier === input.reportedServiceTier
     })
   }
-  if (options.effort && model?.efforts) {
+  if (options.effort && model?.efforts?.length) {
     const effort = codexEffortToRun(options.effort, model.efforts, model.defaultEffort)
     delete options.effort
     if (effort) {
