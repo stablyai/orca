@@ -211,3 +211,92 @@ export function readOwnerStatusTargets(
     .flatMap((row) => linkRecordOf(row) ?? [])
   return { items, workLinks }
 }
+
+/** The newest `limit` events before `beforeId` (0: newest of all), split so SQLite seeks `idx_item_events_item`. */
+export function readBotItemEventsBefore(
+  db: SyncDatabase,
+  eventColumns: string,
+  uid: string,
+  beforeId: number,
+  limit: number
+): BotItemEventRecord[] {
+  const rows =
+    beforeId === 0
+      ? db
+          .prepare(
+            `SELECT ${eventColumns} FROM item_events WHERE item_uid = ? ORDER BY id DESC LIMIT ?`
+          )
+          .all(uid, limit)
+      : db
+          .prepare(
+            `SELECT ${eventColumns} FROM item_events WHERE item_uid = ? AND id < ? ORDER BY id DESC LIMIT ?`
+          )
+          .all(uid, beforeId, limit)
+  return rows.map(eventRecordOf).toReversed()
+}
+
+export type BotItemOwnerShowQuery = {
+  ref: string
+  botId?: string
+  newest: boolean
+  before: number
+  after: number
+  limit: number
+  recentLimit: number
+  viewer: string
+  eventsOnly: boolean
+}
+
+export type BotItemOwnerShowRows = {
+  record: BotItemRecord
+  rows: BotItemViewRows | null
+  events: BotItemEventRecord[]
+  recent: BotItemEventRecord[]
+}
+
+/** One consistent read transaction for `bots.items.owner.show`. */
+export function readOwnerShowRows(
+  db: SyncDatabase,
+  ops: {
+    get: (uid: string) => BotItemRecord | null
+    byNumber: (n: number) => BotItemRecord | null
+    events: (uid: string, afterId: number, limit: number) => BotItemEventRecord[]
+    eventsBefore: (uid: string, beforeId: number, limit: number) => BotItemEventRecord[]
+    viewRows: (uids: readonly string[], withWaitingAsks: boolean, viewer: string) => BotItemViewRows
+  },
+  query: BotItemOwnerShowQuery
+): BotItemOwnerShowRows {
+  db.exec('BEGIN')
+  try {
+    const trimmed = query.ref.trim()
+    const numeric = /^\d+$/.test(trimmed)
+    const record = numeric ? ops.byNumber(Number(trimmed)) : ops.get(trimmed)
+    if (!record) {
+      throw new BotItemError(
+        'not_found',
+        numeric
+          ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
+          : `Item ${trimmed} was never made: a request named it, but making it failed. If it is still wanted, add it with \`orca bot item add\`.`
+      )
+    }
+    if (query.botId !== undefined && record.ownerBotId !== query.botId) {
+      throw new BotItemError('not_found', `No item ${record.number}.`)
+    }
+    const events = query.newest
+      ? ops.eventsBefore(record.uid, query.before, query.limit + 1)
+      : ops.events(record.uid, query.after, query.limit + 1)
+    if (query.eventsOnly) {
+      return { record, rows: null, events, recent: [] }
+    }
+    const rows = ops.viewRows([record.uid], true, query.viewer)
+    const recent =
+      query.newest && query.before === 0 && query.limit + 1 >= query.recentLimit
+        ? events.slice(-query.recentLimit)
+        : ops.eventsBefore(record.uid, 0, query.recentLimit)
+    return { record, rows, events, recent }
+  } finally {
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
+  }
+}

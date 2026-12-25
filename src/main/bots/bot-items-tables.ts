@@ -17,6 +17,7 @@ import {
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import { readBotItemEventsBefore } from './bot-items-view-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -108,8 +109,7 @@ export class BotItemsTables {
 
   /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
-    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`
-    return this.db.prepare(sql).all(uid, beforeId, beforeId, limit).map(eventRecordOf).toReversed()
+    return readBotItemEventsBefore(this.db, this.columns.event, uid, beforeId, limit)
   }
 
   protected appendEvent(

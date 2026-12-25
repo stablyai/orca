@@ -7,7 +7,7 @@ import type { BotItemShowRead } from '../../../../src/shared/bots/bot-item-schem
 import { mergeBotItemEvents } from '../../../../src/shared/bots/bot-item-merge'
 import { addBotItemViewReread } from '../../../../src/shared/bots/bot-item-view-rereads'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { readBotItem } from './bot-item-operations'
+import { readBotItem, readBotItemEvents } from './bot-item-operations'
 
 export type PhoneBotItemView = {
   item: BotItem | null
@@ -86,29 +86,42 @@ export function usePhoneBotItemView({
         }
         return
       }
-      // Changes since: only the events after the newest one shown.
+      // Changes since: only the events after the newest one shown; pages 2+ skip item & link joins.
       let after = known.events.at(-1)?.id
       let item = known.item
       const added: BotItemEvent[] = []
+      let pageIndex = 0
       for (;;) {
-        const page = await readBotItem(client, uid, after ? { after } : { newest: true })
+        const page =
+          after && pageIndex > 0
+            ? await readBotItemEvents(client, uid, { after })
+            : await readBotItem(client, uid, after ? { after } : { newest: true })
         if (page.kind !== 'read') {
           if (live) {
             setFailure({ uid, notFound: page.notFound })
           }
           return
         }
-        item = page.value.item
-        added.push(...page.value.events.filter((event) => event.id !== after))
+        if (page.value.item) {
+          item = page.value.item
+        }
+        if (page.value.events.length > 0) {
+          added.push(...page.value.events.filter((event) => event.id !== after))
+        }
         if (!page.value.nextCursor || !after) {
           break
         }
         after = page.value.nextCursor
+        pageIndex += 1
       }
       if (live) {
         setLoaded((prev) =>
           prev?.uid === uid
-            ? { ...prev, item, events: mergeBotItemEvents(prev.events, added) }
+            ? {
+                ...prev,
+                item,
+                events: added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
+              }
             : prev
         )
         setFailure(null)
@@ -125,7 +138,7 @@ export function usePhoneBotItemView({
     if (!client || !before) {
       return
     }
-    void readBotItem(client, uid, { newest: true, before }).then((page) => {
+    void readBotItemEvents(client, uid, { newest: true, before }).then((page) => {
       if (page.kind !== 'read') {
         // Only while the view is still on this item and cursor: another item's read owns its failure.
         if (current.current?.uid === uid && current.current.earlierCursor === before) {
@@ -138,7 +151,10 @@ export function usePhoneBotItemView({
         prev?.uid === uid && prev.earlierCursor === before
           ? {
               ...prev,
-              events: mergeBotItemEvents(page.value.events, prev.events),
+              events:
+                page.value.events.length > 0
+                  ? mergeBotItemEvents(page.value.events, prev.events)
+                  : prev.events,
               earlierCursor: page.value.earlierCursor ?? null
             }
           : prev

@@ -15,7 +15,10 @@ import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
-import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
+import {
+  traceRemoteUnaryCall,
+  type RpcDispatchStreamingOptions
+} from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
@@ -63,10 +66,11 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
-    const { method, params } = request
     const signals = [options?.signal, options?.connectionSignal]
-    const run = (): Promise<RpcResponse> => this.dispatchUntraced(request, options)
-    return traceTrackedRpcCall({ scope: 'local', method, params, signals }, run)
+    return traceTrackedRpcCall(
+      { scope: 'local', method: request.method, params: request.params, signals },
+      () => this.dispatchUntraced(request, options)
+    )
   }
 
   private async dispatchUntraced(
@@ -155,13 +159,9 @@ export class RpcDispatcher {
     }
 
     if (!isStreamingMethod(method)) {
-      try {
-        const invocation = this.invokeUnary({ method, request, params, caller }, options)
-        const result = await trackOrchestrationRequest(request.method, invocation)
-        reply(successResponse(request.id, meta, result))
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
-      }
+      const unary = { method, request, params, caller }
+      const run = () => trackOrchestrationRequest(request.method, this.invokeUnary(unary, options))
+      reply(await traceRemoteUnaryCall(request, options, meta, run))
       return
     }
 

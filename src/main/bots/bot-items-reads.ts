@@ -13,7 +13,13 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
-import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
+import {
+  readBotItemViewRows,
+  readOwnerShowRows,
+  type BotItemOwnerShowQuery,
+  type BotItemOwnerShowRows,
+  type BotItemViewRows
+} from './bot-items-view-rows'
 import {
   readActiveBotItemCleanupHolds,
   type BotItemsCleanupHoldsQuery,
@@ -28,6 +34,7 @@ import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
+export type { BotItemOwnerShowQuery, BotItemOwnerShowRows }
 
 export class BotItemsReads extends BotItemsTables {
   /** Links of a kind to any of these refs, across items. */
@@ -312,5 +319,9 @@ export class BotItemsReads extends BotItemsTables {
         this.db.exec('ROLLBACK')
       }
     }
+  }
+
+  ownerShowRows(query: BotItemOwnerShowQuery): BotItemOwnerShowRows {
+    return readOwnerShowRows(this.db, this, query)
   }
 }

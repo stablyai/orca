@@ -147,9 +147,8 @@ describe('item worker links', () => {
     expect((await itemLink(first, join)).latest).toBe(next.id)
   })
 
-  it('show a long report on a kept read, which keeps the read but not the report', async () => {
+  it('drops report body and keeps reports cached even when raw tasks.result has a huge body', async () => {
     const id = failedWorker('Agent process exited with code 1')
-    // Past the kept-report budget, so a kept read rereads it from the Task.
     const body = 'x'.repeat(1_100_000)
     db.updateTaskStatus(
       db.getDispatchContextById(id)!.task_id,
@@ -157,10 +156,14 @@ describe('item worker links', () => {
       JSON.stringify({ subject: 'Done', body })
     )
     const join = newJoin()
-    await itemLinkKept(id, join)
+    expect((await itemLinkKept(id, join)).report).toEqual({ subject: 'Done', body: null })
     const walks = vi.spyOn(db, 'getDispatchContextById')
-    expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body })
+    const readerRead = vi.spyOn(orchestrationReader(), 'read')
+    expect((await itemLink(id, join)).report).toEqual({ subject: 'Done', body: null })
     expect(walks).not.toHaveBeenCalled()
+    expect(
+      readerRead.mock.calls.filter(([, name]) => name === 'linkedWorkerReportsAndReasons')
+    ).toHaveLength(0)
   })
 
   it('show a kept worker’s new report once its Task changes', async () => {
@@ -175,15 +178,53 @@ describe('item worker links', () => {
     expect((await itemLink(id, join)).report).toEqual({ subject: 'Late report', body: null })
   })
 
-  it('show a kept worker’s report rewritten to the same length', async () => {
+  it('show a kept worker’s report subject rewritten to the same length with body omitted', async () => {
     const id = failedWorker('Agent process exited with code 1')
     const taskId = db.getDispatchContextById(id)!.task_id
-    const report = (body: string) => JSON.stringify({ subject: 'Done', body })
+    const report = (subject: string) => JSON.stringify({ subject, body: 'unused details' })
     db.updateTaskStatus(taskId, 'failed', report(`a${'x'.repeat(100)}a`))
     const join = newJoin()
     await itemLinkKept(id, join)
     db.updateTaskStatus(taskId, 'failed', report(`a${'y'.repeat(100)}a`))
-    expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
+    expect((await itemLink(id, join)).report).toEqual({
+      subject: `a${'y'.repeat(100)}a`,
+      body: null
+    })
+  })
+
+  it('bounds stale retries to at most one and skips retrying once elapsed exceeds the 2s budget', async () => {
+    const id = failedWorker('Agent process exited with code 1')
+    const join = newJoin()
+    type PrivateStates = { readStates: (...args: unknown[]) => Promise<unknown> }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: testing private state retry bound directly.
+    const { states } = join as unknown as { states: PrivateStates }
+    let calls = 0
+    vi.spyOn(states, 'readStates').mockImplementation(async () => {
+      calls += 1
+      return {
+        states: new Map([[id, { worker: null, report: null }]]),
+        keep: () => {},
+        stale: async () => true
+      }
+    })
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+
+    await join.readLinkedWorkers([id])
+    expect(calls).toBe(2)
+
+    calls = 0
+    vi.spyOn(states, 'readStates').mockImplementation(async () => {
+      calls += 1
+      now += 2_000
+      return {
+        states: new Map([[id, { worker: null, report: null }]]),
+        keep: () => {},
+        stale: async () => true
+      }
+    })
+    await join.readLinkedWorkers([id])
+    expect(calls).toBe(1)
   })
 
   it('leaves linked workers unknown when off-thread report and reason reads fail', async () => {

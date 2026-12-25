@@ -103,6 +103,8 @@ describe('remote-outcome-rollup', () => {
     for (let i = 0; i < 2; i++) {
       expect(client.track('remote_outcome_observed', { key: 'browser_ok' })).toBe(true)
     }
+    expect(client.track('remote_outcome_observed', { key: 'bot_item_show_ok' })).toBe(true)
+    expect(client.track('remote_outcome_observed', { key: 'bot_item_show_timeout' })).toBe(true)
     vi.stubEnv('DO_NOT_TRACK', '1')
     expect(recordRemoteOutcome('host_ok')).toBe(false)
     vi.stubEnv('DO_NOT_TRACK', '')
@@ -113,7 +115,15 @@ describe('remote-outcome-rollup', () => {
     await client.shutdownTelemetry()
     expect(sent).toHaveLength(Math.min(10, days))
     expect(sent.slice(0, 2)).toMatchObject([
-      { event: 'remote_outcomes_daily', properties: { usage_day: '2026-01-01', browser_ok: 2 } },
+      {
+        event: 'remote_outcomes_daily',
+        properties: {
+          usage_day: '2026-01-01',
+          browser_ok: 2,
+          bot_item_show_ok: 1,
+          bot_item_show_timeout: 1
+        }
+      },
       { event: 'remote_outcomes_daily', properties: { usage_day: '2026-01-02', host_ok: 1 } }
     ])
   })

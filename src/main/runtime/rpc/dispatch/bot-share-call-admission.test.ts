@@ -406,17 +406,15 @@ describe('the share guard', () => {
       add(SHARED.id, 'Bob’s', ['acct-bob'])
       const otherBotsUid = add(OTHER.id, 'Another bot’s', ['acct-alice'])
       vi.spyOn(runtime.bots, 'assertEnabled').mockReturnValue(undefined)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list and show handlers read only these two
+      const viewOf = (r: BotItemRecord) => ({ uid: r.uid, title: r.title, status: r.status })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list and show handlers read only these
       vi.spyOn(runtime, 'botItems', 'get').mockReturnValue({
         store: () => store,
-        views: async (records: readonly BotItemRecord[]) =>
-          records.map((record) => ({
-            uid: record.uid,
-            title: record.title,
-            status: record.status
-          })),
-        events: async () => [],
-        eventsBefore: async () => [],
+        views: async (records: readonly BotItemRecord[]) => records.map(viewOf),
+        ownerShow: async (q: Parameters<BotItemsStore['ownerShowRows']>[0]) => {
+          const { record } = store.ownerShowRows(q)
+          return { record, item: q.eventsOnly ? null : viewOf(record), events: [], recent: [] }
+        },
         changed: () => {},
         sendOwedMail: async () => {}
       } as never)

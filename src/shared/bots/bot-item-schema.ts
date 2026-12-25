@@ -241,6 +241,24 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
   })
 )
 
+export type BotItemShowEventsRead = {
+  item?: BotItem
+  events: BotItemEvent[]
+  nextCursor?: string
+  earlierCursor?: string
+}
+
+/** Parses an `eventsOnly: true` show reply and accepts legacy hosts that ignore `eventsOnly` and include `item`. */
+export const BotItemShowEventsReadSchema: z.ZodType<BotItemShowEventsRead, unknown> = lazyZodSchema(
+  () =>
+    z.looseObject({
+      item: salvagedOptional('item', BotItemSchema),
+      events: salvagingArray(BotItemEventSchema),
+      nextCursor: salvagedOptional('nextCursor', z.string()),
+      earlierCursor: salvagedOptional('earlierCursor', z.string())
+    })
+)
+
 export function botItemEventAssignee(v: unknown): BotItemAssignee | null {
   if (!v || typeof v !== 'object' || !('kind' in v)) {
     return null

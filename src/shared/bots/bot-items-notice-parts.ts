@@ -44,3 +44,36 @@ export function botItemsNoticeParts(
   }
   return parts
 }
+
+/** Whether an open item view should re-read for this `botsChanged` notice; falls back conservatively
+ *  (`true`) when scope is missing/unknown, an items notice names no uids, or the item detail has not loaded. */
+export function shouldReadBotItemOnNotice(
+  scope: BotChangeScope | undefined,
+  botId: string,
+  itemUid: string,
+  loadedLinks: { hasDispatchLinks: boolean; hasAutomationLinks: boolean } | null
+): boolean {
+  if (!scope?.kinds?.length) {
+    return true
+  }
+  const known = new Set<string>(BOT_CHANGE_KINDS)
+  if (scope.kinds.some((kind) => !known.has(kind))) {
+    return true
+  }
+  const concerns = (kind: BotChangeKind) =>
+    scope.kinds?.includes(kind) === true &&
+    botChangeConcerns({ ...scope, kinds: [kind] }, { botId, kinds: [kind] })
+  if (concerns('items')) {
+    const named = scope.itemUids?.[botId]
+    if (!named || named.includes(itemUid)) {
+      return true
+    }
+  }
+  if (concerns('workers') && (!loadedLinks || loadedLinks.hasDispatchLinks)) {
+    return true
+  }
+  if (concerns('automations') && (!loadedLinks || loadedLinks.hasAutomationLinks)) {
+    return true
+  }
+  return false
+}

@@ -60,7 +60,8 @@ const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
 
-const MAX_STALE_RETRIES = 2
+const MAX_STALE_RETRIES = 1
+const STALE_RETRY_BUDGET_MS = 2_000
 
 export class BotItemLinkJoin {
   private readonly states: LinkedWorkerStates
@@ -82,7 +83,8 @@ export class BotItemLinkJoin {
       openPrOnly = false,
       includeReports = true
     }: { pullRequests?: boolean; openPrOnly?: boolean; includeReports?: boolean } = {},
-    attempt = 0
+    attempt = 0,
+    startedAt = performance.now()
   ): Promise<Map<string, WorkerRead>> {
     const unique = [...new Set(refs)]
     const reads = new Map<string, WorkerRead>()
@@ -125,8 +127,11 @@ export class BotItemLinkJoin {
         reads.set(ref, { ...state, pr: await pr })
       })
     )
-    if ((await stale()) && attempt < MAX_STALE_RETRIES) {
-      return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
+    const canRetry = () =>
+      attempt < MAX_STALE_RETRIES && performance.now() - startedAt < STALE_RETRY_BUDGET_MS
+    if (canRetry() && (await stale()) && canRetry()) {
+      const opts = { pullRequests, openPrOnly, includeReports }
+      return this.readLinkedWorkers(refs, opts, attempt + 1, startedAt)
     }
     setImmediate(keep)
     return reads

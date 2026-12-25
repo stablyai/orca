@@ -1,17 +1,43 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  classifyBotItemShowError,
+  type BotItemShowOutcomeKey
+} from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { shouldReadBotItemOnNotice } from '../../../../../shared/bots/bot-items-notice-parts'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 
-type Page = { item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
+type Page = {
+  item?: BotItem
+  events: BotItemEvent[]
+  earlierCursor?: string | null
+  nextCursor?: string | null
+}
 const showBotItem = vi.hoisted(() =>
-  vi.fn<(bot: { id: string }, uid: string, page: { before?: string }) => Promise<Page>>()
+  vi.fn<
+    (
+      bot: { id: string },
+      uid: string,
+      page: { before?: string; after?: string; newest?: true; eventsOnly?: true }
+    ) => Promise<Page>
+  >()
 )
 vi.mock('./use-bot-items', () => ({ showBotItem }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  if ('api' in window) {
+    Reflect.deleteProperty(window, 'api')
+  }
+})
 
 const bot = { id: 'agent', hostId: 'local' } as const
 
@@ -116,3 +142,245 @@ it.each([
     expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
   }
 )
+
+describe('shouldReadBotItemOnNotice and useBotItemView scoping, throttling, pagination and telemetry', () => {
+  it('filters notices by itemUids, link kinds, and kindBots while falling back conservatively', () => {
+    const noLinks = { hasDispatchLinks: false, hasAutomationLinks: false }
+    const dispatchOnly = { hasDispatchLinks: true, hasAutomationLinks: false }
+    const autoOnly = { hasDispatchLinks: false, hasAutomationLinks: true }
+
+    expect(shouldReadBotItemOnNotice(undefined, 'b1', 'u1', noLinks)).toBe(true)
+    expect(shouldReadBotItemOnNotice({ botIds: ['b1'] }, 'b1', 'u1', noLinks)).toBe(true)
+    expect(
+      shouldReadBotItemOnNotice(
+        { botIds: ['b1'], kinds: ['items'], itemUids: { b1: ['u2'] } },
+        'b1',
+        'u1',
+        noLinks
+      )
+    ).toBe(false)
+    expect(
+      shouldReadBotItemOnNotice(
+        { botIds: ['b1'], kinds: ['items'], itemUids: { b1: ['u1'] } },
+        'b1',
+        'u1',
+        noLinks
+      )
+    ).toBe(true)
+    expect(
+      shouldReadBotItemOnNotice({ botIds: ['b1'], kinds: ['items'] }, 'b1', 'u1', noLinks)
+    ).toBe(true)
+    expect(
+      shouldReadBotItemOnNotice(
+        { botIds: ['b1'], kinds: ['workers'], namesItems: true },
+        'b1',
+        'u1',
+        noLinks
+      )
+    ).toBe(false)
+    expect(
+      shouldReadBotItemOnNotice(
+        { botIds: ['b1'], kinds: ['workers'], namesItems: true },
+        'b1',
+        'u1',
+        dispatchOnly
+      )
+    ).toBe(true)
+    expect(
+      shouldReadBotItemOnNotice(
+        { botIds: ['b1'], kinds: ['workers'], namesItems: true },
+        'b1',
+        'u1',
+        null
+      )
+    ).toBe(true)
+    expect(
+      shouldReadBotItemOnNotice({ botIds: ['b1'], kinds: ['automations'] }, 'b1', 'u1', noLinks)
+    ).toBe(false)
+    expect(
+      shouldReadBotItemOnNotice({ botIds: ['b1'], kinds: ['automations'] }, 'b1', 'u1', autoOnly)
+    ).toBe(true)
+    // kindBots isolates items for b2 from workers for b1.
+    expect(
+      shouldReadBotItemOnNotice(
+        {
+          botIds: ['b1', 'b2'],
+          kinds: ['items', 'workers'],
+          kindBots: { items: ['b2'], workers: ['b1'] },
+          itemUids: { b2: ['u1'] }
+        },
+        'b1',
+        'u1',
+        noLinks
+      )
+    ).toBe(false)
+  })
+
+  it('ignores unrelated notices, coalesces bursts to 500ms, defers while hidden, keeps reread immediate, and uses eventsOnly on loadEarlier & page 2+', async () => {
+    vi.useFakeTimers()
+    const uid = 'scoped-throttled-item'
+    const item = makeTestBotItem(20, { uid, owner: { botId: bot.id, name: null }, links: [] })
+    const ev = (id: string): BotItemEvent => ({
+      id,
+      kind: 'commented',
+      actor: { kind: 'owner' },
+      data: {},
+      at: 0
+    })
+    showBotItem.mockReset()
+    showBotItem.mockResolvedValueOnce({ item, events: [ev('e2')], earlierCursor: 'e2' })
+
+    const { result } = renderHook(() => useBotItemView(bot, uid))
+    await act(async () => {})
+    expect(showBotItem).toHaveBeenCalledTimes(1)
+
+    // Unrelated itemUids and workers-only on a non-dispatch item trigger zero reads.
+    act(() => {
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['items'],
+        itemUids: { [bot.id]: ['other-uid'] }
+      })
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['workers'],
+        namesItems: true
+      })
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(showBotItem).toHaveBeenCalledTimes(1)
+
+    // Burst of matching notices coalesces into one trailing read after 500ms.
+    showBotItem.mockResolvedValueOnce({ item, events: [ev('e3')], nextCursor: 'e3' })
+    showBotItem.mockResolvedValueOnce({ events: [ev('e4')] })
+    act(() => {
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['items'],
+        itemUids: { [bot.id]: [uid] }
+      })
+    })
+    // Leading edge runs immediately since >500ms passed.
+    await act(async () => {})
+    expect(showBotItem).toHaveBeenCalledTimes(3)
+    expect(showBotItem.mock.calls[1]?.[2]).toEqual({ after: 'e2' })
+    expect(showBotItem.mock.calls[2]?.[2]).toEqual({ after: 'e3', eventsOnly: true })
+    expect(result.current.events.map((e) => e.id)).toEqual(['e2', 'e3', 'e4'])
+
+    // Two notices within 500ms coalesce into a single trailing read.
+    showBotItem.mockResolvedValueOnce({ item, events: [] })
+    act(() => {
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['items'],
+        itemUids: { [bot.id]: [uid] }
+      })
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['items'],
+        itemUids: { [bot.id]: [uid] }
+      })
+    })
+    expect(showBotItem).toHaveBeenCalledTimes(3)
+    await act(async () => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(showBotItem).toHaveBeenCalledTimes(4)
+
+    // Hidden tab defers notice reads until visible, while rereadBotItemView runs immediately.
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    act(() => {
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['items'],
+        itemUids: { [bot.id]: [uid] }
+      })
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(showBotItem).toHaveBeenCalledTimes(4)
+
+    showBotItem.mockResolvedValueOnce({ item, events: [] })
+    act(() => rereadBotItemView(bot, uid))
+    await act(async () => {})
+    expect(showBotItem).toHaveBeenCalledTimes(5)
+
+    // Another hidden notice flushes once visibility returns.
+    act(() => {
+      emitBotsChangedWindowEvent('local', {
+        botIds: [bot.id],
+        kinds: ['items'],
+        itemUids: { [bot.id]: [uid] }
+      })
+    })
+    showBotItem.mockResolvedValueOnce({ item, events: [] })
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {})
+    expect(showBotItem).toHaveBeenCalledTimes(6)
+
+    // loadEarlier passes eventsOnly: true and accepts a response without `item`.
+    showBotItem.mockResolvedValueOnce({ events: [ev('e1')], earlierCursor: null })
+    await act(async () => result.current.loadEarlier())
+    expect(showBotItem.mock.calls[6]?.[2]).toEqual({
+      newest: true,
+      before: 'e2',
+      eventsOnly: true
+    })
+    expect(result.current.events.map((e) => e.id)).toEqual(['e1', 'e2', 'e3', 'e4'])
+  })
+
+  it('emits remote_outcome_observed counters for showBotItem outcomes and ignores AbortError', async () => {
+    const tracked: [string, unknown][] = []
+    Reflect.set(window, 'api', {
+      telemetryTrack: vi.fn(async (name: string, props: unknown) => {
+        tracked.push([name, props])
+        return true
+      })
+    })
+    const uid = 'telemetry-item'
+    const item = makeTestBotItem(21, { uid, owner: { botId: bot.id, name: null } })
+    showBotItem.mockReset()
+    showBotItem
+      .mockResolvedValueOnce({ item, events: [] })
+      .mockRejectedValueOnce(
+        new RuntimeRpcCallError({
+          id: 'req-1',
+          ok: false,
+          error: { code: 'runtime_timeout', message: 'Timed out' }
+        })
+      )
+      .mockRejectedValueOnce(Object.assign(new Error('Aborted'), { name: 'AbortError' }))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const { result } = renderHook(() => useBotItemView(bot, uid))
+    await act(async () => {})
+    act(() => rereadBotItemView(bot, uid))
+    await act(async () => {})
+    act(() => result.current.retry())
+    await act(async () => {})
+
+    expect(tracked).toEqual([
+      ['remote_outcome_observed', { key: 'bot_item_show_ok' }],
+      ['remote_outcome_observed', { key: 'bot_item_show_timeout' }]
+    ])
+
+    const cases: [unknown, BotItemShowOutcomeKey | null][] = [
+      [{ code: 'reply_too_large' }, 'bot_item_show_reply_too_large'],
+      [{ code: 'runtime_manually_disconnected' }, 'bot_item_show_disconnected'],
+      [{ code: 'remote_runtime_unavailable' }, 'bot_item_show_unavailable'],
+      [{ code: 'not_found' }, 'bot_item_show_not_found'],
+      [{ code: 'forbidden' }, 'bot_item_show_forbidden'],
+      [new Error('boom'), 'bot_item_show_rpc_error'],
+      [Object.assign(new Error('aborted'), { name: 'AbortError' }), null]
+    ]
+    for (const [error, expected] of cases) {
+      expect(classifyBotItemShowError(error)).toBe(expected)
+    }
+  })
+})

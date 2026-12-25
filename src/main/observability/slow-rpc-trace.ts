@@ -4,7 +4,7 @@ export const SLOW_RPC_THRESHOLD_MS = 2_000
 export const SLOW_RPC_RATE_LIMIT_MS = 15_000
 export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
 
-export type SlowRpcScope = 'remote' | 'local'
+export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
 export type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
 
 type RateLimitEntry = {
