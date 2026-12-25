@@ -39,6 +39,7 @@ import {
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
 import {
   advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntities,
   shownEditorEntityOutside,
   shownOutside
 } from './frame-records-shown-outside'
@@ -177,16 +178,8 @@ export function buildLayoutFrameStorePatch(
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
-  const editorEntities = (tabs: AppState['unifiedTabsByWorktree']): Set<string> =>
-    new Set(
-      keys.flatMap((key) =>
-        (tabs[key] ?? []).flatMap((tab) =>
-          isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
-        )
-      )
-    )
-  const shown = editorEntities(state.unifiedTabsByWorktree)
-  const stillShown = editorEntities(built.unifiedTabsByWorktree)
+  const shown = shownEditorEntities(state.unifiedTabsByWorktree, keys)
+  const stillShown = shownEditorEntities(built.unifiedTabsByWorktree, keys)
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = ({ id }: AppState['openFiles'][number]): boolean =>
     builtFileIds.has(id) ||
