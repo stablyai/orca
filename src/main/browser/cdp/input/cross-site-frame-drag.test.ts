@@ -44,11 +44,15 @@ function desktopTabWithCrossSiteFrame() {
       case 'Page.getLayoutMetrics':
         return { cssVisualViewport: { pageX: 0, pageY: 0, scale: 1 } }
       case 'DOM.getNodeForLocation':
+        return { backendNodeId: Number(params.x) >= 100 ? 1 : 2 }
       case 'DOM.getFrameOwner':
         return { backendNodeId: 1 }
       case 'DOM.describeNode':
         return {
-          node: sessionId ? { nodeName: 'INPUT' } : { nodeName: 'IFRAME', frameId: 'embed' }
+          node:
+            sessionId || params.backendNodeId !== 1
+              ? { nodeName: 'INPUT' }
+              : { nodeName: 'IFRAME', frameId: 'embed' }
         }
       case 'DOM.getBoxModel':
         return { model: { content: QUAD, border: QUAD, width: 200, height: 100 } }
@@ -66,15 +70,12 @@ function desktopTabWithCrossSiteFrame() {
   return { guest, send, mouseEvents }
 }
 
-// #81461: a stray button-less move ends the drag in the frame, or shows it to the page around it.
-it('keeps a held drag in its cross-site frame when each event attaches the debugger anew', async () => {
-  const { guest, send, mouseEvents } = desktopTabWithCrossSiteFrame()
-  const events = [
-    { type: 'mousePressed', x: 110, y: 120, buttons: 1 },
-    { type: 'mouseMoved', x: 150, y: 120, buttons: 1 },
-    { type: 'mouseMoved', x: 400, y: 120, buttons: 1 },
-    { type: 'mouseReleased', x: 400, y: 120, buttons: 0 }
-  ]
+type MouseEventParams = { type: string; x: number; y: number; buttons: number; deltaY?: number }
+
+async function sendEachWithItsOwnLease(
+  { guest, send }: ReturnType<typeof desktopTabWithCrossSiteFrame>,
+  events: MouseEventParams[]
+): Promise<void> {
   for (const event of events) {
     const lease = acquireElectronDebugger(guest)
     try {
@@ -83,11 +84,39 @@ it('keeps a held drag in its cross-site frame when each event attaches the debug
       lease.release()
     }
   }
-  const press = mouseEvents.indexOf('frame mousePressed 10,20 buttons=1')
-  expect(mouseEvents.slice(press)).toEqual([
+}
+
+// #81461: a stray button-less move ends the drag in the frame, or shows it to the page around it.
+it('keeps a held drag in its cross-site frame when each event attaches the debugger anew', async () => {
+  const tab = desktopTabWithCrossSiteFrame()
+  await sendEachWithItsOwnLease(tab, [
+    { type: 'mousePressed', x: 110, y: 120, buttons: 1 },
+    { type: 'mouseMoved', x: 150, y: 120, buttons: 1 },
+    { type: 'mouseMoved', x: 400, y: 120, buttons: 1 },
+    { type: 'mouseReleased', x: 400, y: 120, buttons: 0 }
+  ])
+  const press = tab.mouseEvents.indexOf('frame mousePressed 10,20 buttons=1')
+  expect(tab.mouseEvents.slice(press)).toEqual([
     'frame mousePressed 10,20 buttons=1',
     'frame mouseMoved 50,20 buttons=1',
     'frame mouseMoved 300,20 buttons=1',
     'frame mouseReleased 300,20 buttons=0'
+  ])
+})
+
+it('keeps a drag on the page when a wheel lands in a cross-site frame', async () => {
+  const tab = desktopTabWithCrossSiteFrame()
+  await sendEachWithItsOwnLease(tab, [
+    { type: 'mousePressed', x: 10, y: 120, buttons: 1 },
+    { type: 'mouseMoved', x: 20, y: 120, buttons: 1 },
+    { type: 'mouseWheel', x: 150, y: 120, buttons: 1, deltaY: 40 },
+    { type: 'mouseReleased', x: 150, y: 120, buttons: 0 }
+  ])
+  expect(tab.mouseEvents).toEqual([
+    'page mousePressed 10,120 buttons=1',
+    'page mouseMoved 20,120 buttons=1',
+    'frame mouseWheel 50,20 buttons=1',
+    'frame mouseMoved 50,20 buttons=1',
+    'page mouseReleased 150,120 buttons=0'
   ])
 })

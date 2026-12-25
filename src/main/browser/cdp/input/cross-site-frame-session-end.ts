@@ -1,6 +1,8 @@
 import type { WebContents } from 'electron'
 import type { GuestSessionCdpSender } from './guest-frame-input-sessions'
 
+export class FrameSessionEndedError extends Error {}
+
 /** Chromium never answers commands left on a frame's session once the frame is removed; end them here. */
 export function endWithFrameSession(
   webContents: WebContents,
@@ -21,7 +23,7 @@ export function endWithFrameSession(
         // The input went with its frame, often because it closed it; sending it again would click the page.
         resolve({})
       } else {
-        reject(new Error('The embedded frame was removed.'))
+        reject(new FrameSessionEndedError('The embedded frame was removed.'))
       }
     }
     guestDebugger.on('message', onMessage)

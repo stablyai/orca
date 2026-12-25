@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
@@ -163,7 +164,11 @@ describe('offscreen pointer routing', () => {
           { processId: 20, origin: 'https://embed.other.example' }
         ]
       },
-      debugger: { isAttached: () => true, attach: () => {}, detach: () => {} }
+      debugger: Object.assign(new EventEmitter(), {
+        isAttached: () => true,
+        attach: () => {},
+        detach: () => {}
+      })
     } as unknown as WebContents
     const streamLease = acquireElectronDebugger(guest, { screencast: true })
     const commandLease = acquireElectronDebugger(guest)
