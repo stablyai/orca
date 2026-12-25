@@ -2,18 +2,18 @@
 import { act } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { makeBot } from '../automations/automations-page-fixtures'
-import type { GoogleHostView } from './google/google-connect-client'
+import { makeBot } from '../../automations/automations-page-fixtures'
+import type { GoogleHostView } from '../google/google-connect-client'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
 const google = vi.hoisted(() => ({ reads: [] as ((view: GoogleHostView) => void)[] }))
-vi.mock('./google/google-connect-client', () => ({
+vi.mock('../google/google-connect-client', () => ({
   refreshGoogle: () => new Promise((resolve) => google.reads.push(resolve)),
   importGoogleApp: vi.fn()
 }))
-vi.mock('./google/setup-cards/google-setup-run-store', () => ({
+vi.mock('../google/setup-cards/google-setup-run-store', () => ({
   startGoogleSetupInChat: async () => {},
-  answerGoogleSetup: async () => {}
+  startImportedGoogleSetupInChat: async () => {}
 }))
 
 // No Google app on the host: Connect Google asks Orca hosted or Self hosted.
