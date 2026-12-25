@@ -14,7 +14,7 @@ import {
   changedBotMemoryTopics,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import type { BotTurnSkills } from './bot-turn-linked-skills'
+import { type BotTurnSkills, skillsAfterCompaction } from './bot-turn-linked-skills'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from './bot-home'
@@ -174,7 +174,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,
-    skills: entry.skills === entry.launchedSkills ? entry.skills : null,
+    skills: skillsAfterCompaction(entry),
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
