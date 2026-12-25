@@ -230,11 +230,11 @@ export function registerCatalogHandlers(
   registerProjectWorkspaceHandlers(mainWindow, store, registrar)
   const metadata = {
     enqueueRepositoryMetadata: (
-      repos: Parameters<typeof runtime.repositoryForkBackfill.enqueue>[0]
-    ) => void runtime.repositoryForkBackfill.enqueue(repos),
+      repos: Parameters<typeof runtime.repositories.forkBackfill.enqueue>[0]
+    ) => void runtime.repositories.forkBackfill.enqueue(repos),
     resolveRepositoryMetadata: (
-      repo: Parameters<typeof runtime.repositoryForkBackfill.resolve>[0]
-    ) => runtime.repositoryForkBackfill.resolve(repo)
+      repo: Parameters<typeof runtime.repositories.forkBackfill.resolve>[0]
+    ) => runtime.repositories.forkBackfill.resolve(repo)
   }
   registerProjectGroupHandlers(mainWindow, store, runtime, registrar)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime, registrar)

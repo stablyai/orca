@@ -1,52 +1,165 @@
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { Worktree } from '../../../shared/worktree/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../shared/worktree/id'
-import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
-import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
-import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
 import { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
 import {
-  LazyRuntimeGitHubRepositoryQueryCommands,
-  LazyRuntimeHostedReviewCommands,
   LazyRuntimeRepositoryHooksCommands,
   LazyRuntimeRepositoryIssueCommand
 } from '../repositories/lazy-runtime-repository-review-commands'
-import {
-  LazyRuntimeGitLabMutationCommands,
-  LazyRuntimeGitLabQueryCommands
-} from '../integrations/gitlab/lazy-runtime-gitlab-commands'
-import { recordGitLabProjectRecent } from '../../gitlab/projects/gitlab-project-recents'
-import {
-  LazyRuntimeGitHubIssueCommentCommands,
-  LazyRuntimeGitHubProjectCommands,
-  LazyRuntimeGitHubReviewMutationCommands,
-  LazyRuntimeGitHubReviewQueryCommands
-} from '../integrations/github/lazy-runtime-github-review-commands'
 import { RuntimeLinearCommandsLoader } from '../integrations/linear/runtime-linear-commands-loader'
 import type { RuntimeLinearCommands } from '../integrations/linear/runtime-linear-commands'
 import { ClientHostedBrowserRowPublisher } from '../browser/client-pages/client-hosted-browser-row-publication'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { isWslMoveWorktreeBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import {
-  readWorktreeMetaForHost,
-  worktreeRowTarget
-} from '../../persistence/host-qualified-worktree-meta'
+import { worktreeRowTarget } from '../../persistence/host-qualified-worktree-meta'
 import {
   createBranchSwitchHost,
   storeBackedBranchSwitchSources
 } from '../integrations/git/runtime-branch-switch-host'
 import type { AgentModelCatalogService } from '../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
-import { OrcaRuntimeWithFileCommands } from './runtime-file-command-state'
+import { RuntimeHostServices } from './runtime-host-services'
+import { RuntimeFileCommands } from '../files/runtime-file-commands'
+import { RuntimeReviewCommands } from '../repositories/runtime-review-commands'
+import { listHostPRCacheWorktrees } from '../workspaces/catalog/host-pr-cache-worktrees'
+import type { RuntimeManagedWorktreeQueries } from '../workspaces/catalog/runtime-managed-worktree-queries'
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { LocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { createRuntimeFileWatcherRemoval } from '../workspaces/removal/runtime-file-watcher-removal'
+import { resolveChatScratchSelectorFolder } from '../files/chat-scratch-file-root'
+import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import { createRuntimeDiffOpener } from '../files/diff-open-through-layout-owner'
+import { createRuntimeEditorFileOpener } from '../files/editor-open-through-layout-owner'
+import { resolveNativeChatMediaPath } from '../../native-chat/conversation-files/native-chat-media-path'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { WindowsAntigravityPromptFileTracker } from '../terminal/input/windows-antigravity-prompt-file-tracker'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 
-export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
+/** The commands clients run in a workspace: files, Git, reviews and Linear. */
+export abstract class RuntimeWorkspaceCommands extends RuntimeHostServices {
+  protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
+    worktreeId?: string,
+    options?: { force?: boolean }
+  ): Set<string>
+  abstract notifyMobileSessionTabsChanged(worktreeId: string): void
+  abstract resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
+    worktree: ResolvedWorktree
+    executionHostId: ExecutionHostId
+  }>
+  protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
+  protected abstract resolveKnownWorkspaceFileTarget(
+    absolutePath: string,
+    executionHostId: ExecutionHostId
+  ): Promise<{
+    worktree: ResolvedWorktree
+    executionHostId: ExecutionHostId
+    relativePath: string
+  } | null>
+  protected abstract isRuntimeWorktreeVisible(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['isVisible']>
+  ): boolean
+  protected abstract buildRuntimeVisibilitySourceMatchersByRepoId(
+    ...args: Parameters<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
+  ): ReturnType<RuntimeManagedWorktreeQueries['buildVisibilityMatchers']>
+  abstract resolveTerminalCwd(handle: string): Promise<string | null>
+  abstract resolveTerminalFileUriHostname(handle: string): string | null
+  protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+    worktree: ResolvedWorktree
+    repo?: Repo
+    executionHostId: ExecutionHostId
+    localGitOptions?: {
+      wslDistro?: string
+    }
+  }>
+  protected abstract resolveHostedReviewTarget(args: {
+    repoSelector: string
+    worktreeSelector?: string
+  }): Promise<{
+    repo: Repo
+    repoPath: string
+  }>
+  protected abstract getHostedReviewExecutionOptions(
+    repo: Repo,
+    admissionTier?: GitAdmissionTier
+  ):
+    | {
+        localGitExecOptions: LocalProjectGhExecOptions & {
+          admissionTier?: GitAdmissionTier
+        }
+      }
+    | undefined
+  protected abstract getLocalGitExecutionOptionArgs(repo: Repo): [] | [LocalProjectGhExecOptions]
+
+  /** See RuntimeFileCommandHost: a bot's MEMORY.md saves are recorded. */
+  abstract beforeEditorSave(path: string): Promise<((saved: string) => void) | null>
+
+  abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+
+  protected abstract editorOpenGroupFor(worktreeId: string): string | undefined
+
+  private readonly editorTabHost = {
+    getNotifier: () => this.notifier,
+    applyLayoutCommand: (command: WindowLayoutCommand) => this.applyLayoutCommand(command),
+    groupFor: (id: string) => this.editorOpenGroupFor(id),
+    publishHeadlessTabs: (id: string) => {
+      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(id, { force: true })
+      this.notifyMobileSessionTabsChanged(id)
+    }
+  }
+
+  protected readonly files = new RuntimeFileCommands({
+    getRuntimeId: () => this.runtimeId,
+    beforeEditorSave: (path) => this.beforeEditorSave(path),
+    requireStore: () => this.requireStore(),
+    resolveRuntimeFileTarget: async (selector) => {
+      // Scratch folders are file-only; the general resolver also places chats.
+      const scratchFolder = await resolveChatScratchSelectorFolder(selector)
+      return scratchFolder
+        ? {
+            worktree: { ...this.floatingWorkspaceToResolvedWorktree(scratchFolder), id: selector },
+            executionHostId: LOCAL_EXECUTION_HOST_ID
+          }
+        : this.resolveRuntimeFileTarget(selector)
+    },
+    resolveKnownWorkspaceFileTarget: (absolutePath, executionHostId) =>
+      this.resolveKnownWorkspaceFileTarget(absolutePath, executionHostId),
+    resolveTerminalCwd: (terminalHandle) => this.resolveTerminalCwd(terminalHandle),
+    resolveTerminalFileUriHostname: (terminalHandle) =>
+      this.resolveTerminalFileUriHostname(terminalHandle),
+    resolveNativeChatMediaPath: (request) => {
+      const host = getStructuredAgentSessionHost()
+      return resolveNativeChatMediaPath(request, {
+        getConversation: (id) => host?.deps.store.getConversation(id),
+        getSessionTabId: (id) => host?.getSessionTabId(id),
+        providerRows: (tabId) => this.getAgentProviderSessionRows(tabId)
+      })
+    },
+    resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    openFile: createRuntimeEditorFileOpener(this.editorTabHost),
+    openDiff: createRuntimeDiffOpener(this.editorTabHost)
+  })
+
+  protected readonly windowsAntigravityPromptFiles = new WindowsAntigravityPromptFileTracker()
+
+  private readonly fileWatcherRemoval = createRuntimeFileWatcherRemoval(this.files.watches)
+
+  closeFileWatchersForRemoval = this.fileWatcherRemoval.close
+
+  restoreFileWatchersAfterFailedRemoval = this.fileWatcherRemoval.restore
+
+  forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
+
+  acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  // Workspaces whose Setup tab opened before the agent tab that belongs ahead of it.
+  protected readonly workspacesAwaitingAgentTab = new Set<string>()
+
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
     getFolderDiffCatalog: () => this.requireStore(),
@@ -110,141 +223,26 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   /** Remote views consume raw bytes even with a hidden desktop; resync daemon marks so those streams are never thinned. */
   onRemoteTerminalViewPresenceChanged: ((ptyId: string) => void) | null = null
 
-  protected readonly hostedReviews = new LazyRuntimeHostedReviewCommands({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    resolveTarget: (args) => this.resolveHostedReviewTarget(args),
-    getExecutionOptions: (repo, admissionTier) =>
-      this.getHostedReviewExecutionOptions(repo, admissionTier),
-    recordCreated: (repoId, number, url) => {
-      if (!this.stats || this.stats.hasCountedPR(url)) {
-        return
-      }
-      this.stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId,
-        meta: { prNumber: number, prUrl: url }
-      })
-    },
-    recordPROutcome: (...args) => this.hostPRCache?.record(...args)
-  })
-
   /** Set only on a renderer-less host (orcad), whose served PR reads must fill its own cache. */
   hostPRCache: HostPRCache | null = null
 
-  /** Rows PR cache backfill reads; targeted calls resolve only the requested repos so slow unrelated repos cannot stall them. */
-  async listHostPRCacheWorktrees(
+  listHostPRCacheWorktrees(
     worktreeIds?: readonly string[],
     options?: { includeClosedUnlinked?: boolean }
-  ): Promise<{ worktrees: readonly Worktree[]; repos: Repo[] }> {
-    const repos = runtimeVisibleRepos(this.store)
-    if (worktreeIds === undefined) {
-      return { worktrees: await this.listResolvedWorktrees(), repos }
-    }
-    if (worktreeIds.length === 0) {
-      return { worktrees: [], repos: [] }
-    }
-    if (this.worktreeCatalog.isFresh()) {
-      return { worktrees: await this.listResolvedWorktrees(), repos }
-    }
-    const prCache = this.store?.getGitHubCache?.().pr
-    const openPrRepoIds = prCache
-      ? repoIdsWithCachedOpenPR(
-          repos,
-          prCache,
-          options?.includeClosedUnlinked ? { includeClosed: true } : undefined
-        )
-      : null
-    const targetRepoIds = new Set<string>()
-    const uniqueIds: string[] = []
-    const seen = new Set<string>()
-    for (const id of worktreeIds) {
-      if (seen.has(id)) {
-        continue
-      }
-      seen.add(id)
-      const repoId = splitWorktreeId(id)?.repoId
-      const meta = this.store
-        ? (readWorktreeMetaForHost(this.store, id, LOCAL_EXECUTION_HOST_ID) ??
-          this.store.getWorktreeMeta(id))
-        : undefined
-      // Known metadata without a linked PR needs no Git listing unless its repo has a cached open/draft PR to refresh.
-      if (
-        meta &&
-        (typeof meta.linkedPR !== 'number' || meta.linkedPR <= 0) &&
-        (!repoId || !openPrRepoIds?.has(repoId))
-      ) {
-        continue
-      }
-      if (repoId) {
-        targetRepoIds.add(repoId)
-      }
-      uniqueIds.push(id)
-    }
-    if (uniqueIds.length === 0) {
-      return { worktrees: [], repos: [] }
-    }
-    const targetRepos = repos.filter((repo) => targetRepoIds.has(repo.id))
-    const reads = createScopedWorktreeReads()
-    const resolved = await Promise.all(
-      uniqueIds.map((id) =>
-        this.worktreeCatalog.resolveScopedId(id, LOCAL_EXECUTION_HOST_ID, reads)
-      )
-    )
-    return {
-      worktrees: resolved.filter((worktree): worktree is NonNullable<typeof worktree> =>
-        Boolean(worktree)
-      ),
-      repos: targetRepos
-    }
+  ): ReturnType<typeof listHostPRCacheWorktrees> {
+    return listHostPRCacheWorktrees(this.store, this.worktreeCatalog, worktreeIds, options)
   }
 
-  protected readonly gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
-  })
-
-  protected readonly gitLabQueryCommands = new LazyRuntimeGitLabQueryCommands({
+  protected readonly reviews = new RuntimeReviewCommands({
+    getStore: () => this.store,
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
-    recordProjectRecent: (projectRef) => {
-      if (!this.store?.updateSettings) {
-        return
-      }
-      const store = this.store
-      recordGitLabProjectRecent(
-        {
-          getSettings: () => store.getSettings(),
-          updateSettings: (updates) => store.updateSettings?.(updates)
-        },
-        projectRef.host,
-        projectRef.path
-      )
-    }
-  })
-
-  protected readonly gitLabMutationCommands = new LazyRuntimeGitLabMutationCommands({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
-  })
-
-  protected readonly gitHubReviewQueries = new LazyRuntimeGitHubReviewQueryCommands({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
-  })
-
-  protected readonly gitHubReviewMutations = new LazyRuntimeGitHubReviewMutationCommands({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
-  })
-
-  protected readonly gitHubIssueComments = new LazyRuntimeGitHubIssueCommentCommands({
     resolveTarget: (args) => this.resolveHostedReviewTarget(args),
-    resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
+    getExecutionOptions: (repo, admissionTier) =>
+      this.getHostedReviewExecutionOptions(repo, admissionTier),
+    getStats: () => this.stats,
+    getPRCache: () => this.hostPRCache
   })
-
-  protected readonly gitHubProjectCommands = new LazyRuntimeGitHubProjectCommands()
 
   protected readonly repositoryHooks = new LazyRuntimeRepositoryHooksCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
