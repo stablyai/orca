@@ -1,11 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
-import {
-  runRemoteFetch,
-  runRemoteTrackingBaseFetch,
-  withBoundedFetchDeadline
-} from './runtime-remote-tracking-base-fetch'
+import { runRemoteTrackingBaseFetch } from './runtime-remote-tracking-base-fetch'
 import { getCanonicalRepoKey } from '../../git/repositories/canonical-repo-key'
 import type { CanonicalRepoKeyOptions } from '../../git/repositories/canonical-repo-key'
 import {
@@ -35,15 +31,12 @@ const FETCH_FRESHNESS_MS = 30_000
 const REMOTE_FETCH_TIMEOUT_MS = 60_000
 const PREVIEW_FETCH_BUDGET_MS = 10_000
 const REMOTE_FETCH_CACHE_MAX = 512
-const noop = (): void => {}
 
 export class RuntimeRemoteFetchController {
   private readonly fetchInflight = new Map<string, Promise<RemoteFetchResult>>()
-  private readonly remoteFetchQueueTail = new Map<string, Promise<void>>()
+  private readonly remoteFetchQueueTail = new Map<string, Promise<RemoteFetchResult>>()
   private readonly fetchLastCompletedAt = new Map<string, number>()
   private readonly canonicalFetchKeyCache = new Map<string, string>()
-
-  constructor(private readonly remoteFetchTimeoutMs = REMOTE_FETCH_TIMEOUT_MS) {}
 
   async getCanonicalRepoKey(
     repoPath: string,
@@ -84,23 +77,13 @@ export class RuntimeRemoteFetchController {
 
   private enqueueRemoteFetch(
     remoteKey: string,
-    runFetch: () => Promise<RemoteFetchResult>,
-    signal?: AbortSignal
+    runFetch: () => Promise<RemoteFetchResult>
   ): Promise<RemoteFetchResult> {
-    if (signal?.aborted) {
-      return Promise.resolve({ ok: false, errorKind: 'git_error' })
-    }
-    const previous = this.remoteFetchQueueTail.get(remoteKey) ?? Promise.resolve()
-    const promise = waitForPromiseWithSignal(previous, signal).then(
-      (): Promise<RemoteFetchResult> =>
-        signal?.aborted ? Promise.resolve({ ok: false, errorKind: 'git_error' }) : runFetch(),
-      (): RemoteFetchResult => ({ ok: false, errorKind: 'git_error' })
-    )
-    // An expired waiter must never let a newer fetch overtake a still-running predecessor.
-    const tail = previous.then(() => promise).then(noop, noop)
-    this.remoteFetchQueueTail.set(remoteKey, tail)
-    void tail.then(() => {
-      if (this.remoteFetchQueueTail.get(remoteKey) === tail) {
+    const previous = this.remoteFetchQueueTail.get(remoteKey)
+    const promise = previous ? previous.then(runFetch, runFetch) : runFetch()
+    this.remoteFetchQueueTail.set(remoteKey, promise)
+    promise.finally(() => {
+      if (this.remoteFetchQueueTail.get(remoteKey) === promise) {
         this.remoteFetchQueueTail.delete(remoteKey)
       }
     })
@@ -129,39 +112,41 @@ export class RuntimeRemoteFetchController {
     remote: string,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<RemoteFetchResult> {
-    return withBoundedFetchDeadline(
-      gitOptions,
-      this.remoteFetchTimeoutMs,
-      async ({ options, remainingMs }) => {
-        const key = await this.getCanonicalFetchKey(repoPath, remote, options)
-        if (this.getFreshFetchCompletedAt(key) !== null) {
+    const key = await this.getCanonicalFetchKey(repoPath, remote, gitOptions)
+    if (this.getFreshFetchCompletedAt(key) !== null) {
+      return { ok: true }
+    }
+    const existing = this.fetchInflight.get(key)
+    if (existing) {
+      return existing
+    }
+    const promise = this.enqueueRemoteFetch(key, () =>
+      withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
+        () =>
+          gitExecFileAsync(['fetch', remote], {
+            cwd: repoPath,
+            ...gitOptions,
+            timeout: REMOTE_FETCH_TIMEOUT_MS,
+            admissionSignal: AbortSignal.timeout(REMOTE_FETCH_TIMEOUT_MS)
+          })
+      )
+        .then((): RemoteFetchResult => {
+          this.rememberFreshFetchCompletedAt(key)
           return { ok: true }
-        }
-        const existing = this.fetchInflight.get(key)
-        if (existing) {
-          return waitForPromiseWithSignal(existing, options.signal)
-        }
-        const promise = this.enqueueRemoteFetch(
-          key,
-          () =>
-            runRemoteFetch(repoPath, remote, options, remainingMs())
-              .then((): RemoteFetchResult => {
-                this.rememberFreshFetchCompletedAt(key)
-                return { ok: true }
-              })
-              .catch((err): RemoteFetchResult => {
-                console.warn(`[fetchRemoteWithCache] ${remote} fetch failed for ${repoPath}:`, err)
-                return { ok: false, errorKind: 'git_error' }
-              }),
-          options.signal
-        ).finally(() => {
-          this.fetchInflight.delete(key)
-          this.armRefMaintenance(repoPath, gitOptions)
         })
-        this.fetchInflight.set(key, promise)
-        return promise
-      }
-    )
+        .catch((err): RemoteFetchResult => {
+          console.warn(`[fetchRemoteWithCache] ${remote} fetch failed for ${repoPath}:`, err)
+          return { ok: false, errorKind: 'git_error' }
+        })
+    ).finally(() => {
+      this.fetchInflight.delete(key)
+      this.armRefMaintenance(repoPath, gitOptions)
+    })
+    this.fetchInflight.set(key, promise)
+    return promise
   }
 
   async getOrStartRemoteTrackingBaseRefresh(
@@ -169,40 +154,30 @@ export class RuntimeRemoteFetchController {
     base: RemoteTrackingBase,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<RemoteFetchResult> {
-    return withBoundedFetchDeadline(
-      gitOptions,
-      this.remoteFetchTimeoutMs,
-      async ({ options, remainingMs }) => {
-        const remoteKey = await this.getCanonicalFetchKey(repoPath, base.remote, options)
-        const key = await this.getCanonicalFetchKey(
-          repoPath,
-          `base:${base.remote}:${base.branch}`,
-          options
-        )
-        if (this.getFreshFetchCompletedAt(key) !== null) {
-          return { ok: true, cached: true }
-        }
-        const existing = this.fetchInflight.get(key)
-        if (existing) {
-          return waitForPromiseWithSignal(existing, options.signal)
-        }
-        const promise = this.enqueueRemoteFetch(
-          remoteKey,
-          async () => {
-            if (this.getFreshFetchCompletedAt(key) !== null) {
-              return { ok: true, cached: true }
-            }
-            return this.runExactBaseRefresh(repoPath, base, key, options, remainingMs())
-          },
-          options.signal
-        ).finally(() => {
-          this.fetchInflight.delete(key)
-          this.armRefMaintenance(repoPath, gitOptions)
-        })
-        this.fetchInflight.set(key, promise)
-        return promise
-      }
+    const remoteKey = await this.getCanonicalFetchKey(repoPath, base.remote, gitOptions)
+    const key = await this.getCanonicalFetchKey(
+      repoPath,
+      `base:${base.remote}:${base.branch}`,
+      gitOptions
     )
+    if (this.getFreshFetchCompletedAt(key) !== null) {
+      return { ok: true, cached: true }
+    }
+    const existing = this.fetchInflight.get(key)
+    if (existing) {
+      return existing
+    }
+    const promise = this.enqueueRemoteFetch(remoteKey, async () => {
+      if (this.getFreshFetchCompletedAt(key) !== null) {
+        return { ok: true, cached: true }
+      }
+      return this.runExactBaseRefresh(repoPath, base, key, gitOptions)
+    }).finally(() => {
+      this.fetchInflight.delete(key)
+      this.armRefMaintenance(repoPath, gitOptions)
+    })
+    this.fetchInflight.set(key, promise)
+    return promise
   }
 
   async refreshRemoteTrackingBaseForPreview(
@@ -232,25 +207,21 @@ export class RuntimeRemoteFetchController {
       if (normal) {
         return normal
       }
-      return this.enqueueRemoteFetch(
-        remoteKey,
-        () => {
-          const remainingMs = expiresAt - Date.now()
-          if (!canStart() || remainingMs <= 0) {
-            return Promise.resolve<RemoteFetchResult>({ ok: false, errorKind: 'git_error' })
-          }
-          if (this.getFreshFetchCompletedAt(key) !== null) {
-            return Promise.resolve<RemoteFetchResult>({ ok: true })
-          }
-          return withRepositoryGitCause(
-            repoPath,
-            gitOptions,
-            { family: 'fetch', reason: 'conflict-preview', cache: 'refresh' },
-            () => this.runExactBaseRefresh(repoPath, base, key, previewOptions, remainingMs)
-          )
-        },
-        expiry.signal
-      ).finally(() => this.armRefMaintenance(repoPath, gitOptions))
+      return this.enqueueRemoteFetch(remoteKey, () => {
+        const remainingMs = expiresAt - Date.now()
+        if (!canStart() || remainingMs <= 0) {
+          return Promise.resolve<RemoteFetchResult>({ ok: false, errorKind: 'git_error' })
+        }
+        if (this.getFreshFetchCompletedAt(key) !== null) {
+          return Promise.resolve<RemoteFetchResult>({ ok: true })
+        }
+        return withRepositoryGitCause(
+          repoPath,
+          gitOptions,
+          { family: 'fetch', reason: 'conflict-preview', cache: 'refresh' },
+          () => this.runExactBaseRefresh(repoPath, base, key, previewOptions, remainingMs)
+        )
+      }).finally(() => this.armRefMaintenance(repoPath, gitOptions))
     })()
     try {
       return await waitForPromiseWithSignal(operation, expiry.signal)
@@ -266,7 +237,7 @@ export class RuntimeRemoteFetchController {
     base: RemoteTrackingBase,
     key: string,
     gitOptions: LocalGitExecOptions & Pick<GitExecOptions, 'signal' | 'canStart'>,
-    timeout = this.remoteFetchTimeoutMs
+    timeout = REMOTE_FETCH_TIMEOUT_MS
   ): Promise<RemoteFetchResult> {
     return runRemoteTrackingBaseFetch(repoPath, base, gitOptions, timeout)
       .then((): RemoteFetchResult => {
