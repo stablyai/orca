@@ -4,6 +4,7 @@ import {
   dshListedModelSelection,
   resolveDshUnlistedChatModel
 } from './dsh-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpAgentError } from '../transport/acp-errors'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
@@ -298,5 +299,13 @@ describe('DSH_ACP_DIALECT', () => {
         'mcp-client(feishu-docs): previous connection cleanup is incomplete; restart the Host'
     })
     expect(DSH_ACP_DIALECT.startupMcpServerFailure?.(restartHost)).toBeUndefined()
+  })
+
+  it('joins a running dsh turn through the shared session-steering extension', () => {
+    expect(DSH_ACP_DIALECT.sessionSteering).toBe(ACP_EXTENSION_SESSION_STEERING)
+    const steering = DSH_ACP_DIALECT.sessionSteering
+    expect(steering?.supported({ protocolVersion: 1, _meta: { steering: { supported: true } } })).toBe(true)
+    expect(steering?.supported({ protocolVersion: 1, _meta: { steering: { supported: false } } })).toBe(false)
+    expect(steering?.supported({ protocolVersion: 1 })).toBe(false)
   })
 })

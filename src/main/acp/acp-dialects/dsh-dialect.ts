@@ -1,5 +1,6 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
 
@@ -142,5 +143,8 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   authenticationRequired: (error) => DSH_AUTH_PATTERN.test(dshErrorMessage(error)),
   // Only the rejection itself: a non-fatal server's warning reaches stderr, never this reply.
   startupMcpServerFailure: (error) => DSH_MCP_CLIENT_FAILURE.exec(dshErrorDetail(error))?.[1],
-  promptErrorDetail: (error) => dshErrorDetail(error) || undefined
+  promptErrorDetail: (error) => dshErrorDetail(error) || undefined,
+  // The shared `_session/steering` extension OMP already uses: dsh joins the running turn
+  // when its transport advertises support on the initialize answer.
+  sessionSteering: ACP_EXTENSION_SESSION_STEERING
 }
