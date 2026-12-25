@@ -11,7 +11,9 @@ import { BotSessionLinkResolver } from './BotSessionLinkResolver'
 
 const mocks = vi.hoisted(() => {
   const opened: { current: unknown } = { current: null }
+  const computer: { current: unknown } = { current: null }
   return {
+    computer,
     alert: vi.fn(),
     push: vi.fn(),
     openSession: vi.fn(),
@@ -45,7 +47,7 @@ vi.mock('./bot-session-link-locate', () => ({
   locateBotSessionLink: async () => ({
     kind: 'open',
     session: {
-      computer: COMPUTER,
+      computer: mocks.computer.current,
       client: CLIENT,
       sessionId: 'bot-group-member-g1-alpha',
       worktreeId: 'home-alpha',
@@ -75,8 +77,9 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function resolve(opened: unknown) {
+async function resolve(opened: unknown, computer: BotLinkComputerAnswer = COMPUTER) {
   mocks.opened.current = opened
+  mocks.computer.current = computer
   const onDone = vi.fn()
   await act(async () => {
     renderer = create(
@@ -89,7 +92,7 @@ async function resolve(opened: unknown) {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only id and name are read
           hosts: [{ id: 'desktop', name: 'Studio Mac' }] as never,
           answers: [],
-          computers: new Map([['desktop', COMPUTER]]),
+          computers: new Map([['desktop', computer]]),
           clientFor: () => CLIENT,
           failed: false
         },
@@ -170,4 +173,22 @@ it('keeps the lines for a chat that is not a member’s', async () => {
     'Couldn’t open this link',
     'This chat’s workspace is no longer available on Studio Mac.'
   )
+})
+
+it('binds a relayed server’s room to the peer the link was checked against', async () => {
+  const relayed: BotLinkComputerAnswer = {
+    ...COMPUTER,
+    executionHost: 'runtime:build-box',
+    peer: 'fingerprint-1'
+  }
+  await resolve({ kind: 'room', groupId: 'g1' }, relayed)
+  expect(mocks.openHostRoute).toHaveBeenCalledWith('desktop', {
+    name: '[hostId]/group/[groupId]',
+    params: {
+      hostId: 'desktop',
+      groupId: 'g1',
+      executionHost: 'runtime:build-box',
+      expectedPeerFingerprint: 'fingerprint-1'
+    }
+  })
 })

@@ -8,7 +8,7 @@ import {
   botGroupScreenKey,
   parseGroupRouteExecutionHost
 } from '../../../../src/bots/bot-group-room-host'
-import { GROUP_ROOM_OPEN_PARAM } from '../../../../src/navigation/host-stack-route-match'
+import { GROUP_ROOM_OPEN_PARAM } from '../../../../src/mobile-web-shell/routing/native-stack-return'
 
 // Keep the native shell under the paired desktop's HostStatusGatesContext so it fetches the desktop's
 // web bundle rather than checking an SSH server for mobileWeb.bundle.v1; the web page wraps itself in

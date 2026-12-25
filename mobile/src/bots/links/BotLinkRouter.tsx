@@ -66,7 +66,15 @@ export function BotLinkRouter() {
   const link = useSyncExternalStore(subscribeToPendingBotLink, readPendingBotLink)
   const openBotHome = useOpenBotHome()
   // A room waits for its computer's screen to commit, past the link's own steps.
-  const openRoom = useOpenHostStackRoute(true)
+  const openHostRoute = useOpenHostStackRoute(true)
+  const openRoom = useCallback(
+    (hostId: string, target: HostStackRouteTarget) => {
+      // A newer link drops a room still waiting, whether or not that link opens anything.
+      const generation = botLinkPublishGeneration()
+      openHostRoute(hostId, target, () => botLinkPublishGeneration() === generation)
+    },
+    [openHostRoute]
+  )
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(

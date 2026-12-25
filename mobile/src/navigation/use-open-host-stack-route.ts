@@ -1,11 +1,14 @@
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
+import type {
+  HostStackOpenCurrent,
+  HostStackRootNavigation,
+  HostStackRouteTarget
+} from './host-stack-navigation'
 import {
   coordinateHostStackNavigation,
-  type HostStackRootNavigation,
-  type HostStackRouteTarget,
   type PendingHostStackNavigation
-} from './host-stack-navigation'
+} from './pending-host-stack-navigation'
 import { WorkspacePeerContext } from './workspace-peer-route'
 import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support'
 import { acceptsWorkspacePeerRoute } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
@@ -19,7 +22,7 @@ let pendingSender: object | null = null
 // Jump back in and notification taps open a session inside its host's document instead of a second one.
 export function useOpenHostStackRoute(
   openInHostDocument = false
-): (hostId: string, target: HostStackRouteTarget) => void {
+): (hostId: string, target: HostStackRouteTarget, current?: HostStackOpenCurrent) => void {
   const screenNavigation = useNavigation<HostStackRootNavigation>()
   const container = useNavigationContainerRef()
   // Read the whole tree: a navigator's own state omits a freshly mounted host stack until that stack next changes.
@@ -54,7 +57,7 @@ export function useOpenHostStackRoute(
   )
 
   return useCallback(
-    (hostId, target) => {
+    (hostId, target, current) => {
       const destination =
         peer?.expectedPeerFingerprint &&
         peer.hostId === hostId &&
@@ -76,7 +79,8 @@ export function useOpenHostStackRoute(
         router,
         hostId,
         destination,
-        openInHostDocument
+        openInHostDocument,
+        current
       )
       // A retarget joins another screen's open; only an open this call started is its own to cancel.
       if (pendingNavigation !== previous) {

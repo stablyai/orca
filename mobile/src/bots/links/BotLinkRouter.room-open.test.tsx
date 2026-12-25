@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { Alert } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { HostStackNavigationState } from '../../navigation/host-stack-navigation'
@@ -52,7 +53,7 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 vi.mock('../../i18n/ui-intl-locale', () => ({ getUiIntlLocale: () => 'en' }))
-vi.mock('./bot-link-copy', () => ({}))
+vi.mock('./bot-link-copy', () => ({ botLinkMissingLine: () => 'missing' }))
 vi.mock('./bot-link-notice', () => ({}))
 vi.mock('./bot-access-request-redeem', () => ({}))
 vi.mock('../core/host-bots-read', () => ({}))
@@ -124,7 +125,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('opens the room once the computer’s screen commits, after the link has finished', async () => {
+async function openRoomByLink(): Promise<void> {
   nav.state = HOME
   await act(async () => {
     renderer = create(createElement(BotLinkRouter))
@@ -139,12 +140,20 @@ it('opens the room once the computer’s screen commits, after the link has fini
     })
     await new Promise((settle) => setTimeout(settle, 0))
   })
+}
+
+function commitHostScreen(): void {
+  nav.state = HOST_LIST
+  act(() => nav.listeners.forEach((listener) => listener()))
+}
+
+it('opens the room once the computer’s screen commits, after the link has finished', async () => {
+  await openRoomByLink()
   expect(nav.push).toHaveBeenCalledWith('/h/desktop')
   // The link's steps, the resolver among them, have unmounted.
   expect(readPendingBotLink()).toBeNull()
 
-  nav.state = HOST_LIST
-  act(() => nav.listeners.forEach((listener) => listener()))
+  commitHostScreen()
   expect(nav.dispatch).toHaveBeenCalledWith({
     type: 'PUSH',
     target: 'host-stack',
@@ -153,4 +162,16 @@ it('opens the room once the computer’s screen commits, after the link has fini
       params: { hostId: 'desktop', groupId: 'g1', threadId: 't1' }
     }
   })
+})
+
+it('drops a waiting room once a newer link arrives, even one that opens nothing', async () => {
+  await openRoomByLink()
+  // No computer lists this bot, so the newer link only says so.
+  await act(async () => {
+    publishBotLink({ kind: 'bot', botId: 'gone' })
+  })
+  expect(Alert.alert).toHaveBeenCalledWith('Bot not found', 'missing')
+
+  commitHostScreen()
+  expect(nav.dispatch).not.toHaveBeenCalled()
 })

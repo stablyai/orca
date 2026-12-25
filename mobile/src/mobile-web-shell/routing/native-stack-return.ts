@@ -23,6 +23,9 @@ type NativeStackRoute = Readonly<{
   state?: NativeStackState
 }>
 
+// Names each open of a group room on show; it reloads the screen and names no other one.
+export const GROUP_ROOM_OPEN_PARAM = 'roomOpen'
+
 // Set source explicitly: screen dispatch otherwise stamps its own key, which a parent navigator cannot find and silently drops.
 export type NativeStackReturn = Readonly<{ target: string; source: string; count: number }>
 
@@ -55,7 +58,7 @@ function hrefParts(href: string): HrefParts {
 // Sort query for Expo URL equality; omit empty params because screens use empty strings to clear requests.
 function exactKey({ segments, query }: HrefParts): string {
   const params = [...query]
-    .filter(([, value]) => value !== '')
+    .filter(([name, value]) => value !== '' && name !== GROUP_ROOM_OPEN_PARAM)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return JSON.stringify([segments, params])
 }

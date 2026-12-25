@@ -77,15 +77,19 @@ export type HostStackRouter = {
   replace: (route: HostStackRouteHref) => void
 }
 
+// Asked when a waiting open lands: false means what asked for it has since been replaced.
+export type HostStackOpenCurrent = () => boolean
+
+type PendingOpen = [HostStackRouteTarget, boolean, HostStackOpenCurrent?]
+
 export type HostStackNavigationController = Readonly<{
   cancel: () => void
   isActive: () => boolean
-  retarget: (target: HostStackRouteTarget, openInHostDocument: boolean) => void
-}>
-
-export type PendingHostStackNavigation = Readonly<{
-  hostId: string
-  controller: HostStackNavigationController
+  retarget: (
+    target: HostStackRouteTarget,
+    openInHostDocument: boolean,
+    current?: HostStackOpenCurrent
+  ) => void
 }>
 
 export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
@@ -169,7 +173,8 @@ export function navigateToHostStackRoute(
   router: HostStackRouter,
   hostId: string,
   target: HostStackRouteTarget,
-  openInHostDocument = false
+  openInHostDocument = false,
+  current?: HostStackOpenCurrent
 ): HostStackNavigationController {
   const state = navigation.getState()
   const hostState = state && focusedHostRoute(state)?.state
@@ -236,7 +241,7 @@ export function navigateToHostStackRoute(
     router,
     hostId,
     () => router.push(hostHref),
-    open === null ? [target, openInHostDocument] : null
+    open === null ? [target, openInHostDocument, current] : null
   )
 }
 
@@ -246,7 +251,7 @@ function openWhenHostStackCommits(
   router: HostStackRouter,
   hostId: string,
   pushHost: () => void,
-  first: [HostStackRouteTarget, boolean] | null = null
+  first: PendingOpen | null = null
 ): HostStackNavigationController {
   let active = true
   let hostRouteSeen = false
@@ -264,6 +269,9 @@ function openWhenHostStackCommits(
     if (!state) {
       return
     }
+    if (latest?.[2]?.() === false) {
+      latest = null
+    }
     const hostContainer = focusedHostRoute(state)
     if (!hostContainer) {
       if (hostRouteSeen) {
@@ -272,8 +280,13 @@ function openWhenHostStackCommits(
       return
     }
     hostRouteSeen = true
-    // The host's screen may wait on its connection now; that wait is the open's to keep.
-    clearTimeout(unseenTimer)
+    // This host's screen may wait on its connection now; that wait is the open's to keep.
+    // Another host's screen on show says nothing about this push.
+    const shown = hostContainer.state && focusedRouteOf(hostContainer.state)
+    const shownHost = shown?.params?.hostId ?? hostContainer.params?.hostId
+    if (shownHost === undefined || hostParamMatches(shownHost, hostId)) {
+      clearTimeout(unseenTimer)
+    }
     const hostStack = mountedHostStack(hostContainer, hostId)
     if (!hostStack) {
       // Root state that omits the mounted child stack: let Expo Router resolve the target instead.
@@ -310,29 +323,10 @@ function openWhenHostStackCommits(
   return {
     cancel: dispose,
     isActive: () => active,
-    retarget: (target, openInHostDocument) => {
+    retarget: (target, openInHostDocument, current) => {
       if (active) {
-        latest = [target, openInHostDocument]
+        latest = [target, openInHostDocument, current]
       }
     }
-  }
-}
-
-export function coordinateHostStackNavigation(
-  current: PendingHostStackNavigation | null,
-  navigation: HostStackRootNavigation,
-  router: HostStackRouter,
-  hostId: string,
-  target: HostStackRouteTarget,
-  openInHostDocument = false
-): PendingHostStackNavigation {
-  if (current?.hostId === hostId && current.controller.isActive()) {
-    current.controller.retarget(target, openInHostDocument)
-    return current
-  }
-  current?.controller.cancel()
-  return {
-    hostId,
-    controller: navigateToHostStackRoute(navigation, router, hostId, target, openInHostDocument)
   }
 }

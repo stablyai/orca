@@ -3,7 +3,10 @@ import {
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { replaceBotRequest } from '../session/session-pane-intent'
-import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
+import {
+  focusedIndex,
+  GROUP_ROOM_OPEN_PARAM
+} from '../mobile-web-shell/routing/native-stack-return'
 import {
   HOST_GROUP_ROUTE,
   type HostStackNavigationRoute,
@@ -92,8 +95,7 @@ export function isSameScreen(
   )
 }
 
-// Names each open of a room on show, since its page moves between threads without touching native params.
-export const GROUP_ROOM_OPEN_PARAM = 'roomOpen'
+// Counts opens of a room on show, since its page moves between threads without touching native params.
 let groupRoomOpens = 0
 
 // Params merge in place, so a main room's empty threadId clears the thread that was open.

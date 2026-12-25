@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
-  coordinateHostStackNavigation,
   HOST_GROUP_ROUTE,
   HOST_PUSH_COMMIT_WAIT_MS,
   type HostStackNavigationState,
   type HostStackRootNavigation,
   type HostStackRouteTarget
 } from './host-stack-navigation'
+import { coordinateHostStackNavigation } from './pending-host-stack-navigation'
 
 const HOME: HostStackNavigationState = { key: 'root', index: 0, routes: [{ name: 'index' }] }
 const HOST_LIST: HostStackNavigationState = {
@@ -84,4 +84,30 @@ it('still opens the room once a slow host screen mounts its stack', () => {
   expect(dispatch.mock.calls).toEqual([
     [{ type: 'PUSH', target: 'host-stack', payload: room('g1') }]
   ])
+})
+
+it('still ends an unseen push while another computer’s screen is on show', () => {
+  const OTHER_HOST: HostStackNavigationState = {
+    key: 'root',
+    index: 1,
+    routes: [
+      { name: 'index' },
+      {
+        name: 'h',
+        state: {
+          key: 'host-stack',
+          index: 0,
+          routes: [{ key: 'other', name: '[hostId]/index', params: { hostId: 'laptop' } }]
+        }
+      }
+    ]
+  }
+  state = OTHER_HOST
+  const first = coordinateHostStackNavigation(null, navigation, router, 'desktop', room('old'))
+  commit(OTHER_HOST)
+  vi.advanceTimersByTime(HOST_PUSH_COMMIT_WAIT_MS)
+
+  expect(first.controller.isActive()).toBe(false)
+  coordinateHostStackNavigation(first, navigation, router, 'desktop', room('new'))
+  expect(push).toHaveBeenCalledTimes(2)
 })
