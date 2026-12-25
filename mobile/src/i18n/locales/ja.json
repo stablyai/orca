@@ -403,7 +403,8 @@
     "card": {
       "savedForLater": "{{what}} を後で確認できるように保存しました",
       "moreOptions": "その他のオプション",
-      "notNow": "後で"
+      "notNow": "後で",
+      "copyLink": "リンクをコピー"
     },
     "botContext": {
       "soulUpdated": "ソウルを更新しました",
@@ -1259,7 +1260,15 @@
         "noCalls": "まだ呼び出しはありません",
         "lastCall": "最後の呼び出し {{ago}}",
         "copied": "コピーしました",
-        "copyFailed": "コピーを再試行"
+        "copyFailed": "コピーを再試行",
+        "named": "Webhook「{{name}}」",
+        "urlInSettings": "{{bot}} の設定の Webhooks にあります",
+        "urlOnComputer": "URL はコンピュータ上の Orca からコピーしてください",
+        "ready": "{{name}} の準備ができました",
+        "gettingLink": "リンクを取得中…",
+        "pasteLink": "この Webhook を呼び出すサービスに、リンクを貼り付けてください。",
+        "linkTitle": "Webhook のリンク",
+        "keyHidden": "キーはここでは表示されません。「リンクをコピー」でコピーしたリンクには含まれます。"
       },
       "memory": {
         "added": "追加",
@@ -1446,7 +1455,10 @@
         "copy": "コピー",
         "signingSecret": "署名シークレット",
         "sampleCall": "サンプル呼び出し",
-        "send": "送信"
+        "send": "送信",
+        "keysShort": "キーとシークレット",
+        "notSet": "なし",
+        "startsRealRun": "実際の実行が始まります"
       },
       "finishOnComputer": "コンピュータの Orca で完了してください",
       "importPlan": {

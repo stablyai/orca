@@ -412,7 +412,8 @@
     "card": {
       "savedForLater": "{{what}} · enregistré pour plus tard",
       "moreOptions": "Plus d’options",
-      "notNow": "Pas maintenant"
+      "notNow": "Pas maintenant",
+      "copyLink": "Copier le lien"
     },
     "botContext": {
       "soulUpdated": "Âme mise à jour",
@@ -1271,7 +1272,15 @@
         "noCalls": "Aucun appel pour l’instant",
         "lastCall": "Dernier appel {{ago}}",
         "copied": "Copié",
-        "copyFailed": "Réessayer la copie"
+        "copyFailed": "Réessayer la copie",
+        "named": "Webhook « {{name}} »",
+        "urlInSettings": "Dans les paramètres de {{bot}}, sous Webhooks",
+        "urlOnComputer": "Copiez son URL depuis Orca sur un ordinateur",
+        "ready": "{{name}} est prêt",
+        "gettingLink": "Récupération du lien…",
+        "pasteLink": "Collez son lien dans le service qui l’appelle.",
+        "linkTitle": "Lien du webhook",
+        "keyHidden": "Sa clé est masquée ici. « Copier le lien » l’inclut."
       },
       "memory": {
         "added": "Ajouté",
@@ -1460,7 +1469,10 @@
         "copy": "Copier",
         "signingSecret": "Secret de signature",
         "sampleCall": "Appel d’exemple",
-        "send": "Envoyer"
+        "send": "Envoyer",
+        "keysShort": "Clé et secret",
+        "notSet": "Aucun",
+        "startsRealRun": "Lance une vraie exécution"
       },
       "finishOnComputer": "Terminez dans Orca sur votre ordinateur",
       "importPlan": {
