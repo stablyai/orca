@@ -10,6 +10,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
+import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
@@ -194,7 +195,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-prompt-interactive']} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -206,7 +207,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} -i ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-interactive']} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,

@@ -32,16 +32,30 @@ type ComposerSendQueue = (
 ) => boolean
 let composerSendQueue: ComposerSendQueue | null = null
 
+function toastSendCanceled(): void {
+  toast.message(
+    translate(
+      'auto.components.dictation.queued-send.canceled',
+      'Send canceled because you left the draft. Your text is still saved as a draft.'
+    )
+  )
+}
+
 /**
  * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
- * then sends them too.
+ * then sends them too. `sendUnshown` sends this draft once the composer shows another; false keeps it.
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
   sendMessage: (intent?: Intent) => void,
-  scopeKey?: string
+  scopeKey?: string,
+  sendUnshown?: (intent?: Intent) => Promise<boolean>
 ): (intent?: Intent) => void {
-  const [pending, setPending] = useState<{ intent?: Intent; scopeKey?: string } | null>(null)
+  const [pending, setPending] = useState<{
+    intent?: Intent
+    scopeKey?: string
+    sendUnshown?: typeof sendUnshown
+  } | null>(null)
   const released = useRef<typeof pending>(null)
   const waiting = useRef(false)
   const queued = useRef(false)
@@ -49,12 +63,7 @@ export function useSendAfterDictation<Intent>(
     () => () => {
       if (waiting.current) {
         waiting.current = false
-        toast.message(
-          translate(
-            'auto.components.dictation.queued-send.canceled',
-            'Send canceled because you left the draft. Your text is still saved as a draft.'
-          )
-        )
+        toastSendCanceled()
       }
     },
     []
@@ -63,15 +72,22 @@ export function useSendAfterDictation<Intent>(
   useInsertionEffect(() => {
     if (pending && released.current !== pending) {
       released.current = pending
-      if (pending.scopeKey !== scopeKey) {
-        return
-      }
       // The send updates state, which an insertion effect may not.
       queueMicrotask(() => {
-        if (waiting.current) {
-          waiting.current = false
-          sendMessage(pending.intent)
+        if (!waiting.current) {
+          return
         }
+        waiting.current = false
+        if (pending.scopeKey === scopeKey) {
+          sendMessage(pending.intent)
+          return
+        }
+        // `sendMessage` now belongs to another draft; only the pressed draft's own sender may send it.
+        void (pending.sendUnshown?.(pending.intent) ?? Promise.resolve(false)).then((sent) => {
+          if (!sent) {
+            toastSendCanceled()
+          }
+        })
       })
     }
   }, [pending, scopeKey, sendMessage])
@@ -81,7 +97,7 @@ export function useSendAfterDictation<Intent>(
       if (!waiting.current) {
         return
       }
-      setPending({ intent, scopeKey })
+      setPending({ intent, scopeKey, sendUnshown })
     }
     const cancel = (): void => {
       if (queued.current) {

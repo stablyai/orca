@@ -1363,8 +1363,8 @@
           }
         },
         "blocker": {
-          "stoppedWhy": "セットアップを停止しました: {{reason}}",
-          "stopped": "セットアップを停止しました。",
+          "stoppedWhy": "セットアップが停止しました: {{reason}}",
+          "stopped": "セットアップが停止しました。",
           "yourTurn": "あなたの番です: {{step}}。",
           "noKey": "Orca には先にアプリのキーが必要です。",
           "keyGone": "このアプリのキーは使用できなくなりました: Google Cloud で削除されています。",
@@ -1382,7 +1382,7 @@
           "which": "どの Google アカウントにしますか？"
         },
         "capsule": {
-          "stopped": "Google のセットアップを停止しました"
+          "stopped": "Google のセットアップが停止しました"
         },
         "changeAccount": "別の Google アカウントを使う",
         "changeServices": "{{bot}} が使える内容を変更",
@@ -1656,7 +1656,7 @@
       "integrationCalls": "{{value0}} 件の連携呼び出し",
       "agent": "1 件の Agent",
       "agents": "{{value0}} 件の Agent",
-      "planUpdated": "プランを更新",
+      "planUpdated": "計画を更新",
       "tool": "1 件のツール",
       "tools": "{{value0}} 件のツール",
       "failed": "{{value0}} 件失敗",
@@ -1865,12 +1865,12 @@
       "labelPlaceholder": "例：ビルド"
     },
     "dictationSetupSheet": {
-      "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータでディクテーションを有効にできます。",
+      "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータで音声入力を有効にできます。",
       "download": "ダウンロード",
-      "hostUpdateFeature": "音声ディクテーションを使用するには新しいバージョンが必要です。",
+      "hostUpdateFeature": "音声入力を使用するには新しいバージョンが必要です。",
       "downloadFailed": "ダウンロードに失敗しました",
       "downloadModel": "{{model}} をダウンロード",
-      "enabled": "ディクテーションを有効にする",
+      "enabled": "音声入力を有効にする",
       "inUse": "使用中",
       "loadFailed": "読み込みに失敗しました",
       "modelExtracting": "{{details}} · 展開中…",
@@ -1878,7 +1878,7 @@
       "modelSize": "{{size}} MB",
       "recommended": "推奨",
       "selectFailed": "モデルを選択できませんでした",
-      "title": "音声ディクテーションを設定",
+      "title": "音声入力を設定",
       "updateFailed": "更新できませんでした",
       "use": "使用",
       "useModel": "{{model}} を使用"
@@ -2792,26 +2792,26 @@
   },
   "dictation": {
     "setup": {
-      "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
+      "alreadyActive": "コンピュータまたは別のスマートフォンで、すでに音声入力を使用中です。複数のデバイスから同時に音声入力するには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
       "openAiCompatibleLabel": "OpenAI 互換",
-      "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
+      "inUseNeedsUpdate": "別のデバイスで、すでに音声入力を使用中です。両方のデバイスで音声入力するには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
-      "loadFailed": "ディクテーションモデルの読み込みに失敗しました。",
-      "modelBusy": "別のデバイスが異なる音声モデルでディクテーション中です。終わってから、もう一度お試しください。",
-      "repairRequired": "ディクテーションを使用するには、このスマートフォンをコンピュータと再度ペアリングしてください。",
-      "serverUpdateRequired": "音声ディクテーションを使用するには、このサーバーの Orca を更新してください。",
-      "sessionLimit": "このコンピュータでディクテーション中のデバイスが多すぎます。いずれかが終わってから、もう一度お試しください。",
-      "sessionLost": "ディクテーション中にコンピュータとの接続が切れました。再試行してください。",
-      "updateFailed": "ディクテーション設定の更新に失敗しました。",
-      "connectionTooSlow": "音声ディクテーションには接続速度が遅すぎます。接続が改善してから再試行してください。",
+      "loadFailed": "音声モデルの読み込みに失敗しました。",
+      "modelBusy": "別のデバイスが異なる音声モデルで音声入力中です。終わってから、もう一度お試しください。",
+      "repairRequired": "音声入力を使用するには、このスマートフォンをコンピュータと再度ペアリングしてください。",
+      "serverUpdateRequired": "音声入力を使用するには、このサーバーの Orca を更新してください。",
+      "sessionLimit": "このコンピュータで音声入力中のデバイスが多すぎます。いずれかが終わってから、もう一度お試しください。",
+      "sessionLost": "音声入力中にコンピュータとの接続が切れました。再試行してください。",
+      "updateFailed": "音声入力設定の更新に失敗しました。",
+      "connectionTooSlow": "接続が遅すぎるため、音声入力を利用できません。接続が改善してから再試行してください。",
       "modelInUse": "この音声モデルは現在処理中です。しばらく待ってからもう一度お試しください。",
       "modelNotDownloadable": "この音声モデルはダウンロードできません。",
       "modelUnknown": "この音声モデルは利用できなくなりました。",
       "modelNotDeletable": "この音声モデルは削除できません。",
-      "dictationUnavailable": "現在、音声ディクテーションを利用できません。"
+      "dictationUnavailable": "現在、音声入力を利用できません。"
     },
     "controls": {
       "start": "音声入力",
@@ -3245,9 +3245,9 @@
       "recordingFailed": "マイクでの録音を開始できませんでした"
     },
     "useMobileDictation": {
-      "inputClosed": "このセッションが入力を受け付けなくなったため、音声ディクテーションを停止しました。再試行してください。",
+      "inputClosed": "このセッションが入力を受け付けなくなったため、音声入力を停止しました。再試行してください。",
       "microphoneInitFailed": "マイクの初期化に失敗しました",
-      "microphoneInterrupted": "マイクの使用が中断されたため、音声ディクテーションを停止しました。再試行してください。",
+      "microphoneInterrupted": "マイクの使用が中断されたため、音声入力を停止しました。再試行してください。",
       "microphonePermissionDenied": "マイクの使用が許可されていません",
       "noSpeech": "音声が検出されませんでした。",
       "phoneUnavailable": "この端末での音声入力は準備ができていません。音声設定でダウンロードするか、「自動」を選んでください。",
@@ -4646,10 +4646,10 @@
       "saved": "保存済み"
     },
     "useNativeChatDictation": {
-      "insertFailed": "ディクテーションの結果を挿入できませんでした。",
-      "insertFailedCopied": "ディクテーションの結果を挿入できず、クリップボードにコピーしました。",
-      "inserted": "ディクテーションの結果を挿入しました。",
-      "stoppedAtCloudLimit": "クラウドの10分の上限に達したため、ディクテーションが停止しました。",
+      "insertFailed": "音声入力の結果を挿入できませんでした。",
+      "insertFailedCopied": "音声入力の結果を挿入できず、クリップボードにコピーしました。",
+      "inserted": "音声入力の結果を挿入しました。",
+      "stoppedAtCloudLimit": "クラウドの10分の上限に達したため、音声入力が停止しました。",
       "stoppedAfterSilenceSeconds": "{{seconds}} 秒間無音だったため停止しました"
     },
     "useNativeChatStop": {
@@ -6739,7 +6739,7 @@
       "unavailable": "利用不可",
       "workspace": "ワークスペース",
       "edit": "編集",
-      "deleteAutomation": "オートメーションの削除",
+      "deleteAutomation": "オートメーションを削除",
       "editAutomation": "オートメーションの編集",
       "cancel": "キャンセル",
       "name": "名前",
@@ -6751,7 +6751,7 @@
       "inProgress": "進行中",
       "completed": "完了",
       "skipped": "スキップ済み",
-      "started": "開始済み",
+      "started": "開始日時",
       "trigger": "トリガー",
       "output": "出力",
       "noOutput": "表示できる出力はありません。",
@@ -6762,8 +6762,8 @@
       "daily": "毎日",
       "weekdays": "平日",
       "weekly": "毎週",
-      "cadence": "ケイデンス",
-      "day": "日",
+      "cadence": "頻度",
+      "day": "曜日",
       "host": "ホスト",
       "pending": "保留中",
       "starting": "起動中",
@@ -6807,7 +6807,7 @@
       "checkTheExtraAgentArguments": "追加のAgent引数を確認してください。",
       "enterAValidCronOrRRULESchedule": "有効な Cron または RRULE スケジュールを入力してください。",
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles などの有効なタイムゾーンを入力してください。",
-      "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "猶予時間は 0 または正の分数で指定してください。",
+      "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "実行漏れの猶予時間は 0 分以上で指定してください。",
       "precheckTimeoutRange": "事前チェックのタイムアウトは 1～{{maximum}} 秒にしてください。",
       "outcomeUnknown": "ホストがこの操作を適用した可能性があります。再試行する前に更新して確認してください。",
       "ownerChanged": "この自動化のホストが変更されました。続行する前に再読み込みしてください。",
@@ -6890,7 +6890,7 @@
       "projectMissing": "プロジェクトが存在しなくなったため、ホストを特定できません。",
       "projectUnverified": "ここからはプロジェクトを確認できなかったため、ホストは未確認です。",
       "scheduledElsewhere": "ここに保存されていますが、リモートのランタイムで実行するようにスケジュールされています。",
-      "targetMissing": "SSHホストは登録されていません。",
+      "targetMissing": "SSHホストはもう登録されていません。",
       "targetReplaced": "SSHホストが削除されて再追加されたため、このオートメーションを再度引き継ぐ必要があります。",
       "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。"
     },
@@ -6902,16 +6902,16 @@
       "wslMoveOwnedByHost": "このオートメーションのプロジェクトは現在 WSL ホスト上で動作しており、オートメーションもそこで実行されます。Orca はこのローカルコピーを実行しなくなりました。",
       "managedHostServer": "{{host}} への移行が必要",
       "missedGraceWindow": "Orca が次に確認した時点で、この実行は実行漏れの猶予時間を過ぎていました。",
-      "targetMissing": "オートメーションのホストは登録されていないため、このオートメーションを実行する場所がありません。",
+      "targetMissing": "オートメーションのホストはもう登録されていないため、このオートメーションを実行する場所がありません。",
       "targetReplaced": "オートメーションのホストが削除され、再登録されたため、実行するにはこのオートメーションを再度関連付ける必要があります。",
       "workspaceHostAmbiguous": "オートメーションのワークスペースが複数のホストにまたがっているため、Orca はどのホストで実行すべきか判断できません。",
       "legacyTwinHosts": "このオートメーションは、Orca が実行ホストを記録するようになる前に保存されており、プロジェクトが複数のホストにあります。オートメーションを開き、実行するホストを選択してください。",
       "targetUnavailable": "オートメーションの実行ターゲットは利用できなくなりました。",
       "remoteSchedulingUnavailable": "この Orca クライアントでは、リモートサーバーのオートメーションのスケジュール設定はまだ利用できません。リモートサーバー上でこのオートメーションを実行するか、永続的なリモートスケジュール機能が利用可能になったら Orca を更新してください。",
-      "projectSetupMissing": "オートメーション用に選択したホストでは、プロジェクトがセットアップされていない状態になっています。",
+      "projectSetupMissing": "選択したオートメーションのホストでは、プロジェクトはもうセットアップされていません。",
       "targetSetupMismatch": "オートメーションの実行ターゲットが、プロジェクトで選択したホストの設定と一致しなくなりました。",
       "repoUnavailable": "選択したオートメーションのホストのリポジトリは利用できなくなりました。",
-      "repoDetached": "リポジトリは、選択したオートメーションのホストに関連付けられていません。",
+      "repoDetached": "リポジトリは、選択したオートメーションのホストにもう関連付けられていません。",
       "projectPathChanged": "選択したオートメーションのホストのプロジェクトパスが変更されました。",
       "automationChanged": "今回の実行を開始する前に、オートメーションが変更されました。",
       "destinationChanged": "今回の実行を開始する前に、オートメーションの実行先が変更されました。",
@@ -6926,7 +6926,7 @@
         "error": "選択したオートメーションのホストで、プロジェクトのセットアップに失敗しました。",
         "unsupported": "選択したオートメーションのホストは、このプロジェクトをサポートしていません。"
       },
-      "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
+      "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行ではディストリビューションを起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。稼働中は以降の実行が行われます。",
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
@@ -7004,8 +7004,8 @@
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
       "nextRun": "イベント時に実行"
     },
-    "eventsWontFire": "スケジュールでのみ実行されます：{{connectors}} コネクタが必要です",
-    "wontFire": "実行されません：{{connectors}} コネクタが必要です"
+    "eventsWontFire": "スケジュールでのみ実行されます：{{connectors}} コネクターが必要です",
+    "wontFire": "実行されません：{{connectors}} コネクターが必要です"
   },
   "auto": {
     "components": {
@@ -7829,7 +7829,7 @@
         "watches": "デプロイツールからの呼び出し",
         "does": "デプロイに含まれる PR から変更点をまとめ、失敗したデプロイを知らせます。",
         "reports": "ここで、デプロイのたびに",
-        "needsSetup": "デプロイツール用のコネクタはありません。自動化のアドレスをデプロイツールに手動で追加します。",
+        "needsSetup": "デプロイツール用のコネクターはありません。自動化のアドレスをデプロイツールに手動で追加してください。",
         "example1": "14:02 の本番デプロイ：PR 5 件。リレーの再試行の修正を含みます。",
         "example2": "ステージングへのデプロイがマイグレーションで失敗。列がすでに存在します。",
         "events": {
@@ -7984,7 +7984,7 @@
         "watches": "アラート用チャンネルとインシデントの Issue",
         "does": "今週のアラートとインシデントをまとめ、未完了のフォローアップを一覧にします。",
         "reports": "ここで、毎週金曜の午後 4 時",
-        "needsSetup": "オンコール呼び出しツール用のコネクタはありません。Slack に投稿されたアラートだけを読みます。",
+        "needsSetup": "オンコール呼び出しツール用のコネクターはありません。Slack に投稿されたアラートだけを読みます。",
         "example1": "アラート 12 件、インシデント 2 件。cell-3 のディスクアラートは 5 回発生しました。",
         "example2": "未完了のフォローアップが 3 件あります。",
         "schedules": {
@@ -8663,7 +8663,7 @@
         "foldedDetail": "カウント済み、実行には表示されません",
         "refusedOne": "拒否",
         "missed": "スキップ済み",
-        "missedDetail": "オートメーションの未実行猶予を過ぎています",
+        "missedDetail": "オートメーションの実行漏れの猶予時間を過ぎています",
         "unavailable": "利用不可",
         "completed": "完了",
         "failed": "失敗",
@@ -8888,14 +8888,14 @@
       "agents": "その {{n}} 個の Agent は動作を続け、ボットのために作業します。",
       "newBot": "新規ボット…",
       "newBotNote": "このワークスペース用に設定する",
-      "hasIt": "引き渡し済み",
-      "goal": "これをどうしますか？",
+      "hasIt": "現在の担当",
+      "goal": "ボットに何を任せますか？",
       "optional": "(任意)",
       "goalPlaceholder": "例: 金曜日までにマージする",
       "moveNote": "このワークスペースは現在 {{owner}} のものです。引き渡すと、Agent ごと {{bot}} に移動します。",
       "moveTo": "{{bot}} に移動",
       "handOver": "引き渡す",
-      "newBotOrigin": "{{name}} から。作成するとワークスペースを引き継ぎます。",
+      "newBotOrigin": "作成すると、ボットがワークスペース「{{name}}」を引き継ぎます。",
       "putBack": "{{reason}} {{name}} は元の場所に残りました。",
       "movedSince": "{{reason}} {{name}} は移動した場所に残ります。",
       "leftMoved": "{{reason}} {{name}} は現在 {{bot}} の下にあります。メニューから元に戻せます。"
@@ -9452,7 +9452,7 @@
       "peopleIn": "{{workspace}} のユーザー",
       "noOneNamed": "{{workspace}} に「{{query}}」という名前の人はいません",
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
-      "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたに依頼するための非公開のメモが届きます。",
+      "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する非公開メッセージが届きます。",
       "add": "追加",
       "allAdded": "すでに質問できます",
       "noneYet": "追加できる人はまだいません",
@@ -9782,7 +9782,7 @@
     "linear": {
       "whoCanAsk": {
         "needsSetup": "セットアップを完了して {{workspace}} の Linear アカウントをリンクしてから、ここでユーザーを選んでください。",
-        "noMatchDetail": "{{workspace}} の Linear のメンバーとゲストを追加できます。それ以外の人には、あなたに依頼するための公開の返信が届きます。"
+        "noMatchDetail": "{{workspace}} の Linear のメンバーとゲストを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する公開返信が届きます。"
       },
       "errors": {
         "off": "Linear は近日対応予定です。",

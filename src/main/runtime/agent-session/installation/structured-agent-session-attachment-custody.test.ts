@@ -456,7 +456,7 @@ it('retains a legacy upload after deleting its whole chat in the current store',
       await store.forgetChat({
         chatId: 'session-deleted',
         sessionIds: ['session-deleted'],
-        conversations: []
+        conversations: () => []
       })
     ).toBe(true)
     expect(store.getRecord('session-deleted')).toBeNull()

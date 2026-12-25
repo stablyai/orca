@@ -70,6 +70,7 @@ describe('LarkRouter', () => {
       stateStore,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
+      isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
@@ -404,7 +405,7 @@ describe('LarkRouter', () => {
     })
     expect(routed).toHaveLength(1)
 
-    await router.handleMessage({
+    const followup = {
       appId: APP_A,
       messageId: 'om_grp_followup',
       chatId: 'oc_grp_allowed',
@@ -416,7 +417,11 @@ describe('LarkRouter', () => {
       senderOpenId: 'ou_group_only_nora',
       senderType: 'user',
       mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
-    })
+    }
+    // A recalled @mention wakes nobody and leaves the buffered line for the next one.
+    await router.handleMessage({ ...followup, messageId: 'om_grp_recalled' })
+    expect(routed).toHaveLength(1)
+    await router.handleMessage(followup)
     expect(routed).toHaveLength(2)
     expect(routed[1]).toMatchObject({
       role: 'member',

@@ -32,8 +32,12 @@ import type { RuntimeWorktreeLifecycleEvent } from './lifecycle/worktree-lifecyc
 import { RuntimeWorkspaceNavigation } from './startup/runtime-workspace-navigation'
 import { WorkspaceChangeNotices } from './catalog/workspace-change-notices'
 import { RuntimeClientState } from '../client/runtime-client-state'
+import type { ClosedTabReopenStack } from '../session-tabs/reopen/closed-tab-reopen-stack'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { rebasePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 
 export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeClientState {
+  protected abstract readonly closedTabs: ClosedTabReopenStack
   readonly workspaceChanges = new WorkspaceChangeNotices({
     getNotifier: () => this.notifier,
     emitClientEvent: (event) => this.emitClientEvent(event),
@@ -247,6 +251,12 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeClient
   notifyWorktreeFolderRenamed(repoId: string, oldWorktreeId: string, newWorktreeId: string): void {
     this.clientSessionTabSelections.migrateWorktree(oldWorktreeId, newWorktreeId)
     this.workspaceChanges.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
+    const oldRoot = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
+    const newRoot = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
+    // The workspace keeps its reopen list, with paths under the new folder.
+    this.closedTabs.rename(oldWorktreeId, newWorktreeId, (path) =>
+      oldRoot && newRoot ? (rebasePathInsideRoot(path, oldRoot, newRoot) ?? path) : path
+    )
   }
 
   notifyFolderWorkspaceChanged(): void {

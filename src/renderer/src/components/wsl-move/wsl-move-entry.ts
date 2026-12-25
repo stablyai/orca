@@ -21,6 +21,7 @@ import {
   useWslHostServerFilesMissing
 } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useWslMappedDriveShare, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
+import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { openWslMoveDialog } from './wsl-move-dialog-store'
 import { wslBridgeMovableProjectCount } from './wsl-bridge-move-prompt-eligibility'
@@ -122,6 +123,7 @@ export function useWslMoveMovableCount(distro: string): number {
   const environments = useAppStoreKey('runtimeEnvironments')
   const legacyIds = useAppStoreKey('settings', (settings) => settings?.wslDriveLegacyGitRepoIds)
   const mappedDrives = useWslMoveProjectDrives(repos, folders)
+  const gitDistros = useWslMoveGitDistros(repos)
   return useMemo(() => {
     const key = wslMoveOrchestratorDistroKey(distro)
     // Registered hosts too: one with no status this run (not connected yet, idle-stopped) still
@@ -141,7 +143,8 @@ export function useWslMoveMovableCount(distro: string): number {
       { repos, folders: folders ?? [], settings: { wslDriveLegacyGitRepoIds: legacyIds } },
       distro,
       hostIds,
-      mappedDrives
+      mappedDrives,
+      gitDistros
     )
-  }, [repos, folders, statuses, environments, legacyIds, mappedDrives, distro])
+  }, [repos, folders, statuses, environments, legacyIds, mappedDrives, gitDistros, distro])
 }

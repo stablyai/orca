@@ -4,6 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -157,7 +158,7 @@ export function TerminalPaneLazyOverlays({
                         // Why the held pane's own retry: the card keeps "Retrying…" until it is known.
                         return (
                           transport?.retryPaneOwner?.() ??
-                          Promise.resolve(transport?.retryRecovery?.() ?? false)
+                          Promise.resolve(transport?.retryRecovery?.(true) ?? false)
                         )
                       }
                     : undefined
@@ -188,7 +189,11 @@ export function TerminalPaneLazyOverlays({
           <Suspense fallback={null}>
             <TerminalSearch
               isOpen={searchOpen}
-              onClose={() => setSearchOpen(false)}
+              onClose={() => {
+                // Before the bar unmounts its focused control, which would drop focus on <body>.
+                focusPanePreservingOverlays(activePane)
+                setSearchOpen(false)
+              }}
               searchAddon={
                 searchOpen
                   ? (activePane.searchAddon ?? null)

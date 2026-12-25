@@ -40,13 +40,17 @@ export async function reportGeminiAppResult(
   }
   const body = record.reply
   const id = `gemini-app:${dispatch.id}`
-  const mailbox = db.commitWorkerDoneMessageMutation(() => {
+  const mailbox = db.messages.commitWorkerDoneMessageMutation(() => {
     const active = chatWorkerDispatches(session, db)
-    if (active.length !== 1 || active[0].dispatch.id !== dispatch.id || db.getMessageById(id)) {
+    if (
+      active.length !== 1 ||
+      active[0].dispatch.id !== dispatch.id ||
+      db.inbox.getMessageById(id)
+    ) {
       return null
     }
     const to = dispatchReportMailbox(db, dispatch)
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       id,
       from: active[0].from,
       senderPaneKey: active[0].paneKey,

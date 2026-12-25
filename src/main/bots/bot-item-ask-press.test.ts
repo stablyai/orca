@@ -4,7 +4,10 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import type { ConnectorActionRequest } from '../connector-cloud/connector-actions'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { handleBotItemAnswerDelivery, type BotItemAnswerDeps } from './bot-item-answer-admission'
+import {
+  handleBotItemAnswerDelivery,
+  type BotItemAnswerDeps
+} from './items/bot-item-answer-admission'
 import {
   handleBotItemAskPress,
   parseBotItemAskChoice,
@@ -14,10 +17,10 @@ import { botItemQuestionPairing } from '../../shared/bots/items/bot-item-questio
 import { botItemAnswerWords } from '../../shared/bots/items/bot-item-answer-lines'
 import { botItemEventId } from '../../shared/bots/items/bot-items'
 import type { ConnectorItemAnswerDelivery } from '../../shared/connector-item-ask-contract'
-import { eventViewOf } from './bot-items-rows'
-import { botItemQuestionPostId } from './bot-item-question-origin-card'
+import { eventViewOf } from './items/bot-items-rows'
+import { botItemQuestionPostId } from './items/bot-item-question-origin-card'
 import type { BotItemBotActor } from './bot-items-input'
-import { BotItemsStore } from './bot-items-store'
+import { BotItemsStore } from './items/bot-items-store'
 
 const NOW = 1_800_000_000_000
 const BOT_ACTOR: BotItemBotActor = { kind: 'bot', botId: 'b1', chatId: 'chat-1' }
