@@ -194,6 +194,10 @@ export class LarkRouter {
     if (decision.kind !== 'admit') {
       return
     }
+    if (await this.deps.isMessageGone?.(event)) {
+      decision.restoreTeammateContext()
+      return
+    }
     try {
       await this.deps.onAuthorizedMessage({
         app,
