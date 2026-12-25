@@ -73,6 +73,7 @@ const DUPLICATE_TAB_OWNER_BREADCRUMB = 'terminal_tab_id_owned_by_multiple_worktr
 const PARK_VERDICT_CHURN_BREADCRUMB = 'terminal_park_verdict_churn'
 const REACT_COMMIT_CASCADE_BREADCRUMB = 'react_commit_cascade'
 const REPLAY_GUARD_WEDGED_BREADCRUMB = 'terminal_replay_guard_wedged_release'
+const WINDOW_DRAG_ENDED_BREADCRUMB = 'window_drag_ended'
 const COALESCED_RENDERER_BREADCRUMB_NAMES = new Set([
   'renderer_error',
   'renderer_unhandled_rejection',
@@ -82,13 +83,20 @@ const COALESCED_RENDERER_BREADCRUMB_NAMES = new Set([
   REACT_COMMIT_CASCADE_BREADCRUMB,
   REPLAY_GUARD_WEDGED_BREADCRUMB,
   AGENT_FINISH_DROPPED_BREADCRUMB,
-  TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB
+  TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB,
+  WINDOW_DRAG_ENDED_BREADCRUMB
 ])
 const RENDERER_BREADCRUMB_COALESCE_MS = 30_000
 // Hidden panes exhaust retries together; retain multiplicity in one slot via suppressedSinceLast.
-const NAME_ONLY_COALESCED_BREADCRUMB_NAMES = new Set(['terminal_safe_fit_retry_exhausted'])
+const NAME_ONLY_COALESCED_BREADCRUMB_NAMES = new Set([
+  'terminal_safe_fit_retry_exhausted',
+  WINDOW_DRAG_ENDED_BREADCRUMB
+])
 // Coalesce the scarce ring while preserving every bounded-rate event in durable spans.
-const PER_EVENT_TRACED_COALESCED_BREADCRUMB_NAMES = new Set([REPLAY_GUARD_WEDGED_BREADCRUMB])
+const PER_EVENT_TRACED_COALESCED_BREADCRUMB_NAMES = new Set([
+  REPLAY_GUARD_WEDGED_BREADCRUMB,
+  WINDOW_DRAG_ENDED_BREADCRUMB
+])
 
 function rendererBreadcrumbCoalesceKey(
   name: string,

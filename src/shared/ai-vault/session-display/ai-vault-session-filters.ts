@@ -99,10 +99,11 @@ export function filterAiVaultSessions(
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {
       return false
     }
-    if (filters.scope === 'workspace') {
-      if (!aiVaultSessionMatchesWorkspaceScope(session, inWorkspace, filters.activeWorktreeOwner)) {
-        return false
-      }
+    if (
+      filters.scope === 'workspace' &&
+      !aiVaultSessionMatchesWorkspaceScope(session, inWorkspace, filters.activeWorktreeOwner)
+    ) {
+      return false
     }
     if (filters.scope === 'project') {
       if (!filters.activeProjectKey) {

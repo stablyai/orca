@@ -16,6 +16,11 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
 
+export const RENDERER_RECOVERY_ROOT_SUFFIXES = [
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-watchdog.ts',
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-policy.ts'
+] as const
+
 // The renderer's first agentSession RPCs; packed-backend-lazy-misc would also load every lazy domain.
 export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
 export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
@@ -40,6 +45,32 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
+export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
+export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
+  '/src/main/daemon/emulation/headless-emulator-entry.ts'
+] as const
+
+// Desktop IPC and commands that statically use the hub, outside the browser directory.
+export const DESKTOP_BROWSER_MODULE_PATHS = [
+  '/src/main/browser-passwords/',
+  '/src/main/runtime/browser/',
+  '/src/main/ipc/browser/',
+  '/src/main/ipc/runtime-environments/browser-hosting/',
+  '/src/main/ipc/doc-preview-grant-ipc.ts'
+] as const
+
+export const WSL_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts',
+  '/src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts',
+  '/src/main/telemetry/wsl-usage-reporter.ts',
+  // A restored WSL editor starts its watcher before any workspace command.
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts',
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl-root-stat-retry.ts',
+  '/src/main/ipc/filesystem/watchers/wsl-watcher-process-exit.ts',
+  '/src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',
@@ -54,6 +85,13 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
 export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
+  // Diagnostics and restart hooks can run without ever opening a browser.
+  '/src/main/crash-reporting/capture/gpu-crash-diagnostics.ts',
+  '/src/main/crash-reporting/process-exits/process-gone-recorder.ts',
+  '/src/main/crash-reporting/minidumps/minidump-file-source.ts',
+  '/src/main/crash-reporting/minidumps/minidump-crash-signature.ts',
+  '/src/main/providers/accounts/agent-auth-restart-preservation.ts',
+  '/src/main/core-desktop/update-restart-preservation.ts',
   '/src/main/startup/profile-startup/dev-education-suppression.ts',
   '/src/main/startup/quit/installed-bundle-replaced-prompt.ts',
   '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',
@@ -98,6 +136,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
   '/src/main/browser/client-hosts/leases/paired-runtime-browser-authority-identity.ts',
+  // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
+  '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
+  '/src/main/window/editing/editable-context-menu.ts',
+  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
@@ -119,7 +161,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/bots-access.ts',
   '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
   // MCP connections and WSL uploads read these; inside packed-backend-lazy-bots they would load every bot module.
-  '/src/main/bots/bot-of-caller.ts',
+  '/src/main/bots/access/bot-of-caller.ts',
   '/src/main/archive/ustar-entry-header.ts',
   // A new profile opens the home folder and a terminal.
   '/src/main/ipc/filesystem/watchers/filesystem-watcher-local-subscription.ts',
@@ -141,6 +183,12 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
+  // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
+  '/src/main/bots/bot-chat-status-line.ts',
+  // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
+  '/src/shared/markdown/markdown-glob-stars.ts',
+  // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.
+  '/src/main/git/objects/git-blob-sha1.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',

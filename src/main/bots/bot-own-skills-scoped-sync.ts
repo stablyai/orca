@@ -1,7 +1,10 @@
 // Scoped copy-mode sync for `.agents/skills` when a watcher reports specific changed skill folders.
 import { lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import {
+  BOT_AGENT_SKILLS_FOLDERS,
+  BOT_OWN_SKILLS_FOLDER
+} from '../../shared/bots/sharing/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { pruneOrphanedSkillCopies, syncManagedAgentSkillsFolder } from './bot-own-skill-copies'
@@ -25,7 +28,7 @@ export type CoalescedLinkRequest = {
 }
 
 type ActiveLinkState = {
-  homeKey: string
+  homeKeys: Set<string>
   running: Promise<void>
   pending: (CoalescedLinkRequest & { promise: Promise<void> }) | null
 }
@@ -33,10 +36,9 @@ type ActiveLinkState = {
 const activeLinks = new Map<string, ActiveLinkState>()
 
 registerBotOwnSkillsSuspendListener((_botId, homeKeys) => {
-  const blocked = new Set(homeKeys)
   const drains: Promise<void>[] = []
   for (const state of activeLinks.values()) {
-    if (blocked.has(state.homeKey)) {
+    if (homeKeys.some((key) => state.homeKeys.has(key))) {
       drains.push(state.running.catch(() => {}))
       if (state.pending) {
         drains.push(state.pending.promise.catch(() => {}))
@@ -50,17 +52,22 @@ registerBotOwnSkillsSuspendListener((_botId, homeKeys) => {
  *  arriving mid-run share one queued follow-up pass that snapshots fresh after the active run. */
 export function coalescedLink(
   key: string,
+  home: string,
   realHome: string,
   platform: NodeJS.Platform,
   request: CoalescedLinkRequest,
   run: (req: CoalescedLinkRequest) => Promise<void>
 ): Promise<void> {
   const runIfNotSuspended = (req: CoalescedLinkRequest): Promise<void> =>
-    isBotHomeOwnSkillsSyncSuspended(realHome, platform) ? Promise.resolve() : run(req)
+    isBotHomeOwnSkillsSyncSuspended(home, platform) ||
+    isBotHomeOwnSkillsSyncSuspended(realHome, platform)
+      ? Promise.resolve()
+      : run(req)
+  const requestedKey = normalizeBotHomeSuspendKey(home, platform)
   const existing = activeLinks.get(key)
   if (!existing) {
     const state: ActiveLinkState = {
-      homeKey: normalizeBotHomeSuspendKey(realHome, platform),
+      homeKeys: new Set([requestedKey, normalizeBotHomeSuspendKey(realHome, platform)]),
       running: Promise.resolve(),
       pending: null
     }
@@ -73,6 +80,7 @@ export function coalescedLink(
     activeLinks.set(key, state)
     return promise
   }
+  existing.homeKeys.add(requestedKey)
   if (existing.pending) {
     existing.pending.copy ||= request.copy
     existing.pending.agentsFolderOnly &&= request.agentsFolderOnly

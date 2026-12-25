@@ -26,7 +26,7 @@ import {
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
-} from './bot-could-not-finish'
+} from './automations/bot-could-not-finish'
 import { chatTookRunResult } from './bot-automation-sessions'
 import { botSessionAgent } from './bot-preamble'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
@@ -38,18 +38,22 @@ import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
-import { automationHome } from './bot-conversation-acts-for'
+import { automationHome } from './access/bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import { botTurnFailureFields } from './bot-turn-failure-fields'
+import { automationRunProviderDetail } from '../../shared/automations/history/automation-run-failure-copy'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   postToOwner,
   type PostToOwnerInput,
   type PostToOwnerResult
 } from '../local-connectors/post-to-owner'
-import { orcaSignInServer } from './orca-sign-in-server'
-import { orcaCloudNeedsSignIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
+import { orcaSignInServer } from './hosts/orca-sign-in-server'
+import {
+  orcaCloudNeedsSignIn,
+  type OrcaSignInServer
+} from '../../shared/bots/hosts/host-orca-sign-in'
 
 export type BotRunCompletion = Awaited<NonNullable<AutomationLaunch['completion']>>
 
@@ -134,7 +138,12 @@ export async function deliverBotRunResult(
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
-    return { status: 'dispatch_failed', ...failed, error: why ?? error }
+    return {
+      status: 'dispatch_failed',
+      ...failed,
+      error: why ?? error,
+      ...automationRunProviderDetail(ended.providerDetail, [why ?? error])
+    }
   }
   const raw = ended.message.trim()
   const quiet = isQuietBotResult(raw)

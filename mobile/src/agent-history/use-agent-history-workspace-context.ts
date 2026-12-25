@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   homeWorktreeCountsKey,
@@ -133,9 +133,29 @@ export function useAgentHistoryWorkspaceContext(
     }
   }, [client, connState, scopeKey, hasCachedWorktrees, seededConnectedAt])
 
+  const refreshWorktrees = useCallback(async (): Promise<readonly Worktree[] | null> => {
+    if (!client || connState !== 'connected') {
+      return null
+    }
+    try {
+      const worktreeReply = await worktreeCatalogRead.request(client, { limit: 10000 })
+      const catalog = worktreeCatalogRead.interpret(worktreeReply)
+      if (!catalog.accepted) {
+        return null
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches initial fetch projection.
+      const rows = (catalog.value.worktrees ?? []) as Worktree[]
+      setFetched((cur) => (cur.scopeKey === scopeKey ? { scopeKey, rows, loaded: true } : cur))
+      return rows
+    } catch {
+      return null
+    }
+  }, [client, connState, scopeKey])
+
   return {
     worktrees,
     worktreesLoaded: fetched.scopeKey === scopeKey && fetched.loaded,
-    projectSetups
+    projectSetups,
+    refreshWorktrees
   }
 }

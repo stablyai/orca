@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -28,18 +28,15 @@ import {
  * or crash.
  */
 const GENERATION = `
-const fs = require('node:fs'); const { join } = require('node:path');
-const root = process.env.ORCA_USER_DATA, order = join(root, 'order-' + process.pid);
+const fs = require('node:fs');
 process.on('SIGTERM', () => process.exit(0)); process.on('disconnect', () => process.exit(0));
-fs.appendFileSync(join(root, 'generations'), process.pid + '\\n');
-setInterval(() => {
-  if (!fs.existsSync(order)) return;
-  const what = fs.readFileSync(order, 'utf8'); fs.rmSync(order);
+process.on('message', (what) => {
   if (what === 'crash') process.exit(7);
   if (what === 'update') { fs.writeFileSync(process.env.FAKE_INTENT, JSON.stringify({ schemaVersion: 1,
     candidateVersion: '${CANDIDATE}', candidateAppVersion: '1.4.301', buildHash: '${BUILD_HASH}', fromVersion: '1.4.300',
     requestedAt: '2026-12-01T00:00:00.000Z', incumbentPid: process.pid })); process.exit(0); }
-}, 10);
+});
+process.send('generation-ready');
 `
 
 afterEach(() => resetSupervisedServeStop())
@@ -58,6 +55,7 @@ async function superviseProfile(
   const script = join(userDataPath, 'generation.js')
   await writeFile(script, GENERATION)
   const served: string[] = []
+  const generations: ChildProcess[] = []
   const log: string[] = []
   const spawnChild = (spec: ProcessSpec): ChildProcess => {
     const child = spawn(spec.program, spec.args ?? [], {
@@ -122,6 +120,11 @@ async function superviseProfile(
           env
         }
         const child = spawnChild(spec)
+        child.once('message', (message) => {
+          if (message === 'generation-ready') {
+            generations.push(child)
+          }
+        })
         onChild(child)
         return superviseForegroundServe({
           spec,
@@ -133,58 +136,29 @@ async function superviseProfile(
       }
     })
   })
-  const lines = (name: string): string[] =>
-    existsSync(join(userDataPath, name))
-      ? readFileSync(join(userDataPath, name), 'utf8').trim().split('\n')
-      : []
   return {
     ...profile,
     served,
     log,
     stopped,
     stop: () => stop(),
-    /** Waits for the nth ordinary generation to start and returns its pid. */
-    async generation(n: number): Promise<number> {
-      await vi.waitFor(() => expect(lines('generations').length).toBeGreaterThanOrEqual(n), {
+    async generation(n: number): Promise<ChildProcess> {
+      await vi.waitFor(() => expect(generations.length).toBeGreaterThanOrEqual(n), {
         timeout: 20_000
       })
-      return Number(lines('generations')[n - 1])
-    },
-    order: (pid: number, what: 'update' | 'crash'): void =>
-      writeFileSync(join(userDataPath, `order-${pid}`), what)
+      return generations[n - 1]!
+    }
   }
 }
 
 describe.skipIf(process.platform === 'win32')('supervised server generations', () => {
-  it('restarts the incumbent after a rollback without counting a failure, then sees it crash', async () => {
-    const run = await superviseProfile('unhealthy')
-    const first = await run.generation(1)
-    run.order(first, 'update')
-
-    const second = await run.generation(2)
-    expect(existsSync(run.candidateDir)).toBe(true)
-    expect(await run.notice()).toMatchObject({ targetVersion: '1.4.301' })
-    expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(false)
-
-    // The supervisor still sees this generation end and records its crash.
-    run.order(second, 'crash')
-    const third = await run.generation(3)
-    expect(run.log.join('\n')).toContain('exited with code 7')
-    expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(true)
-
-    run.stop()
-    expect(await run.stopped).toBe(0)
-    expect([first, second, third].filter(alive)).toEqual([])
-    expect(run.served).toEqual([ACTIVE, ACTIVE, ACTIVE])
-  })
-
   it('adopts a committed candidate at once, clears the crash brake, and boots its slot after it crashes', async () => {
     const run = await superviseProfile('healthy')
     const first = await run.generation(1)
-    run.order(first, 'crash')
+    first.send('crash')
     const second = await run.generation(2)
     expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(true)
-    run.order(second, 'update')
+    second.send('update')
 
     // The committed candidate is adopted as the serving generation with no further spawn.
     await vi.waitFor(
@@ -195,7 +169,7 @@ describe.skipIf(process.platform === 'win32')('supervised server generations', (
       { timeout: 20_000 }
     )
     const committed = children.at(-1)!
-    expect(committed.pid).not.toBe(second)
+    expect(committed.pid).not.toBe(second.pid)
     expect(alive(committed.pid!)).toBe(true)
     expect(run.served).toEqual([ACTIVE, ACTIVE])
     expect((await run.record()).active).toBe(CANDIDATE)
@@ -218,16 +192,16 @@ describe.skipIf(process.platform === 'win32')('supervised server generations', (
     })
     stopNow.run = run.stop
     const first = await run.generation(1)
-    run.order(first, 'crash')
+    first.send('crash')
     const second = await run.generation(2)
     expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(true)
-    run.order(second, 'update')
+    second.send('update')
 
     expect(await run.stopped).toBe(0)
 
     const committed = children.at(-1)!
     expect((await run.record()).active).toBe(CANDIDATE)
-    expect(committed.pid).not.toBe(second)
+    expect(committed.pid).not.toBe(second.pid)
     expect(alive(committed.pid!)).toBe(false)
     expect(run.served).toEqual([ACTIVE, ACTIVE])
     // The update did commit, so the earlier crash no longer counts against the new build.

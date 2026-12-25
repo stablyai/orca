@@ -51,7 +51,10 @@ export function resolveWorkspaceSearchOwner(
         taskFolderRoot: catalog.worktreeMeta[worktreeId]?.taskFolderRoot
       })
     : null
-  const participants = new Map<string, { id: string; path: string; taskFolderRoot?: string }>()
+  const participants = new Map<
+    string,
+    { id: string; path: string; taskFolderRoot?: string; isArchived?: boolean }
+  >()
   if (repo) {
     const mainId = getRepoMainWorktreeId(repo)
     participants.set(mainId, { id: mainId, path: repo.path })
@@ -59,10 +62,12 @@ export function resolveWorkspaceSearchOwner(
   for (const metaId of Object.keys(catalog.worktreeMeta)) {
     const worktreePath = splitWorktreeIdForFilesystem(metaId)?.worktreePath
     if (worktreePath) {
+      const meta = catalog.worktreeMeta[metaId]
       participants.set(metaId, {
         id: metaId,
         path: worktreePath,
-        taskFolderRoot: catalog.worktreeMeta[metaId]?.taskFolderRoot
+        taskFolderRoot: meta?.taskFolderRoot,
+        isArchived: meta?.isArchived
       })
     }
   }

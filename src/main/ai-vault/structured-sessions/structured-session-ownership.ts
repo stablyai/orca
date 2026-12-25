@@ -9,6 +9,11 @@ import {
 import { acquiredAgentSessionAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+export {
+  assertLegacyAiVaultResumeCommandAllowed,
+  type ResumeCommandScope,
+  type ResumeCommandScopeInput
+} from './resume-command-scope'
 import { resolveOrcaManagedCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
@@ -35,8 +40,6 @@ import {
   historyRowOwnershipLookup,
   oneRowPerChat,
   ownershipMatchesResumePath,
-  parseResumeInvocations,
-  resumesOwnedSession,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
@@ -201,12 +204,10 @@ export async function searchWithStructuredOwners(
   const response = await search(
     hostReady && options.query ? historyRowsOfChatsNamed(options.query, options.workspaceOwner) : []
   )
-  return hostReady
-    ? filterProjectedSearchHitsByWorkspaceOwner(
-        projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport),
-        options.workspaceOwner
-      )
+  const projected = hostReady
+    ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
     : finalizeUnprojectedSearchResponse(response, options.transport)
+  return filterProjectedSearchHitsByWorkspaceOwner(projected, options.workspaceOwner)
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
@@ -272,25 +273,6 @@ export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResu
   const blocking = args.fork ? undefined : resumeOwnerships(args).find(terminalResumeBlocked)
   if (blocking) {
     refuseLegacyWriter(blocking)
-  }
-}
-
-export async function assertLegacyAiVaultResumeCommandAllowed(
-  command: string,
-  ensureHost: () => Promise<void>
-): Promise<void> {
-  const invocations = parseResumeInvocations(command)
-  if (invocations.length === 0) {
-    return
-  }
-  await ensureStructuredAgentSessionHostUnlessRefused(ensureHost)
-  for (const ownership of listOwnership()) {
-    if (
-      terminalResumeBlocked(ownership) &&
-      invocations.some((invocation) => resumesOwnedSession(invocation, ownership))
-    ) {
-      refuseLegacyWriter(ownership)
-    }
   }
 }
 

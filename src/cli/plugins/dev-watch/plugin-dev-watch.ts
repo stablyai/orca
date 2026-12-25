@@ -6,7 +6,8 @@ import { onPluginDevWatchInterrupt, waitUnlessAborted } from './plugin-dev-watch
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import { writeStdoutLine } from '../../output/stdout-line'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { CLI_BOOLEAN_FLAGS } from '../../../shared/cli/cli-argument-boundary'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { withoutPluginFlags } from '../plugin-approval-rerun'
 import { checkPluginDevFolder } from './plugin-dev-watch-check'
 import { pluginDevWatchConfirmFor } from './plugin-dev-watch-approval'
 import { pluginDevWatchShotPanel, type PluginDevWatchShotHost } from './plugin-dev-watch-shot'
@@ -32,27 +33,8 @@ const WATCH_ONLY_FLAGS = new Set(['check', 'shot', 'shot-panel', 'approve'])
 
 /** `orca … plugin dev watch <dir>` → `… plugin dev reload <dir>`, so approving keeps this session. */
 export function devReloadArgs(rawArgs: readonly string[]): string[] {
-  const watch = rawArgs.findIndex((arg, index) => arg === 'watch' && rawArgs[index - 1] === 'dev')
-  const kept: string[] = []
-  for (let index = 0; index < rawArgs.length; index += 1) {
-    const arg = rawArgs[index]
-    const name = arg.startsWith('--') ? arg.slice(2).split('=')[0] : null
-    if (name === null || !WATCH_ONLY_FLAGS.has(name)) {
-      kept.push(index === watch ? 'reload' : arg)
-      continue
-    }
-    // Same value rule as parseArgs: a non-boolean flag takes the next token unless it is a flag.
-    const next = rawArgs[index + 1]
-    if (
-      !arg.includes('=') &&
-      !CLI_BOOLEAN_FLAGS.has(name) &&
-      next !== undefined &&
-      !next.startsWith('--')
-    ) {
-      index += 1
-    }
-  }
-  return kept
+  const kept = withoutPluginFlags(rawArgs, WATCH_ONLY_FLAGS)
+  return kept.map((arg, index) => (arg === 'watch' && kept[index - 1] === 'dev' ? 'reload' : arg))
 }
 
 function approvalOf(error: unknown): PluginDevWatchApproval | null {
@@ -76,7 +58,7 @@ async function pollHost<T>(ctx: HandlerContext, method: string, params?: unknown
     if (error instanceof RuntimeRpcFailureError) {
       throw translatePluginRpcError(ctx, method, error)
     }
-    throw new PluginHostUnreachableError(error instanceof Error ? error.message : String(error))
+    throw new PluginHostUnreachableError(errorMessage(error))
   }
 }
 

@@ -1,8 +1,9 @@
 import { access, constants } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type {
-  AiVaultAgent,
-  AiVaultScanIssue
+import {
+  aiVaultHistoryAgents,
+  type AiVaultAgent,
+  type AiVaultScanIssue
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { createAiVaultScopeCwdMatcher } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { aiVaultWorkspaceOwnerMatchesId } from '../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
@@ -138,7 +139,8 @@ export async function orcaJournalDiscoveries(
       }
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
-    const exhausted = exhaustiveByAgent.get(row.agent) ?? true
+    const historyAgents = aiVaultHistoryAgents(row.agent)
+    const exhausted = historyAgents.every((agent) => exhaustiveByAgent.get(agent) ?? true)
     const cappedNativeId = !primary && !exhausted && !matchesScope ? row.nativeId : null
     if (
       cappedNativeId &&
@@ -147,7 +149,9 @@ export async function orcaJournalDiscoveries(
     ) {
       return false
     }
-    return !nativePathsCoverSession(indexByAgent.get(row.agent), row.nativeId)
+    return !historyAgents.some((agent) =>
+      nativePathsCoverSession(indexByAgent.get(agent), row.nativeId)
+    )
   })
 
   const byAgent = new Map<AiVaultAgent, OrcaJournalDiscoveryRow[]>()

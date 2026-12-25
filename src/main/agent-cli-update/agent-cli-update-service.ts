@@ -33,13 +33,19 @@ import {
 } from './agent-cli-model-requirements'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
-import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
+import {
+  checkAgentsAfterActiveUpdates,
+  checkThroughGate,
+  updateThroughGate,
+  type AgentCliUpdateCheckWaitOptions
+} from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
+import { errorMessage } from '../../shared/errors/error-message'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
 export {
@@ -125,13 +131,14 @@ async function readAgentCliUpdate(
 export async function checkAgentCliUpdates(
   settings: AgentCliUpdateSettings,
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS,
-  options?: { refreshModelList?: boolean }
+  options?: { refreshModelList?: boolean } & AgentCliUpdateCheckWaitOptions
 ): Promise<AgentCliUpdateCheckResult & { current: AgentCliUpdateAgent[] }> {
   const fence = captureAgentCliPolicy()
-  const disabled = () =>
+  const stopped = () =>
+    options?.signal?.aborted === true ||
     fence !== captureAgentCliPolicy() ||
     effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) === 'off'
-  if (disabled()) {
+  if (stopped()) {
     return { updates: [], current: [] }
   }
   const agents = [...new Set(requested)].filter(
@@ -144,7 +151,7 @@ export async function checkAgentCliUpdates(
   let list: AgentCliModelRequirementList | undefined
   if (options?.refreshModelList) {
     const refreshed = await refreshModelRequirementsOnDemand()
-    if (disabled()) {
+    if (stopped()) {
       return { updates: [], current: [] }
     }
     list = refreshed.list
@@ -156,17 +163,16 @@ export async function checkAgentCliUpdates(
   const call = { agents, updated: new Set<AgentCliUpdateAgent>() }
   answering.add(call)
   try {
-    const reads = await Promise.all(agents.map((agent) => sharedCheck(agent, settings, list)))
-    // An agent whose update ended while this was out is read again.
-    while (call.updated.size > 0 && !disabled()) {
-      const again = [...call.updated]
-      call.updated.clear()
-      const fresh = await Promise.all(again.map((agent) => sharedCheck(agent, settings)))
-      again.forEach((agent, index) => {
-        reads[agents.indexOf(agent)] = fresh[index]
-      })
-    }
-    if (disabled()) {
+    // Wait outside `checks` so desktops and newer phones never block behind a legacy phone's wait.
+    const reads = await checkAgentsAfterActiveUpdates(
+      agents,
+      runs,
+      (agent) => sharedCheck(agent, settings, list),
+      call.updated,
+      stopped,
+      options
+    )
+    if (stopped()) {
       return { updates: [], current: [] }
     }
     const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
@@ -247,7 +253,7 @@ async function updateAgentCli(
         env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
       })
     } catch (error) {
-      return { ok: false, output: error instanceof Error ? error.message : String(error), command }
+      return { ok: false, output: errorMessage(error), command }
     } finally {
       release()
       if (run.started) {

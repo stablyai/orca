@@ -11,7 +11,10 @@ import {
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
 import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type {
+  AgentMenuRowsTarget,
+  NewTabAgentMenuModel
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -215,6 +218,7 @@ export function useAgentMenuObservation(
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
+    includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)

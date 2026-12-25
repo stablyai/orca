@@ -5,7 +5,8 @@ import {
 } from '../scan-service/session-scanner-background'
 import {
   carryOverUnconfirmedWslSessions,
-  resetAiVaultWslSessionCarryover
+  resetAiVaultWslSessionCarryover,
+  startAiVaultWslSessionScan
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
@@ -40,6 +41,7 @@ import {
   listWorkspaceOwnedSessionKeys,
   workspaceScopeOwnerFromListArgs
 } from '../structured-sessions/workspace-scope-ownership'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -51,7 +53,7 @@ export class AiVaultLocalScanError extends Error {
     readonly scanId: string,
     readonly original: unknown
   ) {
-    super(original instanceof Error ? original.message : String(original))
+    super(errorMessage(original))
   }
 }
 
@@ -60,6 +62,12 @@ type CachedAiVaultList = {
   depth: AiVaultSessionDepth
   result: AiVaultListResult
   expiresAt: number
+  /** Snapshot of owned `"agent\0sessionId"` keys when `scopeWorkspaceSharesPath` filtered this list. */
+  ownedSessionKeysKey: string | null
+}
+
+function ownedSessionKeysFingerprint(keys: readonly string[] | null | undefined): string | null {
+  return keys ? [...keys].sort().join('\x01') : null
 }
 
 // Least recently used first.
@@ -88,14 +96,29 @@ export async function listAiVaultSessions(
     args?.scopeOnly && !args.scopeWorkspaceSharesPath
       ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false })
       : key
+  const workspaceOwner = workspaceScopeOwnerFromListArgs(args)
+  const checkOwnership = workspaceOwner?.sharesPath === true
+  const initialOwnedSessionKeysKey = checkOwnership
+    ? ownedSessionKeysFingerprint(listWorkspaceOwnedSessionKeys(workspaceOwner))
+    : null
   const cachedList =
-    args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
+    args?.force === true
+      ? undefined
+      : servingCachedList(
+          [key, fullKey],
+          depth,
+          args,
+          now,
+          checkOwnership,
+          initialOwnedSessionKeysKey
+        )
   if (cachedList) {
     return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
   }
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
+  const wslScan = startAiVaultWslSessionScan()
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
@@ -128,11 +151,13 @@ export async function listAiVaultSessions(
           scanProgress.partialSessions?.(aliased)
         }
       }
-      const workspaceOwner = workspaceScopeOwnerFromListArgs(args)
       const scopeOwnedSessionKeys =
         workspaceOwner?.sharesPath === true
           ? (listWorkspaceOwnedSessionKeys(workspaceOwner) ?? undefined)
           : undefined
+      const startOwnedSessionKeysKey = checkOwnership
+        ? ownedSessionKeysFingerprint(scopeOwnedSessionKeys)
+        : null
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
@@ -160,23 +185,29 @@ export async function listAiVaultSessions(
       const result = carryOverUnconfirmedWslSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
+        wslConfirmed,
+        wslScan
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =
         result.wslReaderPreparing === true ||
         result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+      const currentOwnedSessionKeysKey = checkOwnership
+        ? ownedSessionKeysFingerprint(listWorkspaceOwnedSessionKeys(workspaceOwner))
+        : null
       if (
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
-        startForcedRefresh === forcedRefreshEpoch
+        startForcedRefresh === forcedRefreshEpoch &&
+        currentOwnedSessionKeysKey === startOwnedSessionKeysKey
       ) {
         const current = cachedLists.get(key)
         if (
           args?.force === true ||
           !current ||
           current.expiresAt <= Date.now() ||
-          !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
+          !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths) ||
+          (checkOwnership && current.ownedSessionKeysKey !== startOwnedSessionKeysKey)
         ) {
           // A forced refresh supersedes every list: an older one for another scope (the
           // scope-only view a full list also serves) must not be served after it.
@@ -189,7 +220,8 @@ export async function listAiVaultSessions(
               key,
               depth,
               result,
-              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS,
+              ownedSessionKeysKey: startOwnedSessionKeysKey
             })
           }
         }
@@ -204,14 +236,17 @@ function servingCachedList(
   keys: readonly string[],
   depth: AiVaultSessionDepth,
   args: AiVaultListArgs | undefined,
-  now: number
+  now: number,
+  checkOwnership: boolean,
+  ownedSessionKeysKey: string | null
 ): CachedAiVaultList | undefined {
   for (const key of keys) {
     const entry = cachedLists.get(key)
     if (
       entry &&
       entry.expiresAt > now &&
-      aiVaultCachedDepthServes(entry.depth, depth, args?.scopePaths)
+      aiVaultCachedDepthServes(entry.depth, depth, args?.scopePaths) &&
+      (!checkOwnership || entry.ownedSessionKeysKey === ownedSessionKeysKey)
     ) {
       cachedLists.delete(key)
       cachedLists.set(key, entry)

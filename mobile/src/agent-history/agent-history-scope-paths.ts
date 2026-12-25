@@ -54,6 +54,41 @@ export function deriveMobileAiVaultWorkspaceOwner(
   )
 }
 
+export type MobileAgentHistoryScanScope = {
+  scopeFilterPaths: string[]
+  activeWorktreeOwner: AiVaultWorkspaceScopeOwner | null
+  activeWorktreePath: string | null
+}
+
+export function deriveMobileAgentHistoryScanScope(
+  scope: AiVaultScope,
+  worktreeId: string,
+  worktrees: readonly Worktree[],
+  projectSetups?: readonly MobileAiVaultProjectSetup[]
+): MobileAgentHistoryScanScope {
+  const activeWorktree = worktrees.find((worktree) => worktree.worktreeId === worktreeId) ?? null
+  return {
+    // Reuse host hint prefixes for client narrowing: host union only widens; All is not narrowed.
+    scopeFilterPaths: deriveMobileAiVaultScopePaths(
+      scope,
+      activeWorktree,
+      worktrees,
+      projectSetups
+    ),
+    activeWorktreeOwner:
+      scope === 'workspace' ? deriveMobileAiVaultWorkspaceOwner(activeWorktree, worktrees) : null,
+    activeWorktreePath: activeWorktree?.path ?? null
+  }
+}
+
+export function mobileWorkspaceOwnerKey(owner: AiVaultWorkspaceScopeOwner | null): string | null {
+  if (!owner?.worktreeId) {
+    return null
+  }
+  const prior = owner.priorWorktreeIds ? [...owner.priorWorktreeIds].sort().join('\0') : ''
+  return `${owner.worktreeId}\0${owner.sharesPath ? '1' : '0'}\0${prior}`
+}
+
 /** The scope sent to the host: capped because older hosts reject oversized scopePaths; All keeps the recency scan. */
 export function mobileAiVaultScanScopeArgs(
   scope: AiVaultScope,

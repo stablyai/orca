@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readHostedReviewTemplate } from '../../source-control/pull-request-template'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
@@ -32,12 +32,12 @@ function execErrorMessage(error: unknown): string {
   return String(error)
 }
 
-function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
+export function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
   const message = execErrorMessage(error)
   if (message) {
     console.warn('createGitLabMergeRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||
@@ -90,29 +90,6 @@ function hostedReviewExecutionOptionArgs(
   options: HostedReviewExecutionOptions
 ): [] | [HostedReviewExecutionOptions] {
   return hasHostedReviewLocalGitOptions(options) ? [options] : []
-}
-
-async function readMergeRequestTemplate(
-  repoPath: string,
-  connectionId?: string | null
-): Promise<string> {
-  const relativeCandidates = [
-    '.gitlab/merge_request_templates/Default.md',
-    '.gitlab/merge_request_templates/default.md',
-    '.gitlab/merge_request_template.md',
-    '.gitlab/MERGE_REQUEST_TEMPLATE.md'
-  ]
-  if (connectionId) {
-    return ''
-  }
-  for (const relativeCandidate of relativeCandidates) {
-    try {
-      return await readFile(join(repoPath, relativeCandidate), 'utf8')
-    } catch {
-      // Try the next conventional GitLab merge-request template path.
-    }
-  }
-  return ''
 }
 
 export async function createGitLabMergeRequest(
@@ -171,7 +148,7 @@ export async function createGitLabMergeRequest(
   try {
     const body =
       input.useTemplate && !input.body?.trim()
-        ? await readMergeRequestTemplate(repoPath, connectionId)
+        ? await readHostedReviewTemplate(repoPath, connectionId, 'gitlab')
         : (input.body ?? '')
     const createArgs = [
       'mr',

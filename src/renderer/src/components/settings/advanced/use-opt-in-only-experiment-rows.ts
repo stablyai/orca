@@ -13,24 +13,13 @@ export function useOptInOnlyExperimentRows(
   hiddenExperimentalUnlocked: boolean
 ): OptInOnlyExperimentVisibility {
   const live = getOptInOnlyExperimentVisibility(settings)
-  // Why preload flag instead of getStatus IPC: activeInSession is fixed at boot, so checking it avoids disk probes and broadcasts on every Settings open.
-  const bunAotActiveInSession = window.api?.app?.bunAotRuntime?.activeInSession === true
-  const [seenOn, setSeenOn] = useState(() => ({
-    agentDashboard: live.agentDashboard,
-    bunAotRuntime: live.bunAotRuntime || bunAotActiveInSession
-  }))
+  const [seenOn, setSeenOn] = useState(live)
   // Why during render: settings can load after Settings mounts, and a later switch-on must latch too.
-  if (
-    (live.agentDashboard && !seenOn.agentDashboard) ||
-    (live.bunAotRuntime && !seenOn.bunAotRuntime)
-  ) {
+  if (live.agentDashboard && !seenOn.agentDashboard) {
     setSeenOn({
-      agentDashboard: seenOn.agentDashboard || live.agentDashboard,
-      bunAotRuntime: seenOn.bunAotRuntime || live.bunAotRuntime
+      agentDashboard: true
     })
   }
   const agentDashboard = hiddenExperimentalUnlocked || seenOn.agentDashboard || live.agentDashboard
-  // Why no unlock: the runtime is paused for new opt-ins, so Option-click must not offer it.
-  const bunAotRuntime = seenOn.bunAotRuntime || live.bunAotRuntime || bunAotActiveInSession
-  return useMemo(() => ({ agentDashboard, bunAotRuntime }), [agentDashboard, bunAotRuntime])
+  return useMemo(() => ({ agentDashboard }), [agentDashboard])
 }

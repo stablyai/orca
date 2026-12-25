@@ -140,6 +140,8 @@ export type AiVaultSession = {
   messageCount: number
   totalTokens: number
   previewMessages: AiVaultSessionPreviewMessage[]
+  /** The preview is empty because nothing read it, not because the conversation has no messages. */
+  previewMessagesUnread?: boolean
   /** The opening ask fell outside the newest-N window; first-prompt readers must not search the surviving preview. */
   previewMessagesTruncated?: boolean
   /** Bounded opening-prompt identity for Antigravity history joins; never a rolling preview. */
@@ -155,6 +157,8 @@ export type AiVaultSession = {
   // Task transcript count doubles as zero-turn recovery evidence; zero for agents without child transcripts.
   subagentTranscriptCount: number
   resumeCommand: string
+  /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
+  installedAgentCommand?: string
   subagent: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {

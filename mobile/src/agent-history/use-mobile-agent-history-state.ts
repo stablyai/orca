@@ -17,9 +17,10 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-query'
 import { hostScreenState } from '../query/host-query-screen-state'
 import {
-  deriveMobileAiVaultScopePaths,
-  deriveMobileAiVaultWorkspaceOwner,
+  deriveMobileAgentHistoryScanScope,
   mobileAiVaultScanScopeArgs,
+  mobileWorkspaceOwnerKey,
+  type MobileAgentHistoryScanScope as ScanScope,
   type MobileAiVaultProjectSetup
 } from './agent-history-scope-paths'
 import type { AiVaultWorkspaceScopeOwner } from '../../../src/shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
@@ -69,12 +70,6 @@ type AgentHistoryRead =
       associationRevision: number
     }
 
-type ScanScope = {
-  scopeFilterPaths: string[]
-  activeWorktreeOwner: AiVaultWorkspaceScopeOwner | null
-  activeWorktreePath: string | null
-}
-
 async function readAgentHistory(
   client: RpcClient,
   scope: AiVaultScope,
@@ -114,7 +109,7 @@ async function readAgentHistory(
   }
 }
 
-// Keyed by workspace and scope, not scan paths: those need worktree.ps, and a revisit paints before it lands.
+// Keyed by workspace, scope, and owner so archived-peer owner changes never serve stale cached rows.
 // Initial/revisit loads reuse host's 15s cache; only explicit refresh sends force.
 function agentHistoryQuery(
   scan: ScanScope,
@@ -126,7 +121,7 @@ function agentHistoryQuery(
     staleTime: 30_000,
     // No desktop signal for new transcripts, so foreground revalidates once older than 30 s.
     refetchOnWindowFocus: true,
-    fetch: (client, _target, input: { scope: AiVaultScope }) =>
+    fetch: (client, _target, input: { scope: AiVaultScope; ownerKey: string | null }) =>
       readAgentHistory(client, input.scope, scan, force, startRevision(input.scope))
   })
 }
@@ -138,11 +133,12 @@ export type MobileAgentHistoryStateParams = {
   // Distinguish unfetched worktree list from fetched-but-missing workspace; only first holds loading.
   worktreesLoaded: boolean
   projectSetups?: readonly MobileAiVaultProjectSetup[]
+  refreshWorktrees?: () => Promise<readonly Worktree[] | null>
 }
 
 export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams) {
   const t = useMobileTranslation()
-  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups } = params
+  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups, refreshWorktrees } = params
   const { client, state: connState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
   const queryClient = useQueryClient()
@@ -150,24 +146,9 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   const [scope, setScope] = useState<AiVaultScope>('workspace')
   const [refreshing, setRefreshing] = useState(false)
 
-  const activeWorktree = useMemo(
-    () => worktrees.find((worktree) => worktree.worktreeId === worktreeId) ?? null,
-    [worktrees, worktreeId]
-  )
   const liveScan = useMemo(
-    (): ScanScope => ({
-      // Reuse host hint prefixes for client narrowing: host union only widens; All is not narrowed.
-      scopeFilterPaths: deriveMobileAiVaultScopePaths(
-        scope,
-        activeWorktree,
-        worktrees,
-        projectSetups
-      ),
-      activeWorktreeOwner:
-        scope === 'workspace' ? deriveMobileAiVaultWorkspaceOwner(activeWorktree, worktrees) : null,
-      activeWorktreePath: activeWorktree?.path ?? null
-    }),
-    [scope, activeWorktree, worktrees, projectSetups]
+    () => deriveMobileAgentHistoryScanScope(scope, worktreeId, worktrees, projectSetups),
+    [scope, worktreeId, worktrees, projectSetups]
   )
   // Subscribed before the query so the feed's stream opens ahead of the first read, on the page bridge as natively.
   const feed = useMemo(() => (client ? mobileStructuredSessionStatusFeed(client) : null), [client])
@@ -196,7 +177,11 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     [liveScan, startRevision]
   )
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
-  const input = useMemo(() => ({ scope }), [scope])
+  const ownerKey = useMemo(
+    () => mobileWorkspaceOwnerKey(liveScan.activeWorktreeOwner),
+    [liveScan.activeWorktreeOwner]
+  )
+  const input = useMemo(() => ({ scope, ownerKey }), [scope, ownerKey])
   const host = useMemo(() => ({ hostId, client }), [hostId, client])
   // Wait for worktree list before fetching to avoid unrelated history; once loaded, proceed even if workspace is missing.
   // Not gated on the connection: the query keeps its connected-edge watcher, and a read while down fails fast.
@@ -226,9 +211,15 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     }
     setRefreshing(true)
     try {
+      // Refresh the catalog before forcing the history scan so newly created peers update sharesPath.
+      const refreshedWorktrees = refreshWorktrees ? await refreshWorktrees() : null
+      const nextScan = refreshedWorktrees
+        ? deriveMobileAgentHistoryScanScope(scope, worktreeId, refreshedWorktrees, projectSetups)
+        : liveScan
+      const nextInput = { scope, ownerKey: mobileWorkspaceOwnerKey(nextScan.activeWorktreeOwner) }
       // force:true bypasses the host's 15s TTL and joins its inflight scan; a cached result would show no change.
-      const forced = agentHistoryQuery(liveScan, true, startRevision)
-      await readHostQueryLive(queryClient, forced, { hostId, client }, target, input, {
+      const forced = agentHistoryQuery(nextScan, true, startRevision)
+      await readHostQueryLive(queryClient, forced, { hostId, client }, target, nextInput, {
         replace: true
       })
     } catch {
@@ -240,11 +231,14 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     client,
     connState,
     hostId,
-    input,
     liveScan,
+    projectSetups,
     queryClient,
+    refreshWorktrees,
+    scope,
     startRevision,
     target,
+    worktreeId,
     worktreesLoaded
   ])
 
@@ -319,5 +313,3 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     retry
   }
 }
-
-export type MobileAgentHistoryState = ReturnType<typeof useMobileAgentHistoryState>

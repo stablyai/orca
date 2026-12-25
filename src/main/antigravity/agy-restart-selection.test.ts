@@ -60,14 +60,6 @@ it('checks a cold vault against the prepared login and fences a failed native wr
   }
 })
 
-it('accepts the first observation of a signed-out direct login', () => {
-  resetAgyDirectLoginRevisionForTesting()
-  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
-  const current = captureRestartAccount()
-  observeAgyDirectLoginGrant(null)
-  expect(current('')).toBe(true)
-})
-
 it('accepts only the on-disk holder when restore failed with no switch, and still refuses unknown or changed logins', () => {
   AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
   try {
@@ -85,6 +77,49 @@ it('accepts only the on-disk holder when restore failed with no switch, and stil
     expect(current('')).toBe(true)
     noteAgyDirectLoginChanged()
     expect(current('')).toBe(false)
+  } finally {
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+it('reports every fenced Antigravity account or auth change via unchanged()', async () => {
+  resetAgyDirectLoginRevisionForTesting()
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+  try {
+    const firstRead = captureRestartAccount()
+    observeAgyDirectLoginGrant(null)
+    expect(firstRead.unchanged()).toBe(true)
+
+    const onSelection = captureRestartAccount()
+    await duringAccountSelection(async () => {
+      expect(onSelection.unchanged()).toBe(false)
+    })
+    expect(onSelection.unchanged()).toBe(true)
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
+    expect(onSelection.unchanged()).toBe(false)
+
+    const onUncertainWrite = captureRestartAccount()
+    await expect(
+      duringAccountSelection(
+        async () => {
+          throw new Error('readback')
+        },
+        () => true
+      )
+    ).rejects.toThrow('readback')
+    expect(onUncertainWrite.unchanged()).toBe(false)
+
+    const onApiKey = captureRestartAccount()
+    onAntigravityChatApiKeyChanged()
+    expect(onApiKey.unchanged()).toBe(false)
+
+    const onAuth = captureRestartAccount()
+    emitAntigravityChatAuthChanged()
+    expect(onAuth.unchanged()).toBe(false)
+
+    const onDirect = captureRestartAccount()
+    noteAgyDirectLoginChanged()
+    expect(onDirect.unchanged()).toBe(false)
   } finally {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   }

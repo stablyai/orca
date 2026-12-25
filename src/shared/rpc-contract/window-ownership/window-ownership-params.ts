@@ -46,7 +46,7 @@ export const WindowClaimParams = lazyZodSchema(() => {
     dropPoint: z.object({ x: z.number(), y: z.number() }).optional(),
     cause: z.enum(['user', 'agent']).optional(),
     select: z.boolean().optional(),
-    discardUnsavedBrowserPages: z.boolean().optional()
+    sourceWindowKey: z.string().min(1).optional()
   }
   return z.union([
     z.object({ item: buildClaimItemSchema(), ...Common }),
@@ -59,11 +59,15 @@ export const WindowReleaseParams = lazyZodSchema(() =>
     z.object({
       windowKey: z.string().min(1),
       item: buildWindowClaimSchema().optional(),
-      discardUnsavedBrowserPages: z.boolean().optional()
+      targetWindowKey: z.string().min(1).optional(),
+      sourceWindowKey: z.string().min(1).optional(),
+      select: z.boolean().optional()
     }),
     z.object({
       items: z.array(buildWindowClaimSchema()).min(1),
-      discardUnsavedBrowserPages: z.boolean().optional()
+      targetWindowKey: z.string().min(1).optional(),
+      sourceWindowKey: z.string().min(1).optional(),
+      select: z.boolean().optional()
     })
   ])
 )
@@ -85,7 +89,6 @@ export const WindowMoveTabsParams = lazyZodSchema(() =>
     hostId: z.string().min(1),
     workspaceKey: z.string().min(1),
     tabIds: z.array(z.string().min(1)).min(1),
-    target: z.object({ windowKey: z.string().min(1) }),
-    discardUnsavedBrowserPages: z.boolean().optional()
+    target: z.object({ windowKey: z.string().min(1) })
   })
 )

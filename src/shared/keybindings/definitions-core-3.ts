@@ -288,7 +288,8 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     group: 'Terminal Panes',
     scope: 'terminal',
     searchKeywords: ['shortcut', 'terminal', 'search', 'find'],
-    defaultBindings: platformBindings(['Mod+F'])
+    defaultBindings: platformBindings(['Mod+F']),
+    allowInTerminal: 'non-default-chords'
   },
   {
     id: 'terminal.clear',

@@ -1,8 +1,14 @@
+import { isAbsolute } from 'node:path'
 import { app } from 'electron'
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
+import {
+  canProbeProviderRuntimeDir,
+  prepareAppProviderOwnerScope,
+  resolveStandaloneAppProviderOwnerScope
+} from '../../daemon/process-scopes/app-provider-owner-scope'
 import { wrapProviderOwnerInTerminalScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import {
   adoptExistingLazyRelayClients,
@@ -23,7 +29,8 @@ import {
 import { newerDaemonUnreachable } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
   installProviderOwnerScope,
-  installProviderProcessHost
+  installProviderProcessHost,
+  type ProviderOwnerScope
 } from '../../provider-process/provider-process-spawn'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
 import { connectedRelayClient } from '../../provider-relay/provider-relay-connected-client'
@@ -39,6 +46,30 @@ function readRelayRuntimeDir(): string | null {
   } catch {
     return null
   }
+}
+
+function prepareDesktopOwnerScope(
+  env: NodeJS.ProcessEnv
+): Promise<ProviderOwnerScope | undefined> | null {
+  const pending = prepareAppProviderOwnerScope()
+  const dir = env.XDG_RUNTIME_DIR
+  if (!dir || !isAbsolute(dir) || (!pending && !canProbeProviderRuntimeDir())) {
+    return pending?.then(() => undefined) ?? null
+  }
+  // A launch-specific runtime must never select the manager for another provider.
+  return Promise.resolve(pending).then(async (): Promise<ProviderOwnerScope | undefined> => {
+    if (!canProbeProviderRuntimeDir()) {
+      return undefined
+    }
+    const scope = await resolveStandaloneAppProviderOwnerScope({
+      env: { PATH: process.env.PATH, XDG_RUNTIME_DIR: dir },
+      canonicalRuntimeDir: null,
+      allowPrivateSocket: true
+    })
+    return scope
+      ? (file, args, childEnv) => wrapProviderOwnerInTerminalScope(file, args, childEnv, scope)
+      : undefined
+  })
 }
 
 export function installDesktopDaemonProviderRoutes(): void {
@@ -83,10 +114,7 @@ export function installDesktopDaemonProviderRoutes(): void {
     )
   }
   if (process.platform === 'linux' && !state.isServeMode) {
-    // Agents this app launches itself join an unbound slice once the daemon's terminal slice exists.
-    installProviderOwnerScope((file, args, env) =>
-      wrapProviderOwnerInTerminalScope(file, args, env)
-    )
+    installProviderOwnerScope(wrapProviderOwnerInTerminalScope, prepareDesktopOwnerScope)
   }
   // Chat agents run under the terminal daemon so they outlive a restart.
   if (!state.isServeMode) {

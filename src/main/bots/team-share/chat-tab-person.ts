@@ -11,7 +11,7 @@ import {
   botHomeOfChat,
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bot-conversation-acts-for'
+} from '../access/bot-conversation-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
@@ -75,7 +75,7 @@ export function chatPersonOf(
     return { starter: botHomeKey(of), tab }
   }
   const person = chatWorkPerson(
-    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
+    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId), db)
   )
   if (person === 'owner') {
     return { starter: 'owner', tab }

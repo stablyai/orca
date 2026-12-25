@@ -1,7 +1,11 @@
 import { extractExecError } from '../command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../command-runner/hosted-cli/gh-exec-file'
+import { parseAuthStatus } from '../../github/accounts/auth-diagnose'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import type { GitExecOptions } from '../command-runner/git-exec-options'
+import { WslGitSkippedError } from '../command-runner/host-routing/local-git-runtime-route'
 import { parseHostedRemote } from '../remotes/hosted-remote-url'
+import { getBranchPrefixIssue } from '../../../shared/git/branches/branch-prefix'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { resolveDefaultBaseRefViaExec } from '../../../shared/git/refs/git-default-base-ref'
 import { createGitConfigSnapshotRunner } from '../../../shared/git/commands/git-config-snapshot-runner'
@@ -47,8 +51,7 @@ export function isBranchSafeHostedLogin(value: string): boolean {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
     return false
   }
-  // Dot placements git check-ref-format rejects; `.lock` is case-sensitive there too.
-  return !value.includes('..') && !value.endsWith('.') && !value.endsWith('.lock')
+  return getBranchPrefixIssue(value, process.platform) === null
 }
 
 function normalizeHostedLogin(value: string): string {
@@ -63,7 +66,12 @@ function normalizeConfiguredLogin(value: string): string {
 }
 
 /** Unknown empty logins preserve persisted values; authoritative empty logins clear them. */
-export type ResolvedGitUsername = { username: string; authoritative: boolean }
+export type ResolvedGitUsername = {
+  username: string
+  authoritative: boolean
+  /** A WSL Git call was refused (stopped or missing distro), so nothing was learned. */
+  wslSkipped?: true
+}
 
 type GhLoginProbeResult = { stdout: string; stderr: string; timedOut: boolean }
 type GhLoginOutcome = { login: string; timedOut: boolean }
@@ -111,26 +119,6 @@ async function runGhLoginProbe(args: string[]): Promise<GhLoginProbeResult> {
   }
 }
 
-// Parse account blocks so the Active account marker selects its own login.
-function parseGhAuthStatusLogin(output: string): string {
-  let currentLogin = ''
-  let firstLogin = ''
-  for (const line of output.split('\n')) {
-    const login = line.match(/Logged in to github\.com account\s+([A-Za-z0-9][A-Za-z0-9_-]*)/)?.[1]
-    if (login) {
-      currentLogin = login
-      if (!firstLogin) {
-        firstLogin = login
-      }
-      continue
-    }
-    if (/Active account:\s+true/.test(line) && currentLogin) {
-      return currentLogin
-    }
-  }
-  return firstLogin
-}
-
 async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
   const api = await runGhLoginProbe(['api', '--cache', '60s', 'user', '-q', '.login'])
   const apiLogin = normalizeHostedLogin(api.stdout)
@@ -148,8 +136,12 @@ async function probeGhLoginOnce(): Promise<GhLoginOutcome> {
   if (status.timedOut) {
     return { login: '', timedOut: true }
   }
-  const output = `${status.stdout}\n${status.stderr}`
-  return { login: normalizeHostedLogin(parseGhAuthStatusLogin(output)), timedOut: false }
+  const accounts = parseAuthStatus(`${status.stdout}\n${status.stderr}`).filter(
+    (account) => account.host === 'github.com'
+  )
+  const login = (accounts.find((account) => account.active) ?? accounts[0])?.user ?? ''
+  // App tokens print `<app>[bot]`, which is not a valid branch prefix.
+  return { login: normalizeHostedLogin(login.replace(/\[bot\]$/, '')), timedOut: false }
 }
 
 async function getGhLoginOutcome(): Promise<GhLoginOutcome> {
@@ -261,11 +253,26 @@ async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Pro
 
 /** Resolve explicit config, effective GitHub login, then safe author name; unknown returns non-authoritative empty. */
 export async function resolveLocalGitUsernameDetailed(
-  repoPath: string
+  repoPath: string,
+  gitOptions: Pick<GitExecOptions, 'wslDistro' | 'admissionTier'> = {}
 ): Promise<ResolvedGitUsername> {
+  let wslSkipped = false
   const runGit = createGitConfigSnapshotRunner((args) =>
-    gitExecFileAsync(args, { cwd: repoPath, timeout: LOCAL_GIT_READ_TIMEOUT_MS })
+    gitExecFileAsync(args, {
+      ...gitOptions,
+      cwd: repoPath,
+      timeout: LOCAL_GIT_READ_TIMEOUT_MS
+    }).catch((error: unknown) => {
+      wslSkipped ||= error instanceof WslGitSkippedError
+      throw error
+    })
   )
+  const resolved = await resolveGitUsernameWith(runGit)
+  // Its reads swallow errors, so a refused call would otherwise pass as an authoritative empty.
+  return wslSkipped ? { username: '', authoritative: false, wslSkipped: true } : resolved
+}
+
+async function resolveGitUsernameWith(runGit: GitUsernameRunner): Promise<ResolvedGitUsername> {
   for (const key of EXPLICIT_USERNAME_CONFIG_KEYS) {
     try {
       const { stdout } = await runGit(['config', '--get', key])

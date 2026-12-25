@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -26,8 +27,16 @@ export function TaskPageLinearIssueDialog({
     setNewLinearIssueTeamId,
     newLinearIssueSubmitting,
     newLinearIssueTargetTeam,
+    newLinearIssueTeamMismatch,
     handleCreateNewLinearIssue
   } = model
+  const team = useFieldError(
+    newLinearIssueTeamMismatch &&
+      t(
+        'auto.components.TaskPage.1e1b2ad8f2',
+        'Select a team from the project workspace before filing this issue.'
+      )
+  )
   return (
     <Dialog
       open={newLinearIssueOpen}
@@ -57,9 +66,9 @@ export function TaskPageLinearIssueDialog({
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
-                    variant="ghost"
+                    {...team.props}
+                    variant={newLinearIssueTeamMismatch ? 'ghost-destructive' : 'ghost'}
                     size="xs"
-                    className="h-7 gap-1 px-2 font-medium text-xs text-foreground hover:bg-muted"
                   >
                     {newLinearIssueTargetTeam?.key ??
                       t('auto.components.TaskPage.d7f16d0e32', 'Select Team')}
@@ -89,7 +98,10 @@ export function TaskPageLinearIssueDialog({
                 </PopoverContent>
               </Popover>
             ) : (
-              <span className="text-xs font-medium text-foreground">
+              <span
+                {...team.props}
+                className="text-xs font-medium text-foreground aria-invalid:text-destructive"
+              >
                 {newLinearIssueTargetTeam?.key ?? ''} — {newLinearIssueTargetTeam?.name ?? ''}
               </span>
             )}
@@ -106,6 +118,7 @@ export function TaskPageLinearIssueDialog({
         </div>
 
         <div className="flex flex-col px-6 py-4 gap-3">
+          {team.hint}
           <ImeInput
             autoFocus
             value={newLinearIssueTitle}
@@ -153,7 +166,10 @@ export function TaskPageLinearIssueDialog({
               size="sm"
               onClick={() => void handleCreateNewLinearIssue()}
               disabled={
-                !newLinearIssueTargetTeam || !newLinearIssueTitle.trim() || newLinearIssueSubmitting
+                !newLinearIssueTargetTeam ||
+                newLinearIssueTeamMismatch ||
+                !newLinearIssueTitle.trim() ||
+                newLinearIssueSubmitting
               }
               className="text-xs h-8 bg-foreground text-background hover:bg-foreground/90 disabled:opacity-50"
             >

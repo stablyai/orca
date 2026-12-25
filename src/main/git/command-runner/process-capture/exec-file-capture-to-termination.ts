@@ -1,12 +1,16 @@
 import { runProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import { applyGitEnvRecipe } from '../git-environment/git-process-env'
 import { createAbortError } from './abort-error'
-import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
+import { childProcessHelperActive } from '../../../worker-thread-child-process/child-process-helper'
+import {
+  launchPlainProcessSpecOnPosixWorker,
+  launchProcessSpecOnWindowsWorker
+} from './process-spec-worker-launch'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
@@ -22,7 +26,7 @@ export async function execFileCaptureToTermination(
     onTreeTerminationVerified?: () => void
   },
   termination?: WslProcessGroupTermination
-): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
+): Promise<{ stdout: string | Buffer; stderr: string | Buffer; stdoutTruncated: boolean }> {
   // runProcess already reports spawn cost through spawnProcess.
   const env =
     options.env !== undefined
@@ -41,7 +45,7 @@ export async function execFileCaptureToTermination(
     options.onTreeTerminationVerified?.()
     throw error
   }
-  if (options.canStart?.() === false) {
+  if (options.canStart?.() === false || options.canDispatch?.() === false) {
     options.onChildTerminated?.()
     options.onTreeTerminationVerified?.()
     throw createAbortError()
@@ -68,6 +72,12 @@ export async function execFileCaptureToTermination(
     ? { ...termination, force: (child: ChildProcess) => (guestForce ??= termination.force(child)) }
     : (options.terminationBarrier ?? true)
   const outputCapture = options.allowTruncatedOutput ? 'tail' : 'head'
+  // A caller that fences on this child's start or end needs main's own launch to prove it.
+  const unfenced =
+    !options.canStart &&
+    !options.canDispatch &&
+    !options.onChildTerminated &&
+    !options.onTreeTerminationVerified
   const pending = runProcess(
     {
       program,
@@ -95,7 +105,13 @@ export async function execFileCaptureToTermination(
                 reportTerminated,
                 options.workerLossEndsLifetime === true || !options.onChildTerminated,
                 captureMode ?? outputCapture
-              )
+              ) ??
+              (unfenced && childProcessHelperActive()
+                ? launchPlainProcessSpecOnPosixWorker(
+                    { ...spec, onChildTerminated: undefined },
+                    captureMode ?? outputCapture
+                  )
+                : null)
           }),
       ...(options.stdin === undefined ? {} : { input: options.stdin })
     },
@@ -112,7 +128,7 @@ export async function execFileCaptureToTermination(
     : (termination?.stripControlOutput(result.stderr) ?? result.stderr)
   const truncatedError = result.outputTruncated === true && !options.allowTruncatedOutput
   if (result.code === 0 && !result.timedOut && !truncatedError && !options.signal?.aborted) {
-    return { stdout, stderr }
+    return { stdout, stderr, stdoutTruncated: result.stdoutTruncated === true }
   }
   if (result.timedOut && !options.signal?.aborted) {
     options.onDeadlineKill?.()
@@ -126,7 +142,8 @@ export async function execFileCaptureToTermination(
           : truncatedError
             ? // Reject clipped output: JSON/JSONL consumers could otherwise accept an incomplete result.
               `${command} produced more than ${options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER} bytes of output.`
-            : cleanStderr.trim() || `${command} exited with ${result.code}.`
+            : cleanStderr.trim() ||
+              `${command} exited with ${result.code ?? result.signal ?? 'unknown'}.`
       )
   if (options.signal?.aborted) {
     error.name = 'AbortError'

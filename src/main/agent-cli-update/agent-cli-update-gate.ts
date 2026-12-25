@@ -66,3 +66,98 @@ export async function updateThroughGate(
     }
   }
 }
+
+/** Waits for an in-flight update promise to settle, bounded by `deadlineMs`, request `signal`, and `cancelWait`. */
+async function waitForUpdateRun(
+  run: Promise<unknown>,
+  deadlineMs: number,
+  signal?: AbortSignal,
+  cancelWait?: AbortSignal
+): Promise<'settled' | 'timeout' | 'aborted' | 'cancelled'> {
+  if (signal?.aborted) {
+    return 'aborted'
+  }
+  if (cancelWait?.aborted) {
+    return 'cancelled'
+  }
+  const remainingMs = deadlineMs - Date.now()
+  if (remainingMs <= 0) {
+    return 'timeout'
+  }
+  return new Promise<'settled' | 'timeout' | 'aborted' | 'cancelled'>((resolve) => {
+    let done = false
+    const finish = (outcome: 'settled' | 'timeout' | 'aborted' | 'cancelled') => {
+      if (done) {
+        return
+      }
+      done = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      cancelWait?.removeEventListener('abort', onCancelWait)
+      resolve(outcome)
+    }
+    const onAbort = () => finish('aborted')
+    const onCancelWait = () => finish('cancelled')
+    const timer = setTimeout(() => finish('timeout'), remainingMs)
+    timer.unref?.()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    cancelWait?.addEventListener('abort', onCancelWait, { once: true })
+    void run.then(
+      () => finish('settled'),
+      () => finish('settled')
+    )
+  })
+}
+
+export type AgentCliUpdateCheckWaitOptions = {
+  waitForRunningUpdatesMs?: number
+  signal?: AbortSignal
+  cancelWait?: AbortSignal
+}
+
+/** Reads each agent; when `waitForRunningUpdatesMs` is positive, waits up to one shared deadline for
+ *  any active update first, then re-reads any agent whose update ended while other reads were out. */
+export async function checkAgentsAfterActiveUpdates(
+  agents: readonly AgentCliUpdateAgent[],
+  runs: ReadonlyMap<AgentCliUpdateAgent, { result: Promise<unknown> }>,
+  read: (agent: AgentCliUpdateAgent) => Promise<AgentCliCheck>,
+  updated: Set<AgentCliUpdateAgent>,
+  stop: () => boolean,
+  options?: AgentCliUpdateCheckWaitOptions
+): Promise<AgentCliCheck[]> {
+  const waitMs = options?.waitForRunningUpdatesMs
+  const signal = options?.signal
+  const cancelWait = options?.cancelWait
+  const deadlineMs = waitMs && waitMs > 0 ? Date.now() + waitMs : null
+  const reads =
+    deadlineMs === null || cancelWait?.aborted
+      ? await Promise.all(agents.map(read))
+      : await Promise.all(
+          agents.map(async (agent) => {
+            while (!signal?.aborted && !cancelWait?.aborted && !stop()) {
+              const run = runs.get(agent)?.result
+              if (
+                !run ||
+                (await waitForUpdateRun(run, deadlineMs, signal, cancelWait)) !== 'settled'
+              ) {
+                break
+              }
+            }
+            if (signal?.aborted || stop()) {
+              return null
+            }
+            updated.delete(agent)
+            return read(agent)
+          })
+        )
+  // An agent whose update ended while this was out is read again.
+  while (updated.size > 0 && !stop()) {
+    const again = [...updated]
+    updated.clear()
+    const fresh = await Promise.all(again.map(read))
+    again.forEach((agent, index) => {
+      reads[agents.indexOf(agent)] = fresh[index]
+    })
+  }
+  return reads
+}
