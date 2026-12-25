@@ -3,6 +3,7 @@ import type {
   WslMoveRefusal,
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
 import {
@@ -99,7 +100,7 @@ export class NoWslMoveProjectExportsError extends Error {
     cause: unknown,
     readonly refused: WslMoveScope['refused']
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
   }
 }
 
