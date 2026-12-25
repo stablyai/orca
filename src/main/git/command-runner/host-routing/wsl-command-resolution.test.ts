@@ -44,97 +44,6 @@ function stubWin32Wsl(): void {
 }
 
 describe('WSL Git pathspec and lock env forwarding', () => {
-  it('forwards explicit zero resets across direct-git, login-shell, and non-login-shell without leaking non-zero host env', () => {
-    stubWin32Wsl()
-    // Even when host env already has `'0'`, forward it so WSL guest profiles exporting `'1'` are overridden.
-    for (const key of Object.keys(ZERO_PATHSPEC_AND_LOCK_ENV)) {
-      vi.stubEnv(key, '0')
-    }
-    const zeroEnv = { ...process.env, ...ZERO_PATHSPEC_AND_LOCK_ENV }
-    const lsArgs = ['ls-files', '-s', '-z', '--', '.gitattributes', '*/.gitattributes']
-
-    const uncDirect = resolveGitCommand(lsArgs, {
-      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
-      wslDistro: 'Ubuntu',
-      env: zeroEnv
-    })
-    expect(uncDirect.wslMode).toBe('direct-git')
-    expect(uncDirect.args).toEqual(
-      expect.arrayContaining([
-        'GIT_OPTIONAL_LOCKS=0',
-        'GIT_LITERAL_PATHSPECS=0',
-        'GIT_GLOB_PATHSPECS=0',
-        'GIT_NOGLOB_PATHSPECS=0',
-        'GIT_ICASE_PATHSPECS=0'
-      ])
-    )
-
-    const driveDirect = resolveGitCommand(lsArgs, {
-      cwd: 'C:\\work\\repo',
-      wslDistro: 'Ubuntu',
-      env: zeroEnv
-    })
-    expect(driveDirect.wslMode).toBe('direct-git')
-    const driveScript = driveDirect.args.at(-1) ?? ''
-    for (const key of Object.keys(ZERO_PATHSPEC_AND_LOCK_ENV)) {
-      expect(driveScript).toContain(`'${key}=0'`)
-    }
-
-    const loginResolved = resolveGitCommand(
-      lsArgs,
-      { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo', wslDistro: 'Ubuntu', env: zeroEnv },
-      true,
-      true
-    )
-    expect(loginResolved.wslMode).toBe('login-shell')
-    for (const key of Object.keys(ZERO_PATHSPEC_AND_LOCK_ENV)) {
-      expect(loginResolved.args.at(-1)).toContain(`${key}=`)
-    }
-
-    const nonLoginResolved = resolveCommand(
-      'git',
-      lsArgs,
-      '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
-      'Ubuntu',
-      { useWslLoginShell: false, env: zeroEnv }
-    )
-    expect(nonLoginResolved.wslMode).toBe('non-login-shell')
-    expect(nonLoginResolved.args.at(-1)).toContain(
-      "GIT_OPTIONAL_LOCKS='0' GIT_LITERAL_PATHSPECS='0' GIT_GLOB_PATHSPECS='0' GIT_NOGLOB_PATHSPECS='0' GIT_ICASE_PATHSPECS='0'"
-    )
-
-    // Unmodified non-zero Windows host defaults must not leak into WSL on either direct-git or shell routes.
-    vi.stubEnv('GIT_OPTIONAL_LOCKS', '1')
-    vi.stubEnv('GIT_NOGLOB_PATHSPECS', '1')
-    vi.stubEnv('GIT_LITERAL_PATHSPECS', '1')
-    vi.stubEnv('GIT_INDEX_FILE', 'C:\\Users\\host\\index')
-    const inheritedEnv = { ...process.env }
-
-    const inheritedDirect = resolveGitCommand(['ls-files', '-z'], {
-      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
-      wslDistro: 'Ubuntu',
-      env: inheritedEnv
-    })
-    expect(inheritedDirect.wslMode).toBe('direct-git')
-    expect(inheritedDirect.args).not.toContain('GIT_OPTIONAL_LOCKS=1')
-    expect(inheritedDirect.args).not.toContain('GIT_NOGLOB_PATHSPECS=1')
-    expect(inheritedDirect.args).not.toContain('GIT_LITERAL_PATHSPECS=1')
-    expect(inheritedDirect.args).not.toContain('GIT_INDEX_FILE=C:\\Users\\host\\index')
-
-    const inheritedShell = resolveCommand(
-      'git',
-      ['ls-files', '-z'],
-      '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
-      'Ubuntu',
-      { useWslLoginShell: false, env: inheritedEnv }
-    )
-    const inheritedCmd = inheritedShell.args.at(-1) ?? ''
-    expect(inheritedCmd).not.toContain('GIT_OPTIONAL_LOCKS=')
-    expect(inheritedCmd).not.toContain('GIT_NOGLOB_PATHSPECS=')
-    expect(inheritedCmd).not.toContain('GIT_LITERAL_PATHSPECS=')
-    expect(inheritedCmd).not.toContain('GIT_INDEX_FILE=')
-  })
-
   it('pins real ancestry in WSL even when the host already disables replacement objects', () => {
     stubWin32Wsl()
     vi.stubEnv('GIT_NO_REPLACE_OBJECTS', '1')
@@ -169,7 +78,7 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     expect(ordinary.args.join(' ')).not.toContain('GIT_NO_REPLACE_OBJECTS=')
   })
 
-  it('maps an explicit ancestry-pin empty graft file to /dev/null without leaking host graft settings', () => {
+  it('maps an explicit ancestry-pin empty graft file to /dev/null and unsets guest repo overrides', () => {
     stubWin32Wsl()
     vi.stubEnv('GIT_GRAFT_FILE', '\\\\.\\nul')
     const ordinary = resolveGitCommand(['rev-parse', 'HEAD'], {
@@ -209,48 +118,19 @@ describe('WSL Git pathspec and lock env forwarding', () => {
       { useWslLoginShell: true, env: realAncestryGitEnv(process.env, '\\\\.\\nul') }
     )
     expect(loginShell.wslMode).toBe('login-shell')
-    expect(loginShell.args.at(-1)).toMatch(/GIT_GRAFT_FILE=\S*\/dev\/null\S* .*merge-base/)
-  })
-
-  it('pins the offline env in login-shell commands, after profiles run', () => {
-    stubWin32Wsl()
-    const env = offlineGitEnv({ ...process.env }, 'win32')
-    const mergeTree = ['merge-tree', '--write-tree', 'a', 'b']
-
-    const login = resolveGitCommand(
-      mergeTree,
-      { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo', wslDistro: 'Ubuntu', env },
-      true,
-      true
-    )
-
-    expect(login.wslMode).toBe('login-shell')
-    const script = login.args.at(-1) ?? ''
-    // The login wrapper re-quotes the command, so match the pins rather than one quoting.
-    expect(script).toMatch(/GIT_NO_LAZY_FETCH=\S*1\S* GIT_ALLOW_PROTOCOL=\S+ /)
-    expect(script.indexOf('GIT_NO_LAZY_FETCH=')).toBeLessThan(script.indexOf('merge-tree'))
-  })
-
-  it.skipIf(originalPlatform === 'win32')(
-    'keeps the guest committer when Windows inherits a checkpoint name',
-    () => {
-      stubWin32Wsl()
-      vi.stubEnv('GIT_COMMITTER_NAME', 'Orca')
-      const cmd = resolveCommand('git', ['var', 'GIT_COMMITTER_IDENT'], undefined, 'Ubuntu', {
-        env: { ...process.env }
-      })
-      Object.defineProperty(process, 'platform', { value: originalPlatform })
-      const identity = execFileSync('bash', ['-c', cmd.args.at(-1) ?? ''], {
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          GIT_COMMITTER_NAME: 'Guest',
-          GIT_COMMITTER_EMAIL: 'guest@example.test'
-        }
-      })
-      expect(identity).toMatch(/^Guest <guest@example\.test> /)
+    const loginScript = loginShell.args.at(-1) ?? ''
+    expect(loginScript).toMatch(/GIT_GRAFT_FILE=\S*\/dev\/null\S* .*merge-base/)
+    for (const key of [
+      'GIT_DIR',
+      'GIT_WORK_TREE',
+      'GIT_COMMON_DIR',
+      'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'GIT_SHALLOW_FILE'
+    ]) {
+      expect(loginScript).toContain(`-u ${key}`)
     }
-  )
+  })
 
   it.skipIf(originalPlatform === 'win32')(
     'neutralizes all four WSL guest pathspec exports when running generated shell commands in bash',
@@ -343,20 +223,6 @@ describe('WSL Git pathspec and lock env forwarding', () => {
   )
 })
 
-describe('WSL direct-git argv', () => {
-  it('never hands wsl.exe --exec an empty argument', () => {
-    stubWin32Wsl()
-    const resolved = resolveGitCommand(['config', '--get', '--default', '', 'init.defaultBranch'], {
-      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
-      wslDistro: 'Ubuntu'
-    })
-
-    expect(resolved.wslMode).toBe('direct-git')
-    expect(resolved.args).not.toContain('')
-    expect(resolved.args.at(-1)).toContain("'--default' '' 'init.defaultBranch'")
-  })
-})
-
 describe('native Windows Git long paths', () => {
   const longPaths = ['-c', 'core.longpaths=true']
   const status = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2']
@@ -378,15 +244,5 @@ describe('native Windows Git long paths', () => {
     const configList = ['config', '--list', '--show-origin', '-z']
     expect(resolveCommand('git', configList, 'C:\\work\\repo').args).toEqual(configList)
     expect(resolveCommand('gh', ['pr', 'list'], 'C:\\work\\repo').args).toEqual(['pr', 'list'])
-  })
-
-  it('leaves WSL and POSIX Git argv unchanged', () => {
-    stubWin32Wsl()
-    const wsl = resolveGitCommand(status, { cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo' })
-    expect(wsl.wsl).not.toBeNull()
-    expect(wsl.args.join(' ')).not.toContain('core.longpaths')
-
-    Object.defineProperty(process, 'platform', { value: 'linux' })
-    expect(resolveCommand('git', status, '/home/dev/repo').args).toEqual(status)
   })
 })

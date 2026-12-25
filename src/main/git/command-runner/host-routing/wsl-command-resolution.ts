@@ -32,7 +32,7 @@ import {
   OFFLINE_GIT_ENV,
   PATHSPEC_MODE_RESET_GIT_ENV
 } from '../git-environment/git-process-env'
-import { wslAncestryEnvValue, wslGitObjectStorePrefix } from './wsl-command-env-prefix'
+import { wslAncestryEnvValue, wslGitCommandPrefix } from './wsl-command-env-prefix'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
   'GIT_OPTIONAL_LOCKS',
@@ -198,7 +198,7 @@ export function resolveCommand(
   // WSL does not inherit unlisted Windows env vars; carry locale and non-interactive pins in the command.
   const localePrefix =
     command === 'git'
-      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}${wslGitEnvPrefix(options.env, options.wslCheckpointIdentity)}`
+      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitCommandPrefix(options.env)}${wslGitEnvPrefix(options.env, options.wslCheckpointIdentity)}`
       : command === 'gh'
         ? `${GH_NON_INTERACTIVE_SHELL_PREFIX}GH_TELEMETRY=${quotePosixShell(options.env?.GH_TELEMETRY ?? 'false')} `
         : ''
