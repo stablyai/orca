@@ -233,9 +233,13 @@ export function suggest(
     ...(source ? { source } : {}),
     runSessionId: sessionId
   }
-  // Suggested again: it keeps its id and age, so on screen it neither moves nor reads as new.
+  // Suggested again while still open on screen: keep its id and age, so on screen it neither moves
+  // nor reads as new. An open entry past OPEN_FOR_MS is already hidden and expires on run end.
   const earlier = state.suggestions.find(
-    (entry) => entry.status === 'open' && suggestionKey(entry) === key
+    (entry) =>
+      entry.status === 'open' &&
+      suggestionKey(entry) === key &&
+      now - entry.createdAt <= OPEN_FOR_MS
   )
   const suggestion: StoredSuggestion = earlier
     ? { id: earlier.id, createdAt: earlier.createdAt, status: 'open', ...fields }
