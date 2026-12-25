@@ -18,15 +18,17 @@ export function isClaudeFolderLoginForAccount(
   if (!isSameClaudeLogin(account, login)) {
     return false
   }
-  if (!account.organizationUuid && login.organizationUuid) {
+  if (login.organizationUuid) {
     const key = claudeAccountIdentityKey({
       email: login.email,
       organizationUuid: login.organizationUuid,
       managedAuthRuntime: account.managedAuthRuntime ?? 'host',
       wslDistro: account.wslDistro ?? null
     })
+    // The login fills in or changes what this row is listed as; another row may already be that.
     if (
       key &&
+      key !== claudeAccountIdentityKey(account) &&
       accounts.some((other) => other.id !== account.id && claudeAccountIdentityKey(other) === key)
     ) {
       return false
@@ -49,16 +51,14 @@ export function resolveObservedClaudeFolderSummary(
   }
 ): ClaudeManagedAccountSummary {
   const base = savedClaudeManagedAccountSummary(account, deps.names)
+  const { email, organizationUuid, organizationName } = login
+  const shown = { email, organizationUuid, organizationName }
   if (!isClaudeFolderLoginForAccount(deps.accounts, account, login)) {
     return {
       ...base,
       home,
       needsSignIn: true,
-      mismatchedLogin: {
-        email: login.email,
-        organizationUuid: login.organizationUuid,
-        organizationName: login.organizationName
-      }
+      mismatchedLogin: shown
     }
   }
   const metadataChanged =
@@ -66,10 +66,10 @@ export function resolveObservedClaudeFolderSummary(
     account.organizationUuid !== login.organizationUuid ||
     account.organizationName !== login.organizationName
   if (!metadataChanged) {
-    return { ...base, ...login, home }
+    return { ...base, ...shown, home }
   }
   const observed = deps.accounts.map((entry) =>
-    entry.id === account.id ? { ...entry, ...login, updatedAt: Date.now() } : entry
+    entry.id === account.id ? { ...entry, ...shown, updatedAt: Date.now() } : entry
   )
   try {
     deps.saveSettings({ claudeManagedAccounts: observed })
@@ -81,7 +81,7 @@ export function resolveObservedClaudeFolderSummary(
   if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
     deps.evictCache(account.id)
   }
-  return { ...savedClaudeManagedAccountSummary(saved, deps.names), ...login, home }
+  return { ...savedClaudeManagedAccountSummary(saved, deps.names), ...shown, home }
 }
 
 export function savedClaudeManagedAccountSummary(
