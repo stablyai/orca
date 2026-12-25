@@ -34,7 +34,7 @@ export function resolveLocalCreateSparseCheckout({
     throw new Error('Sparse checkout requires at least one repo-relative directory.')
   }
   const presetId = attributedSparsePresetId(
-    () => store.getSparsePresets(repo.id),
+    () => store.parts.sparsePresets.getSparsePresets(repo.id),
     repo.id,
     args.sparseCheckout?.presetId,
     directories

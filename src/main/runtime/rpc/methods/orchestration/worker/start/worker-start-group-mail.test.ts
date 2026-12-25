@@ -170,15 +170,15 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   )
   expect(attached).toMatchObject({ ok: true })
   const coordinator = caller(COORD)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Pretty output',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORD
   })
-  const task = db.createTask({ spec: 'Implement pretty output', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'Implement pretty output', runId: run.id })
   const questions = () =>
-    db.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
+    db.inbox.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
   current.dispatch.mockResolvedValue({
     state: 'accepted',
     providerIdentity: {

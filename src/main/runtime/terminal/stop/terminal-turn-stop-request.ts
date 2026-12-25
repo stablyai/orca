@@ -127,7 +127,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   private resolveTurnStopTarget(route: TurnStopRoute): TerminalTurnStopTarget | null {
     const { addressed, mailbox } = route
     const dispatchId = addressed.startsWith('dispatch:') ? addressed.slice('dispatch:'.length) : ''
-    const dispatch = dispatchId ? this._orchestrationDb?.getDispatchContextById(dispatchId) : null
+    const dispatch = dispatchId
+      ? this._orchestrationDb?.dispatches.getDispatchContextById(dispatchId)
+      : null
     const handle = dispatch?.assignee_handle
     const paneKey = dispatch?.assignee_pane_key
     const ptyId = handle ? this.getTerminalPtyIdForHandle(handle) : null

@@ -63,11 +63,19 @@ function markdownAfterTextReplace(content: string, search: string, replacement: 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps a checklist example inside inline code as text', () => {
+    // Why: the task-list tokenizer found `- [ ]` after the backtick and turned the code into a checkbox.
+    const markdown = '`- [ ] Run tests` means pending.\n\n- [ ] Write docs'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
     ['./Setup (draft).md', './Setup%20(draft).md'],
-    ['./Setup\\\\(draft).md', './Setup\\\\(draft).md']
+    ['./Setup\\\\(draft).md', './Setup\\\\(draft).md'],
+    // Why: a Windows folder link's final backslash escaped the closing paren, so the saved link read back as text.
+    ['.\\docs\\\\', '.\\docs\\\\']
   ])('saves a link to %s as a destination that reads back', (href, saved) => {
     expect(roundTripMarkdown(`See [the guide](<${href}>).`)).toBe(`See [the guide](${saved}).`)
     expect(roundTripMarkdown(`See [the guide](${saved}).`)).toBe(`See [the guide](${saved}).`)

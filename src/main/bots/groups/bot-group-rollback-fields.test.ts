@@ -86,7 +86,7 @@ function room(question = 'q-1') {
         payload: JSON.stringify({ requestId, botAnswer: { answers: 'your question' } })
       }
     })
-  const unread = () => orchestration.getUnreadMessages(botGroupRoomMailAddress(group.id))
+  const unread = () => orchestration.inbox.getUnreadMessages(botGroupRoomMailAddress(group.id))
   const reply = (id: string) => groups.store.message(id)?.remoteAsks?.[0].reply
   const count = () => db.prepare('SELECT count(*) AS n FROM bot_group_remote_asks').get()?.n
   const posted = ask('post-1', question)

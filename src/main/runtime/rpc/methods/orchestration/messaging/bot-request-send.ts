@@ -200,7 +200,7 @@ async function admitBotRequestMail(
   const blockedReceipt = (
     blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
   ): { sent: false; receipt: unknown } => {
-    const earlier = db.getMessageById(blocked.messageId)
+    const earlier = db.inbox.getMessageById(blocked.messageId)
     return {
       sent: false,
       receipt: {
@@ -241,7 +241,7 @@ async function admitBotRequestMail(
             db,
             handle: address,
             senderRunId: args.senderRunId,
-            senderCoordinates: (runId) => db.getCoordinatedRun(args.sender, runId) !== undefined
+            senderCoordinates: (id) => db.runs.getCoordinatedRun(args.sender, id) !== undefined
           })
     if (!recipient.ok) {
       throw new OrchestrationError(recipient.code, recipient.message)

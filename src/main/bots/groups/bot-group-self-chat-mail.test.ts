@@ -85,7 +85,7 @@ function room() {
       }
     ]
   })
-  runId = db.createRun({
+  runId = db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_c',
     coordinatorPaneKey: null,
