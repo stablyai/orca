@@ -1,4 +1,4 @@
-import type { EmulatorStreamOrientation } from '../frame/emulator-device-frame-layout'
+import type { EmulatorStreamOrientation, StreamSize } from '../frame/emulator-device-frame-layout'
 
 export type EmulatorRotateDirection = 'left' | 'right'
 
@@ -23,6 +23,13 @@ export function nextEmulatorOrientation(
   }
   const step = (direction === 'right') === (platform === 'android') ? 1 : 3
   return CLOCKWISE[(CLOCKWISE.indexOf(current) + step) % CLOCKWISE.length]
+}
+
+/** A display's likely orientation before anyone has turned it. */
+export function startingEmulatorOrientation(
+  displaySize: StreamSize | null
+): EmulatorStreamOrientation {
+  return displaySize && displaySize.width > displaySize.height ? 'landscape_left' : 'portrait'
 }
 
 export function isLandscapeOrientation(orientation: EmulatorStreamOrientation): boolean {

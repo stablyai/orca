@@ -65,7 +65,9 @@ export async function checkRunPendingMail(
   // Drain pre-bind mail through its original Dispatch owner, never by changing its Run. A recovered
   // caller drains only the Dispatch it was recovered as, while its recovered process still holds it.
   const residualFor = (): DispatchContextRow | undefined => {
-    const found = !params.run ? db.getActiveDispatchForIdentity(handle, paneKey) : undefined
+    const found = !params.run
+      ? db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
+      : undefined
     return !recovered ||
       (found?.id === recovered.dispatchId && args.recoveredLocalProcessCurrent?.())
       ? found
@@ -82,12 +84,12 @@ export async function checkRunPendingMail(
   const residualAck =
     params.ack &&
     residual &&
-    db.getDeliveryRaw(params.ack)?.mailbox_handle === `dispatch:${residual.id}`
+    db.mailboxDeliveries.getDeliveryRaw(params.ack)?.mailbox_handle === `dispatch:${residual.id}`
       ? params.ack
       : undefined
   const acknowledgeRun = () =>
     params.ack
-      ? db.acknowledgeRunDelivery({
+      ? db.runDeliveries.acknowledgeRunDelivery({
           runId: run.id,
           consumerGeneration: generation,
           deliveryId: params.ack,
@@ -116,7 +118,7 @@ export async function checkRunPendingMail(
       residual.assignee_orca_session_id === caller.orcaSessionId) &&
     callerHoldsDispatchPane(residual, paneKey) &&
     assigneeRun(residual)?.id === run.id &&
-    (residualAck || !db.hasOutstandingMailboxDelivery(address))
+    (residualAck || !db.mailboxDeliveries.hasOutstandingMailboxDelivery(address))
   ) {
     const result = await checkWorkerMailbox({
       params: { ...params, ack: residualAck, wait: false },
@@ -135,7 +137,7 @@ export async function checkRunPendingMail(
       recoveredLocalProcessCurrent: args.recoveredLocalProcessCurrent,
       wakeTypes: params.wait ? typeFilter : undefined,
       // Accept the original owner's ack without creating a batch ahead of Run replay.
-      deferDelivery: () => db.hasOutstandingMailboxDelivery(address),
+      deferDelivery: () => db.mailboxDeliveries.hasOutstandingMailboxDelivery(address),
       revalidateConsumer: () => {
         revalidateConsumer()
         const current = residualFor()
@@ -171,7 +173,7 @@ export async function checkRunPendingMail(
     if (
       result &&
       result.count > 0 &&
-      (!inspectingHistory || db.getUnreadMessages(`dispatch:${residual.id}`).length > 0)
+      (!inspectingHistory || db.inbox.getUnreadMessages(`dispatch:${residual.id}`).length > 0)
     ) {
       return {
         acknowledged: acknowledged?.delivery.id,

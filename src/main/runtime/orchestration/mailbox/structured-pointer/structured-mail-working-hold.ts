@@ -142,7 +142,7 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     for (const row of db.structuredMailSends.getStructuredMailSends(mailboxHandle)) {
       if (
         row.session_id === sessionId &&
-        db.getMessageById(row.message_id)?.type !== 'escalation'
+        db.inbox.getMessageById(row.message_id)?.type !== 'escalation'
       ) {
         ordinary.add(row.operation_id)
       }
