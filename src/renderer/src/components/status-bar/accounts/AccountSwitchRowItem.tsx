@@ -54,6 +54,8 @@ export function AccountSwitchRowItem({
       <DropdownMenuItem
         // Why: a title on the whole row would open beside the usage tooltip, so there the name has it.
         title={inSurface ? undefined : fullName}
+        // Why: typing a letter finds the account's name, not the spoken status before it.
+        textValue={label}
         {...props}
         onFocus={(event) => {
           onFocus?.(event)
