@@ -7,8 +7,10 @@ import {
   describeDrainStepFailure,
   inspectNeverStarted,
   inspectPayload,
+  LegacyWslAuthInspectUnavailableError,
   LegacyWslInspectNotStartedError,
-  parseLegacyRuntimeInspection
+  parseLegacyRuntimeInspection,
+  refuseUnknown
 } from './legacy-wsl-runtime-auth-inspect-outcome'
 import { compareCodexAuthFreshness, codexAuthIsFresher } from '../credentials/codex-auth-identity'
 import {
@@ -30,8 +32,8 @@ import {
   type LegacyWslAuthDrainStatus,
   type LegacyWslRuntimeAuthDestinationResult
 } from './legacy-wsl-auth-drain-outcomes'
-
-const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
+import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
+import { dropLegacyWslAuthProof } from './legacy-wsl-auth-free-distros'
 
 type LegacyWslRuntimeAuthDrainOptions = {
   distro: string
@@ -42,13 +44,8 @@ type LegacyWslRuntimeAuthDrainOptions = {
   ) => LegacyWslRuntimeAuthDestinationResult | Promise<LegacyWslRuntimeAuthDestinationResult>
 }
 
-/**
- * wsl.exe failed before the guest ran the inspect, so its crash recovery never started. Recovery is
- * idempotent and reruns on the next drain; until then a launch may use the destination's older auth.
- */
-class LegacyWslAuthInspectUnavailableError extends Error {}
-
-const drainQueueByDistro = new Map<string, Promise<LegacyWslAuthDrainStatus>>()
+type RunningDrain = { task: Promise<LegacyWslAuthDrainStatus>; unknownError?: unknown }
+const drainQueueByDistro = new Map<string, RunningDrain>()
 const completedDistroKeys = new Set<string>()
 const pendingSessionBridgeRouteByDistro = new Map<string, string>()
 const MAX_DRAIN_DISTRO_ENTRIES = 128
@@ -88,9 +85,12 @@ export function startLegacyWslRuntimeAuthDrain(
   // Coalesce callers so polling a pending migration cannot build an unbounded promise chain.
   const inFlight = drainQueueByDistro.get(key)
   if (inFlight) {
+    if (inFlight.unknownError && startOptions.paneStartWatch) {
+      startOptions.paneStartWatch.waited ??= 'drain'
+    }
     return startOptions.throwOnFailure
-      ? logInspectUnavailable(inFlight, startOptions.unknownError)
-      : logDrainFailure(inFlight)
+      ? refuseUnknown(inFlight.task, startOptions.unknownError ?? inFlight.unknownError)
+      : logDrainFailure(inFlight.task)
   }
   const next = drainLegacyWslRuntimeAuth(options).then(
     (status) => {
@@ -100,6 +100,9 @@ export function startLegacyWslRuntimeAuthDrain(
       return status
     },
     (error: unknown) => {
+      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+        void dropLegacyWslAuthProof(options.distro, 'unknown')
+      }
       noteLegacyWslAuthDrainOutcome(
         key,
         error instanceof LegacyWslAuthInspectUnavailableError ? 'deferred' : 'failed'
@@ -107,43 +110,23 @@ export function startLegacyWslRuntimeAuthDrain(
       throw error
     }
   )
-  drainQueueByDistro.set(key, next)
+  drainQueueByDistro.set(key, { task: next, unknownError: startOptions.unknownError })
   const clearQueue = (): void => {
-    if (drainQueueByDistro.get(key) === next) {
+    if (drainQueueByDistro.get(key)?.task === next) {
       drainQueueByDistro.delete(key)
     }
   }
   void next.then(clearQueue, clearQueue)
   return startOptions.throwOnFailure
-    ? logInspectUnavailable(next, startOptions.unknownError)
+    ? refuseUnknown(next, startOptions.unknownError)
     : logDrainFailure(next)
 }
 
 /** The drain now running for a distro, whoever asked for it. */
-export function runningLegacyWslRuntimeAuthDrain(distro: string): Promise<unknown> | undefined {
-  return drainQueueByDistro.get(distro.trim().toLowerCase())
-}
-
-function logInspectUnavailable(
-  task: Promise<LegacyWslAuthDrainStatus>,
-  unknownError: unknown
-): Promise<void> {
-  return task.then(
-    (status) => {
-      if (status === 'unknown' && unknownError) {
-        throw unknownError
-      }
-    },
-    (error) => {
-      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
-        throw error
-      }
-      if (unknownError) {
-        throw unknownError
-      }
-      console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
-    }
-  )
+export function runningLegacyWslRuntimeAuthDrain(
+  distro: string
+): Promise<LegacyWslAuthDrainStatus> | undefined {
+  return drainQueueByDistro.get(distro.trim().toLowerCase())?.task
 }
 
 async function logDrainFailure(task: Promise<unknown>): Promise<void> {
@@ -192,6 +175,7 @@ export async function drainLegacyWslRuntimeAuth(
     throw new LegacyWslInspectNotStartedError(describeDrainStepFailure('inspect', inspection))
   }
   assertSuccessfulDrainStep('inspect', inspection)
+  void dropLegacyWslAuthProof(options.distro, 'left')
 
   const payload = inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)

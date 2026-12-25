@@ -2,6 +2,7 @@
 import {
   beginPaneAgentLaunch,
   endPaneAgentLaunch,
+  isClosedPaneError,
   type PaneAgentLaunch
 } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -10,7 +11,6 @@ import {
   readTerminalStartFailure,
   terminalStartError
 } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { agentLaunchFailureCode } from '../../rpc/methods/agent-launch/agent-launch-failure-code'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -280,7 +280,7 @@ async function startPaneAgentLaunch(
 type LaunchFailure = { thrown: unknown; shown: unknown }
 
 function endFailedLaunch(launch: PaneAgentLaunch, error: unknown): LaunchFailure {
-  const closed = launch.running.closedByUser() || error instanceof AgentLaunchTabClosedError
+  const closed = launch.running.closedByUser() || isClosedPaneError(error)
   if (toError(error).message === 'agent_session_exited_during_start') {
     const startFailure = readTerminalStartFailure(error)
     endPaneAgentLaunch(launch, {

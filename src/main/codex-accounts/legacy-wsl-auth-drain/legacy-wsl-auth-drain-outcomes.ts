@@ -1,3 +1,5 @@
+import type { PaneStartWatch } from './pane-start-watch'
+
 /** How each distro's last legacy Codex auth drain this run ended; tells when the drain can go. */
 export const LEGACY_WSL_AUTH_DRAIN_OUTCOMES = ['nothing', 'drained', 'deferred', 'failed'] as const
 export type LegacyWslAuthDrainOutcome = (typeof LEGACY_WSL_AUTH_DRAIN_OUTCOMES)[number]
@@ -18,8 +20,10 @@ export type LegacyWslAuthDrainStatus = 'complete' | 'pending' | 'unknown'
 
 export type LegacyWslAuthDrainStartOptions = {
   throwOnFailure?: boolean
-  /** Rejects with this, rather than let Codex start, when the drain ends `unknown`. */
+  /** Repeats a drain after a slow WSL start: everyone waiting on it gets this if it ends `unknown`. */
   unknownError?: unknown
+  /** The pane may wait for a slow WSL start. */
+  paneStartWatch?: PaneStartWatch
 }
 
 const MAX_DISTROS = 128

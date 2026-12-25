@@ -31,7 +31,7 @@ const DESKTOP_NO_LAN_ROUTE_GUIDANCE =
 const NO_ROUTE_GUIDANCE =
   'Sign this server in to Orca so your phone can reach it through Orca Relay while your computer sleeps.'
 
-type ChainedOfferServer = Pick<
+export type ChainedOfferServer = Pick<
   OrcaRuntimeRpcServer,
   | 'createMobilePairingOffer'
   | 'getBoundWebSocketHost'

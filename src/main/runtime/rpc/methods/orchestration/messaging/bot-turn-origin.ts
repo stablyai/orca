@@ -15,12 +15,12 @@ import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin
-} from '../../../../../bots/bot-item-slack-origin'
+} from '../../../../../bots/items/bot-item-slack-origin'
 import {
   isRootTurnRecord,
   isRootUserMessage,
   turnMessages
-} from '../../../../../bots/bot-turn-messages'
+} from '../../../../../bots/turns/bot-turn-messages'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import {

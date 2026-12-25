@@ -11,7 +11,6 @@ import {
   BranchNamespaceConflictError,
   buildRemoteAncestorConflictRefs,
   buildRemoteBranchConflictRefs,
-  flattenBlockedBranchSegment,
   foldGitRefNameCase,
   resolveBranchConflictOrFlatten
 } from './branch-namespace-conflict'
@@ -22,18 +21,13 @@ import type {
 } from './exact-ref-probe'
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
 
-export {
-  BranchNamespaceConflictError,
-  flattenBlockedBranchSegment,
-  foldGitRefNameCase,
-  resolveBranchConflictOrFlatten
-}
+export { BranchNamespaceConflictError, foldGitRefNameCase, resolveBranchConflictOrFlatten }
 export type BranchConflictKind = 'local' | 'remote'
 /** Exact-name creates must refuse when a probe could not decide. */
 export type StrictBranchConflictKind = BranchConflictKind | 'unknown'
 
 /** Run branch-conflict policy through the host that owns Git execution. */
-export async function getBranchConflictKindViaExec(
+async function getBranchConflictKindViaExec(
   exec: ExactRefProbeExec,
   branchName: string,
   allowedBaseRef?: string,
@@ -128,7 +122,7 @@ export async function getBranchConflictKindViaExec(
 
 /** Same policy as getBranchConflictKindViaExec, but a probe that could not decide is 'unknown', not free.
  * A known conflict still wins over 'unknown'. */
-export async function getBranchConflictKindStrictViaExec(
+async function getBranchConflictKindStrictViaExec(
   exec: ExactRefProbeExec,
   branchName: string,
   allowedBaseRef?: string,

@@ -4,6 +4,7 @@
  */
 import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { INSPECT_STARTED_MARKER } from './legacy-wsl-runtime-auth-drain-scripts'
+import type { LegacyWslAuthDrainStatus } from './legacy-wsl-auth-drain-outcomes'
 import { decodeWslBase64Payload } from '../runtime-home/wsl/wsl-codex-auth-batch-reader'
 
 type DrainStepResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean }
@@ -21,8 +22,41 @@ export function inspectNeverStarted(result: DrainStepResult): boolean {
   )
 }
 
+/**
+ * wsl.exe failed before the guest ran the inspect, so its crash recovery never started. Recovery is
+ * idempotent and reruns on the next drain; until then a launch may use the destination's older auth.
+ */
+export class LegacyWslAuthInspectUnavailableError extends Error {}
+
 /** WSL did not get as far as the inspect's first statement within its limit. */
 export class LegacyWslInspectNotStartedError extends Error {}
+
+/** With `unknownError`, a drain that can't rule out an older login refuses; else it is only logged. */
+export function refuseUnknown(
+  task: Promise<LegacyWslAuthDrainStatus>,
+  unknownError: unknown
+): Promise<void> {
+  const refuse = (): never => {
+    // Plain, so that a pane which joined doesn't take it for a slow start of its own and wait again.
+    throw new Error(unknownError instanceof Error ? unknownError.message : String(unknownError))
+  }
+  return task.then(
+    (status) => {
+      if (status === 'unknown' && unknownError) {
+        refuse()
+      }
+    },
+    (error) => {
+      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+        throw error
+      }
+      if (unknownError) {
+        refuse()
+      }
+      console.warn('[codex-wsl-auth-drain] Legacy runtime auth drain deferred:', error.message)
+    }
+  )
+}
 
 /** Inspect's payload after its marker line, or null when the marker does not open it. */
 export function inspectPayload(stdout: string): string | null {

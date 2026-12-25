@@ -30,7 +30,8 @@ function sideChat(saved: Partial<AgentSessionRecord> = {}) {
         setUserConversationName: async () => ({ record, applied: false, changed: false })
       }),
       getSettings: () => ({ nativeChatAutoName: true }),
-      workerTaskTitle: () => null
+      workerTaskTitle: () => null,
+      readJournalFirstPrompt: async () => ''
     },
     () => {},
     () => {}

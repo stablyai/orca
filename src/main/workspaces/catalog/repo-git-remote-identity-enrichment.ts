@@ -251,11 +251,15 @@ function retireRemovedLocations(allRepos: Repo[]): void {
   }
 }
 
-function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
-  const now = Date.now()
-  const repos = store
+function listProbeableRepos(store: RepoIdentityStore): Repo[] {
+  return store
     .getRepos()
     .filter((repo) => repo.kind !== 'folder' && getRepoProbeHostId(repo) !== null)
+}
+
+function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
+  const now = Date.now()
+  const repos = listProbeableRepos(store)
   // Retry settled null markers: repos can gain remotes later.
   const candidates = repos.filter((repo) => !repo.gitRemoteIdentity)
   let refreshes = 0
@@ -286,6 +290,21 @@ async function enrichMissingRepoGitRemoteIdentitiesInBackground(
     for (const listener of pendingChangeListeners) {
       listener()
     }
+  }
+}
+
+/** Runs a sweep only when a resolved identity is due, so repeated window focus stays free of probes. */
+export function refreshDueRepoGitRemoteIdentities(
+  store: RepoIdentityStore,
+  onChanged: () => void
+): void {
+  const now = Date.now()
+  if (
+    listProbeableRepos(store).some(
+      (repo) => repo.gitRemoteIdentity && isIdentityRefreshDue(repo, now)
+    )
+  ) {
+    enrichMissingRepoGitRemoteIdentities(store, { onChanged })
   }
 }
 

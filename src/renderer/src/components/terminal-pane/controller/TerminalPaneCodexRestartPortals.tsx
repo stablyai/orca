@@ -9,24 +9,21 @@ import { ManualRecoveryBanner } from '../render-health/recovery/ManualRecoveryBa
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
 import { WslSlowStartCard } from '../pty-transport/recovery/wsl/WslSlowStartCard'
-import type { TerminalPaneController } from './use-terminal-pane-controller'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
 export function TerminalPaneCodexRestartPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element {
-  const {
-    activePane,
-    isActive,
-    isVisible,
-    managedPanes,
-    managerRef,
-    paneTransportsRef,
-    savedLayout,
-    tabId,
-    worktreeId
-  } = controller
+  tabSurface,
+  paneHost,
+  savedTab,
+  activeView
+}: Pick<
+  TerminalPaneGroups,
+  'tabSurface' | 'paneHost' | 'savedTab' | 'activeView'
+>): React.JSX.Element {
+  const { isActive, isVisible, tabId, worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { savedLayout } = savedTab
+  const { activePane, managedPanes } = activeView
   return (
     <>
       {managedPanes.map((pane) => {

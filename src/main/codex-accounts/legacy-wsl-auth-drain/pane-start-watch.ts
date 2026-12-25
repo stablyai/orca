@@ -1,6 +1,8 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { TERMINAL_PANE_CLOSED } from '../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { WORKSPACE_SLEPT_BEFORE_START } from '../../../shared/terminal/pty/wsl-slow-start-notice'
+import {
+  WORKSPACE_GONE_BEFORE_START,
+  WORKSPACE_SLEPT_BEFORE_START
+} from '../../../shared/terminal/pty/wsl-slow-start-notice'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -13,15 +15,18 @@ import {
   isCallerAwaitedTab,
   onCallerAwaitedTab
 } from '../../runtime/terminal/view/caller-awaited-tabs'
-import { onWorkspaceSleep } from '../../runtime/terminal/stop/workspace-sleep-signal'
+import {
+  justSleptWorkspaces,
+  onWorkspaceSleep
+} from '../../runtime/terminal/stop/workspace-sleep-signal'
 import { onHostShutdown } from '../../startup/quit/host-shutdown-state'
 
 export type PaneStartWatch = {
   paneKey: string
   /** Aborted, with the error to show, once nobody should get this pane's terminal any more. */
   signal: AbortSignal
-  /** Set once the start outwaited a slow WSL. */
-  waited: boolean
+  /** The start outwaited a slow WSL itself, or shares the drain of one that did. */
+  waited?: 'start' | 'drain'
   /** Throws for an ended start that waited; one that met a quick WSL goes on as it always did. */
   throwIfEnded: () => void
   stop: () => void
@@ -47,20 +52,22 @@ export function watchPaneStart(
       left.abort(error)
     }
   }
+  const callerAwaits = new Error('Legacy WSL auth drain inspect failed (timeout)')
   const leaveIfAwaited = (tabId: string): void => {
     if (tabId === pane.tabId && isCallerAwaitedTab(tabId)) {
-      left.abort(new Error('Legacy WSL auth drain inspect failed (timeout)'))
+      left.abort(callerAwaits)
+    }
+  }
+  const leaveIfSlept = (slept: string): void => {
+    if (worktreeId && worktreeIdsEqual(slept, worktreeId)) {
+      left.abort(new Error(WORKSPACE_SLEPT_BEFORE_START))
     }
   }
   const workspace = worktreeId ? physicalWorkspaceOf(worktreeId) : null
   const forgets = [
     onPaneFenced((closed) => closed === paneKey && leaveIfClosed()),
     onCallerAwaitedTab(leaveIfAwaited),
-    onWorkspaceSleep((slept) => {
-      if (worktreeId && worktreeIdsEqual(slept, worktreeId)) {
-        left.abort(new Error(WORKSPACE_SLEPT_BEFORE_START))
-      }
-    }),
+    onWorkspaceSleep(leaveIfSlept),
     onOwnershipItemGone((gone) => {
       if (
         workspace &&
@@ -68,20 +75,20 @@ export function watchPaneStart(
         ((gone.kind === 'workspace' && worktreeIdsEqual(gone.workspaceKey, workspace)) ||
           (gone.kind === 'project' && gone.repoId === getRepoIdFromWorktreeId(workspace)))
       ) {
-        // Its panes went with it.
-        left.abort(new Error(TERMINAL_PANE_CLOSED))
+        left.abort(new Error(WORKSPACE_GONE_BEFORE_START))
       }
     }),
     onHostShutdown(() => left.abort(new LocalPtyHostShuttingDownError()))
   ]
   leaveIfClosed()
+  justSleptWorkspaces().forEach(leaveIfSlept)
   leaveIfAwaited(pane.tabId)
   const watch: PaneStartWatch = {
     paneKey,
     signal: left.signal,
-    waited: false,
     throwIfEnded: () => {
-      if (watch.waited) {
+      // Sharing a drain only is no wait: a caller's tab goes on, as it does with a quick WSL.
+      if (watch.waited === 'start' || (watch.waited && left.signal.reason !== callerAwaits)) {
         left.signal.throwIfAborted()
       }
     },

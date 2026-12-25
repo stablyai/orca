@@ -35,7 +35,7 @@ afterEach(() => {
 const session = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 
 function seen(db: OrchestrationDb, id: string) {
-  const dispatch = db.getDispatchContextById(id)
+  const dispatch = db.dispatches.getDispatchContextById(id)
   return {
     status: dispatch?.status,
     reason: dispatch?.termination_reason,
@@ -113,15 +113,15 @@ it.each([
 ])('settles a start whose terminal was $stop', async ({ replaced, reason, dock }) => {
   const db = new OrchestrationDb(':memory:')
   const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'start',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coord:leaf_coord'
   })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
-    taskId: db.createTask({ spec: 'work', runId: run.id }).id,
+    taskId: db.tasks.createTask({ spec: 'work', runId: run.id }).id,
     startOptions: {}
   })
   db.db

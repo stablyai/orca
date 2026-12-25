@@ -2,6 +2,7 @@
 import { AgentLaunch } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import { hasClosedTerminalTabRecord } from '../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { isClosedPaneRefusal } from '../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { AgentLaunchTabClosedError } from '../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import {
@@ -179,7 +180,7 @@ export function endPaneAgentLaunch(
     }
     return null
   }
-  if (closed || end.error instanceof AgentLaunchTabClosedError) {
+  if (closed || isClosedPaneError(end.error)) {
     stopClosed(launch)
     return toError(end.error)
   }
@@ -195,6 +196,14 @@ export function endPaneAgentLaunch(
         }
   )
   return launch.returnLaunchFailure ? toError(end.error) : new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
+}
+
+/** The launch, or a wait for a slow WSL start, found its pane closed. */
+export function isClosedPaneError(error: unknown): boolean {
+  return (
+    error instanceof AgentLaunchTabClosedError ||
+    (error instanceof Error && isClosedPaneRefusal(error.message))
+  )
 }
 
 /** A pane closed during launch must stop any agent that may already have spawned. */
