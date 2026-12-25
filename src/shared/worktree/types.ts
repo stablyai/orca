@@ -209,7 +209,7 @@ export type WorkspaceBotOwner = {
   placement?: 'top-level'
   /** Set when the owning bot is deleted; hides it from live placement while keeping `how: 'created'` for cleanup. */
   released?: true
-  /** Bot chat session that created this workspace, so CLI-created workers without a Dispatch group under it. */
+  /** Bot chat session that created or took over this workspace, so it groups under that chat without a Dispatch. */
   originChatSessionId?: string
 }
 

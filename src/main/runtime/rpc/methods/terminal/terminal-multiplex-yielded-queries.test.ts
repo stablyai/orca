@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
+import {
+  _resetHiddenRendererPtyDeliveryGateForTest,
+  markHiddenRendererPty
+} from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
+import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
+import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
+
+const PTY_ID = 'pty-attach'
+const NOW = 1_000
+
+function testDouble<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each double defines every member the attach path reads.
+  return value as T
+}
+
+// Queries expire by age, so the clock stays still.
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }))
+afterEach(() => {
+  vi.useRealTimers()
+  _resetHiddenRendererPtyDeliveryGateForTest()
+})
+
+/** Attaches a sole remote view up to, but not including, its initial snapshot. */
+async function attachToHiddenPty() {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
+  const hostReplies: string[] = []
+  runtime.setPtyController({
+    write: (_ptyId, data) => {
+      hostReplies.push(data)
+      return true
+    },
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => ({ cols: 80, rows: 24 })
+  })
+  markHiddenRendererPty(PTY_ID)
+  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue(testDouble({ ptyId: PTY_ID }))
+  vi.spyOn(runtime, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
+
+  let snapshot = ''
+  const live: string[] = []
+  const decoder = new TextDecoder()
+  const connection = testDouble<TerminalMultiplexConnection>({
+    runtime,
+    connectionId: 'connection-1',
+    closed: false,
+    streams: new Map(),
+    registerBinaryStreamHandler: () => () => {},
+    emit: () => {},
+    sendFrame: (_streamId: number, opcode: TerminalStreamOpcode, payload?: Uint8Array) => {
+      if (opcode === TerminalStreamOpcode.SnapshotChunk) {
+        snapshot += decoder.decode(payload)
+      }
+      return true
+    },
+    queueOrSendOutput: (_stream: unknown, chunk: { bytes: Uint8Array }) => {
+      live.push(decoder.decode(chunk.bytes))
+    }
+  })
+  const request = {
+    streamId: 1,
+    terminal: 'terminal-1',
+    client: { type: 'desktop', id: 'desktop-1' }
+  } as const
+  const stream = await initializeMultiplexStream(connection, request, PTY_ID, () => {})
+  if (!stream) {
+    throw new Error('stream did not attach')
+  }
+  const hostRepliesSettled = async (): Promise<string[]> => {
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    return hostReplies
+  }
+  return {
+    runtime,
+    stream,
+    hostRepliesSettled,
+    publishSnapshot: () => publishMultiplexInitialSnapshot(connection, request, stream),
+    /** What a viewer seeded from the snapshot replies to the output that follows it. */
+    viewerReplies: async (): Promise<string[]> => {
+      const replies: string[] = []
+      const viewer = new HeadlessEmulator({
+        cols: 80,
+        rows: 24,
+        onQueryReply: (reply) => replies.push(reply)
+      })
+      await viewer.write(snapshot)
+      await viewer.write(live.join(''), { forwardQueryReplies: true })
+      viewer.dispose()
+      return replies
+    }
+  }
+}
+
+it('has the viewer answer every query its initial snapshot covers once, in output order', async () => {
+  const view = await attachToHiddenPty()
+  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
+  await view.publishSnapshot()
+
+  expect(await view.viewerReplies()).toEqual([
+    '\x1b[1;3R',
+    '\x1b[?2004;2$y',
+    '\x1b[?0u',
+    '\x1b[?1;2c'
+  ])
+  expect(await view.hostRepliesSettled()).toEqual([])
+})
+
+it('hands back only the stateless queries when the view leaves before its snapshot', async () => {
+  const view = await attachToHiddenPty()
+  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)
+  answerUndeliveredYieldedQueries(view.runtime, view.stream)
+
+  // A cursor reply this late can land after the program stopped waiting for it.
+  expect(await view.hostRepliesSettled()).toEqual(['\x1b[?1;2c'])
+})
