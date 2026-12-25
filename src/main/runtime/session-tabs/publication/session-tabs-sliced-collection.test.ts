@@ -50,12 +50,12 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
 
   updateWorktreeNow(worktreeId: string, title: string, version: number): void {
     this.seedWorktree(worktreeId, title, version)
-    this.notifyMobileSessionTabsChangedNow(worktreeId, ++this.mobileSessionTabsChangeSequence)
+    this.sessionTabsPublication.publishNow(worktreeId)
   }
 
   oweStatusBump(worktreeId: string): void {
     this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
-    this.scheduleMobileSessionTabsChanged(worktreeId)
+    this.sessionTabsPublication.schedule(worktreeId)
   }
 
   oweAndPayUnpublishedStatusBump(worktreeId: string): void {

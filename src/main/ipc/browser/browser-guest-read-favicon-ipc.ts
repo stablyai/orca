@@ -27,7 +27,7 @@ export function registerBrowserGuestReadFaviconHandler(): void {
       )
     ) {
       const icon = validatedGuestFaviconDataUrl(report.faviconUrl)
-      browserManager.setHostedPageReadFavicon(report.browserPageId, guest.id, icon)
+      browserManager.rowState.setHostedPageReadFavicon(report.browserPageId, guest.id, icon)
     }
   })
 }
