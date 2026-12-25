@@ -35,6 +35,8 @@ export type RestoreGitCheckpointOptions = {
   backup?: RawWorkspaceBackup
   /** Throws when the folder is no longer the checkpoint's; run right before writes. */
   assertFolderHolds?: () => Promise<void>
+  /** When the checkpoint was taken; untracked files untouched since before it that it does not hold are kept. */
+  capturedAtMs?: number
 }
 
 async function restoreGitCheckpointWithContext(
@@ -85,6 +87,7 @@ async function restoreGitCheckpointWithContext(
         })
       ).stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
+    let restoredBlobOids: (string | undefined)[] = []
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
@@ -161,6 +164,7 @@ async function restoreGitCheckpointWithContext(
         worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
       }
       const allRestorePaths = [...diffEntries, ...manualEntries].map((entry) => entry.relFromTop)
+      restoredBlobOids = [...diffEntries, ...manualEntries].map((entry) => entry.expectedBlobOid)
       // Preflight both diffEntries and sparse manual paths BEFORE any disk mutation.
       const approvedDirs = await preflightRestoreTargets({
         target,
@@ -274,7 +278,8 @@ async function restoreGitCheckpointWithContext(
         liveAttrsTracker.syncPathsFromTop(pathsFromCwd.map((entry) => `${cwdPrefix}${entry}`)),
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
-      recreateWorkspace
+      recreateWorkspace,
+      olderFiles: { capturedAtMs: options.capturedAtMs, restoredBlobOids, kept: new Set() }
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(

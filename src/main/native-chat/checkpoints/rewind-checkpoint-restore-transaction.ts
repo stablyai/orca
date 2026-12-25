@@ -108,7 +108,8 @@ export async function executeRewindCheckpointRestore(input: {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
       backup,
-      assertFolderHolds
+      assertFolderHolds,
+      capturedAtMs: row.capturedAt
     })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')

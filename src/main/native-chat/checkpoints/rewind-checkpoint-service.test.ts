@@ -1,9 +1,19 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {
@@ -28,6 +38,7 @@ const cleanupDirs: string[] = []
 const cleanupDbs: Database.Database[] = []
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const db of cleanupDbs.splice(0)) {
     db.close()
   }
@@ -74,6 +85,12 @@ const silentLogger = {
 }
 
 const notBusy = async () => false
+
+/** A global ignore rule could keep an untracked folder that the restore should decide on. */
+function isolateProcessGitConfig(): void {
+  vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+}
 
 async function fileExists(target: string): Promise<boolean> {
   try {
@@ -151,6 +168,44 @@ describe('RewindCheckpointService', () => {
     expect(await fileExists(path.join(repo, 'extra.txt'))).toBe(false)
     expect(await git(repo, ['rev-parse', 'HEAD'])).toBe(headBefore)
     expect(await git(repo, ['branch', '--show-current'])).toBe('main')
+  })
+
+  it('keeps a renamed ignored folder, which no checkpoint holds, but not a renamed tracked one', async () => {
+    isolateProcessGitConfig()
+    const repo = await createRepo()
+    await mkdir(path.join(repo, 'uploads'))
+    await writeFile(path.join(repo, 'uploads', 'photo.txt'), 'photo\n', 'utf8')
+    await mkdir(path.join(repo, 'docs'))
+    await writeFile(path.join(repo, 'docs', 'guide.txt'), 'guide\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'uploads/\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'ignore uploads'])
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      cwd: repo,
+      wslDistro: null
+    })
+
+    await rename(path.join(repo, 'uploads'), path.join(repo, 'storage'))
+    await writeFile(path.join(repo, '.gitignore'), 'storage/\n', 'utf8')
+    await rename(path.join(repo, 'docs'), path.join(repo, 'manual'))
+    // An unpacked archive or a package manager's clone is new but carries an old date.
+    await writeFile(path.join(repo, 'storage', 'unpacked.txt'), 'new\n', 'utf8')
+    await utimes(path.join(repo, 'storage', 'unpacked.txt'), new Date(0), new Date(0))
+
+    const restored = await service.restoreForRewind({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      operationId: 'op-1',
+      isWorkspaceBusy: notBusy
+    })
+    expect(restored.ok).toBe(true)
+    expect(await readdir(path.join(repo, 'storage')).catch(() => [])).toEqual(['photo.txt'])
+    expect(await readFile(path.join(repo, 'docs', 'guide.txt'), 'utf8')).toBe('guide\n')
+    expect(await fileExists(path.join(repo, 'manual'))).toBe(false)
   })
 
   it('preserves user staged index and LF/CRLF line endings under core.autocrlf=true, and cleans refs after worktree deletion', async () => {
