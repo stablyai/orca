@@ -86,9 +86,6 @@ export const AiVaultChatForkImportIdParams = lazyZodSchema(() =>
 )
 
 export type AiVaultExportChatForkRequest = z.infer<typeof AiVaultExportChatForkParams>
-export type AiVaultReadChatForkExportRequest = z.infer<typeof AiVaultReadChatForkExportParams>
-export type AiVaultBeginChatForkImportRequest = z.infer<typeof AiVaultBeginChatForkImportParams>
-export type AiVaultAppendChatForkImportRequest = z.infer<typeof AiVaultAppendChatForkImportParams>
 
 // Results are parsed by the relaying client, which trusts neither host.
 export const AiVaultExportChatForkResultSchema = lazyZodSchema(() =>
@@ -144,19 +141,6 @@ export const AiVaultCancelChatForkImportResultSchema = lazyZodSchema(() =>
 )
 
 export type AiVaultExportChatForkResult = z.infer<typeof AiVaultExportChatForkResultSchema>
-export type AiVaultReadChatForkExportResult = z.infer<typeof AiVaultReadChatForkExportResultSchema>
-export type AiVaultReleaseChatForkExportResult = z.infer<
-  typeof AiVaultReleaseChatForkExportResultSchema
->
-export type AiVaultBeginChatForkImportResult = z.infer<
-  typeof AiVaultBeginChatForkImportResultSchema
->
-export type AiVaultAppendChatForkImportResult = z.infer<
-  typeof AiVaultAppendChatForkImportResultSchema
->
 export type AiVaultCommitChatForkImportResult = z.infer<
   typeof AiVaultCommitChatForkImportResultSchema
->
-export type AiVaultCancelChatForkImportResult = z.infer<
-  typeof AiVaultCancelChatForkImportResultSchema
 >
