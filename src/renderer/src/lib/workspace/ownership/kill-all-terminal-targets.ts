@@ -19,7 +19,7 @@ export type KillAllTerminalSurfaceState = TerminalTabRetirementState &
 
 type TabEvidence = { rowPtyId?: string | null; unifiedHost?: string | null }
 
-/** Two hosts list the workspace, so the tab's own PTYs and host stamp must all name this computer or its SSH hosts. */
+/** Two hosts claim the workspace, so the tab's own PTYs and host stamp must all name this computer or its SSH hosts. */
 function isOwnedInContestedWorkspace(
   state: KillAllTerminalSurfaceState,
   worktreeId: string,
@@ -72,8 +72,11 @@ function ownedTerminalIdsByWorktree(state: KillAllTerminalSurfaceState): Map<str
   const unselected = { ...state, activeWorkspaceExecutionHostId: null }
   const owned = new Map<string, Set<string>>()
   for (const [worktreeId, byTerminal] of evidenceByWorktree) {
-    const isContested = resolveTerminalPtyOwner(unselected, worktreeId).kind === 'ambiguous'
-    if (!isContested && resolveTerminalPtyOwner(state, worktreeId).kind === 'runtime') {
+    const listedOwner = resolveTerminalPtyOwner(unselected, worktreeId).kind
+    // A selection the rows contradict names a host whose row isn't loaded, such as an unreachable server's.
+    const isContested =
+      listedOwner === 'ambiguous' || listedOwner !== resolveTerminalPtyOwner(state, worktreeId).kind
+    if (!isContested && listedOwner === 'runtime') {
       continue
     }
     // A server's split pane or a pending tab's host stamp keeps the whole tab open, even in our workspace.

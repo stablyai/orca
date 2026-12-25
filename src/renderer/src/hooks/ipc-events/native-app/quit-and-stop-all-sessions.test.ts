@@ -23,14 +23,29 @@ const PROXIED_SSH = 'proxied-repo::/srv/proxied'
 
 afterEach(() => vi.unstubAllGlobals())
 
+const twinHosts = ['local', 'runtime:env-server']
 // Which workspace, and whose copy of it, is selected must not change what closes.
 const selections = [
-  { active: 'a server workspace', activeWorktreeId: SERVER, host: null, twinKills: [] },
-  { active: "a server's twin", activeWorktreeId: TWIN, host: 'runtime:env-server', twinKills: [] },
+  { active: 'a server workspace', activeWorktreeId: SERVER, host: null, twinHosts, twinKills: [] },
+  {
+    active: "a server's twin",
+    activeWorktreeId: TWIN,
+    host: 'runtime:env-server',
+    twinHosts,
+    twinKills: []
+  },
+  {
+    active: "an unreachable server's twin",
+    activeWorktreeId: TWIN,
+    host: 'runtime:env-server',
+    twinHosts: ['local'],
+    twinKills: []
+  },
   {
     active: "this computer's twin",
     activeWorktreeId: TWIN,
     host: 'local',
+    twinHosts,
     twinKills: ['pty-twin', 'ssh:devbox@@pty-2']
   }
 ] as const
@@ -85,7 +100,7 @@ it.each(selections)("stops only this computer's terminals from $active", async (
       'ssh-repo': [worktree(SSH, 'ssh:devbox')],
       'server-repo': [worktree(SERVER, 'runtime:env-server')],
       'wsl-repo': [worktree(WSL_SERVER, 'runtime:env-wsl')],
-      'twin-repo': [worktree(TWIN, 'local'), worktree(TWIN, 'runtime:env-server')],
+      'twin-repo': selected.twinHosts.map((hostId) => worktree(TWIN, hostId)),
       'proxied-repo': ['env-server', 'env-wsl'].map((runtimeOwnerEnvironmentId) => ({
         ...worktree(PROXIED_SSH, 'ssh:devbox'),
         runtimeOwnerEnvironmentId
