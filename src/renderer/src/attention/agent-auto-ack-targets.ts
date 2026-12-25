@@ -1,3 +1,4 @@
+import type { AppState } from '@/store/types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 import { isStructuredTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
@@ -95,6 +96,18 @@ export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
     workspaceIds.push(state.activeWorktreeId)
   }
   return workspaceIds
+}
+
+/** Selected and not covered by a full page or the Agents drawer; main checks the window's own focus. */
+export function isActiveWorkspaceUncovered(
+  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'agentDashboardDrawerOpen'>,
+  workspaceId: string
+): boolean {
+  return (
+    state.activeView === 'terminal' &&
+    state.activeWorktreeId === workspaceId &&
+    !state.agentDashboardDrawerOpen
+  )
 }
 
 export function isWorkspaceOnScreen(state: AutoAckTargetState, workspaceId: string): boolean {

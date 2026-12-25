@@ -6,7 +6,11 @@ import type {
   AgentAttentionSurfaceAdmission,
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
-import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
+import {
+  isActiveWorkspaceUncovered,
+  isTabOnScreen,
+  isWorkspaceOnScreen
+} from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -110,7 +114,7 @@ export function createStructuredAttentionSurface(
     },
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
-    isWorkspaceActive: (workspaceId) => state.activeWorktreeId === workspaceId,
+    isWorkspaceActive: (workspaceId) => isActiveWorkspaceUncovered(state, workspaceId),
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => {
