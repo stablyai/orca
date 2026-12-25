@@ -53,6 +53,7 @@ export function usePluginFrameHost(options: {
     visible = true
   } = options
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
+  const [loadingFrameKey, setLoadingFrameKey] = useState<string | null>(null)
   const onUnresponsiveRef = useRef(options.onUnresponsive)
   const onGuestGoneRef = useRef(options.onGuestGone)
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
@@ -127,15 +128,21 @@ export function usePluginFrameHost(options: {
         })
       }
     }
-    const onReady = (): void => setLoadedFrameKey(frameKey)
+    const onStartLoading = (): void => setLoadingFrameKey(frameKey)
+    const onReady = (): void => {
+      setLoadedFrameKey(frameKey)
+      setLoadingFrameKey(null)
+    }
     const onGone = (): void => onGuestGoneRef.current?.()
     element.addEventListener('ipc-message', onMessage)
+    element.addEventListener('did-start-loading', onStartLoading)
     element.addEventListener('dom-ready', onReady)
     element.addEventListener('destroyed', onGone)
     element.addEventListener('render-process-gone', onGone)
     return () => {
       active = false
       element.removeEventListener('ipc-message', onMessage)
+      element.removeEventListener('did-start-loading', onStartLoading)
       element.removeEventListener('dom-ready', onReady)
       element.removeEventListener('destroyed', onGone)
       element.removeEventListener('render-process-gone', onGone)
@@ -179,6 +186,6 @@ export function usePluginFrameHost(options: {
 
   return {
     onFrameLoad: () => setLoadedFrameKey(frameKey),
-    frameReady: frameKey !== null && loadedFrameKey === frameKey
+    frameReady: frameKey !== null && loadedFrameKey === frameKey && loadingFrameKey !== frameKey
   }
 }

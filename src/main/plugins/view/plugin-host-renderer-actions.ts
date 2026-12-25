@@ -6,7 +6,7 @@ import {
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
-import { PANEL_TOAST_ACCEPT_MS, type PanelToast } from '../../../shared/plugins/panel-toast'
+import { PANEL_TOAST_ACCEPT_MS, type PanelToast } from '#shared/plugins/panel-toast'
 
 /** What a plugin's `editor.open`, `commands.run` and `panel.toast` ask of Orca's window. */
 export type PluginHostRendererActions = {
