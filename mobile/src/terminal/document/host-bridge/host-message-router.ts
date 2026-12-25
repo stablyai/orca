@@ -8,6 +8,7 @@ import { reflow } from '../viewport/reflow'
 import { resumeTerminalDataReplyAuthority } from '../engine/query-reply'
 import { applyChromeColors, repositionOverlay } from '../selection/selection-overlay'
 import { cancelSelect } from '../selection/selection-mode'
+import { selectAllOutput } from '../selection/selection-range'
 import { applyTerminalTheme } from '../engine/terminal-theme'
 import { applyTerminalHostSettings } from '../engine/terminal-host-settings'
 import {
@@ -198,17 +199,11 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     resetDocumentPredictiveEcho(scope)
     if (scope.term) {
       try {
-        scope.term.selectAll()
-        const b = scope.term.buffer.active
+        selectAllOutput(scope)
         if (scope.selMode !== 'select') {
           scope.selMode = 'select'
           scope.selectionOverlay!.classList.add('active')
           notify(scope, { type: 'set-select-mode', enabled: true })
-        }
-        scope.sel = {
-          anchor: { col: 0, row: 0 },
-          focus: { col: scope.term.cols - 1, row: b.length - 1 },
-          activeHandle: null
         }
         repositionOverlay(scope)
       } catch {}

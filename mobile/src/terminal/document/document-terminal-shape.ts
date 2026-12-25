@@ -118,7 +118,6 @@ export type TerminalDocumentTerminal = {
   scrollToLine: (line: number) => void
   clear: () => void
   reset: () => void
-  selectAll: () => void
   getSelection?: () => string
   select: (col: number, row: number, length: number) => void
   clearSelection: () => void

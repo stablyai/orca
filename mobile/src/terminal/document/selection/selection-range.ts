@@ -217,3 +217,21 @@ export function applyXtermSelection(scope: TerminalDocumentScope) {
     scope.term.select(r.start.col, r.start.row, length)
   } catch {}
 }
+
+export function selectAllOutput(scope: TerminalDocumentScope) {
+  if (!scope.term) {
+    return
+  }
+  const buffer = scope.term.buffer.active
+  let lastRow = buffer.length - 1
+  // xterm copies a line break for every empty row below the output.
+  while (lastRow > 0 && !buffer.getLine(lastRow)?.translateToString(true).trim()) {
+    lastRow--
+  }
+  scope.sel = {
+    anchor: { col: 0, row: 0 },
+    focus: { col: scope.term.cols - 1, row: lastRow },
+    activeHandle: null
+  }
+  applyXtermSelection(scope)
+}

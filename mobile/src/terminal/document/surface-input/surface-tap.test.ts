@@ -55,7 +55,6 @@ function createTapScope(options: {
     scrollToLine: noop,
     clear: noop,
     reset: noop,
-    selectAll: noop,
     select: noop,
     clearSelection: noop,
     attachCustomKeyEventHandler: noop,
