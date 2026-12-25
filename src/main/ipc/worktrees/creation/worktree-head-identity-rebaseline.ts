@@ -7,7 +7,7 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
-import type { PackedRefsLookup } from './packed-refs-parser'
+import type { PackedRefsLookup } from '../../../git/refs/resolution/packed-refs-parser'
 import { headIdentityEntryKey } from './worktree-head-identity-scope'
 
 const MAX_LOOSE_REFS_DEPTH = 16
