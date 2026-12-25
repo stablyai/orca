@@ -7,7 +7,7 @@ import { Callout } from '@/components/docs/prose'
 
 Chat UI is a conversation view with a transcript, composer, and agent controls. Choosing Chat for a supported agent starts eligible new sessions in Orca's **structured chat**, which communicates directly with the agent and keeps session state in Orca so the tab and its conversation can be restored after an app restart.
 
-Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, and **DeepSeek Harness**. Agents without a structured implementation, and WSL or SSH sessions, use terminal-backed Chat UI or the terminal instead.
+Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, **Muse Code**, and **DeepSeek Harness**. Agents without a structured implementation, and WSL or SSH sessions, use terminal-backed Chat UI or the terminal instead.
 
 Existing terminal-backed chats use a transcript view over an agent running in a terminal. These keep their original form; changing an agent's Chat or CLI choice does not convert existing sessions.
 
@@ -23,9 +23,10 @@ Structured chat is available for eligible sessions on local macOS, Linux, and na
 
 ### Agent-specific requirements & behavior
 
-- **GitHub Copilot**: requires Copilot CLI 1.0.88 or later and sign-in; models appear after startup, and plans without a model choice use **Auto**. You can use **Continue in chat** on a supported Copilot CLI terminal session. Copilot chat offers Build and Plan modes; **Approve for me** requires CLI 1.0.119 or later.
+- **GitHub Copilot**: requires Copilot CLI 1.0.88 or later and sign-in; models appear after startup, and plans without a model choice use **Auto**. You can use **Resume in New Chat** on a supported Copilot CLI terminal session. Copilot chat offers Build and Plan modes; **Approve for me** requires CLI 1.0.119 or later.
 - **Kimi Code**: requires Kimi Code 2.5.0 or later and sign-in.
 - **Qwen Code**: requires Qwen Code 0.16.0 or later and uses the host's Qwen settings and sign-in. Its permission picker offers Ask, Accept edits, Approve for me, and Full access.
+- **Muse Code**: requires Muse Code 1.4.25 or later and uses the host's `muse login`. Its permission picker offers Ask and Full access; under Ask, requests come to you instead of Muse's automatic reviewer. Muse asks before shell commands, but edits files in the workspace and temp folders without asking. Its sandbox can still block an approved command that writes elsewhere. Muse loads a project's rules and MCP servers only in folders it already trusts. Choose reasoning effort in Muse itself.
 - **Kiro**: requires Kiro CLI 3.1.0 or later and uses the host's Kiro sign-in.
 - **Gemini CLI**: requires Gemini CLI 0.68.0 or later; if signed out, sign in through the CLI first.
 - **Goose & Auggie**: Goose Chat uses the provider and credentials configured on the host. Auggie Chat uses the host's Auggie sign-in and does not offer permission modes.
@@ -43,6 +44,7 @@ Structured chats launch the agent with the **Command** and **Arguments** saved f
 Under **Settings → Agents**, choose **Manual**, **Auto**, or **Yolo** for new Claude and Codex terminal and structured-chat sessions. **Auto** lets supported agents approve routine actions themselves; use **Other agents** to choose Manual or Yolo for agents without Auto support. An existing chat keeps its own mode when you change the default or switch models.
 
 - If Codex automatic review denies an action, chat explains the denial and offers **Approve once** for that action.
+- In a Claude chat, **Full access** also approves requests that come from your own `ask` rules and from hooks that answer `ask`. A hook that answers `deny` still blocks the action. If an `ask` rule or hook guards something important, use **Approve for me** or another mode, where Claude's request still comes to you.
 - In a Codex chat running in **Ask** mode, Orca keeps workspace access read-only until Codex requests an edit. Approve that request to let the edit proceed, or start the chat in **Approve for me** or **Full access** when that is appropriate for the work. A permission choice affects the next turn; work already running keeps the permission it started with.
 
 ### Restart resume and deleting chats
@@ -73,8 +75,8 @@ Both actions open a new tab with a copy of the conversation; the original stays 
 
 You can also right-click an open agent tab:
 
-- On a structured chat tab, **Continue in terminal** starts a new terminal agent with a copy of the conversation.
-- On a supported terminal agent tab, **Continue in chat** opens the conversation in a new structured chat. The terminal pane header shows the same action as a chat button.
+- On a structured chat tab, **Open a copy in terminal** starts a new terminal agent with a copy of the conversation. The chat keeps its own session and any running work.
+- On a supported terminal agent tab, **Resume in New Chat** moves the conversation to a new structured chat. If the agent is still running, its terminal closes. The terminal pane header shows the same action as a chat button.
 
 These continuation actions also work for conversations on a paired **Remote Orca Server** that supports conversation-history resume. The chat and its history stay on that server. Direct SSH workspaces without an Orca runtime do not support this action. If the action is unavailable on an older server, update that server as well as the client.
 
@@ -84,7 +86,7 @@ Use **Hand off to agent** in the chat header or the tab's right-click menu to ha
 
 ## Switch an existing terminal-backed chat
 
-Structured chat tabs have no in-place terminal view; use **Continue in terminal** above instead.
+Structured chat tabs have no in-place terminal view; use **Open a copy in terminal** above instead.
 
 A terminal-backed chat is a view over a running terminal agent, so switching it does not create a new session. Use the pane header's **Show terminal** button, or **Continue in terminal** in its tab menu, to return to the terminal. Right-clicking inside a supported terminal pane offers **Continue in chat**, which shows that same terminal session as a transcript instead of creating a structured chat.
 
@@ -102,7 +104,7 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 - `Enter` sends, and `Shift+Enter` or `Option+Enter` / `Alt+Enter` adds a new line. To write longer prompts without sending early, set **Send messages with** in **Settings → Chat UI → Behavior** to `Cmd+Enter` / `Ctrl+Enter` or `Shift+Enter`; plain `Enter` then adds a new line, and `Option+Enter` / `Alt+Enter` still does too. With `Cmd+Enter` / `Ctrl+Enter` chosen, `Cmd+Option+Enter` / `Ctrl+Alt+Enter` does what `Cmd+Enter` / `Ctrl+Enter` does below.
 - By default, `Enter` queues a message you send while the agent is working as a card above the composer. It sends when the turn ends, unless you **Steer** it into the running turn, edit it, or delete it — you can edit a queued message in place even while the agent is asking you a question. Drag cards to reorder them. Edit a queued message with the full composer, including images, skills, and `@` files. The same cards appear above the mobile composer. Press `Cmd+Enter` / `Ctrl+Enter` to send directly into the running turn; with an empty composer, the shortcut steers the first queued message. You can also turn off **Queue follow-ups** in **Settings → Chat UI → Behavior** to reverse the default. On mobile, hold Send to choose Queue or Steer; a tap follows the host setting. Older clients or hosts without queue support send immediately. If a turn fails, queued follow-ups stay paused instead of sending into the same failure. Use **Resume** to send the next queued message, send an individual queued message, or send a new message. A successful turn lets the remaining queue continue; another failure holds it again. Queued messages keep their selected agent and options, and can resume after an app restart.
 - When a supported host has two or more queued messages, **Send all** combines them in queue order into one turn on desktop or paired mobile, even while the agent is working. If the action is unavailable, the queue header explains why.
-- **Stop** ends the turn. For Claude it ends the process, including background commands and subagents; if Codex refuses or never answers a stop request, Orca ends it too. A message the chat told you was not sent stays unsent until you choose **Retry**, and a steered message is never re-sent. An outgoing message reads **Sending…** until the host confirms it, and **Not sent** with the reason when delivery fails; a reply cut off by an Orca crash or quit reads as a finished turn with a single explanation. A reply Orca had to cut off says why and offers **Continue**, which first asks the agent to check whether its last step finished.
+- **Stop** ends the turn. For Claude, background commands and subagents listed in the background-task strip keep running, and you can stop them there. Orca ends the Claude process, background work included, when nothing in the strip can be stopped, when some background work is not listed, while a schedule or a `/goal` is active, in a group chat, with an older Claude Code, or when a second Stop finds the reply still running; if Codex refuses or never answers a stop request, Orca ends it too. A message the chat told you was not sent stays unsent until you choose **Retry**, and a steered message is never re-sent. An outgoing message reads **Sending…** until the host confirms it, and **Not sent** with the reason when delivery fails; a reply cut off by an Orca crash or quit reads as a finished turn with a single explanation. A reply Orca had to cut off says why and offers **Continue**, which first asks the agent to check whether its last step finished.
 - Use **Rewind to here** on a sent message (the undo action on its hover strip) to take the conversation back to that point; the message returns to the composer so you can edit and resend. Rewind needs an idle agent with nothing waiting on you, and Codex rewinds the whole turn. When a workspace file snapshot is available, you can also select **Also rewind workspace files**. This undoes both agent and manual file edits since that turn; without it, file changes stay on disk. Stop any other active chat in the workspace before restoring files.
 - In updated structured Codex chat, active tool calls show live progress while they run. When a tool finishes, its activity settles into a compact row that you can expand to inspect command or result output.
 - Tool rows identify the action they performed, including MCP and web-search work, instead of exposing internal operation names. You can stop an individual running task from its row without stopping the other tasks in the session.

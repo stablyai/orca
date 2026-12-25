@@ -4,9 +4,12 @@
 // automation's prompt names no place here (its record can't say which thread its results answer).
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
-import { readBotActingTurnWithin, type BotWakingPlace } from '../../../../../bots/bot-request-asker'
-import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
+import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
+import {
+  readBotActingTurnWithin,
+  type BotWakingPlace
+} from '../../../../../bots/access/bot-request-asker'
+import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import {
   isSuppressedSlackAskTurn,
@@ -24,8 +27,8 @@ import {
   knownHostInstallationId,
   loadOrCreateHostInstallationId
 } from '../../../../hosts/platform-probe/host-descriptor'
-import { botRequestActsFor } from './bot-request-record'
-import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
+import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
+import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 
 async function readNewestTurn(
   runtime: OrcaRuntimeService,
@@ -40,7 +43,9 @@ async function readNewestTurn(
   const conversation = target
     ? { ...target.key, ...(target.slackPlace ? { slackPlace: target.slackPlace } : {}) }
     : link
-  const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
+  const recorded = chatId
+    ? db.botConversationActsFor.getBotConversationActsFor(chatId)?.actsFor
+    : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
   const retry = fallback === 'always' || (fallback === 'slack' && link?.source === 'slack')
@@ -50,11 +55,11 @@ async function readNewestTurn(
     }
     throw err
   })
-  const isBotRequest = (id: string) => db.getBotRequest(id) !== undefined
+  const requestIdsOf = (id: string) => requestIdsOfMail(db, id)
   const turn = readBotActingTurnWithin(
     snapshot.items,
     {
-      isBotRequest,
+      requestIdsOf,
       botRequestActsFor: (id) => botRequestActsFor(db, id),
       conversationActsFor: recorded ?? [],
       automationPlace: () => null,
@@ -70,7 +75,7 @@ async function readNewestTurn(
     : msg
       ? [msg]
       : []
-  return { link, recorded, turn, newestWindow, isBotRequest }
+  return { link, recorded, turn, newestWindow, requestIdsOf }
 }
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when

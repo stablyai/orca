@@ -82,10 +82,12 @@ export function matchPluginFile(
   let best: string | null = null
   for (const listed of match.extensions) {
     const extension = listed.toLowerCase()
-    if (name.length > extension.length && name.endsWith(extension)) {
-      if (best === null || extension.length > best.length) {
-        best = extension
-      }
+    if (
+      name.length > extension.length &&
+      name.endsWith(extension) &&
+      (best === null || extension.length > best.length)
+    ) {
+      best = extension
     }
   }
   return best === null ? null : { by: 'extension', extension: best }

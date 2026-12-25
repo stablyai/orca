@@ -268,23 +268,37 @@ export function ConversationTab({
     ]
   )
 
-  const commentCardProps = {
-    repoPath,
-    repoId: repoId ?? item.repoId,
-    sourceContext,
-    prNumber: item.number,
-    prRepo,
-    files,
-    headSha,
-    baseSha,
-    markdownGitHubRepo,
-    resolvedReplyingTo,
-    onToggleReply: (commentId: number) => {
-      setReplyingTo((current) => (current === commentId ? null : commentId))
-    },
-    onReply: handleReply,
-    onCancelReply: () => setReplyingTo(null)
-  }
+  const commentCardProps = useMemo(
+    () => ({
+      repoPath,
+      repoId: repoId ?? item.repoId,
+      sourceContext,
+      prNumber: item.number,
+      prRepo,
+      files,
+      headSha,
+      baseSha,
+      markdownGitHubRepo,
+      onToggleReply: (commentId: number) => {
+        setReplyingTo((current) => (current === commentId ? null : commentId))
+      },
+      onReply: handleReply,
+      onCancelReply: () => setReplyingTo(null)
+    }),
+    [
+      repoPath,
+      repoId,
+      item.repoId,
+      item.number,
+      sourceContext,
+      prRepo,
+      files,
+      headSha,
+      baseSha,
+      markdownGitHubRepo,
+      handleReply
+    ]
+  )
 
   return (
     <div
@@ -346,6 +360,7 @@ export function ConversationTab({
             resolvedTimelineItemsLength={resolvedTimelineItems.length}
             issueConversationEntries={issueConversationEntries}
             commentCardProps={commentCardProps}
+            resolvedReplyingTo={resolvedReplyingTo}
             onCommentFilterChange={setCommentFilter}
           />
         ) : null}

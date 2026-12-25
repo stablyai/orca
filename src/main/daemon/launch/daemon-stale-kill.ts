@@ -9,8 +9,8 @@ import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -107,16 +107,15 @@ export async function killStaleDaemon(
     )
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
-    pidIdentity.inspectDaemonProcessIdentity(
-      owner.pid,
+    pidIdentity.inspectDaemonProcessIdentity(owner.pid, {
       socketPath,
       tokenPath,
-      owner,
-      owner.launchSocketPath,
-      owner.launchTokenPath,
-      options?.requiredLaunchNonce,
-      owner.launchNonce ?? undefined
-    )
+      recorded: owner,
+      launchSocketPath: owner.launchSocketPath,
+      launchTokenPath: owner.launchTokenPath,
+      requiredLaunchNonce: options?.requiredLaunchNonce,
+      expectedLaunchNonce: owner.launchNonce ?? undefined
+    })
   let killedDaemon = false
   let confirmedAbsent = false
   let liveOwnerSurvived = false
@@ -126,7 +125,7 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (await mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
+    if (await mustPreserveMissingOrTorn(!isFileMissing(error), false)) {
       return survived()
     }
   }
@@ -152,11 +151,13 @@ export async function killStaleDaemon(
       if (parsedPid && identity === 'mismatch') {
         notifyOwnerAbsent()
       }
-      if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
-          notifyOwnerAbsentIfExited(parsedPid?.pid)
-          return survived()
-        }
+      if (
+        options?.requiredLaunchNonce !== undefined &&
+        identity !== 'match' &&
+        (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid))
+      ) {
+        notifyOwnerAbsentIfExited(parsedPid?.pid)
+        return survived()
       }
       if (parsedPid && identity === 'unknown' && (await unprovableOwnerBlocks())) {
         // Inconclusive inspection proves nothing while the endpoint may still be served.

@@ -1,4 +1,4 @@
-/** E9 for runtime calls: a poll or fetch reaches a WSL host only without booting its distro. */
+/** Runtime calls: a poll or fetch reaches a WSL host only without booting its distro. */
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
@@ -107,10 +107,14 @@ export async function ensureWslHostForRuntimeCall(
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
   const nothingOpen = !port.isVisible()
-  if (reachability === 'unreachable' && nothingOpen && port.personAsked && !port.background) {
-    if (await port.reconnectRequested?.()) {
-      return
-    }
+  if (
+    reachability === 'unreachable' &&
+    nothingOpen &&
+    port.personAsked &&
+    !port.background &&
+    (await port.reconnectRequested?.())
+  ) {
+    return
   }
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
@@ -126,7 +130,7 @@ export async function ensureWslHostForRuntimeCall(
 }
 
 /**
- * The connect's own running re-check refused (E9): the call gets the verdict a read before it would
+ * The connect's own running re-check refused: the call gets the verdict a read before it would
  * have given, so a stop parks the host and its panes offer Start, never the gate's internal words.
  */
 async function refuseAfterNoBootConnect(
@@ -155,7 +159,7 @@ async function refuseAfterNoBootConnect(
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
   // A stop note that proved no stop: retryable, so the pane recovers once liveness re-readies it.
-  // Each retry is another no-boot call (E9).
+  // Each retry is another no-boot call.
   throw settlingConnectFailure(record.distro)
 }
 
@@ -166,10 +170,12 @@ async function refuseFirstConnect(
   port: WslHostRuntimeCallPort
 ): Promise<never> {
   const { environmentId, distro } = record
-  if (!port.parked.has(environmentId) && takeWslHostSwitchOffStateRead(environmentId)) {
-    if ((await port.connector?.reachability(distro, environmentId)) === 'stopped') {
-      parkStopped(record, port)
-    }
+  if (
+    !port.parked.has(environmentId) &&
+    takeWslHostSwitchOffStateRead(environmentId) &&
+    (await port.connector?.reachability(distro, environmentId)) === 'stopped'
+  ) {
+    parkStopped(record, port)
   }
   throw port.parked.has(environmentId)
     ? wslHostRuntimeCallGuard(wslHostStoppedMessage(distro), 'parked')

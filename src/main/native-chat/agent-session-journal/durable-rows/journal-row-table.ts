@@ -17,8 +17,6 @@ const INSERT_ROW =
 const SELECT_ROWS_AFTER = `SELECT seq, ts, row_json FROM journal_rows
 WHERE session_id = ? AND epoch = ? AND seq > ? ORDER BY seq ASC`
 const SELECT_ROWS_AFTER_LIMITED = `${SELECT_ROWS_AFTER} LIMIT ?`
-const DELETE_EPOCH = 'DELETE FROM journal_rows WHERE session_id = ? AND epoch = ?'
-
 export function readJournalSessionEpoch(db: Database.Database, sessionId: string): string | null {
   const epoch = db.prepare(SELECT_EPOCH).get(sessionId)?.epoch
   return typeof epoch === 'string' ? epoch : null
@@ -98,12 +96,4 @@ export function readJournalRowsAfter(
       ? [{ epoch, seq: row.seq, ts: row.ts, rowJson: row.row_json }]
       : []
   )
-}
-
-export function deleteJournalEpochRows(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string
-): void {
-  db.prepare(DELETE_EPOCH).run(sessionId, epoch)
 }

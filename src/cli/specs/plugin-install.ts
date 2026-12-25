@@ -17,6 +17,10 @@ export const PLUGIN_INSTALL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['plugin', 'install'],
     summary: 'Install a plugin from a catalog, a Git repository or a folder',
+    rootHelp: {
+      section: 'Plugins',
+      summary: 'Install from a catalog, Git repo or folder (code needs --approve)'
+    },
     usage:
       'orca plugin install <publisher.id|owner/repo[@ref]|git-url|page-url|dir> [--ref <ref>] [--catalog <official|community|id|url>] [--approve <fingerprint>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'source', 'ref', 'catalog', 'approve'],
@@ -40,6 +44,10 @@ export const PLUGIN_INSTALL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['plugin', 'update'],
     summary: 'Update one installed plugin, or all of them',
+    rootHelp: {
+      section: 'Plugins',
+      summary: 'Update one plugin or --all (new access needs --approve)'
+    },
     usage: 'orca plugin update <plugin-key|--all> [--approve <fingerprint>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'plugin', 'all', 'approve'],
     positionalArgs: ['plugin'],
@@ -59,6 +67,7 @@ export const PLUGIN_INSTALL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['plugin', 'uninstall'],
     summary: 'Remove an installed plugin and its saved data',
+    rootHelp: { section: 'Plugins' },
     usage: 'orca plugin uninstall <plugin-key> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'plugin'],
     positionalArgs: ['plugin'],

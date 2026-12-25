@@ -93,21 +93,23 @@ export function mobileNativeChatHostOutage(
   }
 }
 
+export type MobileNativeChatHostOutageSession = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'nativeChatOverlayInputLockReason'
+  | 'presentedConnState'
+  | 'pairedHostState'
+  | 'connectionVerdict'
+  | 'showConnectionRetry'
+  | 'forceReconnectHost'
+  | 'workspaceServer'
+  | 'lastConnectedAt'
+  | 'nativeChatController'
+>
+
 /** A session chat's outage line, shown only while its composer is locked for a lost link. */
 export function useMobileSessionNativeChatHostOutage(
-  session: Pick<
-    MobileSessionController,
-    | 'hostId'
-    | 'nativeChatOverlayInputLockReason'
-    | 'presentedConnState'
-    | 'pairedHostState'
-    | 'connectionVerdict'
-    | 'showConnectionRetry'
-    | 'forceReconnectHost'
-    | 'workspaceServer'
-    | 'lastConnectedAt'
-    | 'nativeChatController'
-  >,
+  session: MobileNativeChatHostOutageSession,
   hostName: string,
   t: Translate
 ): MobileNativeChatHostOutage | null {
