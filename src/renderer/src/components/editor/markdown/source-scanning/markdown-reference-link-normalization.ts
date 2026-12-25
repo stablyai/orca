@@ -1,8 +1,14 @@
+import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import {
+  createMarkdownCodeSpanScanner,
+  skipMarkdownBacktickRun
+} from '../../../../../../shared/markdown/markdown-code-span-scanner'
 import {
   createMarkdownFenceRangeCursor,
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { createMarkdownInlineHtmlMatcher } from './markdown-inline-html'
 import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
@@ -125,10 +131,33 @@ function replaceReferenceLinks(
 ): string {
   let result = ''
   let index = 0
+  const cellEnds: number[] = []
+  let codeSpans: MarkdownCodeSpanScanner | undefined
+  if (markdown.includes('<') && /[|:]/.test(markdown)) {
+    codeSpans = createMarkdownCodeSpanScanner(markdown, (end) => cellEnds.push(end))
+  }
+  let matchHtml: ReturnType<typeof createMarkdownInlineHtmlMatcher> | undefined
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
 
   while (index < markdown.length) {
-    if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
+    const fenced = isInsideFence(index)
+    if (!fenced && markdown[index] === '<' && !isEscaped(markdown, index)) {
+      matchHtml ??= createMarkdownInlineHtmlMatcher(markdown, cellEnds)
+      const end = matchHtml(index)
+      if (end !== null) {
+        result += markdown.slice(index, end)
+        index = end
+        continue
+      }
+    }
+    if (!fenced && markdown[index] === '`') {
+      codeSpans ??= createMarkdownCodeSpanScanner(markdown)
+      const end = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
+      result += markdown.slice(index, end)
+      index = end
+      continue
+    }
+    if (fenced || markdown[index] !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue

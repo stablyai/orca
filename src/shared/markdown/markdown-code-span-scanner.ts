@@ -105,7 +105,10 @@ function countTableCells(line: string): number {
 }
 
 /** Index backtick runs once so each lookup binary-searches instead of rescanning the remaining document. */
-export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpanScanner {
+export function createMarkdownCodeSpanScanner(
+  content: string,
+  onTableCellEnd?: (index: number) => void
+): MarkdownCodeSpanScanner {
   const starts: number[] = []
   const lengths: number[] = []
   // marked pairs backticks only within one leaf block, excluding blank lines, fences and new blocks.
@@ -184,6 +187,7 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
     while (index < lineEnd) {
       if (insideTableCells && content[index] === '|' && !isEscapedAt(content, index, lineStart)) {
         blockId += 1
+        onTableCellEnd?.(index)
       }
       if (content[index] !== '`') {
         index += 1
@@ -204,6 +208,9 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
       lengths.push(runLength)
       blocks.push(blockId)
       escaped.push(isEscapedAt(content, runStart, lineStart))
+    }
+    if (insideTableCells) {
+      onTableCellEnd?.(lineEnd)
     }
   })
 

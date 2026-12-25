@@ -4,6 +4,7 @@ import {
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
+import { RAW_INLINE_HTML_PATTERN } from '../../markdown/source-scanning/markdown-inline-html'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
@@ -16,8 +17,6 @@ import {
   hasClosingFenceSuffix,
   skipMarkdownLineBreak
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-
-const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -99,7 +98,7 @@ export function matchRawMarkdownAtomAt(
     if (source.startsWith('<!--', index) && index + 4 > scan.lastCommentClose) {
       return null
     }
-    const inlineHtml = source.slice(index).match(INLINE_HTML_PATTERN)?.[0]
+    const inlineHtml = source.slice(index).match(RAW_INLINE_HTML_PATTERN)?.[0]
     return inlineHtml ? { kind: 'inline-html', end: index + inlineHtml.length } : null
   }
 
