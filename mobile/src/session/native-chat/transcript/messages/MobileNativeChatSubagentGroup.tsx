@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import { ArrowUpRight } from 'lucide-react-native'
+import { useMobileNativeChatOpenSubagent } from './mobile-native-chat-open-subagent'
 import {
   nativeChatSubagentGroupHeader,
   subagentStateLabel
@@ -29,6 +31,7 @@ import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-cha
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
@@ -54,7 +57,8 @@ function subagentDetails(
 }
 
 /** One subagent as one line: its name, its result muted beside it once it finished, and its running time
- *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do. */
+ *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do; its
+ *  open button opens its own transcript when this chat holds the child's rows. */
 function SubagentRow({
   agent,
   listed,
@@ -68,7 +72,10 @@ function SubagentRow({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const openSubagent = useMobileNativeChatOpenSubagent()
+  const canOpenTranscript = openSubagent?.available.has(agent.id) === true
   const name = subagentGivenName(agent.label)
   const saysKind = !listed || name === '' || name !== agent.label.trim()
   const kind = saysKind ? t('chat.nativeChatToolLine.subagent', 'Subagent') : ''
@@ -126,6 +133,20 @@ function SubagentRow({
         preview={result}
         value={value}
         valueTone={state === 'failed' ? 'failed' : undefined}
+        action={
+          canOpenTranscript && openSubagent ? (
+            <Pressable
+              testID="subagent-open"
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.subagentGroup.openTranscript', 'Open transcript')}
+              hitSlop={{ left: 15, right: 15, top: 5, bottom: 5 }}
+              onPress={() => openSubagent.open(agent.id)}
+              style={({ pressed }) => pressed && styles.openPressed}
+            >
+              <ArrowUpRight size={14} color={colors.textMuted} strokeWidth={2} />
+            </Pressable>
+          ) : undefined
+        }
         disclosureKey={`subagent:${groupId}:${agent.id}`}
         fontScale={fontScale}
         onOpen={canOpen ? () => setSheet('open') : undefined}
@@ -233,7 +254,8 @@ export function MobileNativeChatSubagentGroup({
 const stylesSheet = themedStyleSheet((colors) => ({
   group: {},
   quiet: { color: colors.textMuted },
-  failed: { color: colors.statusRed }
+  failed: { color: colors.statusRed },
+  openPressed: { opacity: 0.6 }
 }))
 
 function sentenceCase(text: string): string {

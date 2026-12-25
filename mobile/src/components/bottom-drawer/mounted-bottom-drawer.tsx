@@ -60,11 +60,17 @@ export type MountedBottomDrawerProps = {
   interactive?: boolean
   /** False holds the sheet up while it works: Back, the backdrop and drags leave it in place. */
   dismissible?: boolean
+  /** Consulted by Back before it closes: true means it went somewhere else (up a level) and the sheet stays. */
+  onBack?: () => boolean
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** With fillAvailable, the share of the screen's height the sheet takes; unset fills to the status bar. */
+  fillRatio?: number
+  /** 'chat' paints the chat canvas edge to edge, for a sheet that shows a transcript. */
+  surface?: 'sheet' | 'chat'
   /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
   footer?: ReactNode
 }
@@ -80,9 +86,12 @@ export function MountedBottomDrawer({
   fillAvailable = false,
   interactive = true,
   dismissible = true,
+  onBack,
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
+  fillRatio,
+  surface = 'sheet',
   footer
 }: MountedBottomDrawerProps) {
   const styles = useThemedStyles(bottomDrawerStylesSheet)
@@ -114,7 +123,10 @@ export function MountedBottomDrawer({
         screenHeight,
         topInset: insets.top,
         keyboardInset,
-        topGap: spacing.lg
+        topGap:
+          fillRatio === undefined
+            ? spacing.lg
+            : Math.max(spacing.lg, screenHeight * (1 - fillRatio) - insets.top)
       })
     : undefined
 
@@ -207,16 +219,22 @@ export function MountedBottomDrawer({
     hideDrawer(motion, onClose)
   }, [dismissible, onClose, dismissal, motion, visible])
 
+  const back = (): void => {
+    if (!(visible && dismissible && onBack?.())) {
+      dismiss()
+    }
+  }
+
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
     visible && interactive
       ? () => {
-          dismiss()
+          back()
           return true
         }
       : null
   )
-  useBottomDrawerModalHostBackClaim(visible && interactive ? dismiss : null)
+  useBottomDrawerModalHostBackClaim(visible && interactive ? back : null)
 
   const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
     {
@@ -322,7 +340,8 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
-      onAccessibilityEscape={interactive ? dismiss : undefined}
+      // VoiceOver's escape is Back: a sheet with onBack may step up a level before closing.
+      onAccessibilityEscape={interactive ? back : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
@@ -358,6 +377,7 @@ export function MountedBottomDrawer({
             testID="bottom-drawer-sheet"
             style={[
               styles.drawer,
+              surface === 'chat' ? styles.drawerChat : null,
               fillAvailable ? styles.drawerFill : null,
               {
                 width: '100%',
@@ -379,7 +399,9 @@ export function MountedBottomDrawer({
             }}
           >
             {body}
-            <View style={styles.bottomExtension} />
+            <View
+              style={[styles.bottomExtension, surface === 'chat' && styles.bottomExtensionChat]}
+            />
           </Animated.View>
         </View>
       </GestureHandlerRootView>
@@ -392,7 +414,7 @@ export function MountedBottomDrawer({
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={back}>
       {overlay}
     </Modal>
   )

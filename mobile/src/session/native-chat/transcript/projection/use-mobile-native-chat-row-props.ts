@@ -10,6 +10,7 @@ import type { MobileNativeChatEffectPlace } from './mobile-native-chat-turn-effe
 import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
+import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
@@ -80,6 +81,60 @@ export type MobileNativeChatRowLookups = {
   unsentHostUpdates: ReadonlySet<string>
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
+}
+
+/** The sheet's own disclosure state, shared by its rows and scoped to the shown child. */
+export type MobileNativeChatSheetDisclosures = {
+  openReasoning: ReadonlySet<string>
+  onToggleReasoning: (key: string) => void
+  openUserMessages: ReadonlySet<string>
+  onToggleUserMessage: (messageId: string) => void
+}
+
+/** Which sheet row is the child's live frontier while it still works. */
+export type MobileNativeChatSheetLive = {
+  activeTurnIsWorking: boolean
+  withoutMeta: boolean
+  trailingRun: boolean
+  mayStillGrow: boolean
+}
+
+/** A sheet row's props: no turn folding, no rewind — the child's own rows as they landed. */
+export function mobileNativeChatSheetRowProps(
+  index: number,
+  message: NativeChatMessage,
+  lookups: Pick<
+    MobileNativeChatRowLookups,
+    'rowKeyOf' | 'taskListPredecessors' | 'receipts' | 'actionablePromptIds'
+  >,
+  sheet: { disclosures: MobileNativeChatSheetDisclosures; live: MobileNativeChatSheetLive }
+): MobileNativeChatRowProps {
+  const predecessors = lookups.taskListPredecessors.get(message.id)
+  return {
+    message,
+    rowKey: lookups.rowKeyOf(message),
+    previousTodoWrite: predecessors?.todowrite,
+    previousUpdatePlan: predecessors?.update_plan,
+    unsentNotice: undefined,
+    unsentHostUpdate: false,
+    receipt: lookups.receipts?.get(message.id),
+    awaiting: isActionableStructuredAgentSessionPrompt(message.id, lookups.actionablePromptIds),
+    runOwner: undefined,
+    turnStatus: null,
+    turnExpanded: false,
+    activeTurnIsWorking: sheet.live.activeTurnIsWorking,
+    withoutMeta: sheet.live.withoutMeta,
+    trailingRun: sheet.live.trailingRun,
+    mayStillGrow: sheet.live.mayStillGrow,
+    // The sheet has no live line to draw a live reasoning row, so it would vanish.
+    reasoningIsLive: false,
+    reasoningExpanded:
+      message.role === 'reasoning' &&
+      sheet.disclosures.openReasoning.has(nativeChatReasoningDisclosureKey(message.id)),
+    onToggleReasoning: sheet.disclosures.onToggleReasoning,
+    userMessageOpen: message.role === 'user' && sheet.disclosures.openUserMessages.has(message.id),
+    onToggleUserMessage: sheet.disclosures.onToggleUserMessage
+  }
 }
 
 /** One row's props: its turn's, plus what the chat's lookups hold for it. */

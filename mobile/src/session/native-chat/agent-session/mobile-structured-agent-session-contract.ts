@@ -1,3 +1,4 @@
+import type { StructuredAgentSubagentRoster } from '../../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -43,6 +44,7 @@ import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-cha
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 
 type HarnessSwitchOptions = Readonly<Record<string, string>>
 export type MobileStructuredHarnessSwitch = {
@@ -75,7 +77,8 @@ export type StructuredMobileSession = Omit<
   'contextUsageSupport' | 'accountUsageReported'
 > &
   ReturnType<typeof useMobileStructuredAgentTurnTiming> & {
-    journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>
+    /** `epoch` is the journal generation this chat reads; a new one is a different transcript. */
+    journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'> & { epoch: string | null }
     /** The composer ring's readout; null until the session reports usage. */
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]
@@ -127,6 +130,10 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
+    /** Raw projected rows by subagent id, for the subagent sheet; empty on an older host. */
+    subagentRows: ReadonlyMap<string, readonly NativeChatMessage[]>
+    /** The host's retained names for children named before the loaded window. */
+    subagentRoster?: StructuredAgentSubagentRoster
     preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
   }
@@ -145,6 +152,8 @@ export type MobileStructuredAgentSessionArgs = {
   enabled: boolean
   /** Live transport only; gates the connection-scoped hold, and whether child rows may read live. */
   connected: boolean
+  /** The chat draws each subagent's own transcript, so it reads every agent's rows; Bots readers don't. */
+  subagentRows?: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
   hostAppVersion?: string | null

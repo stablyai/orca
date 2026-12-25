@@ -185,6 +185,8 @@ function listenForHidden(): void {
 // Reducer states that still show a stored copy no live read has confirmed, with when it was saved.
 const unconfirmedStates = new WeakMap<StructuredAgentSessionState, number>()
 const restoredStates = new WeakMap<StoredStructuredChatTranscript, StructuredAgentSessionState>()
+// States that may lack subagents' rows (an older copy, or a read without them): reads reload whole, saves claim none.
+const partialRowStates = new WeakSet<StructuredAgentSessionState>()
 
 /** A stored structured journal as reducer state: shown, but claiming nothing about current work. One object per copy. */
 export function storedStructuredAgentSessionState(
@@ -206,7 +208,22 @@ export function storedStructuredAgentSessionState(
   }
   restoredStates.set(stored, state)
   unconfirmedStates.set(state, stored.savedAt)
+  if (!stored.allAgentRows) {
+    partialRowStates.add(state)
+  }
   return state
+}
+
+/** Marks a live state read without every agent's rows; it and what follows it until a whole page replaces it. */
+export function markStructuredStatePartial(state: StructuredAgentSessionState): void {
+  partialRowStates.add(state)
+}
+
+/** Where a live read resumes: none for a stored copy that may lack subagents' rows, so it reloads whole. */
+export function resumableStructuredCursor(
+  state: StructuredAgentSessionState
+): StructuredAgentSessionState['cursor'] {
+  return partialRowStates.has(state) ? null : state.cursor
 }
 
 /** The phone's copy of a structured session as reducer state; undefined while unread. */
@@ -251,18 +268,27 @@ export function reduceStructuredChatState(
   if (savedAt !== undefined && !live) {
     unconfirmedStates.set(next, savedAt)
   }
+  // Only a whole page replaces what a partial copy may lack.
+  const replaced =
+    action.type === 'event' && (action.event.type === 'snapshot' || action.event.type === 'reset')
+  if (partialRowStates.has(previous) && !replaced) {
+    partialRowStates.add(next)
+  }
   return next
 }
 
 /** The copy a live structured state is stored as: its journal, saved now. */
 export function storedStructuredCopy(
   state: StructuredAgentSessionState,
-  savedAt: number
+  savedAt: number,
+  /** The host advertises every agent's rows, so the read that built this state got them. */
+  allAgentRows: boolean
 ): StoredStructuredChatTranscript {
   const { epoch, cursor, fence, items, submissions, hasOlder } = state
   return {
     kind: 'structured',
     savedAt,
-    journal: { epoch, cursor, fence, items, submissions, hasOlder }
+    journal: { epoch, cursor, fence, items, submissions, hasOlder },
+    ...(allAgentRows && !partialRowStates.has(state) ? { allAgentRows: true } : {})
   }
 }

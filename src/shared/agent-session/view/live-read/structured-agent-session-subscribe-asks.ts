@@ -9,6 +9,8 @@ export type StructuredAgentSessionSubscribeCapabilities =
   Partial<AgentSessionTextAppendCapabilities> & {
     /** This reader shows prompt suggestions, so the host keeps generating them while it reads. */
     promptSuggestions?: 1
+    /** This reader draws each subagent's own transcript, so a phone's read keeps every agent's rows. */
+    subagentRows?: 1
     /** This reader takes live text only while it says it is shown; this is whether it is now. */
     liveTextViewer?: { id: string; shown: boolean; seq: number }
   }
@@ -24,6 +26,7 @@ export function createStructuredAgentSessionSubscribeAsks(asks: {
     | Promise<AgentSessionTextAppendCapabilities | null>
     | AgentSessionTextAppendCapabilities
   promptSuggestions?: Promise<boolean> | boolean
+  subagentRows?: boolean
   /** A reader that tells the host when it is shown gets live text only then; without one, saves. */
   liveTextViewer?: StructuredAgentSessionLiveTextViewer
 }) {
@@ -42,6 +45,7 @@ export function createStructuredAgentSessionSubscribeAsks(asks: {
     const capabilities: StructuredAgentSessionSubscribeCapabilities = {
       ...textAppend,
       ...(promptSuggestions ? { promptSuggestions: 1 } : {}),
+      ...(asks.subagentRows && !paramRefused ? { subagentRows: 1 } : {}),
       ...(opened ? { liveTextViewer: { id: viewer.id, ...opened } } : {})
     }
     sent = Object.keys(capabilities).length > 0

@@ -5,6 +5,7 @@ import { terminalHostSettingsRead } from '../terminal/preferences/terminal-host-
 import type { TerminalHostSettings } from '../terminal/webview/terminal-webview-messages'
 import { useRouteShown } from '../navigation/route-shown'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
+import { useMobileSessionSubagentLink } from './use-mobile-session-subagent-link'
 import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
 import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
 import { useMobileSessionFoundation } from './use-mobile-session-foundation'
@@ -54,9 +55,15 @@ export function useMobileSessionController() {
   const sendLiveTerminalInput = (handle: string, bytes: string) =>
     feedbackCapabilities.sendLiveTerminalInputRef.current(handle, bytes)
   const itemLink = useMobileSessionItemLink(feedbackCapabilities.showToast)
+  const subagentLink = useMobileSessionSubagentLink(feedbackCapabilities.showToast)
   const nativeChatDictation = Object.assign(
     feedbackCapabilities,
-    useMobileSessionNativeChatDictation(feedbackCapabilities, sendLiveTerminalInput, itemLink)
+    useMobileSessionNativeChatDictation(
+      feedbackCapabilities,
+      sendLiveTerminalInput,
+      itemLink,
+      subagentLink
+    )
   )
   // Chat covers a split, so only its own terminal stays visible; this is the ref's one writer per commit.
   if (nativeChatDictation.showNativeChat) {

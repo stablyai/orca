@@ -155,13 +155,14 @@ export function HostWorkspaceList({
   const toggleRowPin = useCallback((row: Worktree) => rowWrites.current.togglePin(row), [])
   // Opening a workspace reads its flag, as arriving at it on the desktop does.
   const openRow = useCallback(
-    (row: Worktree, paneKey?: string) => {
+    (row: Worktree, paneKey?: string, transcriptAgentId?: string) => {
       openWorktreeSession(
         row,
         paneKey,
         row.unread && !isReadOnly
           ? () => rowWrites.current.setWorktreeUnread(row, false, 'arrival')
-          : undefined
+          : undefined,
+        transcriptAgentId
       )
     },
     [isReadOnly, openWorktreeSession]
@@ -250,6 +251,9 @@ export function HostWorkspaceList({
                 agentActivityDisplayMode={agentActivityDisplayMode}
                 onPress={openRow}
                 onAgentPress={openRow}
+                onSubagentPress={(row, paneKey, transcriptAgentId) =>
+                  openRow(row, paneKey, transcriptAgentId)
+                }
                 statusLive={statusLive && !view.hostContextHealthLabel}
                 // A bot's home goes through the bot's own delete, not the workspace menu.
                 onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}

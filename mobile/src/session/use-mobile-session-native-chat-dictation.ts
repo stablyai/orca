@@ -21,6 +21,7 @@ import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-nati
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import type { useMobileSessionSubagentLink } from './use-mobile-session-subagent-link'
 import type { MobileScreenDictationScope } from './mobile-screen-dictation-scope'
 
 // noteExplicitTerminalOpen also reads fields later hooks assign to this object; naming those here would make the types circular.
@@ -62,7 +63,8 @@ type MobileSessionNativeChatDictationScope = Pick<
 export function useMobileSessionNativeChatDictation(
   scope: MobileSessionNativeChatDictationScope,
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
-  itemLink?: MobileSessionItemLink
+  itemLink?: MobileSessionItemLink,
+  subagentLink?: ReturnType<typeof useMobileSessionSubagentLink>
 ) {
   const {
     hostId,
@@ -117,7 +119,7 @@ export function useMobileSessionNativeChatDictation(
   )
   const nativeChatController = useMobileNativeChatController({
     botChat,
-    itemLink,
+    itemLink: itemLink && subagentLink ? { ...itemLink, subagent: subagentLink } : itemLink,
     client,
     pairedHostClient,
     hostId,

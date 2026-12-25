@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   botDraftImagesPicking,
@@ -25,6 +25,29 @@ export type MobileNativeChatAskAttachTo = {
 const NO_SCOPE = 'question-files:none'
 const KEEP_TEXT = (): void => {}
 
+// Upload failures by step, so a card remounted into the drawer or the chat still shows one.
+const notices = new Map<string, string>()
+const NOTICE_LIMIT = 50
+const noticeListeners = new Set<() => void>()
+
+function setStepNotice(key: string, message: string | null): void {
+  notices.delete(key)
+  if (message !== null) {
+    notices.set(key, message)
+    if (notices.size > NOTICE_LIMIT) {
+      notices.delete(notices.keys().next().value ?? '')
+    }
+  }
+  for (const listener of noticeListeners) {
+    listener()
+  }
+}
+
+function subscribeNotices(listener: () => void): () => void {
+  noticeListeners.add(listener)
+  return () => noticeListeners.delete(listener)
+}
+
 /** A sent, cancelled or settled question retires its steps' drafts; a late upload lands nowhere. */
 export function retireMobileNativeChatAskFiles(
   attachTo: Pick<MobileNativeChatAskAttachTo, 'sessionId' | 'scope'>,
@@ -35,6 +58,9 @@ export function retireMobileNativeChatAskFiles(
     const key = draftKey(attachTo, at)
     if (held.has(key) || botDraftImagesPicking(key)) {
       closeMobileNativeChatEditInputs(key)
+    }
+    if (notices.has(key)) {
+      setStepNotice(key, null)
     }
   }
 }
@@ -52,8 +78,9 @@ export function useMobileNativeChatAskAttachments(
   question: number,
   questionCount: number
 ) {
-  const [notice, setNotice] = useState<string | null>(null)
   const key = draftKey(attachTo, question)
+  const notice = useSyncExternalStore(subscribeNotices, () => notices.get(key) ?? null)
+  const setNotice = useCallback((message: string | null) => setStepNotice(key, message), [key])
   // Photos and files share one answer's allowance, counted before each read.
   const admits = useCallback(() => {
     const held = readMobileNativeChatDraftInputs(key)
