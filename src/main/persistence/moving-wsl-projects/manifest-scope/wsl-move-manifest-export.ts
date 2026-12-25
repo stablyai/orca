@@ -187,10 +187,11 @@ export function exportWslMoveManifest(
       )
     }
   }
+  const unmoved = new Set(request.unmovedPaths)
   catalog.repositories = withWslMoveWorktreeVisibility(
     repos,
     store.getSettings(),
-    inspection.payload
+    withoutWslMoveWorkspacesAt(inspection.payload, unmoved)
   )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
   // Chats stay here with their records, so a tab for one on the host could never open. A folder
@@ -208,7 +209,6 @@ export function exportWslMoveManifest(
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
-  const unmoved = new Set(request.unmovedPaths)
   const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
   const usedLetters = new Set<string>()
   const rewriter = createUncToLinuxPathRewriter(
