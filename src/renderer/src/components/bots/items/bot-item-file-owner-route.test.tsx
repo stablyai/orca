@@ -8,6 +8,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../shared/agent-session/agent-session-attachments'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'
@@ -199,6 +200,32 @@ it.each(['direct', 'popover'])(
     })
   }
 )
+
+it('sends the heading of an Item link to the window that owns the bot', async () => {
+  const href = createNativeChatFileHref('plan.md', 'location', '%EC%98%88%EC%82%B0')
+  function ItemLink() {
+    const context = useBotItemFileContext(fixtureCos)
+    const click = useNativeChatFileLinkClick(context?.fileLinkContext ?? null)
+    return (
+      <a href={href} onClick={(event) => click?.(event, href)}>
+        Budget
+      </a>
+    )
+  }
+  fireEvent.click(render(<ItemLink />).getByRole('link'))
+  await vi.waitFor(() =>
+    expect(openBot).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        target: {
+          kind: 'file',
+          path: '/home/bot/plan.md',
+          markdownAnchor: '%EC%98%88%EC%82%B0',
+          confined: false
+        }
+      })
+    )
+  )
+})
 
 it('keeps the item context stable and ordinary group chat local', () => {
   useAppStore.setState({

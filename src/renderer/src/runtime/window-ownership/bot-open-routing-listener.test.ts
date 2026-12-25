@@ -14,6 +14,7 @@ import type {
   BotOpenFileTarget,
   BotOpenRequest
 } from '../../../../shared/window-ownership/bot-open-request'
+import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
 import * as browser from '@/lib/browser/navigation/http-link-routing'
@@ -43,7 +44,7 @@ vi.mock('@/lib/bot-catalog', async (orig) => ({
   refreshBotHost: vi.fn(async () => {})
 }))
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({
-  statUserOpenedPath: async () => ({ isDirectory: false, escapesWorktree: false })
+  statUserOpenedPath: vi.fn(async () => ({ isDirectory: false, escapesWorktree: false }))
 }))
 vi.mock('@/components/terminal-pane/host-files/terminal-host-workspace-file', () => ({
   resolveHostWorkspaceFile: async () => null
@@ -204,6 +205,36 @@ it.each([
   })
   await receive({ path: `/bot/${name}`, destination })
   await expectFocusedFile(name, destination === 'editor' ? 'editor' : 'browser')
+})
+
+it('arms a routed heading only for the newest file that opens', async () => {
+  const frames = await drawTabsFromMain(useAppStore)
+  onTestFinished(frames.close)
+  const armed = () => {
+    const { pendingMarkdownAnchor, openFiles } = useAppStore.getState()
+    const shown = openFiles.find((entry) => entry.id === pendingMarkdownAnchor?.fileId)
+    return pendingMarkdownAnchor && [shown?.filePath, pendingMarkdownAnchor.anchor]
+  }
+  await receive({ markdownAnchor: 'budget', confined: false })
+  await vi.waitFor(() => expect(armed()).toEqual(['/bot/notes.md', 'budget']))
+
+  const slowStat = Promise.withResolvers<{ isDirectory: boolean; escapesWorktree: boolean }>()
+  vi.mocked(statUserOpenedPath).mockReturnValueOnce(slowStat.promise)
+  await receive({ path: '/bot/older.md', markdownAnchor: 'older' })
+  await receive({ path: '/bot/newer.md', markdownAnchor: 'newer' })
+  await vi.waitFor(() => expect(armed()).toEqual(['/bot/newer.md', 'newer']))
+  slowStat.resolve({ isDirectory: false, escapesWorktree: false })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(armed()).toEqual(['/bot/newer.md', 'newer'])
+
+  await receive({ path: '/bot/plain.md' })
+  await expectFocusedFile('plain.md', 'editor')
+  expect(armed()).toBeNull()
+
+  vi.mocked(statUserOpenedPath).mockRejectedValueOnce(new Error('ENOENT'))
+  await receive({ path: '/bot/gone.md', markdownAnchor: 'budget' })
+  await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+  expect(armed()).toBeNull()
 })
 
 it.each([true, false])(
