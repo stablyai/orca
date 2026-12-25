@@ -199,6 +199,15 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
+  protected onAgentStatusRowChanged(paneKey: string): void {
+    this.agentProjections.orchestrationReply.invalidate()
+    const { holds } = this.orchestrationMailboxPointerDelivery
+    const ptyId = holds.hasAny() && this.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (ptyId) {
+      holds.agentTurnChanged(ptyId)
+    }
+  }
+
   forgetStructuredSessionMail(sessionId: string): void {
     this.structuredSessionMail.forget(sessionId)
   }

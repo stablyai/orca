@@ -19,6 +19,8 @@ export type TerminalSideEffectsHost = {
   isOwnerPtyId(ptyId: string): boolean
   /** The window's own feed; null when this process has none. */
   getLocalListener(): ((batch: TerminalSideEffectBatch) => void) | null
+  /** The agent exited or its command finished, whether or not anyone consumes the fact. */
+  onAgentGone(ptyId: string): void
   countClientListeners(): number
   emitClientEvent: RuntimeClientEventBus['emit']
 }
@@ -61,6 +63,9 @@ export class TerminalSideEffects {
   /** Record one derived side-effect fact: batched per chunk while applying
    *  bytes, emitted immediately for between-chunk facts (stale-title timer). */
   record(ptyId: string, fact: TerminalSideEffectFact): void {
+    if (fact.kind === 'agent-exited' || fact.kind === 'command-finished') {
+      this.host.onAgentGone(ptyId)
+    }
     if (!this.consumerAvailable) {
       return
     }

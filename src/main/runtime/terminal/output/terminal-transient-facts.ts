@@ -50,6 +50,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     paneOf: (ptyId) => this.paneAttribution.sideEffectPane(ptyId),
     isOwnerPtyId: (ptyId) => this.isOwnerPtyId(ptyId),
     getLocalListener: () => this.onTerminalSideEffects,
+    onAgentGone: (ptyId) => this.orchestrationMailboxPointerDelivery.holds.forgetPty(ptyId),
     countClientListeners: () => this.countTerminalSideEffectConsumingClientEventListeners(),
     emitClientEvent: (event) => this.emitClientEvent(event)
   })
