@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
+import { BotGroupSend } from '../../../shared/bots/groups/bot-group-command-schemas'
+import { botGroupPostText } from '../../../shared/bots/bot-group-post-text'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
@@ -28,6 +31,25 @@ vi.mock('../hosts/bot-structured-host', async (load) => ({
     })
   })
 }))
+
+it('keeps a punctuated post on its original recipient across a lost reply and a host rollback', async () => {
+  const scout = { id: 'scout', name: 'Scout', hostId: 'local', agent: 'claude', avatar: null }
+  const { groups, store } = setup({
+    bots: { assertEnabled() {}, enabled: () => true, list: () => [scout] }
+  })
+  const group = { ...room(), replyMode: { kind: 'mentions' as const } }
+  store.put(group)
+  const send = (text: unknown, messageId = randomUUID()) =>
+    groups.send(
+      BotGroupSend.parse({ groupId: group.id, revision: group.revision, messageId, text })
+    )
+  const text = 'Ask @Scout...'
+  expect((await send(text)).turns).toEqual([])
+  const id = randomUUID()
+  const sent = await send(botGroupPostText(text, group), id)
+  expect(sent.turns.map((turn) => turn.botId)).toEqual(['scout'])
+  expect((await send(text, id)).turns).toEqual(sent.turns)
+})
 
 it('rejects another room stored under the requested key before deletion or admission', () => {
   const { db, groups, store, append } = setup()

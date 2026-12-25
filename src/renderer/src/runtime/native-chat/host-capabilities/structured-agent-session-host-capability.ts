@@ -39,12 +39,18 @@ export function structuredAgentSessionHostKey(target: RuntimeClientTarget): stri
   return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
 }
 
-/** Displays the existing host status; connection lifecycle owns probing. */
 export function useStructuredAgentSessionOwnPermissionState(
   target: RuntimeClientTarget | null
 ): StructuredAgentSessionHostCapabilityState {
+  return useObservedRuntimeCapabilityState(target, AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY)
+}
+
+/** Tracks local capability refreshes and the paired host's last verified status. */
+export function useObservedRuntimeCapabilityState(
+  target: RuntimeClientTarget | null,
+  capability: RuntimeCapability
+): StructuredAgentSessionHostCapabilityState {
   const viewActive = useAppStateViewActive()
-  const capability = AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   // Select the verdict, not the map: unrelated host flips must not rerender every chat.
   const remote = useRuntimeHostStatusViewSelector(

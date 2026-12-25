@@ -9,12 +9,13 @@ export type BotGroupMentionSegment =
 export function botGroupMentionSegments(
   text: string,
   names: readonly string[],
-  everyone = true
+  everyone = true,
+  punctuation = true
 ): BotGroupMentionSegment[] {
   const named = names.filter((name) => name.length > 0).map((name) => ({ id: name, name }))
   const segments: BotGroupMentionSegment[] = []
   let cursor = 0
-  for (const { start, end, match } of botGroupMentions(text, named, [])) {
+  for (const { start, end, match } of botGroupMentions(text, named, [], undefined, punctuation)) {
     if (match === 'none' || (match === 'everyone' && !everyone)) {
       continue
     }

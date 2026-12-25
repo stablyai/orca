@@ -20,6 +20,7 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
+  BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
@@ -133,11 +134,16 @@ export function MobileBotGroupRoom({
     [bots]
   )
   const group = data?.group
+  const punctuation = useRouteCapability(BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY)
+  const composerGroup = useMemo(
+    () => (group && !punctuation ? { ...group, legacyPunctuation: true } : group),
+    [group, punctuation]
+  )
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
-    useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
+    useMobileBotGroupComposer(composerGroup, bots, composerDraft, client, takesPhotos, setError)
   const send = useMobileBotGroupSend({
     client,
-    group,
+    group: composerGroup,
     threadId: threads.threadId,
     followUps,
     draft: composerDraft,

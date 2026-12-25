@@ -37,6 +37,29 @@ it.each([
 })
 
 it.each([
+  ['**@Alice** please check', ['bot-alice']],
+  ['**ask @Alice**', ['bot-alice']],
+  ['**ask @Alice.**', ['bot-alice']],
+  ['**ask @Alice...**', ['bot-alice']],
+  ["**@Alice**'s fix looks right", ['bot-alice']],
+  ['Ask **[@Alice]** and [**@Bob**]', ['bot-alice', 'bot-bob']],
+  ['Ask @Alice\u2014she knows', ['bot-alice']],
+  ['Ask [@Alice]', ['bot-alice']],
+  ['Ping @Alice...', ['bot-alice']],
+  ["@Alice's fix looks right, @Bob can you merge?", ['bot-alice', 'bot-bob']],
+  ['**@everyone** heads up', ['bot-alice', 'bot-bob']],
+  ["See @Alice.js @Alice\u2026js @everyone...**x **@Alice**'sx [@everyone](url)", ['bot-bob']],
+  [
+    "Ignore '@everyone' ~~@everyone~~ @Alice*/file logs/**@everyone** @everyone* x[@everyone] **done** @Alice** 2 * 3 @Alice*",
+    ['bot-bob']
+  ]
+] as const)('%j previews and reaches the same recipients', (text, ids) => {
+  const draft = botGroupDraftAudience(text, group, bots)
+  expect(draft !== 'invalid' && draft.ids).toEqual(ids)
+  expect(botGroupPostReach(text, 0, group, bots).audience).toEqual(ids)
+})
+
+it.each([
   ['thanks~~~ @Alice can you check?', 'bot-alice'],
   ['안녕~~~ @Alice 확인해줘', 'bot-alice'],
   ['~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
@@ -166,6 +189,8 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['Sage', 'Sage봇'], '@Sage봇「리뷰」', refused, ['Sage봇']],
     [['Sage', 'Sage봇'], '@Sage봇-리뷰', refused, ['Sage봇']],
     [['Sage', 'Sage봇'], '@Sage봇/리뷰', refused, ['Sage봇']],
+    [['Bob', 'Bob\u2014Ops'], '@Bob\u2014Ops_helper', refused, ['Bob']],
+    [['Bob', 'Everyone\u2014Ops'], '@everyone\u2014Ops_helper', refused, []],
     [['Sage', 'Sage봇'], '@Sage봇x', refused, []],
     [['Sage', 'Everyone봇'], '@Everyone봇x', refused, []],
     [['Everyone，봇', 'Sage', 'Bob'], '@Everyone，봇x', refused, []],

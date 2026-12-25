@@ -1,5 +1,9 @@
 import { useEffect, useEffectEvent } from 'react'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import {
+  botGroupPostText,
+  type BotGroupComposerRoom
+} from '../../../src/shared/bots/bot-group-post-text'
 import type { BotGroupTranscriptAction } from '../../../src/shared/bots/groups/bot-group-transcript'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { unconfirmedSendRestoredMessage } from '../session/native-chat/composer/delivery/use-mobile-native-chat-unconfirmed-sends'
@@ -33,7 +37,7 @@ export function useMobileBotGroupSend({
   setError
 }: {
   client: RpcClient
-  group: BotGroup | undefined
+  group: BotGroupComposerRoom | undefined
   threadId: string | undefined
   /** Null until the paired desktop reports it. */
   followUps: boolean | null
@@ -75,7 +79,12 @@ export function useMobileBotGroupSend({
     const sent = photos.images
     const post = { text, images: sent.map(({ path }) => ({ path })) }
     const last = readMobileNativeChatDraftInputs(draft.key).unconfirmedPost
-    const messageId = last && postKey(last) === postKey(post) ? last.id : randomV4Uuid()
+    const retry = Boolean(last && postKey(last) === postKey(post))
+    const messageId = retry && last ? last.id : randomV4Uuid()
+    const legacyPunctuation =
+      retry && last?.legacyPunctuation !== undefined
+        ? last.legacyPunctuation
+        : Boolean(group.legacyPunctuation)
     draft.clearForSend(text)
     photos.clearSent(sent.map((image) => image.id))
     try {
@@ -84,7 +93,7 @@ export function useMobileBotGroupSend({
         revision: group.revision,
         threadId,
         messageId,
-        text,
+        text: botGroupPostText(text, { legacyPunctuation }),
         queueFollowUps: followUps,
         images: post.images.map(({ path }) => path)
       })
@@ -97,7 +106,7 @@ export function useMobileBotGroupSend({
     } catch (error) {
       draft.restoreRefused(text)
       photos.returnRefused(sent)
-      remember({ id: messageId, ...post })
+      remember({ id: messageId, ...post, legacyPunctuation })
       setError(
         isRpcDeliveryUnknown(error)
           ? unconfirmedSendRestoredMessage()

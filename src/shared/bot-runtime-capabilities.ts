@@ -75,6 +75,10 @@ export const BOTS_SLACK_ICON_RUNTIME_CAPABILITY = 'bots.slack-icon.v1' as const
 // and delivers them as image blocks to addressed members; an older host takes text only.
 export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments.v1' as const
 
+// The host recognizes closing punctuation when selecting group recipients.
+export const BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY =
+  'bots.group-mention-punctuation.v1' as const
+
 // Host compacts the members a group post's `/compact` reaches (bots.groups.send); an older host sends it to
 // them as words, a paid reply that shrinks nothing, so a client refuses it there.
 export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as const
@@ -185,6 +189,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
+  BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
