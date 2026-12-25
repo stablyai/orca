@@ -228,7 +228,7 @@
     "bench:compare": "node config/scripts/performance/measurement/compare-benchmark-artifacts.mjs",
     "repro:live-remote-bulk-open-freeze": "node config/scripts/diagnostics/remote-freeze/live-remote-bulk-open-freeze-repro.mjs",
     "repro:live-remote-realistic-freeze": "node config/scripts/diagnostics/remote-freeze/live-remote-realistic-freeze-repro.mjs",
-    "xterm": "pnpm --filter @xterm/xterm",
+    "xterm": "pnpm --dir src/packages/xterm",
     "build:packages": "node config/scripts/workspace-package-build/build-workspace-packages.mjs",
     "check:process-host-imports": "node config/scripts/static-analysis/process-boundaries/check-process-host-imports.mjs",
     "check:main-sync-spawn-ratchet": "node config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs",

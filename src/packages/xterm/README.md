@@ -30,8 +30,8 @@ Run these from the repo root:
 ## Changing xterm
 
 1. Edit the source. Mark a changed test or a surprising line with an `// Orca:` comment.
-2. `pnpm dev` rebuilds xterm and reloads the window when a file here changes. `pnpm dev:web` does not: run
-   `pnpm build:packages`. The terminal daemon keeps its old `@xterm/headless` until it restarts.
+2. `pnpm dev` and `pnpm dev:web` rebuild xterm and reload the page when a file here changes. The terminal daemon
+   keeps the `@xterm/headless` it started with, and it can outlive `pnpm dev`.
 3. `pnpm xterm test`.
 
 Do not add a pnpm patch for these packages. `pnpm install` stops with a message if there is one

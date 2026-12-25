@@ -1,12 +1,12 @@
 import { watch, type FSWatcher } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import type { Plugin } from 'rolldown'
+import type { Plugin, ViteDevServer } from 'vite'
 
 const SOURCES = ['src', 'addons', 'typings', 'css', 'variants']
 const SETTLE_MS = 200
 
-/** Rebuilds the vendored xterm after an edit; the dev servers then reload the bundles that changed. */
+/** Rebuilds the vendored xterm after an edit and reloads the page: open terminals would keep the old classes. */
 export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
   const packageDir = resolve(root, 'src/packages/xterm')
   let watchers: FSWatcher[] = []
@@ -14,7 +14,7 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
   let running = false
   let editedWhileRunning = false
 
-  async function rebuild(): Promise<void> {
+  async function rebuild(server: ViteDevServer): Promise<void> {
     if (running) {
       editedWhileRunning = true
       return
@@ -31,6 +31,7 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
         timeoutMs: 120_000
       })
       if (result.code === 0) {
+        server.ws.send({ type: 'full-reload' })
         console.info(`[xterm] rebuilt in ${((Date.now() - started) / 1000).toFixed(1)}s`)
       } else {
         console.error(
@@ -44,31 +45,34 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
     }
     if (editedWhileRunning) {
       editedWhileRunning = false
-      scheduleRebuild()
+      scheduleRebuild(server)
     }
   }
 
-  function scheduleRebuild(): void {
+  function scheduleRebuild(server: ViteDevServer): void {
     clearTimeout(timer)
-    timer = setTimeout(() => void rebuild(), SETTLE_MS)
+    timer = setTimeout(() => void rebuild(server), SETTLE_MS)
   }
 
   return {
     name: 'orca-xterm-dev-rebuild',
-    buildStart() {
-      if (!this.meta.watchMode || watchers.length > 0) {
-        return
-      }
+    apply: 'serve',
+    configureServer(server) {
       watchers = SOURCES.map((directory) =>
         watch(join(packageDir, directory), { recursive: true }, (_event, file) => {
-          // `addons/*/lib` is the build's own output.
-          if (file && !file.split(sep).includes('lib') && !file.endsWith('.test.ts')) {
-            scheduleRebuild()
+          // The build writes `addons/*/lib`, which also reports the folders themselves.
+          if (
+            file &&
+            extname(file) &&
+            !file.split(sep).includes('lib') &&
+            !file.endsWith('.test.ts')
+          ) {
+            scheduleRebuild(server)
           }
         })
       )
     },
-    closeWatcher() {
+    closeBundle() {
       clearTimeout(timer)
       for (const watcher of watchers) {
         watcher.close()

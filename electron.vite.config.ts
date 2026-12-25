@@ -222,7 +222,6 @@ export const electronViteConfig: UserConfig = {
           createInheritedOrcaIdentityFirstGuardPlugin(),
           createMainCjsEntryShimPlugin(),
           createProcessHostDevRebuildPlugin(),
-          createXtermDevRebuildPlugin(),
           createDarkBuildMarkerPlugin(),
           createSandboxedScriptBundlesPlugin(),
           createMainLocaleSubsetPlugin(),
@@ -284,6 +283,7 @@ export const electronViteConfig: UserConfig = {
       createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
       createPierreHighlightsCoreAliasPlugin(),
       createPierreDiffsShikiStubPlugin(),
+      createXtermDevRebuildPlugin(),
       createViteCacheRetentionPlugin()
     ],
     worker: {
