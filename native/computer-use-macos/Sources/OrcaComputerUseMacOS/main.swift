@@ -4560,21 +4560,16 @@ private final class PermissionWindowController: NSWindowController, NSWindowDele
         dragAssistantPermission = nil
         refreshState.dragAssistantDidClose()
         syncPermissionRefreshPolling()
-        if terminateWhenDragAssistantCloses {
+        if terminateWhenDragAssistantCloses && !refreshState.isMainWindowOpen {
             NSApp.terminate(nil)
         }
     }
 
     private func completeDragAssistant() {
-        guard let dragAssistant else {
-            handleDragAssistantClosed()
-            return
+        closeDragAssistant()
+        if terminateWhenDragAssistantCloses {
+            NSApp.terminate(nil)
         }
-        self.dragAssistant = nil
-        dragAssistantPermission = nil
-        refreshState.dragAssistantDidClose()
-        syncPermissionRefreshPolling()
-        dragAssistant.complete()
     }
 
     private func closePermissionWindow() {
