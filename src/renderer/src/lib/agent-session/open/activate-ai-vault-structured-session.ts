@@ -19,7 +19,9 @@ import type {
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
-import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-failure-toast'
+import { showChatOpenUnavailable } from './chat-open-failure-toast'
+import type { StructuredSessionOpenFeedback } from './structured-session-open-feedback'
+export type { StructuredSessionOpenFeedback } from './structured-session-open-feedback'
 import {
   followPairedOpenRedirect,
   selectPairedOpenRedirect,
@@ -41,19 +43,6 @@ import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-clien
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
-
-/** `terminalGone` replaces the shared pane-unavailable notice for callers that name the agent themselves;
- *  `notLocated` the one for an agent its host answered it cannot find. `ended` replaces every "nothing
- *  to open" answer (not found, chat removed, terminal exited) for an agent the caller knows has ended,
- *  so it can say how the agent ended instead. */
-export type StructuredSessionOpenFeedback = {
-  unavailable: (agent?: string, context?: ChatOpenUnavailable) => void
-  gone: (agent?: string) => void
-  hostCannotOpen: (agent?: string) => void
-  terminalGone?: () => void
-  notLocated?: (agent?: string) => void
-  ended?: (agent?: string) => void
-}
 
 export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
   unavailable: (agent, context) => showChatOpenUnavailable(context, agent),
@@ -143,12 +132,16 @@ type DesktopStructuredSessionOpenOptions = {
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
   retry?: 'open' | (() => Promise<unknown>)
+  current?: () => boolean
 }
 
 export async function openDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   options: DesktopStructuredSessionOpenOptions = {}
 ): Promise<StructuredSessionOpenResult> {
+  if (options.current?.() === false) {
+    return { kind: 'superseded' }
+  }
   if (!options.deps?.signal) {
     cancelPendingBotThreadOpen()
   }
@@ -156,9 +149,11 @@ export async function openDesktopStructuredSession(
   const intent = watchChatOpenIntent(
     options.deps?.signal ? undefined : historyChatOpenKey(source, host)
   )
-  return openDesktopStructuredSessionWhileCurrent(source, options, () => !intent.moved()).finally(
-    intent.stop
-  )
+  return openDesktopStructuredSessionWhileCurrent(
+    source,
+    options,
+    () => !intent.moved() && options.current?.() !== false
+  ).finally(intent.stop)
 }
 
 async function openDesktopStructuredSessionWhileCurrent(

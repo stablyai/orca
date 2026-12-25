@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function expectNoNewSearch(page: Page, count: string | null): Promise<void> {
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('fixture-history-await-search-settled'))
+  )
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-history-search-settled', 'true')
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-fixture-history-search-count',
+    count ?? ''
+  )
+}
 
 test('Cmd+J opens an unbound search for a closed chat and cancellation leaves the current chat intact', async ({
   page
@@ -126,17 +137,11 @@ test('a vanished chosen host never revives discarded prefill on another host', a
   const count = await page.locator('html').getAttribute('data-fixture-history-search-count')
   await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-remove-runtime')))
   await expect(input).toHaveCount(0)
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-fixture-history-search-count',
-    count ?? ''
-  )
+  await expectNoNewSearch(page, count)
   await dialog.getByRole('button', { name: /Choose host/ }).click()
   await page.getByRole('menuitemradio', { name: /This computer|Local/ }).click()
   await expect(input).toHaveValue('')
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-fixture-history-search-count',
-    count ?? ''
-  )
+  await expectNoNewSearch(page, count)
   await input.fill('new query')
   await expect(page.locator('html')).toHaveAttribute(
     'data-fixture-history-search-query',
@@ -206,18 +211,12 @@ test('browser pairing revision changes require a fresh explicit search', async (
   await page.evaluate(() => document.dispatchEvent(new Event('fixture-history-replace-pair')))
   await expect(input).toHaveCount(0)
   await expect(dialog.getByText('Choose another host and enter a new search.')).toBeVisible()
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-fixture-history-search-count',
-    calls ?? ''
-  )
+  await expectNoNewSearch(page, calls)
   await dialog.getByRole('button', { name: /Choose host/ }).click()
   await expect(page.getByRole('menuitemradio')).toHaveCount(1)
   await page.getByRole('menuitemradio', { name: 'Fixture paired host' }).click()
   await expect(input).toHaveValue('')
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-fixture-history-search-count',
-    calls ?? ''
-  )
+  await expectNoNewSearch(page, calls)
   await input.fill('new query')
   await expect(page.locator('html')).toHaveAttribute(
     'data-fixture-history-search-query',
@@ -232,10 +231,7 @@ test('browser pairing revision changes require a fresh explicit search', async (
   await expect(input).toHaveCount(0)
   await dialog.getByRole('button', { name: /Choose host/ }).click()
   await expect(page.getByRole('menuitemradio')).toHaveCount(0)
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-fixture-history-search-count',
-    newCalls ?? ''
-  )
+  await expectNoNewSearch(page, newCalls)
 })
 
 test('replacement request resets history inside the same modal slot', async ({ page }) => {

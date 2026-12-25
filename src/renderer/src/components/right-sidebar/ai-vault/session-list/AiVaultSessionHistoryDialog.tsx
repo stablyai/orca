@@ -44,13 +44,15 @@ function SessionHistoryOpening({
   modalData: Record<string, unknown>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const closeModal = useCallback(() => {
+  const isOpeningCurrent = useCallback(() => {
     const current = useAppStore.getState()
-    // A pending row action may finish after this opening gave up the modal slot.
-    if (current.activeModal === 'agent-session-history' && current.modalData === modalData) {
+    return current.activeModal === 'agent-session-history' && current.modalData === modalData
+  }, [modalData])
+  const closeModal = useCallback(() => {
+    if (isOpeningCurrent()) {
       appStoreActions.closeModal()
     }
-  }, [modalData])
+  }, [isOpeningCurrent])
   const confirm = useConfirmationDialog()
   const request = readAgentSessionHistoryModalRequest(modalData)
   const resumeRequest = request && 'workspace' in request ? request : null
@@ -122,6 +124,7 @@ function SessionHistoryOpening({
               resumeRequest?.agent ? aiVaultHistoryAgents(resumeRequest.agent) : AI_VAULT_AGENTS
             }
             onSessionOpened={closeModal}
+            isSessionOpenCurrent={resumeRequest ? undefined : isOpeningCurrent}
             resumeHere={
               resumeRequest
                 ? {

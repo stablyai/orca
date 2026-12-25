@@ -29,6 +29,8 @@ export type AiVaultPanelProps = {
   insetGroupScrollbar?: boolean
   /** Success may leave the tab unchanged; providing this callback also enables arrow/Enter row keys. */
   onSessionOpened?: () => void
+  /** Browse-only: a superseded opening must not navigate on an asynchronous row result. */
+  isSessionOpenCurrent?: () => boolean
   /** Set in `/resume`: picking a row resumes it in that chat, and rows offer no other action. */
   resumeHere?: AiVaultResumeHere
 }

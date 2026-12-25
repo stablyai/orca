@@ -63,6 +63,7 @@ function AiVaultPanelContents({
   headerAction,
   insetGroupScrollbar,
   onSessionOpened,
+  isSessionOpenCurrent,
   resumeHere,
   context
 }: AiVaultPanelContentsProps): React.JSX.Element {
@@ -77,7 +78,7 @@ function AiVaultPanelContents({
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const { resumeTargetState } = context
   const agentCmdOverrides = resumeTargetState.settings?.agentCmdOverrides
-  const paneActions = useAiVaultOriginalPaneActions()
+  const paneActions = useAiVaultOriginalPaneActions(isSessionOpenCurrent)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
   const keyboardRows = onSessionOpened !== undefined

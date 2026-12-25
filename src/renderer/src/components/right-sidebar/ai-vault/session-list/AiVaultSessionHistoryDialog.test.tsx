@@ -65,3 +65,22 @@ describe('same-mount history slot replacement', () => {
     expect(useAppStore.getState().activeModal).toBe('none')
   })
 })
+
+it('scopes browse navigation to the opening without disabling normal tab dismissal', () => {
+  const firstData = { mode: 'browse', initialQuery: 'first' }
+  open(firstData)
+  const firstCurrent = panel.props?.isSessionOpenCurrent
+  expect(firstCurrent?.()).toBe(true)
+  const secondData = { mode: 'browse', initialQuery: 'second' }
+  act(() => useAppStore.setState({ modalData: secondData }))
+  expect(firstCurrent?.()).toBe(false)
+  expect(panel.props?.isSessionOpenCurrent?.()).toBe(true)
+  act(() => useAppStore.setState({ activeWorktreeId: 'fixture-new-workspace' }))
+  expect(useAppStore.getState().activeModal).toBe('none')
+})
+
+it('leaves the intentional close-then-navigate resume flow unguarded', () => {
+  open({ worktreeId: 'fixture-workspace', chatTabId: 'fixture-chat', initialQuery: '' })
+  expect(panel.props?.resumeHere).toBeDefined()
+  expect(panel.props?.isSessionOpenCurrent).toBeUndefined()
+})

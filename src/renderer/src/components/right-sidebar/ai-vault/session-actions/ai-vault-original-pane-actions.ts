@@ -30,7 +30,7 @@ import {
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
-export function useAiVaultOriginalPaneActions(): {
+export function useAiVaultOriginalPaneActions(current?: () => boolean): {
   getOriginalPaneTarget: (
     session: AiVaultSession
   ) => ReturnType<typeof findOriginalAiVaultSessionPane>
@@ -104,16 +104,22 @@ export function useAiVaultOriginalPaneActions(): {
 
   const jumpToOriginalPane = useCallback(
     async function jumpToOriginalPane(session: AiVaultSession): Promise<boolean> {
+      if (current?.() === false) {
+        return false
+      }
       if (
         session.structuredSession &&
         isBotGroupMemberSession(session.structuredSession.sessionId)
       ) {
-        return activateAiVaultStructuredSession(session)
+        return activateAiVaultStructuredSession(
+          session,
+          current ? { current, retry: () => jumpToOriginalPane(session) } : undefined
+        )
       }
       if (session.structuredSession && isStructuredSessionOpen(session)) {
         const result = await openDesktopStructuredSession(
           { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
-          { retry: () => jumpToOriginalPane(session) }
+          { retry: () => jumpToOriginalPane(session), current }
         )
         if (result.kind !== 'opened') {
           return false
@@ -143,7 +149,7 @@ export function useAiVaultOriginalPaneActions(): {
       })
       return true
     },
-    [isStructuredSessionOpen]
+    [isStructuredSessionOpen, current]
   )
 
   const jumpToWorktree = useCallback((worktreeId: string): void => {

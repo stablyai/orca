@@ -101,8 +101,10 @@ export function makeSessionHistoryPaletteFixture(
       const listeners = new AbortController()
       let restoreReader = () => {}
       let stopOrigin = () => {}
+      let searchSettledTimer: ReturnType<typeof setTimeout> | undefined
       teardown = () => {
         listeners.abort()
+        clearTimeout(searchSettledTimer)
         stopOrigin()
         restoreReader()
         if (previousFlag) {
@@ -117,9 +119,23 @@ export function makeSessionHistoryPaletteFixture(
         delete data.fixtureHistorySearchScope
         delete data.fixtureHistorySearchQuery
         delete data.fixtureHistorySearchCount
+        delete data.fixtureHistorySearchSettled
         delete data.fixtureHistoryLoadedPair
       }
       historySearchCase.setup?.()
+      document.addEventListener(
+        'fixture-history-await-search-settled',
+        () => {
+          clearTimeout(searchSettledTimer)
+          const data = document.documentElement.dataset
+          delete data.fixtureHistorySearchSettled
+          // Negative call-count assertions must outlive the 250 ms search debounce.
+          searchSettledTimer = setTimeout(() => {
+            data.fixtureHistorySearchSettled = 'true'
+          }, 300)
+        },
+        { signal: listeners.signal }
+      )
       if (pairedBrowser) {
         Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
         let current: StoredWebRuntimeEnvironment | null = runtime

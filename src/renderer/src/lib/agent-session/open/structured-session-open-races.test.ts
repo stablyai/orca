@@ -215,6 +215,42 @@ it('keeps the newer workspace selection after a pending paired reveal completes'
   expect(accepted).toBe(false)
 })
 
+it('does not navigate after a browse opening has been replaced during reveal', async () => {
+  const revealStarted = Promise.withResolvers<void>()
+  const reveal = Promise.withResolvers<unknown>()
+  rpc.mockImplementation(async (method) => {
+    if (method === 'orchestration.partyLocation') {
+      return located(CHAT)
+    }
+    if (method === 'agentSession.reveal') {
+      revealStarted.resolve()
+      return reveal.promise
+    }
+    return makeSnapshot([])
+  })
+  const original = 'repo::/original-workspace'
+  const first = { mode: 'browse', initialQuery: 'first' }
+  selectWorkspace(original)
+  useAppStore.setState({ activeModal: 'agent-session-history', modalData: first })
+  const opening = openDesktopStructuredSession(
+    { kind: 'history', structuredSession: { sessionId: CHAT, workspaceId: WT } },
+    { target: PAIRED, current: () => useAppStore.getState().modalData === first }
+  )
+  await revealStarted.promise
+  const second = { mode: 'browse', initialQuery: 'second' }
+  useAppStore.setState({ modalData: second })
+  useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
+    entityId: CHAT,
+    label: 'Restored chat',
+    executionHostId: 'runtime:web-env-1',
+    activate: false
+  })
+  reveal.resolve({ ok: true, sessionId: CHAT, workspaceId: WT, agent: 'codex' })
+  expect(await opening).toEqual({ kind: 'superseded' })
+  expect(useAppStore.getState().activeWorktreeId).toBe(original)
+  expect(useAppStore.getState().modalData).toBe(second)
+})
+
 it('keeps the latest chat open when the older reveal finishes first', async () => {
   const secondChat = 'second-chat'
   const secondWorkspace = 'repo::/second-workspace'
