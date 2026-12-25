@@ -18,6 +18,14 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { FileOpenFailure } from './terminal-file-open-failure'
+import {
+  getTerminalFileContext,
+  type TerminalFileContext
+} from '../../host-files/terminal-file-path-mapping'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { appStoreActions } from '@/store/actions'
+import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 /** The explorer only reveals inside the worktree it shows, so switch to the folder's owner first. */
 function revealFolderInWorktree(
@@ -45,24 +53,50 @@ type FolderOpenArgs = {
   worktreeId: string
   worktreePath: string
   hostWorkspaceFile: HostWorkspaceFile | null
+  runtimeEnvironmentId?: string | null
   sourceHostId: ExecutionHostId
+  /** The user asked for the OS file manager, or the folder is not on the workspace's host. */
   openWithSystemDefault: boolean
+  canOpenWithSystemDefault: boolean
+  isCurrentRequest: () => boolean
   onFailure: (failure: FileOpenFailure) => void
 }
 
-/** A folder opens with the OS where it is local; otherwise it is revealed in the worktree that owns it. */
+async function openFolderWithSystem({ folderPath, onFailure }: FolderOpenArgs): Promise<void> {
+  let opened = false
+  try {
+    opened = await window.api.shell.openFilePath(folderPath, LOCAL_EXECUTION_HOST_ID)
+  } catch {
+    opened = false
+  }
+  if (!opened) {
+    onFailure({ verdict: 'unavailable' })
+  }
+}
+
+/** Only the runtime knows its own scratch root, so a folder that merely looks like one is refused. */
+async function isListableScratchFolder(
+  host: TerminalFileContext,
+  folderPath: string
+): Promise<boolean> {
+  const address = chatScratchFileAddress(folderPath)
+  // Why not over SSH: a runtime serves only its own computer's chats.
+  if (!address || !host.sourceHostResolved || host.connectionId) {
+    return false
+  }
+  const { worktreeSelector: worktree, relativePath } = address
+  const params = { worktree, relativePath }
+  return callRuntimeRpc(host.target, 'files.stat', params, { timeoutMs: 15_000 }).then(
+    () => true,
+    () => false
+  )
+}
+
+/** A folder Orca can list opens in the Files panel; any other local folder opens with the OS. */
 export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
-  const { folderPath, hostWorkspaceFile, onFailure } = args
-  if (args.openWithSystemDefault) {
-    let opened = false
-    try {
-      opened = await window.api.shell.openFilePath(folderPath, LOCAL_EXECUTION_HOST_ID)
-    } catch {
-      opened = false
-    }
-    if (!opened) {
-      onFailure({ verdict: 'unavailable' })
-    }
+  const { folderPath, worktreeId, worktreePath, hostWorkspaceFile, onFailure } = args
+  if (args.openWithSystemDefault && args.canOpenWithSystemDefault) {
+    await openFolderWithSystem(args)
     return
   }
   if (hostWorkspaceFile) {
@@ -92,9 +126,39 @@ export async function openDetectedFolder(args: FolderOpenArgs): Promise<void> {
     }
     return
   }
-  // Why: this computer's OS can't open an SSH or paired folder; the workspace explorer reads through its host.
-  if (getRelativePathInsideRoot(folderPath, args.worktreePath) !== null) {
-    revealFolderInWorktree(args.worktreeId, args.sourceHostId, folderPath, onFailure)
+  // Why: the floating workspace has no Files panel.
+  if (!isFloatingWorkspaceId(worktreeId)) {
+    if (getRelativePathInsideRoot(folderPath, worktreePath) !== null) {
+      revealFolderInWorktree(worktreeId, args.sourceHostId, folderPath, onFailure)
+      return
+    }
+    const host = getTerminalFileContext(worktreeId, worktreePath, args.runtimeEnvironmentId)
+    const before = useAppStore.getState()
+    const listable = before.activeWorktreeId && (await isListableScratchFolder(host, folderPath))
+    const now = useAppStore.getState()
+    // Why: a newer click, workspace or sidebar choice made during the wait wins.
+    if (
+      !args.isCurrentRequest() ||
+      now.activeWorktreeId !== before.activeWorktreeId ||
+      now.activeWorkspaceExecutionHostId !== before.activeWorkspaceExecutionHostId ||
+      now.rightSidebarRouteRequestId !== before.rightSidebarRouteRequestId
+    ) {
+      return
+    }
+    if (listable) {
+      appStoreActions.showLinkedFolderInExplorer({
+        worktreeId,
+        worktreePath,
+        // Pin the host that was asked; the link may have left it to the workspace's owner.
+        runtimeEnvironmentId: host.target.kind === 'environment' ? host.target.environmentId : null,
+        folderPath,
+        linkedRoot: folderPath
+      })
+      return
+    }
+  }
+  if (args.canOpenWithSystemDefault) {
+    await openFolderWithSystem(args)
     return
   }
   onFailure({ verdict: 'unavailable' })

@@ -6,6 +6,7 @@ import {
 } from '../agent-usage/rate-limits/account-usage-observations'
 import * as rlWin from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AccountCooldowns, AutomaticAccountSwitchProvider as P } from './host-owned-settings'
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 type CS = { accountCooldowns?: AccountCooldowns; accountFallbackCooldowns?: AccountCooldowns }
@@ -27,23 +28,25 @@ const hostReading = (obs: UsageObs, p: MP, k: string, h = hostKey(p, k)) =>
     wslDistro: null
   })
 const isModelB = (b?: string) => b === 'c.fableWeekly' || b === 'c.ordinaryWeekly'
+// Usage readings carry no Opus or Sonnet weekly meter, so nothing here shows room for 'c.ordinaryWeekly'.
 const winFor = (r: ProviderRateLimits, b: string) =>
-  ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b] ??
-  (b === 'c.ordinaryWeekly' ? r.weekly : null)
+  ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b]
 const bucketRoom = (r: ProviderRateLimits, b?: string) => {
   const ws = [r.session, r.weekly, r.monthly]
   const w = b ? (winFor(r, b) ?? ws.find((x) => `x.w.${x?.windowMinutes}` === b)) : null
   const ov = rlWin.overageCarriesTurns(r.extraUsage)
   return ov || (!b || b === 'all' ? rlWin.rateLimitShowsRoom(r) : (w?.usedPercent ?? 100) < 100)
 }
-const showsRoomAfter = (r: Reading, since: number, b?: string) =>
-  r?.status === 'ok' &&
-  r.usageMetadata?.source !== 'live-session' &&
-  r.updatedAt > since &&
-  bucketRoom(r, b)
-export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number) => {
+const isRoomReadingAfter = (cur: Reading, since: number, b?: string) =>
+  cur?.status === 'ok' &&
+  cur.usageMetadata?.source !== 'live-session' &&
+  cur.updatedAt > since &&
+  bucketRoom(cur, b)
+const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
+  isRoomReadingAfter(r && withoutResetWindows(r, now), since, b)
+export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number, now: number) => {
   const [d, r] = [decodeKey(p, key), hostReading(obs, p, key)]
-  return showsRoomAfter(r, since, d?.bucket) ? r!.updatedAt : undefined
+  return showsRoomAfter(r, since, now, d?.bucket) ? r!.updatedAt : undefined
 }
 export const recoveryTrackerKey = (p: P, raw: string, b?: string, d = decodeKey(p, raw)) =>
   d ? (cdCodec.encodeAccountCooldownKey(p, d.payer, b ?? d.bucket) ?? raw) : raw
@@ -53,17 +56,18 @@ export const recoveryTrackerLookupKeys = (p: P, raw: string, d = decodeKey(p, ra
   return isModelB(b) || b === 'c.credits' || b === 'x.credits' || ex === all ? [ex] : [ex, all]
 }
 export const createProviderRecoveryCheck =
-  (p: MP, obs: UsageObs, tr?: (key: string, since: number) => boolean) =>
+  (p: MP, obs: UsageObs, now: number, tr?: (key: string, since: number, now: number) => boolean) =>
   (raw: string, s: number, d = decodeKey(p, raw)) =>
-    Boolean(tr?.(rKey(p, raw), s) || (d?.bucket === 'all' && tr?.(hostKey(p, raw, d), s))) ||
-    roomReadingAt(obs, p, raw, s) !== undefined
+    Boolean(
+      tr?.(rKey(p, raw), s, now) || (d?.bucket === 'all' && tr?.(hostKey(p, raw, d), s, now))
+    ) || roomReadingAt(obs, p, raw, s, now) !== undefined
 export const accountCooldownStands = (
   u: number | undefined,
   fb: number | undefined,
   r: Reading,
   now: number,
   b?: string
-) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, b))
+) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now, b))
 export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
   return accountCooldownStands(cd, fb, r, now, decodeKey(p, k)?.bucket)
@@ -73,14 +77,26 @@ export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
 type ObsArg = UsageObs | ((provider: MP) => UsageObs)
-export const effectiveProviderCooldowns = (s: CS, p: P, obsArg: ObsArg, now: number) => {
+export const effectiveProviderCooldowns = (
+  s: CS,
+  p: P,
+  obsArg: ObsArg,
+  now: number,
+  onFallbackReading?: (reading: ProviderRateLimits, until: number) => void
+) => {
   const raw = s.accountCooldowns?.[p]
   if (!raw || (p !== 'claude' && p !== 'codex') || !hasActiveFallbackCooldown(s, p, now)) {
     return raw
   }
   const obs = typeof obsArg === 'function' ? obsArg(p) : obsArg
   return Object.fromEntries(
-    Object.entries(raw).filter(([k]) => cooldownHolds(s, p, k, hostReading(obs, p, k), now))
+    Object.entries(raw).filter(([k, until]) => {
+      const reading = hostReading(obs, p, k)
+      if (reading && until > now && s.accountFallbackCooldowns?.[p]?.[k] === until) {
+        onFallbackReading?.(reading, until)
+      }
+      return cooldownHolds(s, p, k, reading, now)
+    })
   )
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>
@@ -179,16 +195,18 @@ export const clearFallbackCooldownsAfterReadings = (
   s: CS,
   p: MP,
   obs: UsageObs,
+  now: number,
   onCleared?: (key: string, at: number) => void
 ) =>
   obs
     ? clearFallbackCooldownKeys(s, p, (k, start) => {
-        const [d, r] = [decodeKey(p, k), hostReading(obs, p, k)]
-        const ok = showsRoomAfter(r, start, d?.bucket)
+        const [d, raw] = [decodeKey(p, k), hostReading(obs, p, k)]
+        const cur = raw && withoutResetWindows(raw, now)
+        const ok = isRoomReadingAfter(cur, start, d?.bucket)
         if (ok && onCleared) {
-          onCleared(rKey(p, k), r!.updatedAt)
-          const all = d?.bucket !== 'all' && rlWin.rateLimitShowsRoom(r!)
-          return (all && onCleared(rKey(p, k, 'all'), r!.updatedAt), true)
+          onCleared(rKey(p, k), cur!.updatedAt)
+          const all = d?.bucket !== 'all' && rlWin.rateLimitShowsRoom(cur!)
+          return (all && onCleared(rKey(p, k, 'all'), cur!.updatedAt), true)
         }
         return Boolean(ok)
       })

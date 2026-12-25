@@ -1,6 +1,7 @@
 import type { MessagePortMain, UtilityProcess } from 'electron'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { BackendBootstrapSchema } from '../../shared/backend/backend-service-contract'
+import { resetDesktopCoreOwnerStoreForTests } from '../startup/desktop-core-owner-store'
 
 // Main hands its resolved WSL gate to a runtime backend, so a restarted backend never re-reads disk.
 vi.mock('electron', () => ({
@@ -24,6 +25,10 @@ vi.mock('../wsl/host-lifecycle/wsl-host-gate', () => ({
 }))
 
 import { captureBackendBootstrap, sendBackendBootstrap } from './backend-bootstrap'
+
+afterEach(() => {
+  resetDesktopCoreOwnerStoreForTests()
+})
 
 async function sentConfig(role: 'runtime' | 'usage') {
   const postMessage = vi.fn()

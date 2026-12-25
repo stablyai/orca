@@ -6,11 +6,9 @@ import {
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
 import { aiVaultSessionMessageCountKnown } from '../../../src/shared/ai-vault/session-display/cursor-acp-session-path'
-import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import type { Translate } from '../i18n/mobile-i18n'
 
-export type MobileAgentHistoryCard = {
-  id: string
+type MobileAgentHistoryCard = {
   agent: AiVaultSession['agent']
   agentLabel: string
   title: string
@@ -19,13 +17,8 @@ export type MobileAgentHistoryCard = {
   lastMessage: string
   /** Null when the host cannot count this conversation. */
   messageCount: number | null
-  timeAgo: string
+  updatedAtMs: number | null
   isCurrentWorktree: boolean
-}
-
-export type MobileAgentHistoryResumeActionState = {
-  disabled: boolean
-  loading: boolean
 }
 
 // No host id in session rows; current-worktree membership uses equal/descendant cwd prefix, matching desktop.
@@ -42,35 +35,18 @@ export function isSessionInActiveWorktree(
 export function buildMobileAgentHistoryCard(
   session: AiVaultSession & { forked?: true },
   activeWorktreePath: string | null,
-  now: number,
   t: Translate
 ): MobileAgentHistoryCard {
   const latestTurn = latestSessionConversationTurn(session)
   const updatedAtMs = Date.parse(session.updatedAt ?? session.modifiedAt)
   return {
-    id: session.id,
     agent: session.agent,
     agentLabel: aiVaultAgentLabel(session.agent),
     title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled session'),
     forked: session.forked === true,
     lastMessage: latestTurn?.text.trim() ?? '',
     messageCount: aiVaultSessionMessageCountKnown(session) ? session.messageCount : null,
-    timeAgo: Number.isFinite(updatedAtMs) ? formatTimeAgo(updatedAtMs, now, t) : '',
+    updatedAtMs: Number.isFinite(updatedAtMs) ? updatedAtMs : null,
     isCurrentWorktree: isSessionInActiveWorktree(session, activeWorktreePath)
   }
-}
-
-export function buildMobileAgentHistoryResumeActionState(
-  sessions: readonly Pick<AiVaultSession, 'id'>[],
-  resumingSessionId: string | null
-): ReadonlyMap<string, MobileAgentHistoryResumeActionState> {
-  return new Map(
-    sessions.map((session) => [
-      session.id,
-      {
-        disabled: resumingSessionId !== null,
-        loading: resumingSessionId === session.id
-      }
-    ])
-  )
 }

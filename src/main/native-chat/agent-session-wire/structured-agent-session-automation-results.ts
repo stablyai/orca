@@ -20,7 +20,7 @@ import {
   automationResultNoteOf,
   type AutomationResultNote
 } from '../../../shared/bots/bot-automation-result-note'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 
 type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
   reads: Pick<AgentSessionJournal['reads'], 'automationResultNotes'>

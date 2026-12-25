@@ -23,6 +23,7 @@ import type { ComposerModel } from '../composer-model'
 
 type QuickSubmitActionInput = Pick<
   ComposerModel,
+  | 'baseBranch'
   | 'effectiveLinkedPR'
   | 'executeQuickCreation'
   | 'fallbackCreatureName'
@@ -33,6 +34,8 @@ type QuickSubmitActionInput = Pick<
   | 'linkedWorkItem'
   | 'name'
   | 'onCreated'
+  | 'parentBranchPrefill'
+  | 'parentWorktreeId'
   | 'parsedLinkedIssueNumber'
   | 'repoId'
   | 'requiresExplicitSetupChoice'
@@ -56,6 +59,7 @@ type QuickSubmitActionInput = Pick<
 
 export function useQuickSubmitAction(input: QuickSubmitActionInput) {
   const {
+    baseBranch,
     effectiveLinkedPR,
     executeQuickCreation,
     fallbackCreatureName,
@@ -66,6 +70,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     linkedWorkItem,
     name,
     onCreated,
+    parentBranchPrefill,
+    parentWorktreeId,
     parsedLinkedIssueNumber,
     repoId,
     requiresExplicitSetupChoice,
@@ -223,6 +229,13 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
               : initialReviewSelection?.kind === 'gitlab-mr'
                 ? { initialGitLabWorkItem: initialReviewSelection.item }
                 : {}),
+            ...(parentBranchPrefill
+              ? {
+                  initialBaseBranch: baseBranch,
+                  initialBaseBranchStartPoint: 'parent-branch',
+                  initialParentWorktreeId: parentWorktreeId ?? undefined
+                }
+              : {}),
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
@@ -263,6 +276,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       }
     },
     [
+      baseBranch,
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
@@ -273,6 +287,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       linkedWorkItem,
       name,
       onCreated,
+      parentBranchPrefill,
+      parentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
       requiresExplicitSetupChoice,

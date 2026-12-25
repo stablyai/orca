@@ -54,7 +54,9 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     notice: AutomationActionNotice
     host: AutomationHostCatalogEntry | null
   } | null>(null)
-  const [editorNotice, setEditorNotice] = useState<AutomationActionNotice | null>(null)
+  const [editorNotice, setEditorNotice] = useState<
+    (AutomationActionNotice & { validationDraft?: AutomationDraft }) | null
+  >(null)
   const [editorNoticeHost, setEditorNoticeHost] = useState<AutomationHostCatalogEntry | null>(null)
   const [externalActionKey, setExternalActionKey] = useState<string | null>(null)
   const [rerunRunIdsInFlight, setRerunRunIdsInFlight] = useState<ReadonlySet<string>>(
@@ -178,7 +180,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setFailedAuthorityKeys,
     ownerAction,
     setOwnerAction,
-    editorNotice,
+    editorNotice:
+      editorNotice?.validationDraft && editorNotice.validationDraft !== draft ? null : editorNotice,
     setEditorNotice,
     editorNoticeHost,
     setEditorNoticeHost,

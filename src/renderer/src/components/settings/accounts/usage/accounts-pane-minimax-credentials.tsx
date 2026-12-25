@@ -81,7 +81,7 @@ function MiniMaxCookieHelpPopover({
     t('auto.components.settings.AccountsPane.bee4e63e1c', 'Reload the page.'),
     t(
       'auto.components.settings.AccountsPane.87f814af6f',
-      'Filter for remains and select the coding_plan/remains request.'
+      'Filter for remains and select the coding_plan/remains or token_plan/remains_percent request.'
     ),
     t(
       'auto.components.settings.AccountsPane.435df0ee51',
@@ -217,7 +217,10 @@ export function MiniMaxCredentials({
             disabled={miniMaxCredentialBusy || !cookieEditable}
             {...miniMaxCookieField.props}
             value={miniMaxCookieDraft}
-            onChange={(e) => setMiniMaxCookieDraft(e.target.value)}
+            onChange={(e) => {
+              credentials.cookieSaved.clear()
+              setMiniMaxCookieDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.AccountsPane.b8a4f21c3e',
               'Paste the Cookie header from DevTools'
@@ -253,6 +256,7 @@ export function MiniMaxCredentials({
           ) : null}
         </div>
         {miniMaxCookieField.hint}
+        {credentials.cookieSaved.statusRegion}
         {editable && !sessionCookieSupported ? (
           <p className="text-xs text-muted-foreground">
             {host.label === null
@@ -349,7 +353,10 @@ export function MiniMaxCredentials({
             disabled={apiKeyReplaceLocked}
             {...miniMaxApiKeyField.props}
             value={miniMaxApiKeyDraft}
-            onChange={(e) => setMiniMaxApiKeyDraft(e.target.value)}
+            onChange={(e) => {
+              credentials.apiKeySaved.clear()
+              setMiniMaxApiKeyDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.AccountsPane.4f2c8a7e1b',
               'Paste your MiniMax API key'
@@ -385,6 +392,7 @@ export function MiniMaxCredentials({
           ) : null}
         </div>
         {miniMaxApiKeyField.hint}
+        {credentials.apiKeySaved.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AccountsPane.apiKeyInstructions',

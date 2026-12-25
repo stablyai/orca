@@ -24,3 +24,64 @@ it('maps the job a refused check-run read already fetched without listing the ru
     ['api', 'repos/o/r/actions/jobs/120']
   ])
 })
+
+const jobUrl = 'https://github.com/o/r/actions/runs/9/job/120'
+
+function mockRerun(openedJobRunId: number): void {
+  const check = {
+    id: 120,
+    name: 'test',
+    status: 'completed',
+    conclusion: 'failure',
+    details_url: jobUrl,
+    output: { annotations_count: 0 }
+  }
+  vi.mocked(ghExecFileAsync).mockImplementation(async ([, path]) => {
+    const json = (data: unknown) => ({ stdout: JSON.stringify(data), stderr: '' })
+    if (path === 'repos/o/r/check-runs/120') {
+      return json(check)
+    }
+    if (path === 'repos/o/r/actions/runs/9/jobs?per_page=100') {
+      return json({
+        total_count: 1,
+        jobs: [{ id: 121, name: 'test', status: 'completed', conclusion: 'success' }]
+      })
+    }
+    if (path === 'repos/o/r/actions/jobs/120') {
+      return json({
+        id: 120,
+        run_id: openedJobRunId,
+        name: 'test',
+        status: 'completed',
+        conclusion: 'failure',
+        steps: [{ name: 'Compile', conclusion: 'failure' }]
+      })
+    }
+    throw new Error('HTTP 404: Not Found')
+  })
+}
+
+it('keeps the opened check and its steps together after a same-name rerun', async () => {
+  mockRerun(9)
+  const details = await getPRCheckDetails('/repo', {
+    checkRunId: 120,
+    workflowRunId: 9,
+    checkName: 'test'
+  })
+
+  expect(details).toMatchObject({
+    conclusion: 'failure',
+    jobs: [{ id: 120, steps: [{ name: 'Compile', conclusion: 'failure' }] }]
+  })
+})
+
+it('omits steps from another run when the check only supplies a job link', async () => {
+  mockRerun(10)
+  const details = await getPRCheckDetails('/repo', {
+    workflowRunId: 9,
+    checkName: 'test',
+    url: jobUrl
+  })
+
+  expect(details?.jobs).toEqual([])
+})

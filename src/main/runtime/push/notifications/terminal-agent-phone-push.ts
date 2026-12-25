@@ -25,6 +25,7 @@ import {
   type BotWorkspacePlace
 } from '../../../../shared/bots/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+import { agentPushTurnId } from '../mobile-push-delivery-policy'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
@@ -251,6 +252,7 @@ export class TerminalAgentPhonePush {
       paneKey,
       ...(notificationId ? { notificationId } : {}),
       ...(agentState ? { agentState } : {}),
+      ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

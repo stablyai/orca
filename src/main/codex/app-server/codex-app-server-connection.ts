@@ -4,12 +4,9 @@ import { spawnManagedProviderProcess } from '../../provider-process/managed-prov
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import {
-  buildCodexAppServerExitError,
-  codexAppServerExitFacts
-} from './codex-app-server-exit-error'
+import * as exits from './codex-app-server-exit-error'
 import { afterProviderOutputDrains } from '../../provider-process/provider-exit-output-drain'
-import { initializeCodexAppServerConnection } from './codex-app-server-handshake'
+import * as handshake from './codex-app-server-handshake'
 import { CodexAppServerHandshakeExitUnprovenError } from './codex-app-server-handshake-exit-proof'
 import {
   CodexAppServerTimeoutError,
@@ -19,10 +16,7 @@ import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-
 import { createCodexRecordReader } from './codex-agent-message-delta-merging'
 import { withProviderRequestTimeout } from '../../provider-process/provider-request-timeout'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
-import {
-  directProviderSpawnAdmission,
-  spawnWithProviderAdmission
-} from '../../provider-relay/provider-relay-route'
+import * as admission from '../../provider-relay/provider-relay-route'
 import type {
   CodexAppServerConnection,
   CodexAppServerRequestOptions,
@@ -54,13 +48,16 @@ async function connectCodexAppServer(
     ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
     : null
   const direct = () =>
-    spawnManagedProviderProcess(launch, {
-      spawnImpl,
-      site: 'codex-app-server-teardown'
-    })
-  const admit = directProviderSpawnAdmission()
+    spawnManagedProviderProcess(launch, { spawnImpl, site: 'codex-app-server-teardown' })
+  const admit = admission.directProviderSpawnAdmission()
   const managed =
-    relayed?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
+    relayed?.managed ??
+    (admit || launch.beforeSpawn
+      ? await admission.spawnWithProviderAdmission(admit, direct, launch.beforeSpawn)
+      : direct())
+  if (launch.beforeSpawn) {
+    delete launch.beforeSpawn
+  }
   const { child } = managed
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed
@@ -83,7 +80,7 @@ async function connectCodexAppServer(
   let terminalError: Error | null = null
 
   const buildExitError = (cause?: Error, protocolFailure?: boolean): Error =>
-    buildCodexAppServerExitError(managed, cause, protocolFailure)
+    exits.buildCodexAppServerExitError(managed, cause, protocolFailure)
 
   const dispatcher = createCodexAppServerRecordDispatcher({
     handlers,
@@ -114,7 +111,7 @@ async function connectCodexAppServer(
     withLostProviderOutcome(terminalError, child)
     if (managed.rootVerdict === 'exited' && closesInFlight === 0 && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError, codexAppServerExitFacts(managed, closing, endedBy))
+      handlers.onExit?.(terminalError, exits.codexAppServerExitFacts(managed, closing, endedBy))
     }
   }
 
@@ -157,7 +154,7 @@ async function connectCodexAppServer(
       return
     }
     // The kept agent was initialized by the app that started it.
-    if (keptInitialize !== null && method === 'initialized') {
+    if (handshake.observeCodexInitialized(method, keptInitialize, handlers.onInitialized)) {
       return
     }
     try {
@@ -239,7 +236,7 @@ async function connectCodexAppServer(
       .then((result) => {
         if (result.root === 'exited' && !exitReported) {
           exitReported = true
-          const exit = codexAppServerExitFacts(managed, closing, endedBy)
+          const exit = exits.codexAppServerExitFacts(managed, closing, endedBy)
           handlers.onExit?.(terminalError ?? buildExitError(), exit)
         }
         dispatcher.failPending(new Error('codex app-server connection closed'))
@@ -285,17 +282,20 @@ async function connectCodexAppServer(
 
   let handshaking = false
   try {
-    // A spawn that failed has no pid; its error is already recorded.
     await awaitProviderChildSpawn(child)
     if (child.pid !== undefined) {
       await handlers.onSpawned?.(child.pid)
+    } else if (process.platform === 'win32' && !child.ready) {
+      // Windows skips the POSIX supervisor. Node reports a raw spawn failure on nextTick.
+      await new Promise<void>((resolve) => process.nextTick(resolve))
+      throw terminalError ?? buildExitError()
     } else if (terminalError) {
       throw terminalError
     }
     if (initialize) {
       handshaking = true
       // Direct opens cannot expose the connection for cancellation until initialization finishes.
-      await initializeCodexAppServerConnection(connection, 15_000)
+      await handshake.initializeCodexAppServerConnection(connection, 15_000)
     }
   } catch (error) {
     if ((await close()) !== true) {
@@ -323,8 +323,8 @@ export function spawnCodexAppServerConnection(
 export function spawnRelayedCodexAppServerConnection(
   relayAs: CodexAppServerRelayAs
 ): typeof spawnCodexAppServerConnection {
-  return (launch, handlers = {}) =>
-    connectCodexAppServer(launch, handlers, spawnProcess, false, relayAs)
+  return (launch, handlers = {}, spawnImpl = spawnProcess) =>
+    connectCodexAppServer(launch, handlers, spawnImpl, false, relayAs)
 }
 
 export function openCodexAppServerConnection(

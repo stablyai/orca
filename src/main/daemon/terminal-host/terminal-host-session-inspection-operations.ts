@@ -1,6 +1,60 @@
 import type { Session } from '../sessions/session'
+import type { HostProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
+
+export function retiredIncarnationInspection(args: {
+  sessionId: string
+  foregroundOnly?: boolean
+  incarnationId: string
+  code: number
+  authorityGeneration: string
+  observationEpoch: number
+}): HostProcessInspection {
+  return {
+    foregroundProcess: null,
+    hasChildProcesses: args.foregroundOnly === true,
+    ...(args.foregroundOnly === true ? { childProcessEvidence: 'unverifiable' as const } : {}),
+    foregroundProcessEvidence: {
+      authorityGeneration: args.authorityGeneration,
+      observationEpoch: args.observationEpoch,
+      capturedAgeMs: 0,
+      ptyId: args.sessionId,
+      ptyIncarnationId: args.incarnationId,
+      verdict: 'exited',
+      reason: `pty_exit_${args.code}`
+    }
+  }
+}
+
+export async function observeForegroundOnlyInspection(args: {
+  sessionId: string
+  session: Session
+  currentSession?: () => Session | undefined
+  incarnationMatches: boolean
+  authorityGeneration: string
+  nextObservationEpoch: () => number
+}): Promise<HostProcessInspection> {
+  const requestedAt = Date.now()
+  const sample = args.incarnationMatches
+    ? await args.session.observeForeground()
+    : { verdict: 'unverifiable' as const, reason: 'incarnation_mismatch' }
+  const current =
+    args.session.isAlive && (!args.currentSession || args.currentSession() === args.session)
+  return {
+    foregroundProcess: current && sample.verdict === 'observed' ? sample.processName : null,
+    hasChildProcesses: true,
+    childProcessEvidence: 'unverifiable',
+    foregroundObservation: {
+      ptyId: args.sessionId,
+      ptyIncarnationId: args.session.incarnationId,
+      authorityGeneration: args.authorityGeneration,
+      observationEpoch: args.nextObservationEpoch(),
+      capturedAgeMs: Math.max(0, Date.now() - requestedAt),
+      ...(current ? sample : { verdict: 'unverifiable' as const, reason: 'session_changed' })
+    }
+  }
+}
 
 export async function confirmTerminalHostForegroundProcess(
   session: Session | undefined,

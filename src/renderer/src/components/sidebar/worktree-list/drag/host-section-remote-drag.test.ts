@@ -99,7 +99,8 @@ function mountHostSectionedDrag(args: {
     const runtime = useWorktreeDragRuntime({
       worktreeDragSessionRef: session.worktreeDragSessionRef,
       statusDropAnchorsRef: session.statusDropAnchorsRef,
-      onWorkspaceBoardDragPreviewCancel: () => {}
+      onWorkspaceBoardDragPreviewCancel: () => {},
+      setWorktreeLift: () => {}
     })
     const ctx = useWorktreeDropCommitContext({
       scrollRef,
@@ -117,6 +118,7 @@ function mountHostSectionedDrag(args: {
       ctx,
       session,
       runtime,
+      worktreeLift: null,
       scrollRef,
       markScrollMovement: () => {},
       selectedWorktreeIds: new Set(),

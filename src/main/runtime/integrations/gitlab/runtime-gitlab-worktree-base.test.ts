@@ -7,10 +7,10 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import * as compareBaseRefFetch from '../../../git/remotes/compare-base-ref-fetch'
 import * as gitlabKnownHostProbe from '../../../gitlab/projects/gitlab-known-host-probe'
 import * as gitlabProjectRefResolution from '../../../gitlab/projects/gitlab-project-ref-resolution'
-import { isAllowedPushTargetRemoteConflict } from '../reviews/selected-review-branch'
+import { isAllowedPushTargetRemoteConflict } from '../../../workspaces/creation/selected-review-branch'
 import { deriveExpectedGitLabProjectRef } from '../../../../shared/gitlab/gitlab-project-ref-provenance'
 import { WorktreeResolveMrBase } from '../../../../shared/rpc-contract/workspaces/worktree-params'
-import { resolveCreateBranchName } from '../../workspaces/creation/runtime-worktree-create-git'
+import { resolveCreateBranchName } from '../../../workspaces/creation/worktree-create-branch'
 import { resolveRuntimeGitLabWorktreeBase } from './runtime-gitlab-worktree-base'
 
 const tempDirs: string[] = []

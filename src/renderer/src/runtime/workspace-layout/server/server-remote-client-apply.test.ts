@@ -592,7 +592,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     expect(recordSpy.mock.calls[0]?.[1]).toBe(WS_LOCAL)
     expect(recordSpy.mock.calls[0]?.[2]).toMatchObject({ type: 'wake', recordOnly: true })
 
-    // S2: desktop pane-level hibernation (non-recordOnly) routes translated sleep record to the pure-client server
+    // Desktop pane-level hibernation (non-recordOnly) routes translated sleep record to the pure-client server
     // so the pane marks sleeping and resumes on wake; recordOnly sleep and store-mirroring wake stay skipped.
     recordSpy.mockClear()
     recordPaneSleepThroughLayoutOwner(state, WS_A, { [remotePaneKey]: remoteRecord })
@@ -621,7 +621,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     ).toBeNull()
   })
 
-  it('routes split-workspace group commands through desktop main for S6/S7 claim joining on layout.remoteClient.v1 servers (S4)', () => {
+  it('routes split-workspace group commands through desktop main for claim joining on layout.remoteClient.v1 servers', () => {
     registerRoute(ENV, {
       [WS_A]: {
         tabMap: { [WEB_TAB_1]: HOST_TAB_1 }
@@ -644,7 +644,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     })
 
     // Once WS_A has a group claim (tab window), pure-client split/move commands route via desktop main
-    // with desktop tab IDs so S6/S7 claim joining and quiesce run before forwarding to the server.
+    // with desktop tab IDs so claim joining and quiesce run before forwarding to the server.
     setWindowOwnershipSnapshot({
       claims: [
         {
@@ -712,7 +712,7 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
     }
   })
 
-  it('waits on the server stream position for S4 replies and releases holds after the bounded timeout (M1)', () => {
+  it('waits on the server stream position for group command replies and releases holds after the bounded timeout', () => {
     _resetLayoutFramePositionForTests()
     vi.useFakeTimers()
     try {

@@ -41,13 +41,16 @@ export async function nameBotGroupMemberChats(
     if (isCurrent && !isCurrent()) {
       return
     }
+    const record = host.deps.store.getConversation(sessionId)
+    const named = record?.conversationNameSource === 'user'
+    if (!record || (kept && named)) {
+      continue
+    }
     // The room as saved now, not as this pass was handed it: a later save's pass may have run.
     const found = botGroups.store.memberOf(sessionId)
     const title = found ? botGroupRoomTitle(found.group, found.threadId) : null
     const name = title ? normalizeAgentSessionConversationName(title) : null
-    const record = host.deps.store.getConversation(sessionId)
-    const named = record?.conversationNameSource === 'user'
-    if (!title || !name || !record || (named && (kept || record.conversationName === name))) {
+    if (!title || !name || (named && record.conversationName === name)) {
       continue
     }
     await host

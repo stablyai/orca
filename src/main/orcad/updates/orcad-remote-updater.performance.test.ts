@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { randomBytes } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
@@ -15,7 +16,7 @@ import { runtimeStoreInventoryCommand } from '../../managed-server/install/remot
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { streamAndHashDownload } from './orcad-release-stream'
 import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
-import { gcStandaloneOrcadSlots } from './orcad-remote-updater-staging'
+
 import { extractVerifiedOrcadTar } from './orcad-release-tar'
 
 const compressedReads: number[] = []

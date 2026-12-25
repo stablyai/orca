@@ -20,6 +20,7 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
 import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 
 export type RuntimeGitLabWorktreeBaseArgs = {
@@ -99,7 +100,7 @@ export async function resolveRuntimeGitLabWorktreeBase(
   requireRepoLocalGitRoute(repo)
   const localGitExecOptions = getLocalProjectGitExecOptions(deps.store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(deps.store, repo)
-  // Source Control's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+  // Source Control's push-target ensure asks unprompted; it must not start a stopped distro.
   return resolvePrStartPointUnlessWslStopped(
     { path: repo.path, wslDistro: localGitExecOptions.wslDistro },
     { wakeWslDistro: args.wakeWslDistro },
@@ -204,7 +205,7 @@ async function resolveGitLabMrBaseInRepo(
       gitOptions: localGitExecOptions
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isMissingRemoteRefGitError(error)) {
       const forkResult = await resolveRuntimeGitLabForkMrBase({
         repo,

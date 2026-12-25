@@ -8,7 +8,7 @@ import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { relativePathInsideRoot } from '../../shared/file-access/cross-platform-path'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { resolveWindowsCommand } from '../windows/windows-command-paths'
+import { resolveWindowsCommandAsync } from '../windows/windows-command-paths'
 import { ageGateRefusals, npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
 import {
   cleanupNpmRunLogs,
@@ -101,7 +101,7 @@ async function readNpmRuns(
   return { ran: names.length > 0, failures: [...failures.values()] }
 }
 
-function runNpm(
+async function runNpm(
   args: string[],
   env: Record<string, string>,
   timeoutMs: number,
@@ -110,7 +110,7 @@ function runNpm(
   return runProcess(
     {
       // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
-      program: resolveWindowsCommand('npm', env),
+      program: await resolveWindowsCommandAsync('npm', env),
       args,
       // Where the updater ran, so npm reads the same config.
       cwd: homedir(),

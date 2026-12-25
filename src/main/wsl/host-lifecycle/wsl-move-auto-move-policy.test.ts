@@ -15,6 +15,12 @@ import {
 } from './wsl-move-auto-move-policy'
 import { INSTALL_OUTSIDE_CODE_ROLLOUT, PACKAGED } from './wsl-move-auto-move-install.test-support'
 
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
 const INSTALL = INSTALL_OUTSIDE_CODE_ROLLOUT
 
 describe('this run’s Stage 2 switch', () => {

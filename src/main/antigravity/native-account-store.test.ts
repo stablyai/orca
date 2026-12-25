@@ -622,6 +622,30 @@ describe('protected Antigravity account snapshots', () => {
     expect(h.getNative()).toBe(unidentified)
   })
 
+  it('keeps a removed account removed when agy writes its login back after a restart, but saves a new sign-in', async () => {
+    const path = join(dir, 'vault')
+    const h = harness()
+    const start = () =>
+      new AntigravityAccountService(createEncryptedAntigravityAccountStore(path), h.backend)
+    const service = start()
+    const a = (await service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('b', 2))
+    const b = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(a)
+    await service.removeAccount(b)
+    h.setNative(refreshedWithoutIdToken(3, 'refresh-2', 'b@example.invalid'))
+
+    const restarted = start()
+    expect((await restarted.selectAccount(a)).accounts.map(({ id }) => id)).toEqual([a])
+    expect(h.getNative()).toBe(credential('a'))
+    expect(JSON.stringify(await createEncryptedAntigravityAccountStore(path).read())).not.toContain(
+      'refresh-2'
+    )
+
+    h.setNative(credential('b', 4))
+    expect((await restarted.selectAccount(a)).accounts).toMatchObject([{ id: a }, { subject: 'b' }])
+  })
+
   it('keeps an unnamed login when signing in over it, through a restart and a later named token', async () => {
     const unnamed = refreshedWithoutIdToken(1, 'refresh-1', null)
     const h = harness(unnamed)
@@ -645,7 +669,7 @@ describe('protected Antigravity account snapshots', () => {
     h.setNative(credential('a', 1))
     await restarted.listAccounts()
     expect(await store.read()).toMatchObject({
-      accounts: [{ id, subject: 'a', credentials: credential('a', 1) }]
+      accounts: [{ id, subject: 'a', credentials: credential('a', 1) }, { subject: 'b' }]
     })
   })
 
@@ -760,6 +784,7 @@ it('uses the Darwin async protection adapter without sync safeStorage calls and 
     decryptString: syncSpy,
     asyncProtection: {
       isProtectedAsync: async () => asyncProtected,
+      describeRefusal: () => 'keychain refused',
       sealAsync: async (plainText) =>
         stallSeal ?? Buffer.from(`async:${Buffer.from(plainText).toString('base64')}`),
       unsealAsync: async (cipher) => {

@@ -10,13 +10,10 @@ import {
   routeExecutionHostOf,
   type LastVisitedWorktreeOnHost
 } from '../row-presentation/host-list-highlight'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 // Bound history below the page-store frame cap; forgotten hosts never write again.
 const MAX_REMEMBERED_HOSTS = 16
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function visitOf(worktreeId: string, executionHost: string | undefined): LastVisitedWorktreeOnHost {
   const server = routeExecutionHostOf(executionHost)
@@ -96,6 +93,12 @@ export function withLastVisitedWorktree(
     value = serialize()
   }
   return value
+}
+
+/** The computer whose workspace was opened last, if any. */
+export async function lastVisitedHostId(): Promise<string | null> {
+  const raw = await readMirroredKeyOrStore(LAST_VISITED_WORKTREE_STORAGE_KEY).catch(() => null)
+  return readLastVisitedWorktreeRecord(raw)?.hostId ?? null
 }
 
 type Listener = (hostId: string, visited: LastVisitedWorktreeOnHost) => void

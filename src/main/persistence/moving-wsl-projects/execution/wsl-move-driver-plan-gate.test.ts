@@ -77,6 +77,7 @@ function relaunchedDeps(inFlightAutomationRunIds: string[] = []) {
             }
           ]
         : [],
+      chats: [],
       runningAutomationRunIds: [],
       activeDispatchIds: []
     })
@@ -110,6 +111,7 @@ describe("a planned move's terminal gate", () => {
         refreshTerminals: async () => true,
         gateInputs: async () => ({
           panes: [],
+          chats: [],
           runningAutomationRunIds: [],
           activeDispatchIds: []
         })

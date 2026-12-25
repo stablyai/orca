@@ -105,7 +105,7 @@ const EXPECTED_PATHS = Object.entries(EXPECTED_CHROME).flatMap(([namespace, keys
   keys.map((key) => `${ROOT}${namespace}.${key}`)
 )
 
-// Dropped during review, or kept protected by rule R1–R7 (trust status, behavior claims,
+// Dropped during review, or kept protected (trust status, behavior claims,
 // failures, lifecycle actions, provenance, version requirements, language escape).
 const BLOCKED = [
   'PluginInUseAction.use',

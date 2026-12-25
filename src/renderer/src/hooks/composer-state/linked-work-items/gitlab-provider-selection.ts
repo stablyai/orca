@@ -35,7 +35,6 @@ import {
   normalizeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { deriveExpectedGitLabProjectRef } from '../../../../../shared/gitlab/gitlab-project-ref-provenance'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildGitLabWorkspaceSource as toGitLabLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName

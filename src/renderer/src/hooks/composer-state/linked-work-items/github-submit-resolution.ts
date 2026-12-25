@@ -180,6 +180,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
                     repo
                   }),
                   intent,
+                  wakeWslDistro: true,
                   workItem: lookupGitHubWorkItemForSource,
                   workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
                 }).catch(() => null)
@@ -194,6 +195,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
               repoId: selectedRepo.id,
               sourceContext: selectedRepoGitHubSourceContext,
               intent,
+              wakeWslDistro: true,
               workItem: lookupGitHubWorkItemForSource,
               workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
             })

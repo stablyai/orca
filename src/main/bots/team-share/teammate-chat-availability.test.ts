@@ -8,7 +8,7 @@ import {
   setTeammateViewHost
 } from '../../ipc/runtime-environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   type AgentSessionAgentAvailability
@@ -61,7 +61,7 @@ it('streams the host’s chat agent availability to the owner’s teammate view'
   hostProbe(r)
   setTeammateViewHost({
     runtime: r.runtime,
-    dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   })
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
   const replies: unknown[] = []

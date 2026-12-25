@@ -1,6 +1,7 @@
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   cancelledRequestId,
   createHttpTransport,
@@ -247,7 +248,7 @@ export class HttpBridge {
   }
 
   private sendError(id: string | number, error: unknown): void {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     void this.stdio.send({ jsonrpc: '2.0', id, error: { code: -32000, message } }).catch(() => {})
   }
 

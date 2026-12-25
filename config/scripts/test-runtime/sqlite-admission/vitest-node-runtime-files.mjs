@@ -6,6 +6,7 @@ const NODE_RUNTIME_INCLUDE = [
   'config/oxlint-plugins/host-env-bootstrap-guard.test.mjs',
   // Counts Node filesystem calls through live ESM builtins, matching Electron main.
   'src/shared/agent-hook-listener/claude-session-continuation.performance.test.ts',
+  'src/main/codex/history/bridges/codex-session-bridge.performance.test.ts',
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.
@@ -68,8 +69,12 @@ const NODE_RUNTIME_INCLUDE = [
     ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
     : []),
   // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
+  // Bun's fs.watch reports a deleted watch root by plain path, not libuv's namespaced echo.
   ...(process.platform === 'win32'
-    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
+    ? [
+        'src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts',
+        'src/main/runtime/files/watch/windows-file-watch.win32.test.ts'
+      ]
     : [])
 ]
 

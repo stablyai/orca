@@ -54,3 +54,28 @@ it('keeps the failure verdict when jcode ends the session after an errored turn'
   expect(sessionEnd?.payload.state).toBe('done')
   expect(agentMainAgentVerdict(sessionEnd!.payload)).toBe('failure')
 })
+
+it('keeps interrupted when jcode ends the session after a cancelled turn', () => {
+  const state = createHookListenerState()
+  const stopped = jcodeHook(state, {
+    event: 'turn_end',
+    session_id: 'session_jc_1',
+    status: 'ok'
+  })!
+  admitLegacyAgentStatus(
+    state,
+    'main-status-update',
+    { ...stopped, payload: { ...stopped.payload, interrupted: true } },
+    { kind: 'current-producer', servingReadiness: { servingReady: true } }
+  )
+
+  const sessionEnd = jcodeHook(state, {
+    event: 'session_end',
+    session_id: 'session_jc_1',
+    source: 'close'
+  })
+
+  expect(sessionEnd?.payload.state).toBe('done')
+  expect(sessionEnd?.payload.interrupted).toBe(true)
+  expect(agentMainAgentVerdict(sessionEnd!.payload)).toBe('cancellation')
+})

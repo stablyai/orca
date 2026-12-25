@@ -8,6 +8,7 @@ import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-ma
 import { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type * as FsPromises from 'node:fs/promises'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const ENGLISH_PATH = resolve('src/renderer/src/i18n/locales/en.json')
 
@@ -40,17 +41,13 @@ class AcceptingVerifier extends PluginContentVerifier {
 
 const acceptingVerifier = new AcceptingVerifier()
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function leafPaths(node: Record<string, unknown>, prefix = ''): [string, string][] {
   return Object.entries(node).flatMap(([key, value]): [string, string][] => {
     const path = prefix ? `${prefix}.${key}` : key
     if (typeof value === 'string') {
       return [[path, value]]
     }
-    return isRecord(value) ? leafPaths(value, path) : []
+    return isPlainRecord(value) ? leafPaths(value, path) : []
   })
 }
 
@@ -61,7 +58,7 @@ function tree(entries: [string, string][]): Record<string, unknown> {
     let node = root
     for (const key of keys.slice(0, -1)) {
       const child = node[key]
-      if (isRecord(child)) {
+      if (isPlainRecord(child)) {
         node = child
       } else {
         const created: Record<string, unknown> = {}

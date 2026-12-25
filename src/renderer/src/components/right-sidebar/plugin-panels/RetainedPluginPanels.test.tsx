@@ -281,7 +281,7 @@ describe('RetainedPluginPanels', () => {
     })
     // `send` reaches no page here, so the first ping goes unanswered and the panel is suspended.
     await act(async () => {
-      vi.advanceTimersByTime(PANEL_WATCHDOG_PONG_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(PANEL_WATCHDOG_PONG_TIMEOUT_MS + 1)
     })
     expect(container.textContent).toContain('stopped responding')
     vi.useRealTimers()
