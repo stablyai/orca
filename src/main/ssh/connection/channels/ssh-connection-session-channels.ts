@@ -11,7 +11,7 @@ import {
   spawnSystemSshCommand,
   type SystemSshCommandOptions
 } from '../../system-transport/system-ssh-command'
-import { wrapRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
+import { prepareRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
 import { openSshSessionChannelWithRetry, waitForSshChannelOpen } from './ssh-channel-open'
 import { tagSftpHandshakeCorruption } from '../../file-transfer/sftp/sftp-handshake-corruption'
 import { trackSshConnectionChannelLifetime } from './ssh-connection-channel-lifetime'
@@ -29,7 +29,7 @@ export type SshSessionChannelHost = {
   systemCommandChannels: Set<ClientChannel>
 }
 
-/** closeStdin and env apply to system SSH only; ssh2 channels exit without stdin EOF. */
+/** env applies to system SSH only; on ssh2, closeStdin matters only with commandOverStdin. */
 export type SshExecChannelOptions = SshExecOptions &
   Pick<SystemSshCommandOptions, 'closeStdin' | 'env'>
 
@@ -69,21 +69,22 @@ export async function openSshExecChannel(
   if (!client) {
     throw new Error('Not connected')
   }
-  const remoteCommand =
-    options?.wrapCommand === false
-      ? cmd
-      : wrapRemoteCommandForPosixShell(cmd, { compress: options?.compressCommand === true })
-  return openSshSessionChannelWithRetry(() => {
+  const prepared = prepareRemoteCommandForPosixShell(cmd, options)
+  const channel = await openSshSessionChannelWithRetry(() => {
     assertNotDisposed(host)
-    return waitForSshChannelOpen(
+    return waitForSshChannelOpen<ClientChannel>(
       'SSH exec channel timed out',
-      (callback) => client.exec(remoteCommand, callback),
+      (callback) => client.exec(prepared.remoteCommand, callback),
       (channel) => channel.close(),
       options?.signal,
       true,
       reportUnhandledChannelError(host, 'exec')
     )
   }, options?.signal)
+  if (prepared.stdinPayload !== undefined) {
+    channel.end(prepared.stdinPayload)
+  }
+  return channel
 }
 
 /** Interactive login shell over a session channel with pty-req; ssh2 transport only. */

@@ -13,6 +13,7 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS } from '../../messages/events/native-chat-timeline-row'
 import {
   diffNativeChatTaskLists,
   nativeChatCompletedTaskCount,
@@ -167,7 +168,7 @@ export function NativeChatTaskList({
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="group flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="group group/timeline-row flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <ListChecks aria-hidden className="size-4 shrink-0" />
               <span className="flex-1 font-medium">
@@ -181,7 +182,10 @@ export function NativeChatTaskList({
               </span>
               <ChevronRight
                 aria-hidden
-                className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+                className={cn(
+                  'size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none',
+                  NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
+                )}
               />
             </button>
           </CollapsibleTrigger>

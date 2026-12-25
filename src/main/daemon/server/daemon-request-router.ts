@@ -9,7 +9,10 @@ import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-cl
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyOtherOwnerFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import type { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -190,6 +193,9 @@ export class DaemonRequestRouter {
       case 'reportFocusLost':
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
+        if (request.type === 'reportFocusLost') {
+          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+        }
         return {}
       case 'listSessions': {
         const ids = request.payload?.sessionIds
@@ -236,6 +242,9 @@ export class DaemonRequestRouter {
         this.options.attachments.recordInput(sessionId)
       }
       await this.options.host.write(sessionId, data, claimFocus)
+      if (data.includes('\x1b[O')) {
+        notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
+      }
     } catch (error) {
       if (data) {
         this.options.attachments.clearInput(sessionId)

@@ -9,7 +9,7 @@ import {
 import { shutdownSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
 import { WatcherProcessSupervisor } from '../../ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor'
 import { awaitRustSidecarProbe } from '../../ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch'
-import { isWatcherProcessFailure } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { resolveWatcherProcessEntryPath } from '../../ipc/filesystem/watcher-process/parcel-watcher-entry-path'
 import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
 import {

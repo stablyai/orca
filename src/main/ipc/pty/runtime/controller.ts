@@ -4,7 +4,7 @@ import {
   getLocalPtyProvider,
   getProviderForPty,
   hasPtyProviderForInspection
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,
@@ -170,9 +170,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
         /* best effort: an older daemon rejects the request */
       }
     },
-    prepareInput: async (ptyId) => {
-      await getProviderForPty(ptyId).prepareInput?.(ptyId)
-    },
+    prepareInput: (ptyId) => getProviderForPty(ptyId).prepareInput?.(ptyId),
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
     awaitLocalPtyProviderStartup: async () => {

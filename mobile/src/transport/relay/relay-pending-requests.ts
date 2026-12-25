@@ -52,7 +52,13 @@ export class RelayPendingRequests {
     }
     for (const request of this.pending.values()) {
       clearTimeout(request.timer)
-      request.reject(request.written ? markRpcDeliveryUnknown(new Error(error.message)) : error)
+      const unknown = markRpcDeliveryUnknown(new Error(error.message))
+      if (request.written) {
+        request.reject(unknown)
+      } else {
+        // A synchronous close can precede the send verdict. Let a definite refusal reject first.
+        queueMicrotask(() => request.reject(unknown))
+      }
     }
     this.pending.clear()
   }

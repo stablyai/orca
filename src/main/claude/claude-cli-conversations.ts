@@ -37,6 +37,21 @@ export const CLAUDE_CLI_CONVERSATIONS: StructuredAgentCliConversations = {
   sessionHistory: CLAUDE_SESSION_HISTORY
 }
 
+// Includes short clusters that hide -w or a resume value, but not a lone -r.
+const LEAVES_DIRECTORY_OPTION = /^(?:--(?:worktree|from-pr|teleport|tmux)(?:=|$)|-(?!-|r$).*[rw])/s
+
+// These name or continue a conversation; --bg copies one without showing the picker.
+const SKIPS_PICKER_OPTION = /^(?:--resume=|--(?:session-id|bg|background)(?:=|$)|-(?!-).*c)/s
+
+function opensClaudeResumePicker(options: readonly string[]): boolean {
+  return options.every((token, index) => {
+    if (token === '--resume' || token === '-r') {
+      return options[index + 1]?.startsWith('-') ?? true
+    }
+    return !LEAVES_DIRECTORY_OPTION.test(token) && !SKIPS_PICKER_OPTION.test(token)
+  })
+}
+
 export function parseClaudeResumeArgs(
   args: readonly string[]
 ): StructuredAgentResumeInvocation | null {
@@ -58,9 +73,22 @@ export function parseClaudeResumeArgs(
       markers: ['--session-id']
     })
   }
-  // --continue/-c take no ID; a following token is a prompt.
-  return resumeInvocationFromOptions(folded, {
-    targetless: ['--continue', '-c'],
+  const hasContinue = folded.includes('--continue') || folded.includes('-c')
+  const marker = resumeInvocationFromOptions(folded, {
+    targetless: [],
     markers: ['--resume', '-r', '--session-id']
   })
+  // Combining --continue with another resume flag or --worktree cannot stay provably scoped to cwd.
+  if (marker) {
+    if (hasContinue) {
+      return { target: null }
+    }
+    return opensClaudeResumePicker(folded) ? { target: null, opensPicker: true } : marker
+  }
+  if (hasContinue) {
+    return folded.some((token) => LEAVES_DIRECTORY_OPTION.test(token))
+      ? { target: null }
+      : { target: null, scope: 'cwd' }
+  }
+  return null
 }

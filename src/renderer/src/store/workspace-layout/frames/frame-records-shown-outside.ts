@@ -208,3 +208,17 @@ export function shownEditorEntityOutside(
     return result
   }
 }
+
+/** Editor entity ids shown in the framed workspaces `keys`. */
+export function shownEditorEntities(
+  unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>,
+  keys: readonly string[]
+): Set<string> {
+  return new Set(
+    keys.flatMap((key) =>
+      (unifiedTabsByWorktree[key] ?? []).flatMap((tab) =>
+        isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
+      )
+    )
+  )
+}

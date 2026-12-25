@@ -5,7 +5,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { tabListOfPty } from '../../runtime/session-tabs/person/person-workspace-target'
 import { runtimeBotChats } from '../bot-chat-session'
-import { showBotSessionTab } from '../bot-session-tab-show'
+import { showBotSessionTab } from '../chats/bot-session-tab-show'
 import { teammateTabListKey, type TabTeammate } from './teammate-rules'
 
 // One in-flight open per list and share; dropped only once it settles, so retries join it instead of
@@ -42,7 +42,7 @@ export function teammateHomeFirst(
     worktreeId: folderWorkspaceKey(agent.folderWorkspaceId),
     holder: teammateTabListKey(teammate)
   })
-  if (runtime.teammateListHeldTabs(list)) {
+  if (runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
     return Promise.resolve()
   }
   const share = agent.shares?.find(
@@ -58,7 +58,7 @@ export function teammateHomeFirst(
       .then(() =>
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
           // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-          if (!runtime.teammateListHeldTabs(list)) {
+          if (!runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
             await showBotSessionTab(runtime, agent, sessionId)
           }
         })

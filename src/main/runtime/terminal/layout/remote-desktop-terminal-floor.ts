@@ -94,18 +94,10 @@ export class RemoteDesktopTerminalFloor {
     this.orphanedOwnerClientIds.delete(ptyId)
   }
 
-  async applyLayout(ptyId: string, takeBack = false): Promise<boolean> {
-    if (
-      this.dependencies.isMobileDriven(ptyId) ||
-      (!takeBack && this.dependencies.isPhoneFitHeld(ptyId))
-    ) {
-      return true
-    }
+  getDesktopWidthTarget(ptyId: string): LayoutTarget {
     const owner = this.owners.get(ptyId)
     const target = owner ? (this.viewers.get(ptyId)?.get(owner) ?? null) : null
-    const reclaimingHost = !target
-    const viewerRevision = this.viewerRevisions.get(ptyId) ?? 0
-    const layoutTarget: LayoutTarget = target
+    return target
       ? {
           kind: 'remote-desktop',
           cols: target.cols,
@@ -113,6 +105,18 @@ export class RemoteDesktopTerminalFloor {
           ownerSubscriptionKey: owner!
         }
       : { kind: 'desktop', ...this.resolveHostReclaimTarget(ptyId) }
+  }
+
+  async applyLayout(ptyId: string, takeBack = false): Promise<boolean> {
+    if (
+      this.dependencies.isMobileDriven(ptyId) ||
+      (!takeBack && this.dependencies.isPhoneFitHeld(ptyId))
+    ) {
+      return true
+    }
+    const layoutTarget = this.getDesktopWidthTarget(ptyId)
+    const reclaimingHost = layoutTarget.kind === 'desktop'
+    const viewerRevision = this.viewerRevisions.get(ptyId) ?? 0
     const result = await this.dependencies.applyLayout(ptyId, layoutTarget)
     // Retain true host geometry after failed or superseded reclaim.
     if (
@@ -169,24 +173,6 @@ export class RemoteDesktopTerminalFloor {
       return this.applyLayout(ptyId, takeBack)
     }
     return true
-  }
-
-  claimViewer(ptyId: string, subscriptionKey: string): Promise<boolean> {
-    const viewer = this.viewers.get(ptyId)?.get(subscriptionKey)
-    if (!viewer) {
-      return Promise.resolve(false)
-    }
-    if (this.owners.get(ptyId) === subscriptionKey) {
-      const size = this.dependencies.getTerminalSize(ptyId)
-      return size?.cols === viewer.cols && size.rows === viewer.rows
-        ? Promise.resolve(true)
-        : this.applyLayout(ptyId, true)
-    }
-    this.ensureHostReclaimTarget(ptyId)
-    viewer.activity = ++this.activity
-    this.setOwner(ptyId, subscriptionKey)
-    this.bumpRevision(ptyId)
-    return this.applyLayout(ptyId, true)
   }
 
   claimHost(ptyId: string, cols: number, rows: number): Promise<boolean> {

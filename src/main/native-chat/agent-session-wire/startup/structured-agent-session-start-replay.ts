@@ -87,10 +87,15 @@ export function structuredAgentSessionStartReplay(
         })
         pending = undefined
       }
-      if (typeof result === 'object' && !result.ok && result.replayOnce !== undefined) {
-        if (!result.retry && !result.aborted && !result.expired) {
-          log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
-        }
+      if (
+        typeof result === 'object' &&
+        !result.ok &&
+        result.replayOnce !== undefined &&
+        !result.retry &&
+        !result.aborted &&
+        !result.expired
+      ) {
+        log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
       }
       return result
     },
@@ -106,11 +111,11 @@ export function structuredAgentSessionStartReplay(
     refuse: (result: FailedStart, why: 'pastCeiling'): FailedStart | undefined =>
       pending !== undefined ? refuse(result, pending.key, why) : undefined,
     /** Spends the allowance and returns nothing when the start may replay; else how it ends. */
-    admission(
+    async admission(
       result: FailedStart,
       number: number,
       children: readonly StructuredAgentSessionStartFlightChild[]
-    ): FailedStart | undefined {
+    ): Promise<FailedStart | undefined> {
       const key = result.replayOnce
       if (key === undefined) {
         return { ...result, retry: false }
@@ -133,7 +138,19 @@ export function structuredAgentSessionStartReplay(
         result.replayAccount ??
         children.find((child) => child.generation === result.startKey)?.accountHome
       if (key === 'codex-relay-no-spawn') {
-        if (!launched || !replayAccountIdentityCurrent(launched, true)) {
+        const session = context.sessions.get(sessionId)
+        if (!launched || !session) {
+          return refuse(result, key, 'accountChanged')
+        }
+        const identity = await withinBudget(
+          replayAccountIdentityCurrent(launched, true),
+          start.remainingMs,
+          start.signal
+        )
+        if (identity === 'outOfBudget') {
+          return refuse(result, key, 'pastCeiling')
+        }
+        if (!identity.value || context.sessions.get(sessionId) !== session) {
           return refuse(result, key, 'accountChanged')
         }
         launched = pinSendReplayAccount(context, sessionId, startedFor!, launched)
@@ -158,8 +175,18 @@ export function structuredAgentSessionStartReplay(
         return refuse(result, replay.key, 'pastCeiling')
       }
       const { launched } = replay
-      if (launched && !replayAccountIdentityCurrent(launched)) {
-        return refuse(result, replay.key, 'accountChanged')
+      if (launched) {
+        const identity = await withinBudget(
+          replayAccountIdentityCurrent(launched),
+          start.remainingMs,
+          start.signal
+        )
+        if (identity === 'outOfBudget') {
+          return refuse(result, replay.key, 'pastCeiling')
+        }
+        if (!identity.value) {
+          return refuse(result, replay.key, 'accountChanged')
+        }
       }
       const record = context.deps.store.getRecord(sessionId)
       const read = context.deps.launchAccountHome
@@ -174,10 +201,18 @@ export function structuredAgentSessionStartReplay(
       if (current === 'outOfBudget') {
         return refuse(result, replay.key, 'pastCeiling')
       }
-      return !replayAccountIdentityCurrent(launched) ||
-        (current.value !== null && !agentSessionAccountHomesEqual(current.value, launched))
-        ? refuse(result, replay.key, 'accountChanged')
-        : undefined
+      if (current.value !== null && !agentSessionAccountHomesEqual(current.value, launched)) {
+        return refuse(result, replay.key, 'accountChanged')
+      }
+      const stillCurrent = await withinBudget(
+        replayAccountIdentityCurrent(launched),
+        start.remainingMs,
+        start.signal
+      )
+      if (stillCurrent === 'outOfBudget') {
+        return refuse(result, replay.key, 'pastCeiling')
+      }
+      return !stillCurrent.value ? refuse(result, replay.key, 'accountChanged') : undefined
     }
   }
 }

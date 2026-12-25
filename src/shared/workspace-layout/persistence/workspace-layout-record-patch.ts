@@ -4,6 +4,7 @@ import type { WorkspaceSessionState } from '../../workspace-session/workspace-se
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
 import { sameJson } from './workspace-layout-load-report'
+import { isPlainRecord } from '../../validation/plain-record'
 
 type Json = Record<string, unknown>
 
@@ -90,7 +91,9 @@ function patchRecords(
       )
     } else {
       const keys =
-        isRecord(beforeField) && isRecord(afterField) ? changedKeys(beforeField, afterField) : null
+        isPlainRecord(beforeField) && isPlainRecord(afterField)
+          ? changedKeys(beforeField, afterField)
+          : null
       touched?.set(field, keys && new Set(keys))
       patched[field] = patchValue(
         storedFields[field],
@@ -216,14 +219,14 @@ function patchValue(
   // A record the stored partition lacks is written whole; a missing map is patched key by key.
   if (
     depth === 0 ||
-    !isRecord(before) ||
-    !isRecord(after) ||
-    (!isRecord(stored) && depth !== MAP_RECORD_DEPTH)
+    !isPlainRecord(before) ||
+    !isPlainRecord(after) ||
+    (!isPlainRecord(stored) && depth !== MAP_RECORD_DEPTH)
   ) {
     return after
   }
   const diffKeys = keys ?? changedKeys(before, after)
-  if (diffKeys.length === 0 && isRecord(stored)) {
+  if (diffKeys.length === 0 && isPlainRecord(stored)) {
     return stored
   }
   const base = asJson(stored)
@@ -262,16 +265,12 @@ function changedKeys(before: Json, after: Json): string[] {
   return changed
 }
 
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function asJson(value: unknown): Json {
-  return isRecord(value) ? value : {}
+  return isPlainRecord(value) ? value : {}
 }
 
 function asList(value: unknown): Json[] {
-  return Array.isArray(value) ? value.filter(isRecord) : []
+  return Array.isArray(value) ? value.filter(isPlainRecord) : []
 }
 
 function toJson(session: WorkspaceSessionState): Json {

@@ -1,5 +1,5 @@
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/resume-invocations'
 import { admitResumeSpawn } from '../../../../ipc/pty/host-env/saved-resume-admission'
 import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
 import { notShared, defineMethod } from '../../core'
@@ -15,14 +15,14 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     ...notShared('workspace'),
     params: AgentTeamsTmuxCompat,
     handler: async (params, { runtime, signal }) => ({
-      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
+      tmux: await runtime.claudeTeamLeads.handleTmuxCompat(params, signal)
     })
   }),
   defineMethod({
     name: 'agentTeams.prepareLaunch',
     ...notShared('workspace'),
     params: AgentTeamsPrepareLaunch,
-    handler: async ({ paneKey, env, argv, prepareAuth }, { runtime }) => {
+    handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
       const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN
@@ -58,10 +58,14 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
               : 'agent_session_conflict'
           )
         }
-        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined)
+        // Local CLI spawns `claude` directly in its own process.cwd(); non-local callers fail closed.
+        const trustedCwd = caller?.kind === 'local-cli' ? cwd : undefined
+        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined, () =>
+          runtime.resolveTerminalResumeScopeByPtyId?.(ptyId, trustedCwd)
+        )
       }
       return {
-        launch: await runtime.prepareClaudeAgentTeamsLeader({
+        launch: await runtime.claudeTeamLeads.prepareLeader({
           paneKey,
           baseEnv: env,
           prepareAuth,

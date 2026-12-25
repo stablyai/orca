@@ -46,10 +46,7 @@ export type HostRemoveDialogProps = {
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
   /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
   onCloseAutoFocus?: (event: Event) => void
-  /**
-   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
-   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
-   */
+  /** False hides "Also remove these workspaces" for callers with a potentially stale host view. */
   allowWorkspaceCleanup?: boolean
 }
 
@@ -190,7 +187,8 @@ function HostRemoveDialogBody({
                   'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
                   'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
                   { count: result.failedIds.length }
-                )
+                ),
+                { description: result.cleanupError }
               )
               return
             }
@@ -280,12 +278,14 @@ function HostRemoveDialogBody({
               advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
             )}
             aria-hidden={!advancedOpen}
+            inert={!advancedOpen}
           >
             <div className="min-h-0">
               <div className="flex items-start gap-3 px-1 pt-1">
                 <button
                   type="button"
                   role="switch"
+                  aria-label={deleteOptionLabel}
                   aria-checked={deleteWorkspaces}
                   onClick={() => setDeleteWorkspaces((v) => !v)}
                   className="group mt-0.5 flex shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
