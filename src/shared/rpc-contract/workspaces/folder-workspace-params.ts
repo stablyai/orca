@@ -69,6 +69,8 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
       ...FolderWorkspaceHookCreateShape,
       projectGroupId: requiredString('Missing project group id'),
       name: OptionalString,
+      clientMutationId: z.string().min(1).max(128).optional(),
+      clientMutationReplayOnly: z.boolean().optional(),
       folderPath: OptionalString.nullable().optional(),
       connectionId: OptionalString.nullable().optional(),
       linkedTask: FolderWorkspaceLinkedTask.optional(),
@@ -80,6 +82,14 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
     })
     .superRefine(assertLinkedTaskSourceContextMatch)
     .superRefine(assertFolderWorkspaceStartup)
+    .superRefine((params, ctx) => {
+      if (params.clientMutationReplayOnly === true && !params.clientMutationId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'clientMutationReplayOnly requires clientMutationId'
+        })
+      }
+    })
 )
 
 // Hosts advertising the unique-id mutation capability refuse a shared folder id when this is set.

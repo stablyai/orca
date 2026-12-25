@@ -282,6 +282,13 @@ export abstract class OrcaRuntimeWithTerminalCreation extends OrcaRuntimeWithRes
     return this.worktreeCreateIdempotency.run(options, run)
   }
 
+  dedupeFolderWorkspaceCreate<T>(
+    options: WorktreeCreateDedupeOptions,
+    run: () => Promise<T>
+  ): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run)
+  }
+
   movePaneLaunchFacts(from: string, to: string, ptyId: string | null): void {
     this.paneStarts.moveLaunchFacts(from, to, ptyId)
   }
