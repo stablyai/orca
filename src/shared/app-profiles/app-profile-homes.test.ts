@@ -124,7 +124,7 @@ describe('app profile homes', () => {
       await import('../../main/ai-vault/discovery/session-scanner-roots')
     const { AI_VAULT_AGENT_SOURCES, defaultCodexHomeDir } =
       await import('../../main/ai-vault/discovery/session-scanner-agent-sources')
-    const { getClaudePluginMetadataPaths } =
+    const { getClaudePluginMetadataPaths, resolveClaudeConfigDir } =
       await import('../../main/skills/discovery/claude-plugin-skill-sources')
     const { buildSkillDiscoverySources } =
       await import('../../main/skills/discovery/skill-discovery-sources')
@@ -143,7 +143,8 @@ describe('app profile homes', () => {
       ...claudeProjectsHostDirs(),
       codexHomeSessionsDir(),
       defaultCodexHomeDir(),
-      getClaudePluginMetadataPaths(homedir(), '/repo').installedPlugins,
+      getClaudePluginMetadataPaths(resolveClaudeConfigDir(homedir(), installRoots.claude))
+        .installedPlugins,
       ...(['copilot', 'kiro', 'cline', 'codebuddy', 'openclaw', 'gemini'] as const).map(
         (agent) => AI_VAULT_AGENT_SOURCES[agent]!.rootDirs({}, [])[0]
       ),
@@ -167,14 +168,14 @@ describe('app profile homes', () => {
   it("read only the profile's Claude config, OpenClaw sessions and Codex lock", async () => {
     const { AI_VAULT_AGENT_SOURCES } =
       await import('../../main/ai-vault/discovery/session-scanner-agent-sources')
-    const { readClaudeInheritedTools } = await import('../../main/bots/bot-tools-claude')
+    const { readClaudeOwnerTools } = await import('../../main/bots/tools/bot-tools-claude')
     const { readClaudeDiffPanelPreference } =
       await import('../../main/claude/configuration/claude-diff-panel-auto-open')
     const { resolveCodexHomeProcessLockKeyForSpawnEnv: lockKey } =
       await import('../../main/codex-cli/codex-home-process-lock')
     const read = async (): Promise<unknown> => ({
       openclaw: AI_VAULT_AGENT_SOURCES.openclaw!.rootDirs({}, []),
-      tools: await readClaudeInheritedTools(null),
+      tools: (await readClaudeOwnerTools(null)).inherited,
       diffPanel: await readClaudeDiffPanelPreference({ configDirEnv: undefined })
     })
     const claude = join(work, 'orca-home', 'agents', 'claude')

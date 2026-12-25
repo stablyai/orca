@@ -1,5 +1,5 @@
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { StructuredAgentSessionObservedWork } from './structured-agent-session-observed-work'
 
 export { StructuredAgentSessionObservedWork as StructuredAgentSessionCurrentWork }

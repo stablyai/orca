@@ -5,7 +5,6 @@ import {
   createInheritedOrcaIdentityDropBanner,
   HOST_ENTRY_FILE_NAMES
 } from './inherited-orca-identity-banner'
-import { createLayoutOwnerBanner } from './layout-owner-banner'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { createAppProfileHomesBanner } from './app-profile-homes-banner'
 
@@ -15,7 +14,7 @@ export function createMainEntryPostBanner(
   startupDiagnosticsBanner: (chunkName: string) => string
 ): string {
   const identityDrop = HOST_ENTRY_FILE_NAMES.has(chunk.fileName)
-    ? createInheritedOrcaIdentityDropBanner()
+    ? createInheritedOrcaIdentityDropBanner(chunk.fileName)
     : ''
   if (chunk.fileName !== 'index.js') {
     return identityDrop
@@ -28,7 +27,6 @@ export function createMainEntryPostBanner(
   return (
     identityDrop +
     createAppProfileHomesBanner() +
-    createLayoutOwnerBanner() +
     createBootstrapFatalExitBanner() +
     startupDiagnosticsBanner(chunk.fileName)
   )

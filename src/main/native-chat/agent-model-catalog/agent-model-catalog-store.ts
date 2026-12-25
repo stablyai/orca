@@ -3,19 +3,23 @@ import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-di
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
   evictAgentModelCatalogEntries,
-  invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogConfiguredDefault,
-  recordAgentModelCatalogProbeFailure,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
-  agentModelCatalogLaunchAgents,
-  agentModelCatalogEntryIsStale
+  agentModelCatalogLaunchAgents
 } from './agent-model-catalog-entry-lifetime'
+import {
+  agentModelCatalogEntryIsStale,
+  agentModelCatalogEntryIsVerified,
+  claudePartialAttemptHeld,
+  invalidateAgentModelCatalogVerification,
+  recordAgentModelCatalogListingFailure,
+  recordAgentModelCatalogProbeFailure
+} from './agent-model-catalog-verification'
 import {
   AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
   hydratePersistedAgentModelCatalogEntries
 } from './agent-model-catalog-hydration'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 export type { AgentModelCatalogProbe } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type {
@@ -63,7 +67,7 @@ export type { AgentModelCatalogSessionAccess } from './agent-model-catalog-liste
 
 export class AgentModelCatalogStore {
   private readonly entries = new Map<string, AgentModelCatalogEntry>()
-  private readonly failures: AgentModelCatalogFailures
+  readonly failures: AgentModelCatalogFailures
   private readonly refreshes = new Map<string, InFlightListing>()
   private readonly listingWaiters = new AgentModelCatalogListingWaiters(
     (fingerprint) => this.get(fingerprint),
@@ -173,6 +177,12 @@ export class AgentModelCatalogStore {
         retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
       }
     }
+    // The next Claude check may be another account's, so it replaces these lists even signed out.
+    for (const entry of agent === 'claude' ? this.entries.values() : []) {
+      if (entry.agent === agent) {
+        invalidateAgentModelCatalogVerification(this.lifetimeState(), entry.fingerprint)
+      }
+    }
   }
 
   expireLaunchScopes(affected: (agent: string) => boolean = () => true): void {
@@ -238,6 +248,7 @@ export class AgentModelCatalogStore {
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
+    partialAttempts: this.partialAttempts,
     failures: this.failures,
     efforts: this.efforts,
     now: this.now,
@@ -280,13 +291,9 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
-      failed: (error) => {
-        if (this.entries.has(fingerprint)) {
-          this.dueEntries.add(fingerprint)
-        }
-        this.partialAttempts.delete(fingerprint)
-        this.probeFailed(fingerprint, agent, error)
-      },
+      hydrateStamp: (stamp) => this.inputs.hydrateStamp(fingerprint, stamp),
+      failed: (error) =>
+        recordAgentModelCatalogListingFailure(this.lifetimeState(), fingerprint, agent, error),
       writeSuccess: (...args) => this.writeSuccess(...args)
     })
   }
@@ -306,13 +313,8 @@ export class AgentModelCatalogStore {
   }
 
   verified(entry: AgentModelCatalogEntry): boolean {
-    return (
-      !this.isStale(entry) &&
-      !entry.unavailable &&
-      (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
-      !this.hasActiveFailure(entry.fingerprint) &&
-      !this.failure(entry.fingerprint)?.unavailable
-    )
+    const { dueEntries, failures } = this
+    return agentModelCatalogEntryIsVerified({ dueEntries, failures }, entry, this.now())
   }
 
   pendingListing(
@@ -332,14 +334,11 @@ export class AgentModelCatalogStore {
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
-
   probeDue(fingerprint: string): boolean {
     return (
-      this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
+      !claudePartialAttemptHeld(this.partialAttempts, fingerprint, this.now()) &&
+      (this.shouldRefresh(fingerprint) ||
+        (!this.isListing(fingerprint) && this.failures.unavailableDue(fingerprint)))
     )
   }
 

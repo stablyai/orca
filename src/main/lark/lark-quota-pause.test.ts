@@ -1,0 +1,240 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { larkReplyAccount } from './lark-message-text'
+import { LarkReplyDrainer } from './lark-reply-drainer'
+import { LarkRestClient } from './lark-rest-client'
+import { LarkStateStore } from './lark-state-store'
+import { acquireStatusCardUpdate } from './lark-status-card-patch'
+
+const HOUR_MS = 60 * 60 * 1_000
+
+function jsonResp(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' }
+  })
+}
+
+describe('Feishu/Lark monthly API quota pause (99991403)', () => {
+  it('pauses on 99991403 with 1h/2h/4h/6h backoff, blocks wakes and sends, logs once per pause, delivers saved replies after resume, keeps another app unaffected, and resets after success', async () => {
+    vi.useFakeTimers()
+    const startMs = Date.UTC(2026, 11, 18, 0, 0, 0)
+    vi.setSystemTime(startMs)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    warnSpy.mockClear()
+    const quotaApp = 'cli_quota_app_0001'
+    const otherApp = 'cli_quota_app_0002'
+    const secret = 'sec_never_log_me'
+    let serverMode: 'quota' | 'ok' = 'quota'
+    const calls: string[] = []
+    const otherCalls: string[] = []
+    const sleeps: number[] = []
+
+    const client = new LarkRestClient({
+      appId: quotaApp,
+      appSecret: secret,
+      region: 'feishu',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        const method = init?.method ?? 'GET'
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok_quota', expire: 7200 })
+        }
+        calls.push(`${method} ${url.pathname}`)
+        if (serverMode === 'quota') {
+          return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
+        }
+        return jsonResp({ code: 0, data: { message_id: `om_out_${calls.length}` } })
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      }
+    })
+    const otherClient = new LarkRestClient({
+      appId: otherApp,
+      appSecret: 'sec_other',
+      region: 'feishu',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok_other', expire: 7200 })
+        }
+        otherCalls.push(`${init?.method ?? 'GET'} ${url.pathname}`)
+        return jsonResp({ code: 0, data: { message_id: `om_other_${otherCalls.length}` } })
+      }
+    })
+
+    const makeRow = (
+      id: string,
+      chatId: string,
+      prose: string,
+      appId = quotaApp
+    ): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(appId),
+      deliveryId: id,
+      conversation: { source: 'lark', externalId: `${appId}:${chatId}` },
+      sessionId: `s_${id}`,
+      epoch: 'e1',
+      messageId: id,
+      queued: false,
+      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: startMs }
+    })
+
+    const owed = [
+      makeRow('d_q1', 'oc_qchat_1', 'First saved reply'),
+      makeRow('d_q2', 'oc_qchat_2', 'Second saved reply'),
+      makeRow('d_other', 'oc_other_1', 'Other app reply', otherApp)
+    ]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((r) => r.account === account && !sent.has(r.deliveryId))
+          .filter((r) => after === null || r.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        keys.forEach((k) => sent.add(k.deliveryId))
+      }
+    }
+
+    const store = new LarkStateStore(':memory:')
+    const statusCardId = 'om_status_q1'
+    store.upsertPendingStatusCard({
+      appId: quotaApp,
+      externalId: `${quotaApp}:oc_qchat_1`,
+      messageId: statusCardId,
+      deliveryIds: ['d_q1'],
+      createdAt: startMs
+    })
+    const sweepSpy = vi.fn(async () => {})
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: (id) => (id === quotaApp ? client : id === otherApp ? otherClient : null),
+      listConnectedAppIds: () => [quotaApp, otherApp],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      claimStatusCard: async (_c, extId, _ids, answerId) => {
+        const card = store.listPendingStatusCards(quotaApp, extId)[0]
+        if (!card) {
+          return undefined
+        }
+        return {
+          messageId: card.messageId,
+          alreadyPatched: Boolean(card.patchConfirmed && card.patchedAnswerDeliveryId === answerId),
+          alreadyFolded: Boolean(
+            card.patchConfirmed && card.patchFolded && card.patchedAnswerDeliveryId === answerId
+          ),
+          createdAt: card.createdAt,
+          release: acquireStatusCardUpdate(store, quotaApp, card.messageId)
+        }
+      },
+      recallStatusCard: async () => {},
+      sweepOrphanStatusCards: sweepSpy
+    })
+
+    const quotaLogs = () =>
+      warnSpy.mock.calls.filter((call) => String(call[0]).includes('monthly API quota'))
+
+    try {
+      // 1. First 99991403 on status-card PATCH: 0 retries, no delete/send fallback, drain stops.
+      await drainer.drain(quotaApp)
+      expect(calls).toEqual([`PATCH /open-apis/im/v1/messages/${statusCardId}`])
+      expect(sleeps).toEqual([])
+      expect(sent.size).toBe(0)
+      expect(sweepSpy).not.toHaveBeenCalled()
+      expect(store.hasPendingStatusCard(quotaApp, statusCardId)).toBe(true)
+      expect(quotaLogs()).toHaveLength(1)
+      expect(quotaLogs()[0]?.[1]).toEqual({
+        appId: quotaApp,
+        code: 99991403,
+        resumeAt: new Date(startMs + 1 * HOUR_MS).toISOString()
+      })
+      expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(secret)
+
+      // 2. Wakes, new saved replies, and direct turn-end calls hit Feishu 0 times while paused;
+      // another app keeps sending normally.
+      owed.push(makeRow('d_q3', 'oc_qchat_3', 'Queued during pause'))
+      await drainer.drain(quotaApp)
+      await drainer.drain()
+      expect(sent.has('d_other')).toBe(true)
+      expect(otherCalls).toHaveLength(1)
+      await drainer.handleTurnEnded(
+        quotaApp,
+        {
+          kind: 'turn-ended',
+          conversation: { source: 'lark', externalId: `${quotaApp}:oc_qchat_direct` },
+          worktreeId: 'ws-1',
+          paneKey: 'pane:1',
+          turnId: 1,
+          stopReason: 'success',
+          origin: 'delivery',
+          lastAssistantMessage: 'Direct reply blocked during pause',
+          at: startMs + 60_000
+        },
+        undefined,
+        startMs + 60_000
+      )
+      await vi.advanceTimersByTimeAsync(1 * HOUR_MS - 1)
+      expect(calls).toHaveLength(1)
+      expect(quotaLogs()).toHaveLength(1)
+
+      // 3. Backoff ladder grows 1h -> 2h -> 4h -> 6h -> 6h (one probe & one log per pause).
+      const expectedNextWaitsHours = [2, 4, 6, 6]
+      let elapsedMs = 1 * HOUR_MS - 1
+      for (const [idx, nextHours] of expectedNextWaitsHours.entries()) {
+        const expectedCallsBefore = idx + 1
+        await vi.advanceTimersByTimeAsync(1)
+        elapsedMs += 1
+        expect(calls).toHaveLength(expectedCallsBefore + 1)
+        expect(quotaLogs()).toHaveLength(expectedCallsBefore + 1)
+        expect(quotaLogs().at(-1)?.[1]).toEqual({
+          appId: quotaApp,
+          code: 99991403,
+          resumeAt: new Date(startMs + elapsedMs + nextHours * HOUR_MS).toISOString()
+        })
+
+        await drainer.drain(quotaApp)
+        await vi.advanceTimersByTimeAsync(nextHours * HOUR_MS - 1)
+        elapsedMs += nextHours * HOUR_MS - 1
+        expect(calls).toHaveLength(expectedCallsBefore + 1)
+      }
+
+      // 4. Quota recovers: crossing the 6h boundary folds the saved status card and posts all saved replies.
+      serverMode = 'ok'
+      await vi.advanceTimersByTimeAsync(1)
+      expect(sent).toEqual(new Set(['d_other', 'd_q1', 'd_q2', 'd_q3']))
+      expect(
+        calls.filter((c) => c.startsWith(`PATCH /open-apis/im/v1/messages/${statusCardId}`))
+      ).toHaveLength(6)
+      expect(calls.filter((c) => c.startsWith('POST /open-apis/im/v1/messages'))).toHaveLength(3)
+
+      // 5. Successful send reset the backoff: next 99991403 pauses for 1h (not 6h).
+      serverMode = 'quota'
+      const resetStartMs = Date.now()
+      const callsBeforeReset = calls.length
+      const logsBeforeReset = quotaLogs().length
+      owed.push(makeRow('d_q4', 'oc_qchat_4', 'After reset'))
+      await drainer.drain(quotaApp)
+      expect(calls).toHaveLength(callsBeforeReset + 1)
+      expect(quotaLogs()).toHaveLength(logsBeforeReset + 1)
+      expect(quotaLogs().at(-1)?.[1]).toEqual({
+        appId: quotaApp,
+        code: 99991403,
+        resumeAt: new Date(resetStartMs + 1 * HOUR_MS).toISOString()
+      })
+      await vi.advanceTimersByTimeAsync(1 * HOUR_MS - 1)
+      expect(calls).toHaveLength(callsBeforeReset + 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(calls).toHaveLength(callsBeforeReset + 2)
+    } finally {
+      warnSpy.mockRestore()
+      drainer.stop()
+      store.close()
+      vi.useRealTimers()
+    }
+  })
+})

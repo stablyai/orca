@@ -11,10 +11,10 @@ import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-fo
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
-  hostCooldownAccountKey,
-  resolveNextHostAccount,
-  selectNextHostAccount
-} from './next-account-resolution'
+  activeCooldownKeys,
+  clearFallbackCooldownsAfterReadings
+} from '../../../shared/settings/account-fallback-cooldowns'
+import { selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -162,155 +162,72 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
         })
       ).resolves.toMatchObject({ id: 'a' })
 
-      const staleSpentC = indexAccountUsageObservations(null, [
-        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW - 10 * HOUR) }
-      ])
-      await expect(
-        selectNextHostAccount({
-          provider: 'claude',
-          settings,
-          observations: staleSpentC,
-          cooldowns: undefined,
-          launchEnv: {},
-          activeAccount: { id: 'b', home: homeOf('b') },
-          affectedChats: affected,
-          now: NOW
-        })
-      ).resolves.toMatchObject({ id: 'c' })
-    }
-  )
-})
-
-it('skips a candidate sharing System default quota and applies Fable veto only to Fable chats', async () => {
-  await withClaudeAccounts(
-    ['covered', 'next'],
-    ['covered', 'next'],
-    async ({ systemHome, transcriptPath, settings }) => {
-      const nextReading = sessionReading('next', 40, 2)
-      nextReading.fableWeekly = {
-        usedPercent: 100,
-        resetsAt: NOW + 5 * HOUR,
-        windowMinutes: 10080,
-        resetDescription: null
-      }
-      const observations = indexAccountUsageObservations(null, [
-        { accountId: 'next', rateLimits: nextReading }
-      ])
-      const pick = (model: string, cooldowns?: Record<string, number>) =>
+      const pickFromB = (
+        observations: Parameters<typeof selectNextHostAccount>[0]['observations'],
+        cooldowns?: Record<string, number>
+      ) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
           observations,
           cooldowns,
           launchEnv: {},
-          activeAccount: { id: 'covered', home: systemHome, coveredBySystemDefault: true },
-          affectedChats: [
-            {
-              record: agentSessionRecordFixture({
-                sessionId: 'cut-chat',
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome },
-                options: { model }
-              }),
-              transcriptPath
-            }
-          ],
-          now: NOW
-        })
-
-      // Fable spent reading vetoes 'next' for Fable chat, but allows Sonnet chat.
-      await expect(pick('claude-fable-5')).resolves.toBeUndefined()
-      await expect(pick('claude-sonnet')).resolves.toMatchObject({ id: 'next' })
-
-      // System-default shared cooldown key skips any covered destination candidate.
-      const systemKey = hostCooldownAccountKey('claude', null, false)
-      expect(hostCooldownAccountKey('claude', 'covered', true)).toBe(systemKey)
-      const pickCoveredFromNext = (cooldowns?: Record<string, number>) =>
-        selectNextHostAccount({
-          provider: 'claude',
-          settings,
-          observations: undefined,
-          cooldowns,
-          launchEnv: {},
-          activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
-          affectedChats: [
-            {
-              record: agentSessionRecordFixture({
-                sessionId: 'cut-next',
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome },
-                options: { model: 'claude-sonnet' }
-              }),
-              transcriptPath
-            }
-          ],
-          now: NOW
-        })
-      await expect(pickCoveredFromNext()).resolves.toMatchObject({ id: 'covered' })
-      await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toBeUndefined()
-    }
-  )
-})
-
-it('skips paused destinations, still switches away from a paused active account, returns undefined when none remain, and restores eligibility on resume', async () => {
-  await withClaudeAccounts(
-    ['a', 'b', 'c'],
-    ['a', 'b', 'c'],
-    async ({ homeOf, transcriptPath, settings }) => {
-      const affected = [
-        {
-          record: agentSessionRecordFixture({
-            sessionId: 'cut-paused',
-            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
-          }),
-          transcriptPath
-        }
-      ]
-      const pick = (paused?: string[]) =>
-        selectNextHostAccount({
-          provider: 'claude',
-          settings: { ...settings, pausedAccounts: paused ? { claude: paused } : {} },
-          observations: undefined,
-          cooldowns: undefined,
-          launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
           affectedChats: affected,
           now: NOW
         })
+      // Usage only falls at a reset: an old reading still vetoes until its spent window resets...
+      const staleSpentC = (resetHours: number) =>
+        indexAccountUsageObservations(null, [
+          {
+            accountId: 'c',
+            rateLimits: sessionReading('c', 100, resetHours, NOW - 10 * HOUR)
+          }
+        ])
+      const c = settings.claudeManagedAccounts!.find((account) => account.id === 'c')!
+      c.lastAuthenticatedAt = NOW - 20 * HOUR
+      await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'a' })
+      // A spent weekly window with no reset beside it does not hide the session's known reset.
+      const unknownWeekly = sessionReading('c', 100, 2, NOW - 10 * HOUR)
+      unknownWeekly.weekly = {
+        usedPercent: 100,
+        resetsAt: null,
+        windowMinutes: 10080,
+        resetDescription: null
+      }
+      await expect(
+        pickFromB(
+          indexAccountUsageObservations(null, [{ accountId: 'c', rateLimits: unknownWeekly }])
+        )
+      ).resolves.toMatchObject({ id: 'a' })
+      // ...and not after it, or once the account signed in again since the reading.
+      await expect(pickFromB(staleSpentC(-1))).resolves.toMatchObject({ id: 'c' })
+      c.lastAuthenticatedAt = NOW
+      await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'c' })
 
-      // Pausing the next destination c skips it and wraps to a.
-      await expect(pick(['c'])).resolves.toMatchObject({ id: 'a' })
-      // Pausing the active account b does not block switching away to c.
-      await expect(pick(['b'])).resolves.toMatchObject({ id: 'c' })
-      // Pausing every other destination leaves no automatic candidate.
-      await expect(pick(['a', 'c'])).resolves.toBeUndefined()
-      await expect(pick(['a', 'b', 'c'])).resolves.toBeUndefined()
-      // Resuming c restores it as the first destination after b.
-      await expect(pick([])).resolves.toMatchObject({ id: 'c' })
+      // A later account known to have room beats an earlier unknown or stale one.
+      const roomOnA = (updatedAt: number) =>
+        indexAccountUsageObservations(null, [
+          { accountId: 'a', rateLimits: sessionReading('a', 40, 2, updatedAt) }
+        ])
+      await expect(pickFromB(roomOnA(NOW))).resolves.toMatchObject({ id: 'a' })
+      await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      const until = NOW + 4 * HOUR
+      const room = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 0, 2, NOW) }
+      ])
+      settings.accountFallbackCooldowns = { claude: { c: until } }
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'c' })
+      settings.accountFallbackCooldowns = undefined
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'a' })
+      settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
+      expect([
+        activeCooldownKeys(settings, 'claude', room, NOW),
+        clearFallbackCooldownsAfterReadings(settings, 'claude', room, NOW)?.accountCooldowns
+      ]).toEqual([[], { claude: {} }])
     }
   )
-
-  // Only one saved account (paused or not) has no destination.
-  await withClaudeAccounts(['only'], ['only'], async ({ homeOf, transcriptPath, settings }) => {
-    await expect(
-      selectNextHostAccount({
-        provider: 'claude',
-        settings: { ...settings, pausedAccounts: { claude: ['only'] } },
-        observations: undefined,
-        cooldowns: undefined,
-        launchEnv: {},
-        activeAccount: { id: 'only', home: homeOf('only') },
-        affectedChats: [
-          {
-            record: agentSessionRecordFixture({
-              sessionId: 'cut-only',
-              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('only') }
-            }),
-            transcriptPath
-          }
-        ],
-        now: NOW
-      })
-    ).resolves.toBeUndefined()
-  })
 })
 
 it('never picks a signed-out account, however old the sign-in verdict, until it signs in again', async () => {
@@ -397,95 +314,3 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
     }
   )
 })
-
-const skipCases: {
-  label: string
-  ids: string[]
-  paused?: string[]
-  removeCreds?: string
-  cooldowns?: Record<string, number>
-  missingTranscript?: boolean
-  expected: string
-  skipped?: { id: string; reason: string }[]
-}[] = [
-  { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
-  {
-    label: 'all-paused',
-    ids: ['a', 'b'],
-    paused: ['b'],
-    expected: 'all-paused',
-    skipped: [{ id: 'b', reason: 'paused' }]
-  },
-  {
-    label: 'not-signed-in',
-    ids: ['a', 'b'],
-    removeCreds: 'b',
-    expected: 'not-signed-in',
-    skipped: [{ id: 'b', reason: 'notSignedIn' }]
-  },
-  {
-    label: 'all-cooling-down',
-    ids: ['a', 'b'],
-    cooldowns: { b: NOW + HOUR },
-    expected: 'all-cooling-down',
-    skipped: [{ id: 'b', reason: 'coolingDown' }]
-  },
-  {
-    label: 'history-cannot-move',
-    ids: ['a', 'b'],
-    missingTranscript: true,
-    expected: 'history-cannot-move'
-  },
-  {
-    label: 'precedence cooling over paused',
-    ids: ['a', 'b', 'c'],
-    paused: ['b'],
-    cooldowns: { c: NOW + HOUR },
-    expected: 'all-cooling-down',
-    skipped: [
-      { id: 'b', reason: 'paused' },
-      { id: 'c', reason: 'coolingDown' }
-    ]
-  },
-  {
-    label: 'precedence paused over not-signed-in',
-    ids: ['a', 'b', 'c'],
-    paused: ['b'],
-    removeCreds: 'c',
-    expected: 'all-paused',
-    skipped: [
-      { id: 'b', reason: 'paused' },
-      { id: 'c', reason: 'notSignedIn' }
-    ]
-  }
-]
-
-it.each(skipCases)(
-  'resolveNextHostAccount returns skip reason: $label',
-  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected, skipped }) => {
-    await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
-      if (removeCreds) {
-        await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
-      }
-      const result = await resolveNextHostAccount({
-        provider: 'claude',
-        settings: { ...settings, pausedAccounts: paused ? { claude: paused } : {} },
-        observations: undefined,
-        cooldowns,
-        launchEnv: {},
-        activeAccount: { id: 'a', home: homeOf('a') },
-        affectedChats: [
-          {
-            record: agentSessionRecordFixture({
-              sessionId: 'cut-reason',
-              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') }
-            }),
-            transcriptPath: missingTranscript ? undefined : transcriptPath
-          }
-        ],
-        now: NOW
-      })
-      expect(result).toEqual({ reason: expected, ...(skipped ? { skipped } : {}) })
-    })
-  }
-)

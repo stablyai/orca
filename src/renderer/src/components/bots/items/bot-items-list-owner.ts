@@ -1,6 +1,6 @@
 // Who a list's rows belong to: one bot, or a group's members, each row acting on its own bot.
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotNeedView } from '../use-bot-now'
 
 /** A group's members' items in one list: each row acts on its own bot and shows its face. */

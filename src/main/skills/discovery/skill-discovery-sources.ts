@@ -1,5 +1,4 @@
 import { homedir } from 'node:os'
-import { agentHomeDirIn } from '../../../shared/app-profiles/app-profile-homes'
 import { basename, join, type posix } from 'node:path'
 import type {
   SkillDiscoverySource,
@@ -19,10 +18,15 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
+import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
+  codexHomePath,
   resolveDefaultHermesSkillsRoot,
-  resolveEnvironmentHermesSkillsRoot,
-  resolveEnvironmentSkillProviderRoots
+  resolveEnvironmentHomeSkillsRoot,
+  resolveEnvironmentSkillProviderRoots,
+  resolveHomeSkillFolderRoot,
+  resolveOpenCodeSkillsRoots,
+  resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
 export type SkillScanRoot = Omit<SkillDiscoverySource, 'exists' | 'skippedReason'>
@@ -107,23 +111,15 @@ function providerRepoSources(
 }
 
 // Home folders these agents also read; they install into the canonical `~/.agents/skills` root.
-// The variable, when set, names the profile's agent folder that replaces the first folder.
-const HOME_SKILL_FOLDERS: readonly (readonly [
-  AgentType,
-  string,
-  readonly [string, ...string[]],
-  Parameters<typeof agentHomeDirIn>[1]?
-])[] = [
-  ['gemini', 'Gemini CLI home', ['.gemini', 'skills'], 'GEMINI_CLI_HOME'],
+const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string[]])[] = [
+  ['gemini', 'Gemini CLI home', ['.gemini', 'skills']],
   ['droid', 'Droid home', ['.factory', 'skills']],
-  ['opencode', 'OpenCode home', ['.config', 'opencode', 'skills']],
   ['pi', 'Pi home', ['.pi', 'agent', 'skills']],
   ['omp', 'OMP home', ['.omp', 'agent', 'skills']],
-  ['qoder', 'Qoder home', ['.qoder', 'skills'], 'QODER_CONFIG_DIR'],
+  ['qoder', 'Qoder home', ['.qoder', 'skills']],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
-  // Muse also reads XDG config home.
-  ['muse', 'Muse home', ['.config', 'muse', 'skills']],
-  ['copilot', 'Copilot home', ['.copilot', 'skills'], 'COPILOT_HOME']
+  ['copilot', 'Copilot home', ['.copilot', 'skills']],
+  ['dsh', 'DSH home', ['.dsh', 'skills']]
 ]
 
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
@@ -135,7 +131,9 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['qoder', '.qoder', ['agent-skills']],
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
-  ['omp', '.omp', ['agent-skills']]
+  ['omp', '.omp', ['agent-skills']],
+  ['dsh', '.dsh', ['agent-skills']],
+  ['qwen-code', '.qwen', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -152,22 +150,36 @@ export function buildSkillDiscoverySources(
 ): SkillScanRoot[] {
   const pathApi = args.pathApi ?? { basename, join }
   const home = args.homeDir ?? homedir()
-  // On this host, an app profile's agent folders replace the ones in the user's home.
-  const agentHome = (variable: Parameters<typeof agentHomeDirIn>[1], folder: string): string =>
-    args.pathApi ? pathApi.join(home, folder) : agentHomeDirIn(home, variable, folder)
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME only on this process's host; a custom path adapter describes another host with POSIX Hermes defaults.
+  // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
-    : (resolveEnvironmentHermesSkillsRoot() ?? resolveDefaultHermesSkillsRoot({ homeDir: home }))
+    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
+      resolveDefaultHermesSkillsRoot({ homeDir: home }))
+  const qwenCodeSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.qwen', 'skills')
+    : resolveQwenCodeSkillsRoot(home)
+  const openCodeSkillsRoots = args.pathApi
+    ? [pathApi.join(home, '.config', 'opencode', 'skills')]
+    : resolveOpenCodeSkillsRoots(home)
+  const museSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.config', 'muse', 'skills')
+    : join(
+        resolveXdgAppConfigDirectory(
+          { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+          home,
+          'muse'
+        ),
+        'skills'
+      )
   const roots: SkillScanRoot[] = [
     // Why: Codex reads `.agents/skills` today; this legacy home still holds older installs.
     source(
       'home-codex',
       'Codex home',
-      pathApi.join(agentHome('CODEX_HOME', '.codex'), 'skills'),
+      codexHomePath(home, args.pathApi, 'skills'),
       'home',
       ['codex'],
       'codex'
@@ -183,7 +195,7 @@ export function buildSkillDiscoverySources(
     source(
       'codex-plugin-cache',
       'Codex plugin cache',
-      pathApi.join(agentHome('CODEX_HOME', '.codex'), 'plugins', 'cache'),
+      codexHomePath(home, args.pathApi, 'plugins', 'cache'),
       'plugin',
       ['codex', 'agent-skills'],
       'codex'
@@ -192,14 +204,35 @@ export function buildSkillDiscoverySources(
     // WSL walks each root in the guest, where a relocated home linked to the default one cannot be
     // folded into one scan, so it keeps the relocated root alone.
     ...providerHomeSources(home, pathApi, providerRootOverrides, !args.pathApi),
-    ...HOME_SKILL_FOLDERS.map(([owner, label, [folder, ...rest], variable]) =>
+    ...HOME_SKILL_FOLDERS.map(([owner, label, segments]) =>
       source(
         `home-${owner}`,
         label,
-        pathApi.join(variable ? agentHome(variable, folder) : pathApi.join(home, folder), ...rest),
+        args.pathApi
+          ? pathApi.join(home, ...segments)
+          : resolveHomeSkillFolderRoot(owner, home, segments),
         'home',
         ['agent-skills'],
         owner
+      )
+    ),
+    source(
+      'home-qwen-code',
+      'Qwen Code home',
+      qwenCodeSkillsRoot,
+      'home',
+      ['agent-skills'],
+      'qwen-code'
+    ),
+    source('home-muse', 'Muse home', museSkillsRoot, 'home', ['agent-skills'], 'muse'),
+    ...openCodeSkillsRoots.map((path, index) =>
+      source(
+        index === 0 ? 'home-opencode' : 'home-opencode-config-dir',
+        'OpenCode home',
+        path,
+        'home',
+        ['agent-skills'],
+        'opencode'
       )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),

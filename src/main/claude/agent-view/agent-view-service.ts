@@ -1,6 +1,8 @@
 import { isAppProfileRuntime } from '../../app-profiles/app-profile'
 import { defaultAgentHomeDir } from '../../../shared/app-profiles/app-profile-homes'
+import { mkdir, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -10,7 +12,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
-import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
+import { claudeAgentViewPluginDir, ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
 
@@ -19,6 +21,7 @@ type NavigationSettings = Partial<
     GlobalSettings,
     | 'claudeSubagentNavigationEnabled'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'disabledTuiAgents'
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
@@ -72,9 +75,21 @@ export class ClaudeAgentViewService {
     if (isAppProfileRuntime()) {
       return Promise.resolve()
     }
-    const enabled =
-      settings.claudeSubagentNavigationEnabled !== false &&
-      isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    const admission = settings.agentHookAdmission
+    const navigation = settings.claudeSubagentNavigationEnabled !== false
+    const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (
+      pendingAgentHookBirthProof() ||
+      (admission?.version === 3 &&
+        navigation &&
+        (admission.phase === 'waiting' ||
+          (!enabled &&
+            !this.enabled &&
+            !settings.disabledTuiAgents?.includes('claude') &&
+            (admission.autoOff || settings.agentStatusHooksEnabled !== false))))
+    ) {
+      return this.tail
+    }
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
@@ -134,11 +149,30 @@ export class ClaudeAgentViewService {
   }
 
   async readyForLaunch(args: {
+    awaitingHookDecision?: boolean
     settings?: NavigationSettings
     isWsl?: boolean
     launchAgent?: TuiAgent
     launchCommand?: string
   }): Promise<void> {
+    if (
+      args.awaitingHookDecision &&
+      args.settings?.claudeSubagentNavigationEnabled !== false &&
+      !args.settings?.disabledTuiAgents?.includes('claude')
+    ) {
+      const generation = this.generation
+      const root = claudeAgentViewPluginDir(this.userDataPath)
+      try {
+        await mkdir(root, { recursive: true })
+        const allowed = isAgentStatusHooksEnabledForAgent(args.settings, 'claude')
+        const usable = allowed || !(await readdir(root)).length
+        if (generation === this.generation) {
+          this.pluginRoot = usable ? root : undefined
+        }
+      } catch {
+        // A missing directory would show a plugin error in Claude.
+      }
+    }
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
       !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
@@ -152,8 +186,11 @@ export class ClaudeAgentViewService {
     await withTimeout(this.tail, 200, undefined)
   }
 
-  read(configDir = this.defaultConfig): { pluginDir: string; configDir: string } | undefined {
-    return this.pluginRoot && this.configs.has(resolve(configDir))
+  read(
+    configDir = this.defaultConfig,
+    awaiting = false
+  ): { pluginDir: string; configDir: string } | undefined {
+    return this.pluginRoot && (awaiting || this.configs.has(resolve(configDir)))
       ? { pluginDir: this.pluginRoot, configDir }
       : undefined
   }

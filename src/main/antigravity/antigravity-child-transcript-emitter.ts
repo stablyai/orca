@@ -4,15 +4,13 @@ import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../acp/acp-dialects/antigravity
 import { antigravityTranscriptPath } from './antigravity-brain-paths'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import {
+  buildChildStatusNotification,
   hasPendingChildEmit,
   isTerminalChildState,
   shouldCompleteRepliedSubagent,
-  type PendingChildEmit,
   type TrackedAntigravityChild
 } from './antigravity-child-state'
 import { drainChildTranscript } from './antigravity-child-transcript-codec'
-
-export { hasPendingChildEmit, type PendingChildEmit }
 
 const MAX_FINAL_DRAIN_RETRIES = 5
 
@@ -39,7 +37,11 @@ export function createAntigravityChildTranscriptEmitter(deps: {
       child.pendingForceStarted ||= forceStarted
       return
     }
-    const payload = roster.buildStatusNotification(child, forceStarted || child.pendingForceStarted)
+    const payload = buildChildStatusNotification(
+      providerSessionId,
+      child,
+      forceStarted || child.pendingForceStarted
+    )
     child.pendingForceStarted = false
     if (payload) {
       emit(ANTIGRAVITY_CHILD_UPDATE_METHOD, payload)

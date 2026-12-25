@@ -35,10 +35,13 @@ export function isUpdateCardVisible({
   if (status.state === 'idle' || (status.state === 'available' && status.automaticDownload)) {
     return false
   }
-  if (cachedVersion && dismissedVersion === cachedVersion && !updateUserInitiatedCycle) {
-    if (status.state === 'available') {
-      return false
-    }
+  if (
+    cachedVersion &&
+    dismissedVersion === cachedVersion &&
+    !updateUserInitiatedCycle &&
+    status.state === 'available'
+  ) {
+    return false
   }
   return !(
     collapsed &&
@@ -53,6 +56,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
     case 'checking':
       return t('auto.components.UpdateCard.aria.statusChecking', 'Checking for updates')
     case 'not-available':
+      if (status.delayedUpdate) {
+        return t('auto.components.UpdateCard.aria.statusIdle', 'Update status')
+      }
       return t('auto.components.UpdateCard.aria.statusLatest', "You're on the latest version")
     case 'available':
       return t('auto.components.UpdateCard.aria.statusAvailable', 'Update available')
@@ -63,6 +69,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
     case 'error':
       if (status.messageCode === 'releaseNotReady') {
         return t('updates.releaseNotReady.title', 'No update yet')
+      }
+      if (status.messageCode === 'teamUpdatePolicy') {
+        return t('settings.about.status.installBlocked', 'Install blocked')
       }
       if (status.installOnQuit) {
         return t('updates.installOnQuit.title', 'Update ready to install')

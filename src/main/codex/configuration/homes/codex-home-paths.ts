@@ -12,7 +12,7 @@ import {
   unlinkSync
 } from 'node:fs'
 import { homedir } from 'node:os'
-import * as homes from '../../../../shared/app-profiles/app-profile-homes'
+import { agentHomeDirIn } from '../../../../shared/app-profiles/app-profile-homes'
 import { dirname, join } from 'node:path'
 import {
   clearCopiedResourceMarker,
@@ -44,7 +44,7 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
 ] as const
 
 export function getSystemCodexHomePath(): string {
-  return homes.defaultAgentHomeDir('CODEX_HOME', '.codex')
+  return agentHomeDirIn(homedir(), 'CODEX_HOME', '.codex')
 }
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
@@ -58,18 +58,19 @@ export function getOrcaManagedCodexHomePath(): string {
   return managedHomePath
 }
 
-/** Config files an Orca-launched local Codex reads trust from, in the hook installer's lock order. */
+/**
+ * The config an Orca-launched local Codex reads trust from, then the ~/.codex one it is mirrored
+ * from, in the hook installer's lock order.
+ */
 export function getLocalCodexTrustConfigFiles(
   agentHome: string,
   launchCodexHome?: string | null
 ): string[] {
-  const files = [
-    join(getOrcaManagedCodexHomePath(), 'config.toml'),
-    // Managed accounts launch on their own CODEX_HOME, the only config that launch reads (#27235).
-    ...(launchCodexHome ? [join(launchCodexHome, 'config.toml')] : []),
-    join(homes.agentHomeDirIn(agentHome, 'CODEX_HOME', '.codex'), 'config.toml')
-  ]
-  return [...new Set(files)]
+  const systemHome = agentHomeDirIn(agentHome, 'CODEX_HOME', '.codex')
+  // A launch without an Orca-selected home runs on ~/.codex, never on the shared managed home.
+  return [...new Set([launchCodexHome || systemHome, systemHome])].map((home) =>
+    join(home, 'config.toml')
+  )
 }
 
 export function getCodexSessionBackfillStateDirPath(): string {

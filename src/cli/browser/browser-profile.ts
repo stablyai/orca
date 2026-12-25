@@ -2,6 +2,7 @@ import type {
   BrowserProfileCreateResult,
   BrowserProfileDeleteResult,
   BrowserProfileListResult,
+  BrowserProfileSetDefaultResult,
   BrowserTabProfileCloneResult,
   BrowserTabProfileShowResult,
   BrowserTabSetProfileResult
@@ -27,6 +28,12 @@ function parseScopeFlag(flags: Map<string, string | boolean>): 'isolated' | 'imp
   }
   throw new RuntimeClientError('invalid_argument', '--scope must be "isolated" or "imported"')
 }
+
+const DEFAULT_LIST_FALLBACK = new Set([
+  'browser_profile_unavailable',
+  'forbidden',
+  'method_not_found'
+])
 
 export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   'tab profile list': async ({ client, json }) => {
@@ -64,6 +71,16 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
         ? `Deleted profile ${value.profileId}`
         : `Profile ${value.profileId} was not deleted`
     )
+    if (!result.result.deleted) {
+      process.exitCode = 1
+    }
+  },
+  'tab profile set-default': async ({ flags, client, json }) => {
+    const profileId = getRequiredStringFlag(flags, 'profile')
+    const r = await client.call<BrowserProfileSetDefaultResult>('browser.profileSetDefault', {
+      profileId
+    })
+    printResult(r, json, (v) => `Default browser profile set to ${v.profileLabel} (${v.profileId})`)
   },
   'tab profile set': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
@@ -86,11 +103,33 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab profile use-default': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', {
-      ...target,
-      profileId: 'default'
+    let profileId = 'default'
+    try {
+      const list = await client.call<BrowserProfileListResult>('browser.profileList')
+      profileId = list.result.defaultProfileId ?? 'default'
+    } catch (error) {
+      if (!(error instanceof RuntimeClientError && DEFAULT_LIST_FALLBACK.has(error.code))) {
+        throw error
+      }
+    }
+    const setTab = (id: string) =>
+      client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', { ...target, profileId: id })
+    const result = await setTab(profileId).catch((e) => {
+      if (
+        profileId !== 'default' &&
+        e instanceof RuntimeClientError &&
+        e.code === 'invalid_argument' &&
+        e.message.includes('use the Default profile')
+      ) {
+        return setTab('default')
+      }
+      throw e
     })
-    printResult(result, json, (value) => `Switched ${value.browserPageId} to Default`)
+    printResult(
+      result,
+      json,
+      (v) => `Switched ${v.browserPageId} to ${v.profileLabel ?? v.profileId ?? 'Default'}`
+    )
   },
   'tab profile clone': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
