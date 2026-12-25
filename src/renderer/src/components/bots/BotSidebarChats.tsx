@@ -5,7 +5,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { BotRowLineChat } from '../../../../shared/bots/bot-row-line'
+import type { BotRowLineChat } from '#shared/bots/bot-row-line'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
