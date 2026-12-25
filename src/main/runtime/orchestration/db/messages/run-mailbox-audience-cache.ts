@@ -12,9 +12,8 @@ export type RunMailboxAudienceCache = {
   generationKey: string
   scannedThroughSequence: number
   typedScannedThrough: Map<MessageType, number>
-  /** Urgent and high mail is read ahead of the scan, up to here. */
-  priorityScannedThrough: number
-  hasTypedAhead: boolean
+  /** One priority, or one type of it, read ahead of the scan: up to here. */
+  queueScannedThrough: Map<string, number>
   conversation: AudienceBucket
   orca: AudienceBucket
   pendingRoutedIds: Set<string>
@@ -36,8 +35,7 @@ function createEmptyCache(mailboxHandle: string, generationKey: string): RunMail
     generationKey,
     scannedThroughSequence: -1,
     typedScannedThrough: new Map(),
-    priorityScannedThrough: -1,
-    hasTypedAhead: false,
+    queueScannedThrough: new Map(),
     conversation: createEmptyBucket(),
     orca: createEmptyBucket(),
     pendingRoutedIds: new Set()
@@ -145,8 +143,7 @@ export function resetRunMailboxAudienceCache(db: OrchestrationDb, mailboxHandle:
   untrackAllForCache(state, cache)
   cache.scannedThroughSequence = -1
   cache.typedScannedThrough.clear()
-  cache.priorityScannedThrough = -1
-  cache.hasTypedAhead = false
+  cache.queueScannedThrough.clear()
   cache.conversation = createEmptyBucket()
   cache.orca = createEmptyBucket()
   cache.pendingRoutedIds.clear()
