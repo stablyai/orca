@@ -23,17 +23,18 @@ beforeEach(() => {
   checkout = mkdtempSync(join(tmpdir(), 'orca-pr-linked-issue-'))
   const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
   git('init', '-q')
-  git('remote', 'add', 'origin', 'https://github.com/example-team/checklist-fork.git')
+  git('remote', 'add', 'origin', 'https://github.com/example-team/old-fork.git')
   git('remote', 'add', 'upstream', 'https://github.com/example-org/checklist.git')
   // Every repository has its own #12, so the returned text shows which one was read.
   vi.spyOn(ghExecution, 'ghExecFileAsync').mockImplementation(async (args) => {
-    const [, repository, number] =
+    const [, requested, number] =
       /repos\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(
         args.find((arg) => arg.startsWith('repos/')) ?? ''
       ) ?? []
-    if (!repository || repository === 'example-org/private') {
-      throw new Error('gh: Not Found (HTTP 404)')
-    }
+    // GitHub answers for a renamed repository with its current name.
+    const repository = requested
+      ?.replace('old-fork', 'checklist-fork')
+      .replace('old-name', 'checklist')
     const issue = {
       number: Number(number),
       title: `${repository}#${number}`,
@@ -72,10 +73,14 @@ it('describes the issue the workspace is linked to, not the same number in anoth
   expect(await load({ linkedIssue: 12, linkedWorkItem: linear, linkedItems: [fork] })).toEqual(
     forkIssue
   )
-  // An unreadable repository must not be replaced by another one's issue.
+  // `origin` above has the fork's old name. A link can also be older than its repository's rename.
+  expect(await load({ linkedIssue: 12, linkedWorkItem: linkedTo('example-org/old-name') })).toEqual(
+    upstreamIssue
+  )
+  // The prompt feeds a PR others can read, so an issue from outside the checkout's remotes stays out.
   expect(await load({ linkedIssue: 12, linkedWorkItem: linkedTo('example-org/private') })).toEqual([
-    'Saved title of example-org/private#12',
-    ''
+    undefined,
+    undefined
   ])
   // Without a saved link, the upstream issue is still the one read.
   expect(await load({ linkedIssue: 12 })).toEqual(upstreamIssue)

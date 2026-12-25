@@ -48,13 +48,12 @@ function migrationMethod(
 }
 
 function context(
-  stageOrcadMigrationCatalog: ReturnType<typeof vi.fn>,
-  overrides: Partial<RpcContext> = {},
-  runtimeOverrides: Record<string, unknown> = {}
+  stageCatalog: ReturnType<typeof vi.fn>,
+  overrides: Partial<RpcContext> = {}
 ): RpcContext {
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the migration methods call only the runtime members stubbed here.
-    runtime: { stageOrcadMigrationCatalog, ...runtimeOverrides } as unknown as OrcaRuntimeService,
+    runtime: { orcadMigration: { stageCatalog } } as unknown as OrcaRuntimeService,
     clientKind: 'runtime',
     pairedDeviceId: 'paired-desktop',
     ...overrides

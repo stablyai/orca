@@ -117,7 +117,7 @@ export function readJournalDomainOnlyAsker(
   through: AgentJournalCursor
 ): JournalConversation | null {
   // A rewind since then may have dropped a request from elsewhere.
-  if (scope.epoch !== through.epoch) {
+  if (journalDomainContextHead(scope.db, scope).epoch !== through.epoch) {
     return null
   }
   const rows = scope.db.prepare(`SELECT payload_json FROM journal_items

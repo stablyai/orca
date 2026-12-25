@@ -8,6 +8,7 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
+import { journalContextEpoch } from '../native-chat/agent-session-journal/context-epochs/journal-context-epoch'
 import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
@@ -204,7 +205,12 @@ function openChat(agent: string, options: { conversation?: typeof TOPIC; home?: 
     await new Promise((resolve) => setImmediate(resolve))
     return posted
   }
-  return { reads, turn, wake: (text: string, endedAt?: number) => turn(text, undefined, endedAt) }
+  return {
+    db,
+    reads,
+    turn,
+    wake: (text: string, endedAt?: number) => turn(text, undefined, endedAt)
+  }
 }
 
 describe.each(['pi', 'opencode'])('a turn %s opens by itself', (agent) => {
@@ -252,12 +258,15 @@ describe.each(['pi', 'opencode'])('a turn %s opens by itself', (agent) => {
     expect(await chat.wake('Build done.')).toEqual(['7: Build done.'])
   })
 
-  it('names no asker for a turn from before a rewind', async () => {
+  it('names the asker after a rewind, but not for a turn from before it', async () => {
     const chat = openChat(agent)
     await chat.turn('Started.', from(TOPIC, 'maya-1'))
     const now = { epoch: target.epoch, sequence: Number.MAX_SAFE_INTEGER }
     expect(await chat.reads.onlyAsker(now)).toEqual(TOPIC)
-    expect(await chat.reads.onlyAsker({ ...now, epoch: 'before-rewind' })).toBeNull()
+    chat.db.exec('UPDATE journal_chat_state SET context_boundary=2')
+    expect(await chat.reads.onlyAsker(now)).toBeNull()
+    const rewound = { ...now, epoch: journalContextEpoch(target.epoch, 2) }
+    expect(await chat.reads.onlyAsker(rewound)).toEqual(TOPIC)
   })
 
   it('keeps two topics apart', async () => {

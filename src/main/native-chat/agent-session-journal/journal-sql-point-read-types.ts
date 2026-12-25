@@ -1,3 +1,4 @@
+import type { CodexRepliesRead, readCodexReplies } from './journal-domain-codex-replies'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
@@ -85,6 +86,7 @@ export type JournalSqlPointRead = {
         turnId: string
         conversation: { source: string; externalId: string }
       }
+    | { kind: 'codex-replies'; input: CodexRepliesRead }
     | ({ kind: 'codex-history' } & CodexHistoryRead)
     | { kind: 'pi-history'; lineage: readonly string[] }
     | { kind: 'claude-history-head'; sessionId: string }
@@ -146,6 +148,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'saved-item-ids'; itemIds: string[] }
   | { kind: 'only-asker'; asker: { source: string; externalId: string } | null }
   | { kind: 'turn-answers-conversation'; answered: boolean }
+  | { kind: 'codex-replies'; order: ReturnType<typeof readCodexReplies> }
   | { kind: 'codex-history'; history: CodexHistoryJournalView }
   | { kind: 'pi-history'; history: ReturnType<typeof readJournalDomainPiHistory> }
   | { kind: 'claude-history-head'; head: ClaudeHistoryHead }

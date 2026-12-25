@@ -23,6 +23,8 @@ const HTML_COMMENT_CLOSE = /-->/
 // Mixed case (<Script>) is a JSX component, not raw HTML.
 const RAW_HTML_OPEN = /^ {0,3}<(pre|script|style|textarea|PRE|SCRIPT|STYLE|TEXTAREA)(?=[ \t>]|$)/
 const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i
+// Rest of a self-closing tag. The repeat limit bounds backtracking memory.
+const SELF_CLOSING_TAG_REST = /^(?:=>|"[^"]*"|'[^']*'|[^<>"']){0,10000}\/>/
 // Lines that cannot be a setext heading's text: they open their own block.
 const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|^(?: {4}|\t)/
 // "1.2.3" and "**Bold**" only look like list markers; they are text only when unindented at a block start.
@@ -55,14 +57,18 @@ function frontMatterEnd(lines: readonly string[]): number {
 function isRawHtmlClosed(lines: readonly string[], index: number, open: RegExpMatchArray): boolean {
   const sameTag = new RegExp(`<(?:(/)${open[1]}>|${open[1]}(?=[ \\t>/]|$))`)
   let rest = lines[index].slice(open[0].length)
+  let beforeTag = ''
   for (let next = index + 1; ; next += 1) {
     const tag = rest.match(sameTag)
     if (tag) {
-      return tag[1] !== undefined
+      // A closer after a self-closing tag is example text, such as inside a code fence.
+      beforeTag += rest.slice(0, tag.index)
+      return tag[1] !== undefined && !SELF_CLOSING_TAG_REST.test(beforeTag)
     }
     if (next >= lines.length) {
       return false
     }
+    beforeTag += `${rest}\n`
     rest = lines[next]
   }
 }
