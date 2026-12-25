@@ -16,6 +16,10 @@ import { withWslMovedWindowItems, wslMovedWindowItems } from './wsl-move-window-
 
 const LOCAL_APP = 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-1'
 const LEFT_HERE = 'repo-1::C:\\src\\left-here'
+const ON_DRIVE = 'repo-1::C:\\src\\on-drive'
+const DRIVE_FOLDERS = [
+  { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder: 'C:\\src\\on-drive' }
+]
 const HOST = 'runtime:wsl%3AUbuntu'
 const HOST_APP = 'repo-1::/home/dev/repo-1'
 
@@ -23,14 +27,20 @@ let userDataPath: string
 
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-windows-'))
-  writeWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', 'prepared'))
+  writeWslMoveCutover(
+    userDataPath,
+    wslMoveCutoverFixture('move-1', 'prepared', { driveFolders: DRIVE_FOLDERS })
+  )
 })
 afterEach(() => rmSync(userDataPath, { recursive: true, force: true }))
 
 function commitMove(): void {
   const committed = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
   for (const phase of WSL_MOVE_CUTOVER_PHASES.slice(1, committed + 1)) {
-    writeWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', phase))
+    writeWslMoveCutover(
+      userDataPath,
+      wslMoveCutoverFixture('move-1', phase, { driveFolders: DRIVE_FOLDERS })
+    )
   }
 }
 
@@ -60,6 +70,7 @@ const WINDOWS = [
     workspaceKey: LOCAL_APP,
     groupId: 'group-notes'
   }),
+  saved('win-drive', 'workspace', { kind: 'workspace', hostId: 'local', workspaceKey: ON_DRIVE }),
   saved('win-left', 'workspace', { kind: 'workspace', hostId: 'local', workspaceKey: LEFT_HERE })
 ]
 
@@ -71,6 +82,10 @@ const AFTER_MOVE = [
   {
     windowKey: 'win-workspace',
     claims: [{ kind: 'workspace', hostId: HOST, workspaceKey: HOST_APP }]
+  },
+  {
+    windowKey: 'win-drive',
+    claims: [{ kind: 'workspace', hostId: HOST, workspaceKey: 'repo-1::/mnt/c/src/on-drive' }]
   },
   {
     windowKey: 'win-left',

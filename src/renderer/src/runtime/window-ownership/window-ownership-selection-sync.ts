@@ -76,7 +76,11 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
   for (const folder of selectFolderWorkspaces(state)) {
     const key = folderWorkspaceKey(folder.id)
     const hostId = folder.executionHostId ?? null
-    if (key !== departedId && isWorkspaceOwnedByThisWindow(key, hostId)) {
+    if (
+      key !== departedId &&
+      !isWorkspacePausedForMove(key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
+    ) {
       return { id: key, hostId }
     }
   }
