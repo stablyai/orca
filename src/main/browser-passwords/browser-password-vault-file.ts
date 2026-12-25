@@ -5,6 +5,7 @@ import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secr
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { translateMain } from '../i18n/main-i18n'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 /**
  * On-disk vault: usernames and sites sit in one sealed index; each password is sealed on its own
@@ -220,10 +221,6 @@ function readSealedMap(value: unknown): Record<string, string> | null {
   return map
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** A missing file is an empty vault; any other failure is unavailable, so callers never overwrite it. */
 export function readBrowserPasswordVault(
   filePath: string
@@ -233,7 +230,7 @@ export function readBrowserPasswordVault(
     text = readFileSync(filePath, 'utf8')
   } catch (error) {
     // Wider than isUnreadableError on purpose: no read failure is evidence the vault is empty.
-    return isMissingFileError(error)
+    return isFileMissing(error)
       ? { ok: true, value: { index: { entries: [], neverOrigins: [] }, passwords: {}, notes: {} } }
       : browserPasswordsUnavailable(unreadableMessage())
   }

@@ -6,9 +6,9 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
 import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
 import { track } from '../../telemetry/client'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
+import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
 import {
   getHostDaemonLaunchSignal,
   isHostQuitPending,
@@ -148,7 +148,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     try {
       await initDaemonPtyProvider(signal, {
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
-        // Desktop and serve share one per-machine restore budget (D1 Q1).
+        // Desktop and serve share one per-machine restore budget.
         spawnAdmission: resolveTerminalSpawnAdmissionMode(),
         manualRestart: options.manualRestart,
         shouldInstall: options.shouldInstall,

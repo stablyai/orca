@@ -4,12 +4,11 @@ import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PersistedAgentExitEvidence } from './agent-exit-evidence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { AgentStatusClearIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservation } from '../../../shared/agent-status/contracts/agent-status-observation'
-import type { AgentKind } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import type { CodexRemoteRosterAuthority } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
+import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 
@@ -21,7 +20,7 @@ export type HookServerStartOptions = {
   allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
   hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
   /** Set only while a new profile awaits its first CLI hook; hears the pane of each live local status row applied. */
-  firstLocalHook?: (paneKey: string) => void
+  firstLocalHook?: (paneKey: string, agent?: AgentHookWriteTarget) => void
   /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
   holdIngress?: boolean
 }
@@ -114,6 +113,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'programStatus'
   | 'programStatusOnly'
   | 'restoredUnconfirmed'
+  | 'relaunched'
   // Authority IDs and revision counters belong to the runtime that issued them.
   | 'observation'
   // Terminal handles belong to one runtime.
@@ -167,11 +167,6 @@ export type AgentHookAuthorityAttestation = Readonly<{
   source: 'current_hook' | 'hydrated_commitment'
 }>
 
-export type StatusChangeListener = (statuses: AgentHookStatusChangeEntry[]) => void
-export type StatusFreshnessListener = (status: AgentHookStatusFreshnessObservation) => void
-export type ProviderSessionChangeListener = (
-  providerSessions: AgentHookProviderSessionIdentity[]
-) => void
 export type AgentHookStatusRowIdentity = {
   providerSession?: EnrichedAgentHookEventPayload['providerSession']
   agentType?: EnrichedAgentHookEventPayload['payload']['agentType']
@@ -184,7 +179,6 @@ export type AgentHookStatusRowMutation = {
   after: AgentHookStatusRowIdentity | null
 }
 export type StatusRowMutationListener = (mutation: AgentHookStatusRowMutation) => void
-export type PaneStatusClearListener = (clear: AgentStatusClearIpcPayload) => void
 export type StatusDropListener = (paneKey: string) => void
 export type PaneKeyAliasPersistenceListener = (entries: LegacyPaneKeyAliasEntry[]) => void
 
@@ -209,12 +203,6 @@ export type LastStatusFile = {
   authorityCommitments?: Record<string, PersistedAgentHookAuthorityCommitment>
   /** Proven agent exits whose rows were reconciled away; absent from older files. */
   agentExits?: PersistedAgentExitEvidence[]
-}
-
-export type AgentPromptSentDedupeEntry = {
-  agentKind: AgentKind
-  promptHash: string
-  promptInteractionKey?: string
 }
 
 export type NormalizedLocalHook = {

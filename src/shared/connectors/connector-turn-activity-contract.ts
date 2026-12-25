@@ -14,11 +14,30 @@ export type ConnectorTurnActivityStep = {
   status: 'pending' | 'in_progress' | 'completed'
 }
 
+/** A line Orca wrote itself, not the agent: which one, and the file or tool it names. */
+export type ConnectorOwnActivity = {
+  line:
+    | 'Searching'
+    | 'Asking a helper'
+    | 'Running a command'
+    | 'Updating the plan'
+    | 'Using a tool'
+    | 'Using'
+    | 'Reading'
+    | 'Looking at'
+    | 'Editing'
+    | 'Writing'
+    | 'Listing'
+  detail?: string
+}
+
 export type ConnectorTurnActivity = {
   kind: 'activity'
   turnId: number
   text?: string
   /** `text` is the agent's words for a command. For apps this host draws; never sent to the cloud. */
   command?: true
+  /** Set when `text` is Orca's own line. For apps this host draws; never sent to the cloud. */
+  own?: ConnectorOwnActivity
   steps?: ConnectorTurnActivityStep[]
 }

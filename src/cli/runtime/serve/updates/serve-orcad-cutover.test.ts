@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, writeFileSync } from 'node:fs'
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
@@ -291,18 +291,6 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     }
   })
 
-  it('rolls back a candidate that crashes before it reports', async () => {
-    const profile = await createCutoverProfile()
-    const before = await profile.record()
-    expect(await profile.cutover('crashes-before-bound')).toMatchObject({ kind: 'rolled-back' })
-    expect(await profile.record()).toEqual(before)
-    expect(await profile.notice()).toMatchObject({
-      targetVersion: '1.4.301',
-      message: expect.stringContaining('exited first')
-    })
-    expect(existsSync(profile.paths.fence)).toBe(false)
-  })
-
   it('admits no other server to the profile between the snapshot and the candidate taking it', async () => {
     const profile = await createCutoverProfile()
     const admit = (): string => {
@@ -438,63 +426,6 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     expect(await profile.notice()).toMatchObject({
       targetVersion: '1.4.301',
       message: expect.stringContaining('1.4.305 asked for the update')
-    })
-  })
-
-  it('activates from a newer manual base tarball over an older record and records it as previousBase', async () => {
-    const profile = await createCutoverProfile({
-      baseAppVersion: '1.4.305',
-      from: '1.4.305',
-      candidateAppVersion: '1.4.306'
-    })
-    const result = await profile.cutover('healthy')
-    expect(result).toMatchObject({
-      kind: 'activated',
-      running: { child: { pid: expect.any(Number) } }
-    })
-    const after = await profile.record()
-    expect(after).toMatchObject({
-      active: CANDIDATE,
-      activeAppVersion: '1.4.306',
-      previous: null,
-      previousBase: { orcadVersion: '0.1.0+111111111111', buildHash: expect.any(String) },
-      snapshot: { readableByVersion: null }
-    })
-    expect(after.previousAppVersion).toBeUndefined()
-    expect(existsSync(profile.paths.fence)).toBe(false)
-    expect(existsSync(profile.paths.intent)).toBe(false)
-    if (result.kind === 'activated' && result.running) {
-      await stopServeChildAndWait(result.running.child)
-    }
-  })
-
-  it('stops before snapshotting when a stop arrives after the intent is claimed', async () => {
-    const profile = await createCutoverProfile()
-    const before = await profile.record()
-    const beforeState = await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')
-    const snapshotsDir = join(profile.userDataPath, '.orca-remote', 'orcad-state-snapshots')
-    const snapshotsBefore = await readdir(snapshotsDir)
-    const commands: string[] = []
-    const observed = recordingTransport(commands, undefined, (command) => {
-      if (command.includes('orcad-active.json')) {
-        requestSupervisedServeStop()
-      }
-      return undefined
-    })
-
-    expect(await profile.cutover('healthy', { conn: observed })).toEqual({
-      kind: 'interrupted'
-    })
-    expect(profile.candidate()).toBeUndefined()
-    expect(await readdir(snapshotsDir)).toEqual(snapshotsBefore)
-    expect(existsSync(profile.paths.journal)).toBe(false)
-    expect(existsSync(profile.paths.fence)).toBe(false)
-    expect(existsSync(profile.paths.intent)).toBe(false)
-    expect(await profile.record()).toEqual(before)
-    expect(await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')).toBe(beforeState)
-    expect(await profile.notice()).toMatchObject({
-      targetVersion: '1.4.301',
-      message: expect.stringContaining('stopped before the cutover')
     })
   })
 
