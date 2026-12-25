@@ -13,6 +13,7 @@ import {
   mergeOverlayEntry,
   migrateStoredSessionIntoOverlay,
   removeWorkspacesFromOverlayEntry,
+  isWindowBucketKey,
   type OverlayHeldOutsideWindow
 } from './remote-server-desktop-overlay-mutate'
 import {
@@ -151,15 +152,13 @@ export class RemoteServerDesktopOverlayStore {
 
   /** A window closes before it can say that its last tab left with an unsaved text. */
   releaseClosedWindow(windowKey: string): void {
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
-    const isWindowLive = (key: string): boolean => live.includes(key)
     for (const [environmentId, { byWindow }] of this.entries) {
       const draftsRemove = Object.keys(byWindow[windowKey]?.drafts ?? {})
       for (const tabKey of draftsRemove) {
-        keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindowLive)
+        keepTextOfClosedWindow(byWindow, windowKey, tabKey, isWindowBucketKey)
       }
       if (draftsRemove.length > 0) {
-        this.applyPatch(environmentId, windowKey, { draftsRemove }, isWindowLive, {
+        this.applyPatch(environmentId, windowKey, { draftsRemove }, undefined, {
           draft: () => true
         })
       }
