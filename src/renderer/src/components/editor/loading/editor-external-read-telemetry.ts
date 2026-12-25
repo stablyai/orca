@@ -38,6 +38,8 @@ const scrubKnownPath = (text: string, p?: string): string =>
         .replaceAll(p.replaceAll('\\', '/'), '')
         .replaceAll(p.replaceAll('/', '\\'), '')
     : text
+const withMsg = (e: unknown, m: string): unknown =>
+  e && typeof e === 'object' ? Object.create(e, { message: { value: m, enumerable: true } }) : m
 const classifyCode = (c: string) =>
   (c &&
     ((/^(?:enoent|not_found|selector_not_found)$/.test(c) && ('missing' as const)) ||
@@ -63,12 +65,8 @@ export function observeExternalReadError(
       return
     }
     const rep = toRemoteRuntimeClientErrorLike(err)
-    const rawCode = err && typeof err === 'object' && 'code' in err ? err.code : ''
-    const code = (
-      loadCode ??
-      rep.code ??
-      (typeof rawCode === 'string' ? rawCode : '')
-    ).toLowerCase()
+    const rc = err && typeof err === 'object' && 'code' in err ? err.code : ''
+    const code = (loadCode ?? rep.code ?? (typeof rc === 'string' ? rc : '')).toLowerCase()
     const raw = unwrapIpcErrorMessage(rep.message) ?? rep.message
     const unsup =
       /^(?:diff|file)_too_large$/.test(code) ||
@@ -83,7 +81,10 @@ export function observeExternalReadError(
     }
     const off =
       raw === ct.WORKTREE_OWNER_NOT_READY_ERROR || raw === ct.WORKTREE_OWNER_UNREACHABLE_ERROR
-    const msg = scrubKnownPath(raw, filePath ?? tab.filePath)
+    const p = filePath ?? tab.filePath
+    const msg = scrubKnownPath(raw, p)
+    const errMsg = raw === rep.message ? msg : scrubKnownPath(rep.message, p)
+    const scrubbedErr = errMsg === rep.message ? err : withMsg(err, errMsg)
     const explicit =
       classifyCode(code) ?? classifyCode(POSIX_PREFIX_RE.exec(raw)?.[1]?.toLowerCase() ?? '')
     const r =
@@ -91,7 +92,7 @@ export function observeExternalReadError(
         ? null
         : explicit ||
           (MISSING_RE.test(msg) && 'missing') ||
-          wo.classifyTransportError(err, msg, code) ||
+          wo.classifyTransportError(scrubbedErr, msg, code) ||
           (off && 'offline')
     wo.recordEditorRefresh(
       t,

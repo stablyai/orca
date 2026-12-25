@@ -436,6 +436,7 @@ describe('raw classification and workflow outcome owners', () => {
     resetTracked()
     onOk('diff', opts, clean, 'f1', { kind: 'binary', isImage: true })
     expect(props()).toEqual([edP('diff', 'success')])
+    const rpcPath = '/repo/remote runtime connection closed.txt'
     const readCases: [string, string, string?][] = [
       ["ENOENT: no such file or directory, open '/repo/timeout.txt'", 'missing'],
       ["ENOTDIR: not a directory, readlink '/dev/null/timeout.txt'", 'read_failed'],
@@ -447,6 +448,8 @@ describe('raw classification and workflow outcome owners', () => {
       ["read '/repo/timeout.txt' failed: EACCES", 'permission', '/repo/timeout.txt'],
       ['Failed to read /repo/timeout.txt', 'read_failed', '/repo/timeout.txt'],
       ['Failed to read C:/repo/timeout.txt', 'read_failed', 'C:\\repo\\timeout.txt'],
+      [`Failed to read ${rpcPath}`, 'read_failed', rpcPath],
+      ['remote runtime connection closed', 'offline'],
       ["ETIMEDOUT: connection timed out, read '/repo/foo.txt'", 'timeout'],
       ['read ECONNRESET', 'offline'],
       ...QUOTED_SIGNAL_CASES.map(([m, , ed]): [string, string] => [m, ed])
