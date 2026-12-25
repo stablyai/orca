@@ -1,7 +1,7 @@
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
-import { hostParamMatches, isSameScreen, sessionUpdateParams } from './host-stack-route-match'
+import { hostParamMatches, inPlaceParams, isSameScreen } from './host-stack-route-match'
 
 export type HostStackNavigationState = Readonly<{
   key?: string
@@ -196,7 +196,7 @@ export function navigateToHostStackRoute(
       target: hostState.key,
       source: focused.key,
       payload: {
-        params: isSessionRoute(target) ? sessionUpdateParams(focused, target) : target.params
+        params: opensInHostStack(target) ? inPlaceParams(focused, target) : target.params
       }
     })
     return SETTLED_NAVIGATION
