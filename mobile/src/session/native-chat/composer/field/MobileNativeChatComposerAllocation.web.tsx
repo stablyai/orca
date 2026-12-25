@@ -21,6 +21,9 @@ import type {
   ComposerAllocation,
   ComposerAllocationProps
 } from './MobileNativeChatComposerAllocation'
+import { COMPOSER_BOX_EDGE } from './mobile-native-chat-composer-styles'
+import { hasChatDismissZonePublisher } from '../../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
+import { ChatDismissZoneReporter } from '../use-chat-dismiss-zone'
 
 const AllocationContext = createContext<ComposerAllocation | null>(null)
 
@@ -57,17 +60,27 @@ export function MobileNativeChatComposerAllocation({
       return
     }
     const group = anchor.closest<HTMLElement>('[data-testid="queued-card-editor"]') ?? anchor
+    const box = field.closest('[data-testid="native-chat-composer"]')
+    const content = box?.firstElementChild
+    if (!box || !content) {
+      return
+    }
+    const height = (element: Element) => element.getBoundingClientRect().height
     const measure = () => {
       const reserved: unknown = reserveRef.current
-      const reservedHeight = reserved instanceof HTMLElement ? reserved.offsetHeight : 0
-      if (group.offsetHeight > 0 && field.offsetHeight > 0) {
-        setChrome(Math.max(0, group.offsetHeight - reservedHeight - field.offsetHeight))
+      const reservedHeight = reserved instanceof HTMLElement ? height(reserved) : 0
+      if (height(group) > 0 && height(field) > 0) {
+        // The box may be held mid-ease, so its content stands in for it: the held height feeds back into the field's.
+        const boxHeight = height(content) + 2 * COMPOSER_BOX_EDGE
+        const outside = height(group) - height(box) - reservedHeight
+        setChrome(Math.max(0, Math.ceil(outside + boxHeight - height(field))))
       }
     }
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(group)
-    observer.observe(field)
+    for (const element of [group, content, field]) {
+      observer.observe(element)
+    }
     return () => observer.disconnect()
   }, [anchorRef, fieldRef])
   const measured = lower && allocationHeight !== null
@@ -92,7 +105,14 @@ export function MobileNativeChatComposerAllocation({
     () => ({ reserveRef, reservation, fieldMaxHeight, onActiveChange: setActive, onIntrinsic }),
     [reservation, fieldMaxHeight, onIntrinsic]
   )
-  return <AllocationContext value={value}>{children}</AllocationContext>
+  return (
+    <AllocationContext value={value}>
+      {children}
+      {hasChatDismissZonePublisher() ? (
+        <ChatDismissZoneReporter anchorRef={anchorRef} menuOpen={hasMenu} />
+      ) : null}
+    </AllocationContext>
+  )
 }
 
 export function MobileNativeChatComposerMenuReservation() {

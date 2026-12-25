@@ -82,12 +82,6 @@ type ResolveSourceControlAiInput = {
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
 
-export type ResolveSourceControlAiPrCreationDefaultsInput = {
-  settings: Pick<GlobalSettings, 'commitMessageAi' | 'sourceControlAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
-  prCreationProductDefaults?: SourceControlAiPrCreationDefaults
-}
-
 const COMMAND_TEMPLATE_EMPTY = {
   commitMessage: 'commandTemplateEmptyCommitMessage',
   pullRequest: 'commandTemplateEmptyPullRequest',
@@ -255,7 +249,8 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    agentId: resolvedAgent
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {

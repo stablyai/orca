@@ -1,13 +1,10 @@
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { basename } from '@/lib/path'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-
-export const TWIN_FILE_BROWSER_UNSUPPORTED_MESSAGE =
-  'This project is on more than one host, so Orca cannot tell which copy to open.'
 
 /** Localized lazily: a module constant would freeze the language at import time. */
 export function remoteFileBrowserUnsupportedMessage(): string {

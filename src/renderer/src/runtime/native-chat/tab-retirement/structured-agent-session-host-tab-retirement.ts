@@ -17,6 +17,15 @@ function retirementKey(target: RuntimeClientTarget, worktreeId: string, sessionI
   return `${target.kind}:${target.kind === 'environment' ? target.environmentId : 'local'}:${worktreeId}:${sessionId}`
 }
 
+/** Settles once the host answered a close still in flight for this chat; at once when there is none. */
+export async function settledStructuredAgentSessionTabRetirement(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  sessionId: string
+): Promise<void> {
+  await inFlightRetirements.get(retirementKey(target, worktreeId, sessionId))
+}
+
 export function resolveStructuredSessionHostTabId(sessionId: string, tabId?: string): string {
   return tabId && isReopenedChatTabId(tabId) ? tabId : structuredAgentSessionHostTabId(sessionId)
 }

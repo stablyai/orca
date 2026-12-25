@@ -7,6 +7,7 @@ import {
   createDictationTextPipeline,
   type DictationTextSettings
 } from '../../shared/speech/dictation/dictation-text-pipeline'
+import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
@@ -17,6 +18,7 @@ import { createSttSessionState, sttEngineUsers, type SttSessionState } from './s
 import {
   prepareSttModelForDeletion,
   scheduleSttIdleTeardown,
+  shutDownSttEngine,
   stopSttDictation,
   teardownIdleSttEngine
 } from './stt-session-stop'
@@ -78,14 +80,20 @@ export class SttService {
     owner = 'desktop',
     voice?: Partial<DictationTextSettings>
   ): Promise<void> {
-    const clean = createDictationTextPipeline(getCatalogModel(modelId), voice, terms)
+    const model = getCatalogModel(modelId)
+    const converter = dictationConverterFor(model, voice)
+    const withPipeline = (convert?: (text: string) => string): SttEventSink => {
+      const clean = createDictationTextPipeline(model, voice, terms, convert)
+      return clean ? cleanTranscriptEvents(sink, clean) : sink
+    }
     return startSttDictation(
       this.state,
       modelId,
-      clean ? cleanTranscriptEvents(sink, clean) : sink,
+      converter instanceof Promise ? sink : withPipeline(converter),
       dictationVocabulary(terms),
       owner,
-      voice?.dictationLanguage
+      voice?.dictationLanguage,
+      converter instanceof Promise ? () => converter.then(withPipeline) : undefined
     )
   }
 
@@ -157,5 +165,10 @@ export class SttService {
       return teardownIdleSttEngine(this.state)
     }
     return new Promise((resolve) => engine.onUnloaded.push(resolve))
+  }
+
+  /** For app exit: resolves once the speech process is gone; none starts after it. */
+  shutDown(): Promise<void> {
+    return shutDownSttEngine(this.state)
   }
 }

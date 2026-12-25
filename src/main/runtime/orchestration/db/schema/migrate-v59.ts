@@ -1,12 +1,13 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 import { SHARED_RUN_COORDINATORS_SQL } from '../runs/shared-run-coordinators'
+import { hasColumn } from './schema-column-probes'
 
-export function migrateV59(this: OrchestrationDb, current: number): void {
+export function migrateV59(db: Database.Database, current: number): void {
   if (current >= 59) {
     return
   }
-  if (!this.hasColumn('runs', 'shared')) {
-    this.db.exec('ALTER TABLE runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0')
+  if (!hasColumn(db, 'runs', 'shared')) {
+    db.exec('ALTER TABLE runs ADD COLUMN shared INTEGER NOT NULL DEFAULT 0')
   }
-  this.db.exec(SHARED_RUN_COORDINATORS_SQL)
+  db.exec(SHARED_RUN_COORDINATORS_SQL)
 }

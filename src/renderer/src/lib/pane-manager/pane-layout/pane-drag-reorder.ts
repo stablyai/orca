@@ -2,8 +2,7 @@ import type {
   DropZone,
   ManagedPane,
   ManagedPaneInternal,
-  PaneExternalDropHandler,
-  PaneExternalDropResolver,
+  BeginExternalPaneDrag,
   PaneDropTaker,
   PaneExternalDropTarget
 } from '../pane-manager-types'
@@ -33,8 +32,7 @@ export type DragReorderCallbacks = {
   requestPaneReparentFrame?: (callback: FrameRequestCallback) => void
   onLayoutChanged?: () => void
   onDragActiveChange?: (active: boolean) => void
-  resolveExternalDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   onDividerRatiosCommitted?: () => void
   takePaneDrop?: PaneDropTaker
 }

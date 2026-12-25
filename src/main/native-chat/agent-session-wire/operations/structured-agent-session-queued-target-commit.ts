@@ -218,7 +218,7 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
       }
       if (session.child) {
-        await ctx.stopAgent(sessionId, { cause: 'evict', resting: true })
+        await ctx.stopAgent(sessionId, { cause: 'evict', evictedBy: 'agent-switch', resting: true })
       }
       if (ctx.deps.store.isSessionUnreadable?.(sessionId)) {
         lookups.delete(sessionId)
