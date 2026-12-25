@@ -68,3 +68,14 @@ it.each([
     hung.dispose()
   }
 )
+
+it('retries a failed Stop of a still-silent turn after another stretch, three times at most', async () => {
+  const { hung, cancel } = hungChat('bot-chat-stall')
+  cancel.mockResolvedValue({ ok: false })
+  hung.statusChanged(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(11 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(60 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(3)
+  hung.dispose()
+})
