@@ -185,6 +185,26 @@ it('reads a double-backtick span as code and names beside it as mentions', async
   ])
 })
 
+it.each([
+  '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
+  '````\n```\n@everyone\n`````\n@Alice over to you',
+  '```\n@everyone\n``` @Alice over to you'
+])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
+})
+
+it.each([
+  'Use ```` to wrap a block that has ``` inside, @Bob',
+  'Use ```` to wrap a block that has ``` inside, @Bob:\n````md\n```\n@everyone\n```\n````',
+  '- ```` wraps a block that has ``` inside, @Bob:\n````md\n@everyone\n````'
+])('never hides a mention behind a backtick run that opens no fence: %j', (text) => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(

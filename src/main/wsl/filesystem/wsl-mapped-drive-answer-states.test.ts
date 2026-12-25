@@ -93,6 +93,10 @@ it.each([
   )
   expect(named).toEqual(name === 'unknown' ? [] : [name])
   expect(kinds.settledDriveLetterKinds()).toHaveLength(named.length)
+  // Moved chats and moves take the drive's distro from here, so a guess must never show up.
+  if (now === 'no answer' || now === "can't name it" || now === 'no addon') {
+    expect(lastKnown.wslMappedDriveLastKnownShare('K')?.share ?? null).toBeNull()
+  }
 
   const gate = await import('./wsl-unc-access-gate')
   expect((await gate.blockedWslDistroForPath('K:\\src'))?.state ?? 'allowed').toBe(reads)

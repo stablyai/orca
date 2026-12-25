@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -327,6 +327,23 @@ describe('telegram albums', () => {
     await allHandled(rerun)
     expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[a1], [b1, b2], late])
     expect(delivered[2]!.prompt).toContain('and these')
+  })
+
+  it('leaves out every photo that v1.4.322 answered when a late one arrives after the upgrade', async () => {
+    await stopHost(hosts[0]!)
+    const album = [1, 2, 3].map(() => sendItem('a', { chat: DM, caption: 'answered' }))
+    expect(album).toEqual([110, 111, 112])
+    // v1.4.322 saved each hand-over's last update and first photo: here 110 with 111, then 112.
+    const at = 1_700_000_000_000
+    const seenMessages = { 'u:11': at, 'm:5001:110': at, 'u:12': at, 'm:5001:112': at }
+    const state = { version: 1, bots: { [BOT_ID]: { updateOffset: 10, seenMessages } } }
+    writeFileSync(join(dir, 'state.json'), JSON.stringify(state))
+
+    const late = sendItem('a', { chat: DM, caption: 'and this' })
+    await allHandled(await startHost())
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[late]])
+    expect(delivered[0]!.prompt).toContain('and this')
+    expect(delivered[0]!.prompt).not.toContain('answered')
   })
 
   it('hands over a whole album after a restart when Orca quit while downloading it', async () => {

@@ -31,6 +31,7 @@ import {
   type RustPtyHostLaunchStatus
 } from '../pty/rust-pty-host/pty-backend'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
+import { setWindowsClaudeHookHelperTelemetry } from '../claude/hooks/windows-hook-helper-state'
 import {
   dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
@@ -191,6 +192,9 @@ export function initializeMainProcessObservers(store: Store): void {
     })
   }
   // Inject tracking because plain-Node CLI imports cannot load the telemetry client.
+  setWindowsClaudeHookHelperTelemetry((reason) =>
+    track('windows_claude_hook_helper_checked', { reason })
+  )
   setCodexTrustGrantTelemetry(({ outcome, hostKind, lane, reason, errorClass, verifyClass }) => {
     track('codex_trust_grant', {
       outcome,

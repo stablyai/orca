@@ -28,12 +28,12 @@ import {
 } from '../../../native-chat/agent-session-journal/database/journal-legacy-custody'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { publishJournalSessionEpoch } from '../../../native-chat/agent-session-journal/durable-rows/journal-row-table'
-import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/journal-legacy-v1-4-219.test-fixture'
-import { v1_4_223Journal } from '../../../native-chat/agent-session-journal/journal-legacy-v1-4-223.test-fixture'
+import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-v1-4-219.test-fixture'
+import { v1_4_223Journal } from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-v1-4-223.test-fixture'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   agentSessionAttachmentStoreRoot
@@ -41,8 +41,8 @@ import {
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
 import { structuredAgentSessionAttachmentSweepFacts } from './structured-agent-session-attachment-sweep'
-import { custodyTestWorker } from '../../../native-chat/agent-session-journal/journal-sql-custody-worker.test-fixture'
-import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { custodyTestWorker } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-custody-worker.test-fixture'
+import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-sql-store'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import {
   agentSessionLeaseFixture,

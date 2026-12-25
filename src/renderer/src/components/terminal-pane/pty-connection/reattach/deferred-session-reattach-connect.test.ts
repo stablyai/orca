@@ -242,6 +242,51 @@ describe('deferred dead-session reattach admission and live-replacement attach',
     expect(wakeHibernated).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [
+      'another conversation',
+      { ...SLEEPING_RECORD, providerSession: { key: 'session_id', id: 's-2' } }
+    ],
+    ['no conversation', null]
+  ] as const)(
+    'attaches the terminal main woke once its pane records %s (#81038)',
+    async (_name, record) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only serializer IPC is read by startDeferredSessionReattach.
+      globalThis.window = {
+        api: {
+          pty: {
+            declarePendingPaneSerializer: async () => 1,
+            clearPendingPaneSerializer: async () => {},
+            settlePaneSerializer: async () => {}
+          }
+        }
+      } as unknown as Window & typeof globalThis
+      const connect = vi.fn(async (opts: { sessionId?: string }) => ({ id: opts.sessionId }))
+      const { session } = makeSession(connect, true)
+      session.getSleepingRecordForPane = () => (record ? { paneKey: PANE_KEY, record } : null)
+      const wakeHibernated = vi.fn(async () => 'pty-duplicate')
+      session.wakeHibernatedAgentPane = wakeHibernated
+      storeState.terminalLayoutsByTabId[TAB_ID] = {
+        ptyIdsByLeafId: { [LEAF_ID]: PRESERVED_SESSION_ID }
+      }
+
+      storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'sleeping' } }
+      session.hibernatedWakeTarget = { ptyId: 'pty-slept', record: SLEEPING_RECORD }
+      session.consumeHibernatedAgentWake()
+      await Promise.resolve()
+      expect(connect).not.toHaveBeenCalled()
+
+      storeState.terminalPaneStartsByPaneKey = {}
+      session.hibernatedWakeTarget = { ptyId: 'pty-slept', record: SLEEPING_RECORD }
+      session.consumeHibernatedAgentWake()
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1))
+      expect(connect).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: PRESERVED_SESSION_ID, attachOnlyView: true })
+      )
+      expect(wakeHibernated).not.toHaveBeenCalled()
+    }
+  )
+
   it('starts a held agent pane whose listed terminal ended while Orca was closed (#79786)', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only serializer IPC is read by startDeferredSessionReattach.
     globalThis.window = {

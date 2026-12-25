@@ -1067,6 +1067,11 @@
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
       "readFailed": "Couldn’t load bots on {{host}}.",
       "invites": "Invites",
+      "listedElsewhere": "Listed separately: {{names}}",
+      "pinPlace": "Pinned, {{position}} of {{count}}",
+      "pinnedOne": "Pinned {{name}}",
+      "pinsNotSaved": "Couldn’t save pins",
+      "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
       "allBots": "All bots"
     },
@@ -5391,7 +5396,27 @@
       "taskCount_one": "{{count}} task",
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
-      "workerCount_other": "{{count}} workers"
+      "workerCount_other": "{{count}} workers",
+      "workflow": "Workflow",
+      "doneCount": "{{count}} done",
+      "endedTitle": "Finished",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Failed",
+      "workflowRunning": "Running",
+      "workflowQueued": "Queued",
+      "workflowStopped": "Stopped",
+      "workflowUnknown": "Status unknown",
+      "workflowNotRun": "Not run",
+      "workflowDone": "Done",
+      "workflowAgents": "Agents",
+      "workflowMore": "+{{count}} more",
+      "workflowRunFailed": "Run failed",
+      "workflowProgress": "{{done}} of {{total}} dispatched agents done",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} more not listed",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "Waiting on {{count}} command",
@@ -5835,7 +5860,8 @@
     },
     "commitRunners": {
       "commitFailed": "Commit failed",
-      "actionFailed": "Source control action failed"
+      "actionFailed": "Source control action failed",
+      "unconfirmed": "Not confirmed. Check the commits before committing again."
     },
     "loaders": {
       "loadFailed": "Unable to load source control",
@@ -6653,6 +6679,7 @@
     "listErrors": {
       "connectJiraFailed": "Failed to connect Jira",
       "connectLinearFailed": "Failed to connect Linear",
+      "createIssueUnconfirmed": "Not confirmed. Check the issues before creating it again.",
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
@@ -8528,8 +8555,10 @@
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
+        "privateSignInServer": "This app’s sign-in server, {{origin}}, is on a private address. Orca blocks that for an app on a public address.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
+        "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
@@ -10587,7 +10616,7 @@
       "startedTitle": "Deletion started, but hit a problem",
       "startedMessage": "Email help@stably.ai if you need help.",
       "unsureTitle": "Couldn’t confirm deletion",
-      "unsureMessage": "Email help@stably.ai before you try again.",
+      "unsureMessage": "Check your internet connection and try again, or email help@stably.ai.",
       "failedTitle": "Couldn’t delete your account",
       "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
       "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."

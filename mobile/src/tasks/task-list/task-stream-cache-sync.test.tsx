@@ -19,6 +19,7 @@ import { taskListKey } from '../screen-state/task-query-storage'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 import { useTaskStreams } from './use-task-streams'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../platform/haptics/haptics', () => ({
@@ -72,10 +73,6 @@ type GitHubTestRecord = {
   author: string
   assignedToMe: boolean
   reviewRequested?: boolean
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function createCrossTabSyncHarness(options?: {

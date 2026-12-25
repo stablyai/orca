@@ -334,7 +334,8 @@ describe('WSL host owner usage', () => {
       codex: { accountId: null, reading: provider('codex', 6) }
     }
     const manual = {
-      claude: { ...skip, reading: claude },
+      claude: { ...skip, reading: claude, login: 'claude-login' },
+      // Main could not read this login, so the first check that can supplies it.
       codex: { ...skip, reading: provider('codex', 24) }
     }
     mocks.readUsageForRuntimeTarget.mockImplementation(
@@ -359,11 +360,29 @@ describe('WSL host owner usage', () => {
 
     await act(async () => result.current.refreshRemote?.())
     await automaticRead()
+    const heldLogins = () => mocks.readUsageForRuntimeTarget.mock.lastCall?.[3]
+    expect(heldLogins()).toEqual({ claude: 'claude-login', codex: null })
     expect(result.current.rateLimits.claude?.weekly?.usedPercent).toBe(17)
     expect(result.current.rateLimits.claude?.updatedAt).toBe(claude.updatedAt)
     expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
     // The session window reset at 150 s, so its old percentage must not outlive it.
     expect(result.current.rateLimits.claude?.session).toBeNull()
+
+    automatic = { claude: skip, codex: { ...skip, login: 'codex-login' } }
+    await automaticRead()
+    // The kept readings' logins go with the check, so main can say one was replaced.
+    automatic = { claude: { ...skip, heldLoginChanged: true }, codex: skip }
+    await automaticRead()
+    expect(heldLogins()).toEqual({ claude: 'claude-login', codex: 'codex-login' })
+    // The row stays without a number, or Refresh all could no longer reach the new login.
+    const replaced = { status: 'error', session: null, weekly: null }
+    expect(result.current.rateLimits.claude).toMatchObject(replaced)
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
+    automatic = { claude: skip, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toMatchObject(replaced)
+    await act(async () => result.current.refreshRemote?.())
+    expect(result.current.rateLimits.claude?.weekly?.usedPercent).toBe(17)
 
     // An unmarked null is main withdrawing the reading.
     automatic = { claude: { accountId: null, reading: null }, codex: skip }
