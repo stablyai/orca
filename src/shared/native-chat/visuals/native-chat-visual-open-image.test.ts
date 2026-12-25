@@ -245,7 +245,14 @@ describe('native chat visual open-image protocol', () => {
       'data:image/svg+xml;charset=utf-8,<svg data-width="40000" data-height="40000" width="100" height="100"></svg>'
     const quotedAttrSvg =
       'data:image/svg+xml;charset=utf-8,<svg aria-label=\'width="40000" >\' width="100" height="100"></svg>'
+    const scientificSvg = 'data:image/svg+xml;charset=utf-8,<svg width="1e2" height="2e2"></svg>'
+    const signedUnitSvg = 'data:image/svg+xml;charset=utf-8,<svg width="+120px" height="2in"></svg>'
+    const viewBoxOnlySvg = 'data:image/svg+xml;charset=utf-8,<svg viewBox="0 0 100 100"></svg>'
     const avifWithMdat = buildAvifDataUri([ispeBox(64, 32)], [isoBox('mdat', new Uint8Array(8192))])
+    const avifAtBoundaryWithMdat = buildAvifDataUri(
+      [ispeBox(64, 32)],
+      [isoBox('free', new Uint8Array(4096 - 20 - 48 - 8)), isoBox('mdat', new Uint8Array(8192))]
+    )
     const validSources = [
       [`DATA:IMAGE/PNG;BASE64, ${TINY_PNG_BASE64}\n`, TINY_PNG_DATA_URI],
       [TINY_JPEG_DATA_URI, TINY_JPEG_DATA_URI],
@@ -254,13 +261,17 @@ describe('native chat visual open-image protocol', () => {
       [TINY_WEBP_DATA_URI, TINY_WEBP_DATA_URI],
       [TINY_AVIF_DATA_URI, TINY_AVIF_DATA_URI],
       [avifWithMdat, avifWithMdat],
+      [avifAtBoundaryWithMdat, avifAtBoundaryWithMdat],
       [TINY_BMP_DATA_URI, TINY_BMP_DATA_URI],
       ['data:image/svg+xml;charset=utf-8;base64,PHN2Zy8+', 'data:image/svg+xml;base64,PHN2Zy8+'],
       [SVG_UTF8_DATA_URI, SVG_UTF8_DATA_URI],
       [mixedPercentSvg, mixedPercentSvg],
       [malformedPercentSvg, malformedPercentSvg],
       [dataAttrSvg, dataAttrSvg],
-      [quotedAttrSvg, quotedAttrSvg]
+      [quotedAttrSvg, quotedAttrSvg],
+      [scientificSvg, scientificSvg],
+      [signedUnitSvg, signedUnitSvg],
+      [viewBoxOnlySvg, viewBoxOnlySvg]
     ] as const
 
     for (const [input, expected] of validSources) {
@@ -373,6 +384,23 @@ describe('native chat visual open-image protocol', () => {
       concatBytes([ftyp, ispeBox(16, 16)])
     ).toString('base64')}`
 
+    // Valid ispe + free padding ending at exact byte 4096 followed by a second meta with an oversized ispe.
+    const validMeta = isoBox(
+      'meta',
+      concatBytes([new Uint8Array(4), isoBox('iprp', isoBox('ipco', ispeBox(16, 16)))])
+    )
+    const exactBoundaryFree = isoBox(
+      'free',
+      new Uint8Array(4096 - ftyp.length - validMeta.length - 8)
+    )
+    const hiddenOversizedMeta = isoBox(
+      'meta',
+      concatBytes([new Uint8Array(4), isoBox('iprp', isoBox('ipco', ispeBox(40_000, 40_000)))])
+    )
+    const boundaryBypassAvif = `data:image/avif;base64,${Buffer.from(
+      concatBytes([ftyp, validMeta, exactBoundaryFree, hiddenOversizedMeta])
+    ).toString('base64')}`
+
     const rejected = [
       'https://cdn.jsdelivr.net/gh/example/logo.png',
       'http://127.0.0.1:8080/secret.png',
@@ -394,13 +422,21 @@ describe('native chat visual open-image protocol', () => {
       'data:image/svg+xml;charset=utf-8,<svg aria-label=">" width="40000" height="100"></svg>',
       'data:image/svg+xml;charset=utf-8,<svg width="100" height="40000"></svg>',
       'data:image/svg+xml;charset=utf-8,<svg width="1000in" height="1000in"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="4e4"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="&#57;9999"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="&#x39;9999"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="+99999"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="99999em"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="400in"></svg>',
+      'data:image/svg+xml;charset=utf-8,<svg width="10000%"></svg>',
       OVERSIZED_PNG_DATA_URI,
       OVERSIZED_AVIF_DATA_URI,
       OVERSIZED_AVIF_GRID_DATA_URI,
       MISSING_ISPE_AVIF_DATA_URI,
       budgetExhaustedAvif,
       truncatedAvif,
-      strayIspeAvif
+      strayIspeAvif,
+      boundaryBypassAvif
     ]
 
     for (const src of rejected) {

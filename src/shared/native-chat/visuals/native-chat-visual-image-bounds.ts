@@ -59,6 +59,7 @@ type AvifScanState = {
   boxes: number
   foundIspe: boolean
   validDimensions: RasterImageDimensions | null
+  reachedTerminalMdat: boolean
   status: 'ok' | 'invalid' | 'need-more-bytes'
   totalDecodedBytes: number
 }
@@ -118,6 +119,7 @@ function scanAvifContainer(
         state.foundIspe &&
         offset + boxSize === state.totalDecodedBytes
       ) {
+        state.reachedTerminalMdat = true
         return
       }
       state.status = topLevel && end < state.totalDecodedBytes ? 'need-more-bytes' : 'invalid'
@@ -182,6 +184,7 @@ export function scanAvifDimensions(
     boxes: 1,
     foundIspe: false,
     validDimensions: null,
+    reachedTerminalMdat: false,
     status: 'ok',
     totalDecodedBytes
   }
@@ -189,10 +192,11 @@ export function scanAvifDimensions(
   if (state.status !== 'ok') {
     return { status: state.status }
   }
+  if (bytes.byteLength < totalDecodedBytes && !state.reachedTerminalMdat) {
+    return { status: 'need-more-bytes' }
+  }
   if (!state.foundIspe || !state.validDimensions) {
-    return bytes.byteLength < totalDecodedBytes
-      ? { status: 'need-more-bytes' }
-      : { status: 'invalid' }
+    return { status: 'invalid' }
   }
   return { status: 'valid', dimensions: state.validDimensions }
 }

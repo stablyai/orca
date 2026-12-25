@@ -3,6 +3,9 @@ import { isRasterImagePreviewDimensions } from '../../file-preview/raster-image-
 const SVG_PROLOG = /^(?:\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[^\]]*\][^>]*)?>)*/i
 const SVG_SPACE = /[ \t\r\n]/
 const SVG_ATTR_END = /[ \t\r\n=/>'"]/
+const SVG_MAX_PERCENT = 1000
+const SVG_LENGTH_RE =
+  /^\s*(\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(%|px|in|cm|mm|pt|pc|q)?\s*$/i
 
 const SVG_UNIT_TO_PX: Record<string, number> = {
   '': 1,
@@ -15,13 +18,45 @@ const SVG_UNIT_TO_PX: Record<string, number> = {
   q: 96 / 101.6
 }
 
-function parseSvgPixelLength(value: string): number | null {
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(px|in|cm|mm|pt|pc|q)?\s*$/i.exec(value)
-  if (!match) {
-    return null
+type ParsedSvgLength = { kind: 'px'; value: number } | { kind: 'percent' } | { kind: 'invalid' }
+
+function decodeXmlNumericCharRefs(raw: string): string | null {
+  let invalid = false
+  const decoded = raw.replace(/&#(?:x([0-9a-f]+)|(\d+));/gi, (_, hex?: string, dec?: string) => {
+    const code = hex !== undefined ? Number.parseInt(hex, 16) : Number.parseInt(dec!, 10)
+    if (
+      !Number.isSafeInteger(code) ||
+      code <= 0 ||
+      code > 0x10ffff ||
+      (code >= 0xd800 && code <= 0xdfff)
+    ) {
+      invalid = true
+      return ''
+    }
+    return String.fromCodePoint(code)
+  })
+  return invalid ? null : decoded
+}
+
+function parseSvgLength(raw: string): ParsedSvgLength {
+  const decoded = decodeXmlNumericCharRefs(raw)
+  if (decoded === null) {
+    return { kind: 'invalid' }
   }
-  const parsed = Number(match[1]) * (SVG_UNIT_TO_PX[(match[2] ?? '').toLowerCase()] ?? 1)
-  return Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : null
+  const match = SVG_LENGTH_RE.exec(decoded)
+  if (!match) {
+    return { kind: 'invalid' }
+  }
+  const numeric = Number(match[1])
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return { kind: 'invalid' }
+  }
+  const unit = (match[2] ?? '').toLowerCase()
+  if (unit === '%') {
+    return numeric <= SVG_MAX_PERCENT ? { kind: 'percent' } : { kind: 'invalid' }
+  }
+  const px = numeric * (SVG_UNIT_TO_PX[unit] ?? 1)
+  return Number.isFinite(px) && px > 0 ? { kind: 'px', value: Math.ceil(px) } : { kind: 'invalid' }
 }
 
 function skipSvgSpace(text: string, index: number): number {
@@ -60,6 +95,9 @@ function readSvgOpenTagDimensions(
     const name = head.slice(nameStart, i).toLowerCase()
     i = skipSvgSpace(head, i)
     if (head[i] !== '=') {
+      if (name === 'width' || name === 'height') {
+        return null
+      }
       continue
     }
     i = skipSvgSpace(head, i + 1)
@@ -85,12 +123,17 @@ function readSvgOpenTagDimensions(
       }
       rawValue = head.slice(valStart, i)
     }
-    const parsed = name === 'width' || name === 'height' ? parseSvgPixelLength(rawValue) : null
-    if (parsed !== null) {
-      if (name === 'width') {
-        width = width === null ? parsed : Math.max(width, parsed)
-      } else {
-        height = height === null ? parsed : Math.max(height, parsed)
+    if (name === 'width' || name === 'height') {
+      const parsed = parseSvgLength(rawValue)
+      if (parsed.kind === 'invalid') {
+        return null
+      }
+      if (parsed.kind === 'px') {
+        if (name === 'width') {
+          width = width === null ? parsed.value : Math.max(width, parsed.value)
+        } else {
+          height = height === null ? parsed.value : Math.max(height, parsed.value)
+        }
       }
     }
   }
