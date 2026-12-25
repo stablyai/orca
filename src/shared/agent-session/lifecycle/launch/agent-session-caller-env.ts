@@ -8,6 +8,7 @@ import {
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../remote-runtime/host-catalog/runtime-source-env'
 
+export const CHAT_MOVE_GRANT_ENV = 'ORCA_CHAT_MOVE_GRANT'
 export const ORCA_AGENT_SESSION_ID_ENV = 'ORCA_AGENT_SESSION_ID'
 
 /** The reservation token distinguishes its live child from a process that reused the PID. */
@@ -81,6 +82,7 @@ export const SHARED_TOOL_PROCESS_CLI_ENV: readonly string[] = [
 /** What names the calling chat or bot: a process other chats share must never carry one chat's. */
 export const CALLER_IDENTITY_ENV: readonly string[] = [
   ORCA_AGENT_SESSION_ID_ENV,
+  CHAT_MOVE_GRANT_ENV,
   'ORCA_TERMINAL_HANDLE',
   BOT_TOOLS_TOKEN_ENV,
   MCP_TOKEN_ENV

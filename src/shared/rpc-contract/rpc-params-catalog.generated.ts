@@ -1094,6 +1094,7 @@ import {
   ReadVisualImageParams,
   ReadVisualParams
 } from './structured-agent-session/agent-session-visual-params'
+import { ChatMoveSelfParams } from './structured-agent-session/chat-move-self-params'
 import { SkipAsyncQuestionsParams } from './structured-agent-session/skip-async-questions-params'
 import { AutoReviewApprovalParams } from './structured-agent-session/structured-agent-session-auto-review-params'
 import { ContinueInterruptedParams } from './structured-agent-session/structured-agent-session-continue-params'
@@ -1849,6 +1850,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'chat.moveSelf': ChatMoveSelfParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,

@@ -15,6 +15,10 @@ ORCA agent list --json
 
 With `truncated: true` a second match can be missing: complete `worktree ps` and `terminal list` with `--limit <totalCount>`, narrow `agent list` with `--worktree <selector>`. If no agent or more than one fits, ask the user which one.
 
+## Move this chat
+
+Only when the user asks to move this conversation, run `ORCA chat move --worktree <selector> --json` in the local Codex or Claude chat. Choose an existing workspace from `ORCA worktree ps --json`. No session argument is accepted. A queued move waits for this turn to finish. End the reply without waiting or claiming success. Verify the workspace and default directory next turn.
+
 ## Rename
 
 ```text

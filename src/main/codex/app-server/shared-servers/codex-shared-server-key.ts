@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import {
+  CHAT_MOVE_GRANT_ENV,
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -26,6 +27,7 @@ const DISABLE_PLUGINS = CODEX_DISABLE_PLUGINS_ARGS[1]
 
 /** Per-chat keys: each thread gets them through shell_environment_policy.set, never the shared env. */
 const PER_CHAT_ENV_KEYS = [
+  CHAT_MOVE_GRANT_ENV,
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   'ORCA_TERMINAL_HANDLE',

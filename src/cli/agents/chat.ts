@@ -4,11 +4,34 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
-import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  CHAT_MOVE_GRANT_ENV,
+  readInjectedAgentSessionId
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
+  'chat move': async ({ flags, client, json }) => {
+    const worktree = getRequiredStringFlag(flags, 'worktree').trim()
+    const sessionId = readInjectedAgentSessionId()
+    const grant = process.env[CHAT_MOVE_GRANT_ENV]
+    if (client.isRemote || !sessionId || !grant || !worktree) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Run inside the chat to move and specify a local workspace.'
+      )
+    }
+    const result = await client.call<{ outcome: 'queued' | 'unchanged'; workspaceId: string }>(
+      'chat.moveSelf',
+      { sessionId, grant, worktree }
+    )
+    printResult(result, json, (value) =>
+      value.outcome === 'queued'
+        ? 'Move queued until this chat is idle.'
+        : 'Already in that workspace.'
+    )
+  },
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     // An empty --session must not fall back to this chat; the injected id is local-only.
