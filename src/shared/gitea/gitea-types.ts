@@ -106,18 +106,6 @@ export type GiteaIssueUpdate = {
   assignees?: string[]
 }
 
-export type GiteaIssueFilter = 'assigned' | 'created' | 'all' | 'closed'
-
-export type GiteaCreateIssueArgs = {
-  serverId?: string
-  repoOwner: string
-  repoName: string
-  title: string
-  body?: string
-  assignees?: string[]
-  labelIds?: number[]
-}
-
 export type GiteaCreateIssueResult =
   | { ok: true; id: number; number: number; url: string }
   | { ok: false; error: string }
