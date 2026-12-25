@@ -96,7 +96,7 @@ it('routes shortcut VM destruction to the provisioning host and refuses it befor
   const params = {
     worktree: `id:${worktreeId}`,
     hostId: toRuntimeExecutionHostId(environmentId),
-    destroyHost: true,
+    destroyHost: true as const,
     force: true
   }
   expect(ownsRecipeWorkspaceRemoval(userDataPath, params)).toBe(true)
