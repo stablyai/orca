@@ -6,13 +6,13 @@ import { OrchestrationDb } from '../orchestration-db'
 import { writeWorkerPresence } from '../worker-presence/worker-presence-store'
 
 function quotaWorker(db: OrchestrationDb) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'review',
     coordinatorHandle: 'coord',
     coordinatorPaneKey: null
   })
-  const task = db.createTask({ spec: 'review diff', runId: run.id })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ spec: 'review diff', runId: run.id })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -21,7 +21,7 @@ function quotaWorker(db: OrchestrationDb) {
   const from = mintStructuredWorkerHandle()
   const mail = { from, to: `run:${run.id}`, runId: run.id, senderDispatchId: dispatch.id }
   const report = (writer: OrchestrationDb, generation: number, requestId: string) => {
-    const sent = writer.insertMessage({
+    const sent = writer.messages.insertMessage({
       ...mail,
       id: presenceReportId(dispatch.id, generation),
       subject: 'Quota stopped this turn',
@@ -58,9 +58,9 @@ it('does not trust a worker-mail cutoff from a rolled-back transaction', () => {
     report(db, 1, 'first')
     expect(suppresses(db, 'first')).toBe(true)
     db.db.exec('BEGIN')
-    const rolledBack = db.insertMessage({ ...mail, subject: 'Uncommitted reply' })
+    const rolledBack = db.messages.insertMessage({ ...mail, subject: 'Uncommitted reply' })
     db.db.exec('ROLLBACK')
-    expect(db.getMessageById(rolledBack.id)).toBeUndefined()
+    expect(db.inbox.getMessageById(rolledBack.id)).toBeUndefined()
     expect(suppresses(db, 'first')).toBe(false)
   } finally {
     db.close()

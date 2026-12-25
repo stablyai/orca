@@ -51,7 +51,7 @@ fork.
 
 ## The Bun helper
 
-`macos-daemon-v2` (off by default) runs the daemon on Bun AOT instead of Node. Names with `jit`
+`macos-daemon-v3` (off by default) runs the daemon on Bun AOT instead of Node. Names with `jit`
 are historical: the first version had a JIT. The provider
 relay stays on Node, and so does every install the switch does not select.
 
