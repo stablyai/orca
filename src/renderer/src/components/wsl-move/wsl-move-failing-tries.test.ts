@@ -3,7 +3,12 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import { wslMoveOfflineStatus } from './wsl-move-offline-status'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
 
-const host = { connection: 'off', connectOnLaunch: true, failure: null } as const
+const host = {
+  connection: 'off',
+  connectOnLaunch: true,
+  failure: null,
+  hasMovableProjects: true
+} as const
 
 const ownMove = (
   backoff: { retries?: number; waits?: number },

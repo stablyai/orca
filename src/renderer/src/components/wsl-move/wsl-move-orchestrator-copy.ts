@@ -25,6 +25,8 @@ export type WslMoveLineHost = {
   connectOnLaunch: boolean
   /** Why it is not connected, in the user's language; null when the row already says it. */
   failure?: string | null
+  /** A move would still take a project: without one, Orca's own failed tries concern nobody. */
+  hasMovableProjects?: boolean
 }
 
 export function wslMoveOrchestratorLine(
@@ -185,7 +187,7 @@ function waitingLine(
   t: Translate
 ): WslMoveOrchestratorLine | null {
   const { state, distro } = record
-  if (!record.userAsked && !isWslMoveFailingRepeatedly(record)) {
+  if (!record.userAsked && !(host.hasMovableProjects && isWslMoveFailingRepeatedly(record))) {
     return null
   }
   const connected = host.connection === 'connected'
