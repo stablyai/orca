@@ -34,7 +34,11 @@ export class ClaudeBackgroundTaskTracker {
   private monitoring = false
   private publishedTasksFingerprint = ''
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  constructor(
+    private readonly now: () => number = () => Date.now(),
+    /** A workflow agent's own command: tracked, but its workflow's row stands for it. */
+    private readonly isWorkflowMember: (id: string) => boolean = () => false
+  ) {}
 
   get state(): AgentSessionBackgroundTaskState | null {
     if (!this.monitoring) {
@@ -49,7 +53,7 @@ export class ClaudeBackgroundTaskTracker {
 
   get stoppableTaskIds(): string[] {
     const ids: string[] = []
-    for (const [id, task] of this.tasks) {
+    for (const [id, task] of this.shownTasks()) {
       if (task.backgrounded) {
         ids.push(id)
       }
@@ -58,7 +62,7 @@ export class ClaudeBackgroundTaskTracker {
   }
 
   get goalBackgroundWork(): ClaudeGoalBackgroundWork {
-    return hasLiveClaudeBackgroundWork(this.tasks.values())
+    return hasLiveClaudeBackgroundWork(this.shownTasks().values())
       ? 'live'
       : this.coverageIncomplete
         ? 'unverifiable'
@@ -97,6 +101,10 @@ export class ClaudeBackgroundTaskTracker {
     return this.refreshMonitoring()
   }
 
+  private shownTasks(): Map<string, TrackedClaudeBackgroundTask> {
+    return new Map([...this.tasks].filter(([id]) => !this.isWorkflowMember(id)))
+  }
+
   private settleForegroundTasks(): void {
     for (const task of this.tasks.values()) {
       if (!task.backgrounded) {
@@ -110,7 +118,9 @@ export class ClaudeBackgroundTaskTracker {
     state: AgentSessionBackgroundTaskRunState,
     outcome: { totalTokens?: number } = {}
   ): void {
-    this.retention.settle(id, state, outcome, this.tasks.get(id))
+    if (!this.isWorkflowMember(id)) {
+      this.retention.settle(id, state, outcome, this.tasks.get(id))
+    }
     this.finish(id)
   }
 
@@ -250,7 +260,7 @@ export class ClaudeBackgroundTaskTracker {
       this.tasks.set(id, task)
     }
     for (const [id, task] of prior) {
-      if (task.backgrounded && !this.tasks.has(id)) {
+      if (task.backgrounded && !this.tasks.has(id) && !this.isWorkflowMember(id)) {
         this.retention.rememberRemoved(id, task)
       }
     }
@@ -304,6 +314,6 @@ export class ClaudeBackgroundTaskTracker {
   }
 
   private backgroundTaskDetails(): AgentSessionBackgroundTask[] {
-    return claudeBackgroundTaskDetails(this.tasks)
+    return claudeBackgroundTaskDetails(this.shownTasks())
   }
 }

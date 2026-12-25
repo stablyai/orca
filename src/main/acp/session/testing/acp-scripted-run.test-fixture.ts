@@ -24,6 +24,7 @@ export async function acquireScriptedAcpRun(input: {
   spec?: AcpLaunchSpec
   permissionMode?: 'full-access'
   initializeMeta?: Record<string, unknown>
+  script?: (child: FakeAcpChild) => void
 }) {
   const spec = input.spec ?? KILO_LAUNCH_SPEC
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-scripted-data-'))
@@ -107,6 +108,7 @@ export async function acquireScriptedAcpRun(input: {
       ]
     })
   })
+  input.script?.(child!)
   const opened = await session.open(new AbortController().signal)
   return {
     session,

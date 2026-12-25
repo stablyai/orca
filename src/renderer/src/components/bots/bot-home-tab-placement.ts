@@ -7,6 +7,7 @@ import { readBots, readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-cata
 import { botHomeRuleApplies } from '@/lib/bot-host-capability'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { Bot } from '../../../../shared/bot-types'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   isBotHomeTab,
   isHostedBotChatTab,
@@ -33,6 +34,7 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { keepHomeShown, type ShownHomeGroups } from './bot-home-shown-group'
 
 type TabPlacementState = Pick<
   AppState,
@@ -120,7 +122,11 @@ export function botHomeTabMove(
 /** Which bot homes a pass revisits; null revisits every bot. */
 type PlacementScope = ((worktreeId: string) => boolean) | null
 
-function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope): void {
+function placeBotHomeTabsOnce(
+  store: StoreApi<AppState>,
+  scope: PlacementScope,
+  shown: ShownHomeGroups
+): void {
   const ownershipSnapshot = getWindowOwnershipSnapshot()
   const thisWindowKey = currentWindowKey()
   for (const bot of readBots()) {
@@ -147,6 +153,7 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope):
     }
     // A focused duplicate hands focus to Home only after Home's final move, which keeps the destination's selection.
     let focusHomeId: string | null = null
+    let localHome: Tab | null = null
     // Tab moves leave the workspace records alone, so one answer serves the whole pass.
     const hostlessAreLocal = hostlessChatsAreLocal(store.getState(), worktreeId)
     if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -160,9 +167,11 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope):
         : allTabs
       const selection = selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)
       if (!selection) {
+        keepHomeShown(store, shown, worktreeId, undefined)
         continue
       }
       const { home, duplicates } = selection
+      localHome = home
       for (const duplicate of duplicates) {
         const focusedDuplicate =
           state.activeGroupIdByWorktree[worktreeId] === duplicate.groupId &&
@@ -182,6 +191,10 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope):
         store.getState().pinTab(home.id, { recordInteraction: false })
       }
     }
+    // Also before the move: it lands without being selected.
+    if (localHome && shown.has(worktreeId)) {
+      keepHomeShown(store, shown, worktreeId, localHome)
+    }
     const move = botHomeTabMove(
       store.getState(),
       worktreeId,
@@ -199,18 +212,27 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope):
     if (focusHomeId) {
       store.getState().activateTab(focusHomeId, { worktreeId, recordFocus: false })
     }
+    if (localHome) {
+      keepHomeShown(store, shown, worktreeId, localHome)
+    }
   }
 }
 
 function createBotHomeTabPlacer(store: StoreApi<AppState>): (scope?: PlacementScope) => void {
   let running = false
+  const shown: ShownHomeGroups = new Map()
   return (scope = null) => {
-    if (running || !readBotsEnabled()) {
+    if (running) {
+      return
+    }
+    if (!readBotsEnabled()) {
+      // Selections go unwatched while bots are off.
+      shown.clear()
       return
     }
     running = true
     try {
-      placeBotHomeTabsOnce(store, scope)
+      placeBotHomeTabsOnce(store, scope, shown)
     } finally {
       running = false
     }

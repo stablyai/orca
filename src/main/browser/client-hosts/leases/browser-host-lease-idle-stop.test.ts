@@ -1,4 +1,4 @@
-// E9: a browser-host lease never dials a WSL host again once its Orca stopped it idle. Each dial
+// A browser-host lease never dials a WSL host again once its Orca stopped it idle. Each dial
 // spawns wsl.exe through the loopback bridge, which could boot the distro with no one asking.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { RemoteRuntimeTransportSubscriptionCallbacks } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'

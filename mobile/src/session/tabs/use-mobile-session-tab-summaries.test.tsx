@@ -2,7 +2,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
@@ -23,7 +23,7 @@ vi.mock('../../i18n/use-mobile-translation', () => {
   const translate = (key: string, fallback?: string) => fallback ?? key
   return { useMobileTranslation: () => translate }
 })
-vi.mock('../../bots/MobileBotAvatar', () => ({
+vi.mock('../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: () => null
 }))
 vi.mock('../../components/icons/MobileAgentIcon', () => ({

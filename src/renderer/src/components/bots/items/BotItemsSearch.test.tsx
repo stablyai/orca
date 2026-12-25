@@ -16,7 +16,7 @@ vi.mock('./use-bot-items', () => ({
   readMoreBotItems: vi.fn(),
   setBotItemsStatus: vi.fn()
 }))
-vi.mock('../AddConnectorDialog', () => ({ manageConnectors: vi.fn() }))
+vi.mock('../connectors/AddConnectorDialog', () => ({ manageConnectors: vi.fn() }))
 vi.mock('../bot-automation-open', () => ({ openBotAutomation: vi.fn() }))
 
 import { BotItemsFilterChips } from './BotItemsFilter'

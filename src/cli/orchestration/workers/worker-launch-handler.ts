@@ -100,7 +100,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       model,
       effort,
       terminal,
-      retryOf: getOptionalStringFlag(flags, 'retry-of'),
+      retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
@@ -196,6 +196,8 @@ export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): P
 function checkedWorkerRecipient(params: unknown): RuntimeCallOptions {
   return {
     requestSelection: {
+      separateSocketRefusal:
+        "--require-commit cannot be verified through a paired machine's WSL host. Run worker-start inside that WSL host, or start without --require-commit. No worker was started.",
       paramsForStatus(status) {
         if (
           typeof status === 'object' &&

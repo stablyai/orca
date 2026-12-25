@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import { prepareNativeChatMessages } from '../messages/native-chat-message-preparation'
+import { assignNativeChatPendingOccurrence } from './native-chat-pending-occurrence'
 import {
   prunePendingSends,
+  rejectNativeChatPendingSend,
   visibleNativeChatPendingSends,
   type NativeChatPendingSend
 } from './native-chat-pending-sends'
@@ -43,6 +45,14 @@ const remaining = (pending: NativeChatPendingSend[], merged: NativeChatMessage) 
   )
 const visible = (pending: NativeChatPendingSend[], merged: NativeChatMessage) =>
   visibleNativeChatPendingSends(pending, [prompt, busy, merged]).map((entry) => entry.text)
+
+it('keeps Retry on a failed write when its already queued duplicate lands', () => {
+  const first = send('a', 'run')
+  const second = assignNativeChatPendingOccurrence([first], send('b', 'run'))
+  const pending = rejectNativeChatPendingSend([first, second], first.id)
+  const transcript = [busy, row('echo', 'user', 'run'), row('reply', 'assistant', 'done')]
+  expect(prunePendingSends(pending, transcript)).toMatchObject([{ id: 'a', delivery: 'rejected' }])
+})
 
 // Claude Code delivers prompts typed during a turn as one user record joined by newlines.
 describe('merged prompt', () => {
@@ -342,9 +352,20 @@ describe('plugin skill invocation', () => {
     expect(afterTurns([send('1', '/a:b hello')], row('a', 'user', '/a:b hello'))).toEqual([])
   })
 
-  it('retires one send per row when both names were sent', () => {
-    const pending = [send('1', '/skill hello'), send('2', '/plugin:skill hello')]
-    expect(afterTurns(pending, skillRow('a'))).toEqual(['2'])
-    expect(afterTurns(pending, skillRow('a'), skillRow('b'))).toEqual([])
+  it('claims a raw or projected skill row once, leaving the other plugin pending', () => {
+    const raw = skillRow('a')
+    const [shown] = prepareNativeChatMessages([raw], 'claude')
+    const sent = [
+      send('1', '/other:skill hello'),
+      send('2', '/plugin:skill hello'),
+      send('3', '/skill hello')
+    ]
+    for (const echo of [raw, shown!]) {
+      const read = [busy, echo, row('reply', 'assistant', 'done')]
+      const pending = prunePendingSends(sent, read)
+      const again = prunePendingSends(pending, read)
+      expect(again.map((entry) => entry.id)).toEqual(['1', '3'])
+      expect(afterTurns(again, skillRow('b'))).toEqual(['1'])
+    }
   })
 })

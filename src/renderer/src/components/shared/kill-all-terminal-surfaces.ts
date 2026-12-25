@@ -59,7 +59,7 @@ type KillAllTerminalSurfaceDependencies = {
       precomputedCloseState: PrecomputedTerminalCloseState
     }
   ) => void
-  killPty: (ptyId: string) => Promise<void>
+  killPty: (ptyId: string) => Promise<void | false>
   now: () => number
   yieldToRenderer: () => Promise<void>
   reportSummary: (summary: KillAllTerminalSurfacesSummary) => void
@@ -211,7 +211,7 @@ export async function runKillAllTerminalSurfaces(
     daemon.status === 'fulfilled' ? (daemon.killedSessionIds ?? []) : []
   )
   const scheduledPtyOwners = new Set<string>()
-  const exactKillTasks: Promise<void>[] = []
+  const exactKillTasks: Promise<void | false>[] = []
   const attemptedTargetIds: string[] = []
   const failedCloseTargetIds = new Set<string>()
   const closeStartedAt = deps.now()
@@ -295,7 +295,7 @@ export async function runKillAllTerminalSurfaces(
   // The sweep already settled daemon IDs; await reserved exact kills once per provider identity.
   const exactKillResults = await Promise.allSettled(exactKillTasks)
   const exactKillAcceptedCount = exactKillResults.filter(
-    (result) => result.status === 'fulfilled'
+    (result) => result.status === 'fulfilled' && result.value !== false
   ).length
   const finalTargetIds = new Set(snapshotKillAllTerminalSurfaceIds(deps.getState()))
   const absentTargetCount = targetIds.filter((targetId) => !finalTargetIds.has(targetId)).length

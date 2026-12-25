@@ -255,7 +255,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           claudeConfigDir: admittedHome,
           transcriptPath: proof.transcriptPath,
           ...(cwd ? { cwd } : {}),
-          sink: createAtRestHistorySink(journal, record.currentFence, async () => {
+          sink: createAtRestHistorySink(input, async () => {
             sourceChangedBeforeCommit = !(await current())
             return !sourceChangedBeforeCommit
           }),

@@ -25,6 +25,7 @@ import {
   EllipsisVertical
 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
   GITHUB_TASK_STICKY_TITLE_CELL_CLASS,
@@ -142,7 +143,7 @@ export function TaskPageGitHubRows({
               tabIndex={0}
               onClick={() => openGitHubDetailPage(item)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (isRowActivationKey(event)) {
                   event.preventDefault()
                   openGitHubDetailPage(item)
                 }

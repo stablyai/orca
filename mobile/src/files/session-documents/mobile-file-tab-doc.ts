@@ -37,7 +37,7 @@ export type MobileFileTabDocRequest = {
   diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
   oldPath?: string
   ignoreTrimWhitespace?: boolean
-  /** The user opened or refreshed this diff, so it may start a stopped WSL distro (E9). */
+  /** The user opened or refreshed this diff, so it may start a stopped WSL distro. */
   wakeWslDistro?: boolean
   /** Stops a long chunked HTML read once the tab is re-read. */
   isCurrent?: () => boolean

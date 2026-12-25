@@ -10,6 +10,7 @@ import {
   retireCodexAuthForHome
 } from '../../../codex/structured/launch/codex-auth-retirement'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runCodexHookPassRequest } from '../../../codex/hooks/installation/codex-hook-pass-worker'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   chmodSync,
@@ -51,6 +52,26 @@ vi.mock(import('node:os'), async (importOriginal) => {
   }
 })
 
+const trustWorkerHooks = vi.hoisted((): { beforeWorkerPass: (() => void) | null } => ({
+  beforeWorkerPass: null
+}))
+
+vi.mock(
+  import('../../../codex/trust/project-trust/codex-project-trust-worker-client'),
+  async (importOriginal) => {
+    const actual = await importOriginal()
+    return {
+      ...actual,
+      runCodexHookPassOnTrustWorker: async (
+        request: Parameters<typeof runCodexHookPassRequest>[0]
+      ) => {
+        trustWorkerHooks.beforeWorkerPass?.()
+        return runCodexHookPassRequest(request)
+      }
+    }
+  }
+)
+
 function asStore(store: ReturnType<typeof createStore>): Store {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime-home service reads only getSettings and updateSettings, which the double implements.
   return store as unknown as Store
@@ -62,6 +83,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
   })
 
   afterEach(() => {
+    trustWorkerHooks.beforeWorkerPass = null
     vi.restoreAllMocks()
     teardownRuntimeHomeTest()
   })
@@ -625,5 +647,52 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     const managedResult = service.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
     expect(managedResult).toBeInstanceOf(Promise)
     await expect(managedResult).resolves.toBe(homeA)
+  })
+
+  it('mirrors ~/.codex/config.toml into an owned managed home for read-only catalog probes and skips untrusted homes', async () => {
+    const authA = createCodexAuthJson('a@synthetic.test', 'A', 'a')
+    const homeA = createManagedAuth(testState.userDataDir, 'account-a', authA)
+    const untrustedHome = join(testState.userDataDir, 'codex-accounts', 'account-bad', 'home')
+    mkdirSync(untrustedHome, { recursive: true })
+    writeFileSync(join(untrustedHome, 'config.toml'), 'model = "untouched"\n')
+    mkdirSync(join(testState.fakeHomeDir, '.codex'), { recursive: true })
+    writeFileSync(join(testState.fakeHomeDir, '.codex', 'config.toml'), 'model = "gpt-6.2-astra"\n')
+    const store = createStore(
+      createSettings({
+        realHomeRoutable: true,
+        codexShareHistoryAcrossAccounts: false,
+        codexManagedAccounts: [
+          createCodexAccountRecord('account-a', 'a@synthetic.test', 'A', homeA),
+          createCodexAccountRecord('account-bad', 'bad@synthetic.test', 'Bad', untrustedHome)
+        ],
+        activeCodexManagedAccountId: 'account-a',
+        activeCodexManagedAccountIdsByRuntime: { host: 'account-a', wsl: {} }
+      })
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+
+    expect(await service.prepareHostCodexHomeForReadOnlyAppServer(homeA)).toBe(true)
+    expect(readFileSync(join(homeA, 'config.toml'), 'utf8')).toContain('model = "gpt-6.2-astra"')
+    expect(readFileSync(join(homeA, 'auth.json'), 'utf8')).toBe(authA)
+
+    writeFileSync(join(testState.fakeHomeDir, '.codex', 'config.toml'), 'model = "gpt-6.3-astra"\n')
+    expect(await service.prepareHostCodexHomeForReadOnlyAppServer(homeA)).toBe(true)
+    expect(readFileSync(join(homeA, 'config.toml'), 'utf8')).toContain('model = "gpt-6.3-astra"')
+    expect(readFileSync(join(homeA, 'auth.json'), 'utf8')).toBe(authA)
+
+    expect(await service.prepareHostCodexHomeForReadOnlyAppServer(untrustedHome)).toBe(false)
+    expect(readFileSync(join(untrustedHome, 'config.toml'), 'utf8')).toBe('model = "untouched"\n')
+
+    // Losing ownership while queued for the trust worker must block the worker write and fail closed.
+    writeFileSync(join(testState.fakeHomeDir, '.codex', 'config.toml'), 'model = "gpt-6.4-astra"\n')
+    const markerA = join(homeA, '.orca-managed-home')
+    trustWorkerHooks.beforeWorkerPass = () => {
+      rmSync(markerA, { force: true })
+    }
+    expect(await service.prepareHostCodexHomeForReadOnlyAppServer(homeA)).toBe(false)
+    expect(readFileSync(join(homeA, 'config.toml'), 'utf8')).toContain('model = "gpt-6.3-astra"')
+    expect(readFileSync(join(homeA, 'config.toml'), 'utf8')).not.toContain('gpt-6.4-astra')
   })
 })

@@ -12,6 +12,11 @@ describe('bare filename links', () => {
     expect(pathTexts('. ..')).toEqual([])
   })
 
+  it('links a filename that starts with two dots', () => {
+    expect(pathTexts('?? ..notes.md')).toEqual(['..notes.md'])
+    expect(pathTexts('. .. ...')).toEqual([])
+  })
+
   it('links only the file of a root-level pytest node id, not a C++ or Rust path', () => {
     const spans = (lineText: string) =>
       extractTerminalFileLinks(lineText).map(({ displayText, startIndex, line }) => ({

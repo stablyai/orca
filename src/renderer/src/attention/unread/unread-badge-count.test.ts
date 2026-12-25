@@ -13,10 +13,14 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { dropConfirmedHostRow } from '@/store/slices/worktrees/teardown/host-qualified-worktree-row-removal'
 import { mergeFetchedFolderWorkspaceCatalog } from '@/store/folder-workspaces/folder-workspace-catalog'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { NO_HIDDEN_PROJECTS } from '../../../../shared/project/catalog/hidden-projects'
+import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
-  countUnreadParentsKeptByChildren,
-  countUnreadWorktreesInBucket
+  countUnreadRowsKeptByLineage,
+  countUnreadWorktreesInBucket,
+  indexUnreadBadgeLineage
 } from './unread-badge-count'
 
 it('counts unread copies of one worktree on two hosts as two, as the sidebar shows two rows', () => {
@@ -30,7 +34,8 @@ it('counts unread copies of one worktree on two hosts as two, as the sidebar sho
       repoMap: new Map(),
       visibleHostIds: null,
       defaultHostId: 'local',
-      hiddenOtherDevicePairings: null
+      hiddenOtherDevicePairings: null,
+      hiddenProjects: NO_HIDDEN_PROJECTS
     }
   )
   expect(count.count).toBe(2)
@@ -46,6 +51,7 @@ it('counts a workspace once when its server is also reached through a relay', ()
     visibleHostIds: null,
     defaultHostId: 'local',
     hiddenOtherDevicePairings: null,
+    hiddenProjects: NO_HIDDEN_PROJECTS,
     relayedWslCopies: {
       directHostByRelayedHost: new Map([[relayed, 'runtime:direct']]),
       inUseIdentities: new Set()
@@ -73,15 +79,21 @@ it('counts an unread parent from another device that the sidebar keeps above a c
     repoMap: new Map(),
     visibleHostIds: null,
     defaultHostId: 'local' as const,
-    hiddenOtherDevicePairings: new Map([['env-1', 'dev-me']])
+    hiddenOtherDevicePairings: new Map([['env-1', 'dev-me']]),
+    hiddenProjects: NO_HIDDEN_PROJECTS
   }
   const bucket = countUnreadWorktreesInBucket([parent, child], sources)
   expect(bucket.count).toBe(0)
-  expect(bucket.ownedElsewhere).toEqual([parent])
+  expect(bucket.hiddenUnread).toEqual([parent])
   const childrenOf = (children: Worktree[]) =>
-    new Map([[getWorktreeHostIdentity(parent), children]])
-  expect(countUnreadParentsKeptByChildren([parent], childrenOf([child]), sources)).toBe(1)
-  expect(countUnreadParentsKeptByChildren([parent], childrenOf([]), sources)).toBe(0)
+    indexUnreadBadgeLineage(
+      new Map([[getWorktreeHostIdentity(parent), children]]),
+      () => undefined,
+      [parent, child],
+      sources
+    )
+  expect(countUnreadRowsKeptByLineage([parent], childrenOf([child]), sources)).toBe(1)
+  expect(countUnreadRowsKeptByLineage([parent], childrenOf([]), sources)).toBe(0)
 })
 
 it('walks a deep hidden lineage chain iteratively without overflowing the call stack', () => {
@@ -108,11 +120,73 @@ it('walks a deep hidden lineage chain iteratively without overflowing the call s
     repoMap: new Map(),
     visibleHostIds: null,
     defaultHostId: 'local' as const,
-    hiddenOtherDevicePairings: new Map([['env-1', 'dev-me']])
+    hiddenOtherDevicePairings: new Map([['env-1', 'dev-me']]),
+    hiddenProjects: NO_HIDDEN_PROJECTS
   }
-  expect(countUnreadParentsKeptByChildren(rows.slice(0, -1), childrenByParent, sources)).toBe(
-    depth - 1
-  )
+  const lineage = indexUnreadBadgeLineage(childrenByParent, () => undefined, rows, sources)
+  expect(countUnreadRowsKeptByLineage(rows.slice(0, -1), lineage, sources)).toBe(depth - 1)
+})
+
+it('leaves out a hidden project on its own host, except rows below a folder project it shows', () => {
+  const repo = (id: string, extra: Partial<Repo> = {}): Repo => ({
+    id,
+    path: `/work/${id}`,
+    displayName: id,
+    badgeColor: '#000000',
+    addedAt: 1,
+    ...extra
+  })
+  const folder = repo('folder', { kind: 'folder' })
+  const local = repo('app', { executionHostId: 'local' })
+  const remote = repo('app', { executionHostId: 'ssh:box' })
+  const anchor = makeWorktree({
+    id: 'folder::/work/folder',
+    repoId: 'folder',
+    hostId: 'local',
+    instanceId: 'a'
+  })
+  const nested = makeWorktree({
+    id: 'app::/work/nested',
+    repoId: 'app',
+    hostId: 'local',
+    instanceId: 'n',
+    isUnread: true
+  })
+  const id = 'app::/work/feature'
+  const store = createTestStore()
+  store.setState({
+    repos: [folder, local, remote],
+    worktreesByRepo: {
+      folder: [anchor],
+      app: [
+        nested,
+        makeWorktree({ id, repoId: 'app', hostId: 'local', isUnread: true }),
+        makeWorktree({ id, repoId: 'app', hostId: 'ssh:box', isUnread: true })
+      ]
+    },
+    worktreeLineageById: {
+      [nested.id]: {
+        worktreeId: nested.id,
+        parentWorktreeId: anchor.id,
+        worktreeInstanceId: 'n',
+        parentWorktreeInstanceId: 'a',
+        origin: 'manual',
+        capture: { source: 'manual-action', confidence: 'explicit' },
+        createdAt: 1
+      }
+    }
+  })
+  const select = createUnreadBadgeCountSelector()
+  expect(select(store.getState())).toBe(3)
+
+  store.setState({ repos: [folder, { ...local, hiddenAt: 1 }, remote] })
+  expect(select(store.getState())).toBe(2)
+
+  store.setState({ worktreeLineageById: {} })
+  expect(select(store.getState())).toBe(1)
+
+  store.setState({ repos: [folder, local, remote] })
+  expect(select(store.getState())).toBe(3)
 })
 
 it('memoizes stamped rows per (row, stamp) so unaffected rows keep their identity', () => {

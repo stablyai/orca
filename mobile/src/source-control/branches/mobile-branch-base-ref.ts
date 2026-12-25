@@ -1,6 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
+import { gitRefTargetsBranchName } from '../../../../src/shared/git/remotes/git-remote-branch-name'
 import { isMobileGitUnavailableReply } from '../changes/mobile-git-status'
 import {
   repoBaseRefListRead,
@@ -11,96 +12,148 @@ import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { worktreeSummaryRead } from './mobile-worktree-metadata-operations'
 import {
-  resolveSourceControlBaseRef,
-  resolveSourceControlCompareBaseRef
+  resolveSourceControlBaseRefs,
+  reviewSetsSourceControlBaseRef,
+  type SourceControlReviewBase
 } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 
 // The branch compare also honours desktop's compare-against-upstream setting.
 export type MobileBranchCompareTarget = {
   compareAgainstUpstream: boolean
   upstreamName?: string | null
+  review?: SourceControlReviewBase | null
 }
 
 export async function resolveMobileBranchCompareBaseRef(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string,
-  compare?: MobileBranchCompareTarget,
-  // A `worktree.show` reply the caller already asked for, so one open reads the worktree once.
-  worktreeShow?: Promise<RpcResponse>
+  worktreeId: string
 ): Promise<string | null> {
-  return (await resolveMobileBranchBaseRefs(client, worktreeId, compare, worktreeShow))
-    .compareBaseRef
+  return (await resolveMobileBranchBaseRefs(client, worktreeId)).compareBaseRef
 }
 
-export type MobileBranchBaseRefs = {
+export type MobileBranchCompareBases = {
   compareBaseRef: string | null
-  // The host's stopped WSL distro hid the repo default; asking again once it runs may find one.
-  defaultBaseRefused?: boolean
-  // Never rejects; reads the repo default only when an upstream compare skipped it.
-  readEffectiveBaseRef: () => Promise<string | null>
+  // Set when compareBaseRef is the review's base: the base to use while that ref is missing on the host.
+  missingReviewBaseFallback: string | null
 }
 
-// Desktop's pair: the compare base can be the upstream, while PRs and rebases target the effective base.
-export async function resolveMobileBranchBaseRefs(
+export type MobileSavedBaseRefs = {
+  worktreeBaseRef: string | null
+  repoBaseRef: string | null
+  // False when a request was lost, so the bases it would have named are unknown.
+  complete: boolean
+}
+
+export async function readMobileSavedBaseRefs(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  compare?: MobileBranchCompareTarget,
+  // A `worktree.show` reply the caller already asked for, so one open reads the worktree once.
   worktreeShow?: Promise<RpcResponse>
-): Promise<MobileBranchBaseRefs> {
+): Promise<MobileSavedBaseRefs> {
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   if (!repoId) {
-    return { compareBaseRef: null, readEffectiveBaseRef: async () => null }
+    return { worktreeBaseRef: null, repoBaseRef: null, complete: true }
   }
-
   const [worktreeReply, repoReply] = await Promise.all([
     (worktreeShow ?? worktreeSummaryRead.request(client, { worktree: `id:${worktreeId}` })).catch(
       () => null
     ),
     repoBaseRefListRead.request(client).catch(() => null)
   ])
-  const worktreeSummary = worktreeReply && worktreeSummaryRead.interpret(worktreeReply)
-  const worktreeBaseRef = worktreeSummary?.accepted
-    ? (worktreeSummary.value?.baseRef ?? null)
-    : null
+  const worktree = worktreeReply && worktreeSummaryRead.interpret(worktreeReply)
   const repos = repoReply && repoBaseRefListRead.interpret(repoReply)
-  const repoBaseRef = repos?.accepted
-    ? (repos.value.find((candidate) => candidate.id === repoId)?.worktreeBaseRef ?? null)
-    : null
-
-  // Desktop's resolution; the default is fetched only when nothing is pinned.
-  const pinnedBaseRef = resolveSourceControlBaseRef({ worktreeBaseRef, repoBaseRef })
-  if (pinnedBaseRef) {
-    return { compareBaseRef: pinnedBaseRef, readEffectiveBaseRef: async () => pinnedBaseRef }
-  }
-  const upstreamCompareBaseRef = resolveSourceControlCompareBaseRef({
-    enabled: compare?.compareAgainstUpstream === true,
-    worktreeBaseRef,
-    repoBaseRef,
-    upstreamName: compare?.upstreamName,
-    fallbackBaseRef: null
-  })
-  if (upstreamCompareBaseRef) {
-    return {
-      compareBaseRef: upstreamCompareBaseRef,
-      readEffectiveBaseRef: () =>
-        readDefaultBaseRef(client, repoId).then(
-          ({ baseRef }) => baseRef,
-          () => null
-        )
-    }
-  }
-  const { baseRef, refused } = await readDefaultBaseRef(client, repoId)
+  const repo = repos?.accepted
+    ? repos.value.find((candidate) => candidate.id === repoId)
+    : undefined
   return {
-    compareBaseRef: baseRef,
-    defaultBaseRefused: refused,
-    readEffectiveBaseRef: async () => baseRef
+    worktreeBaseRef: (worktree?.accepted && worktree.value?.baseRef?.trim()) || null,
+    repoBaseRef: repo?.worktreeBaseRef?.trim() || null,
+    complete: worktreeReply !== null && repoReply !== null
   }
 }
 
-async function readDefaultBaseRef(
+/** Who needs the repo default: `rebase` means the compare is settled without it. */
+export function mobileDefaultBaseRefNeed(
+  saved: MobileSavedBaseRefs,
+  compare: MobileBranchCompareTarget | undefined
+): 'none' | 'rebase' | 'compare' {
+  const pinned = saved.worktreeBaseRef ?? saved.repoBaseRef
+  const review = compare?.review
+  // The resolver tries the repo base first, so one that already names the review's base settles it.
+  const defaultCannotDecide =
+    !reviewSetsSourceControlBaseRef({ ...saved, review }) ||
+    gitRefTargetsBranchName(saved.repoBaseRef, review?.baseRefName?.trim() ?? '')
+  if (pinned && defaultCannotDecide) {
+    return 'none'
+  }
+  return compare?.compareAgainstUpstream && (pinned || compare.upstreamName?.trim())
+    ? 'rebase'
+    : 'compare'
+}
+
+// Desktop's pair: the compare base can be the upstream, while PRs and rebases target the effective base.
+export function resolveMobileBaseRefs(
+  saved: MobileSavedBaseRefs,
+  compare: MobileBranchCompareTarget | undefined,
+  defaultBaseRef: string | null
+): MobileBranchCompareBases & { effectiveBaseRef: string | null; reviewMovesBase: boolean } {
+  const { worktreeBaseRef, repoBaseRef } = saved
+  const resolved = resolveSourceControlBaseRefs({
+    worktreeBaseRef,
+    repoBaseRef,
+    defaultBaseRef,
+    review: compare?.review,
+    compareAgainstUpstream: compare?.compareAgainstUpstream === true,
+    upstreamName: compare?.upstreamName
+  })
+  // A pinned commit stands in for a review base no known remote can name.
+  const compareBaseRef = resolved.compareBaseRef ?? worktreeBaseRef
+  const effectiveBaseRef = resolved.effectiveBaseRef ?? worktreeBaseRef
+  return {
+    compareBaseRef,
+    missingReviewBaseFallback:
+      resolved.savedCompareBaseRef === compareBaseRef ? null : resolved.savedCompareBaseRef,
+    effectiveBaseRef,
+    reviewMovesBase: effectiveBaseRef !== (worktreeBaseRef ?? repoBaseRef ?? defaultBaseRef)
+  }
+}
+
+export async function resolveMobileBranchBaseRefs(
   client: UnvalidatedRpcRequestPort,
-  repoId: string
+  worktreeId: string,
+  compare?: MobileBranchCompareTarget,
+  worktreeShow?: Promise<RpcResponse>
+): Promise<
+  MobileBranchCompareBases & {
+    // The host's stopped WSL distro hid the repo default; asking again once it runs may find one.
+    defaultBaseRefused: boolean
+  }
+> {
+  const saved = await readMobileSavedBaseRefs(client, worktreeId, worktreeShow)
+  const pinned = saved.worktreeBaseRef ?? saved.repoBaseRef
+  const defaultRead =
+    mobileDefaultBaseRefNeed(saved, compare) === 'compare'
+      ? await readMobileDefaultBaseRef(client, worktreeId).catch((error: unknown) => {
+          if (pinned) {
+            return null
+          }
+          throw error
+        })
+      : null
+  return {
+    ...resolveMobileBaseRefs(saved, compare, defaultRead?.baseRef ?? null),
+    defaultBaseRefused: defaultRead?.refused ?? false
+  }
+}
+
+export async function readMobileDefaultBaseRef(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string
 ): Promise<MobileDefaultBaseRef> {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  if (!repoId) {
+    return { baseRef: null, refused: false }
+  }
   const defaultReply = await repoDefaultBaseRefRead.request(client, { repo: `id:${repoId}` })
   // Inspect the raw refusal to distinguish a missing git capability from an actionable error.
   if (isMobileGitUnavailableReply(defaultReply)) {

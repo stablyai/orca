@@ -20,7 +20,7 @@ import { GitHubIcon } from '../../icons/GitHubIcon'
 import { GoogleIcon } from '../../icons/GoogleIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { ownerShortName } from '../../../../../shared/bots/shared-bot-owner-name'
 import { useSharedBotRequestAnswer } from './use-shared-bot-request-answer'
 

@@ -4,7 +4,7 @@ import {
   getLocalPtyProvider,
   getProviderForPty,
   hasPtyProviderForInspection
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../journal-domain-schema'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { startJournalDeferredIndexes } from './journal-deferred-indexes'
 

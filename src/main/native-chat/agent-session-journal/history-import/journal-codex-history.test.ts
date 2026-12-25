@@ -1,4 +1,7 @@
-import { readTestJournalItems, readTestJournalSnapshot } from '../journal-observation.test-support'
+import {
+  readTestJournalItems,
+  readTestJournalSnapshot
+} from '../chat-reads/journal-observation.test-support'
 import { createCodexHistoryCollector } from './journal-codex-history'
 import { readRecord } from '../../../codex/app-server/codex-item-field-readers'
 import { codexCommandPresentation } from '../../../codex/history/rollouts/codex-command-presentation'

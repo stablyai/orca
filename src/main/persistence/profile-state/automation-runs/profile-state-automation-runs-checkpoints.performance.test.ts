@@ -1,7 +1,6 @@
 // Perf contract: warm appends must retain bounded hash checkpoints as the saved history grows.
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { PROFILE_STATE_DOCUMENT_VERSION } from '../database/profile-state-database-schema'
 import { readProfileStateRevision } from '../database/profile-state-revision'
@@ -17,6 +16,7 @@ import {
 import { serializeAutomationRunsPatch } from './profile-state-automation-runs-patch-codec'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs-reader'
 import { buildRuns, makeTempDir } from './profile-state-automation-runs.test-fixture'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 afterEach(() => {
   forgetCommittedProfileStateDomains()
@@ -82,7 +82,9 @@ describe('automation run commit serialization performance contract', () => {
         const countRow: unknown = db
           .prepare(`SELECT COUNT(*) AS count FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}`)
           .get()
-        expect(isRecord(countRow) ? countRow.count : -1, label).toBe(initialCount + appendCount)
+        expect(isPlainRecord(countRow) ? countRow.count : -1, label).toBe(
+          initialCount + appendCount
+        )
       } finally {
         db.close()
       }
