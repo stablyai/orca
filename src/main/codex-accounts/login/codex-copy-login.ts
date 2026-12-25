@@ -4,6 +4,7 @@ import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
+import { codexSpawnEnoent, isSpawnEnoent } from '../../codex-cli/windows-only-agent-cli'
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import type { LoginCancellation } from './codex-login-types'
@@ -70,6 +71,9 @@ export async function copyCodexLoginLink(options: {
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
+    }
+    if (error instanceof Error && isSpawnEnoent(error)) {
+      throw new Error(codexSpawnEnoent(wsl ? 'codex' : command).message)
     }
     throw error
   }
