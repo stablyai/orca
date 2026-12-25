@@ -81,7 +81,8 @@ Not a ratchet, so it has no list. The changed-code check
 - a function over 30 branches (`if`, loop, `case`, `catch`, `?:`, `&&`, `||`, `??`, `?.`, default value) is new or
   gained any. A nested function's branches count only for that function.
 
-Splitting, shrinking, renaming, moving or restoring one passes. Tests, fixtures, generated files and `cloud/` are
+Splitting, shrinking, renaming, moving or restoring one passes. Splitting an over-limit function may add up to 3
+branches in total. Tests, fixtures, generated files and `cloud/` are
 skipped.
 
 ## Class chains and upward imports

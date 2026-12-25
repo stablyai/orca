@@ -28,6 +28,7 @@ const secondaryOnlyRuleNames = [
   ])
 ].filter((rule) => !rootRuleNames.has(rule))
 
+// Stops at `--`: a rule name such as `complexity` can also be a word in the reason.
 export const SECONDARY_SCAN_DISABLE_PATTERN = new RegExp(
-  String.raw`\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*(?:${secondaryOnlyRuleNames.map((rule) => rule.replaceAll('/', '\\/')).join('|')})(?![\w-])`
+  String.raw`\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s(?:(?!--)[^\n])*(?:${secondaryOnlyRuleNames.map((rule) => rule.replaceAll('/', '\\/')).join('|')})(?![\w-])`
 )

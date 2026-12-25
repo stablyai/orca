@@ -25,7 +25,7 @@ const RULES = [
     measure: (message) => Number(/complexity of (\d+)/.exec(message)[1]) - 1,
     cap: 30,
     allowance: 0,
-    // The guard or fallback a split leaves in the old function.
+    // The guard or fallback a split leaves in the old function: only a new function may use it.
     splitRoom: 3,
     describe: (size) => `has ${size} branches`,
     advice:
@@ -106,11 +106,15 @@ function pairByName(earlier, edited, nearCap) {
   return { paired, gone: [...unpaired.values()].flat() }
 }
 
-/** Size that left large functions: moving it elsewhere is a split, rename or merge, not growth. */
-function countFreed(paired, gone, nearCap, splitRoom) {
-  return [...paired, ...gone.map(({ size }) => ({ was: size, size: 0 }))]
-    .filter(({ was, size }) => was > nearCap && size < was)
-    .reduce((sum, { was, size }) => sum + was - size + splitRoom, 0)
+/** A small wrapper may keep the name of a function whose body moved to a new one: compare that body. */
+function followMovedBodies(paired, cap) {
+  for (const wrapper of paired.filter(({ was, size }) => was > cap && size <= cap)) {
+    const body = paired.find(({ was, size }) => was === 0 && size > cap && size <= wrapper.was)
+    if (body) {
+      body.was = wrapper.was
+      wrapper.was = 0
+    }
+  }
 }
 
 /** Functions over the cap that grew by more than the allowance and by more than large functions lost. */
@@ -118,13 +122,19 @@ function findGrownFunctions(before, now, { cap, allowance, splitRoom }) {
   const nearCap = cap - allowance
   const { earlier, edited } = dropUntouched(before, now)
   const { paired, gone } = pairByName(earlier, edited, nearCap)
-  let freed = countFreed(paired, gone, nearCap, splitRoom)
+  followMovedBodies(paired, cap)
+  const shrunk = paired.filter(({ was, size }) => was > nearCap && size < was)
+  // Size that left large functions: moving it elsewhere is a split, rename or merge, not growth.
+  let freed =
+    shrunk.reduce((sum, { was, size }) => sum + was - size, 0) +
+    gone.filter(({ size }) => size > nearCap).reduce((sum, { size }) => sum + size, 0)
   return paired.filter(({ was, size }) => {
     const growth = size - was
     if (size <= cap || growth <= allowance) {
       return false
     }
-    if (growth > freed + allowance) {
+    const room = was === 0 ? shrunk.length * splitRoom : 0
+    if (growth > freed + allowance + room) {
       return true
     }
     freed -= growth
