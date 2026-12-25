@@ -207,6 +207,8 @@ export function MobileWebhookSetupCard({
   }
 
   const pending = hook === null ? !readFailed : hook.state === 'pending'
+  const headerKeyLabel = t('chat.botCards.webhookSetup.headerKey', 'Header key')
+  const copyLabel = t('chat.botCards.webhookSetup.copy', 'Copy')
   return (
     <>
       <MobileWebhookReadyCard
@@ -234,9 +236,10 @@ export function MobileWebhookSetupCard({
         <MobileNativeChatSheetGroups>
           <ListGroup>
             <ListRow
-              title={t('chat.botCards.webhookSetup.headerKey', 'Header key')}
+              title={headerKeyLabel}
               subtitle={MASKED_KEY}
-              value={t('chat.botCards.webhookSetup.copy', 'Copy')}
+              value={copyLabel}
+              accessibilityLabel={`${headerKeyLabel}, ${copyLabel}`}
               disabled={busy}
               onPress={() => copy('key')}
             />

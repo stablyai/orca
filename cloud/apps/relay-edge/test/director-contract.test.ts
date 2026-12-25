@@ -42,7 +42,7 @@ function director(vars: Record<string, string> = {}) {
     bodies.push(typeof init?.body === 'string' ? init.body : null)
     return worker.fetch(Object.assign(new Request(input, init), country ? { cf: { country } } : {}), env)
   }
-  const store = () => hosts.namespace.get(HOST)['store']
+  const store = () => hosts.namespace.get(HOST)['database'].store
   const credentials = () => new RelayCredentialStore(store().database)
   return { hosts, fetch: fetchFrom(), fetchFrom, bodies, store, credentials }
 }
@@ -115,7 +115,7 @@ describe('phone: POST /v1/resolve through the shipped client', () => {
     // The erasure job's re-run, and the sweep's wipe once something re-arms the alarm, keep it.
     expect(await relay.adminErase(USER)).toEqual({ outcome: 'erased' })
     await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
-    expect(await relay['sweep'](Date.now())).toBe('wiped')
+    expect(await relay['erasure'].sweep(Date.now())).toBe('wiped')
     expect([...state.kv.keys()]).toEqual(['erased'])
     await expect(resolveRelayEndpoint(ask)).rejects.toMatchObject({ status: 401 })
     // Placed again: the marker is inert, the old token is unknown to the new placement.

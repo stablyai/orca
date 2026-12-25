@@ -13,11 +13,12 @@ import {
   buildWindowsCmdPaneEarlyExitLine,
   buildWindowsHookCoordinateGuardLines
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
-import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import {
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
+  WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
+} from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import { getAntigravityNoOpStdout } from './hook-events'
 
-// Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
-const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
 const WINDOWS_RUNTIME_PATH_LINE =
   /^if not defined ORCA_AGENT_HOOK_NODE set "ORCA_AGENT_HOOK_NODE=([^\r\n"]+)"\r?$/m
 
@@ -73,7 +74,7 @@ export function getManagedScript(
       // crash (negative NTSTATUS) may have consumed stdin, so it skips a duplicate post.
       `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
       `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" antigravity >nul 2>nul`,
-      `  if errorlevel ${ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE} if not errorlevel ${ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE + 1} exit /b 0`,
+      `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} exit /b 0`,
       '  if not errorlevel 0 exit /b 0',
       ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
