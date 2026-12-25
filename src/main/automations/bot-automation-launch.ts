@@ -11,8 +11,11 @@ import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
+import { BotAgentSetupSchema, botOnSetup } from '../../shared/bots/bot-agent-setup'
+import { botLaunchFromChoices } from '../../shared/bots/bot-launch'
 import { automationActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
@@ -174,6 +177,29 @@ function threadResults(
     : 'none'
 }
 
+// The owner confirmed the pick, but Home only commits it on its next turn.
+function botForFreshRun(bot: Bot, workspaceId: string): Bot {
+  const id = bot.chatSessionId
+  const store = getStructuredAgentSessionHost()?.deps.store
+  if (!id || !store || store.deletedChats.hasSession(id) || store.isSessionUnreadable(id)) {
+    return bot
+  }
+  const home = store.getRecord(id)
+  const pick = home?.stagedTargetSelection
+  if (
+    home?.location.workspaceId !== workspaceId ||
+    pick?.changedBy?.via !== 'composer' ||
+    pick.agent === home.provider
+  ) {
+    return bot
+  }
+  const setup = BotAgentSetupSchema.safeParse({
+    agent: pick.agent,
+    launch: botLaunchFromChoices({ options: pick.options })
+  })
+  return setup.success ? botOnSetup(bot, setup.data) : bot
+}
+
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
@@ -202,6 +228,10 @@ export function createBotAutomationDispatcher(
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
+    const runBot =
+      runsIn === 'new' && route.kind === 'take' && !automation.bot?.agentSetup
+        ? botForFreshRun(target.bot, target.workspaceId)
+        : target.bot
     // Built once: the chat's admission may hand it to the run before the send returns.
     let launch: AutomationLaunch | undefined
     // The run took the launch's completion, so its turn watch alone reports how the run ends.
@@ -217,7 +247,7 @@ export function createBotAutomationDispatcher(
         route.kind === 'owner' || route.kind === 'post'
           ? 'thread'
           : saved === 'thread'
-            ? threadResults(threads, run, target, send.sessionId)
+            ? threadResults(threads, run, { ...target, bot: runBot }, send.sessionId)
             : saved
       launch = {
         sessionKind: 'chat',
@@ -240,7 +270,7 @@ export function createBotAutomationDispatcher(
           sessions,
           automation,
           run,
-          bot: target.bot,
+          bot: runBot,
           runsIn,
           resultsTo,
           ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
@@ -284,7 +314,7 @@ export function createBotAutomationDispatcher(
               )
             : runsIn === 'chat'
               ? await sessions.sendToChat(target.bot, home, text, fields)
-              : await sessions.startConversation(target.bot, {
+              : await sessions.startConversation(runBot, {
                   text,
                   title: run.title,
                   run: fields,
