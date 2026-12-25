@@ -170,7 +170,7 @@ export async function commitBotToolOAuthAsync(
   return next === null ? null : { ...next, revision }
 }
 
-/** Async `forgetBotToolCredentials`, serialized in the folder's transaction and file order. */
+/** Serialized in the folder's transaction and file order. */
 export function forgetBotToolCredentialsAsync(folder: string): Promise<BotToolOAuthEntry[]> {
   return botToolCredentialsTransaction(folder, () => {
     const path = botToolCredentialsPath(folder)

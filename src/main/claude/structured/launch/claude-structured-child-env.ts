@@ -133,7 +133,7 @@ export async function claudeChildEnvAsync(
     : env
 }
 
-/** Async counterpart to claudeProbeEnv, keeping runtime PATH pairing off the main thread. */
+/** Keeps runtime PATH pairing off the main thread. */
 export async function claudeProbeEnvAsync(
   sources: ClaudeChildEnvSources
 ): Promise<Record<string, string>> {

@@ -284,7 +284,7 @@ type StoredIn<F> = F extends 'items'
       ? Stored<State[F]>
       : never
 type Marks = State['queuePauseMarks']
-// Live Stop settlement is never stored (durableQueuePauseMarks).
+// Live Stop settlement is never stored.
 // The cause split lives only in the domain database; importing these layouts writes their marks as held.
 type StoredMarks = Omit<
   Marks,

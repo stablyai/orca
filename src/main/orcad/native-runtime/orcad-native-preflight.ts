@@ -32,7 +32,7 @@ type NativePreflightHooks = {
   exit?: (code: number) => never
 }
 
-/** As runOrcadNativePreflight, reporting the verdict: only an 'ok' may qualify the slot. */
+/** Only an 'ok' may qualify the slot. */
 export function runOrcadNativePreflightVerdict(
   hooks: NativePreflightHooks = {}
 ): NodePtyPreconditionVerdict['status'] {

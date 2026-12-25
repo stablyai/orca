@@ -154,7 +154,7 @@ function desktopEditorViewFile(
 }
 
 /** A desktop editor file id as the server knows it: its own file, owned by no environment; unchanged
- *  when no record names it (`desktopEditorEntityId` then hands it back unchanged too). */
+ *  when no record names it. */
 export function serverEditorFileId(
   fileId: string,
   worktreeId: string,

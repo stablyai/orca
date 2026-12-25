@@ -247,7 +247,7 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   )
 }
 
-/** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
+/** Each command's path, or its name when none is found. Run with
  *  cli-fs-reads. */
 export function* cliCommandsLookup(
   commandNames: readonly string[],

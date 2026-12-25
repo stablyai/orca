@@ -38,6 +38,7 @@ bot-memory-salvage-store.ts salvageNextProposal
 bot-memory-salvage.ts parseSalvageAnswer
 bot-memory-salvage.ts salvageSupersededBy
 bot-outfit-art.ts outfitFiles
+bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
 bot-pr-watch-triggers.ts watchedExplicitPrSubject
@@ -165,6 +166,7 @@ relayed-wsl-hosts.ts noteRelayedWslMachinesListed
 remote-owed-actions.ts isRemoteStopProof
 remote-server-last-seen-store.ts projectLastSeenWorkspaceSession
 repo-lifecycle-operations.ts getProjectHostSetupOperations
+request-active-terminal-pane-close.ts requestActiveTerminalPaneClose
 route-handoff.web.ts RouteHandoffMemberPin
 rpc-params-type-parity.ts RpcParamsTypeParity
 rpc-params-type-parity.ts RpcParamsUncataloguedMethods
@@ -190,6 +192,7 @@ sidebar-inputs-feed.test-fixture.ts TestPhone
 sidebar-inputs-feed.test-fixture.ts truthOf
 slack-message-markup.ts slackMentionsPlainText
 slack-place.ts slackPlaceOf
+state-cleanup.ts clearPtyOwnershipForConnection
 store-identity-churn-probe.ts armStoreIdentityChurnProbe
 store-identity-churn-probe.ts disarmStoreIdentityChurnProbe
 store-identity-churn-probe.ts readStoreIdentityChurnReport

@@ -6,7 +6,7 @@
  * out itself (it cannot load shared chunks); a test pins the two copies together.
  */
 
-/** Extension context → main. Payload: BrowserExtensionInvokeRequest; reply: BrowserExtensionInvokeResult. */
+/** Extension context → main. Reply: BrowserExtensionInvokeResult. */
 export const BROWSER_EXTENSION_INVOKE_CHANNEL = 'browserExtension:invoke'
 
 /** Main → extension context, only for events that context registered. Payload: BrowserExtensionEventPayload. */
