@@ -3,7 +3,7 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import {
   markRendererOwnedAgentStatusWrite,
   registerRendererOwnedAgentStatusPane
-} from '@/components/terminal-pane/agent-status/renderer-owned-agent-status-registry'
+} from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'

@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KEEPS_FOCUS_ATTRIBUTE } from '@/lib/overlay-interaction/focus-keeping-press'
-import { cancelAllPendingTerminalImeInputContextRefocus } from '../ime/terminal-ime-input-context-refresh'
+import { cancelAllPendingTerminalImeInputContextRefocus } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { consumePageFocusLossForTerminalIme } from './regular-terminal-focus-ownership'
 import { useRegularTerminalInputFocus } from './use-regular-terminal-input-focus'
 

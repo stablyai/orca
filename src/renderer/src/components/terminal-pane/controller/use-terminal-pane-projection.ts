@@ -3,7 +3,7 @@ import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { useSshReconnectErrorOwnership } from '../errors/use-ssh-reconnect-error-ownership'
 import { useTerminalPaneChatProjection } from '../chat/use-terminal-pane-chat-projection'
 
-import { agentLaunchPaneOutcomeForLeaf } from '../launch-outcome/agent-launch-pane-notice-text'
+import { agentLaunchPaneOutcomeForLeaf } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { terminalErrorForPane } from '../errors/terminal-error-accumulation'
 
 import type { TerminalPaneMobileController } from './use-terminal-pane-mobile-actions'

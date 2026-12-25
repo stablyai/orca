@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { applyExpandedLayoutTo, restoreExpandedLayoutFrom } from './expanded-pane-layout'
 import { PRE_ZOOM_FLEX_ATTRIBUTE } from '@/lib/pane-manager/pane-layout/pane-split-ratio'
-import { serializeTerminalLayout } from '../terminal-layout-dom-serialization'
+import { serializeTerminalLayout } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 
 type StyleSnapshots = Map<HTMLElement, { display: string; flex: string }>
 

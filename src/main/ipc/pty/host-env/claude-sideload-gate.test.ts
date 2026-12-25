@@ -12,7 +12,7 @@ import { createInstallPluginsHandler } from '../../../../wsl-guest/plugins/insta
 import type { PluginOverlayManager } from '../../../../wsl-guest/plugins/overlays/plugin-overlay'
 import { applyClaudeAgentViewEnv } from './claude-agent-view'
 import { buildPtyHostEnv } from './assembly'
-import type { BuildPtyHostEnvOptions } from './types'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 
 describe('claude terminal sideload gates', () => {
   const temps: string[] = []

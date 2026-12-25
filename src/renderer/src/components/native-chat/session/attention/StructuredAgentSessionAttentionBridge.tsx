@@ -31,7 +31,7 @@ import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createAttentionTabsSelector } from './structured-attention-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {

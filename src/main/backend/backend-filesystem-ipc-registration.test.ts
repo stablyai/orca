@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks
-} from '../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
+} from '../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 type StubWatch = {
   dir: string

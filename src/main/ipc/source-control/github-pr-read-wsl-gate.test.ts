@@ -18,7 +18,7 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
     options?.wake ? read() : Promise.reject(new WslDistroStoppedError('Ubuntu'))
   )
 }))
-vi.mock('./github-repo-routing', async (importOriginal) => ({
+vi.mock('../../github/repositories/github-repo-routing', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assertRegisteredGitHubRepo: () => ({ id: 'repo-1', path: 'C:\\src\\app' })
 }))

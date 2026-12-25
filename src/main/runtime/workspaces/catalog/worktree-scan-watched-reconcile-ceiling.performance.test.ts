@@ -9,7 +9,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { setFullWindowLiveChecker } from '../../../host/full-window-broadcast-port'
-import { watcherHostFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+import { watcherHostFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WorktreeBaseWatchTarget } from '../../../ipc/worktrees/creation/worktree-base-directory-event-filter'
 import type { WorktreeBaseSubscription } from '../../../ipc/worktrees/creation/worktree-base-directory-poller'
 

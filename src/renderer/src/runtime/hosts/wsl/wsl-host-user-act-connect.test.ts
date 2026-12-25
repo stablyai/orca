@@ -6,7 +6,7 @@ import { startStoppedWslHostForUserAct } from './wsl-host-user-start'
 const connect = vi.hoisted(() =>
   vi.fn(async (_environmentId: string, _failure: string | null) => true)
 )
-vi.mock('@/components/status-bar/host-connections/runtime-environment-explicit-connect', () => ({
+vi.mock('@/runtime/hosts/connections/runtime-environment-explicit-connect', () => ({
   connectRuntimeHostAndReloadProjects: connect
 }))
 

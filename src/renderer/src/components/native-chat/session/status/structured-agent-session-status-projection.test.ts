@@ -5,7 +5,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { projectStatus } from './structured-agent-session-status-projection'
-import type { StructuredTab } from './structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 const chatTab = makeStructuredChatTab({
   id: 'chat-tab',

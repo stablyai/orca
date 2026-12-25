@@ -14,7 +14,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft
-} from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import {
   buildQuickCreationRequest,
   quickLaunchRoutes,

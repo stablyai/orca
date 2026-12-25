@@ -14,7 +14,7 @@ import {
   type EmulatorPaneAttachResult,
   type EmulatorPaneSession,
   type UseEmulatorPaneSessionArgs
-} from './emulator-pane-types'
+} from '@/lib/simulator/runtime/emulator-pane-types'
 import { markSimulatorDeviceShutdown, runningAvdName } from '../devices/emulator-device-state'
 import { useSimulatorLaunchHandoff } from './use-simulator-launch-handoff'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'

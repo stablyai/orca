@@ -26,7 +26,7 @@ import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-ca
 import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
 import { rewatchLocalRootAfterRemount } from '../../filesystem/watchers/filesystem-watcher-local-subscription'
-import { WatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 const { subscribeViaWatcherProcess } = vi.hoisted(() => ({
   subscribeViaWatcherProcess: vi.fn(async (_path: string) => ({ unsubscribe: async () => {} }))

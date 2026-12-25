@@ -1,4 +1,4 @@
-import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,

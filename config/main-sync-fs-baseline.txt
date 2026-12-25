@@ -211,7 +211,7 @@
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch.ts
 2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
-1 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts
+1 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
 2 src/main/ipc/worktrees/worktree-remote.ts

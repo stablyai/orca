@@ -11,7 +11,7 @@ import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   type StructuredAgentSessionPendingSend
-} from './structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 // The host read never answers: only the feed's registration matters here.
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({

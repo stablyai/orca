@@ -36,8 +36,8 @@ import {
   holdStructuredAgentSessionSends,
   structuredAgentSessionSendOut,
   subscribeToStructuredAgentSessionPendingSends
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'

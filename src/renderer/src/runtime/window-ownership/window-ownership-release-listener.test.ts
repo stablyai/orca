@@ -19,7 +19,7 @@ vi.mock('@/store/index', () => ({
   }
 }))
 
-vi.mock('@/components/editor/save/flush/editor-pending-flush', () => ({
+vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
   flushClosingEditorBuffers: vi.fn(),
   flushEditorFrames: vi.fn(async () => true),
   hasEditorFrameFlush: vi.fn(() => false)

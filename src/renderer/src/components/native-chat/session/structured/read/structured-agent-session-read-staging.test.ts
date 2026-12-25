@@ -21,7 +21,7 @@ import {
   findStructuredAgentSessionPendingSend,
   publishStructuredAgentSessionSends,
   type StructuredAgentSessionPendingSend
-} from '../delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   beginSend,
   stopStructuredAgentSessionPendingSend

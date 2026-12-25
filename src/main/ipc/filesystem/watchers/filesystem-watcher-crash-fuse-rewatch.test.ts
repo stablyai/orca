@@ -18,7 +18,7 @@ vi.mock('../watcher-process/parcel-watcher-process', () => ({
 
 import { closeAllWatchers } from './filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from './filesystem-watcher-handlers'
-import { WatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 
 type WatchCallback = (err: Error | null, events: unknown[]) => void

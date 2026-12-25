@@ -53,8 +53,12 @@ describe('pr-e2e-source-routing', () => {
     expect(needsLayoutCacheOracleForPrE2e(changed)).toBe(true)
   })
 
-  it('routes the shared PTY input transaction with the terminal pane input it serves', () => {
-    const file = 'src/renderer/src/lib/terminal/input/terminal-pty-input-transaction.ts'
+  it.each([
+    'src/main/providers/pty/local-provider-rebound.ts',
+    'src/renderer/src/lib/terminal/input/terminal-pty-input-transaction.ts',
+    'src/renderer/src/lib/text-input/ime/terminal-ime-input-context-refresh.ts',
+    'src/renderer/src/store/terminals/pty/legacy-relay-bridge-panes.ts'
+  ])('routes %s with the terminal pane it serves', (file) => {
     expect(existsSync(resolve(REPO_ROOT, file))).toBe(true)
     expect(selectPrE2eSpecs([file])).toEqual([
       'tests/layout-owner-e2e/local-new-terminal-first-keys.spec.ts'
@@ -150,6 +154,7 @@ describe('pr-e2e-source-routing', () => {
   it('routes paired new-desktop-on-released-server only on paired client, wire, server-layout ids, and session protocol changes', () => {
     const spec = 'tests/layout-owner-e2e/paired-new-desktop-on-released-server.spec.ts'
     const guardedPaths = [
+      'src/main/bots/shared-with-me/runtime-environment-shared-hosts.ts',
       'src/main/runtime/client/runtime-client-state.ts',
       'src/renderer/src/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move.ts',
       'src/shared/workspace-layout/published-layout/server-layout-ids.ts',

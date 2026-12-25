@@ -15,7 +15,7 @@ import type {
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { useStructuredAgentSessionQueuedEdit } from './editing/use-structured-agent-session-queued-edit'
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
-import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
+import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   headSendableQueuedMessageCard,
   projectQueuedMessageCards

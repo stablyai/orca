@@ -57,7 +57,7 @@ import { openBotFromSidebar, openBotHomePanelFromSidebar } from './BotRow'
 import { activeTabOf } from './bot-palette-open-focus'
 import { openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
-import { registerNativeChatComposerReclaim } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { registerNativeChatComposerReclaim } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 

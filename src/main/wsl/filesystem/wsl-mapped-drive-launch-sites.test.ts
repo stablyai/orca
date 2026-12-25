@@ -102,7 +102,7 @@ describe('launch-time sites for a project on a WSL-mapped drive letter', () => {
 
   it('authoritative pruning does not probe its worktrees', async () => {
     const { pruneMetadataMissingFromAuthoritativeLocalScan } =
-      await import('../../ipc/worktrees/listing/authoritative-local-worktree-metadata-pruning')
+      await import('../../workspaces/catalog/authoritative-local-worktree-metadata-pruning')
     const { getLocalWorktreeScanGeneration } =
       await import('../../workspaces/catalog/local-worktree-scan-generation')
     const pathsExist = vi.fn(async () => new Map<string, boolean>())

@@ -14,7 +14,7 @@ import {
 } from './worktree-delete-request'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'

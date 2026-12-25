@@ -16,7 +16,7 @@ import {
   trustNotebook
 } from './ipynb-kernel-session'
 import { EMPTY_EDITOR_BUFFER_VIEW_INDEX } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { flushClosingEditorBuffers } from '../../save/flush/editor-pending-flush'
+import { flushClosingEditorBuffers } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { parseIpynbWithRawCells } from '../document/ipynb-parse'
 import {
   applyNotebookOutput,

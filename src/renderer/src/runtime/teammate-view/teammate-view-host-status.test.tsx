@@ -17,7 +17,7 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import {
   attemptStructuredAgentSessionSend,
   resetStructuredAgentSessionFencesForTests
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { useStructuredAgentSessionHold } from '@/components/native-chat/session/structured/use-structured-agent-session-hold'
 import { createNativeChatComposerWorkspaceSelector } from '@/components/native-chat/composer/controls/native-chat-composer-workspace'
 import { selectExecutionHostDisplayLabel } from '../hosts/display/execution-host-display-label'

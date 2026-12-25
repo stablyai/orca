@@ -23,7 +23,7 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { NotificationDispatchRequest } from '../../../../../../shared/notifications/notification-settings-types'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention

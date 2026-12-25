@@ -19,8 +19,8 @@ import {
   getWslHostStatusLabel,
   isUnansweredRuntimeHostEntry,
   wslHostStatusForDisplay
-} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
-import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/wsl-host-failure-text'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
+import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'

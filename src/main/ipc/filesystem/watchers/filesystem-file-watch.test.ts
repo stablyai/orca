@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks
-} from '../watcher-process/parcel-watcher-process-subscription'
-import { WATCHER_ROOT_DELETED } from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
+import { WATCHER_ROOT_DELETED } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 type FakeWatch = {
   callback: WatcherProcessCallback

@@ -20,7 +20,7 @@ import { installGitHubProjectAccounts } from '../../github/accounts/github-proje
 import type { WorkspaceSleepPlatform } from '../workspaces/sleep/workspace-sleep-platform'
 import type { StatsCollector } from '../../stats/collector'
 
-import type { PrepareClaudeAuth } from '../../ipc/pty/host-env/types'
+import type { PrepareClaudeAuth } from '../../pty/host-env/types'
 
 import {
   type RuntimeFileCommandSurface,

@@ -8,7 +8,7 @@ import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-ws
 import {
   wslHostAddRefusalMessage,
   wslHostStatusDetailMessage
-} from '@/components/sidebar/host-admission/wsl/wsl-host-failure-text'
+} from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { laterBotWslSetupStage, type BotWslSetupStage } from './bot-wsl-setup-steps'
 

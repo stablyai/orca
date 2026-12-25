@@ -23,7 +23,7 @@ vi.mock('../../runtime/rpc/calls/runtime-rpc-call', () => ({
 const connectHost = vi.hoisted(() =>
   vi.fn<(environmentId: string, failureMessage?: string | null) => Promise<boolean>>()
 )
-vi.mock('@/components/status-bar/host-connections/runtime-environment-explicit-connect', () => ({
+vi.mock('@/runtime/hosts/connections/runtime-environment-explicit-connect', () => ({
   connectRuntimeHostAndReloadProjects: connectHost
 }))
 vi.mock('sonner', async (importOriginal) => {

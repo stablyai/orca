@@ -1,11 +1,11 @@
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { WatcherProcessSubscribeOptions } from '../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
+import type { WatcherProcessSubscribeOptions } from './watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription
-} from '../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
+} from './watcher-process/parcel-watcher-process-subscription'
 import { watchDirectoryEntries } from './directory-entry-watch'
 
 // Models the supervisor: a record lives from subscribe until unsubscribe, or until an abort that lands before the ack.

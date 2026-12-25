@@ -38,7 +38,7 @@ vi.mock('../../../runtime/browser/tabs/browser-tab-renderer-close', () => ({
   closeBrowserTabInRenderer: mocks.closeBrowserTabInRenderer
 }))
 
-vi.mock('../../../ipc/browser/browser-tab-registration-wait', () => ({
+vi.mock('../../guest-lifecycle/browser-tab-registration-wait', () => ({
   waitForTabRegistration: mocks.waitForTabRegistration
 }))
 

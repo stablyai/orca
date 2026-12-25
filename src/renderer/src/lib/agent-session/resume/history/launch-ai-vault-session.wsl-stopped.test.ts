@@ -8,7 +8,7 @@ const { connect, create, toastError } = vi.hoisted(() => ({
   create: vi.fn(),
   toastError: vi.fn()
 }))
-vi.mock('@/components/status-bar/host-connections/runtime-environment-explicit-connect', () => ({
+vi.mock('@/runtime/hosts/connections/runtime-environment-explicit-connect', () => ({
   // Like the real one: a failure message given means it toasts that message itself.
   connectRuntimeHostAndReloadProjects: async (_environmentId: string, failure: string | null) => {
     connect(failure)

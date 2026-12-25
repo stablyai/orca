@@ -9,8 +9,8 @@ import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-mer
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RemoteTrackingBase } from '../../repositories/runtime-remote-fetch-controller'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { releaseForgottenWorktreePaths } from '../../../ipc/worktrees/removal/forgotten-worktree-paths'
-import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attribution'
+import { releaseForgottenWorktreePaths } from '../../../workspaces/removal/forgotten-worktree-paths'
+import { attributedSparsePresetId } from '../../../workspaces/creation/sparse-preset-attribution'
 import { materializeWorktreeContentPaths } from '../../../workspaces/creation/worktree-content-paths'
 import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
 import {

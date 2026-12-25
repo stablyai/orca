@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks
-} from '../watcher-process/parcel-watcher-process-subscription'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import { countIo } from '../../../../shared/testing/operation-count.test-support'
 
 type FakeWatch = {

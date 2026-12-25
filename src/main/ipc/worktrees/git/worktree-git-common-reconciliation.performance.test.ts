@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
 import { startGitCommonPolling } from './worktree-git-common-polling'
-import { notifyWorktreeActivity, onRepoActivity } from './worktree-activity-signal'
+import {
+  notifyWorktreeActivity,
+  onRepoActivity
+} from '../../../workspaces/catalog/worktree-activity-signal'
 import { UtilityWorkerHostPausedError } from '../../../utility-worker-host/utility-worker-host-protocol'
 import { createWorktreeStatDispatcher } from '../stat-worker/worktree-stat-dispatcher'
 import { installWorktreeStatWorker } from '../stat-worker/worktree-stat-client'

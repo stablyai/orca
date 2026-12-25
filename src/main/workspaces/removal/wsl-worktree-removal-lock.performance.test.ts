@@ -13,7 +13,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type * as WorkspaceHooks from '../../workspace-hooks/hooks'
-import { runRegisteredArchiveHook } from '../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { runRegisteredArchiveHook } from './registered-local-worktree-preflight'
 import { captureAcceptedCheckoutGuard } from './worktree-removal-gitdir-identity'
 import { checkRegistrationBeforeTeardown } from './worktree-removal-lock'
 

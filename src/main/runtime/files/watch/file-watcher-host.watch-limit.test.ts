@@ -3,7 +3,7 @@ import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-cha
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 const { subscribeMock } = vi.hoisted(() => ({ subscribeMock: vi.fn() }))
 vi.mock('../../../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
@@ -11,7 +11,7 @@ vi.mock('../../../ipc/filesystem/watcher-process/parcel-watcher-process', () => 
   forgetRuntimeWatcherProcessRoot: vi.fn()
 }))
 
-import { WatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess

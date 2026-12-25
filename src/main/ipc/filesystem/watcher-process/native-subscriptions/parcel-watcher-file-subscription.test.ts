@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Event as WatcherEvent } from '@parcel/watcher'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
+import { WATCHER_ROOT_DELETED } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 
 let onStat: ((path: string) => void) | null = null
 

@@ -16,7 +16,7 @@ import {
   getStructuredAgentSessionTabsInWorkspace,
   structuredTabsShowingConversation,
   type StructuredTab
-} from './structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 // #52360: host frames keep addressed provenance for most records, but readers of both tab maps rely
 // on full-resync semantics (STA-20004). When a host frame changes or closes only B's view of a

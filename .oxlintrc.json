@@ -281,7 +281,7 @@
         "src/renderer/src/lib/agent-catalog/agent-catalog-entries.ts",
         "src/renderer/src/lib/skills/orchestration-skill-coverage.ts",
         "src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts",
-        "src/renderer/src/components/agent/launch-menu/new-tab-agent-menu-model.ts",
+        "src/renderer/src/lib/agent-session/launch/new-tab/new-tab-agent-menu-model.ts",
         "src/renderer/src/components/agent/launch-menu/AgentMenuItems.tsx",
         "src/renderer/src/components/agent/AgentLaunchPickerDropdown.tsx",
         "src/renderer/src/store/slices/agent-inventory/local-agent-inventory-refresh.ts",

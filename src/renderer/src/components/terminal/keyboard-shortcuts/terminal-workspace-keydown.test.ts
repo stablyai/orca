@@ -4,7 +4,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { useAppStore } from '../../../store/index'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 
 const { dispatchWorkspaceTabCommand } = vi.hoisted(() => ({
   dispatchWorkspaceTabCommand: vi.fn(() => true)

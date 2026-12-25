@@ -8,7 +8,7 @@ import {
   NativeChatViewTabContext,
   releaseNativeChatViewTabs
 } from '../../../pane/ownership/native-chat-view-memory'
-import { structuredAgentSessionSendsHeld } from '../delivery/structured-agent-session-pending-sends'
+import { structuredAgentSessionSendsHeld } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type { StructuredAgentSessionWrite } from './use-structured-agent-session-mutate'
 import { useStructuredAgentSessionCommandWrite } from './use-structured-agent-session-command-write'
 

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../shared/bots/shared-bot-hosts'
 import { sharedBotUnshared } from '../../../bots/shared-with-me/shared-bot-host-answers'
-import { setSharedHostsOwner } from '../requests/runtime-environment-shared-hosts'
+import { setSharedHostsOwner } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', () => ({

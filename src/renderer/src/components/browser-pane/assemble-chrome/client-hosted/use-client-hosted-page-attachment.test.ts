@@ -14,7 +14,7 @@ import {
 import {
   consumeBrowserPageDeferredNavigation,
   deferBrowserPageNavigation
-} from '../../navigate/browser-page-deferred-navigation'
+} from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { useClientHostedPageAttachment } from './use-client-hosted-page-attachment'
 

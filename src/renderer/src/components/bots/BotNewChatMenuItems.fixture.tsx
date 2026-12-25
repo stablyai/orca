@@ -10,7 +10,7 @@ import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { OpenAgentSettingsMenuItem } from '../agent/launch-menu/OpenAgentSettingsMenuItem'
-import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { botHomeOffers } from '../../../../shared/bots/bot-agent-choices'
 import { BotNewChatMenuItems } from './BotNewChatMenuItems'
 

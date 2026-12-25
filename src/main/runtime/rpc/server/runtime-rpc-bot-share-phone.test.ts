@@ -20,7 +20,7 @@ import {
 } from '../../../../shared/bots/bot-share-phone'
 import { SharedBotHostStore } from '../../../bots/shared-with-me/shared-bot-host-store'
 import { SharedBotPhoneGrants } from '../../../bots/shared-with-me/shared-bot-phone-grants'
-import { setSharedHostsOwner } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
+import { setSharedHostsOwner } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
 import * as secureWrite from '../../../../shared/secure-storage/secure-file-async-write'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'

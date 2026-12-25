@@ -4,7 +4,7 @@ import {
   dropInheritedOrcaIdentityEnv,
   withHostProcessBootstrap
 } from './host-process-bootstrap'
-import { stripInheritedOrcaIdentityEnv } from './inherited-orca-identity-env'
+import { stripInheritedOrcaIdentityEnv } from '../../../pty/host-env/inherited-orca-identity-env'
 
 it('rejects copied and expired tokens before changing the host environment', () => {
   const env = { ORCA_PANE_KEY: 'pane', ORCA_HOST_MALLOC_TUNABLES: 'host', GLIBC_TUNABLES: 'host' }

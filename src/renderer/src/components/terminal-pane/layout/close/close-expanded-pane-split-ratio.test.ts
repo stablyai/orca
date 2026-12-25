@@ -41,7 +41,8 @@ vi.mock('@/runtime/sync-runtime-graph/graph-sync-scheduler', async (importOrigin
 
 const { PaneManager } = await import('@/lib/pane-manager/pane-manager')
 const { replayTerminalLayout } = await import('../terminal-layout-replay')
-const { serializeTerminalLayout } = await import('../terminal-layout-dom-serialization')
+const { serializeTerminalLayout } =
+  await import('@/lib/terminal/layout/terminal-layout-dom-serialization')
 const { createExpandCollapseActions } = await import('../expand/expanded-pane-layout')
 const { createTerminalPaneManagerOptions } =
   await import('../../mounting/terminal-pane-manager-options')

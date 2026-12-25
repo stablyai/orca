@@ -1,6 +1,9 @@
 import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
 import { runningAvdName } from '../devices/emulator-device-state'
-import type { EmulatorPaneSession, SimulatorDeviceRow } from './emulator-pane-types'
+import type {
+  EmulatorPaneSession,
+  SimulatorDeviceRow
+} from '@/lib/simulator/runtime/emulator-pane-types'
 
 type EmulatorAttachResult = {
   attached?: boolean

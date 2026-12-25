@@ -30,7 +30,7 @@ import { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-c
 import { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { watchBrowserMainWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
-import { resolveTabRegistrationWaiters } from '../../ipc/browser/browser-tab-registration-wait'
+import { resolveTabRegistrationWaiters } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { ownersSide } from './teammate-browser-pages.test-support'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'

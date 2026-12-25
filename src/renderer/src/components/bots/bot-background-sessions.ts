@@ -21,7 +21,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import {
   getStructuredAgentSessionTabs,
   type StructuredTab
-} from '../native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   botSessionStandIn,
   NO_BOT_BACKGROUND_SESSIONS,
