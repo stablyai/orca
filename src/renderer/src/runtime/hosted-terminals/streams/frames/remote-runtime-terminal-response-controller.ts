@@ -1,7 +1,10 @@
 import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import { parseTerminalStreamEndVerdict } from '../../../../../../shared/terminal/stream/terminal-stream-end-verdict'
+import {
+  parseTerminalStreamEndVerdict,
+  readChannelTerminalStreamEnd
+} from '../../../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import { shouldHoldE2eRemoteTerminalEnd } from '../diagnostics/remote-runtime-terminal-e2e-control'
 import { RemoteRuntimeTerminalFlowController } from '../flow-control/remote-runtime-terminal-flow-controller'
 import {
@@ -61,8 +64,11 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       return
     }
     let event: TerminalMultiplexEvent
+    let channelEnd: ReturnType<typeof readChannelTerminalStreamEnd>
     try {
-      event = unwrapRuntimeRpcResult(response) as TerminalMultiplexEvent
+      const received = unwrapRuntimeRpcResult(response) as TerminalMultiplexEvent
+      channelEnd = readChannelTerminalStreamEnd(received)
+      event = channelEnd ?? received
     } catch (error) {
       this.failConnection(error instanceof Error ? error : new Error(String(error)))
       return
@@ -77,7 +83,16 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
     if (!('streamId' in event) || typeof event.streamId !== 'number') {
       return
     }
-    const stream = this.streams.get(event.streamId)
+    let endedOnChannel = channelEnd !== null
+    if ('closedChannel' in event && event.closedChannel === true) {
+      endedOnChannel = true
+      this.onSharedStreamCut?.(this.environmentId)
+    }
+    const stream = this.soleTerminal
+      ? this.streams.values().next().value
+      : channelEnd // no relay renumbers its nested id
+        ? this.streams.get(channelEnd.streamId)
+        : this.eventStreamIds.find(event, event.streamId, this.streams)
     if (!stream) {
       return
     }
@@ -125,7 +140,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
         stream,
         translate('auto.runtime.remoteTerminal.streamEnded', 'Remote terminal stream ended.')
       )
-      this.streams.delete(event.streamId)
+      this.removeStream(stream)
       if (stream.capacityRejected) {
         if (stream.callbacks.onTransportClose) {
           stream.callbacks.onTransportClose({ recoverable: true, retryWithBackoff: true })
@@ -133,7 +148,7 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
           stream.callbacks.onError?.(TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR)
         }
       } else {
-        stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(event.verdict))
+        stream.callbacks.onEnd?.(parseTerminalStreamEndVerdict(event.verdict), endedOnChannel)
       }
       this.closeIfIdle()
     } else if (event.type === 'error') {

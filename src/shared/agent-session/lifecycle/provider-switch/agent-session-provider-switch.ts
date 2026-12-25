@@ -140,17 +140,28 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
 
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
  *  empty set: none). Otherwise the card's own, unless its saved `optionsAgent` differs from the
- *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). */
+ *  chat's current agent (legacy untagged cards drop stale options once the chat has switched).
+ *  Nobody chose options for a connector's message: on the chat's agent it runs on the chat's own. */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
+    readonly body?: { readonly origin?: string }
     readonly options?: T | null
     readonly optionsAgent?: string
     readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  chat?: { readonly provider?: string; readonly providerSwitchedAtFence?: number }
-): T | undefined {
+  chat?: {
+    readonly provider?: string
+    readonly providerSwitchedAtFence?: number
+    readonly options?: Readonly<Record<string, string>>
+  }
+): T | Record<string, string> | undefined {
   const pick = card.targetSelection
+  const switches = picksApply && pick && chat?.provider && pick.agent !== chat.provider
+  if (card.body?.origin === 'connector' && !switches) {
+    // Unpicked Fast is off for Claude, as a message sent now would say.
+    return { ...(chat?.provider === 'claude' ? { fastMode: 'false' } : {}), ...chat?.options }
+  }
   if (picksApply && pick) {
     if (pick.options) {
       return Object.keys(pick.options).length > 0 ? pick.options : undefined

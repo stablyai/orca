@@ -45,7 +45,7 @@ export function hasMaxLinesDisable(sourceText) {
     if (close !== -1) {
       rules = rules.slice(0, close)
     }
-    if (/\bmax-lines\b/.test(rules)) {
+    if (/\bmax-lines(?![\w-])/.test(rules)) {
       return true
     }
   }

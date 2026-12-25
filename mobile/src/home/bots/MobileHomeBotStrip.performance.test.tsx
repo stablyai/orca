@@ -166,14 +166,14 @@ vi.mock('../../agents/presentation/AgentStateDot', () => ({
   }
 }))
 
-vi.mock('../../bots/MobileBotAvatar', () => ({
+vi.mock('../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: () => {
     counts.avatarRenders += 1
     return createElement('bot-avatar', null)
   }
 }))
 
-vi.mock('../../bots/MobileBotFaceStack', () => ({
+vi.mock('../../bots/avatars/MobileBotFaceStack', () => ({
   MobileBotFaceStack: () => {
     counts.avatarRenders += 1
     return createElement('bot-face-stack', null)
@@ -227,8 +227,8 @@ import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sideba
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
-import { phoneBotSchema, type PhoneBot } from '../../bots/host-bots-operations'
+import { botHomeWorktreeId, hostBotsKey } from '../../bots/core/host-bots-read'
+import { phoneBotSchema, type PhoneBot } from '../../bots/core/host-bots-operations'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostObserverOptions } from '../../query/host-query'

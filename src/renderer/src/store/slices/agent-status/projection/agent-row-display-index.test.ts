@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { AgentRowDisplayIndex } from './agent-row-display-index'
 

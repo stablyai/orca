@@ -1,5 +1,10 @@
 import { useAppStore } from '@/store'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtyPaneStartup } from './pty-pane-startup'
+
+export type MainLaunchStatusSeed = {
+  mainLaunchFacts?: NonNullable<PtyPaneStartup>
+}
 
 /**
  * Attaching to the terminal main launched a window tab's agent in seeds its working status, as the
