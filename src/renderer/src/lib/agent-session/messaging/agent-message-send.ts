@@ -2,6 +2,7 @@ import {
   reserveStructuredAgentSessionSend,
   sendStructuredAgentSessionMessage
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { unsentPromptText } from '../../../../../shared/text/unsent-prompt-text'
 import { structuredAgentSessionSendsHeld } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type {
   StructuredAgentSessionSendOutcome,
@@ -35,8 +36,8 @@ export async function sendMessageToAgent(args: {
   submit?: boolean
 }): Promise<ActiveAgentNotesSendResult> {
   const { target, worktreeId, submit = true } = args
-  const prompt = args.prompt.trim()
-  if (!prompt) {
+  const prompt = submit ? args.prompt.trim() : unsentPromptText(args.prompt)
+  if (!prompt.trim()) {
     return { status: 'empty', code: 'empty' }
   }
   if (target.kind === 'terminal') {

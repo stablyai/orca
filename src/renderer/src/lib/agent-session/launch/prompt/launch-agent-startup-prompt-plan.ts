@@ -27,6 +27,8 @@ export function planLaunchAgentStartupPrompt(args: {
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
   isFollowupPath: boolean
   submitFollowup?: boolean
+  /** An unsent draft keeps its trailing spaces in a native prefill. */
+  keepDraftTrailingSpace?: boolean
 }): LaunchAgentStartupPromptPlan {
   const { base, prompt, promptDelivery, isFollowupPath } = args
   const hasPrompt = prompt.length > 0
@@ -50,7 +52,11 @@ export function planLaunchAgentStartupPrompt(args: {
     return pasteAfterReady(true)
   }
   if (hasPrompt && promptDelivery === 'draft') {
-    const draftLaunchPlan = buildAgentDraftLaunchPlan({ ...base, draft: prompt })
+    const draftLaunchPlan = buildAgentDraftLaunchPlan({
+      ...base,
+      draft: prompt,
+      ...(args.keepDraftTrailingSpace ? { keepTrailingSpace: true } : {})
+    })
     if (!draftLaunchPlan) {
       return pasteAfterReady(false)
     }
@@ -93,7 +99,12 @@ export function planHostedAgentPrompt(
   agent: TuiAgent,
   prompt: string,
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready',
-  facts: { platform?: NodeJS.Platform; shell?: AgentStartupShell; submitFollowup?: boolean } = {}
+  facts: {
+    platform?: NodeJS.Platform
+    shell?: AgentStartupShell
+    submitFollowup?: boolean
+    keepDraftTrailingSpace?: boolean
+  } = {}
 ) {
   if (
     prompt &&
@@ -114,6 +125,7 @@ export function planHostedAgentPrompt(
     prompt,
     promptDelivery,
     submitFollowup: facts.submitFollowup,
+    keepDraftTrailingSpace: facts.keepDraftTrailingSpace,
     isFollowupPath: TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
   })
 }

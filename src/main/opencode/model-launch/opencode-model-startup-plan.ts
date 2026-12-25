@@ -183,7 +183,12 @@ export async function buildExecutionHostAgentStartupPlan(
   }
   const plan =
     options.promptDelivery === 'draft'
-      ? buildAgentDraftLaunchPlan({ ...prepared.inputs, draft: options.prompt })
+      ? // An unsent draft keeps its trailing space so text typed next starts a new word.
+        buildAgentDraftLaunchPlan({
+          ...prepared.inputs,
+          draft: options.prompt,
+          keepTrailingSpace: true
+        })
       : buildAgentStartupPlan({
           ...prepared.inputs,
           prompt: options.prompt,

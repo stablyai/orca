@@ -13,6 +13,7 @@ import {
   Globe,
   ListCollapse,
   Pencil,
+  Quote,
   Search,
   SquareTerminal,
   Trash2
@@ -71,6 +72,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'selectionSize'
   | 'onViewFile'
   | 'onCopyPaths'
+  | 'onAddToChat'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
@@ -109,6 +111,7 @@ function FileExplorerRowActions({
   selectionSize,
   onViewFile,
   onCopyPaths,
+  onAddToChat,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -219,6 +222,17 @@ function FileExplorerRowActions({
           {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
         </ContextMenuItem>
       )}
+      <ContextMenuItem
+        onSelect={(event) => {
+          // The target list opens where this item was, since the menu closes on select.
+          const item = event.currentTarget
+          const box = item instanceof HTMLElement ? item.getBoundingClientRect() : null
+          onAddToChat({ x: box?.left ?? 0, y: box?.bottom ?? 0 })
+        }}
+      >
+        <Quote />
+        {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
+      </ContextMenuItem>
       {canAddAsProject && (
         <ContextMenuItem onSelect={onAddFolderAsProject}>
           <FolderPlus />

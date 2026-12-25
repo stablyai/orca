@@ -41,6 +41,7 @@ export function ReviewNotesSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  promptForChat,
   placement,
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
@@ -53,6 +54,8 @@ export function ReviewNotesSendMenuContent({
   worktreeId: string
   groupId: string
   prompt: string
+  /** For 'add-to-chat': the prompt as it should read in the picked chat tab, when that differs. */
+  promptForChat?: (chatTabId: string) => string
   /** The other workspace showing these notes, whose agents get their own spelling of the paths. */
   placement?: { workspaceId: string; prompt: string } | null
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
@@ -139,7 +142,9 @@ export function ReviewNotesSendMenuContent({
       return
     }
     if (mode === 'add-to-chat') {
-      void addQuoteToAgent(workspaceId, target.messageTarget, prompt).then((result) => {
+      // The rewrite is for this workspace's chats; a placement workspace has its own prompt.
+      const forChat = workspaceId === worktreeId ? promptForChat : undefined
+      void addQuoteToAgent(workspaceId, target.messageTarget, prompt, forChat).then((result) => {
         if (result.status !== 'sent') {
           toast.info(
             activeAgentNotesSendFailureMessage(result.status, {

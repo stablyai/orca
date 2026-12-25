@@ -1,4 +1,5 @@
 import type { RuntimeTerminalWait } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { unsentPromptText } from '../../../../../../shared/text/unsent-prompt-text'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -93,7 +94,12 @@ async function sendNotesToActiveAgentSessionInternal({
   }
   if (explicitNoteTarget) {
     return reportNoteSendFailure(
-      await sendPromptToExplicitAgentTarget(runtimeTarget, terminal, trimmedPrompt, submit),
+      await sendPromptToExplicitAgentTarget(
+        runtimeTarget,
+        terminal,
+        submit ? trimmedPrompt : unsentPromptText(prompt),
+        submit
+      ),
       noteTarget
     )
   }

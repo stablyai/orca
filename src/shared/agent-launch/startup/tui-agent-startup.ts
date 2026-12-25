@@ -1,5 +1,6 @@
 import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
+import { unsentPromptText } from '../../text/unsent-prompt-text'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import {
@@ -226,10 +227,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   }
 }
 
-/** Offer launch-command delivery for these agents; the built plan decides whether the actual prompt fits its shell. */
-export function agentPromptRidesLaunchCommand(agent: TuiAgent): boolean {
-  return TUI_AGENT_CONFIG[agent].promptInjectionMode !== 'stdin-after-start'
-}
+export { agentPromptRidesLaunchCommand } from './agent-prompt-rides-launch-command'
 
 export type AgentDraftLaunchPlan = {
   agent: TuiAgent
@@ -252,14 +250,16 @@ export function buildAgentDraftLaunchPlan(requested: {
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
+  /** Keeps trailing spaces/tabs so text typed after the draft starts a new word. */
+  keepTrailingSpace?: boolean
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, platform } = requested
   const shell = resolveStartupShell(platform, requested.shell)
   const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
   const { cmdOverrides } = args
   const config = TUI_AGENT_CONFIG[agent]
-  const trimmed = draft.trim()
-  if (!trimmed) {
+  const trimmed = args.keepTrailingSpace ? unsentPromptText(draft) : draft.trim()
+  if (!trimmed.trim()) {
     return null
   }
   const baseCommand = resolveAgentLaunchCommand({

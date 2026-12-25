@@ -1,4 +1,6 @@
 import type { TreeNode } from '../tree/file-explorer-types'
+import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
+import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
@@ -187,4 +189,18 @@ export function formatFileExplorerPathsForClipboard(
       pathKind === 'absolute' ? formatClipboardFilePath(node.path, owner) : node.relativePath
     )
     .join('\n')
+}
+
+/** `@` references for the chat input; folders end in `/` and go in as paths, never expanded.
+ *  `rebase` may name a workspace-relative path as a chat running in a sub-folder reads it. */
+export function formatFileExplorerChatReferences(
+  nodes: readonly TreeNode[],
+  rebase?: (workspaceRelativePath: string) => string | undefined
+): string {
+  const references = nodes.map((node) => {
+    const path = fileExplorerNodeTabRelativePath(node)
+    const withSlash = node.isDirectory && !path.endsWith('/') ? `${path}/` : path
+    return (!node.outsideProject && rebase?.(withSlash)) || formatNativeChatFileReference(withSlash)
+  })
+  return references.length === 0 ? '' : `${references.join(' ')} `
 }
