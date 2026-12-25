@@ -1,15 +1,34 @@
 // Debounced per-server JSON file shared by the paired-server overlay and last-seen stores.
 
-import { readFile } from 'node:fs/promises'
+import { readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { readTextFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 
 const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
+
+const isMissing = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ENOENT'
+
+function readIfPresent(filePath: string): string | null {
+  try {
+    return readFileSync(filePath, 'utf8')
+  } catch (error) {
+    if (isMissing(error)) {
+      return null
+    }
+    throw error
+  }
+}
 
 export class PerServerJsonFile<Entry> {
   readonly entries = new Map<string, Entry>()
   /** Servers edited since initialize; the async disk load must not overwrite them. */
   private readonly mutatedEnvs = new Set<string>()
+  private readonly removedEnvs = new Set<string>()
+  /** Reads the disk's copy again when it could not be read; until then no save may replace it. */
+  private readUnread: (() => void) | null = null
+  private filePath = ''
   private writer: AtomicSnapshotWriter | null = null
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private loadPromise: Promise<void> = Promise.resolve()
@@ -23,7 +42,9 @@ export class PerServerJsonFile<Entry> {
     private readonly fileName: string,
     private readonly version: number,
     private readonly parse: (raw: unknown) => Map<string, Entry>,
-    private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS
+    private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS,
+    /** Adds the disk's copy of a server to the one edited before it was read; without it the edited one wins. */
+    private readonly addStored?: (edited: Entry, stored: Entry) => void
   ) {}
 
   initialize(
@@ -40,6 +61,9 @@ export class PerServerJsonFile<Entry> {
     this.loadGeneration += 1
     this.entries.clear()
     this.mutatedEnvs.clear()
+    this.removedEnvs.clear()
+    this.readUnread = null
+    this.filePath = filePath
     this.dirty = false
     this.inFlightWrites = 0
     this.loaded = false
@@ -59,6 +83,7 @@ export class PerServerJsonFile<Entry> {
 
   remove(environmentId: string): boolean {
     this.mutatedEnvs.add(environmentId)
+    this.removedEnvs.add(environmentId)
     const removed = this.entries.delete(environmentId)
     if (removed) {
       this.scheduleSave()
@@ -82,6 +107,7 @@ export class PerServerJsonFile<Entry> {
     if (!this.writer || !this.loaded) {
       throw new Error(`${this.fileName} is not open`)
     }
+    this.readUnread?.()
   }
 
   /** Writes now; throws when nothing reached the disk, and a later save still carries the change. */
@@ -99,9 +125,23 @@ export class PerServerJsonFile<Entry> {
   dispose(): void {
     this.loadGeneration += 1
     try {
-      this.flushSync()
+      this.flushAtLast()
     } finally {
       this.writer?.close()
+    }
+  }
+
+  private flushAtLast(): void {
+    try {
+      this.flushSync()
+    } catch (error) {
+      if (!this.readUnread) {
+        throw error
+      }
+      // The last chance to save what was typed in this run: the unreadable file stays beside it.
+      renameSync(this.filePath, `${this.filePath}.unreadable`)
+      this.readUnread = null
+      this.flushSync()
     }
   }
 
@@ -140,33 +180,61 @@ export class PerServerJsonFile<Entry> {
     generation: number,
     onLoaded?: (environmentIds: readonly string[]) => void
   ): Promise<void> {
+    let raw: string
     try {
-      const raw = await readFile(filePath, 'utf8')
-      if (generation !== this.loadGeneration) {
-        return
+      raw = await readTextFileWithWindowsRetryAsync(filePath)
+    } catch (error) {
+      if (generation === this.loadGeneration && !isMissing(error)) {
+        console.warn(`[per-server-json-file] Could not read ${this.fileName}:`, error)
+        this.readUnread = () => {
+          const late = readIfPresent(filePath)
+          this.readUnread = null
+          this.takeStored(late, onLoaded)
+        }
       }
-      const loadedEnvIds: string[] = []
-      let removedBeforeLoad = false
-      for (const [envId, entry] of this.parse(JSON.parse(raw))) {
-        if (this.mutatedEnvs.has(envId)) {
-          removedBeforeLoad ||= !this.entries.has(envId)
+      return
+    }
+    if (generation === this.loadGeneration) {
+      this.takeStored(raw, onLoaded)
+    }
+  }
+
+  private takeStored(
+    raw: string | null,
+    onLoaded?: (environmentIds: readonly string[]) => void
+  ): void {
+    let stored: Map<string, Entry>
+    try {
+      stored = raw === null ? new Map() : this.parse(JSON.parse(raw))
+    } catch {
+      return // Damaged content starts empty.
+    }
+    const loadedEnvIds: string[] = []
+    let differsFromDisk = false
+    for (const [envId, entry] of stored) {
+      const edited = this.entries.get(envId)
+      const addStored = this.removedEnvs.has(envId) ? undefined : this.addStored
+      if (this.mutatedEnvs.has(envId) && (edited || !addStored)) {
+        differsFromDisk ||= !edited || addStored !== undefined
+        if (!edited || !addStored) {
           continue
         }
+        addStored(edited, entry)
+      } else {
         this.entries.set(envId, entry)
-        loadedEnvIds.push(envId)
       }
-      if (removedBeforeLoad) {
-        this.scheduleSave()
-      }
-      if (loadedEnvIds.length > 0) {
-        onLoaded?.(loadedEnvIds)
-      }
-    } catch {
-      // A missing or unreadable file starts empty.
+      loadedEnvIds.push(envId)
+    }
+    if (differsFromDisk) {
+      this.scheduleSave()
+    }
+    if (loadedEnvIds.length > 0) {
+      onLoaded?.(loadedEnvIds)
     }
   }
 
   private serialize(): string {
+    this.readUnread?.()
     return JSON.stringify({ version: this.version, servers: Object.fromEntries(this.entries) })
   }
 }

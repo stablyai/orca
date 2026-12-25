@@ -14,6 +14,8 @@ import { omitStoredFields } from '../../../shared/workspace-layout/persistence/s
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
+  isStagedDraftsKey,
+  MIGRATED_WINDOW_KEY,
   MOVED_KEY_PREFIX,
   orderedWindowKeys,
   type PersistedServerOverlay
@@ -74,6 +76,37 @@ export function splitRetiredTexts(
     ;(byWorkspace[file.worktreeId] ??= []).push(file)
   }
   return byWorkspace
+}
+
+/** `stored` was read only after windows changed `entry` without having its texts, so those are kept beside theirs. */
+export function addUnreadEntry(
+  entry: PersistedServerOverlay,
+  stored: PersistedServerOverlay
+): void {
+  for (const [windowKey, { browserPages, browserTabMeta, drafts }] of Object.entries(
+    stored.byWindow
+  )) {
+    const isShared = windowKey === MIGRATED_WINDOW_KEY
+    if (isShared) {
+      const shared = (entry.byWindow[windowKey] ??= emptyOverlayBucket())
+      shared.browserPages = { ...browserPages, ...shared.browserPages }
+      shared.browserTabMeta = { ...browserTabMeta, ...shared.browserTabMeta }
+    }
+    const kept = (entry.byWindow[isShared ? RETIRED_KEY : windowKey] ??= emptyOverlayBucket())
+    for (const [tabKey, draft] of Object.entries(drafts)) {
+      addDraft(kept.drafts, tabKey, readableDraft(draft, undefined))
+    }
+  }
+  for (const [windowKey, bucket] of Object.entries(entry.byWindow)) {
+    if (isOverlayBucketEmpty(bucket) && !isStagedDraftsKey(windowKey)) {
+      delete entry.byWindow[windowKey]
+    }
+  }
+  entry.draftsInitialized ||= stored.draftsInitialized
+  const handled = [...(stored.movesWithEditsHandled ?? []), ...(entry.movesWithEditsHandled ?? [])]
+  if (handled.length > 0) {
+    entry.movesWithEditsHandled = [...new Set(handled)]
+  }
 }
 
 /** `savesToSession`: the windows' own saves already hold what they show. */

@@ -30,7 +30,7 @@ import {
   type MovedDrafts
 } from './remote-server-moved-drafts'
 import { RecoveredTexts } from './remote-server-recovered-texts'
-import { retireTexts } from './remote-server-retired-texts'
+import { addUnreadEntry, retireTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import {
   draftWorkspaceKeys,
@@ -66,7 +66,8 @@ export class RemoteServerDesktopOverlayStore {
       REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
       OVERLAY_VERSION,
       parsePersistedOverlayFile,
-      debounceMs
+      debounceMs,
+      addUnreadEntry
     )
     this.entries = this.file.entries
     this.tabSelection = new RemoteServerTabSelectionStore(debounceMs, hasGroup)
@@ -75,7 +76,7 @@ export class RemoteServerDesktopOverlayStore {
   initialize(profileDirectory: string, hooks: OverlayHooks = {}): void {
     this.hooks = hooks
     this.mergedCache.clear()
-    this.file.initialize(profileDirectory)
+    this.file.initialize(profileDirectory, () => this.mergedCache.clear())
     this.tabSelection.initialize(profileDirectory)
   }
 
