@@ -255,9 +255,7 @@ export function createFolderWorkspaceCatalogActions(
           const groups = withGroups ? readHostProjectGroups(get, target) : null
           try {
             const result = await readCatalog(target, fence)
-            const foldersLanded =
-              result.applied ||
-              (result.newerLanded ? await result.newerLanded : isHydratedFenceCurrent(fence))
+            const foldersLanded = result.applied || isHostCatalogIdentityCurrent(get(), fence)
             if (foldersLanded && (groups ? await groups : true)) {
               hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
             }
