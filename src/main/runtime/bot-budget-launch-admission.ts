@@ -1,6 +1,6 @@
 import { botBudgetDispatchWorkEnded } from './bot-budget-active-work'
 import { currentRunCoordinatorOrcaSessionId } from './orchestration/db/runs/run-coordinator-orca-session'
-import { botOwnerOf } from '../bots/bot-workspace-place'
+import { botOwnerOf } from '../bots/workspaces/bot-workspace-place'
 import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import { botBudgetAdmissionRefusal } from '../../shared/bots/bot-budget-refusal'
 import type { OrcaRuntimeService } from './orca-runtime'

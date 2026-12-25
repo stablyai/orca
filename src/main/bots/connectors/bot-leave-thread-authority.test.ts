@@ -6,8 +6,8 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { leaveEligibleBatch } from '../../external-conversations/external-conversation-leave-eligibility'
 import { leaveThreadRefusal } from './bot-leave-thread-authority'
-import { botMessageBody } from '../bot-run-message-body'
-import { automationRunMemoryLabel } from '../bot-turn-source'
+import { botMessageBody } from '../runs/bot-run-message-body'
+import { automationRunMemoryLabel } from '../turns/bot-turn-source'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const REF = 'slack:T1:C1:1800000000.000100:1800000000.000200'

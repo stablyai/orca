@@ -13,6 +13,7 @@ import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layou
 import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
+import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { applyWindowPaneMove } from './runtime-layout-pane-move'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -73,11 +74,7 @@ export async function applyWindowLayoutCommand(
   if (command.type === 'renameTabs') {
     return renameTabs(store, hostIdsFor, command)
   }
-  if (
-    isWslMoveWorkspaceSessionFrozen(command.workspace) ||
-    // Refuse a dropped target write before source gives up its tab.
-    (command.type === 'moveTabToWorkspace' && isWslMoveWorkspaceSessionFrozen(command.toWorkspace))
-  ) {
+  if (isWslMoveLayoutCommandRefused(command, store)) {
     return { ok: false, code: 'wsl_move_in_progress' }
   }
   if (command.type === 'moveTabToWorkspace') {

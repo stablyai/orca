@@ -3,7 +3,7 @@ import { reconcileRefusedRemoteStartBudget } from './orchestration/federation/re
 import { reconcileUnstartedFederatedBudget } from './orchestration/legacy-remote-home/federated-start-failure'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from './orca-runtime'
-import { botOwnerOf } from '../bots/bot-workspace-place'
+import { botOwnerOf } from '../bots/workspaces/bot-workspace-place'
 import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import {
   botBudgetRemoteWorkIncarnation,

@@ -31,7 +31,7 @@ import type {
 import { stopReplacedTerminals } from '../recovery/layout-command-pane-starts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { launchStatement } from '../launch/launch-evidence'
-import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
+import { refusesPaneResume } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { isPaneLocalHookRow } from '../../session-lifecycle/projection/hook-row-pane-resume-record'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
