@@ -23,7 +23,7 @@ export function botRequestChain(
 ): BotRequestChain {
   const turnKey = sessionId && turn.rootItemId ? `${sessionId}:${turn.rootItemId}` : null
   const parents = turn.requestIds.flatMap((id) => {
-    const row = db.getBotRequest(id)
+    const row = db.botRequests.getBotRequest(id)
     return row ? [row] : []
   })
   if (parents.length === 0) {
