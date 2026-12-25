@@ -307,7 +307,9 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         tabId,
         worktreeId,
         connectionId,
-        ...(preservedProviderSession ? { providerSession: preservedProviderSession } : {}),
+        ...(preservedProviderSession
+          ? { providerSession: preservedProviderSession, launchToken: previous?.launchToken }
+          : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
         payload: preservedMainAgent ? { ...payload, mainAgent: preservedMainAgent } : payload
       },

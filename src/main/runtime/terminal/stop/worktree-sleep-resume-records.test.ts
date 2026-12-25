@@ -428,3 +428,108 @@ it('ended launch answers none for an agent typed after it or a launchless termin
     conversationLaunchStatement(plain, { agentType: 'claude', launchToken: 'A' })
   ).toBeUndefined()
 })
+
+it('keeps saved settings on live, sleep, and quit after a restarted pane first report and terminal title restatement', async () => {
+  const sessionB: SleepingAgentSessionRecord['providerSession'] = {
+    key: 'session_id',
+    id: 'bbbbbbbb-1111-4111-8111-111111111111'
+  }
+  const pty: PtyLaunchFacts = { incarnationId: 'i2' }
+  recordFreshLaunch(pty, { agent: 'claude', token: 'B', config: bypass })
+  const emptySession: WorkspaceSessionState = {
+    ...session,
+    sleepingAgentSessionsByPaneKey: {}
+  }
+
+  const server = new AgentHookServer()
+  let firstRow: AgentStatusIpcPayload | undefined
+  let restatedWorkingRow: AgentStatusIpcPayload | undefined
+  let restatedDoneRow: AgentStatusIpcPayload | undefined
+  try {
+    server.retirePaneAuthority(paneKey)
+    server.ingestRemote(
+      {
+        paneKey,
+        worktreeId: 'wt-a',
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        launchToken: 'B',
+        providerSession: sessionB,
+        payload: { agentType: 'claude', state: 'working', prompt: 'first' }
+      },
+      null
+    )
+    firstRow = server.getStatusSnapshotForPane(paneKey)[0]
+    server.ingestTerminalStatus({
+      paneKey,
+      worktreeId: 'wt-a',
+      payload: { agentType: 'claude', state: 'working', prompt: 'title working' }
+    })
+    restatedWorkingRow = server.getStatusSnapshotForPane(paneKey)[0]
+    server.ingestTerminalStatus({
+      paneKey,
+      worktreeId: 'wt-a',
+      payload: { agentType: 'claude', state: 'done', prompt: 'title done' }
+    })
+    restatedDoneRow = server.getStatusSnapshotForPane(paneKey)[0]
+  } finally {
+    server.stop()
+  }
+
+  expect(firstRow).toMatchObject({ providerSession: sessionB, launchToken: 'B' })
+  expect(restatedWorkingRow).toMatchObject({
+    state: 'working',
+    providerSession: sessionB,
+    launchToken: 'B'
+  })
+  expect(restatedDoneRow).toMatchObject({
+    state: 'done',
+    providerSession: sessionB,
+    launchToken: 'B'
+  })
+
+  for (const row of [firstRow, restatedWorkingRow, restatedDoneRow]) {
+    if (!row) {
+      throw new Error('expected status row')
+    }
+    const status = resumeStatusFromHookRow(row, undefined)
+    if (!status) {
+      throw new Error('expected resume status')
+    }
+
+    const hookCommand = hookStatusResumeCommand({
+      status,
+      session: emptySession,
+      worktreeId: 'wt-a',
+      launchConfigOf: (report) => conversationLaunchStatement(pty, report)
+    })
+    expect(hookCommand?.type).toBe('sleep')
+    if (hookCommand?.type === 'sleep') {
+      expect(hookCommand.records[0]?.launchConfig).toEqual(bypass)
+    }
+
+    const sleepCapture = await captureWorktreeSleepResumeRecords({
+      worktreeId: 'wt-a',
+      paneKeysByPtyId: new Map([['p', [paneKey]]]),
+      launchByPtyId: new Map([['p', pty]]),
+      readRowsForPane: () => [row],
+      previousStatusOf: () => row,
+      readSavedRecord: async () => undefined,
+      checkAgentPresence: null,
+      capturedAt: 9
+    })
+    const slept = applyWorktreeSleepResumeRecords(emptySession, sleepCapture, ['p'])
+    expect(slept?.sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig).toEqual(bypass)
+
+    if (row.state !== 'done') {
+      const quit = quitResumeRecords({
+        statuses: [status],
+        session: emptySession,
+        worktreeIdOf: () => 'wt-a',
+        launchConfigOf: (report) => conversationLaunchStatement(pty, report),
+        capturedAt: 9
+      })
+      expect(quit[0]?.launchConfig).toEqual(bypass)
+    }
+  }
+})
