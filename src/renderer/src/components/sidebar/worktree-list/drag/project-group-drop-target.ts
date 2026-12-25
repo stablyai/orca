@@ -33,6 +33,8 @@ function getSidebarRowHit(
 
 // Header edges keep the top-level slot beside a sibling group; the rest of its section means "into".
 const REORDER_EDGE_PX = 6
+// Matches the header drop line's gap below a section end.
+const TOP_LEVEL_INDICATOR_GAP_PX = 4
 
 function getProjectGroupHeaderId(row: RenderRow | undefined): string | undefined {
   return row?.type === 'header' && !row.repo ? (row.projectGroup?.id ?? undefined) : undefined
@@ -191,6 +193,40 @@ export function measureProjectGroupDropRegion(
       : getRowStart(headerIndex)
   const bottom = getRowStart(endIndex)
   return top === undefined || bottom === undefined || bottom <= top ? null : { top, bottom }
+}
+
+/**
+ * Where an ungrouped project lands when the top level has no slot to pick ("recent" order): among the
+ * section's loose projects, which follow its groups, or just after the groups when there are none.
+ */
+export function measureTopLevelDropFeedback(
+  container: HTMLElement,
+  rows: readonly RenderRow[],
+  ancestorsByRowIndex: readonly (readonly string[])[],
+  hostIdByRowIndex: readonly (string | undefined)[],
+  hostId: string | undefined
+): { region: SidebarDropRegion | null; indicatorY: number | null } {
+  let sectionEnd = Math.max(0, hostIdByRowIndex.indexOf(hostId))
+  let looseStart = -1
+  while (sectionEnd < rows.length && hostIdByRowIndex[sectionEnd] === hostId) {
+    const row = rows[sectionEnd]
+    const isLooseProject =
+      row?.type === 'header' && row.repo && !ancestorsByRowIndex[sectionEnd]?.length
+    if (looseStart === -1 && isLooseProject) {
+      looseStart = sectionEnd
+    }
+    sectionEnd += 1
+  }
+  const getRowStart = createVirtualRowStartLookup(container)
+  const end = getRowStart(sectionEnd)
+  if (looseStart === -1) {
+    return { region: null, indicatorY: end === undefined ? null : end + TOP_LEVEL_INDICATOR_GAP_PX }
+  }
+  const start = getRowStart(looseStart)
+  return {
+    region: start === undefined || end === undefined ? null : { top: start, bottom: end },
+    indicatorY: null
+  }
 }
 
 /** The top-level reorder keys of one host section, or of the whole list when it has no host sections. */

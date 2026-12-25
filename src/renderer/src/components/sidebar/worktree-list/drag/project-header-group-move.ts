@@ -12,6 +12,7 @@ import type { ProjectHeaderDragSession, RepoDragState } from './project-header-d
 import {
   findSidebarRowAtContentY,
   measureProjectGroupDropRegion,
+  measureTopLevelDropFeedback,
   type SidebarDropRegion,
   getRootOrderDropForUngroupedEntry,
   getRootProjectHeaderKeysForHost,
@@ -178,9 +179,24 @@ export function computeProjectHeaderDrop(args: {
         rootKeys
       )
     : null
+  if (placed) {
+    return {
+      drop: { kind: 'to-root', dropIndex: placed.dropIndex, rootKeys },
+      dropIndicatorY: placed.dropIndicatorY
+    }
+  }
+  // Why: with no slot to pick the project still leaves its group, so show where it will land.
+  const landing = measureTopLevelDropFeedback(
+    container,
+    groupMove.rows,
+    groupMove.ancestorsByRowIndex,
+    groupMove.hostIdByRowIndex,
+    session.sourceHostId
+  )
   return {
-    drop: { kind: 'to-root', dropIndex: placed?.dropIndex ?? null, rootKeys },
-    dropIndicatorY: placed?.dropIndicatorY ?? null
+    drop: { kind: 'to-root', dropIndex: null },
+    dropIndicatorY: landing.indicatorY,
+    dropRegion: landing.region
   }
 }
 
