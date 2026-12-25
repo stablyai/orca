@@ -10,7 +10,7 @@ import {
 } from '../../../wsl/discovery/wsl-default-distro'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
-import type { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'

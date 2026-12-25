@@ -9,6 +9,7 @@ import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/h
 import { selectReviewCacheEntry } from '../../source-control/review/review-cache-entry-selection'
 import { selectChecksPanelReview } from './checks-panel-review'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { useHostedReviewActionState } from '../../hosted-review/provider-actions/use-hosted-review-action-state'
 import { isGitLabChecksPanelReview } from '../review-data/gitlab-review-client'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
 import {
@@ -30,6 +31,7 @@ type ChecksPanelContextStateInput = Pick<
   | 'commentResolutionLaunchAcceptedRef'
   | 'conflictSummaryRefreshKeyRef'
   | 'createPrInFlightRef'
+  | 'ownerCopyHostId'
   | 'panelContextKey'
   | 'panelContextKeyRef'
   | 'pendingCommentResolutionRef'
@@ -71,6 +73,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     commentResolutionLaunchAcceptedRef,
     conflictSummaryRefreshKeyRef,
     createPrInFlightRef,
+    ownerCopyHostId,
     panelContextKey,
     panelContextKeyRef,
     pendingCommentResolutionRef,
@@ -235,6 +238,10 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     linkedAzureDevOpsPR,
     linkedGiteaPR
   })
+  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
+  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
+  const reviewActionKey = `${worktreeActionKey}::${activeReview?.provider ?? ''}::${activeReview?.number ?? ''}`
+  const hostedReviewActionState = useHostedReviewActionState(reviewActionKey)
   const activeGitLabReview = isGitLabChecksPanelReview(activeReview) ? activeReview : null
   const isGitLabReviewContext = Boolean(activeGitLabReview || linkedGitLabMR !== null)
   const activeConflictReview = activeReview?.mergeable === 'CONFLICTING' ? activeReview : null
@@ -346,6 +353,9 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     activeReview,
+    worktreeActionKey,
+    reviewActionKey,
+    hostedReviewActionState,
     activeGitLabReview,
     isGitLabReviewContext,
     activeConflictReview,

@@ -54,8 +54,6 @@ const KEYED_BY = {
   activeConnectionIdsAtShutdown: 'none',
   // Main recomputes it for every row, and the Loader reads it to fold rows.
   remoteSessionIdsByTabId: 'whole',
-  desktopRelayOwnerByTabId: 'none',
-  desktopRelayAdoptionVersion: 'none',
   lastVisitedAtByWorktreeId: 'workspace-claim',
   tabListChangedAtByWorktree: 'workspace-claim',
   defaultTerminalTabsAppliedByWorktreeId: 'workspace-claim',

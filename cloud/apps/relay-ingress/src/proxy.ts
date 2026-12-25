@@ -99,10 +99,25 @@ export function createIngressProxy(config: IngressConfig) {
     })
     upstream.write(`${req.method} ${req.url} HTTP/1.1\r\n${headers.map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`)
     if (head.length) { upstream.write(head) }
-    upstream.once('data', (chunk: Buffer) => {
-      const status = `${kind}:${chunk.subarray(9, 12).toString('latin1')}`
+    // TLS can split the HTTP status across events; observe only its first 12 bytes.
+    const prefixLength = 12
+    let partialPrefix: Buffer | undefined
+    const recordStatus = (chunk: Buffer): void => {
+      const prefix = partialPrefix
+        ? Buffer.concat([partialPrefix, chunk.subarray(0, prefixLength - partialPrefix.length)])
+        : chunk.subarray(0, prefixLength)
+      if (prefix.length < prefixLength) {
+        partialPrefix = Buffer.from(prefix)
+        return
+      }
+      upstream.off('data', recordStatus)
+      partialPrefix = undefined
+      const code = /^HTTP\/1\.[01] ([1-5]\d{2})$/.exec(prefix.toString('latin1'))?.[1]
+      if (!code) { return }
+      const status = `${kind}:${code}`
       stats.upgrades[status] = (stats.upgrades[status] ?? 0) + 1
-    })
+    }
+    upstream.on('data', recordStatus)
     // Byte pipe both ways. A FIN on one side half-closes the other once its writes have flushed.
     upstream.pipe(client)
     client.pipe(upstream)

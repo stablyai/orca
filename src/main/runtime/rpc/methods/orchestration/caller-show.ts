@@ -1,6 +1,7 @@
 import type {
   OrchestrationCallerShowResult,
   OrchestrationPartyLocationResult,
+  OrchestrationSessionActiveRunsResult,
   OrchestrationSessionAddressResult
 } from '../../../../../shared/orchestration/orchestration-caller-status'
 import {
@@ -13,7 +14,12 @@ import {
   SessionAddressParams
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { resolveOrcaSessionParty } from '../../../orchestration/addressing/orchestration-party'
+import { activeRunIds } from '../../../orchestration/db/runs/active-runs'
+import { localOrchestrationCliCommand } from '../../../orchestration/workers/launch/orchestration-cli-command'
+import {
+  resolveOrcaSessionParty,
+  type OrchestrationSessionParty
+} from '../../../orchestration/addressing/orchestration-party'
 import { locateOrchestrationParty } from '../../../orchestration/addressing/orchestration-party-location'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { z } from 'zod'
@@ -74,6 +80,15 @@ function closedWorkerHandle(
     : address
 }
 
+function sessionParty(sessionId: string, db: OrchestrationDb): OrchestrationSessionParty {
+  if (!isOrcaSessionId(sessionId)) {
+    throw new OrchestrationError(CODES.unknown, `${sessionId} is not an Orca session ID.`, {
+      effectsApplied: false
+    })
+  }
+  return resolveOrcaSessionParty(sessionId, db)
+}
+
 export const ORCHESTRATION_CALLER_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.callerShow',
@@ -109,15 +124,26 @@ export const ORCHESTRATION_CALLER_METHODS = [
     params: SessionAddressParams,
     // Only host records know the chat's /clear root.
     handler: (params, { runtime }): OrchestrationSessionAddressResult => {
-      if (!isOrcaSessionId(params.sessionId)) {
-        throw new OrchestrationError(
-          CODES.unknown,
-          `${params.sessionId} is not an Orca session ID.`,
-          { effectsApplied: false }
-        )
-      }
-      const party = resolveOrcaSessionParty(params.sessionId, runtime.getOrchestrationDb())
+      const party = sessionParty(params.sessionId, runtime.getOrchestrationDb())
       return { orcaSessionId: formatOrcaSessionAddress(party.orcaSessionId) }
+    }
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.sessionActiveRuns',
+    access: { kind: 'localOnly', targets: { sessionId: 'session' } },
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SessionAddressParams,
+    handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
+      const db = runtime.getOrchestrationDb()
+      const bound = db.runsBoundToCoordinator(sessionParty(params.sessionId, db))
+      return {
+        runIds: activeRunIds(
+          db,
+          bound.map((run) => run.id)
+        ),
+        cliCommand: localOrchestrationCliCommand()
+      }
     }
   }),
   defineOrchestrationMethod({

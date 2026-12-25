@@ -298,13 +298,14 @@ export class ClaudeAssistantFailures {
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
     detail: ReturnType<typeof providerDiagnostic>
   ): ClaudeFailureRow {
-    const fact = agentSessionFailureFact(kind, { account: this.account?.(), detail })
-    const words = agentSessionFailureWords(fact, {
-      agentName: 'Claude',
-      provider: 'claude',
-      surface: 'row'
+    const fact = agentSessionFailureFact(kind, {
+      account: this.account?.(),
+      detail,
+      // Only Claude's own model_not_found gives this kind.
+      ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {})
     })
-    return { kind: 'status', tone: 'error', ...words }
+    const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
+    return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }
   }
 
   resultAlreadyShown(message: Record<string, unknown>): boolean {

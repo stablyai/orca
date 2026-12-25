@@ -7,7 +7,7 @@ import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-wo
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   buildComposerHosts,
   resolveComposerHostScope
@@ -20,7 +20,7 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
+import type { BaseBranchStartPoint } from './target-store-model'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -39,6 +39,7 @@ export type ComposerStateInput = {
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated?: () => void
@@ -65,7 +66,7 @@ const COMPOSER_TARGET_ACTIONS = {
   fetchSparsePresets: appStoreActions.fetchSparsePresets
 }
 
-export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
+export function useComposerTargetStore(options: ComposerStateInput) {
   const {
     initialRepoId,
     initialEphemeralVmRecipeId,
@@ -78,6 +79,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget = null,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     persistDraft,
     onCreated,
@@ -212,6 +214,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     persistDraft,
     onCreated,
@@ -221,7 +224,6 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
-    decisions,
     actions,
     setNewWorkspaceDraft,
     clearNewWorkspaceDraft,

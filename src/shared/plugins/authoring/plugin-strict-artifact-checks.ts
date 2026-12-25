@@ -16,6 +16,7 @@ import { PLUGIN_FILE_BYTE_ORDER_MARK_ERROR } from '../installation/plugin-file-v
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../manifest/plugin-schema-issues'
 import { withoutByteOrderMark } from '../../text/byte-order-mark'
+import { errorMessage } from '../../errors/error-message'
 
 /** Reads a plugin file by its manifest path (always `/`); null when it does not exist. */
 export type PluginArtifactTextReader = (manifestPath: string) => string | null
@@ -73,7 +74,7 @@ function detail(error: unknown, text: string | null): string {
     }
     return formatPluginSchemaIssues(error.issues, input)
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 function check(read: PluginArtifactTextReader, path: string, parse: (text: string) => void) {
