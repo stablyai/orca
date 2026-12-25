@@ -46,7 +46,7 @@ export type CellSeatFeedPage = CellSeatPage & { seats: number }
 // ~10 minutes of a full-cell drain's joins and leaves (inferred), at ~130 B each.
 export const CELL_SEAT_LOG_CAPACITY = 20_000
 export const CELL_SEAT_FEED_PAGE_MAX = 2_000
-// How long a leaver may rejoin here at the same epoch without the database (step 5 rule 2).
+// How long a leaver may rejoin here at the same epoch without the database.
 export const CELL_RECENT_SEAT_MS = 10 * 60_000
 const CELL_RECENT_SEAT_MAX = 20_000
 

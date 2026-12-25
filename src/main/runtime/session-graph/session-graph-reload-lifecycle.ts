@@ -150,8 +150,9 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     }
     if (fence.recovery === 'renderer') {
       const titleAuthority = this.captureSessionTitleAuthority()
-      const restoresPublishedInventory =
-        this.sessionTabsInventoryPublicationEpoch === this.rendererGraphEpoch - 1
+      const restoresPublishedInventory = this.sessionTabsInventoryPublication.wasPublishedAt(
+        this.rendererGraphEpoch - 1
+      )
       this.graphStatus = 'ready'
       this.windowPublishers.markReady(windowId)
       this.setTerminalSideEffectConsumerAvailable(true)
@@ -161,7 +162,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       this.reconcilePtyIncarnationHandles()
       this.refreshWritableFlags()
       if (restoresPublishedInventory) {
-        this.markSessionTabsInventoryPublished()
+        this.sessionTabsInventoryPublication.markPublished()
       }
       this.republishSessionTitleAuthorityChanges(titleAuthority)
       return true

@@ -192,7 +192,7 @@ vi.mock('../../agent-hooks/server/agent-hook-server', () => ({
   agentHookServer: { stop: () => {} }
 }))
 vi.mock('../../ipc/ssh/ssh-shutdown-drain', () => ({ beginSshShutdown: async () => {} }))
-vi.mock('../../ipc/pty/provider/kill-all', () => ({ killAllPty: () => {} }))
+vi.mock('../../providers/pty/kill-all', () => ({ killAllPty: () => {} }))
 vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
   disconnectDaemon: async () => {},
   shutdownDaemon: async () => {}

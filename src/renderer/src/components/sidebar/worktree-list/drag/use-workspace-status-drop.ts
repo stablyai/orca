@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import {
   hasWorkspaceDragData,
   readWorkspaceDragDataIds
