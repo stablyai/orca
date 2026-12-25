@@ -109,6 +109,7 @@ describe.skipIf(process.platform === 'win32')('shared link excludes', () => {
     await removeWorktree(primary, worktree, true)
     expect(readFileSync(excludePath, 'utf8')).toBe(damaged)
   })
+
   it('keeps new files visible in a checkout that tracks the shared directory', async () => {
     const tracking = join(root, 'tracking')
     git(primary, 'worktree', 'add', '-q', '-b', 'tracking', tracking)
@@ -141,6 +142,20 @@ describe.skipIf(process.platform === 'win32')('shared link excludes', () => {
     git(primary, 'checkout', '-q', '-b', 'pages')
     git(primary, 'rm', '-q', '.gitignore')
     git(primary, 'commit', '-q', '-m', 'no ignore file')
+    expect(git(primary, 'status', '--porcelain')).toBe('')
+  })
+
+  it('keeps a directory hidden when a relative excludes file already ignores it', async () => {
+    writeFileSync(join(primary, '.gitignore.local'), '.gitignore.local\nnode_modules/\n')
+    git(primary, 'config', 'core.excludesFile', '.gitignore.local')
+    const linked = addWorktreeWithLink('linked', 'node_modules')
+    writeFileSync(join(primary, 'node_modules', 'dependency.js'), '')
+    git(primary, 'checkout', '-q', '-b', 'pages')
+    git(primary, 'rm', '-q', '.gitignore')
+    git(primary, 'commit', '-q', '-m', 'no ignore file')
+
+    await excludeSharedDirectoryLinks(primary, linked, ['node_modules'])
+    git(linked, 'check-ignore', '-q', 'node_modules')
     expect(git(primary, 'status', '--porcelain')).toBe('')
   })
 })

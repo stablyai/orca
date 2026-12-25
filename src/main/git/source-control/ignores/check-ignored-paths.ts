@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -110,17 +110,57 @@ export async function checkIgnoredPaths(
   }
 }
 
+async function readExcludesFileSetting(
+  repoPath: string,
+  options: GitRuntimeOptions
+): Promise<string> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['config', '--null', '--type=path', '--get', 'core.excludesFile'],
+      gitOptionsForWorktree(repoPath, options)
+    )
+    return stdout.split('\0', 1)[0]
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 1) {
+      return ''
+    }
+    throw error
+  }
+}
+
+/** Git resolves a relative core.excludesFile against the work tree, so pin it to the repository's own. */
+async function relativeExcludesFileArgs(
+  repoPath: string,
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  const excludesFile = await readExcludesFileSetting(repoPath, options)
+  if (!excludesFile || isAbsolute(excludesFile)) {
+    return []
+  }
+  const { stdout } = await gitExecFileAsync(
+    ['rev-parse', '--show-toplevel'],
+    gitOptionsForWorktree(repoPath, options)
+  )
+  return ['-c', `core.excludesFile=${stdout.replace(/\r?\n$/, '')}/${excludesFile}`]
+}
+
 /** Directories ignored by the user's global excludes or info/exclude; no checkout's .gitignore counts. */
 export async function checkDirectoriesIgnoredOutsideGitignore(
+  repoPath: string,
   commonDir: string,
   directories: readonly string[],
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
+  const excludesFileArgs = await relativeExcludesFileArgs(repoPath, options)
   // The trailing slash makes Git match `name/` rules without the directory existing in info/.
   const ignored = await runCheckIgnoredPathChunks(
     join(commonDir, 'info'),
     directories.map((directory) => `${directory}/`),
-    { ...options, noIndex: true, repositoryArgs: ['--git-dir=..', '--work-tree=.'] }
+    {
+      ...options,
+      noIndex: true,
+      repositoryArgs: [...excludesFileArgs, '--git-dir=..', '--work-tree=.']
+    }
   )
   return ignored.map((directory) => directory.slice(0, -1))
 }

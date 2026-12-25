@@ -85,7 +85,7 @@ export async function excludeSharedDirectoryLinks(
         await mkdir(join(git.commonDir, 'info'), { recursive: true })
         // Negating these too would override the user's own rule and expose the directory.
         const ignoredByUser = new Set(
-          await checkDirectoriesIgnoredOutsideGitignore(git.commonDir, shared, options)
+          await checkDirectoriesIgnoredOutsideGitignore(repoPath, git.commonDir, shared, options)
         )
         const added = shared.flatMap((link) => toExcludeRules(link, ignoredByUser.has(link)))
         const file = await readExcludeFile(git.commonDir)
