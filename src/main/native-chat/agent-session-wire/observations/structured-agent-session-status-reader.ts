@@ -1,3 +1,4 @@
+import { startSpan } from '../../../observability/tracer'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { JournalDomainHistoryWork } from '../../agent-session-journal/journal-domain-history-page'
 import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
@@ -103,16 +104,17 @@ export function createStructuredAgentSessionStatusReader(
       return null
     }
     const projection = await read(id, journal)
-    if (!sweep) {
-      return projection?.usageLimitCut ?? null
-    }
-    if (projection) {
-      return projection.signedOutContinue ?? projection.usageLimitCut
+    if (projection || !sweep) {
+      return (sweep ? projection?.signedOutContinue : null) ?? projection?.usageLimitCut ?? null
     }
     // A revision can invalidate the status projection while the same failed turn still needs a verdict.
     const current = () => !journal.isClosed && deps.sessions.get(id)?.journal === journal
     const cut = current() ? await journal.reads.usageLimitSweepCut() : null
-    return current() ? cut : null
+    if (cut && current()) {
+      startSpan('agentSession.limit-cut-recovered', { attributes: { sessionId: id } }).end()
+      return cut
+    }
+    return null
   }
 
   const capture = (sessionId: string, journal: SqlAgentSessionJournal) => () =>

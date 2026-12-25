@@ -1,3 +1,4 @@
+import { startSpan } from '../../../../observability/tracer'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** A chat worker's usage-limit stop as Orca's automatic continue sees it. */
@@ -32,9 +33,14 @@ export async function awaitChatWorkerLimitSwitch(
   if (!host) {
     return null
   }
+  const span = startSpan('orchestration.worker.limitSwitch', { attributes: { sessionId } })
   try {
-    return (await host.usageLimitContinue?.awaitLimitSwitch?.(sessionId, turnItemId)) ?? null
+    const verdict = await host.usageLimitContinue?.awaitLimitSwitch?.(sessionId, turnItemId)
+    span.setAttribute('verdict', verdict ?? 'none')
+    span.end()
+    return verdict ?? null
   } catch {
+    span.fail('switch verdict unavailable')
     return null
   }
 }
