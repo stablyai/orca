@@ -13,11 +13,21 @@ import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity
 export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
   WHERE creator_orca_session_id IN (?, ?) AND status IN ('pending', 'dispatched') LIMIT 1`
 
+const ACTIVE_RUN_DISPATCH_SQL = `SELECT 1 FROM runs r CROSS JOIN dispatch_contexts d ON d.run_id = r.id
+  WHERE r.coordinator_orca_session_id IN (?, ?) AND d.status IN ('pending', 'dispatched') LIMIT 1`
+
 /** Something the chat started still runs: its workers' reports wake it again on its requests.
- *  A turn after /clear runs as the successor session, but its workers' creator is the /clear root. */
-export function botChatWorking(db: OrchestrationDb, sessionId: string): boolean {
+ *  A turn after /clear runs as the successor session, but its workers' creator is the /clear root.
+ *  `inheritsRuns`: on requests from a replaced Home Chat, whose workers came with its Runs. */
+export function botChatWorking(
+  db: OrchestrationDb,
+  sessionId: string,
+  inheritsRuns = false
+): boolean {
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  return db.db.prepare(ACTIVE_DISPATCH_SQL).get(sessionId, root) !== undefined
+  return (
+    inheritsRuns ? [ACTIVE_DISPATCH_SQL, ACTIVE_RUN_DISPATCH_SQL] : [ACTIVE_DISPATCH_SQL]
+  ).some((sql) => db.db.prepare(sql).get(sessionId, root) !== undefined)
 }
 
 /** An answered handoff's work ended: a successful turn on it is still the chat's newest, nothing the
@@ -30,7 +40,8 @@ export async function closeEndedHandoffs(
     turnId,
     reads,
     requestIds,
-    turnMailIds
+    turnMailIds,
+    inheritsRuns
   }: {
     sessionId: string
     turnId: string
@@ -38,6 +49,7 @@ export async function closeEndedHandoffs(
     requestIds: readonly string[]
     /** Mail the ended turn itself took: its send rows may not be retired yet. */
     turnMailIds: ReadonlySet<string>
+    inheritsRuns: boolean
   }
 ): Promise<void> {
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
@@ -66,7 +78,7 @@ export async function closeEndedHandoffs(
   ) {
     return
   }
-  if (botChatWorking(db, sessionId)) {
+  if (botChatWorking(db, sessionId, inheritsRuns)) {
     return
   }
   const own = new Set([...turnMailIds, ...requestIds])

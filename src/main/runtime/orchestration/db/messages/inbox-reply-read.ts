@@ -1,5 +1,10 @@
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
+import {
+  PENDING_QUESTION_IDS_SQL,
+  questionStateReader,
+  type QuestionState
+} from '../questions/question-states-read'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageTimestamps } from '../utc-timestamp'
 
@@ -10,20 +15,26 @@ const PAGE_MAX_CHARS = 1024 * 1024
 export type InboxReplyArgs = {
   mailbox?: string
   runId?: string
+  /** Only worker questions still waiting for an answer, read or not. */
+  pendingQuestions?: boolean
   /** SQLite's LIMIT: a negative one is no limit. */
   limit: number
   /** Only mail older than this sequence. */
   beforeSequence?: number
 }
 
-export type InboxReplyMessage = Omit<MessageRow, 'answer_sender_snapshot' | 'reply_to'>
+export type InboxReplyMessage = Omit<MessageRow, 'answer_sender_snapshot' | 'reply_to'> & {
+  /** On a worker's `ask` only. */
+  question_status?: QuestionState['status']
+  question_told?: QuestionState['told']
+}
 
 export type InboxReplyPage = { messages: InboxReplyMessage[]; more: boolean }
 
 /** Newest mail first, read or not, without marking it read. A page is never empty while mail remains. */
 export function readInboxReply(
   connection: OrchestrationDbConnection,
-  { mailbox, runId, limit, beforeSequence }: InboxReplyArgs
+  { mailbox, runId, pendingQuestions, limit, beforeSequence }: InboxReplyArgs
 ): InboxReplyPage {
   // Why: an `(? IS NULL OR run_id = ?)` predicate hides the sequence indexes and scans the table.
   const filters: string[] = []
@@ -41,10 +52,15 @@ export function readInboxReply(
     filterArgs.push(beforeSequence)
   }
   const where = filters.length ? `WHERE ${filters.join(' AND ')}` : ''
+  // CROSS JOIN looks up the few pending ids instead of walking all mail for them.
+  const from = pendingQuestions
+    ? `(${PENDING_QUESTION_IDS_SQL}) CROSS JOIN messages ON id = message_id`
+    : 'messages'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow.
   const rows = connection.db
-    .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages ${where} ORDER BY sequence DESC LIMIT ?`)
+    .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM ${from} ${where} ORDER BY sequence DESC LIMIT ?`)
     .iterate(...filterArgs, limit) as Iterable<MessageRow>
+  const readQuestionState = questionStateReader(connection)
   const messages: InboxReplyMessage[] = []
   let chars = 0
   for (const row of rows) {
@@ -57,7 +73,12 @@ export function readInboxReply(
     if (messages.length === PAGE_MAX_ROWS || (messages.length > 0 && chars > PAGE_MAX_CHARS)) {
       return { messages, more: true }
     }
-    messages.push(message)
+    const question = message.type === 'question' ? readQuestionState(message.id) : undefined
+    messages.push(
+      question
+        ? { ...message, question_status: question.status, question_told: question.told }
+        : message
+    )
   }
   return { messages, more: false }
 }

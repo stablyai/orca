@@ -1,6 +1,6 @@
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ConnectorTelegramBotStatus } from '../../../../../shared/connector-bot-telegram-contract'
-import { createConnectorSetupMount } from '../connector-setup-mount'
+import { createConnectorSetupMount } from '../connectors/connector-setup-mount'
 import type { TelegramSetupStep } from './telegram-setup-step'
 
 export const telegramSetup = createConnectorSetupMount<{

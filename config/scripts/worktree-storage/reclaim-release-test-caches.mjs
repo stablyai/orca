@@ -193,12 +193,10 @@ export async function reclaimReleaseTestCaches({
     if (!info || info.mtimeMs > cutoff || !(await matchingStamp(path, commit, format))) {
       return
     }
-    if (!apply) {
-      if (await hasExistingLockArtifact(path)) {
-        result.protected += 1
-        report(`skip locked cache ${JSON.stringify(path)}`)
-        return
-      }
+    if (!apply && (await hasExistingLockArtifact(path))) {
+      result.protected += 1
+      report(`skip locked cache ${JSON.stringify(path)}`)
+      return
     }
     let entryLock = null
     try {

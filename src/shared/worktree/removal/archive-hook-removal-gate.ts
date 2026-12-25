@@ -18,7 +18,7 @@ export const ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX = 'Archive hook failed for workt
 export const ARCHIVE_HOOK_OVERRIDE_HINT =
   'Nothing was stopped, deleted or deregistered. Fix the hook and retry, or delete anyway with an explicit waiver — "Delete Anyway" in the app, or --allow-failed-archive-hook on the CLI.'
 
-/** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/reference/ssh-execution-boundary.md). */
+/** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/agents-md-refs/ssh-execution-boundary.md). */
 export type ArchiveHookOutcome = 'exited' | 'unverifiable'
 
 export type ArchiveHookFailure = {
@@ -32,8 +32,13 @@ export type ArchiveHookFailure = {
 /** What a caller sees when the failure was explicitly overridden instead of blocking. */
 export type ArchiveHookOverride = ArchiveHookFailure & { overridden: true }
 
-/** Why a configured archive hook was not attempted before deletion finished. */
-export type ArchiveHookSkipReason = 'skipped' | 'checkout-missing' | 'not-attempted'
+/** Why a configured archive hook was not attempted before deletion finished. `checkout-only`: the
+ *  project root, which removal reads, has no orca.yaml; the deleted checkout's named the script. */
+export type ArchiveHookSkipReason =
+  | 'skipped'
+  | 'checkout-missing'
+  | 'not-attempted'
+  | 'checkout-only'
 
 export type ArchiveHookSkipped = {
   reason: ArchiveHookSkipReason
@@ -73,14 +78,6 @@ export function formatArchiveHookOverride(override: ArchiveHookOverride): string
     'Deleted anyway because the failure was explicitly waived; nothing was archived.',
     ...(output ? [output] : [])
   ].join(' ')
-}
-
-/** Use the same typed refusal branch in callers and tests; rethrow unrelated failures. */
-export function asArchiveHookRefusal(error: unknown): WorktreeArchiveHookFailedError {
-  if (error instanceof WorktreeArchiveHookFailedError) {
-    return error
-  }
-  throw error
 }
 
 /** Recognise the refusal on a surface that only has the message, e.g. a renderer toast. */

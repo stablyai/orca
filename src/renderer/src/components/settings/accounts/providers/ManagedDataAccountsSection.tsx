@@ -11,6 +11,7 @@ import type {
   ManagedDataAccountSummary,
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -75,7 +76,7 @@ export function ManagedDataAccountsSection({
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : String(cause))
+          setError(errorMessage(cause))
         }
       })
     return () => controller.abort()
@@ -88,7 +89,7 @@ export function ManagedDataAccountsSection({
       const snapshot = await callRuntimeRpc<Snapshot>(target, 'accounts.listData')
       setState(snapshot[provider] ?? null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(errorMessage(cause))
     } finally {
       setPending(null)
     }
@@ -105,7 +106,7 @@ export function ManagedDataAccountsSection({
         })
       )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(errorMessage(cause))
     } finally {
       setPending(null)
     }

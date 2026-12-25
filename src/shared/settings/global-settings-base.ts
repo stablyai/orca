@@ -7,6 +7,7 @@ import type { WorkspaceChatHistorySettings } from './workspace-chat-history-sett
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
+import type { EmulatorBootSettings } from '../emulator/emulator-boot-settings'
 import type { EmulatorClipboardSettings } from '../emulator/emulator-clipboard-settings'
 import type { BrowserExtensionGlobalSettings } from '../browser/extensions/browser-extension-settings'
 import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -88,6 +89,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ProjectGroupingClientSettings &
   EmulatorOpeningSettings &
   EmulatorClipboardSettings &
+  EmulatorBootSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &
@@ -103,8 +105,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BrowserLinkOpeningSettings &
   BrowserExtensionGlobalSettings &
   PluginAppearanceSettings &
-  EditorTypographySettings &
-  PluginFileTypeSuggestionSettings &
+  EditorTypographySettings & {
+    /** Defaults on for older profiles. Markdown always skips ambiguous character highlighting. */
+    editorHighlightAmbiguousCharacters?: boolean
+  } & PluginFileTypeSuggestionSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &
   TerminalScrollSettings &

@@ -3,6 +3,7 @@ import {
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
@@ -37,7 +38,8 @@ type AcpResumeCursorSession = Pick<
 export function assertAcpOpenModelList(
   spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
   kept: boolean,
-  options: Pick<AcpStructuredOptions, 'read'>
+  options: Pick<AcpStructuredOptions, 'read'>,
+  sessionId?: string
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
     // A fresh agy usually lists them (#79101). Replay once for every send start, not only
@@ -83,7 +85,7 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  assertAcpOpenModelList(spec, kept, options)
+  assertAcpOpenModelList(spec, kept, options, acquire.identity?.sessionId)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,

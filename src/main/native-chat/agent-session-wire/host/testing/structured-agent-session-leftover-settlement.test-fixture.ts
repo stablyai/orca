@@ -1,10 +1,7 @@
-import { expect, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
-import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import type { StructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-current-work'
 import { hostStructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-host-current-work'
 import {
@@ -24,7 +21,7 @@ export const TURN: AgentJournalItemIdentity = {
   turnId: 'unfinished',
   ordinal: 1
 }
-export const TURN_KEY = agentJournalItemKey(TURN)
+const TURN_KEY = agentJournalItemKey(TURN)
 const IN_TURN = { kind: 'turn' as const, turnItemId: TURN_KEY }
 export const APPROVAL: AgentJournalItemIdentity = { ...TURN, ordinal: 2 }
 export async function leaveUnfinishedWork(
@@ -51,42 +48,6 @@ export async function leaveUnfinishedWork(
     )
   }
   await current.host.flushStreamedEvents(SESSION)
-}
-
-/** Release the exited child’s lease while refusing settlement, leaving saved work running. */
-export async function exitWhileSettlementFails(current: QueuedMessageTestRig) {
-  const context = current.host.collaboratorsForTests()
-  const session = context.sessions.get(SESSION)
-  const child = session?.child
-  if (!session || !child?.generation) {
-    throw new Error('expected the original child')
-  }
-  const before = await readTestJournalSnapshot(session.journal)
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  await withTestAgentSessionDatabase(current.root, (db) =>
-    db.exec(`
-    CREATE TRIGGER reject_recovered BEFORE UPDATE OF payload_json ON journal_items
-    WHEN json_extract(NEW.payload_json, '$.recovered') = 1
-    BEGIN SELECT RAISE(ABORT, 'temporary storage failure'); END
-  `)
-  )
-  await current.host.handleAdapterEvent({
-    type: 'ended',
-    sessionId: SESSION,
-    cause: 'unexpected-exit',
-    reason: 'observed exit',
-    fence: child.fence,
-    acquisitionGeneration: child.generation
-  })
-  await context.serialize(SESSION, async () => {})
-  expect(session.child).toBeNull()
-  expect(current.store.getRecord(SESSION)?.lease).toMatchObject({
-    claimStatus: 'released',
-    runtimeFence: child.fence + 1,
-    deathEvidence: { kind: 'exit-observed', ownerFence: child.fence }
-  })
-  expect(await readTestJournalSnapshot(session.journal)).toEqual(before)
-  return { session, deadFence: child.fence }
 }
 
 export async function exitChild(current: QueuedMessageTestRig): Promise<void> {
