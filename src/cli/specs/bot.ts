@@ -53,7 +53,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'set'],
     summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <shared|none|agent[:model[@effort] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <shared|none|agent[:model[@effort]],…>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',

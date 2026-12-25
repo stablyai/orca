@@ -66,6 +66,13 @@ import type { SessionPartyReader } from '../../runtime/orchestration/addressing/
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
 
+/** The linked projects and disabled skills a launch scanned. */
+type LaunchScan = {
+  ids: readonly string[] | null
+  disabled?: ReadonlySet<string>
+  codeWork: BotWorkChoices['codeWork']
+}
+
 /** A bot as the session host's wiring sees it. */
 export type WiredBot = Bot
 
@@ -163,14 +170,7 @@ export function botStructuredSessionWiring(
     scrubToolSecrets: deps.scrubToolSecrets,
     platform: deps.platform ?? process.platform
   })
-  const launchScans = new Map<
-    string,
-    {
-      ids: readonly string[] | null
-      disabled?: ReadonlySet<string>
-      codeWork: BotWorkChoices['codeWork']
-    }
-  >()
+  const launchScans = new Map<string, LaunchScan>()
   const offlineSkills = createOfflineSkillsNotes()
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
