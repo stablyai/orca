@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.*`: a bot's Google setup run. The bot moves it from its chat; the owner's setup
 // cards read it and answer it. An answer reaches the bot as a hidden card-answer turn, never a bubble.
 import {
@@ -14,10 +14,10 @@ import {
 } from '../../../../shared/google/google-setup-run'
 import { googleSetupBlocker } from '../../../../shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../shared/google/google-bot-connect-state'
-import { botTurns } from '../../../bots/bot-automation-sessions'
-import { hostGoogleBotState } from '../../../bots/bot-google-access'
-import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botTurns } from '../../../bots/runs/bot-automation-sessions'
+import { hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
+import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/access/bot-of-caller'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
   recoverGoogleSetupCards,

@@ -1,7 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, Plus } from 'lucide-react-native'
-import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
+import { summarizeBotPreview } from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
 import type {
   BotsListEndLine,
   Section,
@@ -18,8 +18,8 @@ import { agentRowStateDecaysAfter } from '../../../src/shared/agent-status/prese
 import { useSharedNowSnapshot } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
-import { BOT_LANE } from './BotFace'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_LANE } from './avatars/BotFace'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 function useNeedsYouCount(needs: NonNullable<WorktreeRowView['botsPaused']>['needs']) {

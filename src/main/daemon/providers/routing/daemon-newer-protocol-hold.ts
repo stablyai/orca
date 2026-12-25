@@ -112,6 +112,10 @@ export function installNewerDaemonRelayingCheck(check: typeof relayingChats): vo
   relayingChats = check
 }
 
+/** True while a reopen would refuse to stop this daemon. */
+export const newerDaemonRelaysChats = (protocolVersion: number): boolean =>
+  relayingChats(protocolVersion)
+
 /** Generations a reopen is deciding on or stopping: no relay attaches there meanwhile. */
 const stopping = new Set<number>()
 

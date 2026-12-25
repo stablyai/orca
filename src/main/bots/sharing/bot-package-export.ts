@@ -11,14 +11,14 @@ import {
   BotPackageV1Schema,
   type BotPackageV1,
   type BotShareCandidateSummary
-} from '../../../shared/bots/bot-package'
-import { botPackageName } from '../../../shared/bots/bot-share-status'
+} from '../../../shared/bots/sharing/bot-package'
+import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
   type BotShareOutsidePick
-} from '../../../shared/bots/bot-share-skill-picks'
+} from '../../../shared/bots/sharing/bot-share-skill-picks'
 import { writeBotPackageArchive } from './bot-package-archive'
-import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import { scanBotText } from '../../../shared/bots/sharing/bot-text-scan'
 import {
   buildBotPackageContent,
   withoutHiddenCharacters,
