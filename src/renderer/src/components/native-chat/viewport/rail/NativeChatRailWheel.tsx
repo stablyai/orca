@@ -94,7 +94,7 @@ export function NativeChatRailControls({
         open ? 'opacity-100' : 'opacity-0'
       )}
     >
-      <div className="pointer-events-auto absolute inset-x-0 bottom-full flex flex-col items-end gap-1 pb-1">
+      <div className="pointer-events-auto absolute right-0 bottom-full flex min-w-full flex-col items-end gap-1 pb-1">
         {onSearch && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -105,7 +105,7 @@ export function NativeChatRailControls({
                 tabIndex={-1}
                 aria-label={label}
                 data-native-chat-rail-search
-                className="w-full [@container(height<320px)]:absolute [@container(height<320px)]:right-full [@container(height<320px)]:bottom-0"
+                className="w-(--chat-rail-width) [@container(height<320px)]:absolute [@container(height<320px)]:right-full [@container(height<320px)]:bottom-0"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={onSearch}
               >

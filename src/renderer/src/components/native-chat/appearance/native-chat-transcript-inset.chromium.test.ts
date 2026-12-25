@@ -1,7 +1,13 @@
 // Real CSS in a real browser: container queries and scrollbar gutters have no jsdom equivalent.
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { chromium, type Browser } from '@playwright/test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { compile } from 'tailwindcss'
 import { afterAll, describe, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { NativeChatRailControls } from '../viewport/rail/NativeChatRailWheel'
 
 // Unit CI installs no Playwright browser, so this skips there rather than passing silently.
 const browser: Browser | null = await chromium
@@ -54,6 +60,57 @@ async function sideSpace(scrollbarWidth: number, spacing = '4px'): Promise<SideS
   }
 }
 
+/** The hover count and search button, as [right, left] distances from the pane's right edge. */
+async function railControls(paneHeight: number, count: number, uiSize: number) {
+  if (!browser) {
+    throw new Error('Chromium is unavailable')
+  }
+  const html = renderToStaticMarkup(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(NativeChatRailControls, {
+        open: true,
+        index: count,
+        total: count + 1,
+        onSearch: () => {}
+      })
+    )
+  )
+  const tailwind = createRequire(import.meta.url).resolve('tailwindcss/index.css')
+  const { build } = await compile('@import "tailwindcss"; @theme { --text-2xs: 0.6875rem; }', {
+    loadStylesheet: async () => ({
+      path: tailwind,
+      base: '',
+      content: readFileSync(tailwind, 'utf8')
+    })
+  })
+  const classes = [...html.matchAll(/class="([^"]*)"/g)].flatMap(([, names]) =>
+    names.replaceAll('&lt;', '<').replaceAll('&amp;', '&').split(' ')
+  )
+  const page = await browser.newPage()
+  try {
+    await page.setContent(`<!doctype html><style>${build(classes)}</style><style>${css}</style><style>
+      .native-chat-appearance { --chat-ui-size: ${uiSize}px }
+      .native-chat-rail-layer { position: absolute; inset: 0; container-type: size }
+      [data-native-chat-rail] { position: absolute; top: 50% }
+    </style><div class="native-chat-appearance"
+      style="position: relative; width: 720px; height: ${paneHeight}px"><div
+      class="native-chat-rail-layer"><div data-native-chat-rail>${html}</div></div></div>`)
+    return await page.evaluate(() => {
+      const { right } = document.querySelector('.native-chat-appearance')!.getBoundingClientRect()
+      const search = document.querySelector('[data-native-chat-rail-search]')!
+      const measure = (element: Element): number[] => {
+        const box = element.getBoundingClientRect()
+        return [right - box.right, right - box.left].map((px) => Math.round(px * 10) / 10)
+      }
+      return { count: measure(search.nextElementSibling!), search: measure(search) }
+    })
+  } finally {
+    await page.close()
+  }
+}
+
 describe.skipIf(browser === null)('chat transcript side space', () => {
   it('is equal on both sides with an overlay scrollbar', async () => {
     expect((await sideSpace(0)).insets).toEqual({
@@ -85,5 +142,20 @@ describe.skipIf(browser === null)('chat transcript side space', () => {
     const large = await sideSpace(11, 'calc(20px / 3.5)')
     expect(large.rail).toEqual([12, 37.7])
     expect(large.insets[720]).toEqual([33.7, 33.7])
+  })
+
+  it('moves the search button beside a count wider than the rail in a short pane', async () => {
+    expect(await railControls(300, 57, 14)).toEqual({ count: [12, 30], search: [30, 48] })
+    for (const [count, uiSize] of [
+      [157, 14],
+      [1049, 14],
+      [157, 20]
+    ]) {
+      const short = await railControls(300, count, uiSize)
+      expect(short.count[1]).toBeGreaterThan(12 + (uiSize / 3.5) * 4.5)
+      expect(short.search[0]).toBe(short.count[1])
+    }
+    // Above the count, the button keeps the rail's width.
+    expect((await railControls(640, 1049, 14)).search).toEqual([12, 30])
   })
 })
