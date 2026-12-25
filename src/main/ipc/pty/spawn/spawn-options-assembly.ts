@@ -26,7 +26,7 @@ import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
-import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { applyClaudeResumeLaunchRewrite } from './claude-fork-resume-fallback'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
@@ -85,6 +85,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
   applyTeamRules: (spawnOptions: PtySpawnOptions) => void
+  /** Claude dropped a never-prompted `--resume`, so commit must not seed that session. */
+  resumeArgvDropped: boolean
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -136,9 +138,17 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
+  const claudeResume = await applyClaudeResumeLaunchRewrite(
+    input,
+    openCodeLaunch.command,
+    launchAgent,
+    shell,
+    env
+  )
+  const resumeArgvDropped = claudeResume.resumeArgvDropped
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
+    command: claudeResume.command,
     env,
     shell,
     connectionId
@@ -269,5 +279,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
+  return {
+    spawnOptions,
+    env,
+    launchCommand,
+    terminalMcp: mcp.pane,
+    applyTeamRules,
+    resumeArgvDropped
+  }
 }
