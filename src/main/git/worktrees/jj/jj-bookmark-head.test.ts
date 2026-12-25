@@ -50,6 +50,17 @@ describe('attachHeadToJjBookmark', () => {
     expect(git(workspace, 'status', '--porcelain', '--', 'draft')).toBe('?? draft')
   })
 
+  it('gives every concurrent reader the branch', async () => {
+    const head = commit('one')
+    git(workspace, 'branch', 'feat')
+
+    const refs = await Promise.all(
+      Array.from({ length: 8 }, () => attachHeadToJjBookmark(workspace, head))
+    )
+
+    expect(new Set(refs)).toEqual(new Set(['refs/heads/feat']))
+  })
+
   it('leaves HEAD alone when the bookmark is ambiguous, trunk, or checked out elsewhere', async () => {
     const base = git(workspace, 'rev-parse', 'HEAD')
     git(join(root, 'repo'), 'checkout', '--quiet', '--detach')

@@ -20,33 +20,60 @@ export async function attachHeadToJjBookmark(
     return null
   }
   try {
-    const { stdout } = await gitExecFileAsync(
-      [
-        'for-each-ref',
-        `--points-at=${head}`,
-        '--format=%(refname)%00%(worktreepath)',
-        'refs/heads/'
-      ],
-      gitExecOptions(worktreePath, options)
-    )
-    const free = stdout
-      .split('\n')
-      .map((line) => line.split('\0'))
-      .filter(([ref, checkedOutAt]) => ref && !checkedOutAt && !TRUNK_REFS.has(ref))
+    const { current, free } = await readBookmarksAt(worktreePath, head, options)
+    if (current) {
+      return current
+    }
     if (free.length !== 1 || (await readOperationInProgress(worktreePath, options)) !== null) {
       return null
     }
-    const [ref] = free[0]
-    // Compare-and-swap: Git refuses if jj moved HEAD since it was read.
-    await gitExecFileAsync(['update-ref', '--no-deref', '--stdin'], {
-      ...gitExecOptions(worktreePath, options),
-      stdin: `symref-update HEAD ${ref} oid ${head}\n`
-    })
-    return ref
+    const [ref] = free
+    try {
+      // Compare-and-swap: Git refuses if jj moved HEAD since it was read.
+      await gitExecFileAsync(['update-ref', '--no-deref', '--stdin'], {
+        ...gitExecOptions(worktreePath, options),
+        stdin: `symref-update HEAD ${ref} oid ${head}\n`
+      })
+      return ref
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      // A concurrent status or listing read may have attached it first.
+      const attached = (await readBookmarksAt(worktreePath, head, options)).current
+      if (attached || String(error).includes('cannot lock ref')) {
+        return attached
+      }
+      throw error
+    }
   } catch (error) {
     options.signal?.throwIfAborted()
     console.warn(`[jj] could not attach HEAD to a bookmark in ${worktreePath}`, error)
     return null
+  }
+}
+
+async function readBookmarksAt(
+  worktreePath: string,
+  head: string,
+  options: GitWorktreeExecOptions
+): Promise<{ current: string | null; free: string[] }> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      'for-each-ref',
+      `--points-at=${head}`,
+      '--format=%(refname)%00%(HEAD)%00%(worktreepath)',
+      'refs/heads/'
+    ],
+    gitExecOptions(worktreePath, options)
+  )
+  const rows = stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split('\0'))
+  return {
+    current: rows.find(([, isHead]) => isHead === '*')?.[0] ?? null,
+    free: rows
+      .filter(([ref, , checkedOutAt]) => !checkedOutAt && !TRUNK_REFS.has(ref))
+      .map(([ref]) => ref)
   }
 }
 
