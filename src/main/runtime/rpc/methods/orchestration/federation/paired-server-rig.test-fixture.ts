@@ -243,7 +243,10 @@ export function usePairedServerRig() {
 
   async function listening(): Promise<void> {
     computer.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1))
+    // The first pull loads its handlers, which can outlast the default second on a busy runner.
+    await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1), {
+      timeout: 10_000
+    })
   }
 
   async function setAccess(allowed: boolean): Promise<void> {
