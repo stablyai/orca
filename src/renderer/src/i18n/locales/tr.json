@@ -23456,6 +23456,7 @@
         "accountNotMovedToUnknown": "Bu sohbet seçilen hesaba taşınamadı: {{reason}}",
         "forkedFrom": "Çatallandığı kaynak",
         "forkedFromUnknown": "Başka bir sohbetten çatallandı",
+        "forkedFromSchedules": "Zamanlanmış görevler asıl sohbette kaldı.",
         "restartContinued": "Orca, yeniden başlatmanın ardından ajandan devam etmesini istedi.",
         "restartContinueRefused": "Orca yeniden başlatmanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
         "restartContinueUnconfirmed": "Orca yeniden başlatmanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",

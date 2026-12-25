@@ -893,6 +893,7 @@
       "signIn": "로그인",
       "signInHint": "이 채팅을 실행 중인 컴퓨터에서 터미널을 엽니다",
       "forkedFrom": "분기 원본",
+      "forkedFromSchedules": "예약된 작업은 원본 채팅에 남아 있습니다.",
       "notSignedIn": "{{agent}}에 로그인하지 않았습니다.",
       "signInAccountHint": "이 채팅을 실행하는 컴퓨터에서 이 계정에 다시 로그인합니다",
       "signedInSendAgain": "로그인했습니다. 다시 보내세요.",
