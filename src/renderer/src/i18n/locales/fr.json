@@ -31122,6 +31122,12 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca a cessé de déplacer vos projets {{distro}} de lui-même.",
       "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier.",
+      "pausedStep": {
+        "exportIncomplete": "Pour voir ce qui les retient ici, ouvrez les Paramètres et choisissez Déplacer des projets depuis cette distro dans le menu de l'hôte {{distro}}.",
+        "manifestTooLarge": "Fermez les onglets dont vous n'avez pas besoin, ou déplacez moins de projets à la fois : ouvrez les Paramètres et choisissez Déplacer des projets depuis cette distro dans le menu de l'hôte {{distro}}."
+      },
+      "earlierMoveWaitsForText": "Un déplacement précédent vers l'hôte {{distro}} attend des modifications non enregistrées. Enregistrez ou annulez vos modifications non enregistrées. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications.",
+      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver certaines modifications non enregistrées. Enregistrez ou annulez vos modifications non enregistrées. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications.",
       "autoLeftBehindNotice": "Certains projets {{distro}} restent sur cet ordinateur.",
       "autoMovedNoticeSkipped_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkipped_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
