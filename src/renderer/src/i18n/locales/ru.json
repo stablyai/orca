@@ -28159,6 +28159,17 @@
         "filesStayLine": "Файлы остаются на {{host}}.",
         "removing": "Удаление…",
         "wslOfflineLine": "{{name}} содержит файлы в {{distro}}, которую Orca больше не открывает из Windows. Orca остановит его терминалы и забудет его, оставив все файлы на месте."
+      },
+      "closedChats": {
+        "count": "Закрыто: {{count}}",
+        "showFewer": "Показать меньше",
+        "showMore": "Показать ещё закрытые: {{count}}",
+        "delete": "Удалить чат",
+        "open": "Открыть",
+        "remove": "Убрать из списка",
+        "removeFailed": "Не удалось убрать чат из списка",
+        "rowLabel": "Закрытый чат: {{title}}, {{agent}}, {{time}}",
+        "closed": "Закрыт"
       }
     },
     "terminal": {

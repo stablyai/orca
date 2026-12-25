@@ -167,6 +167,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
    *  task chat open. */
   reopenedAt?: number
+  /** When the user last closed this chat's tab, which lists it as closed. The tab table, never
+   *  this, decides open or closed. */
+  userClosedAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs

@@ -17,6 +17,7 @@ import type { AgentJournalItemIdentity } from '../../shared/agent-session/journa
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
+import { EMPTY_STATUS_FEED_STORE } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-store.test-fixture'
 import type { AgentJournalTurnScope } from '../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
@@ -234,12 +235,7 @@ export function runStatusFeed({
     now,
     currentWork: async () => ({ turnScope }),
     deps: () => ({
-      store: {
-        getConversation: () => null,
-        replacedRuntime: () => undefined,
-        listConversations: () => [],
-        isSessionTabRetired: () => false
-      },
+      store: EMPTY_STATUS_FEED_STORE,
       logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
       statusSink: {
         publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),

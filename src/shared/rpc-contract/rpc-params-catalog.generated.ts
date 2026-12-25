@@ -1451,6 +1451,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.readVisualImage': ReadVisualImageParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,
+  'agentSession.removeClosedFromList': OptionsParams,
   'agentSession.rename': RenameParams,
   'agentSession.respondToApproval': RespondParams,
   'agentSession.respondToQuestion': RespondToQuestionParams,

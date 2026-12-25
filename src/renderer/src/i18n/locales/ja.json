@@ -25903,6 +25903,17 @@
         "filesStayLine": "ファイルは {{host}} に残ります。",
         "removing": "削除中…",
         "wslOfflineLine": "{{name}} には {{distro}} 内のファイルがあり、Orca は Windows から開かなくなりました。Orca はターミナルを停止し、このワークスペースを登録解除します。ファイルはすべてそのまま残ります。"
+      },
+      "closedChats": {
+        "count": "クローズ済み {{count}} 件",
+        "showFewer": "表示数を減らす",
+        "showMore": "クローズ済みをさらに {{count}} 件表示",
+        "delete": "チャットを削除",
+        "open": "開く",
+        "remove": "一覧から外す",
+        "removeFailed": "チャットを一覧から外せませんでした",
+        "rowLabel": "クローズ済みのチャット: {{title}}、{{agent}}、{{time}}",
+        "closed": "クローズ済み"
       }
     },
     "terminal": {

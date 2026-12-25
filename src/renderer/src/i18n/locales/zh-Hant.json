@@ -27158,6 +27158,17 @@
         "filesStayLine": "檔案會留在 {{host}} 上。",
         "removing": "正在移除…",
         "wslOfflineLine": "{{name}} 有檔案位於 {{distro}} 內，Orca 不再從 Windows 開啟它。Orca 會停止其終端機並忘記它，所有檔案都保留在原處。"
+      },
+      "closedChats": {
+        "count": "{{count}} 個已關閉",
+        "showFewer": "顯示較少",
+        "showMore": "再顯示 {{count}} 個已關閉",
+        "delete": "刪除聊天",
+        "open": "開啟",
+        "remove": "從清單中移除",
+        "removeFailed": "無法從清單中移除聊天",
+        "rowLabel": "已關閉的聊天：{{title}}，{{agent}}，{{time}}",
+        "closed": "已關閉"
       }
     },
     "terminal": {

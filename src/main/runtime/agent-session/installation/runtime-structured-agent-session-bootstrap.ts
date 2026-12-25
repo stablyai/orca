@@ -238,6 +238,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           ...context.workerTurnStopReportDeps,
           openExistingDb: () => context.getExistingOrchestrationDb()
         }),
+      // Opens a saved database: after a restart a worker chat can be closed before anything else does.
+      isWorkerChat: (record) =>
+        isStructuredWorkerChat(context.getExistingOrchestrationDb(), record),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record, settlement) => {
         const db = context.getOrchestrationDbIfAvailable()

@@ -10,6 +10,8 @@ import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/s
 import { isBotPage } from '../../bots/bot-workspace'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
+import { keepWorkspaceLanding } from '@/store/slices/tabs/tabs-empty-workspace'
+import { listsClosedChats } from './startup-closed-chat-list'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
 
 type TerminalStartupController = Pick<
@@ -78,18 +80,37 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       if (outcome !== 'empty') {
         return
       }
-      // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
-      if (hasStructuredAgentLaunchInWorktree(activeWorktreeId) || isBotPage(activeWorktreeId)) {
+      // Why: the activation gate reconciles durable/live agent state first; only an actually empty, never-visited workspace receives a default shell.
+      const wantsDefaultSurface = (): boolean => {
+        // A pending or unanswered chat create, or a bot's Chat, owns the surface before its tab is published.
+        if (hasStructuredAgentLaunchInWorktree(activeWorktreeId) || isBotPage(activeWorktreeId)) {
+          return false
+        }
+        const { renderableTabCount } = reconcileWorktreeTabModel(activeWorktreeId)
+        // Only recorded closes preserve emptiness; reread at decision time because rows can change while waiting.
+        const emptiedOnPurpose = isTerminalWorkspaceEmptiedOnPurpose(
+          useAppStore.getState(),
+          activeWorktreeId
+        )
+        return shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)
+      }
+      if (!wantsDefaultSurface()) {
         return
       }
-      // Why: the activation gate reconciles durable/live agent state first; only an actually empty, never-visited workspace receives a default shell.
-      const { renderableTabCount } = reconcileWorktreeTabModel(activeWorktreeId)
-      // Only recorded closes preserve emptiness; reread at decision time because rows can change while waiting.
-      const emptiedOnPurpose = isTerminalWorkspaceEmptiedOnPurpose(
-        useAppStore.getState(),
-        activeWorktreeId
-      )
-      if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
+      void listsClosedChats(activeWorktreeId).then((listsClosed) => {
+        // The wait can outlast this visit; leave the gate open for the next one.
+        if (useAppStore.getState().activeWorktreeId !== activeWorktreeId) {
+          startupActivationGateWorktreeIdsRef.current.delete(activeWorktreeId)
+          return
+        }
+        if (!wantsDefaultSurface()) {
+          return
+        }
+        // The landing mark does not survive a restart, so closed chats restore it.
+        if (listsClosed) {
+          keepWorkspaceLanding(useAppStore.setState, useAppStore.getState, activeWorktreeId)
+          return
+        }
         if (
           createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
             createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
@@ -99,7 +120,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
         }
         // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
         createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-      }
+      })
     })
     return () => {
       cancelled = true

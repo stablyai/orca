@@ -1,3 +1,10 @@
+import { useCallback, useMemo } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { useNow } from '@/lib/window-activity/use-now'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useFocusedAgentPaneKey } from './focused-agent-row-highlight'
+import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
+import { useWorktreeAgentSendTargets } from './use-worktree-agent-send-targets'
 import type { useWorktreeAgentDisplay } from './use-worktree-agent-display'
 
 import type { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
@@ -17,4 +24,56 @@ export type BranchContext = {
   toggleLineage: (paneKey: string) => void
   toggleIdle: (paneKey: string) => void
   now: number
+}
+
+export function useWorktreeAgentBranchContext(
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined,
+  display: ReturnType<typeof useWorktreeAgentDisplay>,
+  expansion: ReturnType<typeof useWorktreeAgentExpansionState>
+): BranchContext {
+  const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
+  const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
+  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = appStoreActions
+  const targets = useWorktreeAgentSendTargets(worktreeId)
+  const onSend = useCallback(
+    (key: string) => {
+      void send(key)
+    },
+    [send]
+  )
+  const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
+  const compact = display.agentActivityDisplayMode === 'compact'
+  const now = useNow(30_000, !compact)
+  const context = useMemo(
+    () => ({
+      worktreeId,
+      agentActivityDisplayMode: display.agentActivityDisplayMode,
+      showAgentModels: display.showAgentModels,
+      expansion,
+      focusedPaneKey,
+      onActivate,
+      onDismiss,
+      targets,
+      onSend,
+      toggleLineage,
+      toggleIdle,
+      now
+    }),
+    [
+      worktreeId,
+      display.agentActivityDisplayMode,
+      display.showAgentModels,
+      expansion,
+      focusedPaneKey,
+      onActivate,
+      onDismiss,
+      targets,
+      onSend,
+      toggleLineage,
+      toggleIdle,
+      now
+    ]
+  )
+  return context
 }

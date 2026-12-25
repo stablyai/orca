@@ -257,9 +257,9 @@ export async function retireCapturedStructuredSessionSurface(
   sessionId: string,
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
-  background = false,
-  requireInstalledHost = false
+  options: { background?: boolean; requireInstalledHost?: boolean; userClose?: boolean } = {}
 ): Promise<{ committed: boolean; error?: unknown }> {
+  const { requireInstalledHost = false, ...hide } = options
   const current = (hidden = false) =>
     (!requireInstalledHost || getStructuredAgentSessionHost() === host) &&
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
@@ -272,7 +272,7 @@ export async function retireCapturedStructuredSessionSurface(
   try {
     await host.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
-      ...(background ? { background } : {}),
+      ...hide,
       check: () => {
         if (!current()) {
           throw obsolete

@@ -10,6 +10,8 @@ export type WorktreeAgentExpansionState = {
   expandedLineageParents: ReadonlySet<string>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
+  /** Every closed chat shows, not only the most recently closed; absent means folded. */
+  closedChatsExpanded?: boolean
 }
 
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
@@ -58,6 +60,7 @@ function persistExpansionState(
   expansionByKey.delete(key)
   if (
     state.compactRootListExpanded ||
+    state.closedChatsExpanded ||
     state.expandedLineageParents.size > 0 ||
     state.expandedIdleChildGroups.size > 0
   ) {
@@ -115,9 +118,11 @@ export type WorktreeAgentExpansionControls = {
   expandedLineageParents: ReadonlySet<string>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
+  closedChatsExpanded: boolean
   toggleLineageParent: (paneKey: string) => void
   toggleIdleChildGroup: (parentPaneKey: string) => void
   toggleCompactRootList: () => void
+  toggleClosedChats: () => void
 }
 
 const noopUnsubscribe = (): void => {}
@@ -171,13 +176,20 @@ export function useWorktreeAgentExpansionState(
     commit({ ...base, compactRootListExpanded: !base.compactRootListExpanded })
   }, [commit, key])
 
+  const toggleClosedChats = useCallback(() => {
+    const base = readExpansionState(key)
+    commit({ ...base, closedChatsExpanded: !base.closedChatsExpanded })
+  }, [commit, key])
+
   return {
     expandedLineageParents: current.expandedLineageParents,
     expandedIdleChildGroups: current.expandedIdleChildGroups,
     compactRootListExpanded: current.compactRootListExpanded,
+    closedChatsExpanded: current.closedChatsExpanded === true,
     toggleLineageParent,
     toggleIdleChildGroup,
-    toggleCompactRootList
+    toggleCompactRootList,
+    toggleClosedChats
   }
 }
 

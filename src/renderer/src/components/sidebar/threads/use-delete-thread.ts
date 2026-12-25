@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { removeClosedStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-remove-closed'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
@@ -156,9 +157,17 @@ async function confirmAndDeleteThread(
       historyOnly || launch || previous.pane === `launch-${thread.tab.id}`
         ? null
         : { ...previous, pendingClose: undefined, deleted: true, title: '' }
-    await history.replace(previous, marker).catch(() => {
-      toast.error(t('threads.deleteError', 'Could not delete the thread.'))
-    })
+    await history.replace(previous, marker).then(
+      () => {
+        if (record.chat) {
+          // Best effort: an older host has no closed list to take it off.
+          void removeClosedStructuredAgentSession(record.host, record.chat).catch(() => {})
+        }
+      },
+      () => {
+        toast.error(t('threads.deleteError', 'Could not delete the thread.'))
+      }
+    )
   } catch {
     failed()
   }

@@ -1,9 +1,7 @@
-import type { BranchContext } from './worktree-agent-branch-context'
-import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { appStoreActions } from '@/store/actions'
+import { useWorktreeAgentBranchContext, type BranchContext } from './worktree-agent-branch-context'
+import React, { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
-import { useNow } from '@/lib/window-activity/use-now'
 import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
@@ -11,21 +9,23 @@ import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useWorktreeAgentDisplay } from './use-worktree-agent-display'
 import { cn } from '@/lib/class-names'
-import { useFocusedAgentPaneKey } from './focused-agent-row-highlight'
 import { CompactAgentExpansion } from './worktree-card-compact-agents'
 import { CompactAgentRow } from './worktree-card-compact-agent-row'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
-import {
-  useIsWorktreePickingSendTarget,
-  useWorktreeAgentSendTargets
-} from './use-worktree-agent-send-targets'
+import { useIsWorktreePickingSendTarget } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { NO_CLOSED_CHATS } from '@/runtime/native-chat/status/structured-agent-session-closed-chat-index'
+import { useStructuredClosedChats } from '@/runtime/native-chat/status/use-structured-closed-chats'
+import type { AgentSessionClosedChat } from '../../../../../../shared/agent-session/agent-session-wire'
+import {
+  WorktreeCardConversationList,
+  useCardClosedChatList
+} from './worktree-card-closed-chat-entries'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -48,12 +48,14 @@ export default React.memo(function WorktreeCardAgents({
     useCallback((p) => p.display.roots(worktreeId), [worktreeId])
   )
   const roots = useHostRootKeys(worktreeId, executionHostId, allRoots)
-  return roots.length ? (
+  const closed = useStructuredClosedChats(executionHostId, worktreeId)
+  return roots.length || closed.length ? (
     <WorktreeCardAgentsGate
       worktreeId={worktreeId}
       executionHostId={executionHostId}
       newCardStyle={newCardStyle}
       roots={roots}
+      closed={closed}
       hostFiltered={roots !== allRoots}
       className={className}
     />
@@ -65,9 +67,14 @@ function WorktreeCardAgentsGate({
   executionHostId,
   newCardStyle = false,
   roots,
+  closed,
   hostFiltered,
   className
-}: Props & { roots: readonly string[]; hostFiltered: boolean }) {
+}: Props & {
+  roots: readonly string[]
+  closed: readonly AgentSessionClosedChat[]
+  hostFiltered: boolean
+}) {
   const display = useWorktreeAgentDisplay()
   const compact = display.agentActivityDisplayMode === 'compact'
   const expansion = useWorktreeAgentExpansionState(worktreeId, executionHostId)
@@ -98,6 +105,7 @@ function WorktreeCardAgentsGate({
       expansion={expansion}
       rootRef={rootRef}
       roots={roots}
+      closed={closed}
       hostFiltered={hostFiltered}
       className={className}
     />
@@ -112,6 +120,7 @@ function WorktreeCardAgentsBody({
   expansion,
   rootRef,
   roots,
+  closed,
   hostFiltered,
   className
 }: Props & {
@@ -119,53 +128,46 @@ function WorktreeCardAgentsBody({
   expansion: ReturnType<typeof useWorktreeAgentExpansionState>
   rootRef: React.RefObject<HTMLDivElement | null>
   roots: readonly string[]
+  closed: readonly AgentSessionClosedChat[]
   hostFiltered: boolean
 }) {
   const t = useTranslate()
-  const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
-  const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
-  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = appStoreActions
-  const targets = useWorktreeAgentSendTargets(worktreeId)
-  const onSend = useCallback(
-    (key: string) => {
-      void send(key)
-    },
-    [send]
-  )
-  const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
+  const context = useWorktreeAgentBranchContext(worktreeId, executionHostId, display, expansion)
+  const { targets } = context
   const compact = display.agentActivityDisplayMode === 'compact'
-  const now = useNow(30_000, !compact)
-  const context = useMemo(
-    () => ({
-      worktreeId,
-      agentActivityDisplayMode: display.agentActivityDisplayMode,
-      showAgentModels: display.showAgentModels,
-      expansion,
-      focusedPaneKey,
-      onActivate,
-      onDismiss,
-      targets,
-      onSend,
-      toggleLineage,
-      toggleIdle,
-      now
-    }),
-    [
-      worktreeId,
-      display.agentActivityDisplayMode,
-      display.showAgentModels,
-      expansion,
-      focusedPaneKey,
-      onActivate,
-      onDismiss,
-      targets,
-      onSend,
-      toggleLineage,
-      toggleIdle,
-      now
-    ]
-  )
   const summary = !newCardStyle && compact && roots.length > 1 && !targets
+  // Closed chats cannot be sent to, so they step aside while a send target is picked.
+  const closedList = useCardClosedChatList(
+    worktreeId,
+    roots,
+    targets ? NO_CLOSED_CHATS : closed,
+    expansion.closedChatsExpanded
+  )
+  if (roots.length === 0 && !closedList) {
+    return null
+  }
+  const items = closedList?.items ?? roots.map((paneKey) => ({ kind: 'open' as const, paneKey }))
+  const rootList = (timerActive: boolean): React.ReactNode => (
+    <WorktreeCardConversationList
+      items={items}
+      worktreeId={worktreeId}
+      executionHostId={executionHostId}
+      compact={compact}
+      closedCount={closedList?.closedCount ?? 0}
+      expanded={expansion.closedChatsExpanded}
+      onToggle={expansion.toggleClosedChats}
+      renderOpen={(paneKey) => (
+        <AgentBranch
+          key={paneKey}
+          paneKey={paneKey}
+          context={context}
+          timerActive={timerActive}
+          root
+        />
+      )}
+    />
+  )
+
   return (
     <div
       ref={rootRef}
@@ -193,16 +195,11 @@ function WorktreeCardAgentsBody({
             onToggle={expansion.toggleCompactRootList}
           />
           <CompactAgentExpansion expanded={expansion.compactRootListExpanded}>
-            <AgentBranches
-              keysToRender={roots}
-              context={context}
-              timerActive={expansion.compactRootListExpanded}
-              root
-            />
+            {rootList(expansion.compactRootListExpanded)}
           </CompactAgentExpansion>
         </div>
       ) : (
-        <AgentBranches keysToRender={roots} context={context} timerActive root />
+        rootList(true)
       )}
     </div>
   )
@@ -210,13 +207,11 @@ function WorktreeCardAgentsBody({
 const AgentBranches = React.memo(function AgentBranches({
   keysToRender,
   context,
-  timerActive,
-  root = false
+  timerActive
 }: {
   keysToRender: readonly string[]
   context: BranchContext
   timerActive: boolean
-  root?: boolean
 }) {
   return (
     <>
@@ -226,7 +221,7 @@ const AgentBranches = React.memo(function AgentBranches({
           paneKey={key}
           context={context}
           timerActive={timerActive}
-          root={root}
+          root={false}
         />
       ))}
     </>

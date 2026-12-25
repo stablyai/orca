@@ -1,5 +1,6 @@
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { seedSavedStructuredSessionTabs } from '../observations/structured-agent-session-saved-status'
+import { retainsClosedChat } from '../observations/structured-agent-session-closed-chats'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type {
   AgentSessionExecutionLocation,
@@ -7,7 +8,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
+import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-change-stamps'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 /** Retire durable tabs/restart offers together; advisory recovery bookkeeping must never block chat close. */
@@ -87,7 +88,10 @@ export function syncStructuredSessionLocationFromStore(
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
-    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now' | 'onSessionAtRest'> & {
+    deps: Pick<
+      StructuredAgentSessionHostDeps,
+      'recoveryCapsule' | 'now' | 'onSessionAtRest' | 'isBotHome' | 'isWorkerChat'
+    > & {
       store: Pick<
         AgentSessionRecordStore,
         | 'getVisibleSessionTabIndex'
@@ -125,6 +129,24 @@ export function createStructuredAgentSessionTabSurface(
       if (!removed) {
         delivery.forgetStatus(sessionId)
       }
+    }
+  }
+
+  /** A failed check lists nothing rather than fail the close. */
+  function staysListed(sessionId: string): boolean {
+    try {
+      const record = host.deps.store.getConversation(sessionId)
+      return (
+        record !== null &&
+        retainsClosedChat(host.deps, record, delivery.readStatusSummary(sessionId)?.status)
+      )
+    } catch (error) {
+      host.deps.logger.warn('deciding whether a closed chat stays listed failed', {
+        scope: 'closed-chat-list',
+        sessionId,
+        error
+      })
+      return false
     }
   }
 
@@ -219,9 +241,13 @@ export function createStructuredAgentSessionTabSurface(
         capture?: (tabId: string | null) => void
         /** Hide the tab but keep the chat open: it works on with no tab. */
         background?: boolean
+        /** The user closed the tab, so the chat stays listed as closed where it may. */
+        userClose?: boolean
       }
     ): Promise<void> => {
       let actualId: string | null = null
+      const userClose =
+        !visible && !options?.background && options?.userClose === true && staysListed(sessionId)
       await setStructuredAgentSessionTabVisibility(host, sessionId, visible, tabId, {
         check: options?.check,
         writerFence: options?.writerFence,
@@ -230,7 +256,8 @@ export function createStructuredAgentSessionTabSurface(
           options?.capture?.(id)
         },
         background: options?.background,
-        ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
+        ...(userClose ? { userClose } : {}),
+        ...(visible || userClose ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
       if (!visible && !options?.deferHiddenNotice) {
         notifyTabHidden(host, sessionId, actualId ?? undefined)

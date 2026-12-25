@@ -53,7 +53,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
         params.sessionId,
         surface,
         ctx.runtime,
-        keepRunning
+        { background: keepRunning, userClose: true }
       )
       if (result.error !== undefined) {
         throw result.error
