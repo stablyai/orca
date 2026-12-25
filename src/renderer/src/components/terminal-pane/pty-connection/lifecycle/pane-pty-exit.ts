@@ -1,9 +1,10 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
+import { isPaneSleepingInView } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
   consumeCommittedPtyShutdownExit,
   deferPtyShutdownExit,
@@ -11,19 +12,25 @@ import {
 } from '../../pty-transport/shutdown/pty-shutdown-exit-deferral'
 import { POST_REPLAY_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { noteArmsHibernatedPaneWake } from './hibernated-pane-wake'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
 import {
   isPtyExitHostLost,
   isPtyExitReplacedByRestart
 } from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
-import { expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
-export function initializePanePtyExit(session: ConnectPanePtySession): void {
+export type PanePtyExit = {
+  handledExitPtyId: string | null
+  onExit: (ptyId: string, exitCode?: number, opts?: { preserveRendererBinding?: boolean }) => void
+  focusSurvivingPtyPaneAfterKeptExit: () => void
+}
+
+export function initializePanePtyExit(session: PanePtyExitStateSession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
     if (session.manager.getActivePane()?.id !== session.pane.id) {
       return
@@ -59,14 +66,17 @@ export function initializePanePtyExit(session: ConnectPanePtySession): void {
 }
 
 /** A tab's sole pane keeps a dead terminal it freshly spawned and the user never typed into. */
-function keepsUntouchedFreshPane(session: ConnectPanePtySession, ptyId: string): boolean {
+function keepsUntouchedFreshPane(
+  session: Pick<ConnectPanePtySession, 'spawnedFreshPtyId' | 'lastTerminalInputAt'>,
+  ptyId: string
+): boolean {
   return session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt)
 }
 
 /** Bound consecutive host-loss respawns so a crash-looping PTY host cannot spin a visible pane. */
 const HOST_LOST_REPLACEMENT_COOLDOWN_MS = 10_000
 
-export function bindPanePtyExit(session: ConnectPanePtySession): void {
+export function bindPanePtyExit(session: PanePtyExitSession): void {
   let lastHostLostReplacementAt = -Infinity
   session.onExit = (
     ptyId: string,
@@ -114,6 +124,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.predictiveEcho?.setForegroundProgram(null)
     }
     session.handledExitPtyId = ptyId
+    // A replacement can reuse this id, so the notice must go with the process, not the id.
+    session.deps.clearPaneProcessExit?.(session.pane.id, ptyId)
     noteHiddenAgentResumePtyEnded(session)
     const processExitState =
       session.processExitStateByPtyId.get(ptyId) ?? session.currentProcessExitState
@@ -200,7 +212,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
         if (session.pendingHibernatedWakeTarget && !pendingWakeMatches) {
           session.pendingHibernatedWakeTarget = null
         }
-        if (session.deps.isVisibleRef.current || pendingWakeMatches) {
+        const isRevealed =
+          session.deps.isVisibleRef.current && !isPaneSleepingInView(session.cacheKey)
+        if (isRevealed || pendingWakeMatches) {
           // Consume wake after exit if reveal/mobile activation already raced arming; a second user event must not be required.
           queueMicrotask(() => {
             session.consumeHibernatedAgentWake()
@@ -219,11 +233,10 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       exitCode !== 0 &&
       session.spawnedFreshPtyId === ptyId &&
       !processExitState.inputAttempt.attempted &&
-      processExitState.detector.detected()
+      processExitState.detector?.detected()
     if (gitBashConsoleCapacityFailure && session.deps.onPaneProcessDied) {
       session.deps.onPaneProcessDied({
         paneId: session.pane.id,
-        exitCode,
         startup: processExitState.startup,
         reason: 'git-bash-console-capacity'
       })
@@ -231,11 +244,42 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     const panes = session.manager.getPanes()
     if (panes.length <= 1) {
-      // Keep sole fresh, never-typed shell failures visible for diagnostics instead of closing the tab and deactivating the workspace; explicit exit and dead reattach still close.
-      if (keepsUntouchedFreshPane(session, ptyId)) {
+      const runFallback = (): void => {
+        const activeTransport = session.deps.paneTransportsRef.current.get(session.pane.id)
+        const activePtyId = session.transport.getPtyId()
+        if (
+          session.disposed ||
+          (activeTransport && activeTransport !== session.transport) ||
+          (activePtyId !== null && activePtyId !== ptyId)
+        ) {
+          return
+        }
+        if (keepsUntouchedFreshPane(session, ptyId)) {
+          session.deps.onPaneProcessDied?.({
+            paneId: session.pane.id,
+            startup: processExitState.startup,
+            reason: 'ended'
+          })
+          return
+        }
+        session.deps.onPtyExitRef.current(ptyId, exitCode)
+      }
+      // Main owns local sole-pane exit close/keep rulings; defer to its frame with a bounded fallback.
+      if (
+        expectExitedSolePaneClose(
+          {
+            worktreeId: session.deps.worktreeId,
+            tabId: session.deps.tabId,
+            leafId: session.manager.getLeafId(session.pane.id),
+            exitedPtyId: ptyId
+          },
+          runFallback,
+          session.waitTeardowns
+        )
+      ) {
         return
       }
-      session.deps.onPtyExitRef.current(ptyId, exitCode)
+      runFallback()
       return
     }
     if (
@@ -251,11 +295,14 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     // Main closes the exited pane; the window removes it when main's frame does.
     if (
-      expectExitedSplitPaneClose({
-        worktreeId: session.deps.worktreeId,
-        tabId: session.deps.tabId,
-        leafId: session.manager.getLeafId(session.pane.id)
-      })
+      expectExitedSplitPaneClose(
+        {
+          worktreeId: session.deps.worktreeId,
+          tabId: session.deps.tabId,
+          leafId: session.manager.getLeafId(session.pane.id)
+        },
+        session.waitTeardowns
+      )
     ) {
       return
     }

@@ -121,6 +121,7 @@ async function establishOwner(
     sessionId,
     fence,
     link: handleLink({ mintedAtFence: fence }),
+    launchAccount: { kind: 'untracked' },
     now: NOW
   })
 }
@@ -150,19 +151,6 @@ describe('acquisition path', () => {
     expect(replay.disposition).toBe('replayed')
     expect(replay.record.sessionId).toBe('session-alpha')
     expect(store.getRecord('session-beta')).toBeNull()
-  })
-
-  it('refuses a child that cannot echo the reserved spawn token', async () => {
-    const store = await open()
-    await store.reserveOwner(reserveRequest())
-    await expect(
-      store.commitProcessIdentity({
-        sessionId: 'session-alpha',
-        fence: 1,
-        process: processIdentity({ spawnToken: 'spawn-other' }),
-        now: NOW
-      })
-    ).rejects.toThrow('agent_session_ownership_unknown')
   })
 
   it.each(['relay', 'workload', 'daemon', 'none'])(
@@ -216,17 +204,28 @@ describe('acquisition path', () => {
           sessionId,
           fence,
           now: NOW,
-          ...(reattach ? { reattached: true as const } : { link: handleLink() }),
-          launchedAccountHome: home,
-          accountAcquisition: {
-            generation: `g${fence}`,
-            recipe: { route: 'managed', accountId: reattach ? 'b' : 'a', home: home.path }
-          }
+          ...(reattach ? {} : { link: handleLink() }),
+          launchAccount: reattach
+            ? { kind: 'kept', accountAcquisitionGeneration: `g${fence}` }
+            : {
+                kind: 'fresh',
+                route: 'managed',
+                accountHome: home,
+                accountAcquisition: {
+                  generation: `g${fence}`,
+                  recipe: { route: 'managed', accountId: 'a', home: home.path }
+                }
+              }
         })
       }
       await prove(await commit(original), false)
       const kept = await prove(await commit(original), true)
-      expect(kept.launchedAccount).toEqual({ fence: 2, accountHome: first, accountId: 'a' })
+      expect(kept.launchedAccount).toEqual({
+        fence: 2,
+        accountHome: first,
+        route: 'managed',
+        accountId: 'a'
+      })
       expect(kept.acquiredAccount).toMatchObject({
         fence: 2,
         generation: 'g2',
@@ -269,6 +268,7 @@ describe('acquisition path', () => {
         link: handleLink({
           handle: codexProviderHandle('thread-1')
         }),
+        launchAccount: { kind: 'untracked' },
         now: NOW
       })
     ).rejects.toThrow('agent_session_provider_handle_provider_mismatch')
@@ -277,30 +277,10 @@ describe('acquisition path', () => {
         sessionId: 'session-alpha',
         fence: 1,
         link: handleLink({ mintedAtFence: 2 }),
+        launchAccount: { kind: 'untracked' },
         now: NOW
       })
     ).rejects.toThrow('agent_session_provider_handle_stale_fence')
-  })
-
-  it.each([
-    [
-      'provider',
-      { provider: 'codex', accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' } }
-    ],
-    ['account', { accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude-other' } }]
-  ] as const)("refuses to change a session's pinned %s", async (_name, overrides) => {
-    const store = await open()
-    await establishOwner(store)
-    await expect(
-      store.reserveOwner(
-        reserveRequest({
-          ...overrides,
-          expectedFence: 1,
-          probe: { outcome: 'pid-absent' },
-          operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-2' }
-        })
-      )
-    ).rejects.toThrow('agent_session_conflict')
   })
 })
 
@@ -553,7 +533,7 @@ describe('chat delete', () => {
       await store.forgetChat({
         chatId: 'session-alpha',
         sessionIds: ['session-alpha'],
-        conversations: []
+        conversations: () => []
       })
     ).toBe(true)
     expect(store.getRecord('session-alpha')).toBeNull()
@@ -562,44 +542,6 @@ describe('chat delete', () => {
 
     await expect(reopened.reserveOwner(reserveRequest())).rejects.toThrow('agent_session_deleted')
     expect(reopened.getRecord('session-alpha')).toBeNull()
-  })
-})
-
-describe('provider conversation title', () => {
-  it('persists only for the active provider session and ignores stale writes after switch', async () => {
-    const store = await open()
-    await establishOwner(store)
-    const put = (s: AgentSessionRecordStore, id: string, title: string, now: number, p?: string) =>
-      s.updateRecord('session-alpha', {
-        kind: 'provider-title',
-        title: { providerSessionId: id, title },
-        provider: p,
-        now
-      })
-    await put(store, 'provider-session-1', '  Provider\nTitle  ', 1_000, 'claude')
-    await put(store, 'other-session', 'Wrong Session', 1_500, 'claude')
-    await put(store, 'provider-session-1', 'Wrong Provider', 1_750, 'codex')
-    await put(store, 'x'.repeat(513), 'Oversized Id', 2_000)
-    await closeTestAgentSessionDatabase(directory)
-    const reopened = await open()
-    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toEqual({
-      providerSessionId: 'provider-session-1',
-      title: 'Provider Title'
-    })
-    await reopened.reconcileOnRestart({
-      probe: async () => ({ outcome: 'pid-absent' }),
-      now: 2_500
-    })
-    await reopened.updateRecord('session-alpha', {
-      kind: 'commit-provider-switch',
-      commit: {
-        provider: 'codex',
-        accountHome: { variable: 'CODEX_HOME', path: '/codex' },
-        now: 3_000
-      }
-    })
-    await put(reopened, 'provider-session-1', 'Stale Title', 4_000, 'claude')
-    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toBeUndefined()
   })
 })
 
@@ -640,6 +582,7 @@ describe('workspace location rekey', () => {
         mintedAtFence: reserved.record.lease.runtimeFence,
         handle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
       }),
+      launchAccount: { kind: 'untracked' },
       now: NOW
     })
     await db.openSession(

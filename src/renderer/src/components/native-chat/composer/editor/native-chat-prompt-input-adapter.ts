@@ -1,12 +1,19 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { Slice } from '@tiptap/pm/model'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { Slice, type Node } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
-import type { NativeChatComposerInput } from './native-chat-composer-input'
+import {
+  attachmentOrder,
+  attachmentPointsTouch,
+  type AttachmentPoint
+} from './native-chat-prompt-text-position'
+import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
 import {
@@ -53,7 +60,93 @@ export function createNativeChatPromptInput({
       }
     }
 
-  return {
+  function inlinePosition(position: number): number {
+    const at = editor.state.doc.resolve(position)
+    return at.parent.inlineContent ? position : TextSelection.near(at).from
+  }
+
+  function capture(position: number, order?: number, index?: number): AttachmentInsertion {
+    const entry = textPositions.capture(position, order, index)
+    const { point } = entry
+    const focused = document.activeElement
+    let next = 0
+    const active = () => entry.active() && !isNativeChatComposerEditorDisposed(editor)
+    const insertion: AttachmentInsertion = {
+      ...entry,
+      active,
+      focusIfUnchanged() {
+        if (active() && document.activeElement === focused && !editor.isFocused) {
+          focusMountedNativeChatEditor(editor)
+        }
+      },
+      besideText(insert) {
+        insertion.point.besideText = true
+        try {
+          insert()
+        } finally {
+          insertion.point.besideText = false
+        }
+      },
+      reserve: () => (active() ? capture(point.position, point.order, next++) : insertion),
+      image(id) {
+        if (!active()) {
+          return false
+        }
+        const { doc, tr } = editor.state
+        const at = inlinePosition(point.position)
+        const text = imageReferenceInsertion(
+          doc.textBetween(Math.max(0, at - 1), at, ' ', 'x'),
+          doc.textBetween(at, Math.min(doc.content.size, at + 1), ' ', 'x'),
+          [id]
+        )
+        const content = editor.schema.nodeFromJSON(promptTextContent(text)).firstChild!.content
+        tr.insert(at, content)
+        editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
+        return true
+      },
+      insert(paths, placements = [insertion]) {
+        if (!placements.every((p) => p.active())) {
+          return false
+        }
+        const { tr } = editor.state
+        const points = placements.map((p) => p.point)
+        // Neighbouring files go in as one step: every step maps every pending point.
+        const runs: { last: AttachmentPoint; nodes: Node[] }[] = []
+        for (const [i, path] of paths.entries()) {
+          const at = points[i] ?? point
+          let run = runs.at(-1)
+          if (!run || !attachmentPointsTouch(run.last, at)) {
+            run = { last: at, nodes: [] }
+            runs.push(run)
+          }
+          run.last = at
+          run.nodes.push(
+            editor.schema.nodeFromJSON(fileReferenceContent(path)),
+            editor.schema.text(' ')
+          )
+        }
+        // Insert right to left so every point still addresses the original document.
+        runs.reverse()
+        for (const { last, nodes } of runs) {
+          tr.insert(inlinePosition(last.position), nodes)
+        }
+        // Close both sides of this undo group without a second dispatch.
+        editor.view.dispatch(
+          closeHistory(
+            tr.setMeta(
+              attachmentOrder,
+              runs.map(({ last }) => last)
+            )
+          ).setTime(0)
+        )
+        return true
+      }
+    }
+    return insertion
+  }
+  const input: NativeChatComposerInput = {
+    captureInsertion: () =>
+      isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
       isNativeChatComposerEditorDisposed(editor)
         ? () => {}
@@ -63,6 +156,11 @@ export function createNativeChatPromptInput({
     insertText: whenLive((text) =>
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
     ),
+    clearValueAndResetUndoHistory: whenLive(() => {
+      input.value = ''
+      const { doc, selection, plugins } = editor.state
+      editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+    }),
     get value() {
       return promptText(editor.state.doc)
     },
@@ -76,9 +174,10 @@ export function createNativeChatPromptInput({
         return
       }
       // A draft loaded or adopted whole keeps its skill chips: its stored document wins.
+      // An empty box has no place to keep: its caret goes after the text.
       const previousRange = {
-        from: promptTextOffset(doc, editor.state.selection.from),
-        to: promptTextOffset(doc, editor.state.selection.to)
+        from: old ? promptTextOffset(doc, editor.state.selection.from) : value.length,
+        to: old ? promptTextOffset(doc, editor.state.selection.to) : value.length
       }
       adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
       const stored = adopted.current?.document
@@ -130,6 +229,12 @@ export function createNativeChatPromptInput({
       return promptTextOffset(editor.state.doc, editor.state.selection.to)
     },
     focus: () => focusMountedNativeChatEditor(editor),
+    scrollCaretIntoView: () => {
+      const view = mountedEditorView(editor)
+      if (view?.hasFocus()) {
+        view.dispatch(view.state.tr.scrollIntoView())
+      }
+    },
     contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
     isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
     select: whenLive(() => editor.commands.selectAll()),
@@ -197,4 +302,5 @@ export function createNativeChatPromptInput({
       )
     })
   }
+  return input
 }

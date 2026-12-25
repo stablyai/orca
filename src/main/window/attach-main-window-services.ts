@@ -12,7 +12,7 @@ import {
 import { registerRepoHandlers } from '../ipc/repos'
 import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notification'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
-import { registerWorktreeHandlers } from '../ipc/worktrees'
+import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import {
   attachMainPtyWindow,
@@ -23,10 +23,10 @@ import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareCodexSessionResume
-} from '../ipc/pty/host-env/types'
+} from '../pty/host-env/types'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import { registerSshHandlers } from '../ipc/ssh/ssh'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import {
   hasSystemMediaAccess,
   requestSystemMediaAccess
@@ -53,6 +53,7 @@ import { isPluginFramePermissionRequest } from './security/host-frame-permission
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { hasFullTrustWindow, isFullTrustWindowSender } from './app-window-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { errorMessage } from '../../shared/errors/error-message'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
 let tccPromptHandlerTokenCounter = 0
@@ -106,7 +107,12 @@ export async function attachMainWindowServices(
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
   // Folder projects have no watcher target; poll for external git init so they upgrade without restart (#11477).
   startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
-  registerWorkspaceCleanupHandlers(store, () => runtime.getExistingOrchestrationDb(), runtime)
+  registerWorkspaceCleanupHandlers(
+    store,
+    () => runtime.getExistingOrchestrationDb(),
+    runtime,
+    ipcMain
+  )
   installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
@@ -126,7 +132,7 @@ export async function attachMainWindowServices(
   attachMainPtyWindow(mainWindow, {
     isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
   })
-  // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
+  // Register after PTY handlers so macOS reactivation reinstalls management IPC.
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
@@ -167,10 +173,7 @@ export async function attachMainWindowServices(
     )
   if (localPtyProviderStartupReady) {
     void localPtyProviderStartupReady.then(hydrateLocalPty).catch((error) => {
-      console.warn(
-        '[memory] Deferred pty-registry hydration skipped:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[memory] Deferred pty-registry hydration skipped:', errorMessage(error))
     })
   } else {
     void hydrateLocalPty()
@@ -188,7 +191,7 @@ export async function attachMainWindowServices(
   } else {
     await sshReady
   }
-  registerDroppedPathPreparation(async () => {
+  registerDroppedPathPreparation(store, async () => {
     const [{ ensureStructuredAgentSessionHostUnlessRefused }, { getAgentSessionAttachmentStore }] =
       await Promise.all([
         import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),
@@ -242,13 +245,17 @@ export async function attachMainWindowServices(
 
   const mainWebContentsId = mainWindow.webContents.id
   // A reloaded window starts with no tab muted; main's copy of its mutes follows.
-  mainWindow.webContents.on('did-navigate', () => browserManager.windowPageRows.clearTabMutes())
+  mainWindow.webContents.on('did-navigate', () =>
+    getLoadedBrowserHub()?.browserManager.windowPageRows.clearTabMutes()
+  )
   mainWindow.on('closed', () => {
+    // Without the hub no guest was ever registered.
+    const browserManager = getLoadedBrowserHub()?.browserManager
     // Drop only this window's guests while other full windows remain open; full reset when none remain.
     if (hasFullTrustWindow()) {
-      browserManager.unregisterGuestsForRenderer(mainWebContentsId)
+      browserManager?.unregisterGuestsForRenderer(mainWebContentsId)
     } else {
-      browserManager.unregisterAll()
+      browserManager?.unregisterAll()
     }
     detachMainPtyWindow(mainWindow)
   })

@@ -3,6 +3,7 @@ import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from '../worker-dispatch/worker-terminal-claim'
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from '../worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from '../worker-terminal/worker-terminal-still-owned-listing'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_INDEXES_SQL } from '../worker-terminal/worker-terminal-resource-selection'
 import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reason-mail'
 
 /** Ensures late-added text columns exist on tables whose migrations ran earlier. */
@@ -11,7 +12,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     // reply_to: the message a reply answers, when its sender named one.
     ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
     ['federation_relay_items', ['answer_sender_report']],
-    ['message_dispatch_provenance', ['sender_snapshot']]
+    ['message_dispatch_provenance', ['sender_snapshot']],
+    ['dispatch_contexts', ['creator_answer_delivery_id']]
   ] as const) {
     const existing = new Set(
       db
@@ -104,11 +106,9 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_worktree
       ON worker_terminal_resources(worktree_id) WHERE worktree_id IS NOT NULL;
     DROP INDEX IF EXISTS idx_worker_terminal_resources_handle;
-    CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle_updated
-      ON worker_terminal_resources(terminal_handle, updated_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
-      ON worker_terminal_resources(process_incarnation, updated_at DESC)
-      WHERE process_incarnation IS NOT NULL;
+    DROP INDEX IF EXISTS idx_worker_terminal_resources_handle_updated;
+    DROP INDEX IF EXISTS idx_worker_terminal_resources_incarnation_updated;
+    ${CURRENT_WORKER_TERMINAL_RESOURCE_INDEXES_SQL};
     -- Named by INDEXED BY in the dispatch-link joins, so they must exist however the file was made.
     CREATE INDEX IF NOT EXISTS idx_tasks_id_title
       ON tasks(id, task_title, display_name);

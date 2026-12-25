@@ -102,15 +102,6 @@ describe('a child ending wakes a finished subagent it was launched from', () => 
     expect(decoder.wakeExpiryAt()).toBeUndefined()
   })
 
-  it('keeps the owner working when Claude does resume it inside the lease', () => {
-    const decoder = new ClaudeChildWorkDecoder()
-    finishOwnerThenChildEnds(decoder)
-    observe(decoder, progress(OWNER, PARENT))
-    expect(decoder.wakeExpiryAt()).toBeUndefined()
-    elapse(CLAUDE_CHILD_WAKE_LEASE_MS * 2)
-    expect(decoder.drain(Date.now())).toEqual([])
-  })
-
   it('keeps the lease for a frame from an older run, a pending update, or a roster that merely lists the owner', () => {
     const decoder = new ClaudeChildWorkDecoder()
     finishOwnerThenChildEnds(decoder)

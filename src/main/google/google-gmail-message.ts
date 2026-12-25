@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { GmailAttachment } from '../../shared/google/google-read-types'
-import { htmlToText } from './google-html-text'
+import { htmlMessageToText } from './google-html-text'
 
 export type Part = {
   partId?: string
@@ -55,8 +55,11 @@ export const ThreadListSchema = lazyZodSchema(() =>
   })
 )
 
+const partHeader = (part: Part | undefined, name: string): string | undefined =>
+  part?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value
+
 export const header = (message: Message, name: string): string | undefined =>
-  message.payload?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value
+  partHeader(message.payload, name)
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
@@ -64,30 +67,51 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
-/** The text parts used by the body reader: plain parts, or HTML when there are no plain parts. */
+// A plain version with no payload must not hide the HTML one.
+const isPlain = (part: Part): boolean =>
+  part.mimeType === 'text/plain' && Boolean(part.body?.data || part.body?.attachmentId)
+
+/** RFC 2387: the root is the part `start` names, else the first. */
+function relatedRootFirst(related: Part): Part[] {
+  const start = /;\s*start\s*=\s*(?:"([^"]*)"|([^\s;]+))/i.exec(
+    partHeader(related, 'Content-Type') ?? ''
+  )
+  const rootId = start?.[1] ?? start?.[2]
+  const parts = related.parts ?? []
+  const root = rootId && parts.find((part) => partHeader(part, 'Content-ID')?.trim() === rootId)
+  return root ? [root, ...parts.filter((part) => part !== root)] : parts
+}
+
+/** The text parts to show, in message order, chosen within each MIME group. */
 export function bodyParts(part: Part | undefined): Part[] {
-  const plain: Part[] = []
-  const html: Part[] = []
-  const walk = (node: Part): void => {
-    if (node.filename) {
-      return
-    }
-    if (node.mimeType === 'text/plain') {
-      plain.push(node)
-    } else if (node.mimeType === 'text/html') {
-      html.push(node)
-    }
-    node.parts?.forEach(walk)
+  if (!part || part.filename) {
+    return []
   }
-  if (part) {
-    walk(part)
+  if (isPlain(part) || part.mimeType === 'text/html') {
+    return [part]
   }
-  return plain.length > 0 ? plain : html
+  if (part.mimeType === 'multipart/related') {
+    for (const candidate of relatedRootFirst(part)) {
+      const found = bodyParts(candidate)
+      if (found.length > 0) {
+        return found
+      }
+    }
+    return []
+  }
+  const children = part.parts ?? []
+  const found = children.flatMap(bodyParts)
+  // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
+  const hasVersions =
+    part.mimeType === 'multipart/alternative' ||
+    children.some((child) => isPlain(child) && !child.filename)
+  const plain = hasVersions ? found.filter(isPlain) : []
+  return plain.length > 0 ? plain : found
 }
 
 /** One body part's text from its base64url `data`, with HTML turned into text. */
-export function partText(part: Part, data: string | undefined): string {
-  return part.mimeType === 'text/html' ? htmlToText(decode(data)) : decode(data)
+export async function partText(part: Part, data: string | undefined): Promise<string> {
+  return part.mimeType === 'text/html' ? htmlMessageToText(decode(data)) : decode(data)
 }
 
 /** Gmail gives the top-level part an empty partId, so an attachment that is the whole message

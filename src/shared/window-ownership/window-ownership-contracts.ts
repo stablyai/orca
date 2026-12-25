@@ -19,11 +19,8 @@ export {
   type OwnershipAgentLaunchPayload,
   type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
-  type OwnershipAgentLaunchRoute,
-  type OwnershipSessionForkLaunchPayload,
   type OwnershipWorkItemDirectLaunchPayload,
   type OwnershipWorktreeCreationComposerDraft,
-  type OwnershipWorktreeCreationComposerDraftImage,
   type OwnershipWorktreeCreationLaunchPayload,
   type OwnershipWorktreeCreationPreparePayload,
   type OwnershipWorktreeCreationQueuedChatMessage
@@ -57,7 +54,7 @@ export type TabClaimItem = {
   readonly tabId: string
 }
 
-/** Tabs of one workspace moved into an existing window of that workspace (S9). */
+/** Tabs of one workspace moved into an existing window of that workspace. */
 export type TabsMoveRequest = {
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string
@@ -65,9 +62,62 @@ export type TabsMoveRequest = {
   readonly target: { readonly windowKey: string }
 }
 
+export type WindowDropPoint = { readonly x: number; readonly y: number }
+
+export const OWNERSHIP_DROP_HIGHLIGHT_CHANNEL = 'ownership:dropHighlight'
+export const OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL = 'ownership:dropHighlightChanged'
+
+/** Names what is dropped; only a window that accepts the drop ever receives it. */
+export type WindowDropLabel =
+  | { readonly kind: 'name'; readonly name: string }
+  | {
+      readonly kind: 'count'
+      readonly of: 'bots' | 'workspaces' | 'items'
+      readonly count: number
+    }
+
+export const WINDOW_DROP_LABEL_MAX_CHARS = 40
+
+export type WindowDropHighlight =
+  | { readonly state: 'allowed'; readonly label?: WindowDropLabel; readonly rowShown?: true }
+  | { readonly state: 'refused'; readonly rowShown?: true }
+
+export type WindowMovePlanAvailability = {
+  readonly available: boolean
+  /** When true (e.g. an offline bot), releasing back to Main stays enabled while claims disable/refuse. */
+  readonly allowReleaseWhenUnavailable?: boolean
+  readonly isBotHome?: boolean
+}
+
+export type WindowDropHighlightItem = {
+  readonly claim: Exclude<WindowClaim, { kind: 'group' }>
+  readonly availability?: WindowMovePlanAvailability
+}
+
+/** A dragged tab, as the window it is dragged from describes it. */
+export type WindowDropTab = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  /** False for the last tab of a tab window: it is already in a window of its own. */
+  readonly canMoveToNewWindow: boolean
+}
+
+export type WindowDropHighlightRequest = {
+  readonly x: number
+  readonly y: number
+  /** Far enough outside for a release on the desktop to open a window; any nearer it goes back. */
+  readonly detaches: boolean
+  /** Sent on the first outside frame or when dragged items change; omitted on coordinate-only moves. */
+  readonly items?: readonly WindowDropHighlightItem[] | WindowDropTab
+  /** Sent only alongside `items`. */
+  readonly label?: WindowDropLabel
+}
+
 export type ClaimOptions = {
+  readonly dropPoint?: WindowDropPoint
   readonly cause: ClaimCause
   readonly select?: boolean
+  readonly sourceWindowKey?: string
   readonly bounds?: WindowBoundsRect | null
 }
 
@@ -169,19 +219,51 @@ export type WindowOwnershipListResult = {
   readonly ownerByWorkspace: Readonly<Record<string, string>>
 }
 
-export type WindowMoveDestination = {
-  readonly kind: 'main' | 'project' | 'bot' | 'workspace'
-  readonly windowKey: string
-  readonly label: string
-  readonly action: 'release'
-  readonly releaseWindowKey: string
-}
+export type WindowMoveDestination =
+  | {
+      readonly kind: 'main' | 'project' | 'bot' | 'workspace'
+      readonly windowKey: string
+      readonly label: string
+      /** Names segment before `overflowLabel` so narrow submenus truncate only names, never the count. */
+      readonly namesLabel?: string
+      readonly overflowLabel?: string
+      readonly action: 'release'
+      readonly releaseWindowKey: string
+      readonly disabled?: boolean
+    }
+  | {
+      readonly kind: 'project' | 'bot' | 'workspace'
+      readonly windowKey: string
+      readonly label: string
+      readonly namesLabel?: string
+      readonly overflowLabel?: string
+      readonly action: 'claim'
+      readonly disabled?: boolean
+    }
 
 export type WindowMoveDestinationsResult = {
   readonly currentOwnerWindowKey: string
   readonly canOpenInNewWindow: boolean
   readonly destinations: readonly WindowMoveDestination[]
 }
+
+export type WindowMoveRefusalReason =
+  | 'unsupported_item'
+  | 'unavailable'
+  | 'not_owned_by_source'
+  | 'already_sole_claim'
+  | 'same_window'
+  | 'incompatible_target'
+
+export type WindowMoveAction =
+  | { readonly action: 'claim'; readonly targetWindowKey: string }
+  | {
+      readonly action: 'release'
+      readonly releaseWindowKey: string
+      readonly landingWindowKey: string
+    }
+  | { readonly action: 'new-window' }
+  | { readonly action: 'refuse'; readonly reason: WindowMoveRefusalReason }
 
 /** Cross-window tab overview entry for Cmd+J: a tab of a split workspace drawn by another window. */
 export type OtherWindowTabOverview = {

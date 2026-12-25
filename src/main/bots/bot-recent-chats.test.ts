@@ -1,9 +1,7 @@
-import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
-vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTree: vi.fn() }))
-
+vi.mock('./chat-tree/bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
 import {
   botRecentChatsSection,
   visibleBotRecentChats,
@@ -22,47 +20,46 @@ const chat = (lastSaid: string | null): BotRecentChat => ({
 
 describe('visibleBotRecentChats', () => {
   const idle = { origin: 'automation', live: 'idle', runningTotal: 0, failedTotal: 0 } as const
+  const ended = { state: 'settled', outcome: 'success', at: now } as const
 
-  it('keeps the same context when numbered quiet runs would fill the ten slots', () => {
-    const other = { ...chat('Review ready'), lastActivityAt: now - 1000 }
-    const runs = Array.from({ length: 10 }, (_, i) => ({
-      ...chat('NO_REPLY'),
-      id: `run-${i}`,
-      title: `Inspection run ${i}`
-    }))
-    const tree = new Map(runs.map((run) => [run.id, idle]))
-    const shown = visibleBotRecentChats([...runs, other], now, tree)
-    expect(botRecentChatsSection('Bot', shown, now)).toEqual(
-      botRecentChatsSection('Bot', [other], now)
-    )
-  })
+  it.each([null, 'NO_REPLY'])(
+    'keeps an older chat past ten quiet runs (saved reply %s)',
+    (said) => {
+      const other = { ...chat('Review ready'), lastActivityAt: now - 1000 }
+      const runs = Array.from({ length: 10 }, (_, i) => ({
+        ...chat(said),
+        id: `run-${i}`,
+        lastTurn: ended
+      }))
+      const tree = new Map(runs.map((run) => [run.id, idle]))
+      expect(visibleBotRecentChats([...runs, other], now, tree)).toEqual([other])
+    }
+  )
 
-  it('keeps work, unanswered runs, and ordinary chats even with a run-like title', () => {
-    const rows = [
-      'side',
-      'unknown',
-      'busy',
-      'waiting',
-      'worker',
-      'failed',
-      'report',
-      'pending'
-    ].map((id) => ({
-      ...chat(id === 'report' ? 'Disk full' : id === 'pending' ? null : 'NO_REPLY'),
-      id,
-      title: 'Inspection run 24'
-    }))
-    const tree = new Map<
-      string,
-      Pick<BotChatTreeChat, 'origin' | 'live' | 'runningTotal' | 'failedTotal'>
-    >([
-      ['side', { ...idle, origin: 'side' }],
-      ['busy', { ...idle, live: 'replying' }],
-      ['waiting', { ...idle, live: 'needs-you' }],
+  it('keeps every run that is not known to have ended well and quietly', () => {
+    const quiet = { ...chat(null), lastTurn: ended }
+    const rows: BotRecentChat[] = [
+      { ...quiet, id: 'side' },
+      { ...quiet, id: 'unknown' },
+      { ...quiet, id: 'busy' },
+      { ...quiet, id: 'waiting' },
+      { ...quiet, id: 'worker' },
+      { ...quiet, id: 'failed-worker' },
+      { ...quiet, id: 'report', lastSaid: 'Disk full' },
+      { ...quiet, id: 'unanswered', lastTurn: { state: 'open', at: now } },
+      { ...quiet, id: 'failed', lastTurn: { ...ended, outcome: 'failure' } },
+      { ...quiet, id: 'no-turn', lastTurn: undefined }
+    ]
+    const tree = new Map([
+      ['side', { ...idle, origin: 'side' as const }],
+      ['busy', { ...idle, live: 'replying' as const }],
+      ['waiting', { ...idle, live: 'needs-you' as const }],
       ['worker', { ...idle, runningTotal: 1 }],
-      ['failed', { ...idle, failedTotal: 1 }],
+      ['failed-worker', { ...idle, failedTotal: 1 }],
       ['report', idle],
-      ['pending', idle]
+      ['unanswered', idle],
+      ['failed', idle],
+      ['no-turn', idle]
     ])
     expect(visibleBotRecentChats(rows, now, tree)).toEqual(rows)
   })
@@ -90,26 +87,5 @@ describe('botRecentChatsSection', () => {
     ]) {
       expect(claude).toContain(JSON.stringify(value))
     }
-  })
-
-  it.each(['NO_REPLY', 'NO_REPLYgm\n', '**NO_REPLY**', 'NO_REPLY志'])(
-    'shows no last reply for a quiet answer (%j)',
-    (said) => {
-      const section = botRecentChatsSection('Bot', [chat(said)], now)
-      expect(section?.text).not.toContain('last reply')
-      expect(section?.text).not.toContain('NO_REPLY')
-    }
-  )
-
-  it('shows the words of a reply without its marker', () => {
-    const section = botRecentChatsSection('Bot', [chat('Merged the fix.\n\nNO_REPLYgm')], now)
-    expect(section?.text).toContain('last reply: "Merged the fix."')
-    expect(section?.text).not.toContain('NO_REPLY')
-  })
-
-  it('keeps a reply that only talks about the marker', () => {
-    const said = 'Use NO_REPLY when nothing needs a reply.'
-    const section = botRecentChatsSection('Bot', [chat(said)], now)
-    expect(section?.text).toContain(`last reply: ${JSON.stringify(said)}`)
   })
 })

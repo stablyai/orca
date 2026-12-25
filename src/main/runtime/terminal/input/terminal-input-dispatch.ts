@@ -6,10 +6,10 @@ import type {
   RuntimeTerminalPromptDelivery,
   RuntimeTerminalSend
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { OrcaRuntimeWithRecoverTerminalPane } from '../recovery/recover-terminal-pane'
+import { TerminalPaneRecovery } from '../recovery/terminal-pane-recovery'
+import { OrcaRuntimeWithResolveTerminalPane } from '../recovery/resolve-terminal-pane'
 import { wrapTerminalBracketedPasteText } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
-import { PROVEN_ABSENT_LEAF_PTY_TTL_MS } from './proven-absent-leaf-pty'
-import { pruneExpiredProvenAbsentLeafPtyVerdicts } from './proven-absent-leaf-pty-verdicts'
+import { LeafPtyAbsence } from './leaf-pty-absence'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type { TerminalHandleRecord } from '../identity/terminal-handle-records'
 import {
@@ -21,24 +21,18 @@ import {
   buildAgentPromptPasteBytes
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { isShellInFront } from './terminal-command-paint-record'
+import type { AgentPromptWritability } from './agent-prompt-writability'
+import type { AgentPromptSubmissions } from './agent-prompt-submissions'
+import { TerminalResumeScopes } from './terminal-resume-scopes'
+import { PluginHookedTerminalInput } from './terminal-plugin-hooked-input'
+import type { ResumeCommandScope } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { createTerminalWriteGuards } from './terminal-input-admission'
 
-export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntimeWithRecoverTerminalPane {
-  protected abstract writeTerminalAction(
-    ptyId: string,
-    action: { text?: string; enter?: boolean; interrupt?: boolean },
-    payload: string,
-    options: RuntimeTerminalWriteOptions
-  ): Promise<WriteSettlement | undefined>
+export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntimeWithResolveTerminalPane {
   protected abstract getLiveLeafForHandle(handle: string): {
     record: TerminalHandleRecord
     leaf: RuntimeLeafRecord
   }
-  protected abstract serializeAgentPromptSubmission<T>(
-    ptyId: string,
-    generation: number,
-    submit: () => Promise<T>
-  ): Promise<T>
-  protected abstract assertAgentPromptGeneration(ptyId: string, expected: number): void
   protected abstract writeTerminalAgentPrompt(
     handle: string,
     ptyId: string,
@@ -46,86 +40,24 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
   ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }>
-  /** The opt-in path (`onPermission: 'wait'`, `expectedBinding`), pinned to `ptyId`. */
-  protected abstract submitTerminalAgentPrompt(
-    handle: string,
-    ptyId: string,
-    prompt: string,
-    payload: string,
-    options: RuntimeAgentPromptWriteOptions
-  ): Promise<RuntimeTerminalSend>
 
-  private lastProvenAbsentLeafPtyVerdictPruneAt: number | undefined
+  protected abstract readonly agentPromptWritability: AgentPromptWritability
+  protected abstract readonly agentPromptSubmissions: AgentPromptSubmissions
 
-  private pruneExpiredLeafPtyVerdicts(now: number): void {
-    const lastPruneAt = this.lastProvenAbsentLeafPtyVerdictPruneAt
-    // Per-key expiry stays exact; throttle whole-cache scans on the keystroke path.
-    if (
-      lastPruneAt !== undefined &&
-      now >= lastPruneAt &&
-      now - lastPruneAt < PROVEN_ABSENT_LEAF_PTY_TTL_MS
-    ) {
-      return
-    }
-    this.lastProvenAbsentLeafPtyVerdictPruneAt = now
-    pruneExpiredProvenAbsentLeafPtyVerdicts(
-      this.provenAbsentLeafPtyVerdicts,
-      now,
-      PROVEN_ABSENT_LEAF_PTY_TTL_MS
-    )
-  }
+  protected readonly leafPtyAbsence = new LeafPtyAbsence(() => this.ptyController)
 
-  protected controllerKnowsPtyIsLive(ptyId: string): boolean {
-    try {
-      return this.ptyController?.hasPty?.(ptyId) === true
-    } catch {
-      // Why: liveness lookup failures are doubt; doubt never gates a write.
-      return false
-    }
-  }
-
-  /** True only on controller-proven absence; live, unknown, and probe errors all answer false. */
-  protected isLeafPtyProvenAbsent(ptyId: string): Promise<boolean> {
-    this.pruneExpiredLeafPtyVerdicts(Date.now())
-    // Controller hasPty supersedes cached absence; graph-mirrored records can describe a prior process under the same id.
-    if (this.controllerKnowsPtyIsLive(ptyId)) {
-      this.provenAbsentLeafPtyVerdicts.delete(ptyId)
-      return Promise.resolve(false)
-    }
-    const verdictAt = this.provenAbsentLeafPtyVerdicts.get(ptyId)
-    if (verdictAt !== undefined) {
-      if (Date.now() - verdictAt < PROVEN_ABSENT_LEAF_PTY_TTL_MS) {
-        return Promise.resolve(true)
-      }
-      this.provenAbsentLeafPtyVerdicts.delete(ptyId)
-    }
-    const probeLiveness = this.ptyController?.probePtyLiveness?.bind(this.ptyController)
-    if (!probeLiveness) {
-      return Promise.resolve(false)
-    }
-    const inFlight = this.leafPtyAbsenceProbes.get(ptyId)
-    if (inFlight) {
-      return inFlight
-    }
-    const probe = (async () => {
-      try {
-        if ((await probeLiveness(ptyId)) !== false) {
-          return false
-        }
-        const now = Date.now()
-        this.pruneExpiredLeafPtyVerdicts(now)
-        this.provenAbsentLeafPtyVerdicts.set(ptyId, now)
-        return true
-      } catch {
-        // Why: a failed probe is unknown, and unknown never rejects a write.
-        return false
-      } finally {
-        this.leafPtyAbsenceProbes.delete(ptyId)
-      }
-    })()
-    this.leafPtyAbsenceProbes.set(ptyId, probe)
-    return probe
-  }
+  readonly terminalPaneRecovery = new TerminalPaneRecovery({
+    getPaneKeyForHandle: (handle) => this.getPaneKeyForTerminalHandle(handle),
+    getHandleRecord: (handle) => this.handles.get(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWorktreeIdForHandle: (handle) => this.getTerminalWorktreeIdForHandle(handle),
+    getPtyForPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    resolvePane: (paneKey, worktreeId) => this.resolveTerminalPane(paneKey, worktreeId),
+    getRecentExpiredSshLease: (worktreeId, tabId, leafId, ptyId) =>
+      this.expiredSshPaneLeases.find(worktreeId, tabId, leafId, ptyId),
+    getPtyLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
+    createTerminal: (selector, options) => this.createTerminal(selector, options)
+  })
 
   /** The PTY a handle names right now, read without resolving or refusing the handle. */
   private handlePtyId(handle: string): string | undefined {
@@ -134,7 +66,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     )
   }
 
-  /** sendTerminal once plugin hooks decided (terminal-plugin-hooked-input.ts). */
+  /** sendTerminal once plugin hooks decided. */
   protected async sendTerminalAfterPluginHooks(
     handle: string,
     action: { text?: string; enter?: boolean; interrupt?: boolean },
@@ -143,17 +75,17 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     // An idle agent ignores a bare interrupt; a slept one is not woken for it, nor for a terminal's
     // query reply, which answers the stopped process and is refused as on a disconnected pane.
     const queryReply = options.inputKind === 'query-reply'
-    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgentHandle(handle)) {
+    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgents.find(handle)) {
       return { handle, accepted: !queryReply, bytesWritten: 0 }
     }
     // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).
-    const starting = this.startRestoredHandlePane(handle, { signal: options.signal })
+    const starting = this.restoredHandlePanes.start(handle, { signal: options.signal })
     if (starting) {
       const target = await starting
       return { ...(await this.sendTerminalAfterPluginHooks(target, action, options)), handle }
     }
     // Before resolving the target: a terminal closed or replaced during the wait is then refused, not written.
-    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), options)
+    await this.endpointReattachWait.wait(this.handlePtyId(handle), options)
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
@@ -194,7 +126,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     }
     await assertTerminalInputWithinLimitWithYield(action.text)
     // Graph writability can be stale and unknown-id writes no-op; refuse only controller-proven absence, permitting unknown restored-daemon liveness.
-    if (await this.isLeafPtyProvenAbsent(leaf.ptyId)) {
+    if (await this.leafPtyAbsence.isProvenAbsent(leaf.ptyId)) {
       throw new Error('terminal_not_writable')
     }
     if (!(await this.launchComposerAdmitsSubmit(leaf.ptyId, action, options))) {
@@ -222,12 +154,12 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     if (!(options.waitForLaunchComposer && action.enter)) {
       return true
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const generation = this.ptyGenerations.of(ptyId)
     return (
       // No pending watch: not a fresh launch, or its watch already settled.
       ((await this.launchComposerReadyByPtyId.get(ptyId)) ?? true) &&
       // A held send must not land in a replacement process or outlive its cancelled request.
-      this.getPtyLifecycleGeneration(ptyId) === generation &&
+      this.ptyGenerations.of(ptyId) === generation &&
       options.signal?.aborted !== true
     )
   }
@@ -255,76 +187,137 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       )
     }
     // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).
-    const starting = this.startRestoredHandlePane(handle, {
-      signal: agentPromptObservationSignal(options)
-    })
+    const signal = agentPromptObservationSignal(options)
+    const starting = this.restoredHandlePanes.start(handle, { signal })
     if (starting) {
       const target = await starting
       return { ...(await this.sendAgentPromptAfterPluginHooks(target, prompt, options)), handle }
     }
-    await this.waitForPtyEndpointReattach(this.handlePtyId(handle), {
-      signal: agentPromptObservationSignal(options)
-    })
+    await this.endpointReattachWait.wait(this.handlePtyId(handle), { signal })
     const pty = this.getLivePtyForHandle(handle)
+    let ptyId: string
     if (pty) {
       if (!pty.pty.connected) {
         throw new Error('terminal_not_writable')
       }
-      const payload = payloadFor(pty.pty.ptyId)
-      await assertTerminalInputWithinLimitWithYield(payload)
-      // Only opted-in calls take the extra layer, so every default caller's timing is untouched.
-      if (agentPromptWriteOptsIn(options)) {
-        return await this.submitTerminalAgentPrompt(handle, pty.pty.ptyId, prompt, payload, options)
+      ptyId = pty.pty.ptyId
+    } else {
+      const { leaf } = this.getLiveLeafForHandle(handle)
+      if (!leaf.writable || !leaf.ptyId) {
+        throw new Error('terminal_not_writable')
       }
-      const generation = this.getPtyLifecycleGeneration(pty.pty.ptyId)
-      const delivery = await this.serializeAgentPromptSubmission(
-        pty.pty.ptyId,
-        generation,
-        async () => {
-          this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
-          this.assertAgentPromptGeneration(pty.pty.ptyId, generation)
-          return await this.writeTerminalAgentPrompt(handle, pty.pty.ptyId, generation, payload, {
-            ...options,
-            promptForSchedule: prompt
-          })
-        }
-      )
-      return {
-        handle,
-        accepted: true,
-        bytesWritten: delivery.bytesWritten,
-        ...(delivery.prompt ? { prompt: delivery.prompt } : {})
-      }
+      ptyId = leaf.ptyId
     }
-
-    const { leaf } = this.getLiveLeafForHandle(handle)
-    if (!leaf.writable || !leaf.ptyId) {
-      throw new Error('terminal_not_writable')
-    }
-    const payload = payloadFor(leaf.ptyId)
+    const payload = payloadFor(ptyId)
     await assertTerminalInputWithinLimitWithYield(payload)
     // Use the same absence gate as sendTerminal; unknown liveness still permits the prompt.
-    if (await this.isLeafPtyProvenAbsent(leaf.ptyId)) {
+    if (!pty && (await this.leafPtyAbsence.isProvenAbsent(ptyId))) {
       throw new Error('terminal_not_writable')
     }
     if (agentPromptWriteOptsIn(options)) {
-      return await this.submitTerminalAgentPrompt(handle, leaf.ptyId, prompt, payload, options)
+      return await this.agentPromptSubmissions.submit(handle, ptyId, prompt, payload, options)
     }
-    const generation = this.getPtyLifecycleGeneration(leaf.ptyId)
-    const delivery = await this.serializeAgentPromptSubmission(leaf.ptyId, generation, async () => {
-      this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId!)
-      this.assertAgentPromptGeneration(leaf.ptyId!, generation)
-      return await this.writeTerminalAgentPrompt(handle, leaf.ptyId!, generation, payload, {
-        ...options,
-        promptForSchedule: prompt
-      })
-    })
+    const generation = this.ptyGenerations.of(ptyId)
+    const delivery = await this.agentPromptSubmissions.serialize(
+      ptyId,
+      generation,
+      signal,
+      async () => {
+        this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+        this.agentPromptWritability.assertGeneration(ptyId, generation)
+        return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
+          ...options,
+          promptForSchedule: prompt
+        })
+      }
+    )
     return {
       handle,
       accepted: true,
       bytesWritten: delivery.bytesWritten,
       ...(delivery.prompt ? { prompt: delivery.prompt } : {})
     }
+  }
+
+  protected readonly terminalResumeScopes = new TerminalResumeScopes({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId),
+    getPtyId: (handle) => this.handlePtyId(handle),
+    ensureStructuredSessionHost: () => this.ensureStructuredAgentSessionHost()
+  })
+
+  private readonly pluginHookedInput = new PluginHookedTerminalInput(
+    {
+      getPty: (ptyId) => this.ptysById.get(ptyId),
+      getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
+      getPtyId: (handle) => this.handlePtyId(handle),
+      issueHandle: (pty) => this.issuePtyHandle(pty),
+      send: (handle, action, options) => this.sendTerminalAfterPluginHooks(handle, action, options),
+      sendAgentPrompt: (handle, prompt, options) =>
+        this.sendAgentPromptAfterPluginHooks(handle, prompt, options)
+    },
+    this.terminalResumeScopes
+  )
+
+  sendTerminal(
+    ...args: Parameters<PluginHookedTerminalInput['send']>
+  ): Promise<RuntimeTerminalSend> {
+    return this.pluginHookedInput.send(...args)
+  }
+
+  sendTerminalAgentPrompt(
+    ...args: Parameters<PluginHookedTerminalInput['sendAgentPrompt']>
+  ): Promise<RuntimeTerminalSend> {
+    return this.pluginHookedInput.sendAgentPrompt(...args)
+  }
+
+  evaluateLaunchDraftPluginHook(
+    ...args: Parameters<PluginHookedTerminalInput['evaluateLaunchDraft']>
+  ): ReturnType<PluginHookedTerminalInput['evaluateLaunchDraft']> {
+    return this.pluginHookedInput.evaluateLaunchDraft(...args)
+  }
+
+  resolveTerminalResumeScopeForHandle(handle: string): ResumeCommandScope | undefined {
+    return this.terminalResumeScopes.forHandle(handle)
+  }
+
+  resolveTerminalResumeScopeByPtyId(
+    ptyId: string,
+    trustedCwd?: string | null
+  ): ResumeCommandScope | undefined {
+    return this.terminalResumeScopes.byPtyId(ptyId, trustedCwd)
+  }
+
+  private writeTerminalAction(
+    ptyId: string,
+    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    payload: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    return this.terminalWriter.writeAction(
+      ptyId,
+      action,
+      payload,
+      this.withInputGuards(options, payload)
+    )
+  }
+
+  protected writeTerminalInputChunks(
+    ptyId: string,
+    text: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    return this.terminalWriter.writeChunks(ptyId, text, this.withInputGuards(options, text))
+  }
+
+  private withInputGuards(options: RuntimeTerminalWriteOptions, payload: string) {
+    return createTerminalWriteGuards(
+      this,
+      options,
+      (id) => this.ptyController?.prepareInput?.(id),
+      (id) => this.ptyGenerations.of(id),
+      payload
+    )
   }
 }
 

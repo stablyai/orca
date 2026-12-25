@@ -1,6 +1,7 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { Translate } from '@/i18n/use-translate'
+import { getSettingsPageDefinition } from '../navigation/settings-pages'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -158,8 +159,8 @@ const LazyRemoteSecurityGroup = lazyWithPreload(() =>
         <>
           {m.renderServersSettingsSection(context, t)}
           {m.renderSshSettingsSection(context, t)}
-          {m.renderDeveloperPermissionsSettingsSection(context, t)}
           {m.renderPrivacySettingsSection(context, t)}
+          {m.renderDeveloperPermissionsSettingsSection(context, t)}
         </>
       )
     }
@@ -172,8 +173,8 @@ const LazyAdvancedGroup = lazyWithPreload(() =>
       return (
         <>
           {m.renderAdvancedSettingsSection(context, t)}
-          {m.renderDevSettingsSection(context, t)}
           {m.renderExperimentalSettingsSection(context, t)}
+          {m.renderDevSettingsSection(context, t)}
           {m.renderPluginsSettingsSection(context)}
         </>
       )
@@ -196,18 +197,6 @@ const LazyBotsGroup = lazyWithPreload(() =>
     }
   }))
 )
-
-const GROUP_ORDER: readonly SettingsSectionGroupId[] = [
-  'capability',
-  'setup-workflow',
-  'bots',
-  'git-task',
-  'interface-primary',
-  'interface-secondary',
-  'remote-security',
-  'advanced',
-  'project'
-]
 
 const GROUP_COMPONENTS: Record<SettingsSectionGroupId, typeof LazyCapabilityGroup> = {
   capability: LazyCapabilityGroup,
@@ -259,11 +248,16 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
 
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
   const { model } = context
-  const activeGroup = resolveSettingsSectionGroup(model.activeSectionId)
-  const [mountedGroups, setMountedGroups] = useState<readonly SettingsSectionGroupId[]>(() => [
-    activeGroup
-  ])
-  const requiredGroups: SettingsSectionGroupId[] = [activeGroup]
+  const { activeSectionId } = model
+  useEffect(() => {
+    getSettingsPageDefinition(activeSectionId)?.nested?.forEach(preloadSettingsSectionGroup)
+  }, [activeSectionId])
+  const activeGroups = [
+    ...new Set(context.navigation.activePageSectionIds.map(resolveSettingsSectionGroup))
+  ]
+  const [mountedGroups, setMountedGroups] =
+    useState<readonly SettingsSectionGroupId[]>(activeGroups)
+  const requiredGroups: SettingsSectionGroupId[] = [...activeGroups]
   // Preserve forceVisible dirty-prompt sections so unsaved changes remain reachable across navigation.
   if (model.hasUnsavedCommitPromptChanges || model.hasUnsavedBranchPromptChanges) {
     requiredGroups.push('git-task')
@@ -273,15 +267,9 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
   }
   // Latch visited groups for the Settings session so panes like Plugins retain in-flight/detail state across switches.
   if (requiredGroups.some((groupId) => !mountedGroups.includes(groupId))) {
-    const next = new Set(mountedGroups)
-    for (const groupId of requiredGroups) {
-      next.add(groupId)
-    }
-    setMountedGroups(GROUP_ORDER.filter((groupId) => next.has(groupId)))
+    setMountedGroups([...new Set([...mountedGroups, ...requiredGroups])])
   }
-  const groupsToRender = GROUP_ORDER.filter(
-    (groupId) => mountedGroups.includes(groupId) || requiredGroups.includes(groupId)
-  )
+  const groupsToRender = [...new Set([...requiredGroups, ...mountedGroups])]
   return (
     <Suspense
       fallback={

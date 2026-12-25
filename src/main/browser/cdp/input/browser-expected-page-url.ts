@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   BROWSER_EXPECTED_URL_MISMATCH_CODE,
   clipUrlForMismatch,
@@ -10,6 +9,7 @@ import {
 import { BrowserError } from '../../browser-error'
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { comparableKagiSessionUrl } from '../../../../shared/browser/navigation/kagi-session-url-comparison'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function redactBrowserExpectedUrlMismatch(
   mismatch: BrowserExpectedUrlMismatch
@@ -78,7 +78,7 @@ export class ExpectedPageUrlGuard {
 
   /** Names the URL the last check saw; the action itself may have navigated since. */
   withReceipt<T>(result: T): T {
-    return isRecord(result)
+    return isPlainRecord(result)
       ? {
           ...result,
           browserPageId: this.browserPageId,
@@ -95,7 +95,7 @@ const stepCheck = new AsyncLocalStorage<() => void>()
 
 /** Lets the command below an RPC handler see the URL its caller expects. */
 export function runWithRequestedPageUrl<T>(params: unknown, run: () => T): T {
-  return isRecord(params) && typeof params.expectUrl === 'string'
+  return isPlainRecord(params) && typeof params.expectUrl === 'string'
     ? requestedPageUrl.run(params.expectUrl, run)
     : run()
 }

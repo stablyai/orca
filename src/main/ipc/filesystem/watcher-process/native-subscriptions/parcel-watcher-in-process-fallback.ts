@@ -1,15 +1,16 @@
 import type * as ParcelWatcher from '@parcel/watcher'
+import { withDefaultParcelWatcherBackend } from './parcel-watcher-backend'
 import {
   createWatcherProcessEventDeliveryQueue,
   isParcelWatcherRescanRequiredError
 } from '../event-delivery/parcel-watcher-event-delivery'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription
-} from '../parcel-watcher-process-subscription'
-import type { WatcherProcessSubscribeOptions } from '../parcel-watcher-process-protocol'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
+import type { WatcherProcessSubscribeOptions } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 
 // Kept local so the unpacked watcher child does not share `@parcel/watcher` via node-worker-zodfree.
 async function loadInProcessParcelWatcher(): Promise<typeof ParcelWatcher> {
@@ -109,7 +110,7 @@ export async function subscribeWithInProcessWatcher(
       }
       eventDelivery.enqueue(events)
     },
-    opts as ParcelWatcher.Options
+    withDefaultParcelWatcherBackend(opts as ParcelWatcher.Options)
   )
   let subscription: ParcelWatcher.AsyncSubscription
   try {

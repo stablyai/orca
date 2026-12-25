@@ -8,7 +8,7 @@ import {
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../../../shared/bots/bot-share-phone'
+} from '../../../../../shared/bots/sharing/bot-share-phone'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { BotSharePhoneCredential } from '../../../../bots/team-share/bot-share-phone-credentials'
 import { bindBotShareDevice, inviteBotShareDevice, type BotShareOfferDeps } from './bot-share-offer'
@@ -27,7 +27,11 @@ export async function provisionBotSharePhone(
 ): Promise<BotShareProvisionedPhone> {
   // Only a teammate's own computer, while its share stands: never a phone asking for another phone.
   const parent = deps.store.lookupDeviceKey(parentDeviceId)
-  if (parent.kind !== 'found' || parent.device.parentDeviceId !== undefined) {
+  if (
+    parent.kind !== 'found' ||
+    parent.device.parentDeviceId !== undefined ||
+    parent.device.accountPhone
+  ) {
     throw new Error('share_phone_refused')
   }
   const { botId, accountId } = parent.device

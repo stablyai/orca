@@ -1,5 +1,6 @@
-import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
+import { isPlainRecord } from '../validation/plain-record'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
 const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
@@ -16,6 +17,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     Grep: ['pattern'],
     WebFetch: ['url'],
     WebSearch: ['query'],
+    // Claude Code (Agent, formerly Task) and Qwen Code (agent) name the subagent's job in a 3-5 word description.
+    Agent: ['description'],
+    Task: ['description'],
+    agent: ['description'],
     FetchUrl: ['url'],
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
@@ -31,6 +36,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     search_file_content: ['pattern'],
     web_fetch: ['url'],
     google_web_search: ['query'],
+    list_directory: ['path'],
     exec_command: ['cmd', 'command'],
     shell_command: ['cmd', 'command'],
     run_terminal_cmd: ['command'],
@@ -45,6 +51,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     ask_user: ['question', 'prompt', 'message'],
     AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
     ask_user_question: ['questions', 'question', 'prompt', 'message'],
+    request_user_input: ['questions'],
     bash: ['command'],
     powershell: ['command'],
     create: ['path', 'file_path'],
@@ -53,6 +60,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     edit: ['path', 'file_path'],
     view: ['path', 'file_path'],
     grep: ['pattern'],
+    rg: ['pattern'],
+    str_replace_editor: ['path', 'file_path'],
     web_search: ['query'],
     fetch_content: ['url'],
     terminal: ['command'],
@@ -63,6 +72,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     browser_type: ['text', 'target', 'selector'],
     session_search: ['query'],
     skill_manage: ['action', 'name', 'file_path'],
+    // Claude Code's Skill and Qwen Code's skill send `skill`; Gemini's activate_skill sends `name`.
+    Skill: ['skill'],
+    skill: ['skill'],
+    activate_skill: ['name'],
     delegate_task: ['task', 'prompt', 'description'],
     view_file: ['AbsolutePath', 'path', 'file_path'],
     replace_file_content: ['TargetFile', 'path', 'file_path'],
@@ -107,14 +120,14 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Prompt'
 ] as const
 
-/** Claude AskUserQuestion and Grok ask_user_question send `questions: [{ question }]`, not a string. */
+/** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
 function readQuestionsPreview(value: unknown): string | undefined {
   if (!Array.isArray(value)) {
     return undefined
   }
   const questions: string[] = []
   for (const item of value) {
-    const question = isRecord(item) ? item.question : undefined
+    const question = isPlainRecord(item) ? item.question : undefined
     if (typeof question === 'string' && question.trim().length > 0) {
       questions.push(question.trim())
     }
@@ -150,7 +163,10 @@ export function deriveToolInputPreview(
       return questions
     }
   }
-  return undefined
+  // Codex apply_patch hooks send the whole patch envelope as `command`.
+  return toolName === 'apply_patch' && typeof record.command === 'string'
+    ? (beginPatchFirstPath(record.command) ?? undefined)
+    : undefined
 }
 
 export function deriveFallbackToolInputPreview(toolInput: unknown): string | undefined {

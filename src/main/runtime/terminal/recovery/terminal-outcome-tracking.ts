@@ -1,9 +1,92 @@
+import type {
+  AutomaticSwitchTerminalAdapter,
+  AutomaticSwitchTerminalPane
+} from '../../../providers/accounts/automatic-switch-adapter'
+import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  isTerminalPaneAccountsWarm,
+  warmTerminalPaneAccounts
+} from '../identity/terminal-pane-account-registry'
+import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
-type OutcomeByPane = Map<
-  string,
-  { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
->
+export type TerminalOutcomeEntry = {
+  // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
+  dispatchId?: string | null
+  onward?: ActiveTerminalOnward | null
+  stateStartedAt: number
+  turnEndedAt: number
+  promise: Promise<TerminalLimitSwitchOutcome>
+  superseded?: true
+  unhydrated?: true
+  resolvedAccount?: true
+}
+
+type OutcomeByPane = Map<string, TerminalOutcomeEntry>
+
+export const terminalRowTurnEndedAt = (row: {
+  stateStartedAt: number
+  mainAgent?: { stateStartedAt?: number }
+}): number => row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+
+export const isTerminalOutcomeHandled = (
+  entry: TerminalOutcomeEntry | undefined,
+  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
+): boolean => {
+  if (!entry || !row) {
+    return false
+  }
+  const same =
+    entry.stateStartedAt === row.stateStartedAt ||
+    (Boolean(entry.resolvedAccount || entry.unhydrated || entry.superseded) &&
+      entry.turnEndedAt === terminalRowTurnEndedAt(row))
+  if (same && entry.stateStartedAt !== row.stateStartedAt) {
+    entry.stateStartedAt = row.stateStartedAt
+  }
+  return same && !entry.unhydrated
+}
+
+export const canRetryTerminalWarm = (
+  current: TerminalOutcomeEntry | undefined,
+  retry: TerminalOutcomeEntry,
+  row: { stateStartedAt: number } | null,
+  phase: AgentPhase
+): boolean =>
+  current === retry &&
+  retry.unhydrated === true &&
+  !retry.superseded &&
+  row?.stateStartedAt === retry.stateStartedAt &&
+  (phase === 'rest' || phase === 'done')
+
+export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
+  kind: 'seeded' as const,
+  paneKey,
+  workspace: { worktreeId: '', sshHostId: null },
+  phase,
+  at
+})
+
+/** The switch itself sent the limited work on under another account. */
+export const isLimitSwitchContinued = (outcome: TerminalLimitSwitchOutcome): boolean =>
+  outcome.outcome === 'moved' && outcome.continued
+
+export function awaitTerminalOutcome(
+  entry: TerminalOutcomeEntry | undefined,
+  stateStartedAt: number
+): Promise<TerminalLimitSwitchOutcome> | null {
+  return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
+    ? entry.promise.then((outcome) => {
+        // The continuation's own turn can show in the title before its status row and look like a new one.
+        if (entry.superseded && !isLimitSwitchContinued(outcome)) {
+          return { outcome: 'superseded' }
+        }
+        return entry.unhydrated && entry.dispatchId && outcome.outcome === 'unmoved'
+          ? { ...outcome, mayContinue: true }
+          : outcome
+      })
+    : null
+}
 
 export function settleTerminalOutcomeKey(
   outcomeByPane: OutcomeByPane,
@@ -28,22 +111,59 @@ export function trackTerminalOutcome(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  row: { stateStartedAt: number },
-  handled: Promise<TerminalLimitSwitchOutcome>,
+  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
+  run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {
-  const promise: Promise<TerminalLimitSwitchOutcome> = handled
-    .catch((error: unknown) => {
-      console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
-      return { outcome: 'unmoved' as const }
+  let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
+  const entry: TerminalOutcomeEntry = {
+    stateStartedAt: row.stateStartedAt,
+    turnEndedAt: terminalRowTurnEndedAt(row),
+    promise: new Promise<TerminalLimitSwitchOutcome>((resolve) => {
+      bind = resolve
     })
-    .finally(() => {
-      if (register) {
-        settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, promise)
-      }
-    })
+  }
   if (register) {
     settledOutcomeKeys.delete(paneKey)
-    outcomeByPane.set(paneKey, { stateStartedAt: row.stateStartedAt, promise })
+    outcomeByPane.set(paneKey, entry)
   }
+  bind(
+    run(entry)
+      .catch((error: unknown) => {
+        console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
+        return { outcome: 'unmoved' as const }
+      })
+      .finally(() => {
+        if (register) {
+          settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, entry.promise)
+        }
+      })
+  )
+}
+
+export async function findTerminalLimitPane(
+  terminal: AutomaticSwitchTerminalAdapter,
+  paneKey: string,
+  isRestored: boolean,
+  deadline: number,
+  now: () => number
+): Promise<
+  | { timedOut: true; warm?: Promise<boolean> }
+  | { timedOut: false; warmReady: boolean; pane: AutomaticSwitchTerminalPane | null }
+> {
+  const warm =
+    terminal.warm?.() ??
+    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : undefined)
+  const warmed = warm ? await awaitWithinDeadline(warm, deadline, now) : null
+  if (warmed && !warmed.ok) {
+    return { timedOut: true, warm }
+  }
+  const warmReady = warmed?.value ?? true
+  if (terminal.paneForKey) {
+    return { timedOut: false, warmReady, pane: terminal.paneForKey(paneKey) }
+  }
+  const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
+  return listed.ok
+    ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
+    : { timedOut: true }
 }

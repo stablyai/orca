@@ -1,7 +1,7 @@
 // What the item view does to its comment box from outside it: focus it, type or put words in it, or
 // put a held answer back in it with its images and skills.
 import { useImperativeHandle, useLayoutEffect, type Ref, type RefObject } from 'react'
-import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'
 import type { NativeChatComposerInput } from '../../native-chat/composer/editor/native-chat-composer-input'
 import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
 import { insertNativeChatComposerDraftText } from '../../native-chat/drafts/native-chat-composer-draft-insertion'
@@ -61,21 +61,25 @@ export function useBotItemCommentBoxHandle(
     if (!element) {
       return
     }
-    return registerDictationComposerTarget(element, (text) => {
-      const focused = element.ownerDocument.activeElement
-      const focusedElsewhere =
-        !!focused && focused !== element.ownerDocument.body && !element.contains(focused)
-      if (
-        element.isConnected &&
-        !focusedElsewhere &&
-        !isComposing() &&
-        composer.current?.insertTypedText(text, { dictated: true })
-      ) {
+    return registerDictationComposerTarget(
+      element,
+      (text) => {
+        const focused = element.ownerDocument.activeElement
+        const focusedElsewhere =
+          !!focused && focused !== element.ownerDocument.body && !element.contains(focused)
+        if (
+          element.isConnected &&
+          !focusedElsewhere &&
+          !isComposing() &&
+          composer.current?.insertTypedText(text, { dictated: true })
+        ) {
+          return true
+        }
+        insertNativeChatComposerDraftText(scopeKey, text, { draftOnly: true, dictated: true })
         return true
-      }
-      insertNativeChatComposerDraftText(scopeKey, text, { draftOnly: true, dictated: true })
-      return true
-    })
+      },
+      scopeKey
+    )
   }, [box, composer, isComposing, scopeKey])
   const caretToEnd = (): void => {
     const node = input()

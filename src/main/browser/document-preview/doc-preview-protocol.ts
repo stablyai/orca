@@ -1,31 +1,12 @@
-import { protocol, session } from 'electron'
+import { session } from 'electron'
 import {
   DOC_PREVIEW_PARTITION,
   DOC_PREVIEW_SCHEME,
   parseDocPreviewUrl
 } from '../../../shared/document-preview/doc-preview-scheme'
-import { installBrowserSessionPartitionPolicies } from '../sessions/partition-policies/browser-session-partition-policies'
+import { installBrowserSessionPartitionPoliciesSync } from '../sessions/partition-policies/browser-session-partition-policies'
 import { holdBrowserSessionWebRequest } from '../sessions/requests/browser-session-web-request-owner'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
-
-/** Register before Electron readiness freezes scheme privileges. */
-export function registerDocPreviewSchemePrivileges(
-  additionalSchemes: Electron.CustomScheme[] = []
-): void {
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: DOC_PREVIEW_SCHEME,
-      privileges: {
-        standard: true,
-        secure: true,
-        supportFetchAPI: true,
-        corsEnabled: true,
-        stream: true
-      }
-    },
-    ...additionalSchemes
-  ])
-}
 
 let docPreviewSession: Electron.Session | null = null
 
@@ -85,12 +66,7 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     ])
   const grant = getDocPreviewGrant(target.grantId)
   if (!grant) {
-    // Keep missing and revoked grants indistinguishable; tell the shell to replace the error body.
-    publishDocPreviewFailure({
-      grantId: target.grantId,
-      relativePath: target.relativePath,
-      reason: 'unreadable'
-    })
+    // Keep missing and revoked grants indistinguishable; neither has a live preview to notify.
     return notFound('Not found')
   }
   const relativePath = target.relativePath || grant.entryRelativePath
@@ -127,6 +103,18 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
       headers: { ...headers, 'Content-Length': String(outcome.html.size) }
     })
   }
+  if (relativePath === grant.entryRelativePath && outcome.contentType.startsWith('text/html')) {
+    const { nativeChatVisualPreviewResponse } = await import('./doc-preview-visual')
+    const visual = await nativeChatVisualPreviewResponse(
+      grant,
+      outcome.bytes,
+      request.signal,
+      headers
+    )
+    if (visual) {
+      return visual
+    }
+  }
   const bytes = outcome.bytes
   const body =
     bytes.buffer instanceof ArrayBuffer
@@ -144,18 +132,28 @@ export function isAllowedDocPreviewRequestUrl(url: string): boolean {
   )
 }
 
+let docPreviewNetworkBlockedSession: Electron.Session | null = null
+let docPreviewProtocolInstalled = false
+
 export function installDocPreviewProtocolHandler(): void {
   const previewSession = getDocPreviewSession()
-  if (previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)) {
+  if (
+    docPreviewProtocolInstalled &&
+    docPreviewNetworkBlockedSession === previewSession &&
+    previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)
+  ) {
     return
   }
   // Block network requests beyond CSP.
   // Why first: if the block can't be held, previews never get their scheme and stay closed.
-  holdBrowserSessionWebRequest(previewSession, 'onBeforeRequest', (details, callback) => {
-    callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })
-  })
-  previewSession.protocol.handle(DOC_PREVIEW_SCHEME, handleDocPreviewRequest)
-  installBrowserSessionPartitionPolicies(
+  if (docPreviewNetworkBlockedSession !== previewSession) {
+    holdBrowserSessionWebRequest(previewSession, 'onBeforeRequest', (details, callback) => {
+      callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })
+    })
+    docPreviewNetworkBlockedSession = previewSession
+  }
+  // Install deny-all permissions/downloads synchronously before exposing the scheme handler.
+  installBrowserSessionPartitionPoliciesSync(
     {
       id: DOC_PREVIEW_PARTITION,
       scope: 'isolated',
@@ -165,6 +163,14 @@ export function installDocPreviewProtocolHandler(): void {
     },
     // Previews have no browsing-page download flow or ambient device permissions. The block above
     // already cancels all network, and the certificate guard would replace it as onBeforeRequest.
-    { downloads: 'deny', permissions: 'deny', certificateRequestGuard: false }
+    {
+      downloads: 'deny',
+      permissions: 'deny',
+      certificateRequestGuard: false
+    }
   )
+  if (!previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)) {
+    previewSession.protocol.handle(DOC_PREVIEW_SCHEME, handleDocPreviewRequest)
+  }
+  docPreviewProtocolInstalled = true
 }

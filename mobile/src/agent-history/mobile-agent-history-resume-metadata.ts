@@ -26,7 +26,11 @@ export async function loadMobileResumeMetadata(client: RpcClient): Promise<
   // Fetch repo-enriching metadata only on resume intent; RESUME_RPC_TIMEOUT_MS prevents dropped sockets parking spinner on multi-minute reconnect waiter.
   const [repoReply, folderWorkspaceReply, projectGroupReply, settingsReply, worktreeReply] =
     await Promise.all([
-      resumeRepoListRead.request(client, undefined, { timeoutMs: RESUME_RPC_TIMEOUT_MS }),
+      resumeRepoListRead.request(
+        client,
+        { deferInlineIcons: true },
+        { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+      ),
       resumeFolderWorkspaceListRead
         .request(client, undefined, { timeoutMs: RESUME_RPC_TIMEOUT_MS })
         .catch(() => null),
