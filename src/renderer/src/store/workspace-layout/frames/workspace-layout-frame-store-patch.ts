@@ -39,6 +39,7 @@ import {
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
 import {
   advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntities,
   shownEditorEntityOutside,
   shownOutside
 } from './frame-records-shown-outside'
@@ -94,7 +95,9 @@ export function buildLayoutFrameStorePatch(
     value: (key: string) => V | undefined
   ): void => {
     const rows = keyedDraft(draft)
-    keys.forEach((key) => rows.set(key, value(key)))
+    for (const key of keys) {
+      rows.set(key, value(key))
+    }
     const next = rows.finish()
     if (next !== state[slice]) {
       Object.assign(patch, { [slice]: next })
@@ -176,16 +179,8 @@ export function buildLayoutFrameStorePatch(
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
-  const editorEntities = (tabs: AppState['unifiedTabsByWorktree']): Set<string> =>
-    new Set(
-      keys.flatMap((key) =>
-        (tabs[key] ?? []).flatMap((tab) =>
-          isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
-        )
-      )
-    )
-  const shown = editorEntities(state.unifiedTabsByWorktree)
-  const stillShown = editorEntities(built.unifiedTabsByWorktree)
+  const shown = shownEditorEntities(state.unifiedTabsByWorktree, keys)
+  const stillShown = shownEditorEntities(built.unifiedTabsByWorktree, keys)
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = ({ id }: AppState['openFiles'][number]): boolean =>
     builtFileIds.has(id) ||
@@ -217,11 +212,12 @@ export function buildLayoutFrameStorePatch(
       droppedFileIds.push(file.id)
     }
   }
+  const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
   const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
     state,
     built,
     keptFiles,
-    addedFiles: built.openFiles.filter((file) => !heldFileIds.has(file.id)),
+    addedFiles,
     droppedFileIds,
     draftsOnArrivalOnly
   })
