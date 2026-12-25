@@ -29,7 +29,7 @@ export async function sendReviewerMutation(
   }
 ): Promise<{ ok: boolean; error?: string }> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<{ ok: boolean; error?: string }>(
+    ? callRuntimeRpc(
         target,
         `github.${method}`,
         {

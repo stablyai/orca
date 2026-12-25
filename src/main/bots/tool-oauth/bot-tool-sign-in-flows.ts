@@ -9,8 +9,8 @@ import {
   type BotToolSignInProgress
 } from '../../../shared/bot-tool-sign-in'
 import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
-import { commitBotToolOAuth, readBotToolOAuth } from '../bot-tool-credentials'
-import { onBotToolCredentialEnded } from '../bot-tool-credential-ended'
+import { commitBotToolOAuth, readBotToolOAuth } from '../tools/bot-tool-credentials'
+import { onBotToolCredentialEnded } from '../tools/bot-tool-credential-ended'
 import { serveLoopbackCallback } from '../../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackReceivedPage } from '../../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import {

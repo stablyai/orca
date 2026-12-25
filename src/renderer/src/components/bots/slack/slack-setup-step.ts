@@ -12,7 +12,7 @@ import {
   type SlackAdminStep,
   type SlackOrcaStep
 } from '../../../../../shared/bots/slack-orca-setup'
-import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
+import { otherSlackTeams } from '../../../../../shared/bots/connectors/bot-slack-setup-teams'
 import {
   slackTeamState,
   type BotSlackResult,

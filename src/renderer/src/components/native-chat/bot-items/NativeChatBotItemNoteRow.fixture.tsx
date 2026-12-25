@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotItemNoteEntry, BotItemNoteView } from '#shared/bots/bot-item-note'
+import type { BotItemNoteEntry, BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { buildNativeChatTranscriptSlots } from '../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotKey } from '../conversation/slots/native-chat-transcript-slot-selection'

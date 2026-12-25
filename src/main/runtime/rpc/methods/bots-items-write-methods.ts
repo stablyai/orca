@@ -8,18 +8,18 @@ import {
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+import { botItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
-} from '../../../bots/bot-item-dispatch-facts'
+} from '../../../bots/items/bot-item-dispatch-facts'
 import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
-import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/bot-items-edits'
-import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
+import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/items/bot-items-edits'
+import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
 import {
   assertBotItemLinkRoom,
   linkWords,

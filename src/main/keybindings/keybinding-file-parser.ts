@@ -12,6 +12,7 @@ import {
   normalizeKeybindingArrayForAction,
   normalizeKeybindingListForAction
 } from '../../shared/keybindings/normalization'
+import { settleKeybindingConflicts } from '../../shared/keybindings/profile-defaults'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import type {
   KeybindingActionId,
@@ -216,18 +217,14 @@ export function removeConflictingOverrides(
   let next = { ...overrides }
   for (let attempt = 0; attempt < 20; attempt++) {
     const conflicts = findKeybindingConflicts(platform, next, { ignoredActionIds })
-    const conflictingOverrides = new Set<KeybindingActionId>()
-
-    for (const conflict of conflicts) {
-      for (const actionId of conflict.actionIds) {
-        if (Object.hasOwn(next, actionId)) {
-          conflictingOverrides.add(actionId)
-        }
-      }
-    }
+    const { ignored: conflictingOverrides, yielded } = settleKeybindingConflicts(
+      platform,
+      conflicts,
+      next
+    )
 
     if (conflictingOverrides.size === 0) {
-      return next
+      return { ...next, ...yielded }
     }
 
     next = { ...next }

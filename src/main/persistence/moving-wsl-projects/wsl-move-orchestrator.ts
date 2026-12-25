@@ -52,6 +52,7 @@ export class WslMoveOrchestrator {
   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
+  private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
   private disposed = false
 
@@ -361,7 +362,7 @@ export class WslMoveOrchestrator {
     // Saved first: a telemetry throw must never leave the sidecar behind memory.
     this.saveAndPublish()
     this.timers.scheduleFor(key, next, this.disposed)
-    trackWslMoveCommit(this.ports, trigger, previous, next, cause)
+    trackWslMoveCommit(this.ports, trigger, previous, next, cause, this.toldOverADay)
     return next
   }
 
