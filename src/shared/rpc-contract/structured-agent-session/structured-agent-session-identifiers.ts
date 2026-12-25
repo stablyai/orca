@@ -7,10 +7,10 @@ export const SessionId = lazyZodSchema(() =>
   z.string().max(MAX_ID_LENGTH).refine(isAgentSessionId, 'Invalid agent session id')
 )
 
-/** Path-bearing selectors keep a trailing space that belongs to the filesystem name. */
-function isPathBearingWorktreeSelector(value: string): boolean {
+/** Trailing spaces that belong to a filesystem name; leading whitespace stays invalid. */
+function trailingSpaceIdentity(value: string): string | null {
   if (value !== value.trimStart()) {
-    return false
+    return null
   }
   const withoutTrailingSpaces = value.replace(/ +$/, '')
   if (
@@ -18,6 +18,21 @@ function isPathBearingWorktreeSelector(value: string): boolean {
     withoutTrailingSpaces === value ||
     withoutTrailingSpaces !== withoutTrailingSpaces.trimEnd()
   ) {
+    return null
+  }
+  return withoutTrailingSpaces
+}
+
+/** `repo::path` ids keep a trailing space that belongs to the path after `::`. */
+function hasNonemptyPathAfterSeparator(value: string): boolean {
+  const separator = value.indexOf('::')
+  return separator > 0 && separator + 2 < value.length
+}
+
+/** Path-bearing selectors keep a trailing space that belongs to the filesystem name. */
+function isPathBearingWorktreeSelector(value: string): boolean {
+  const withoutTrailingSpaces = trailingSpaceIdentity(value)
+  if (withoutTrailingSpaces === null) {
     return false
   }
   if (withoutTrailingSpaces.startsWith('path:')) {
@@ -25,9 +40,13 @@ function isPathBearingWorktreeSelector(value: string): boolean {
   }
   return (
     withoutTrailingSpaces.startsWith('id:') &&
-    withoutTrailingSpaces.includes('::') &&
-    withoutTrailingSpaces.length > 'id:'.length
+    hasNonemptyPathAfterSeparator(withoutTrailingSpaces.slice('id:'.length))
   )
+}
+
+function isPathBearingWorkspaceId(value: string): boolean {
+  const withoutTrailingSpaces = trailingSpaceIdentity(value)
+  return withoutTrailingSpaces !== null && hasNonemptyPathAfterSeparator(withoutTrailingSpaces)
 }
 
 export const Identifier = (message: string, maxLength = MAX_ID_LENGTH) =>
@@ -38,7 +57,8 @@ export const Identifier = (message: string, maxLength = MAX_ID_LENGTH) =>
     .refine(
       (value) =>
         value === value.trim() ||
-        (message === 'Invalid worktree selector' && isPathBearingWorktreeSelector(value)),
+        (message === 'Invalid worktree selector' && isPathBearingWorktreeSelector(value)) ||
+        (message === 'Invalid workspace id' && isPathBearingWorkspaceId(value)),
       message
     )
 
