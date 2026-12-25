@@ -20,6 +20,7 @@ import type {
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { assertEditorBufferInvariant } from '../../slices/editor/buffers/editor-buffer-record-lifecycle'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
   fullLayoutFrameBuildPatch,
   workspaceLayoutFrameBuildPatch,
@@ -29,7 +30,6 @@ import {
   markEditsDropped,
   unmarkDroppedEdits
 } from '@/components/editor/save/flush/edits-dropped-on-close'
-import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { noteUnsavedTextShown } from '../../slices/editor/hydration/moved-project-edits'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'

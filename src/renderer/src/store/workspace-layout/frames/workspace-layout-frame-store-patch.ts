@@ -180,12 +180,9 @@ export function buildLayoutFrameStorePatch(
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
   const shown = shownEditorEntities(state.unifiedTabsByWorktree, keys)
   const stillShown = shownEditorEntities(built.unifiedTabsByWorktree, keys)
-  const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
-  const isDrawn = ({ id }: AppState['openFiles'][number]): boolean =>
-    builtFileIds.has(id) ||
-    stillShown.has(id) ||
-    pendingEntities.has(id) ||
-    editorEntityElsewhere(id)
+  const editorElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
+  const isDrawn = (id: string): boolean =>
+    builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
@@ -195,7 +192,7 @@ export function buildLayoutFrameStorePatch(
       file.fromProjectMove === true && built.groupsByWorktree[file.worktreeId] !== undefined
         ? unseenMovedText(file, state.editorDrafts)
         : undefined
-    const drawn = (wasShown || movedText !== undefined) && isDrawn(file)
+    const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
     const recover = movedText !== undefined && !drawn && !isSplitAcrossWindows(file.worktreeId)
     if (recover) {
       const stranded = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
