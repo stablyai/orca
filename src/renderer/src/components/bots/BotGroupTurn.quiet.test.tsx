@@ -54,7 +54,12 @@ function renderMemberTurn(
         role: 'user',
         blocks: [{ type: 'text', text: 'Item ITEM-1 changed.' }]
       }),
-      row('answer', 2, {
+      row('thought', 2, {
+        kind: 'message',
+        role: 'reasoning',
+        blocks: [{ type: 'text', text: 'Decide whether the owner needs an answer.' }]
+      }),
+      row('answer', 3, {
         kind: 'message',
         role: 'assistant',
         blocks: [{ type: 'text', text: words }]
@@ -91,6 +96,12 @@ it("draws a member's quiet result as its bot chat does, never its marker", () =>
   expect(renderMemberTurn('completed', 'Done, see ITEM-1.').textContent).toContain(
     'Done, see ITEM-1.'
   )
+})
+
+it('hides a quiet owner-message turn, avatar included', () => {
+  const container = renderMemberTurn('completed', 'NO_REPLY')
+  expect(container.querySelector('[data-group-turn]')).toBeNull()
+  expect(container.textContent).toBe('')
 })
 
 it('shows a mail wake steered into a turn its opener keeps only while that turn works', () => {

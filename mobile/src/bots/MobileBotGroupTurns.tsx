@@ -96,7 +96,6 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   openerKeepsTurn,
   workingElsewhere,
   line,
-  detached,
   queued,
   fontScale,
   onStop,
@@ -120,11 +119,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     journalItems,
     visible
   })
-  const canHide = Boolean(line || detached)
-  const quiet = useMemo(
-    () => canHide && isQuietBotGroupWake(turn, items, detached),
-    [canHide, turn, items, detached]
-  )
+  const quiet = useMemo(() => isQuietBotGroupWake(turn, items), [turn, items])
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
