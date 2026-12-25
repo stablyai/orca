@@ -1,19 +1,19 @@
 import type { z } from 'zod'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../shared/agent-session/agent-session-attachments'
-import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/items/bot-items'
 import { BotItemsOwnerComment } from '../../../../shared/rpc-contract/bots-items-params'
-import { admitBotItemCommentAttachments } from '../../../bots/bot-item-comment-attachments'
-import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
+import { admitBotItemCommentAttachments } from '../../../bots/items/bot-item-comment-attachments'
+import { rememberAdmittedCommentClaim } from '../../../bots/items/bot-item-comment-admitted-claims'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { botMailSession } from '../../../bots/bot-mail-chat'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { botMailSession } from '../../../bots/chats/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../core'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 

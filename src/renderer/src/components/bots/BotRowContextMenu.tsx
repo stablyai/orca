@@ -1,5 +1,5 @@
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { MoveToBotFolder } from './BotFolderMenu'
+import { MoveToBotFolder } from './folders/BotFolderMenu'
 import React from 'react'
 import {
   Bell,
@@ -41,10 +41,10 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
-import { useBotGroupDelete } from './use-bot-group-delete'
+import { useBotGroupDelete } from './groups/use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
-import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
+import { BotRowWindowMenuItems } from './sidebar/rows/BotRowWindowMenuItems'
 
 function BotSidebarRowMenuItems({
   entryKey,
@@ -221,6 +221,7 @@ export function BotGroupContextMenuBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteGroup = useBotGroupDelete()
+  const offline = useBotHostOffline(group.hostId)
   return (
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(group)}
@@ -229,7 +230,7 @@ export function BotGroupContextMenuBody({
       isUnread={home.isUnread}
       onRename={onRename}
       menuHeader={
-        <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={false} />
+        <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>

@@ -179,10 +179,11 @@ export function collectFootprintCandidates(
   const claudeConfigDir =
     readUserClaudeConfigDirAsSet(env, platform) ??
     (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
-  const devinDir = join(home, isWindows ? 'AppData/Roaming/devin' : '.config/devin')
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
-    devin: [devinDir, ...(isWindows ? resolveDir(getEnv('APPDATA'), 'devin') : [])],
+    devin: isWindows
+      ? [join(home, 'AppData/Roaming/devin'), ...resolveDir(getEnv('APPDATA'), 'devin')]
+      : xdgDirs('devin'),
     hermes: isWindows ? resolveDir(getEnv('LOCALAPPDATA'), 'hermes') : []
   }
   const skipCodex = readOverride(getEnv('ORCA_CODEX_HOME'), false)

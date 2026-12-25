@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswer,
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import { BotItemQuestionStep } from './BotItemQuestionStep'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 

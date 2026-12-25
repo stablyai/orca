@@ -6,11 +6,11 @@ import {
   indexEditorExternalWatchBatchPaths,
   type EditorExternalWatchBatchPathIndex
 } from '@/components/editor/external-changes/editor-external-watch-path-index'
-import { getRecentSelfWrite } from '@/components/editor/external-changes/editor-self-write-registry'
 import {
   hasActiveEditorPathMoves,
   isActiveMoveSourcePath
-} from '@/components/editor/file-ownership/editor-path-move-inflight'
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
+import { lazyWorktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -26,9 +26,9 @@ import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,
   scheduleEditorSelfMoveEchoVerification,
-  scheduleSelfWriteAwareEditorExternalReload,
   type EditorExternalWatchNotification
 } from './editor-external-watch-disk-verification'
+import { scheduleCleanTabReloads } from './editor-external-watch-clean-tab-reloads'
 import {
   hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
@@ -160,6 +160,7 @@ export function buildEditorExternalWatchEventHandler(
       worktreePath: target.worktreePath,
       runtimeEnvironmentId: target.runtimeEnvironmentId,
       documentPath: target.documentPath,
+      ignoresLetterCase: lazyWorktreeHostIgnoresLetterCase(target.worktreeId, target.worktreePath),
       ...getLocalWindowsWslAliasOption(target)
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
@@ -304,17 +305,7 @@ export function buildEditorExternalWatchEventHandler(
           continue
         }
       }
-      const recentSelfWrite = getRecentSelfWrite(change.absolutePath, target.runtimeEnvironmentId)
-      if (recentSelfWrite) {
-        scheduleSelfWriteAwareEditorExternalReload(
-          target,
-          notification,
-          matching[0],
-          recentSelfWrite
-        )
-        continue
-      }
-      scheduleDebouncedEditorExternalReload(notification)
+      scheduleCleanTabReloads(target, notification, matching)
     }
   }
 

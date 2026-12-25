@@ -3,7 +3,7 @@ import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
-import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
 import {
   connectorStopNeedsSignIn,
   SIGNED_OUT,

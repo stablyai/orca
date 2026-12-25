@@ -1,11 +1,12 @@
 import { normalizeForgeWebHost } from '../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
 // Keep only the provider parsing and file/commit URL construction needed by source links.
 type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket'
 
-type HostedRemote = {
+export type HostedRemote = {
   host: string
   path: string
   provider: HostedRemoteProvider
@@ -40,27 +41,20 @@ function trimGitSuffix(path: string): string {
   return path.replace(/\.git$/i, '')
 }
 
-function decodeRemotePathPart(pathPart: string): string {
-  try {
-    return decodeURIComponent(pathPart)
-  } catch {
-    return pathPart
-  }
-}
-
 function cleanRemotePath(path: string): string | null {
   const normalized = trimGitSuffix(path.replace(/^\/+/, '').replace(/\/+$/, ''))
   const parts = normalized.split('/').filter(Boolean)
   if (parts.length < 2) {
     return null
   }
-  return parts.map(decodeRemotePathPart).join('/')
+  return parts.map(decodeURIComponentOrOriginal).join('/')
 }
 
-export function parseHostedRemote(remoteUrl: string): HostedRemote | null {
+/** `sshHostname` is the real host when the URL names it by an alias from `~/.ssh/config`. */
+export function parseHostedRemote(remoteUrl: string, sshHostname?: string): HostedRemote | null {
   const trimmed = remoteUrl.trim().replace(/^git\+/, '')
   const shorthand = trimmed.match(/^([a-z]+):([^/].+)$/i)
-  if (shorthand) {
+  if (shorthand && !sshHostname) {
     const host = shorthandHosts[shorthand[1].toLowerCase()]
     const path = cleanRemotePath(shorthand[2])
     return host && path ? { ...host, path } : null
@@ -69,7 +63,7 @@ export function parseHostedRemote(remoteUrl: string): HostedRemote | null {
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+)$/)
     if (scpLike) {
-      const hosted = providerForHost(scpLike[1])
+      const hosted = providerForHost(sshHostname ?? scpLike[1])
       const path = cleanRemotePath(scpLike[2])
       return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
     }
@@ -80,7 +74,7 @@ export function parseHostedRemote(remoteUrl: string): HostedRemote | null {
     if (!['git:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
       return null
     }
-    const hosted = providerForHost(url.hostname)
+    const hosted = providerForHost(sshHostname ?? url.hostname)
     const path = cleanRemotePath(url.pathname)
     return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
   } catch {
@@ -102,17 +96,18 @@ function encodeBitbucketFileLineFragment(path: string, line: number, endLine?: n
   return fileName ? `#${encodeURIComponent(`${fileName}-${line}`)}${rangeSuffix}` : ''
 }
 
-const GITHUB_RENDERED_MARKDOWN = /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx|livemd|ronn)$/i
+// The formats GitHub renders: https://github.com/github/markup#markups
+const GITHUB_RENDERED_DOCUMENT =
+  /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx|livemd|ronn|rst|adoc|asciidoc|asc|org|textile|rdoc|pod|creole|mediawiki|wiki)$/i
 
 export function buildHostedRemoteFileUrl(
-  remoteUrl: string,
+  remote: HostedRemote | null,
   relativePath: string,
   branch: string,
   line: number,
   endLine?: number,
   atBranch?: string
 ): string | null {
-  const remote = parseHostedRemote(remoteUrl)
   if (!remote) {
     return null
   }
@@ -126,8 +121,8 @@ export function buildHostedRemoteFileUrl(
 
   if (remote.provider === 'github') {
     const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`
-    // GitHub renders Markdown and ignores a line anchor unless the plain source view is asked for.
-    const plainQuery = GITHUB_RENDERED_MARKDOWN.test(relativePath) ? '?plain=1' : ''
+    // GitHub ignores a line anchor on a rendered document unless the plain source view is asked for.
+    const plainQuery = GITHUB_RENDERED_DOCUMENT.test(relativePath) ? '?plain=1' : ''
     return `${baseUrl}/blob/${encodedBranch}${filePathSuffix}${plainQuery}#L${line}${rangeSuffix}`
   }
   if (remote.provider === 'gitlab') {
@@ -138,13 +133,12 @@ export function buildHostedRemoteFileUrl(
   return `${baseUrl}/src/${encodedBranch}${filePathSuffix}${atQuery}${encodeBitbucketFileLineFragment(relativePath, line, rangeEnd)}`
 }
 
-export function buildHostedRemoteCommitUrl(remoteUrl: string, sha: string): string | null {
+export function buildHostedRemoteCommitUrl(
+  remote: HostedRemote | null,
+  sha: string
+): string | null {
   const normalizedSha = sha.trim()
-  if (!normalizedSha) {
-    return null
-  }
-  const remote = parseHostedRemote(remoteUrl)
-  if (!remote) {
+  if (!normalizedSha || !remote) {
     return null
   }
 

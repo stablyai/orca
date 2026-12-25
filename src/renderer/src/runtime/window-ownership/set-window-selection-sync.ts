@@ -1,5 +1,9 @@
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  isWorkspacePausedForMove,
+  onWorkspacesPausedForMoveResumed
+} from '@/lib/workspace/sleep/move-paused-workspaces'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   currentWindowBotClaims,
@@ -99,7 +103,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       const botClaims = secondarySidebar ? currentWindowBotClaims() : []
       const workspaceClaims = secondarySidebar ? currentWindowWorkspaceClaims() : []
       if (botClaims.length > 0) {
-        // R5: remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
+        // Remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
         let closingOnLastBot = false
         for (const claim of botClaims) {
           if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -151,6 +155,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       for (const claim of botClaims) {
         if (
           releasedMissingBotKeys.has(`${claim.hostId}|${claim.botId}`) ||
+          isWorkspacePausedForMove(claim.homeWorkspaceKey) ||
           !isWorkspaceOwnedByThisWindow(claim.homeWorkspaceKey, claim.hostId)
         ) {
           continue
@@ -186,6 +191,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
         }
         for (const rootClaim of workspaceClaims) {
           if (
+            !isWorkspacePausedForMove(rootClaim.workspaceKey) &&
             isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId) &&
             state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
           ) {
@@ -232,5 +238,5 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   }
 
   reconcile()
-  unsubs.push(unsubSnapshot, unsubStore)
+  unsubs.push(unsubSnapshot, unsubStore, onWorkspacesPausedForMoveResumed(reconcile))
 }

@@ -4,7 +4,6 @@ import {
   withWslHostIdleStop
 } from '../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
-export { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 import { ipcMain } from 'electron'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { noteWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
@@ -26,6 +25,7 @@ import { hasOrcadTemplate } from '../../orcad/artifact-slots/orcad-artifact-mate
 import { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
+import { lookForLegacyWslAuthLater } from './wsl-legacy-auth-look-wiring'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostCapability } from './wsl-host-capability'
@@ -97,6 +97,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       pushHostAccounts(args.getUserDataPath, environmentId, distro)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
       void automationWake?.learn(environmentId)
+      lookForLegacyWslAuthLater(distro, () => created.isConnected(environmentId))
     },
     removed: (environmentId) => {
       automationWake?.forget(environmentId)
@@ -238,7 +239,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     'wslHosts:add',
     async (
       _event,
-      request: { distro: string; startIfStopped?: boolean }
+      request: { distro: string; startIfStopped?: boolean; setAsideLeftovers?: boolean }
     ): Promise<WslHostAddResult> => {
       // Serve-only, or a block learned this run, keeps saved hosts working but admits none.
       if (!wslHostsAcceptNewWork()) {
@@ -273,6 +274,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
         pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
         acceptReplacedDistro?: unknown
+        setAsideLeftovers?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
   )
@@ -296,7 +298,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     }
     wsl.setVisibleWork(visibleWork.report(windowId, ids))
   })
-  // The user switched to a workspace on this host: connects a running distro, never boots it (E9).
+  // The user switched to a workspace on this host: connects a running distro, never boots it.
   handle('wslHosts:focusHost', async (_event, request: { environmentId: string | null }) => {
     // null: the user is on a workspace that isn't on a WSL host.
     await wsl.focusHost(typeof request?.environmentId === 'string' ? request.environmentId : null)

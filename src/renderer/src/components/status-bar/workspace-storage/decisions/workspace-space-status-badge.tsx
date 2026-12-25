@@ -38,6 +38,9 @@ export function WorkspaceSpaceStatusBadge({
       </Badge>
     )
   }
+  if (worktree.isFolder) {
+    return <Badge variant="outline">{t('workspaceSpace.status.keepFolder', 'Keep: folder')}</Badge>
+  }
   if (worktree.isMainWorktree) {
     return (
       <Badge variant="outline">

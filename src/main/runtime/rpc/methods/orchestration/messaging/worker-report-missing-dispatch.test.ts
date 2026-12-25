@@ -8,7 +8,7 @@ it('refuses an unknown explicit completion without settling the live worker or m
   try {
     const { taskId, dispatchId } = await startWorker()
     const inbox = `run:${activeRunId}`
-    const before = db.getAllMessagesForHandle(inbox)
+    const before = db.inbox.getAllMessagesForHandle(inbox)
     const report = (id: string, type = 'worker_done') =>
       call('orchestration.send', {
         from: 'term_worker',
@@ -26,12 +26,12 @@ it('refuses an unknown explicit completion without settling the live worker or m
         data: expect.objectContaining({ effectsApplied: false })
       })
     }
-    expect(db.getAllMessagesForHandle(inbox)).toEqual(before)
-    expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+    expect(db.inbox.getAllMessagesForHandle(inbox)).toEqual(before)
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
     await expect(report(dispatchId)).resolves.toMatchObject({
       lifecycle: { action: 'completed', taskId, dispatchId }
     })
-    expect(db.getTask(taskId)?.status).toBe('completed')
+    expect(db.tasks.getTask(taskId)?.status).toBe('completed')
   } finally {
     db.close()
   }

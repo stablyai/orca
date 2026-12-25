@@ -1,6 +1,5 @@
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type {
-  DaemonAuditGoneReason,
   DaemonEvidenceSource,
   DaemonProcessGoneReason,
   DaemonProcessPresentReason,
@@ -8,15 +7,6 @@ import type {
 } from '../../../../shared/terminal/daemon/daemon-audit-eligibility'
 
 export const WINDOWS_CREATION_TIME_TOLERANCE_MS = 10_000
-
-// Oracle contract validated 2026-07-29; omitted proofs remain unknown.
-export const DAEMON_GONE_PROOFS = {
-  linux: ['pid_missing', 'linux_boot_changed', 'linux_start_ticks_mismatch', 'linux_zombie'],
-  darwin: ['pid_missing'],
-  win32: ['windows_process_missing', 'windows_creation_time_mismatch', 'windows_named_pipe_missing']
-} as const satisfies Readonly<
-  Record<'linux' | 'darwin' | 'win32', readonly DaemonAuditGoneReason[]>
->
 
 export type DaemonEvidenceSources = readonly [DaemonEvidenceSource, ...DaemonEvidenceSource[]]
 
