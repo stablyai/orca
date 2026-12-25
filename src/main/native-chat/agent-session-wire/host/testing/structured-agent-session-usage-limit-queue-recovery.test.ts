@@ -327,6 +327,17 @@ it('still shows a Stop pressed after the limit, behind mail the limit alone hold
   expect(await chat.current.queuePause()).toEqual({ reason: 'stopped' })
 })
 
+it('publishes no failed pause to Resume once quota returns while the limit still stands', async () => {
+  const chat = await relaunchedChat()
+  chat.setEnabled(false)
+  await queueActions(chat).queue('mine')
+  await chat.pass(65_000, reading(0, NOW + 65_000))
+  await chat.pass(80_000, reading(0, NOW + 80_000))
+  await eventually(async () => expect(await chat.journal.queuedMessages.failureHolds()).toBe(false))
+  expect(await chat.journal.reads.usageLimitCut()).toMatchObject({ resetsAt: RESET })
+  expect(await chat.current.queuePause()).toBeNull()
+})
+
 function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
   return {
     internal: true,
