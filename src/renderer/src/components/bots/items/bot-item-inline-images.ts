@@ -2,7 +2,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
-import type { BotItemCommentImage } from '#shared/bots/bot-items'
+import type { BotItemCommentImage } from '#shared/bots/items/bot-items'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { chatMarkdownRemarkPlugins } from '#shared/markdown/chat-markdown-pipeline'
 

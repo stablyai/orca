@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { botItemCommentImages } from '#shared/bots/bot-items'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
 import { botItemInlineImages } from './bot-item-inline-images'
 
 const event = {

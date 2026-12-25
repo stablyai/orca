@@ -40,10 +40,17 @@ const LAYOUT = {
 } as const
 
 type MarkdownImageProps = { src?: string; alt?: string }
-const InlineImage = createContext<((props: MarkdownImageProps) => ReactNode) | null>(null)
+const InlineImage = createContext<{
+  render: (props: MarkdownImageProps) => ReactNode
+  resolve: (src: string | undefined) => number | undefined
+} | null>(null)
 
 export function BotItemInlineCommentImage(props: MarkdownImageProps): ReactNode {
-  return useContext(InlineImage)?.(props) ?? props.alt ?? null
+  return useContext(InlineImage)?.render(props) ?? props.alt ?? null
+}
+
+export function useBotItemInlineImageResolver() {
+  return useContext(InlineImage)?.resolve
 }
 
 export function BotItemCommentImageLabel({ alt }: MarkdownImageProps): ReactNode {
@@ -107,6 +114,7 @@ export function BotItemCommentImages({
     },
     [register, resolve, runtimeContext, setViewing, tiles]
   )
+  const inlineImage = useMemo(() => ({ render: renderInline, resolve }), [renderInline, resolve])
   const count = remaining.length
   const folded = count > SHOWN + 1 && !all
   const layout = count === 1 ? LAYOUT.one : count === 2 ? LAYOUT.two : LAYOUT.many
@@ -116,7 +124,7 @@ export function BotItemCommentImages({
   return (
     <>
       {renderBody ? (
-        <InlineImage.Provider value={renderInline}>
+        <InlineImage.Provider value={inlineImage}>
           {renderBody(count < images.length)}
         </InlineImage.Provider>
       ) : null}
