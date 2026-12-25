@@ -380,7 +380,7 @@ const OWNER = person('U_OWNER', 'owner')
 function turnActsForOwner(body: AgentJournalMessageItem): boolean {
   const item = { itemId: 'turn-opener', revision: 1, sequence: 1, observedAt: 1, body }
   const turn = readBotActingTurn([item], {
-    isBotRequest: () => false,
+    requestIdsOf: () => [],
     botRequestActsFor: () => null,
     conversationActsFor: OWNER_ACTS_FOR,
     conversationWorkspaceId: 'T1'

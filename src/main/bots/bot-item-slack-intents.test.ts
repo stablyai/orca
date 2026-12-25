@@ -221,7 +221,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
         origin: MATCHING_ORIGIN,
         turn,
         newestWindow,
-        isBotRequest: () => false
+        requestIdsOf: () => []
       })
     expect(check({ rootItemId: null, actingOnRequestId: null, requestIds: [] }, [])).toBe(false)
     expect(check(base.turn, [slackMsg()])).toBe(false)

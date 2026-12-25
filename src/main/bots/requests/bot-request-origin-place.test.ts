@@ -72,7 +72,7 @@ const lookups = (
   places: Record<string, BotWakingPlace>,
   woken: BotWakingPlace | null = null
 ): BotActingTurnLookups => ({
-  isBotRequest: (messageId) => messageId in places,
+  requestIdsOf: (messageId) => (messageId in places ? [messageId] : []),
   botRequestActsFor: (messageId) => ({
     askers: [{ kind: 'owner' }],
     originPlace: places[messageId]
@@ -122,7 +122,7 @@ describe('where a bot turn’s work started', () => {
     expect(
       readBotActingTurn([requestMail(['msg_a', 'msg_c'])], {
         ...lookups({ msg_a: THREAD }),
-        isBotRequest: (id) => id === 'msg_a' || id === 'msg_c'
+        requestIdsOf: (id) => (id === 'msg_a' || id === 'msg_c' ? [id] : [])
       }).originPlace
     ).toBe(undefined)
   })
@@ -148,7 +148,7 @@ describe('where a bot turn’s work started', () => {
     const placeOf = (...ids: string[]) =>
       readBotActingTurn([requestMail(ids)], {
         ...lookups({}),
-        isBotRequest: (id) => id in records,
+        requestIdsOf: (id) => (id in records ? [id] : []),
         botRequestActsFor: (id) => botRequestActsFor(db, id)
       }).originPlace
     expect(placeOf('msg_handoff')).toEqual(THREAD)

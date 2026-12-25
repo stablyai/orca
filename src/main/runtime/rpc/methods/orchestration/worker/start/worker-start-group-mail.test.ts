@@ -305,7 +305,7 @@ async function roomTurnThenContinue({ person = false } = {}) {
 }
 
 const ACTING_LOOKUPS = {
-  isBotRequest: () => false,
+  requestIdsOf: () => [],
   botRequestActsFor: () => null,
   conversationActsFor: [],
   conversationWorkspaceId: null

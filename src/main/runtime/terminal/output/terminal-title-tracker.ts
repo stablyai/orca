@@ -30,6 +30,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   protected abstract applyPtyProgramActivity(ptyId: string, activity: AgentStatus | null): void
 
   protected abstract onTitleAgentStatusChanged(): void
+  protected abstract hookReportsTurns(ptyId: string): boolean
   protected abstract nextTitleObservationSequence(): number
   abstract readLaunchedAgentForeground(
     ptyId: string,
@@ -218,9 +219,15 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
         // main is the single byte parser for local/SSH PTYs; the renderer
         // store handler decides what the facts mean (notification policy).
         onAgentBecameWorking: () => {
+          this.orchestrationMailboxPointerDelivery.holds.agentTurnChanged(ptyId)
           this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-working' })
         },
         onAgentBecameIdle: (title, meta) => {
+          // A stale title is a guess that the turn ended: an agent's own hook row knows better.
+          const outrankedGuess = meta?.staleWorkingTitleClear && this.hookReportsTurns(ptyId)
+          if (meta?.status !== 'permission' && !outrankedGuess) {
+            this.orchestrationMailboxPointerDelivery.holds.titleRested(ptyId)
+          }
           this.recordTerminalSideEffectFact(ptyId, {
             kind: 'agent-idle',
             title,

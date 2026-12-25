@@ -148,7 +148,8 @@ function promptAdmission({
     clientMessageId: string,
     text: string,
     providerUuid: string,
-    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' }
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
+    plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE
   ) => {
     const body: AgentJournalMessageItem = {
       kind: 'message',
@@ -177,23 +178,23 @@ function promptAdmission({
         tick()
       )
     )
-    inJournalTransaction(db, () =>
-      applyJournalDomainDispatch(
-        db,
-        target,
-        {
-          kind: 'dispatch',
-          input: {
-            clientMessageId,
-            state: 'accepted',
-            providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: providerUuid },
-            ...(answeredInTurn ? { answeredInTurn } : {}),
-            fence: 1
-          }
-        },
-        tick()
+    const dispatch = (
+      input: Extract<
+        Parameters<typeof applyJournalDomainDispatch>[2],
+        { kind: 'dispatch' }
+      >['input']
+    ) =>
+      inJournalTransaction(db, () =>
+        applyJournalDomainDispatch(db, target, { kind: 'dispatch', input }, tick())
       )
-    )
+    dispatch({ clientMessageId, state: 'pending', turnScope: plannedScope, fence: 1 })
+    dispatch({
+      clientMessageId,
+      state: 'accepted',
+      providerIdentity: { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: providerUuid },
+      ...(answeredInTurn ? { answeredInTurn } : {}),
+      fence: 1
+    })
     return { sessionId: target.sessionId, clientMessageId, fingerprint }
   }
 }
