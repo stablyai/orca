@@ -29,7 +29,7 @@ import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots-items-w
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
-import type { WorkerStartInput } from './start/worker-start-input'
+import { prepareTaskLaunchInput, type WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
@@ -260,9 +260,7 @@ export async function prepareWorkerStart(
       params
     })
   }
-  if (existingTask) {
-    await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)
-  }
+  params = await prepareTaskLaunchInput(params, existingTask)
   if (followUp) {
     const placement = await followUp.place(() => {
       if (

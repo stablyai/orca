@@ -1,10 +1,10 @@
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { WorkerPreferences } from '../launch/worker-launch-speed'
 import {
   homeTabListOf,
   type NewChatTabPerson
 } from '../../../../../../../bots/team-share/teammate-rules'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   narrowStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
@@ -86,7 +86,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
-  launchPreferences?: AgentLaunchPreferences
+  launchPreferences?: WorkerPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   title: string
@@ -111,7 +111,11 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
-    ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+    ...(args.launchPreferences?.serviceTier || args.launchPreferences?.fastMode !== undefined
+      ? { sessionOptions: args.launchPreferences }
+      : args.launchPreferences
+        ? { launchPreferences: args.launchPreferences }
+        : {}),
     title: args.title,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false
@@ -135,7 +139,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
-  launchPreferences?: AgentLaunchPreferences
+  launchPreferences?: WorkerPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {

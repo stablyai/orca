@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -74,6 +76,8 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
           return {
             runtimeId: 'rt_server',
             capabilities: [
+              ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY,
+              ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
               ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
             ]
@@ -346,3 +350,38 @@ it.each([
     })
   }
 )
+
+it.each([
+  { overrides: {}, expected: { model: 'gpt-6.1-sol', effort: 'high' } },
+  { overrides: { model: 'gpt-6-luna' }, expected: { model: 'gpt-6-luna' } }
+])(
+  'starts a paired worker with task defaults and overrides: $overrides',
+  async ({ overrides, expected }) => {
+    await withPairedServer(async ({ home, server, startOnServer }) => {
+      const task = home.db.createTask({
+        runId: home.activeRunId,
+        spec: 'Plan the implementation',
+        model: 'gpt-6.1-sol',
+        effort: 'high'
+      })
+      await expect(
+        startOnServer({ task: task.id, agent: 'codex', ...overrides }, 'req_task_model')
+      ).resolves.toMatchObject({ state: 'ready', taskId: task.id })
+      expect(server.runtime.createTerminal).toHaveBeenCalledWith(
+        'id:repo::worktree',
+        expect.objectContaining({ launchPreferences: expected })
+      )
+      expect(home.db.getTask(task.id)).toMatchObject({ model: 'gpt-6.1-sol', effort: 'high' })
+    })
+  }
+)
+
+it('preserves an explicit standard override on a paired host without rewriting task speed', async () => {
+  await withPairedServer(async ({ home, startOnServer }) => {
+    const task = home.db.createTask({ runId: home.activeRunId, spec: 'Review', speed: 'fast' })
+    await expect(
+      startOnServer({ task: task.id, agent: 'codex', speed: 'standard' }, 'req_speed')
+    ).resolves.toMatchObject({ state: 'ready', launch: { requested: { speed: 'standard' } } })
+    expect(home.db.getTask(task.id)?.speed).toBe('fast')
+  })
+})

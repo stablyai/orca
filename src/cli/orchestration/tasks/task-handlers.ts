@@ -1,3 +1,4 @@
+import { readLaunchSpeed } from '../launch-speed'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
@@ -13,10 +14,14 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import {
+  ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY,
+  ORCHESTRATION_TASK_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -44,15 +49,43 @@ function isTaskStatusValue(value: string): value is (typeof TASK_STATUS_VALUES)[
 
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
+    const model = getOptionalStringFlag(flags, 'model')
+    const effort = getOptionalStringFlag(flags, 'effort')
+    const speed = readLaunchSpeed(flags)
     // Validate flags before the caller lookup so a bad flag fails without any RPC.
     const params = {
       spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
       taskTitle: getOptionalStringFlag(flags, 'task-title'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
+      model,
+      effort,
+      speed,
       deps: getPresentNonBlankStringFlag(flags, 'deps'),
       // An empty --parent must fail: a dropped parent silently creates a root task.
       parent: getPresentNonBlankStringFlag(flags, 'parent'),
       run: getPresentNonBlankStringFlag(flags, 'run')
+    }
+    if (model || effort || speed) {
+      const status = await client.call<RuntimeStatus>('status.get')
+      if (
+        speed &&
+        !status.result.capabilities?.includes(ORCHESTRATION_LAUNCH_SPEED_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update or restart Orca to use --speed.'
+        )
+      }
+      if (
+        !status.result.capabilities?.includes(
+          ORCHESTRATION_TASK_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Orca runtime does not support task model or effort defaults. Update or restart Orca and try again.'
+        )
+      }
     }
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const result = await callOrchestrationMutation<TaskReceiptResult>(

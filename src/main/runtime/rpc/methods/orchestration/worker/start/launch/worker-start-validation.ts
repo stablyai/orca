@@ -21,6 +21,7 @@ import {
   createWorkerLaunchReceipt,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
+import type { WorkerSpeed } from './worker-launch-speed'
 import type { WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
@@ -164,6 +165,7 @@ export async function prepareLocalWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    speed: params.speed,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -204,6 +206,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    speed: params.speed,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -218,6 +221,7 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
+  speed?: WorkerSpeed
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
@@ -260,6 +264,7 @@ async function resolveWorkerStartAgent(args: {
         ...(args.surface ? { surface: args.surface } : {}),
         model: args.model,
         effort: args.effort,
+        speed: args.speed,
         inheritedLaunchPreferences: args.inheritedLaunchPreferences
       })
     }
