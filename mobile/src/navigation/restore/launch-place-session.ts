@@ -14,10 +14,14 @@ export const LAUNCH_PLACE_KEY = 'orca:launchPlace:v1'
 // The splash waits this long for the last place; past it the launch stays on Feed.
 export const RESTORE_DEADLINE_MS = 1000
 
+// Leaving the app stamps leftAt. This bounds how old it gets if the app dies on screen instead.
+const LEFT_AT_REFRESH_MS = 5 * 60 * 1000
+
 const pageSessions = new Map<string, string>()
 let rootState: () => PlaceNavigationState | undefined = () => undefined
 let tab = 'feed'
 let attempts = 0
+let saved: LaunchPlace | null = null
 let decided = false
 let resolveDecision: (restoredTab: string | null) => void = () => {}
 const decision = new Promise<string | null>((resolve) => {
@@ -68,17 +72,39 @@ export function trackLaunchPlaceState(read: () => PlaceNavigationState | undefin
   rootState = read
 }
 
+function currentPlace(): LaunchPlace {
+  return { href: placeHrefOf(rootState(), pageSessions), tab, leftAt: Date.now(), attempts }
+}
+
+function writeLaunchPlace(place: LaunchPlace): void {
+  saved = place
+  void AsyncStorage.setItem(LAUNCH_PLACE_KEY, JSON.stringify(place)).catch(() => {
+    saved = null
+  })
+}
+
 export function saveLaunchPlace(): void {
+  if (decided) {
+    writeLaunchPlace(currentPlace())
+  }
+}
+
+// A page also reports hops that only change its Back stack, which is never stored.
+function savePageReport(): void {
   if (!decided) {
     return
   }
-  const place: LaunchPlace = {
-    href: placeHrefOf(rootState(), pageSessions),
-    tab,
-    leftAt: Date.now(),
-    attempts
+  const place = currentPlace()
+  const unchanged =
+    saved !== null &&
+    place.href === saved.href &&
+    place.tab === saved.tab &&
+    place.attempts === saved.attempts &&
+    place.leftAt >= saved.leftAt &&
+    place.leftAt - saved.leftAt < LEFT_AT_REFRESH_MS
+  if (!unchanged) {
+    writeLaunchPlace(place)
   }
-  void AsyncStorage.setItem(LAUNCH_PLACE_KEY, JSON.stringify(place)).catch(() => {})
 }
 
 /** The restored screen did not close the app. */
@@ -110,6 +136,6 @@ export function useRecordedPageSession(): (href: string) => void {
     } else {
       pageSessions.set(key, session)
     }
-    saveLaunchPlace()
+    savePageReport()
   }
 }

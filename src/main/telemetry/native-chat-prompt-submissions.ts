@@ -1,8 +1,8 @@
 import { tuiAgentToAgentKind } from '../../shared/agent-status/identity/agent-kind'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { JournalWriterCommit } from '../native-chat/agent-session-journal/journal-writer-changes'
-import type { AgentSessionJournal } from '../native-chat/agent-session-journal/journal-store'
+import type { JournalWriterCommit } from '../native-chat/agent-session-journal/writing/journal-writer-changes'
+import type { AgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-store'
 import { recordStructuredChatPromptAccepted } from './structured-chat-dispatch'
 
 type PromptSource = EventProps<'native_chat_prompt_submitted'>
