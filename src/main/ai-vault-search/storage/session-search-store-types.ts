@@ -35,6 +35,8 @@ export type SessionSearchStateCounts = {
   messages: number
 }
 
+export type DiscoverDeletedSources = (paths: readonly string[]) => Promise<readonly string[]>
+
 export type SessionSearchIndexStore = Pick<
   SessionSearchStore,
   | 'indexedFile'
@@ -47,13 +49,17 @@ export type SessionSearchIndexStore = Pick<
   | 'setFileState'
   | 'stateCounts'
   | 'removeFile'
-  | 'purgeOlderThan'
   | 'close'
   | 'retentionCutoff'
   | 'setRetentionCutoffMs'
 > & {
   readonly acceptingReads?: boolean
   updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean>
+  purgeOlderThan(
+    cutoffMs: number | null,
+    signal?: AbortSignal,
+    discoverDeleted?: DiscoverDeletedSources
+  ): Promise<void>
   prepare?(): Promise<void>
   flush?(): Promise<void>
 }

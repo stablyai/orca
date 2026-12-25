@@ -36,11 +36,16 @@ export class SessionSearchPostings {
     return true
   }
 
-  *matching(expression: string): Generator<MessageRow> {
-    let window = this.windows.get(expression)
+  *matching(expression: string, scopedFilter?: string): Generator<MessageRow> {
+    const filter =
+      this.scope === 'conversation'
+        ? (scopedFilter ?? scopedExpression(this.scope, expression))
+        : undefined
+    const key = filter === undefined ? expression : `${expression}\0${filter}`
+    let window = this.windows.get(key)
     if (!window) {
       window = { rows: [], after: null, complete: false }
-      this.windows.set(expression, window)
+      this.windows.set(key, window)
     }
     // Why: an own-term probe and its later retrieval must share the already-examined window.
     yield* window.rows
@@ -57,11 +62,15 @@ export class SessionSearchPostings {
        ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const point = this.db.prepare(
-      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
-    )
     const matchesConversation =
-      this.scope === 'conversation' ? this.conversationMatcher(expression, point) : null
+      filter === undefined
+        ? null
+        : this.conversationMatcher(
+            filter,
+            this.db.prepare(
+              'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
+            )
+          )
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
@@ -88,10 +97,9 @@ export class SessionSearchPostings {
 
   // Eligible IDs arrive in descending order. Share a bounded FTS seek only for nearby IDs.
   private conversationMatcher(
-    expression: string,
+    match: string,
     point: ReturnType<SyncDatabase['prepare']>
   ): (id: number) => boolean {
-    const match = scopedExpression(this.scope, expression)
     let range: ReturnType<SyncDatabase['prepare']> | undefined
     let lower = Infinity
     let width = 1

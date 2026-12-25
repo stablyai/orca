@@ -5,7 +5,7 @@ import type { SessionSearchIndexerOptions } from '../../ai-vault-search/indexing
 import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
 import { parseAiVaultSearchRequest } from '../../../shared/ai-vault/search/ai-vault-search-request-parse'
 import { SessionSearchInstance } from '../../ai-vault-search/session-search-instance'
-import { SessionSearchDirectStore } from '../../ai-vault-search/storage/session-search-direct-store'
+import { createScannerSearchStore } from '../../ai-vault-search/storage/session-search-scanner-store'
 import {
   sameSessionSearchRoots,
   type SessionSearchScanRoots
@@ -105,8 +105,7 @@ export class SessionScannerServiceSearch {
       roots: init.roots,
       resolveRoots: this.resolveRoots,
       recentBeforeInitialSweep: true,
-      createStore: ({ databasePath, onError, onInvalidated }) =>
-        new SessionSearchDirectStore(databasePath, onError, onInvalidated),
+      createStore: createScannerSearchStore,
       onPassStarted: (status) => {
         if (this.activeEpoch === this.epoch) {
           this.onSearchState?.({ idle: false, status, epoch: this.activeEpoch })
