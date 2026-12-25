@@ -72,7 +72,11 @@ function issue(): Response {
 const refused = (error: string, status = 401) => Response.json({ error }, { status })
 
 async function answer(url: string, init?: RequestInit): Promise<Response> {
-  const path = new URL(url).pathname.replace(/^\/v1\/desktop\/(auth\/)?/, '')
+  const route = new URL(url).pathname
+  expect(route).toMatch(
+    /^\/v1\/desktop\/(auth\/(clients\/orca-mobile|session|refresh|logout)|account\/deletion)$/
+  )
+  const path = route.replace(/^\/v1\/desktop\/(auth\/)?/, '')
   expect(init?.redirect).toBe('error')
   requests.push(path)
   if (!service.online) {
@@ -492,7 +496,9 @@ it('deletes the account with a proof of this sign-in, and signs out', async () =
   const asked: unknown[] = []
   service.deletionAnswer = async (init) => {
     asked.push([sentWith(init), init?.method ?? 'GET', init?.body])
-    return Response.json(init?.body ? { status: 'deleting' } : deletionPreview)
+    return init?.body
+      ? Response.json({ status: 'deleting' }, { status: 202 })
+      : Response.json(deletionPreview)
   }
   expect(await account.previewDeletion()).toEqual({ status: 'ok', preview: deletionPreview })
   expect(await settled(account)).toBe('alex@example.com')
@@ -516,6 +522,8 @@ it('asks once more with a new token when the first is refused', async () => {
 it.each([
   ['a lost answer', () => Promise.reject(new TypeError('Network request failed')), undefined],
   ['a page in between', async () => loginPage(200), undefined],
+  ['a server fault', async () => Response.json({ status: 'deleting' }, { status: 500 }), undefined],
+  ['a fault that names a refusal', async () => refused('email_mismatch', 502), undefined],
   ['a wrong email', async () => refused('email_mismatch', 400), 'email_mismatch'],
   ['a refused sign-in', async () => refused('invalid_grant'), 'reconnect_required']
 ])('stays signed in when a deletion ends in %s', async (_name, deletionAnswer, errorCode) => {

@@ -52,7 +52,7 @@ export function phoneAccountDeletion(
       if (!answer || answer.status === 401) {
         return { status: 'reconnect-required' }
       }
-      const preview = Preview.safeParse(answer.body).data
+      const preview = answer.status === 200 && Preview.safeParse(answer.body).data
       return preview ? { status: 'ok', preview } : { status: 'failed', error: NO_ANSWER }
     },
     startDeletion: async (email) => {
@@ -60,12 +60,14 @@ export function phoneAccountDeletion(
       if (!answer || answer.status === 401) {
         return { status: 'failed', error: NOT_SENT, errorCode: NOT_SENT }
       }
-      const started = Started.safeParse(answer.body).data
+      const started = answer.status === 202 && Started.safeParse(answer.body).data
       if (started) {
         await account.signOut()
         return started
       }
-      const errorCode = Refused.safeParse(answer.body).data?.error
+      // A server fault says nothing for sure, whatever its body claims.
+      const refused = (answer.status ?? 500) < 500
+      const errorCode = refused ? Refused.safeParse(answer.body).data?.error : undefined
       return errorCode === 'blocked'
         ? { status: 'blocked' }
         : { status: 'failed', error: errorCode ?? NO_ANSWER, errorCode }
