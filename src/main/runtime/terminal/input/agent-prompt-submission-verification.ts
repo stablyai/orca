@@ -19,6 +19,8 @@ export type AgentPromptActivity = Readonly<{
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */
   explicitWorkingStartedAt: number | null
+  /** When hooks say the main agent's last turn ended; null while one runs or none is known. */
+  explicitRestedAt: number | null
   /** Post-Enter pane bytes can prove delivery when no turn-start edge is observable. */
   outputSequence: number
   status: 'working' | 'permission' | 'idle' | null
@@ -29,15 +31,21 @@ export type AgentPromptWaitTextCache = {
   waitText?: string
 }
 
-export type AgentPromptTurnStartEvidence =
-  | { kind: 'lifecycle'; workingSequence: number; workingStartedAt: number | null }
-  | { kind: 'hook'; workingSequence: number; workingStartedAt: number }
+export type AgentPromptTurnStartEvidence = {
+  workingSequence: number
+  restedAt: number | null
+} & (
+  | { kind: 'lifecycle'; workingStartedAt: number | null }
+  | { kind: 'hook'; workingStartedAt: number }
+)
 
 type AgentPromptVerificationOptions = {
   baseline: AgentPromptActivity
   readActivity: () => AgentPromptActivity
   /** Accept only a turn start reserved for this request. */
   acceptTurnStart?: (evidence: AgentPromptTurnStartEvidence) => boolean
+  /** Whether the turn that started since `baseline` belongs to a prompt written before this one. */
+  isEarlierPromptTurn?: (baseline: AgentPromptActivity, current: AgentPromptActivity) => boolean
   /** Hook evidence is valid only when the baseline was captured before this request's Enter. */
   allowHookEvidence?: boolean
   /** Existing-turn output proves legacy delivery, but not a durable new-turn receipt. */
@@ -137,37 +145,33 @@ export async function verifyAgentPromptSubmission(
   throwIfAgentPromptAborted(options.signal)
   assertPromptNotBlocked(options.baseline, options.baseline)
 
-  const deadline = Date.now() + (options.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS)
-  while (Date.now() < deadline) {
+  let baseline = options.baseline
+  const effectSeen = (): boolean => {
     const current = options.readActivity()
     assertSamePromptGeneration(options.baseline, current)
     assertPromptNotBlocked(options.baseline, current)
-    if (
-      agentPromptEffectAccepted(
-        options.baseline,
-        current,
-        options.acceptTurnStart,
-        options.allowHookEvidence,
-        options.allowOutputEvidence
-      )
-    ) {
-      return
+    if (options.isEarlierPromptTurn?.(baseline, current)) {
+      // The agent queued this prompt behind that turn, as if it had been sent while it ran.
+      baseline = current
+      return false
     }
-    await waitForAgentPromptPoll(options.signal, options.pollMs)
-  }
-
-  const current = options.readActivity()
-  assertSamePromptGeneration(options.baseline, current)
-  assertPromptNotBlocked(options.baseline, current)
-  if (
-    agentPromptEffectAccepted(
-      options.baseline,
+    return agentPromptEffectAccepted(
+      baseline,
       current,
       options.acceptTurnStart,
       options.allowHookEvidence,
       options.allowOutputEvidence
     )
-  ) {
+  }
+
+  const deadline = Date.now() + (options.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS)
+  while (Date.now() < deadline) {
+    if (effectSeen()) {
+      return
+    }
+    await waitForAgentPromptPoll(options.signal, options.pollMs)
+  }
+  if (effectSeen()) {
     return
   }
   throw new Error(AGENT_PROMPT_STALLED_ERROR)
@@ -175,7 +179,7 @@ export async function verifyAgentPromptSubmission(
 
 /** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
 export async function agentPromptSettledWithin(
-  held: Pick<AgentPromptVerificationOptions, 'baseline' | 'readActivity'>,
+  held: Pick<AgentPromptVerificationOptions, 'baseline' | 'readActivity' | 'isEarlierPromptTurn'>,
   timeoutMs: number,
   signal: AbortSignal | undefined,
   pollMs?: number
@@ -184,6 +188,7 @@ export async function agentPromptSettledWithin(
     await verifyAgentPromptSubmission({
       baseline: held.baseline,
       readActivity: held.readActivity,
+      isEarlierPromptTurn: held.isEarlierPromptTurn,
       allowOutputEvidence: false,
       timeoutMs,
       pollMs,
@@ -202,10 +207,14 @@ function agentPromptEffectAccepted(
   allowHookEvidence = true,
   allowOutputEvidence = true
 ): boolean {
-  const { workingSequence, explicitWorkingStartedAt: workingStartedAt } = current
+  const {
+    workingSequence,
+    explicitWorkingStartedAt: workingStartedAt,
+    explicitRestedAt: restedAt
+  } = current
   if (
     workingSequence > baseline.workingSequence &&
-    (acceptTurnStart?.({ kind: 'lifecycle', workingSequence, workingStartedAt }) ?? true)
+    (acceptTurnStart?.({ kind: 'lifecycle', workingSequence, workingStartedAt, restedAt }) ?? true)
   ) {
     return true
   }
@@ -214,7 +223,8 @@ function agentPromptEffectAccepted(
       acceptTurnStart?.({
         kind: 'hook',
         workingSequence,
-        workingStartedAt: current.explicitWorkingStartedAt!
+        workingStartedAt: current.explicitWorkingStartedAt!,
+        restedAt
       }) ?? true
     )
   }

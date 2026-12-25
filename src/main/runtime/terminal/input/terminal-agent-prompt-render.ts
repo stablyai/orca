@@ -83,6 +83,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     {
       getPtyAgent: (ptyId) => this.getPtyAgent(ptyId),
       getActivity: (handle, ptyId) => this.getAgentPromptActivity(handle, ptyId),
+      isEarlierPromptTurn: (...args) => this.agentPromptCorrelation.isEarlierPromptTurn(...args),
       isStopRequested: (ptyId) => this.isPtyStopRequested(ptyId),
       blocksMail: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
       getLifecycleSignal: (ptyId) => this.getPtyLifecycleSignal(ptyId),

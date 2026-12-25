@@ -23,9 +23,9 @@ import type {
 import {
   buildAcceptedAgentPromptDelivery,
   resolveAgentPromptEffectTimeoutMs,
-  settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
+import { registerAgentPromptTurnWatch } from './agent-prompt-turn-watch'
 import { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import { prepareWindowsAntigravityPromptWrite } from './windows-antigravity-prompt-file'
 import type { ResolvedTerminalAgentPromptWrite } from './windows-antigravity-prompt-file'
@@ -71,6 +71,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     )
     const waitTextCache: AgentPromptWaitTextCache = {}
     const readActivity = () => this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+    const isEarlierPromptTurn = (from: AgentPromptActivity, to: AgentPromptActivity) =>
+      this.agentPromptCorrelation.isEarlierPromptTurn(ptyId, from, to)
+    const dueEdgeBeforeWrite = this.agentPromptCorrelation.dueEdge(ptyId)
     const preSubmitBaseline = submitWithPaste ? readActivity() : undefined
     const { assertWritable, beforeWrite } = this.agentPromptWritability.createGuard(
       handle,
@@ -230,6 +233,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             {
               baseline,
               readActivity,
+              isEarlierPromptTurn,
               assertWritable: () => {
                 assertWritable(admissionSignal)
                 options.assertContinuation?.()
@@ -249,13 +253,19 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
     const { requestId } = options
     if (!options.acceptQueued || !requestId) {
+      let queuedBehindTurn = baseline.status === 'working'
       await verifyAgentPromptSubmission({
         baseline,
         readActivity,
+        isEarlierPromptTurn: (from, to) => {
+          const earlier = isEarlierPromptTurn(from, to)
+          queuedBehindTurn ||= earlier
+          return earlier
+        },
         timeoutMs: effectTimeoutMs,
         signal: observationSignal
       })
-      const turnStarted = !withheldFor && baseline.status !== 'working'
+      const turnStarted = !withheldFor && !queuedBehindTurn
       this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath, turnStarted)
       return { submits, bytesWritten }
     }
@@ -277,31 +287,17 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     if (!settlementAgent || withheldFor) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.agentPromptCorrelation.register(ptyId, {
-      generation,
-      requestId,
-      baselineWorkingSequence: baseline.workingSequence,
-      baselineExplicitWorkingStartedAt: baseline.explicitWorkingStartedAt
+    const observeTurnStart = registerAgentPromptTurnWatch({
+      correlation: this.agentPromptCorrelation,
+      ptyId,
+      dueEdgeBeforeWrite,
+      inputAccepted,
+      baseline,
+      readActivity,
+      markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
+      signal: observationSignal,
+      timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
     })
-    const observeTurnStart = () =>
-      settleAcceptedAgentPromptDelivery({
-        inputAccepted,
-        baseline,
-        readActivity,
-        acceptTurnStart: (evidence) =>
-          this.agentPromptCorrelation.acceptTurnStart(
-            ptyId,
-            generation,
-            requestId,
-            baseline.workingSequence,
-            baseline.explicitWorkingStartedAt,
-            evidence
-          ),
-        forgetRequest: () => this.agentPromptCorrelation.forget(ptyId, generation, requestId),
-        markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
-        signal: observationSignal,
-        timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
-      })
     return { submits, bytesWritten, prompt: inputAccepted, observeTurnStart }
   }
 }
