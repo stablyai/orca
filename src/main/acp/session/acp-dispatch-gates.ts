@@ -1,4 +1,4 @@
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   refuseLiveInput,
   type StructuredAgentSessionDispatchInput

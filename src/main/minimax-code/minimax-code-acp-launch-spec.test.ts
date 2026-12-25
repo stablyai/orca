@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { AcpScriptedAgent } from '../acp/process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
 import {
@@ -140,10 +141,10 @@ it('waits for the requested mode before steering and leaves permissions alone', 
   )
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession((await connection.start({ cwd: homedir(), mcpServers: [] })).response)
-  const switchTo = (value: string) =>
+  const setOption = (key: string, value: string) =>
     applyAcpSessionOption(
       { spec, options, connection },
-      { key: 'interactionMode', value },
+      { key, value },
       { agent: spec.agent, timeoutMs: 1000 }
     )
   const idle = Promise.withResolvers<void>()
@@ -154,14 +155,16 @@ it('waits for the requested mode before steering and leaves permissions alone', 
       epoch === turns.withdrawalEpoch ? null : ('stopped' as const),
     whenIdle: () => idle.promise
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  const prepare = (requested?: AgentSessionExecutionOptions) =>
+    applyAcpMessageOptions(session, requested, setOption, () => true)
   const submit = async (interactionMode: 'plan' | 'default', liveTurnId?: string) => {
     await waitForAcpInteractionMode(options, turns, {
       liveTurnId,
       executionOptions: { interactionMode }
     })
-    if (needsAcpInteractionMode(options, interactionMode)) {
-      await switchTo(interactionMode)
-    }
+    await prepare({ interactionMode })
   }
   await expect(submit('plan', 'active')).rejects.toMatchObject({ outcome: { state: 'rejected' } })
   const withdrawn = submit('plan')
@@ -169,7 +172,14 @@ it('waits for the requested mode before steering and leaves permissions alone', 
   turns.running = false
   idle.resolve()
   await expect(withdrawn).rejects.toMatchObject({ outcome: { state: 'rejected' } })
+  await expect(prepare({ interactionMode: 'plan', effort: 'high' })).rejects.toThrow(
+    'no high reasoning effort'
+  )
   expect(agent.frames.some((frame) => frame.method === 'session/set_mode')).toBe(false)
+  // Withdrawing after the mode reply but before the prompt must not switch a plain follow-up.
+  await submit('plan')
+  await prepare()
+  expect(needsAcpInteractionMode(options, 'default')).toBe(false)
   await submit('plan')
   expect(needsAcpInteractionMode(options, 'plan')).toBe(true)
   options.adoptCurrentMode('plan')
@@ -185,7 +195,7 @@ it('waits for the requested mode before steering and leaves permissions alone', 
   expect(needsAcpInteractionMode(options, 'default')).toBe(false)
   expect(options.reportedPermissionMode(spec.permissionModeConfig?.values)).toBe('auto')
   options.adoptSession({})
-  await expect(switchTo('plan')).rejects.toThrow('offers no session option')
+  await expect(setOption('interactionMode', 'plan')).rejects.toThrow('offers no session option')
 })
 
 it('does not retry an unconfirmed steer or strip attachments to steer text', async () => {

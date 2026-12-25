@@ -1,4 +1,5 @@
 import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { acpSelectByCategory } from './acp-select-choices'
 import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import {
@@ -65,6 +66,22 @@ function sessionModeId(options: AcpStructuredOptions, value: string): string | u
     ? options.dialect.interactionModes?.[value]
     : undefined
   return id && options.modes?.availableModes.some((mode) => mode.id === id) ? id : undefined
+}
+
+/** A withdrawn prompt can leave a mode pending. A plain prompt keeps the last reported mode. */
+export function withReportedAcpMode(
+  options: AcpStructuredOptions,
+  requested: AgentSessionExecutionOptions | undefined
+): AgentSessionExecutionOptions | undefined {
+  const selected = options.appliedInput.get('interactionMode')
+  if (!options.modes || !selected || requested?.interactionMode) {
+    return requested
+  }
+  const { currentModeId } = options.modes
+  const interactionMode = (['default', 'plan'] as const).find(
+    (mode) => mode !== selected && sessionModeId(options, mode) === currentModeId
+  )
+  return interactionMode ? { ...requested, interactionMode } : requested
 }
 
 /** Unrunnable Plan is refused, unrunnable Build skipped. Only a confirmed write proves the mode. */

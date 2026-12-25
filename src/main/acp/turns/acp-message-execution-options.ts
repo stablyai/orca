@@ -1,4 +1,4 @@
-import { needsAcpInteractionMode } from '../options/acp-session-option-write'
+import { needsAcpInteractionMode, withReportedAcpMode } from '../options/acp-session-option-write'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -56,13 +56,16 @@ export function mailModelCommand(
     : command
 }
 
+// Validate model and effort before arming a mode that the next prompt will consume.
+const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+const modeFirst = ['interactionMode', ...controls] as const
+const modeLast = [...controls, 'interactionMode'] as const
+type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
+
 export async function applyAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -86,10 +89,7 @@ export async function applyAcpMessageOptions(
 export async function prepareAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -103,12 +103,15 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   requested = withRequiredAcpModel(session, requested)
+  if (session.options.modes && !session.turns?.running) {
+    requested = withReportedAcpMode(session.options, requested)
+  }
   if (!requested) {
     return { applied: true }
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
-  for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
+  for (const key of session.options.modes ? modeLast : modeFirst) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
     if (
       key === 'effort' &&
