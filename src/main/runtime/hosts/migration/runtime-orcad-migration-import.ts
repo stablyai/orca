@@ -15,7 +15,7 @@ import type {
   OrcadMigrationBlobDescriptor
 } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
-  OrcadStayedTabsImport,
+  OrcadStayedTabsRequest,
   OrcadStayedTabsImportResult
 } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import {
@@ -93,7 +93,7 @@ export class RuntimeOrcadMigrationImport {
   }
 
   async importStayedTabs(
-    request: OrcadStayedTabsImport,
+    request: OrcadStayedTabsRequest,
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadStayedTabsImportResult> {
     await this.host.resolveWorkspace(request.worktreeId)

@@ -118,7 +118,8 @@ it('shows arriving tabs to connected windows at once, starts no shell, and keeps
   })
   // After a lost answer, or a flush that failed.
   await expect(runtime.orcadMigration.importStayedTabs(request)).resolves.toEqual({
-    state: 'already-imported'
+    state: 'already-imported',
+    notTaken: []
   })
   expect(flush).toHaveBeenCalledTimes(2)
   await vi.waitFor(() =>
@@ -128,7 +129,8 @@ it('shows arriving tabs to connected windows at once, starts no shell, and keeps
 
   const restarted = await reopenTopologyStore(store, dir)
   expect(restarted.parts.orcadStayedTabs.importStayedTabs(request)).toEqual({
-    state: 'already-imported'
+    state: 'already-imported',
+    notTaken: []
   })
   expect(restarted.getWorkspaceSession().unifiedTabs?.[worktreeId]).toHaveLength(2)
 })
