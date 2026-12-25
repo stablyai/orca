@@ -2,9 +2,8 @@ import type { AgentSessionRecordAcceptance } from '../../../runtime/agent-sessio
 import type { JournalReceiptRowBinding } from '../../agent-session-journal/journal-writer-effects'
 // Command receipts prove acceptance; other plans use ledger rows and journal replay.
 
+import type { ReviewedCommand } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import { readNoChoiceOptionResult } from '../options/structured-agent-session-option-observation'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_MESSAGE_SOURCE,
@@ -235,17 +234,18 @@ export function conversationCommandPlan(params: {
   }
 }
 
-export function cancelPlan(params: {
+export type StructuredAgentSessionCancelRequest = {
   envelope: AgentSessionMutationEnvelope
   turnId?: string
   scope?: 'background-tasks'
   taskId?: string
+  reviewedCommand?: ReviewedCommand
   prompt?: { itemId: string; expectedRevision: number }
-  childWork?: () => readonly AgentChildWorkView[] | undefined
-  acknowledgeStops?: (evidence: AgentChildWorkEvidence[]) => void
-  captureStops?: StructuredAgentSessionBackgroundStopInput['captureStops']
-  unlisted?: StructuredAgentSessionBackgroundStopInput['unlisted']
-}): MutationPlan<AgentSessionCancelResult> {
+}
+
+export function cancelPlan(
+  params: StructuredAgentSessionCancelRequest & StructuredAgentSessionBackgroundStopInput
+): MutationPlan<AgentSessionCancelResult> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   return {
     method: 'agentSession.cancel',
@@ -257,6 +257,7 @@ export function cancelPlan(params: {
       ...named,
       ...(params.scope ? { scope: params.scope } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
+      ...(params.reviewedCommand ? { reviewedCommand: params.reviewedCommand } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})
     },
     // Chat Stop uses mutateWithChatStop; this path handles targeted and prompt interrupts.

@@ -1,5 +1,6 @@
 import {
   agentChildWorkStopEvidence,
+  type ReviewedCommand,
   type AgentChildWorkStopAcknowledgement
 } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
@@ -9,6 +10,7 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 
 export type StructuredAgentSessionBackgroundStopInput = {
   taskId?: string
+  reviewedCommand?: ReviewedCommand
   childWork?: () => readonly AgentChildWorkView[] | undefined
   /** Record accepted-stop evidence without throwing or failing the Stop. */
   acknowledgeStops?: (evidence: AgentChildWorkEvidence[]) => void

@@ -12,6 +12,7 @@ export function queuedSwitchCommands(tasks: StructuredSessionBackgroundTasksView
     return null
   }
   const commands: {
+    childWorkId: string
     providerId: string
     label: string
     invocation: AgentChildWorkInvocationFence
@@ -35,7 +36,7 @@ export function queuedSwitchCommands(tasks: StructuredSessionBackgroundTasksView
       return null
     }
     ids.add(providerId)
-    commands.push({ providerId, label, invocation })
+    commands.push({ childWorkId: child.id, providerId, label, invocation })
   }
   return commands.length ? commands : null
 }

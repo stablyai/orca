@@ -1,9 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
+import { CancelParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -261,3 +263,36 @@ it.each([
     expect(current.closeSession).toHaveBeenCalledTimes(agentCloses)
   }
 )
+
+it('requires fresh consent when a provider reuses a reviewed command handle before Stop arrives', async () => {
+  const original = childRecord({
+    id: 'web',
+    kind: 'command',
+    providerId: 'shell-1',
+    stoppable: true
+  })
+  const replacement = { ...original, invocation: { ...original.invocation, generation: 2 } }
+  const current = await createQueuedMessageTestRig({
+    hostDeps: {
+      statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => [replacement] }
+    },
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      stopBackgroundTasks: async () => ({ cancelled: true })
+    })
+  })
+  rig = current
+  await current.workingSend()
+  const stop = (review: AgentChildWorkView) => {
+    const fields = {
+      turnId: 'background-tasks',
+      scope: 'background-tasks',
+      taskId: 'shell-1',
+      reviewedCommand: { runtimeFence: 1, childWorkId: review.id, invocation: review.invocation }
+    }
+    const envelope = current.envelope(fields, 'agentSession.cancel', hostTestOperationId())
+    return current.host.cancel(QUEUED_RIG_CALLER, CancelParams.parse({ envelope, ...fields }))
+  }
+  expect(await stop(original)).toMatchObject({ ok: true, value: { cancelled: false } })
+  expect(await stop(replacement)).toMatchObject({ ok: true, value: { cancelled: true } })
+})

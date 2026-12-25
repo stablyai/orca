@@ -1,6 +1,10 @@
 // UI, command admission and host Stop resolution share the same child records and targeting rules.
 
-import type { AgentChildWorkOutcome } from './agent-status-child-work'
+import { isAgentChildWork, isLiveChildWork } from './agent-status-child-work-liveness'
+import type {
+  AgentChildWorkInvocationFence,
+  AgentChildWorkOutcome
+} from './agent-status-child-work'
 import type { AgentChildWorkEvidence } from './agent-status-child-work-evidence'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
 
@@ -19,18 +23,41 @@ export function agentChildWorkViewOffersStop(view: AgentChildWorkView): boolean 
   return view.membership !== 'settled' && view.stoppable && view.providerId !== undefined
 }
 
+export type ReviewedCommand = {
+  runtimeFence: number
+  childWorkId: string
+  invocation: AgentChildWorkInvocationFence
+}
+
 /** Target taskId, or all children offered targeted Stop when no taskId is given. */
 export function agentChildWorkStopTargets(
   views: readonly AgentChildWorkView[] | undefined,
-  taskId?: string
+  taskId?: string,
+  reviewed?: ReviewedCommand
 ): (AgentChildWorkView & { providerId: string })[] {
-  return (views ?? []).flatMap((view) =>
+  const targets = (views ?? []).flatMap((view) =>
     agentChildWorkViewOffersStop(view) &&
     view.providerId !== undefined &&
     (taskId === undefined || view.providerId === taskId)
       ? [{ ...view, providerId: view.providerId }]
       : []
   )
+  if (!reviewed) {
+    return targets
+  }
+  // A provider can reuse a handle before the replacement reaches the reviewing client.
+  const [target] = targets
+  return taskId !== undefined &&
+    targets.length === 1 &&
+    target.kind === 'command' &&
+    !target.parentChildWorkId &&
+    !isAgentChildWork(target) &&
+    isLiveChildWork(target) &&
+    target.id === reviewed.childWorkId &&
+    target.invocation.invocationId === reviewed.invocation.invocationId &&
+    target.invocation.generation === reviewed.invocation.generation
+    ? targets
+    : []
 }
 
 /** Provider-accepted Stop; outcome describes the captured run when reported, including already finished runs. */

@@ -1,3 +1,4 @@
+import type { ReviewedCommand } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import type { AgentSessionCancelResult } from '../../../../../../shared/agent-session/agent-session-wire'
@@ -23,14 +24,17 @@ const NO_CONFIRMED_STOPS: ReadonlyMap<string, string> = new Map()
 export type StructuredSessionTaskStop = {
   stoppingTaskIds: ReadonlySet<string>
   stoppingAll: boolean
-  onStop: (taskId?: string) => void
+  onStop: (taskId?: string, reviewedCommand?: ReviewedCommand) => void
 }
 
 export function useStructuredSessionTaskStop(
   sessionId: string,
   tasks: {
     backgroundTasks: StructuredSessionBackgroundTasksView
-    stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
+    stopBackgroundTask: (
+      taskId?: string,
+      reviewedCommand?: ReviewedCommand
+    ) => Promise<AgentSessionCancelResult | null>
   }
 ): StructuredSessionTaskStop {
   // Kept with the chat tab: a view released mid-Stop returns with its Stop buttons still pending.
@@ -62,7 +66,7 @@ export function useStructuredSessionTaskStop(
     latest.current = { sessionId, tasks }
   })
   const onStop = useCallback(
-    (taskId?: string) => {
+    (taskId?: string, reviewedCommand?: ReviewedCommand) => {
       const { sessionId, tasks } = latest.current
       // A provider may reuse the row's id for the task's next run, which this Stop did not end.
       const run = taskId ? structuredSessionListedTaskRun(tasks.backgroundTasks, taskId) : null
@@ -80,7 +84,7 @@ export function useStructuredSessionTaskStop(
         }
       })
       void tasks
-        .stopBackgroundTask(taskId)
+        .stopBackgroundTask(taskId, reviewedCommand)
         .then((result) => {
           if (taskId && run !== null && result?.cancelled) {
             setConfirmed((current) => ({

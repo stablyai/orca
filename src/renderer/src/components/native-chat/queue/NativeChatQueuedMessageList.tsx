@@ -274,8 +274,9 @@ export function NativeChatQueuedMessageList({
                         !controller.editor &&
                         !controller.queuePending &&
                         controller.queueCapable &&
-                        !pause
-                          ? switchRecovery
+                        !pause &&
+                        switchRecovery
+                          ? { ...switchRecovery, fallbackFocus: foldRef }
                           : undefined
                       }
                       drag={drag}

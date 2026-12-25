@@ -1,3 +1,6 @@
+import type { ReviewedCommand } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import { AGENT_SESSION_REVIEWED_COMMAND_STOP_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useMemo } from 'react'
 import { structuredReadOwnerKey } from '../session/structured/read/structured-agent-session-read-owner-registry'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -29,7 +32,10 @@ export function useStructuredNativeChatSubagents({
   controller: {
     subagentRoster?: StructuredAgentSubagentRoster
     backgroundTasks: StructuredSessionBackgroundTasksView
-    stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
+    stopBackgroundTask: (
+      taskId?: string,
+      reviewedCommand?: ReviewedCommand
+    ) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
     epoch: string | null
     fence: number | null
@@ -62,6 +68,10 @@ export function useStructuredNativeChatSubagents({
       currentAgentId={openId}
     />
   )
+  const reviewedStops = useStructuredAgentSessionHostCapabilityState(
+    isVisible && background.isMonitoring ? target : null,
+    AGENT_SESSION_REVIEWED_COMMAND_STOP_RUNTIME_CAPABILITY
+  )
   const { children, finishedRuns } = background
   const views = useMemo(
     () => [...(children ?? []), ...(finishedRuns ?? [])],
@@ -90,6 +100,7 @@ export function useStructuredNativeChatSubagents({
   ) : null
   return {
     switchRecovery:
+      reviewedStops === 'supported' &&
       isVisible &&
       background.isMonitoring &&
       controller.fence !== null &&

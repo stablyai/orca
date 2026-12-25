@@ -32,8 +32,11 @@ export async function runTargetedCancel(
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   const { clientOperationId, prompt } = params
   if (params.scope) {
+    if (params.reviewedCommand && params.reviewedCommand.runtimeFence !== ctx.fence) {
+      return { ok: true, value: { ...named, cancelled: false } }
+    }
     const children = params.childWork?.()
-    const targets = agentChildWorkStopTargets(children, params.taskId)
+    const targets = agentChildWorkStopTargets(children, params.taskId, params.reviewedCommand)
     const capturedStops = params.captureStops?.(targets)
     const unreadable = params.childWork !== undefined && children === undefined
     const initialUnlisted = params.unlisted?.present() ?? false

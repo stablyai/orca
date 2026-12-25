@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { agentChildWorkStopTargets } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { structuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import { queuedSwitchCommands } from './queued-switch-commands'
@@ -35,4 +36,15 @@ it('never broadens a queued switch stop to ambiguous, unlisted or non-command wo
   expect(queuedSwitchCommands(view(server, { ...api, kind: 'agent' }))).toBeNull()
   expect(queuedSwitchCommands(view(server, { ...api, stoppable: false }))).toBeNull()
   expect(queuedSwitchCommands(view(server, { ...api, parentChildWorkId: 'agent' }))).toBeNull()
+})
+
+it('does not retarget a reviewed stop when the host sees a replacement before the client', () => {
+  const original = command('web')
+  const reviewed = { childWorkId: original.id, invocation: original.invocation, runtimeFence: 1 }
+  const replacement = { ...original, invocation: { invocationId: 'web', generation: 2 } }
+  expect(agentChildWorkStopTargets([replacement], 'web', reviewed)).toEqual([])
+  expect(agentChildWorkStopTargets([{ ...original, id: 'other' }], 'web', reviewed)).toEqual([])
+  expect(agentChildWorkStopTargets([original, replacement], 'web', reviewed)).toEqual([])
+  expect(agentChildWorkStopTargets([original], 'web', reviewed)).toEqual([original])
+  expect(agentChildWorkStopTargets([replacement], 'web')).toEqual([replacement])
 })

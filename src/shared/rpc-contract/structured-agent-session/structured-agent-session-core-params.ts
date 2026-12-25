@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { AGENT_CHILD_WORK_ID_MAX_LENGTH } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { AgentSessionSelectionSchema } from '../../agent-session/options/protocol/agent-session-execution-options'
 import {
   SendBody,
@@ -169,6 +170,16 @@ export const CancelParams = lazyZodSchema(() =>
       turnId: Identifier('Invalid turn id').optional(),
       scope: z.literal('background-tasks').optional(),
       taskId: Identifier('Invalid task id').optional(),
+      reviewedCommand: z
+        .strictObject({
+          runtimeFence: z.number().int().positive(),
+          childWorkId: Identifier('Invalid child work id', AGENT_CHILD_WORK_ID_MAX_LENGTH),
+          invocation: z.strictObject({
+            invocationId: Identifier('Invalid invocation id', AGENT_CHILD_WORK_ID_MAX_LENGTH),
+            generation: z.number().int().nonnegative()
+          })
+        })
+        .optional(),
       prompt: z
         .object({
           itemId: Identifier('Invalid item id'),
@@ -179,6 +190,16 @@ export const CancelParams = lazyZodSchema(() =>
     })
     .strict()
     .superRefine((value, ctx) => {
+      if (
+        value.reviewedCommand &&
+        (value.taskId === undefined ||
+          value.reviewedCommand.runtimeFence !== value.envelope.expectedRuntimeFence)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'A reviewed command requires its task and runtime'
+        })
+      }
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A task id requires background-task scope' })
       }

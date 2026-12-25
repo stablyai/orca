@@ -1,3 +1,4 @@
+import { useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,29 +21,47 @@ export type QueuedSwitchRecovery = {
   fence: number
   tasks: StructuredSessionBackgroundTasksView
   stop: StructuredSessionTaskStop
+  fallbackFocus?: RefObject<HTMLButtonElement | null>
 }
 
 export function NativeChatQueuedSwitchCommands({
-  recovery: { owner, fence, tasks, stop },
+  recovery: { owner, fence, tasks, stop, fallbackFocus },
   onDelete
 }: {
   recovery: QueuedSwitchRecovery
   onDelete: () => void
 }) {
   const t = useTranslate()
-  const commands = queuedSwitchCommands(tasks)
-  if (!commands || stop.stoppingAll || stop.stoppingTaskIds.size > 0) {
+  const [review, setReview] = useState<string | null>(null)
+  const commands =
+    stop.stoppingAll || stop.stoppingTaskIds.size ? null : queuedSwitchCommands(tasks)
+  const roster = commands && JSON.stringify([owner, fence, commands])
+  // Invalidate consent on a roster change without unmounting the focus return target.
+  if (review !== null && review !== roster) {
+    setReview(null)
+  }
+  if (!commands) {
     return null
   }
-  // A different run, even under the same provider ID, needs a fresh confirmation.
   return (
-    <Dialog key={JSON.stringify([owner, fence, commands])}>
+    <Dialog open={review !== null} onOpenChange={(open) => setReview(open ? roster : null)}>
       <DialogTrigger asChild>
         <Button type="button" variant="ghost" size="xs">
           {t('components.native-chat.queuedMessages.reviewCommands', 'Review tasks')}
         </Button>
       </DialogTrigger>
-      <DialogContent size="confirm" initialFocus="cancel" scrollable>
+      <DialogContent
+        size="confirm"
+        initialFocus="cancel"
+        scrollable
+        onCloseAutoFocus={() => {
+          queueMicrotask(() => {
+            if (document.activeElement === document.body) {
+              fallbackFocus?.current?.focus({ preventScroll: true })
+            }
+          })
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -82,9 +101,16 @@ export function NativeChatQueuedSwitchCommands({
               variant="destructive"
               size="sm"
               onClick={() => {
+                if (review !== roster) {
+                  return
+                }
                 // The host drains the original card once every blocker clears.
                 for (const command of commands) {
-                  stop.onStop(command.providerId)
+                  stop.onStop(command.providerId, {
+                    runtimeFence: fence,
+                    childWorkId: command.childWorkId,
+                    invocation: command.invocation
+                  })
                 }
               }}
             >
