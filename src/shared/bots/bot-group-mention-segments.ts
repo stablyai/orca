@@ -1,6 +1,8 @@
-import { botGroupMentions } from './bot-group-mentions'
+import { botGroupMentions, type BotGroupMention } from './bot-group-mentions'
 
-export type BotGroupMentionSegment = { text: string; mention: boolean }
+export type BotGroupMentionSegment =
+  | { text: string; mention: false }
+  | { text: string; mention: true; match: Exclude<BotGroupMention['match'], 'none'> }
 
 /** Splits text at the `@Name` / `@everyone` mentions sending would read, quoted prose included;
  *  outside a group (`everyone` false) only the names. */
@@ -19,7 +21,7 @@ export function botGroupMentionSegments(
     if (start > cursor) {
       segments.push({ text: text.slice(cursor, start), mention: false })
     }
-    segments.push({ text: text.slice(start, end), mention: true })
+    segments.push({ text: text.slice(start, end), mention: true, match })
     cursor = end
   }
   if (cursor < text.length) {
