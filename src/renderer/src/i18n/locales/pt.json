@@ -4650,8 +4650,7 @@
         "loopbackPairingBlocked": "Este link de acesso aponta de volta para este dispositivo.",
         "remotePairingUnreachable": "Não é possível acessar o Orca em {{endpoint}}.",
         "remotePairingInvalidDetails": "Este link de acesso contém detalhes de conexão inválidos.",
-        "remotePairingSaveFailed": "O Orca verificou o host, mas não conseguiu salvá-lo. Verifique o armazenamento do navegador e tente novamente.",
-        "remotePairingRepairUnavailable": "Não é possível refazer o pareamento no navegador. Pareie este navegador com o servidor novamente."
+        "remotePairingSaveFailed": "O Orca verificou o host, mas não conseguiu salvá-lo. Verifique o armazenamento do navegador e tente novamente."
       },
       "web": {
         "preload": {

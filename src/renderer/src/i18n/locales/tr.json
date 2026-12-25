@@ -3709,8 +3709,7 @@
         "loopbackPairingBlocked": "Bu erişim bağlantısı bu cihaza geri işaret ediyor.",
         "remotePairingUnreachable": "{{endpoint}} adresindeki Orca'ya ulaşılamıyor.",
         "remotePairingInvalidDetails": "Bu erişim bağlantısı geçersiz bağlantı ayrıntıları içeriyor.",
-        "remotePairingSaveFailed": "Orca sunucuyu doğruladı ancak kaydedemedi. Tarayıcı depolamasını kontrol edip tekrar deneyin.",
-        "remotePairingRepairUnavailable": "Tarayıcıda yeniden eşleştirme kullanılamıyor. Bu tarayıcıyı sunucuyla tekrar eşleştirin."
+        "remotePairingSaveFailed": "Orca sunucuyu doğruladı ancak kaydedemedi. Tarayıcı depolamasını kontrol edip tekrar deneyin."
       },
       "web": {
         "preload": {

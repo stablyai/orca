@@ -2634,8 +2634,7 @@
         "loopbackPairingBlocked": "此访问链接会指回此设备",
         "remotePairingUnreachable": "无法连接 {{endpoint}} 上的 Orca",
         "remotePairingInvalidDetails": "此访问链接包含无效的连接信息",
-        "remotePairingSaveFailed": "Orca 已验证主机但无法保存，请检查浏览器存储后重试",
-        "remotePairingRepairUnavailable": "浏览器中无法重新配对。请再次将此浏览器与服务器配对"
+        "remotePairingSaveFailed": "Orca 已验证主机但无法保存，请检查浏览器存储后重试"
       },
       "web": {
         "preload": {
