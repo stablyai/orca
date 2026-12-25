@@ -13,7 +13,7 @@ import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mail
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import type { BotActingTurn } from './bot-request-asker'
+import type { BotActingTurn } from './access/bot-request-asker'
 import {
   mailAnswererSession,
   mailRoot,

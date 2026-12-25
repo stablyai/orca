@@ -46,7 +46,7 @@ export type WorkerDockRowView = WorkerDockEntry & {
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
 export function workerDockRowTitle(row: WorkerDockRowView): string {
-  return (row.state === 'needs-you' && row.question) || row.title || row.name
+  return (row.state === 'needs-you' && row.question?.trim()) || row.title || row.name
 }
 
 function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
@@ -66,12 +66,35 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
   }
 }
 
+/** Line 2's lead: a running row's note, or a state that adds to the mark and title. */
+function workerDockLineLead(row: WorkerDockRowView, state: string, note: string): string {
+  switch (row.state) {
+    case 'running':
+      return note
+    // Starting and saving last a moment, so their text would only make the row jump.
+    case 'starting':
+    case 'saving':
+    case 'idle':
+    case 'failed':
+      return ''
+    case 'needs-you':
+      return row.question?.trim() ? '' : state
+    // Their mark alone does not say what is going on.
+    case 'stopping':
+    case 'unexpected':
+    case 'waiting':
+    case 'coordinator':
+    case 'unavailable':
+      return state
+  }
+}
+
 function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate): string {
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
-/** One panel row: status mark, title and age, over a state other than plain running or its note
- *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+/** One panel row: status mark, title and age, over a line that adds to them when there is one
+ *  (workerDockLineLead); on hover or focus Stop or Clear cover the age. A row whose details have not
  *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
@@ -122,7 +145,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.state !== 'failed' &&
     row.state !== 'unexpected' &&
     row.state !== 'stopping' &&
-    row.progressNote
+    row.progressNote?.trim()
       ? row.progressNote
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
@@ -148,12 +171,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  // Line 2 only when it says something the icon and title do not: a state other than plain running,
-  // else its note (the label above also says when the note was written).
+  // The label above always has the state, and says when the note was written.
   const detail = row
-    ? [row.state !== 'running' ? state : progressNote, failure || doing].filter(Boolean).join(' · ')
+    ? [workerDockLineLead(row, state, progressNote), failure || doing].filter(Boolean).join(' · ')
     : ''
-  const twoLines = Boolean(detail || facts)
+  // A model alone keeps line 2 only while running, so the row does not jump between tools.
+  const twoLines = Boolean(detail || row?.facts || (row?.state === 'running' && facts))
   return (
     <div
       data-worker-dock-row={rowId}
