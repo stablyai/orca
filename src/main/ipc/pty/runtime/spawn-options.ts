@@ -84,6 +84,10 @@ export async function buildRuntimePtySpawnOptions(
   ctx.spawnOptions = launch.spawnOptions
   ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
+  // Reuse the Codex drop flag so commit omits the never-prompted Claude session.
+  if (launch.resumeArgvDropped) {
+    ctx.codexResumeArgvDropped = true
+  }
   if (launch.env) {
     ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
   }

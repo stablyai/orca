@@ -381,6 +381,19 @@ describe('Claude resume without a transcript (#81800)', () => {
     })
 
     expect(result.spawnOptions.command).toBe("claude '--dangerously-skip-permissions'")
+    expect(result.resumeArgvDropped).toBe(true)
+  })
+
+  it('strips a sequenced never-prompted resume from the startup env', async () => {
+    const result = await assemble({
+      launchCommand: "claude '--resume' 'empty-1'",
+      env: { ORCA_SEQUENCED_STARTUP_COMMAND: "claude '--resume' 'empty-1'" },
+      args: emptyLaunch
+    })
+
+    expect(result.spawnOptions.command).toBe('claude')
+    expect(result.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBe('claude')
+    expect(result.resumeArgvDropped).toBe(true)
   })
 
   it('keeps --resume when the session transcript is present', async () => {
@@ -397,6 +410,7 @@ describe('Claude resume without a transcript (#81800)', () => {
     })
 
     expect(result.spawnOptions.command).toBe("claude '--resume' 'empty-1'")
+    expect(result.resumeArgvDropped).toBe(false)
   })
 
   it('keeps --resume when the transcript cannot be read', async () => {
@@ -414,6 +428,7 @@ describe('Claude resume without a transcript (#81800)', () => {
     })
 
     expect(result.spawnOptions.command).toBe("claude '--resume' 'empty-1'")
+    expect(result.resumeArgvDropped).toBe(false)
   })
 })
 

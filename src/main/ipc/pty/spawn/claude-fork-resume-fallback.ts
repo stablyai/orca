@@ -21,6 +21,16 @@ type ForkResumeInput = Pick<
   >
 }
 
+export type ClaudeForkResumeFallback = {
+  command: string | undefined
+  /** The never-prompted resume was stripped, so spawn commit must not publish the old session. */
+  resumeArgvDropped: boolean
+}
+
+function keepClaudeResume(command: string | undefined): ClaudeForkResumeFallback {
+  return { command, resumeArgvDropped: false }
+}
+
 /**
  * Claude writes no transcript until the first message, so `--resume` of that id fails with
  * "No conversation found" (#72389, #81800). A transcript-less fork reopens the parent copy;
@@ -32,7 +42,7 @@ export async function withClaudeForkResumeFallback(
   command: string | undefined,
   agent: string | undefined,
   shell: AgentStartupShell
-): Promise<string | undefined> {
+): Promise<ClaudeForkResumeFallback> {
   const parentId = input.args.launchConfig?.forkParentSessionId
   const session = input.args.resumeProviderSession
   if (
@@ -44,30 +54,34 @@ export async function withClaudeForkResumeFallback(
     // runtime host runs this check itself. Re-forking a prompted fork would hide its conversation.
     input.args.connectionId
   ) {
-    return command
+    return keepClaudeResume(command)
   }
   const tokenized = tokenizeStartupCommand(command, shell)
   if (!tokenized.ok || findClaudeExecutableIndex(tokenized.tokens, shell) === -1) {
-    return command
+    return keepClaudeResume(command)
   }
   if (!(await claudeTranscriptAbsent(input, session))) {
-    return command
+    return keepClaudeResume(command)
   }
   if (parentId) {
     if (session.id === parentId) {
-      return command
+      return keepClaudeResume(command)
     }
     const parentForkArgv = getAgentForkArgv('claude', { key: 'session_id', id: parentId })
-    return parentForkArgv
-      ? buildAgentResumeLaunchCommand('claude', command, parentForkArgv, shell)
-      : command
+    return keepClaudeResume(
+      parentForkArgv
+        ? buildAgentResumeLaunchCommand('claude', command, parentForkArgv, shell)
+        : command
+    )
   }
   const dropped = dropAgentResumeArgvFromCommand({
     command,
     agent: 'claude',
     providerSession: session
   })
-  return dropped.status === 'dropped' ? dropped.command : command
+  return dropped.status === 'dropped'
+    ? { command: dropped.command, resumeArgvDropped: true }
+    : keepClaudeResume(command)
 }
 
 async function claudeTranscriptAbsent(

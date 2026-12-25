@@ -2,6 +2,8 @@ import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installatio
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
@@ -85,6 +87,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
   applyTeamRules: (spawnOptions: PtySpawnOptions) => void
+  /** Claude dropped a never-prompted `--resume`, so commit must not seed that session. */
+  resumeArgvDropped: boolean
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -136,9 +140,28 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
+  const claudeResume = await withClaudeForkResumeFallback(
+    input,
+    openCodeLaunch.command,
+    launchAgent,
+    shell
+  )
+  const resumeArgvDropped = claudeResume.resumeArgvDropped
+  // Sequenced startup is evaluated by the wrapper, so strip the same missing resume there.
+  const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  if (resumeArgvDropped && sequenced && input.args.resumeProviderSession) {
+    const droppedSequenced = dropAgentResumeArgvFromCommand({
+      command: sequenced,
+      agent: 'claude',
+      providerSession: input.args.resumeProviderSession
+    })
+    if (droppedSequenced.status === 'dropped') {
+      env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = droppedSequenced.command
+    }
+  }
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
+    command: claudeResume.command,
     env,
     shell,
     connectionId
@@ -269,5 +292,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane, applyTeamRules }
+  return {
+    spawnOptions,
+    env,
+    launchCommand,
+    terminalMcp: mcp.pane,
+    applyTeamRules,
+    resumeArgvDropped
+  }
 }

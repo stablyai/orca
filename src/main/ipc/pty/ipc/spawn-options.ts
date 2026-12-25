@@ -54,6 +54,10 @@ export async function buildPtyIpcSpawnOptions(
   })
   ctx.spawnOptions = launch.spawnOptions
   ctx.applyTeamRules = launch.applyTeamRules
+  // Reuse the Codex drop flag so commit omits the never-prompted Claude session.
+  if (launch.resumeArgvDropped) {
+    ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }
+  }
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
   }
