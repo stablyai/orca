@@ -35340,7 +35340,6 @@
     },
     "pins": {
       "saveFailed": "無法在這台裝置上儲存固定項目。",
-      "added": "已固定 {{name}}",
       "removed": "已取消固定 {{name}}",
       "position": "{{name}}，第 {{at}} 個，共 {{count}} 個",
       "also": "其他固定項目：",
