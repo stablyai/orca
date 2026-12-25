@@ -113,13 +113,15 @@ function withoutFormingTail(
 /** One parse: the text, its tokens, and the env the parse filled. */
 export type MarkdownRead = { text: string; tokens: readonly Token[]; env: MathEnv }
 
+const MATH = 'math '
+
 /** Every formula, code span, authored link and image the parser read, in order. */
 function finishedSpans(tokens: readonly Token[]): string[] {
   const spans: string[] = []
   const collect = (token: Token): void => {
     token.children?.forEach(collect)
     if (token.type === 'math_inline' || token.type === 'math_block') {
-      spans.push(`math ${token.content}`)
+      spans.push(MATH + token.content)
     } else if (token.type === 'code_inline') {
       spans.push(`code ${token.content}`)
     } else if (token.type === 'image' || (token.type === 'link_open' && token.info !== 'auto')) {
@@ -135,15 +137,22 @@ const HALF_IMAGE = `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`
 
 const isCode = (span: string): boolean => span.startsWith('code ')
 
-/** Whether closing a tail left its finished math, links and images alone. Code closed at the end takes
- *  in what looked like them while its backtick was open. */
-function keepsSpans(typed: readonly string[], closed: readonly string[]): boolean {
+/** A link's address still arriving; `\](` ends display math instead. */
+const HALF_ADDRESS = /[^\\]\]\(([^\s()]*)$/
+
+/** Whether closing `text` left its finished math, links and images alone. Code or an address closed at
+ *  the end takes in what looked like them while it was open. */
+function keepsSpans(text: string, typed: readonly string[], closed: readonly string[]): boolean {
   const before = typed.filter((span) => !isCode(span))
   const after = closed.filter((span) => !isCode(span))
+  if (after.some((span, index) => span !== before[index])) {
+    return false
+  }
   const closedCode = closed.length - after.length > typed.length - before.length
+  const address = HALF_ADDRESS.exec(text)?.[1] ?? ''
   return (
-    after.every((span, index) => span === before[index]) &&
-    (after.length === before.length || (closedCode && isCode(closed.at(-1)!)))
+    (closedCode && isCode(closed.at(-1)!)) ||
+    before.slice(after.length).every((span) => address.includes(span.slice(MATH.length)))
   )
 }
 
@@ -250,7 +259,7 @@ export function withLastBlockClosed(
     openMath = unclosed?.content ?? openMath
   }
   const trimmed = withoutFormingTail(lines, tailTokens, lastBlock, tail, hasBlockTableAt)
-  const hasMath = chatMath || finishedSpans(tailTokens).some((span) => span.startsWith('math '))
+  const hasMath = chatMath || finishedSpans(tailTokens).some((span) => span.startsWith(MATH))
   const spans = hasMath ? finishedSpans(tokens) : []
   let withoutForming: MarkdownRead | null = null
   const math = misreadMath(tailTokens)
@@ -287,12 +296,12 @@ export function withLastBlockClosed(
       continue
     }
     const finished = closedSpans.filter((span) => span !== HALF_IMAGE)
-    if (keepsSpans(spans, finished)) {
+    if (keepsSpans(trimmed.text, spans, finished)) {
       return result
     }
     if (trimmed.text !== tail) {
       withoutForming ??= read(withTail(trimmed.text))
-      if (keepsSpans(finishedSpans(withoutForming.tokens), finished)) {
+      if (keepsSpans(trimmed.text, finishedSpans(withoutForming.tokens), finished)) {
         return result
       }
     }
