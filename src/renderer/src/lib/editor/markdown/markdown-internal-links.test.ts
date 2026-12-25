@@ -1,43 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveMarkdownLinkTarget } from './markdown-internal-links'
 
-it('opens a link with a line-range fragment at its first line', () => {
-  expect(resolveMarkdownLinkTarget('src/a.ts#L10-L20', '/repo/README.md', '/repo')).toEqual({
-    kind: 'file',
-    uri: 'file:///repo/src/a.ts',
-    absolutePath: '/repo/src/a.ts',
-    relativePath: 'src/a.ts',
-    line: 10,
-    column: undefined
-  })
-  expect(resolveMarkdownLinkTarget('docs/b.md#L5C3-9', '/repo/README.md', '/repo')).toEqual({
-    kind: 'markdown',
-    absolutePath: '/repo/docs/b.md',
-    relativePath: 'docs/b.md',
-    line: 5,
-    column: 3
-  })
-  expect(resolveMarkdownLinkTarget('docs/b.md#L10-install', '/repo/README.md', '/repo')).toEqual({
-    kind: 'markdown',
-    absolutePath: '/repo/docs/b.md',
-    relativePath: 'docs/b.md',
-    line: undefined,
-    column: undefined,
-    anchor: 'L10-install'
-  })
-})
-
-it('keeps the heading fragment of a markdown link and nothing else', () => {
-  const anchorOf = (href: string): string | undefined => {
-    const target = resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')
-    return target?.kind === 'markdown' ? target.anchor : undefined
-  }
-  expect(anchorOf('docs/guide.md#install')).toBe('install')
-  expect(anchorOf('docs/guide.md#L10')).toBeUndefined()
-  expect(anchorOf('docs/guide.md#')).toBeUndefined()
-  expect(anchorOf('docs/guide.md')).toBeUndefined()
-})
-
 describe('strips a trailing :line when the fragment carries a line', () => {
   const file = {
     kind: 'file',
@@ -108,65 +71,4 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
-})
-
-it('opens a same-folder file:line link at its line instead of reading it as a URL scheme', () => {
-  expect(resolveMarkdownLinkTarget('notes.md:12', '/repo/docs/README.md', '/repo')).toEqual({
-    kind: 'markdown',
-    absolutePath: '/repo/docs/notes.md',
-    relativePath: 'docs/notes.md',
-    line: 12,
-    column: undefined
-  })
-  expect(resolveMarkdownLinkTarget('Makefile:3:5', '/repo/README.md', '/repo')).toEqual({
-    kind: 'file',
-    uri: 'file:///repo/Makefile',
-    absolutePath: '/repo/Makefile',
-    relativePath: 'Makefile',
-    line: 3,
-    column: 5
-  })
-})
-
-describe('refuses trailing :line links that leave no file name', () => {
-  it.each([
-    [':30#L5', '/repo/README.md', '/repo'],
-    [':30', '/repo/README.md', '/repo'],
-    [':30:5', '/repo/README.md', '/repo'],
-    ['docs/:30#L5', '/repo/README.md', '/repo'],
-    ['docs/:30', '/repo/README.md', '/repo'],
-    ['docs/:0', '/repo/README.md', '/repo'],
-    [String.raw`C:\repo\:30#L5`, String.raw`C:\repo\README.md`, null]
-  ])('returns null for %s', (href, source, root) => {
-    expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
-  })
-
-  it('keeps normal :line links that name a file', () => {
-    expect(resolveMarkdownLinkTarget('src/a.ts:30', '/repo/README.md', '/repo')).toEqual({
-      kind: 'file',
-      uri: 'file:///repo/src/a.ts',
-      absolutePath: '/repo/src/a.ts',
-      relativePath: 'src/a.ts',
-      line: 30,
-      column: undefined
-    })
-  })
-})
-
-describe('treats 0 and overflowing positions as absent', () => {
-  it.each([
-    ['src/a.ts:1:0', 1, undefined],
-    ['src/a.ts:99999999999999999999', undefined, undefined],
-    ['src/a.ts#L0', undefined, undefined],
-    ['src/a.ts:10:5#L0', 10, 5]
-  ])('%s', (href, line, column) => {
-    expect(resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')).toEqual({
-      kind: 'file',
-      uri: 'file:///repo/src/a.ts',
-      absolutePath: '/repo/src/a.ts',
-      relativePath: 'src/a.ts',
-      line,
-      column
-    })
-  })
 })

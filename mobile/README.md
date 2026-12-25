@@ -160,10 +160,8 @@ pnpm typecheck:node
 
 `pnpm typecheck` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
 `tsconfig.test.json` puts them back, and `pnpm run typecheck:tests` shows their errors in full.
-`check:tests-typecheck` is the gate over it: a ratchet against `tests-typecheck-baseline.txt`, the
-127 test files that do not typecheck yet. It fails when a file that checks today stops checking,
-and when a baseline entry starts checking (prune it with
-`node scripts/check-tests-typecheck-ratchet.mjs --prune`). The list may only shrink.
+`check:tests-typecheck` is the gate over it: it fails when any test file stops typechecking. Its
+baseline, `tests-typecheck-baseline.txt`, lists files allowed to fail; it is empty and may not grow.
 
 The same gate censuses the program first: every `*.test.ts(x)` on disk must be in it, or named in
 the script's `TESTS_OUTSIDE_PROGRAM` with a reason. Without that, a test excluded from
@@ -248,12 +246,12 @@ To force a crash on any build, tap the version line in **Settings → About** se
 
 Mobile and desktop talk over a versioned protocol. Because mobile updates lag desktop by 24-48h via the App Store, both sides exchange version numbers on `status.get` so a genuinely incompatible combo can hard-block instead of silently misbehaving.
 
-Constants live in two files (Metro can't resolve outside `mobile/`):
+Constants live in two files, which must be kept aligned by hand:
 
 - `src/shared/remote-runtime/protocol/protocol-version.ts` — `RUNTIME_PROTOCOL_VERSION`, `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION`
 - `mobile/src/transport/connection/protocol-version.ts` — `MOBILE_PROTOCOL_VERSION`, `MIN_COMPATIBLE_DESKTOP_VERSION`
 
-Today all four are set so `evaluateCompat` always returns `{ kind: 'ok' }` — nothing blocks. The wire format is in place to flip a switch when needed.
+`evaluateCompat` blocks a pairing when either side is older than the other's minimum.
 
 ### When to bump
 
@@ -302,9 +300,9 @@ Read on every request, so behaviour can be flipped mid-session without a restart
 
 ## Connecting to Real Orca
 
-1. Start Orca desktop with WebSocket transport enabled
+1. Start Orca desktop
 2. In Orca, go to Settings > Mobile and scan the QR code with this app
-3. The QR encodes the connection endpoint, device token, and TLS fingerprint
+3. The QR encodes the connection endpoint, device token, and the desktop's public key for encryption
 
 ## Map Of The Code
 

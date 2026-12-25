@@ -18,12 +18,13 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import { showPaneTerminalEnded } from './main-pane-start-wait'
 import { mainStartsLocalPane } from './main-starts-pane'
-import { reattachMainStartedPane } from '../attach/main-pane-attach'
+import { reattachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 /** The pane this resume would start, when main holds its record: a workspace sleep's, here. */
 export function mainResumedSleepPane(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'runtimeEnvironmentId'>,
   startup: ColdRestoreAgentResumeStartup | null
 ): { worktreeId: string; tabId: string; leafId: string } | null {
   const record = startup?.useLiveEntry ? undefined : startup?.sleepingRecordEntry?.record
@@ -41,8 +42,11 @@ export function mainResumedSleepPane(
   return { worktreeId: session.deps.worktreeId, tabId: pane.tabId, leafId: pane.leafId }
 }
 
+type CurrentSleepPaneSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'tabGeneration' | 'transportStreamGeneration' | 'executionHostId'>
+
 export function isMainResumedSleepPaneCurrent(
-  session: ConnectPanePtySession,
+  session: CurrentSleepPaneSession,
   startup: ColdRestoreAgentResumeStartup,
   generation?: number,
   settlingRemoval = false
@@ -62,9 +66,15 @@ export function isMainResumedSleepPaneCurrent(
   )
 }
 
+export type MainResumedSleepPaneSession = MainPaneAttachSession &
+  Pick<
+    ConnectPanePtySession,
+    'showSessionRestoredBanner' | 'tabGeneration' | 'unservedSshTargetId' | 'legacyRelayBridgePtyId'
+  >
+
 /** Asks main to resume the pane, then spawns it plainly so the spawn attaches to main's terminal. */
 export async function attachToMainResumedSleepPane(
-  session: ConnectPanePtySession,
+  session: MainResumedSleepPaneSession,
   pane: { worktreeId: string; tabId: string; leafId: string },
   startup: ColdRestoreAgentResumeStartup,
   options: FreshSpawnOptions,
