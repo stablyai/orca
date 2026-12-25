@@ -15,6 +15,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_UNC_CONVERSION_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
+import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
@@ -83,9 +84,9 @@ export function registerWslDriveUncConversionHandlers(
           now: () => new Date()
         },
         request
-      ).finally(() => {
+      ).finally(async () => {
         if (!restarting) {
-          pauseDeps.resumePausedWorkspaces('now')
+          pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
         }
       })
     }

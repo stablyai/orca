@@ -146,6 +146,69 @@ it('refuses before any terminal stops when a workspace changed windows meanwhile
   expect(main.requests.at(-1)).toMatchObject({ phase: 'release' })
 })
 
+it.each(['prepare', 'persist'] as const)(
+  'refuses when a tab was pulled out into a window that never paused, after the %s answers',
+  async (lastPhase) => {
+    const main = pausing(IN_MAIN)
+    const tab = pausing(IN_MAIN)
+    const { sleepWorkspaces } = sleepRuntime()
+    let pulledOut = false
+    const paused = pauseWorkspacesForProjectMove(
+      () => {
+        // Its last answer is in before the windows are read again.
+        const answered = main.requests.some(({ phase }) => phase === lastPhase)
+        return pulledOut && answered
+          ? [{ window: main.window }, { window: tab.window, title: 'notes.md' }]
+          : [{ window: main.window }]
+      },
+      {
+        sleepWorkspaces: (request) => {
+          pulledOut = true
+          return sleepWorkspaces(request)
+        }
+      },
+      [IN_MAIN]
+    )
+
+    await expect(paused).rejects.toThrow('project_move_pause_windows_changed')
+    expect(main.requests.some(({ phase }) => phase === 'persist')).toBe(lastPhase === 'persist')
+  }
+)
+
+it('stops no terminal when the main window reloads while the second still prepares', async () => {
+  const main = pausing(IN_MAIN)
+  let answerSecond = (): void => {}
+  const second = answeringWindow(({ phase, requestId, protocol }) => {
+    if (phase === 'prepare') {
+      answerSecond = () =>
+        void ipcMain.emit(
+          'ui:projectMovePauseResponse',
+          { sender: second.window.webContents },
+          { requestId, protocol, phase, targets: [target(IN_SECOND)] }
+        )
+    }
+    return null
+  })
+  const runtime = sleepRuntime()
+
+  const paused = pauseWorkspacesForProjectMove(
+    (id) =>
+      id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
+    runtime,
+    [IN_MAIN, IN_SECOND]
+  )
+  await vi.waitFor(() => expect(main.requests).toHaveLength(1))
+  await Promise.resolve()
+  main.window.webContents.emit('did-start-navigation', {}, 'app://orca', false, true)
+  answerSecond()
+
+  await expect(paused).rejects.toMatchObject({
+    message: 'project_move_pause_renderer_unavailable',
+    windowTitle: undefined
+  })
+  expect(runtime.sleepWorkspaces).not.toHaveBeenCalled()
+})
+
 it('refuses at once, naming no window to close, when the second window closes during the sleep', async () => {
   const main = pausing(IN_MAIN)
   const second = pausing(IN_SECOND)

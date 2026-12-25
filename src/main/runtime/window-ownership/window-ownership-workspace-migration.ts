@@ -1,15 +1,20 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
   buildLocalWorkspaceIdMigrationMap,
-  remapLocalWorkspaceClaims,
-  remapLocalWorkspacePayload,
-  remapLocalWorkspaceView
+  localWorkspaceIdRemap,
+  remapWindowClaims,
+  remapWindowPayload,
+  remapWindowView,
+  type WindowItemRemap
 } from '../../../shared/window-ownership/window-claim-workspace-migration'
 import {
   workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../shared/worktree/host-qualified-identity'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
@@ -46,25 +51,54 @@ export function runMigrateLocalWorktreeIds(
   migratedWorktreeIds: readonly (readonly [string, string])[] | undefined
 ): boolean {
   const oldToNew = buildLocalWorkspaceIdMigrationMap(migratedWorktreeIds)
-  if (oldToNew.size === 0) {
-    return false
-  }
+  return (
+    oldToNew.size > 0 &&
+    runRemapWindowItems(state, ports, localWorkspaceIdRemap(oldToNew), [...oldToNew.entries()])
+  )
+}
 
-  const identityOldToNew = new Map<WorkspaceIdentity, WorkspaceIdentity>()
-  for (const [oldKey, newKey] of oldToNew) {
-    identityOldToNew.set(
-      workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, oldKey),
-      workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, newKey)
-    )
+function remappedIdentities(
+  state: WindowOwnershipState,
+  remap: WindowItemRemap
+): Map<WorkspaceIdentity, WorkspaceIdentity> {
+  const barrier = state.runtimeRehydration.snapshot()
+  const known = new Set([
+    ...state.applied.keys(),
+    ...state.appliedGroups.keys(),
+    ...state.ptysByWorkspace.keys(),
+    ...[...barrier.pendingByWindow.values()].flatMap((pending) => [...pending.keys()]),
+    ...[...barrier.unhydratedByWindow.values()].flatMap((unhydrated) => [...unhydrated])
+  ])
+  const moved = new Map<WorkspaceIdentity, WorkspaceIdentity>()
+  for (const identity of known) {
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
+    if (!hostId) {
+      continue
+    }
+    const next = remap.workspace({ hostId, workspaceKey: getWorktreeIdFromHostIdentity(identity) })
+    const nextIdentity = workspaceIdentityOf(next.hostId, next.workspaceKey)
+    if (nextIdentity !== identity) {
+      moved.set(identity, nextIdentity)
+    }
   }
+  return moved
+}
 
+/** Moves every window's items to where `remap` says they went, so each window keeps what it holds. */
+export function runRemapWindowItems(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  remap: WindowItemRemap,
+  migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
+): boolean {
+  const identityOldToNew = remappedIdentities(state, remap)
   const affectedWindowKeys = new Set<string>()
   const changedWorkspaces = new Set<WorkspaceIdentity>()
   let claimsChanged = false
   const nextWindows: WindowClaims[] = []
 
   for (const [windowKey, claims] of state.claimsByWindow) {
-    const remapped = remapLocalWorkspaceClaims(claims, oldToNew)
+    const remapped = remapWindowClaims(claims, remap)
     if (remapped.changed) {
       claimsChanged = true
       affectedWindowKeys.add(windowKey)
@@ -74,7 +108,7 @@ export function runMigrateLocalWorktreeIds(
 
   let viewsChanged = false
   for (const [windowKey, view] of state.viewsByWindow) {
-    const nextView = remapLocalWorkspaceView(view, oldToNew)
+    const nextView = remapWindowView(view, remap)
     if (nextView !== view) {
       state.viewsByWindow.set(windowKey, nextView)
       affectedWindowKeys.add(windowKey)
@@ -84,7 +118,7 @@ export function runMigrateLocalWorktreeIds(
 
   let restoredChanged = false
   for (const [windowKey, record] of state.restoredRecordsByKey) {
-    const remapped = remapLocalWorkspacePayload(record.payload, oldToNew)
+    const remapped = remapWindowPayload(record.payload, remap)
     if (remapped.changed) {
       state.restoredRecordsByKey.set(windowKey, { ...record, payload: remapped.payload })
       restoredChanged = true
@@ -111,6 +145,15 @@ export function runMigrateLocalWorktreeIds(
     },
     changedWorkspaces
   )
+  for (const [oldWs, newWs] of identityOldToNew) {
+    if (
+      state.appliedGroups.has(newWs) &&
+      getExecutionHostIdFromWorktreeHostIdentity(oldWs) !==
+        getExecutionHostIdFromWorktreeHostIdentity(newWs)
+    ) {
+      state.awaitingHostLayout.add(newWs)
+    }
+  }
 
   let ptysChanged = false
   for (const [oldWs, newWs] of identityOldToNew) {
@@ -197,7 +240,7 @@ export function runMigrateLocalWorktreeIds(
   }
 
   if (claimsChanged || viewsChanged || appliedChanged || groupsChanged || parentChanged) {
-    state.publishStateChanged(ports, [...oldToNew.entries()])
+    state.publishStateChanged(ports, migratedLocalWorktreeIds)
   }
 
   return true

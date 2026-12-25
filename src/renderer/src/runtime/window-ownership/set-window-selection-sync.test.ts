@@ -433,6 +433,8 @@ describe('window selection preservation across local workspace migration', () =>
       if (when === 'user-input') {
         expect(useAppStore.getState().activeWorktreeId).toBeNull()
         appWindow.dispatchEvent(new Event('focus'))
+        expect(useAppStore.getState().activeWorktreeId).toBeNull()
+        appWindow.dispatchEvent(new Event('pointerdown'))
       }
       expect(useAppStore.getState().activeWorktreeId).toBe(SIBLING_WORKTREE_KEY)
     }

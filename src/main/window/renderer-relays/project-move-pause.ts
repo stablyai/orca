@@ -58,8 +58,11 @@ export async function pauseWorkspacesForProjectMove(
   const drawnBy = new Map(ids.map((id) => [id, windowsOf(id)]))
   const pauses = pausesByWindow(drawnBy, requestId)
   let outcomes: WorkspaceSleepOutcome[] = []
-  // A workspace or tab that changed windows has a window that never paused or saved it.
+  // A window that reloaded, or got a workspace or tab since, never paused or saved it.
   const assertSameWindows = (): void => {
+    if (pauses.some(({ channel }) => channel.isGone())) {
+      throw new Error('project_move_pause_renderer_unavailable')
+    }
     for (const [id, windows] of drawnBy) {
       const now = windowsOf(id)
       if (

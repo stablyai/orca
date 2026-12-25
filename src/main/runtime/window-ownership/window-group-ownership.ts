@@ -141,6 +141,28 @@ export function pruneMissingGroupClaims(
   })
 }
 
+/** Split workspaces' layouts, skipping any mid-transfer (its steps briefly leave groups in between). */
+export function settledGroupLayouts(
+  state: WindowOwnershipState,
+  hasLayoutPartition: (ws: WorkspaceIdentity) => boolean | undefined
+): Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>> {
+  const layouts = new Map<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>()
+  for (const ws of state.appliedGroups.keys()) {
+    if (state.isTransferring(ws)) {
+      continue
+    }
+    const layout = state.readWorkspace(ws)
+    if (layout) {
+      state.awaitingHostLayout.delete(ws)
+      layouts.set(ws, layout)
+    } else if (!state.awaitingHostLayout.has(ws) && hasLayoutPartition(ws)) {
+      // A workspace gone from a loaded layout has no groups, so its claims drop.
+      layouts.set(ws, { groups: [] })
+    }
+  }
+  return layouts
+}
+
 /** Workspaces whose group owners differ between two tables. */
 export function workspacesWithGroupChanges(
   before: ReadonlyMap<WorkspaceIdentity, ReadonlyMap<string, string>>,

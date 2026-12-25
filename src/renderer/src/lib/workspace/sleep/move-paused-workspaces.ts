@@ -5,7 +5,6 @@
 const pausedWorkspaceIds = new Set<string>()
 const resumeOnInputIds = new Set<string>()
 const resumeListeners = new Set<() => void>()
-const USER_INPUT_EVENTS = ['focus', 'pointerdown'] as const
 
 export function holdWorkspacesPausedForMove(workspaceIds: Iterable<string>): void {
   for (const id of workspaceIds) {
@@ -31,15 +30,12 @@ export function resumeWorkspacesPausedForMoveOnInput(workspaceIds: Iterable<stri
   for (const id of workspaceIds) {
     resumeOnInputIds.add(id)
   }
-  for (const event of USER_INPUT_EVENTS) {
-    window.addEventListener(event, resumeOnInput)
-  }
+  // Not on focus: switching windows is no request to start a stopped distro.
+  window.addEventListener('pointerdown', resumeOnInput)
 }
 
 function resumeOnInput(): void {
-  for (const event of USER_INPUT_EVENTS) {
-    window.removeEventListener(event, resumeOnInput)
-  }
+  window.removeEventListener('pointerdown', resumeOnInput)
   const ids = [...resumeOnInputIds]
   resumeOnInputIds.clear()
   resumeWorkspacesPausedForMove(ids)

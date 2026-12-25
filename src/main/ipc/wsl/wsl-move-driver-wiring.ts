@@ -73,6 +73,7 @@ import {
   setWslMoveReloadLanding,
   setWslMoveReloadableWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { wslMovedWindowItems } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-window-items'
 import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal-scrollback-snapshots'
 import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
 import {
@@ -99,7 +100,11 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
   setWslMoveReloadableWindows(() =>
     fullAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
   )
-  setWslMoveReloadLanding(() => leaveSettingsForWslMoveReload(store))
+  setWslMoveReloadLanding(() => {
+    leaveSettingsForWslMoveReload(store)
+    // Else a second window reopens on ids that are gone from here, and so empty.
+    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+  })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveHandlers(
     () => app.getPath('userData'),

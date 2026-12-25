@@ -1,10 +1,11 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import {
   claimItemIdentity,
   type ClaimItemIdentity,
   type WindowClaim,
   type WindowOwnershipPayload,
-  type WindowOwnershipView
+  type WindowOwnershipView,
+  type WindowWorkspaceRef
 } from './window-claim-types'
 
 /** Build a local old->new workspace key lookup, ignoring empty or no-op entries. */
@@ -23,36 +24,47 @@ export function buildLocalWorkspaceIdMigrationMap(
   return oldToNew
 }
 
-/** Remap a local workspace or group claim to its migrated workspace key, preserving group and non-local identities. */
-export function remapLocalWorkspaceClaim(
-  claim: WindowClaim,
-  oldToNew: ReadonlyMap<string, string>
-): WindowClaim {
-  if (claim.hostId !== LOCAL_EXECUTION_HOST_ID) {
-    return claim
-  }
-  if (claim.kind === 'workspace' || claim.kind === 'group') {
-    const nextKey = oldToNew.get(claim.workspaceKey)
-    if (nextKey !== undefined && nextKey !== claim.workspaceKey) {
-      return { ...claim, workspaceKey: nextKey }
-    }
-  }
-  return claim
+/** Where a window's items went; each answers its input unchanged for an item that stayed. */
+export type WindowItemRemap = {
+  readonly workspace: (ref: WindowWorkspaceRef) => WindowWorkspaceRef
+  readonly projectHost?: (hostId: ExecutionHostId, repoId: string) => ExecutionHostId
 }
 
-/** Remap local workspace and group claims in one window, deduplicating by claim identity. */
-export function remapLocalWorkspaceClaims(
-  claims: readonly WindowClaim[],
-  oldToNew: ReadonlyMap<string, string>
-): { readonly claims: readonly WindowClaim[]; readonly changed: boolean } {
-  if (oldToNew.size === 0 || claims.length === 0) {
-    return { claims, changed: false }
+export function localWorkspaceIdRemap(oldToNew: ReadonlyMap<string, string>): WindowItemRemap {
+  return {
+    workspace: (ref) => {
+      const nextKey =
+        ref.hostId === LOCAL_EXECUTION_HOST_ID ? oldToNew.get(ref.workspaceKey) : undefined
+      return nextKey === undefined || nextKey === ref.workspaceKey
+        ? ref
+        : { hostId: ref.hostId, workspaceKey: nextKey }
+    }
   }
+}
+
+function remapWindowClaim(claim: WindowClaim, remap: WindowItemRemap): WindowClaim {
+  if (claim.kind === 'project') {
+    const hostId = remap.projectHost?.(claim.hostId, claim.repoId) ?? claim.hostId
+    return hostId === claim.hostId ? claim : { ...claim, hostId }
+  }
+  if (claim.kind === 'bot') {
+    return claim
+  }
+  const ref = { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
+  const next = remap.workspace(ref)
+  return next === ref ? claim : { ...claim, hostId: next.hostId, workspaceKey: next.workspaceKey }
+}
+
+/** Remap the claims of one window, deduplicating by claim identity. */
+export function remapWindowClaims(
+  claims: readonly WindowClaim[],
+  remap: WindowItemRemap
+): { readonly claims: readonly WindowClaim[]; readonly changed: boolean } {
   let changed = false
   const next: WindowClaim[] = []
   const seen = new Set<ClaimItemIdentity>()
   for (const claim of claims) {
-    const remapped = remapLocalWorkspaceClaim(claim, oldToNew)
+    const remapped = remapWindowClaim(claim, remap)
     if (remapped !== claim) {
       changed = true
     }
@@ -67,38 +79,23 @@ export function remapLocalWorkspaceClaims(
   return changed ? { claims: next, changed: true } : { claims, changed: false }
 }
 
-/** Remap a per-window activeWorkspace pointer when it names a migrated local workspace. */
-export function remapLocalWorkspaceView(
+/** Remap a per-window activeWorkspace pointer when it names a workspace that went elsewhere. */
+export function remapWindowView(
   view: WindowOwnershipView,
-  oldToNew: ReadonlyMap<string, string>
+  remap: WindowItemRemap
 ): WindowOwnershipView {
   const active = view.activeWorkspace
-  if (!active || active.hostId !== LOCAL_EXECUTION_HOST_ID || oldToNew.size === 0) {
-    return view
-  }
-  const nextKey = oldToNew.get(active.workspaceKey)
-  if (nextKey === undefined || nextKey === active.workspaceKey) {
-    return view
-  }
-  return {
-    ...view,
-    activeWorkspace: {
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      workspaceKey: nextKey
-    }
-  }
+  const next = active && remap.workspace(active)
+  return next === active ? view : { ...view, activeWorkspace: next }
 }
 
-/** Remap local workspace/group claims and active view inside a persisted ownership payload. */
-export function remapLocalWorkspacePayload(
+/** Remap the claims and active view inside a persisted ownership payload. */
+export function remapWindowPayload(
   payload: WindowOwnershipPayload,
-  oldToNew: ReadonlyMap<string, string>
+  remap: WindowItemRemap
 ): { readonly payload: WindowOwnershipPayload; readonly changed: boolean } {
-  if (oldToNew.size === 0) {
-    return { payload, changed: false }
-  }
-  const claims = remapLocalWorkspaceClaims(payload.claims, oldToNew)
-  const view = remapLocalWorkspaceView(payload.view, oldToNew)
+  const claims = remapWindowClaims(payload.claims, remap)
+  const view = remapWindowView(payload.view, remap)
   if (!claims.changed && view === payload.view) {
     return { payload, changed: false }
   }
