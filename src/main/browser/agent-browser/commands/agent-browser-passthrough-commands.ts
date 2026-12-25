@@ -3,13 +3,11 @@ import { parseShellArgs, UnclosedShellQuoteError } from '../../../../shared/shel
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { isTeamBrowserAgentCookieAccessBlocked } from '../../browser-team-policy'
-import {
-  assertAgentBrowserPassthroughStaysOnPage,
-  splitAgentBrowserCommandLine
-} from '../protocol/agent-browser-passthrough-arguments'
+import { assertAgentBrowserPassthroughStaysOnPage } from '../protocol/agent-browser-passthrough-arguments'
 import {
   BATCH_OPTIONS,
-  hasMetaExitFlag
+  hasMetaExitFlag,
+  parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
 import {
   resolveCallerPassthroughPaths,
@@ -99,7 +97,7 @@ function passthroughElementArgs([command, ...operands]: readonly string[]): stri
       if (BATCH_OPTIONS.has(step)) {
         continue
       }
-      const stepArgs = splitAgentBrowserCommandLine(step)
+      const stepArgs = parseBatchStepTokens(step)
       if (stepArgs[0] === 'snapshot' && !hasMetaExitFlag(stepArgs)) {
         break
       }

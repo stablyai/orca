@@ -182,6 +182,9 @@ describe('AgentBrowserBridge', () => {
     await expect(tabBridge.exec('batch "click @e2" "snapshot"')).rejects.toMatchObject({
       code: 'browser_stale_ref'
     })
+    await expect(tabBridge.exec('batch "snapshot\tx" "click @e2"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
     await expect(tabBridge.exec('batch "snapshot" "click @e2"')).resolves.toEqual([
       { success: true, result: { snapshot: '- button "Next" [ref=e2]' } },
       { success: true, result: {} }
