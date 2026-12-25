@@ -25246,7 +25246,7 @@
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et",
-        "titleLimitHit": "{{agent}} kullanım sınırına ulaştı",
+        "titleLimitHit": "Hesap kullanım sınırına ulaşıldı",
         "titleIsBack": "{{agent}} yeniden kullanılabilir",
         "backAt": "Yeniden kullanılabilir: {{time}}",
         "backOn": "Yeniden kullanılabilir: {{time}}",
@@ -36290,5 +36290,13 @@
     "noticeSettingsLink": "Ayarlar › Ajanlar",
     "turnOff": "Kapat",
     "gotIt": "Anladım"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Klonlama, deponun saklanacağı makinede etkileşimsiz olarak (BatchMode=yes) çalışır ve bu bilgisayardakiler yerine o makinedeki SSH anahtarlarını ve aracısını kullanır.",
+      "sshPassphrase": "Parola ile korunan bir anahtar orada parola girmenizi isteyemez. Bu nedenle anahtarı o makinedeki bir aracıya yükleyin (ssh-add) ve yeniden deneyin.",
+      "untrustedHostKey": "O makine bu sunucu anahtarına henüz güvenmiyor — anahtarı o makinenin known_hosts dosyasına kaydetmek için o makinedeki bir kabuktan bir kez bağlanın.",
+      "httpsSignIn": "Bu klonlama işlemi oturum açmanızı isteyemez. Bu nedenle Git, klonlamayı yapan makinede bu sunucu için kayıtlı kimlik bilgilerine ihtiyaç duyar (GitHub için gh auth login ile oturum açın, ardından gh auth setup-git komutunu çalıştırın). Birden fazla hesap kayıtlıysa kullanılacak hesabı URL'de belirtin: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

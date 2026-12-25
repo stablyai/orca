@@ -124,3 +124,40 @@ it('records a listed path recreated before the armed listing starts', async () =
   await settle()
   expect(listings).toBe(2)
 })
+
+// PR #76743: paused-watch polls must not repeatedly traverse the workspace for link suggestions.
+it('reuses the listing during watcher downtime and reconciles on recovery', async () => {
+  await mount('/repo/docs/a.md')
+  async function resync(down: boolean): Promise<void> {
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
+          detail: {
+            runtimeEnvironmentId: null,
+            payload: {
+              worktreePath: ROOT,
+              events: [{ kind: 'overflow', absolutePath: ROOT }],
+              resync: true,
+              ...(down ? { watchStillDown: true as const } : {})
+            }
+          }
+        })
+      )
+    })
+    await settle()
+  }
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9000)
+    })
+    await resync(true)
+  }
+  expect(listings).toBe(1)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(240000)
+  })
+  await resync(true)
+  expect(listings).toBe(2)
+  await resync(false)
+  expect(listings).toBe(3)
+})
