@@ -17521,10 +17521,10 @@
           "dd9c186a8b": "ワークスペースへのアクセスを追加",
           "c91a5782f1": "接続済み",
           "27743304b1": "Linear",
-          "af69f42372": "Enter を押して GitHub CLI 認証を実行します。ブラウザまたはデバイスのフローが完了したら、GitHub を再確認します。",
+          "af69f42372": "Enter を押して GitHub CLI 認証を実行します。ブラウザまたはデバイスのフローが完了したら、「再確認」をクリックしてください。",
           "f9d2e12d17": "GitHub サインインコマンド",
           "6d469169f2": "GitHub のセットアップ",
-          "bd5d976fb2": "ghをインストールする",
+          "bd5d976fb2": "gh をインストール",
           "50db38cf4b": "PR、Issue、チェックの状態。",
           "c1547656f0": "確認中…",
           "8405043962": "サインインが必要です",
@@ -17533,8 +17533,8 @@
           "4983ae7433": "Personal API キーを使用して Linear アクセスを追加します。フルアクセスキーは、キーの所有者がアクセスできるすべてのチームを表示できます。",
           "d6e5dba05a": "サインイン",
           "0b4a7d23ab": "サインイン中",
-          "linearWorkspacesLinkedSingular": "{{count}} 個のワークスペースがリンクされました。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。",
-          "linearWorkspacesLinkedPlural": "{{count}} 個のワークスペースがリンクされました。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。"
+          "linearWorkspacesLinkedSingular": "{{count}} 個のワークスペースがリンク済みです。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。",
+          "linearWorkspacesLinkedPlural": "{{count}} 個のワークスペースがリンク済みです。いつでも別のワークスペースを追加したり、制限付きキーを置き換えたりできます。"
         },
         "NotificationStep": {
           "3bede04483": "テスト通知を送信する",
@@ -17548,7 +17548,7 @@
           "ac80d97e02": "カスタムファイルの変更",
           "56b836215c": "通知の権限を確認しています…",
           "fd84d3e9b8": "通知は有効です",
-          "4f7bce5644": "Agent の完了やターミナルの要対応時に macOS が通知します。",
+          "4f7bce5644": "Agent が完了したときや、ターミナルで対応が必要なときに macOS が通知します。",
           "95d99b52fa": "Orca の通知を許可",
           "4f6a1da718": "システム設定を開く",
           "90b5d2e363": "macOS が Orca の通知を配信していません"
@@ -17565,7 +17565,7 @@
           "f396db9f20": "自分好みにカスタマイズ",
           "198b148b3c": "デフォルトの Agent を選択",
           "windowsTerminalTitle": "Windows ターミナルの既定値を設定",
-          "windowsTerminalSubtitle": "新規ペインで使う既定のシェルと、ターミナルでの右クリックの動作を選びます。",
+          "windowsTerminalSubtitle": "新規ペインで使うデフォルトのシェルと、ターミナルでの右クリックの動作を選びます。",
           "stepOfTotal": "{{current}} / {{total}}"
         },
         "OnboardingFooter": {
@@ -17577,7 +17577,7 @@
         },
         "OnboardingSkipConfirmationDialog": {
           "9f47f345a4": "それほど時間はかかりません！",
-          "e4726b2d50": "オンボーディングをスキップしますか?"
+          "e4726b2d50": "オンボーディングをスキップしますか？"
         },
         "ThemeStep": {
           "a4b254779d": "macOS の Option キー",
@@ -17589,7 +17589,7 @@
           "ab2a583a97": "カーソル",
           "cc1858e19e": "フォント",
           "248c812283": "インポート",
-          "7ee9234e54": "Ghostty 構成が検出されました。",
+          "7ee9234e54": "Ghostty 設定が検出されました。",
           "78b6386140": "Ghostty からインポートしました。",
           "2c3aa538f8": "Ghostty 設定を検索中…",
           "ad192706e6": "ライト",
@@ -17618,7 +17618,7 @@
           "gitBashDescription": "Unix スタイルのシェル操作には Git for Windows の bash.exe を使います。",
           "gitBashUnavailable": "選択されていますが、このマシンでは Git Bash が検出されませんでした。",
           "wsl": "WSL",
-          "wslDescription": "Windows Subsystem for Linux の既定の環境で新規ターミナルペインを起動します。",
+          "wslDescription": "Windows Subsystem for Linux のデフォルトの環境で新規ターミナルペインを起動します。",
           "wslUnavailable": "選択されていますが、このマシンでは WSL が検出されませんでした。",
           "rightClickPaste": "右クリックで貼り付け",
           "rightClickPasteDescription": "右クリックでクリップボードを貼り付けます。Ctrl+右クリックでコンテキストメニューを開きます。",
@@ -17628,7 +17628,7 @@
           "defaultShell": "デフォルトのシェル",
           "defaultShellDescription": "Orca が Windows ターミナルの新規ペインで開くシェルを選びます。",
           "wslDistribution": "WSL ディストリビューション",
-          "wslDistributionDescription": "Windows の既定のディストリビューションを使うか、インストール済みの特定のディストリを選びます。",
+          "wslDistributionDescription": "Windows のデフォルトのディストリビューションを使うか、インストール済みの特定のディストリビューションを選びます。",
           "loadingDistros": "ディストリビューションを読み込んでいます",
           "windowsDefault": "Windows のデフォルト",
           "rightClickBehavior": "右クリックの動作",
@@ -17638,7 +17638,7 @@
           "notification": {
             "permission": {
               "card": {
-                "f696515944": "macOS のダイアログで許可をクリックします。",
+                "f696515944": "macOS のダイアログで「許可」をクリックします。",
                 "721d2bedb6": "システム設定で Orca の「通知を許可」をオンにします。"
               }
             }
@@ -21974,7 +21974,7 @@
         "terminalTipCaption": "タブバーの <em>+</em> をクリックし、<em>(CLI)</em> と表示された Agent を選択します。チャット Agent の CLI がインストールされている場合は、その行にカーソルを合わせてターミナルアイコンをクリックすると CLI を使用できます。",
         "chatTip": "チャットも使いたい場合は、<em>設定 → チャット UI</em> でいつでもオンにできます。",
         "turnOnChat": "今すぐオンにする",
-        "opensInTerminal": "ターミナルで開く",
+        "opensInTerminal": "ターミナルで開きます",
         "notInstalled": "未インストール"
       },
       "agentSurface": {
@@ -27268,8 +27268,8 @@
       "itemMeta": "項目 {{number}} · {{bot}} · たった今",
       "activity": "アクティビティ",
       "activityAdded": "<b>{{bot}}</b> がこの項目を追加しました",
-      "activityWorker": "ワーカーが開始: <b>{{name}}</b>",
-      "activityMoved": "<b>{{who}}</b> がこれを <b>{{status}}</b> に移動しました",
+      "activityWorker": "ワーカーが起動しました: <b>{{name}}</b>",
+      "activityMoved": "<b>{{who}}</b> がこの項目のステータスを <b>{{status}}</b> に変更しました",
       "answering": "回答中:",
       "addComment": "コメントを追加…",
       "now": "たった今",
