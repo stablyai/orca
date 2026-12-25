@@ -9,10 +9,7 @@ import {
   subscribeBrowserGuestMetadata
 } from '../../host-guest/metadata/browser-guest-metadata-cache'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
-import {
-  forgetBrowserClientPageMetadataReports,
-  startBrowserClientPageMetadataPublisher
-} from '../../host-guest/metadata/browser-client-page-metadata-reporting'
+import { reportBrowserGuestReadFavicon } from '../../host-guest/metadata/browser-guest-id'
 import { attachBrowserClientPageToViewport } from '../../host-guest/client-pages/browser-client-page-renderer-installation'
 import { useBrowserClientHostedPopupNotices } from '../../navigate/browser-client-hosted-popup-notices'
 import { useBrowserClientHostedPermissionNotices } from '../../navigate/browser-client-hosted-permission-notices'
@@ -201,13 +198,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
         recoverLostGuest(viewport, pageHostGeneration)
       }
     })
-    const publisher = startBrowserClientPageMetadataPublisher({
-      browserPageId: browserTab.id,
-      environmentId: runtimeEnvironmentId,
-      placement: { kind: 'client', browserHostClientId, browserHostGeneration, pageHostGeneration },
-      nextRevision: attachment.nextMetadataRevision,
-      faviconUrl: readCurrentPage()?.faviconUrl ?? null
-    })
     webviewRef.current = webview
     setAttachmentError(null)
     const countsHistoryVisit = createGuestHistoryVisitCounter()
@@ -260,10 +250,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
       if (!current) {
         return
       }
-      publisher.publish({
-        ...metadata,
-        ...(presentDocument && !activeLoadFailure ? {} : { url: current.url, title: current.title })
-      })
       if (observeUrl || (state.kind === 'title' && presentDocument && !activeLoadFailure)) {
         const title = getBrowserDisplayTitle(metadata.title, metadata.url)
         recordHistoryFromGuest(metadata.url, title, current.faviconUrl, { bump })
@@ -277,7 +263,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
     const chrome = bindBrowserClientPageChromeListeners(webview, {
       browserPageId: browserTab.id,
       updatePageState: (pageId, updates) => updatePageStateFromGuest(pageId, updates),
-      publishFavicon: (faviconUrl) => publisher.publishFavicon(faviconUrl),
+      reportGuestReadFavicon: (documentUrl, faviconUrl) =>
+        reportBrowserGuestReadFavicon(browserTab.id, webview, documentUrl, faviconUrl),
       dismissAddressBarSuggestions: () => dismissAddressBarSuggestionsRef.current?.(),
       applyViewportPreset: pageBox.applyOverride
     })
@@ -295,8 +282,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
       chrome.unbind()
       unbindAnnotationDocument()
       guestLoss.dispose()
-      publisher.dispose()
-      forgetBrowserClientPageMetadataReports(browserTab.id)
       attachment.detach()
     }
     releaseGuest = cleanupGuest
@@ -317,7 +302,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
     browserHostClientId,
     browserHostGeneration,
     pageHostGeneration,
-    runtimeEnvironmentId,
     setAddressBarValueFromPage,
     bindAnnotationGuest,
     attach.remountRevision,
