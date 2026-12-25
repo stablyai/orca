@@ -13,8 +13,8 @@ description: >-
   agent, searches, reads and research in your workspace stay with your own
   subagents, even in parallel. Use `orca-cli` to hand work off
   with nothing expected back ("hand off", "handover", "give this to another
-  agent", "another worktree"), and for terminal control, shell commands,
-  worktree management, and reading or waiting on terminals.
+  agent", "another worktree"), and to operate Orca-managed terminals
+  and worktrees.
 ---
 
 # Orca orchestration

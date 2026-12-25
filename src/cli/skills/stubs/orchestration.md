@@ -2,6 +2,13 @@
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
+Continue below if you are a dispatched worker with Task and Dispatch IDs, or if
+the user requests Orca, delegates work to a named agent (e.g. "Have Codex SSH
+to the server and report disk usage"), or asks to split, parallelize or fan out
+code changes across agents, worktrees or branches. Otherwise, for ordinary
+shell, Git, or SSH tasks, skip this skill and use your usual tools without
+running the Orca CLI.
+
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
 <!-- shared: resolver -->
