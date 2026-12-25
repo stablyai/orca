@@ -15,6 +15,9 @@ import {
   readJournalDomainQueuePauses
 } from './queued-messages/journal-domain-queue-reads'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from './status/journal-sql-status-context'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { activeUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import {
   insertJournalDomainQueueRow,
   journalDomainAdmittedPersonal as isPersonalCard,
@@ -27,7 +30,7 @@ import type { JournalWriterOperation, JournalWriterTarget } from './writing/jour
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
 import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
@@ -129,8 +132,16 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // Match the cards covered by the published pause.
-  const paused = visibleResumableQueuePause(pauses, liveCards) !== null
+  // Match the cards covered by the published pause, which leaves out a standing limit's own.
+  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+  const limited =
+    pausesAtUsageLimit(pauses) &&
+    activeUsageLimitCut(
+      work.record,
+      readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))
+    ) !== null
+  const shown = limited ? pauses.filter((pause) => !pause.usageLimit) : pauses
+  const paused = visibleResumableQueuePause(shown, liveCards) !== null
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {

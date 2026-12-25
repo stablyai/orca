@@ -87,6 +87,11 @@ export function failedQueueTurnSequence(failedAt: number, resumedSequence: numbe
   return failedAt > 0 && failedAt >= resumedSequence ? failedAt : 0
 }
 
+/** Whether a usage-limit cut may stand behind these pauses. A limited command with no cut also lets
+ *  mail past, but was never released, so there is nothing to read. */
+export const pausesAtUsageLimit = (pauses: readonly DerivedQueuePause[]): boolean =>
+  pauses.some((pause) => pause.usageLimit && (!pause.orchestrationRuns || pause.released))
+
 export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks

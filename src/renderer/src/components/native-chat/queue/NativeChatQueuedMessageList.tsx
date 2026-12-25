@@ -9,7 +9,7 @@ import {
 } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
-import { useUsageLimitHoldsQueue } from './use-usage-limit-holds-queue'
+import { usageLimitHoldsCard, useUsageLimitHoldsQueue } from './use-usage-limit-holds-queue'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
@@ -62,11 +62,13 @@ export function NativeChatQueuedMessageList({
   const limit =
     !usageLimitCut || pause !== null
       ? null
-      : usageLimitAutoContinue?.kind === 'scheduled'
-        ? 'autoResumes'
-        : limitHeld
-          ? 'waits'
-          : 'ready'
+      : !limitHeld
+        ? 'ready'
+        : usageLimitAutoContinue?.kind === 'scheduled'
+          ? 'autoResumes'
+          : 'waits'
+  // Mail first in line runs on the chat's own agent.
+  const resumesWith = controller.mailLeads ? undefined : cards.find((card) => card.resumeEligible)
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -235,7 +237,7 @@ export function NativeChatQueuedMessageList({
             attentionCaption={attentionCaption}
             pause={limit ? null : pause}
             limit={limit}
-            limitHeld={limitHeld}
+            limitHeld={usageLimitHoldsCard(limitHeld, resumesWith)}
             queuePending={controller.queuePending}
             clearCapable={controller.clearCapable}
             expanded={listShown}
@@ -244,7 +246,7 @@ export function NativeChatQueuedMessageList({
             onClearAll={() => refocusAfter(controller.clear())}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
-              sendAll && !limitHeld
+              sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
                 ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
                 : undefined
             }
@@ -292,7 +294,7 @@ export function NativeChatQueuedMessageList({
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
                       steerInterrupts={controller.steerInterrupts}
-                      steerHeld={steerHeld || limitHeld}
+                      steerHeld={steerHeld || usageLimitHoldsCard(limitHeld, card)}
                       hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}

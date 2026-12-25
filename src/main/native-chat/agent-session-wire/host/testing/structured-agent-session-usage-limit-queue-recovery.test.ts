@@ -25,6 +25,7 @@ import {
   type RigSendOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 
 const RESET = NOW + 60_000
@@ -76,6 +77,12 @@ async function relaunchedChat(reset: number | null = RESET) {
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
       ...sources
+    },
+    hostDeps: {
+      resolveSwitchAccountHome: async () => ({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: '/private-fixture/claude'
+      })
     }
   })
   rig = current
@@ -203,14 +210,22 @@ function queueActions({ current, fence, host, journal }: Relaunched) {
     return settled.ok ? 'done' : settled.refusal.message
   }
   return {
-    queue: async (text: string, mail = false) => {
+    queue: async (
+      text: string,
+      { mail = false, run = false, agent }: { mail?: boolean; run?: boolean; agent?: 'claude' } = {}
+    ) => {
       const messageId = hostTestOperationId()
       const from = { kind: 'agent' as const, senders: [], orchestration: null }
       await journal.queuedMessages.insert({
         messageId,
-        body: { ...hostTestMessage(text), ...(mail ? { from } : {}) },
-        unattended: mail,
-        deliveryMode: 'queue'
+        body: {
+          ...hostTestMessage(text),
+          ...(mail ? { from } : {}),
+          ...(run ? { origin: 'automation-run' as const } : {})
+        },
+        unattended: mail || run,
+        deliveryMode: 'queue',
+        ...(agent ? { targetSelection: { agent } } : {})
       })
       return messageId
     },
@@ -227,7 +242,10 @@ function queueActions({ current, fence, host, journal }: Relaunched) {
       const cards = reply.ok ? (reply.page.queuedMessages ?? []) : []
       const batch = {
         revision: cards[0]!.batchRevision!,
-        messageIds: cards.map((card) => card.messageId)
+        // The cards the desktop shows, picked with its own projection.
+        messageIds: projectQueuedMessageCards(cards, [], {
+          queuePaused: reply.ok && !!reply.page.queuePause
+        }).map((card) => card.messageId)
       }
       return outcome(
         host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
@@ -292,10 +310,11 @@ it('frees queued sends before the reset once the switched account has room', asy
   await eventually(async () => expect(await actions.send(card)).toBe('done'))
 })
 
-it('refuses queued sends with no reset of their own only while the account moved to is limited', async () => {
-  const { journal } = await relaunchedChat(null)
+it('refuses queued sends with no reset of their own until the published continue time', async () => {
+  const { current, fence, journal } = await relaunchedChat(null)
+  const record = current.store.getRecord(SESSION)!
   const { turnItemId } = (await journal.reads.usageLimitCut())!
-  const refusedAt = (now: number, limitedAccount?: string) =>
+  const refusedAt = (now: number, limitedAccount?: string, chat = record) =>
     usageLimitRefusal(
       {
         now: () => now,
@@ -309,18 +328,55 @@ it('refuses queued sends with no reset of their own only while the account moved
           }
         })
       },
-      { sessionId: SESSION, journal }
+      { sessionId: SESSION, journal },
+      chat
     )
   expect(await refusedAt(RESET - 1, 'other')).toMatchObject({ refusal: { message: LIMITED } })
   expect(await refusedAt(RESET, 'other')).toBeNull()
-  expect(await refusedAt(RESET - 1)).toBeNull()
+  // The same account can still be out of quota past the reset.
+  expect(await refusedAt(RESET - 1)).toMatchObject({ refusal: { message: LIMITED } })
+  expect(await refusedAt(RESET)).toBeNull()
+  // The chat has since moved to another provider, which that limit says nothing about.
+  const switched = { ...record, providerSwitchedAtFence: fence() + 1 }
+  expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
+})
+
+it.each(['send', 'sendAll', 'resume'] as const)(
+  'refuses %s for the limited provider and lets a card for another provider go',
+  async (action) => {
+    const chat = await relaunchedChat()
+    const { current, journal } = chat
+    const actions = queueActions(chat)
+    chat.setEnabled(false)
+    const mine = await actions.queue('for the limited provider')
+    const pick = await actions.queue('for another provider', { agent: 'claude' })
+    await actions.queue('for another provider too', { agent: 'claude' })
+    expect(await actions.stop()).toMatchObject({ ok: true })
+    expect(await actions[action](mine)).toBe(LIMITED)
+
+    await journal.queuedMessages.withdraw([mine])
+    expect(await actions[action](pick)).toBe('done')
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
+  }
+)
+
+it('sends every shown card after the reset while an automation run waits unseen', async () => {
+  const chat = await relaunchedChat()
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  await actions.queue('first')
+  await actions.queue('nightly run', { run: true })
+  await actions.queue('second')
+  await chat.pass(60_000, null)
+  expect(await chat.current.queuePause()).toBeNull()
+  expect(await actions.sendAll()).toBe('done')
 })
 
 it('still shows a Stop pressed after the limit, behind mail the limit alone holds', async () => {
   const chat = await relaunchedChat()
   const actions = queueActions(chat)
   chat.setEnabled(false)
-  await actions.queue('agent mail', true)
+  await actions.queue('agent mail', { mail: true })
   await actions.queue('mine')
   expect(await chat.current.queuePause()).toBeNull()
   expect(await actions.stop()).toMatchObject({ ok: true })

@@ -3,8 +3,8 @@
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionQueuedMessagesResumeResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionQueuedMessagesResumeResult } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   journalRowReceiptResult,
   type MutationPlan
@@ -12,7 +12,7 @@ import {
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { usageLimitRefusal } from './structured-agent-session-queued-gate'
-import { mutateQueued } from './structured-agent-session-queued-mutations'
+import { mutateQueued, queuedCardLeavesProvider } from './structured-agent-session-queued-mutations'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 
 /** Lift queue pauses, preserving per-card holds for explicit Send; no-op when unpaused. */
@@ -30,13 +30,20 @@ export function resumeStructuredAgentQueue(
       binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
       unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
     },
-    run: async (ctx) =>
-      (await usageLimitRefusal(context, ctx)) ?? {
-        ok: true,
-        value: {
-          resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
+    run: async (ctx) => {
+      const record = context.deps.store.getRecord(ctx.sessionId)
+      const limited = await usageLimitRefusal(context, ctx, record)
+      if (limited) {
+        const next = (await ctx.journal.queuedMessages.list()).find(
+          (card) => card.state === 'waiting' && card.holdReason === null
+        )
+        if (!next || !queuedCardLeavesProvider(context, record, next)) {
+          return limited
         }
-      },
+      }
+      const resumed = await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
+      return { ok: true, value: { resumed } }
+    },
     // Replay must not lift a newer pause.
     replay: () => ({ resumed: false })
   }

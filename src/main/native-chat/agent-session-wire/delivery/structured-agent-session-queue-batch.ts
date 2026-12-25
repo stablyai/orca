@@ -106,10 +106,6 @@ export function sendAllQueuedStructuredAgentMessages(
           return invalid(QUEUE_BATCH_BLOCK_COPY.working)
         }
       }
-      const limited = await usageLimitRefusal(context, ctx)
-      if (limited) {
-        return limited
-      }
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       let switchesAgent = false
@@ -135,6 +131,12 @@ export function sendAllQueuedStructuredAgentMessages(
             }
           }
         }
+      }
+      const limited = switchesAgent
+        ? null
+        : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
+      if (limited) {
+        return limited
       }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {

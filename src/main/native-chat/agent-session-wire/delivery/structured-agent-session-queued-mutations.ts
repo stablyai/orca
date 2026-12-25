@@ -10,6 +10,7 @@ import type {
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -28,6 +29,7 @@ import type { CommandReceiptResult } from '../../agent-session-journal/writing/c
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
+import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import {
@@ -84,6 +86,16 @@ export function mutateQueued<TValue>(
   )
 }
 
+/** A usage limit blocks only what would go to the limited provider, so a pick for another passes. */
+export function queuedCardLeavesProvider(
+  { deps }: Pick<StructuredAgentSessionMutationContext, 'deps'>,
+  record: AgentSessionRecord | null,
+  card: QueuedMessageRow
+): boolean {
+  const released = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+  return queuedPick.queuedCardPicksOtherAgent(record, card, released && !card.body.command)
+}
+
 type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
@@ -136,7 +148,12 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
-      const limited = await usageLimitRefusal(context, ctx)
+      // A returned card's Retry follows the staged switch, as its dispatch below does.
+      const staged = row.state === 'returned' && record?.stagedTargetSelection
+      const sent = staged ? { ...row, targetSelection: staged } : row
+      const limited = queuedCardLeavesProvider(context, record, sent)
+        ? null
+        : await usageLimitRefusal(context, ctx, record)
       if (limited) {
         return limited
       }
