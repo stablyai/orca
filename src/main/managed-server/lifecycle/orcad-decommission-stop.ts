@@ -3,7 +3,7 @@ import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote
 import {
   cancelRemoteOrcadManagedStop,
   completeRemoteOrcadManagedStop,
-  OrcadManagedStopDispatchExpiredError
+  OrcadStopDispatchRefusedError
 } from './orcad-managed-remote-stop'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type {
@@ -35,7 +35,7 @@ export async function settleOrcadDecommissionStop(
     verdict = completion.verdict
     reason = `orcad ${request.version} did not exit (${completion.verdict}).`
   } catch (error) {
-    if (error instanceof OrcadManagedStopDispatchExpiredError) {
+    if (error instanceof OrcadStopDispatchRefusedError) {
       return { state: 'withdrawn', verdict: 'unverifiable', reason: error.message }
     }
     if (isUnconfirmedSshCommandTermination(error)) {

@@ -220,12 +220,11 @@ export async function activateInstalledOrcad(
           'The terminal count went stale before the current server could be stopped, so nothing ' +
             'was stopped. Orca will try the update again.'
         ),
-      beforeStop: options.beforeIncumbentStop,
       stop: (stillFenced) => {
         beginMutating()
         // A stop that signalled a live process proves the incumbent was serving after all.
         return stopTransactionIncumbent(
-          options,
+          { ...options, beforeStopDispatch: options.beforeIncumbentStop },
           incumbent,
           lock,
           () => {
@@ -274,7 +273,7 @@ export async function activateInstalledOrcad(
   await writeOrcadActivationTransaction(options, transaction)
 
   const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeOrcadSlot(
-    options,
+    { ...options, beforeLaunchDispatch: options.beforeCandidateLaunch },
     {
       remoteInstallDir: remoteDir,
       fullVersion,
@@ -313,6 +312,7 @@ export async function activateInstalledOrcad(
   const recordAfter = withActivatedVersion(record, fullVersion, snapshot, now(), options.appVersion)
   transaction = withOrcadActivationCandidateReady(transaction, recordAfter, now())
   await writeOrcadActivationTransaction(options, transaction)
+  options.beforeActivationPublish?.(fullVersion)
   await writeOrcadActivationRecord(options, recordAfter)
   return { outcome: 'installed-and-activated', fullVersion, verdict }
 }

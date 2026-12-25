@@ -44,7 +44,6 @@ export type FencedStop<Stopped, Refused> = {
   /** The refusal once the count may have outlived its fence. */
   stale: () => Refused
   /** `stillFenced` is for reads that run before the stop is actually sent. */
-  beforeStop?: () => void
   stop: (stillFenced: () => boolean, admissionDeadline?: number) => Promise<Stopped>
   /** Whether the stop may have been sent; if not, the server keeps serving and admission reopens. */
   stopMayHaveBeenSent: (stopped: Stopped) => boolean
@@ -86,12 +85,6 @@ export async function runFencedStop<Stopped, Refused>(
   if (fence.now() > stopBy) {
     await reopen()
     return { refused: fence.stale() }
-  }
-  try {
-    fence.beforeStop?.()
-  } catch (error) {
-    await reopen()
-    throw error
   }
   const stopped = await fence.stop(() => fence.now() <= stopBy, admissionDeadline)
   if (!fence.stopMayHaveBeenSent(stopped)) {

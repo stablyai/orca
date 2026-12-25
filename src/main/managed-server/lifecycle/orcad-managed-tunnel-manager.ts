@@ -126,7 +126,7 @@ export class OrcadManagedTunnelManager {
     if (active) {
       await dropActiveOrcadTunnel(this.active, this.forwards, environment.id, active)
     }
-    await this.ensure(environment, resolveCurrent)
+    return mayRebuild?.() === false ? undefined : this.ensure(environment, resolveCurrent)
   }
 
   async start(

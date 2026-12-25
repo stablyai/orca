@@ -182,13 +182,13 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
 
   it('retries forwarding for a committed update whose first attempt lost contact', async () => {
     mocks.deployOrcad.mockImplementationOnce(async (options: OrcadDeployOptions) => {
-      options.onActivationCommitted?.('v2')
-      throw new Error('Lost the activation lock release reply.')
+      options.beforeActivationPublish?.('v2')
+      throw new Error('Lost the active record write reply.')
     })
     mocks.deployOrcad.mockResolvedValueOnce({ outcome: 'already-active', fullVersion: 'v2' })
     const update = () => runUpdate('build-box.example.com', {}, undefined, true)
     try {
-      await expect(update()).rejects.toThrow('Lost the activation lock release reply.')
+      await expect(update()).rejects.toThrow('Lost the active record write reply.')
       await expect(update()).resolves.toMatchObject({ outcome: 'already-current' })
       expect(mocks.rebuildOrcadManagedTunnel).toHaveBeenCalledOnce()
     } finally {

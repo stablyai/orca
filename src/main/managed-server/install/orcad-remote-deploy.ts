@@ -32,7 +32,8 @@ import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fenc
 
 export type OrcadDeployOptions = {
   beforeIncumbentStop?: () => void
-  onActivationCommitted?: (version: string) => void
+  beforeCandidateLaunch?: () => void
+  beforeActivationPublish?: (version: string) => void
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   remoteHome: string
@@ -157,18 +158,8 @@ export async function deployOrcad(
     () =>
       withOrcadActivationLock(
         options,
-        async (lock) => {
-          const activation = await activateInstalledOrcad(
-            { ...options, censusRecord },
-            fullVersion,
-            remoteDir,
-            lock
-          )
-          if (activation.outcome === 'installed-and-activated') {
-            options.onActivationCommitted?.(fullVersion)
-          }
-          return activation
-        },
+        (lock) =>
+          activateInstalledOrcad({ ...options, censusRecord }, fullVersion, remoteDir, lock),
         held
       ),
     ['installed-and-activated', 'already-active']

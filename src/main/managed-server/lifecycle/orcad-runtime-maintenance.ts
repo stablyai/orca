@@ -8,6 +8,8 @@ import {
   recordOrcadUpdateTransportRepair
 } from './orcad-update-transport-repair'
 import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
+import { OrcadStopDispatchRefusedError } from './orcad-managed-remote-stop'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
@@ -157,10 +159,15 @@ export async function runManagedOrcadUpdate(
       census,
       ...recount,
       beforeIncumbentStop: () => {
-        args.checkConnection?.()
+        try {
+          args.checkConnection?.()
+        } catch (error) {
+          throw new OrcadStopDispatchRefusedError(errorMessage(error))
+        }
         generation = getRuntimeEnvironmentTransportGeneration(environment.id)
       },
-      onActivationCommitted: recordRepair,
+      beforeCandidateLaunch: args.checkConnection,
+      beforeActivationPublish: recordRepair,
       censusRecord: context.activationRecord,
       force: args.force,
       appVersion: getAppEnvironment().getVersion(),
@@ -217,6 +224,7 @@ export async function runManagedOrcadUpdate(
       readiness
     })
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
+    args.checkConnection?.()
     const pendingRepair = () =>
       currentOrcadUpdateTransportRepair(userDataPath, environment.id, result.fullVersion)
     const repair = pendingRepair()
@@ -225,7 +233,7 @@ export async function runManagedOrcadUpdate(
         args.checkConnection?.()
         return pendingRepair() === repair
       })
-    } else if (started || result.outcome !== 'already-active') {
+    } else if (!args.trackTransportRepair && (started || !alreadyActive)) {
       await followLaunchedServerPort(userDataPath, environment.id)
     }
     return {

@@ -174,10 +174,8 @@ export async function applyManagedOrcadUpdate(
   if (result.outcome !== 'deferred') {
     const id = result.environment.id
     const repair = currentOrcadUpdateTransportRepair(userDataPath, id, result.activeVersion)
-    if (repair || result.outcome === 'updated') {
-      await options.invalidateTransport(id)
-    }
     if (repair) {
+      await options.invalidateTransport(id)
       finishOrcadUpdateTransportRepair(userDataPath, id, repair)
     }
     const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
