@@ -235,6 +235,10 @@ export async function continueNativeChatInConnector(
             enqueueCapturedTurnRetry({
               link,
               completion,
+              isStillLinked: () => {
+                const current = findExistingLink(runtime.store, lineageIds)
+                return current?.source === link.source && current.externalId === link.externalId
+              },
               persist: () => enqueue(link, completion),
               onSaved: () => adapter.afterLinked?.({ bot, anchor, link, runtime }),
               signal: seam.signal

@@ -25,6 +25,7 @@ let completionSubSeq = 0
 type PendingCaptureRetry = {
   key: string
   externalId: string
+  isStillLinked: () => boolean
   persist: () => Promise<boolean | void>
   onSaved?: () => void | Promise<void>
   signal: AbortSignal
@@ -34,8 +35,7 @@ type PendingCaptureRetry = {
 const pendingRetries = new Map<string, PendingCaptureRetry>()
 let retryTimer: { cancel: () => void } | null = null
 let retryAttempt = 0
-let flushing: Promise<void> | null = null
-let flushAgain = false
+let flushTail: Promise<void> = Promise.resolve()
 
 function clearRetryTimer(): void {
   retryTimer?.cancel()
@@ -70,11 +70,12 @@ function scheduleRetry(): void {
 export function enqueueCapturedTurnRetry(input: {
   link: ExternalConversationLink
   completion: CapturedTurnCompletion
+  isStillLinked: () => boolean
   persist: () => Promise<boolean | void>
   onSaved?: () => void | Promise<void>
   signal: AbortSignal
 }): void {
-  if (input.signal.aborted) {
+  if (input.signal.aborted || !input.isStillLinked()) {
     return
   }
   const key = `${input.link.externalId}\0${input.completion.turnId}`
@@ -88,6 +89,7 @@ export function enqueueCapturedTurnRetry(input: {
   pendingRetries.set(key, {
     key,
     externalId: input.link.externalId,
+    isStillLinked: input.isStillLinked,
     persist: input.persist,
     onSaved: input.onSaved,
     signal: input.signal,
@@ -97,25 +99,16 @@ export function enqueueCapturedTurnRetry(input: {
 }
 
 export function flushCapturedTurnRetries(externalId?: string): Promise<void> {
-  if (pendingRetries.size === 0) {
+  const hasTargets =
+    externalId === undefined
+      ? pendingRetries.size > 0
+      : [...pendingRetries.values()].some((entry) => entry.externalId === externalId)
+  if (!hasTargets) {
     return Promise.resolve()
   }
-  if (flushing) {
-    flushAgain = true
-    return flushing
-  }
   clearRetryTimer()
-  const run = drainPendingRetries(externalId).finally(() => {
-    if (flushing === run) {
-      flushing = null
-    }
-    if (flushAgain && !retryTimer && pendingRetries.size > 0) {
-      flushAgain = false
-      return flushCapturedTurnRetries()
-    }
-    return undefined
-  })
-  flushing = run
+  const run = flushTail.catch(() => undefined).then(() => drainPendingRetries(externalId))
+  flushTail = run
   return run
 }
 
@@ -123,9 +116,8 @@ async function drainPendingRetries(externalId?: string): Promise<void> {
   const targets = [...pendingRetries.values()].filter(
     (entry) => externalId === undefined || entry.externalId === externalId
   )
-  let anyFailed = false
   for (const entry of targets) {
-    if (entry.signal.aborted) {
+    if (entry.signal.aborted || !entry.isStillLinked()) {
       removePendingRetry(entry.key)
       continue
     }
@@ -136,7 +128,6 @@ async function drainPendingRetries(externalId?: string): Promise<void> {
       console.warn('[continue-in-connector] captured turn reply retry failed; will retry', error)
     }
     if (!settled) {
-      anyFailed = true
       continue
     }
     removePendingRetry(entry.key)
@@ -147,7 +138,7 @@ async function drainPendingRetries(externalId?: string): Promise<void> {
       console.warn('[continue-in-connector] afterLinked wake after retry failed', error)
     }
   }
-  if (anyFailed || pendingRetries.size > 0) {
+  if (pendingRetries.size > 0) {
     scheduleRetry()
   }
 }
