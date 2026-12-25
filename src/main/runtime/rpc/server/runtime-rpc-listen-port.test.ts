@@ -4,6 +4,9 @@ import { createServer, type AddressInfo, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DesktopRelayService } from '../../mobile-cloud-relay/desktop-relay-service'
+import { createDesktopRelayServiceInstaller } from '../../mobile-cloud-relay/desktop-relay-service-installer'
+import { getOrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { readRuntimeMetadata } from './runtime-metadata'
@@ -103,6 +106,35 @@ describe('desktop listening port', () => {
     expect(reply).toMatchObject({ id: 'cli', ok: true })
   })
 
+  it('still starts Orca Relay when the pinned port is taken', async () => {
+    const { port: pinnedPort } = await occupy(0)
+    const { server } = await startDesktop(await freePort(), pinnedPort)
+    const cloudAuth = getOrcaCloudAuthConfig(
+      { ORCA_CLOUD_API_URL: 'http://127.0.0.1:9', ORCA_CLOUD_CLIENT_ID: 'test' },
+      false,
+      false
+    )
+    if (!cloudAuth.configured) {
+      throw new Error('expected a cloud auth config')
+    }
+    const installer = createDesktopRelayServiceInstaller({
+      runtimeRpc: server,
+      whenNetworkReady: Promise.resolve(),
+      isFenced: () => false,
+      create: () =>
+        new DesktopRelayService({
+          authConfig: cloudAuth.config,
+          userDataPath,
+          appVersion: '0.0.0-test',
+          runtimeRpc: server,
+          onStatus: () => {}
+        }),
+      onInstalled: (service) => cleanups.push(async () => service.stop())
+    })
+
+    await expect(installer.ensure()).resolves.toBe(true)
+  })
+
   // Only Linux routes all of 127/8 to loopback, which lets a second address hold the port.
   it.skipIf(process.platform !== 'linux')(
     'stays on the pinned port when pairing cannot widen it to the network',
@@ -117,6 +149,24 @@ describe('desktop listening port', () => {
 
       expect(server.getWebSocketEndpoint()).toBe(`ws://127.0.0.1:${pinnedPort}`)
       expect(server.getListenPortStatus()?.pinnedPortUnavailable).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'reports the new port when pairing moves an unpinned listener',
+    async () => {
+      const defaultPort = await freePort()
+      const { server } = await startDesktop(defaultPort, null)
+      await occupy(defaultPort, '127.0.0.2')
+      const reportedPorts: (number | null | undefined)[] = []
+      server.setOnPairedDevicesChanged(() =>
+        reportedPorts.push(server.getListenPortStatus()?.boundPort)
+      )
+
+      await server.ensureNetworkExposure()
+
+      expect(reportedPorts).toEqual([expect.any(Number)])
+      expect(reportedPorts).not.toEqual([defaultPort])
     }
   )
 

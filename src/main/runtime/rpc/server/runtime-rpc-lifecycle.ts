@@ -131,12 +131,15 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         } catch (error) {
           // WS is supplementary; keep Unix transport serving if it fails.
           console.error('[runtime] Failed to start WebSocket transport:', error)
-          this.mobileSocketWiring?.dispose()
-          this.mobileSocketWiring = null
-          // Serve exits on a taken pin; the desktop app keeps its CLI socket and reports the port.
-          if (error instanceof PinnedPortUnavailableError && this.listenPortSetting === undefined) {
-            await socketTransport.stop().catch(() => {})
-            throw error
+          const pinnedPortTaken = error instanceof PinnedPortUnavailableError
+          // A taken desktop pin only turns direct connections off: Relay still needs this wiring.
+          if (!pinnedPortTaken || this.listenPortSetting === undefined) {
+            this.mobileSocketWiring?.dispose()
+            this.mobileSocketWiring = null
+            if (pinnedPortTaken) {
+              await socketTransport.stop().catch(() => {})
+              throw error
+            }
           }
         }
       }

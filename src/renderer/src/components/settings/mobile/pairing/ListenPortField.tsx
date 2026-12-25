@@ -22,16 +22,22 @@ export function ListenPortField(): React.JSX.Element | null {
 
   useEffect(() => {
     let current = true
-    void window.api.mobile
-      .getListenPortStatus()
-      .catch(() => null)
-      .then((next) => {
-        if (current) {
-          setStatus(next)
-        }
-      })
+    const refresh = (): void => {
+      void window.api.mobile
+        .getListenPortStatus()
+        .catch(() => null)
+        .then((next) => {
+          if (current) {
+            setStatus(next)
+          }
+        })
+    }
+    // Pairing can rebind the listener on another port; the main process reports that here too.
+    const unsubscribe = window.api.mobile.onDevicesChanged(refresh)
+    refresh()
     return () => {
       current = false
+      unsubscribe()
     }
   }, [])
 
@@ -49,10 +55,10 @@ export function ListenPortField(): React.JSX.Element | null {
       setInvalid(true)
       return
     }
-    setDraft(null)
-    if (port !== saved) {
-      void appStoreActions.updateSettings({ listenPort: port })
-    }
+    // `saved` lags a pending write, so show the draft until its own write settles and never skip one.
+    void appStoreActions
+      .updateSettings({ listenPort: port })
+      .then(() => setDraft((current) => (current === draft ? null : current)))
   }
 
   const restartRequired = saved !== status.pinnedPort

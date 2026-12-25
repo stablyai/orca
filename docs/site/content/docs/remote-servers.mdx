@@ -362,7 +362,7 @@ Update Orca on both computers if the server row reports an incompatible protocol
 
 ### The desktop app is not on port 6768
 
-The desktop app listens on `6768` for paired devices and moves to another port when that one is taken. To keep it on one port, for example because a firewall or tailnet rule allows only that port, set **Listening port** in **Settings → Mobile** or in **Share this computer**, then restart Orca. Orca then uses only that port. If it can't, it says so at startup and paired devices can't connect directly until the port is free. `orca serve` ignores this setting; use `--port`.
+The desktop app listens on `6768` for paired devices and moves to another port when that one is taken. To keep it on one port, for example because a firewall or tailnet rule allows only that port, set **Listening port** in **Settings → Mobile** or in **Share this computer**, then restart Orca. Orca then uses only that port. If it can't, it says so at startup and paired devices can't connect directly until you free the port or choose another one, and restart Orca. `orca serve` ignores this setting; use `--port`.
 
 ### A Windows server is not reachable
 

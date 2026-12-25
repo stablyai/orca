@@ -53,6 +53,8 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
     if (!this.networkExposurePromise) {
       this.networkExposurePromise = this.widenWebSocketBind().finally(() => {
         this.networkExposurePromise = null
+        // Settings re-reads the listening port, which a rebind can move even when no device changes.
+        this.onPairedDevicesChanged?.()
       })
     }
     return this.networkExposurePromise
