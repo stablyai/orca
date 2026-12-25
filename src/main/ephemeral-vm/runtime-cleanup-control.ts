@@ -1,4 +1,7 @@
 import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { writeEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
+import { ephemeralVmFailure } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type {
   CleanupEphemeralVmRuntimeArgs,
   CleanupEphemeralVmRuntimeResult
@@ -66,7 +69,7 @@ export function runControlledEphemeralVmRuntimeCleanup(args: {
   const key = cleanupKey(args)
   if (lifecycleInFlight.has(key)) {
     return Promise.reject(
-      new Error('VM is suspending or resuming; retry cleanup after it finishes.')
+      new Error('Another VM lifecycle operation is in progress; retry cleanup after it finishes.')
     )
   }
   const existing = cleanupInFlight.get(key)
@@ -97,16 +100,36 @@ export function runControlledEphemeralVmRuntimeCleanup(args: {
   return promise
 }
 
-export function stopEphemeralVmRuntimeCleanup(args: {
+export async function stopEphemeralVmRuntimeCleanup(args: {
   userDataPath: string
   runtimeId: string
-}): Promise<CleanupEphemeralVmRuntimeResult> | null {
+}): Promise<EphemeralVmRuntimeRecord> {
   const cleanup = cleanupInFlight.get(cleanupKey(args))
-  if (!cleanup) {
-    return null
+  if (cleanup) {
+    cleanup.controller.abort()
+    return (await cleanup.promise).runtime
   }
-  cleanup.controller.abort()
-  return cleanup.promise
+  return runEphemeralVmWorkspaceLifecycle(args, async () => {
+    const runtime = (await listEphemeralVmRuntimesCachedAsync(args.userDataPath)).find(
+      (entry) => entry.id === args.runtimeId
+    )
+    if (!runtime) {
+      throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
+    }
+    if (runtime.cleanupStatus !== 'running') {
+      return runtime
+    }
+    return writeEphemeralVmRuntimeStatus(
+      args.userDataPath,
+      runtime.id,
+      {
+        status: 'cleanup_failed',
+        cleanupStatus: 'failed',
+        cleanupLastError: ephemeralVmFailure('cleanupInterrupted')
+      },
+      { status: runtime.status }
+    )
+  })
 }
 
 function cleanupKey(args: { userDataPath: string; runtimeId: string }): string {

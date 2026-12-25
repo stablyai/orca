@@ -42,6 +42,7 @@ export function applyEphemeralVmRuntimeStatusPatch(
         ? { sshTargetId: args.sshTargetId }
         : {}),
     ...(args.recipeResult ? { recipeResult: args.recipeResult } : {}),
+    ...(args.recipeExecutionOptions ? { recipeExecutionOptions: args.recipeExecutionOptions } : {}),
     updatedAt: args.updatedAt ?? Date.now()
   })
 }

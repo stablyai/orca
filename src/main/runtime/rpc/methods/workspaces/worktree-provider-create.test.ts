@@ -8,11 +8,9 @@ it('aborts a hung provider and replays its deadline outcome without creating aga
   const ledger = new WorktreeCreateIdempotencyLedger()
   try {
     const create = vi.fn((_repo, _params, _signal: AbortSignal) => new Promise<never>(() => {}))
-    const caller = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this RPC only reads the local caller and the two runtime methods below.
     const context = {
       caller: { kind: 'local-cli' },
-      signal: caller.signal,
       runtime: {
         dedupeWorktreeCreate: ledger.run.bind(ledger),
         createManagedProviderWorkspace: create
@@ -20,14 +18,25 @@ it('aborts a hung provider and replays its deadline outcome without creating aga
     } as unknown as RpcContext
     const target = { kind: 'recipe', id: 'guest' } as const
     const params = { name: 'guest', repo: 'id:repo', target, clientMutationId: 'original' }
-    let outcome: unknown
-    void createProviderWorktreeFromRpc(params, target, context).catch((error: unknown) => {
-      outcome = error
-    })
+    const caller = new AbortController()
+    let disconnected: unknown
+    void createProviderWorktreeFromRpc(params, target, { ...context, signal: caller.signal }).catch(
+      (error: unknown) => {
+        disconnected = error
+      }
+    )
+    const replay = createProviderWorktreeFromRpc(
+      { ...params, clientMutationReplayOnly: true },
+      target,
+      context
+    ).catch((error: unknown) => error)
     caller.abort()
-    expect(create.mock.calls[0]?.[2]?.aborted).toBeFalsy()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(disconnected).toMatchObject({ name: 'AbortError' })
+    expect(create.mock.calls[0]?.[2]?.aborted).toBe(false)
 
     await vi.advanceTimersByTimeAsync(49 * 60 * 60_000)
+    const outcome = await replay
     expect(outcome).toMatchObject({
       code: 'host_create_failed',
       data: { requestId: 'original', worktreeCreateOutcome: 'unknown' }

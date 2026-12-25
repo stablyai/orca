@@ -1,3 +1,4 @@
+import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,11 @@ import {
   makeRepo
 } from '../../persistence/persistence-test-harness'
 import { getRuntimeRecipeContext } from './ephemeral-vm-recipe-context'
+import { hashOrcaHookContent } from '../../../shared/hashing/orca-hook-content-hash'
+import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/vm-recipe-trust-content'
+import { withOrcaHookScriptConfirmed } from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { listEphemeralVmRuntimesAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { loadHooksAsync } from '../../workspace-hooks/hooks'
 
 it('keeps legacy VM commands on the base environment when project YAML changes', async ({
   onTestFinished
@@ -36,9 +42,9 @@ it('keeps legacy VM commands on the base environment when project YAML changes',
     updatedAt: 1,
     recipeResult: { schemaVersion: 1, pairingCode: 'test', projectRoot: '/workspace' }
   })
-  store.removeProjectForHost(repo)
+  const file = join(dir, 'orca.yaml')
   await writeFile(
-    join(dir, 'orca.yaml'),
+    file,
     `environmentRecipes:
   - id: dev
     name: Dev
@@ -56,4 +62,39 @@ it('keeps legacy VM commands on the base environment when project YAML changes',
     passEnv: []
   })
   expect(recipe.timeoutSeconds).toBeUndefined()
+
+  await writeFile(
+    file,
+    `environmentRecipes:
+  - id: dev
+    name: Dev
+    create: ./create
+    destroy: ./original-destroy
+    timeoutSeconds:
+      destroy: 60
+    passEnv: ['VM_API_TOKEN']
+`
+  )
+  expect((await getRuntimeRecipeContext(store, profile, 'vm')).recipe).toMatchObject({
+    passEnv: [],
+    timeoutSeconds: { destroy: 60 }
+  })
+
+  const content = getVmRecipeTrustContent(await loadHooksAsync(repo.path))
+  store.updateUI({
+    trustedOrcaHooks: withOrcaHookScriptConfirmed(
+      {},
+      repo.id,
+      'vmRecipe',
+      hashOrcaHookContent(content)
+    )
+  })
+  expect((await getRuntimeRecipeContext(store, profile, 'vm')).recipe).toMatchObject({
+    passEnv: ['VM_API_TOKEN'],
+    timeoutSeconds: { destroy: 60 }
+  })
+  expect((await listEphemeralVmRuntimesAsync(profile))[0]?.recipeExecutionOptions).toEqual({
+    passEnv: ['VM_API_TOKEN'],
+    timeoutSeconds: { destroy: 60 }
+  })
 })

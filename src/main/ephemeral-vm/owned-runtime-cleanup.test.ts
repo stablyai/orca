@@ -13,6 +13,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { ShellRecipeDriver } from '../environment-providers/shell-recipe-driver'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 import { cleanupEphemeralVmRuntime, suspendEphemeralVmRuntime } from './runtime-service'
+import { stopEphemeralVmRuntimeCleanup } from './runtime-cleanup-control'
 import { attachEphemeralVmRuntimeToWorkspace } from './runtime-attachment'
 import {
   mutateEphemeralVmRuntime,
@@ -166,6 +167,23 @@ describe('ephemeral VM cleanup', () => {
     await Promise.all([cleanup, expect(attach).rejects.toThrow('Cannot attach')])
     expect(listEphemeralVmRuntimes(userDataPath)[0]).toMatchObject({ status: 'cleanup_pending' })
     expect(listEphemeralVmRuntimes(userDataPath)[0].workspaceId).toBeUndefined()
+  })
+
+  it('repairs interrupted cleanup before allowing another cleanup attempt', async () => {
+    const args = seed({ destroyDisabled: true })
+    await writeEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
+      status: 'cleanup_pending',
+      cleanupStatus: 'running'
+    })
+    const stopped = stopEphemeralVmRuntimeCleanup(args)
+    await expect(cleanupEphemeralVmRuntime(args)).rejects.toThrow(
+      'lifecycle operation is in progress'
+    )
+    await expect(stopped).resolves.toMatchObject({ status: 'cleanup_failed' })
+    await expect(cleanupEphemeralVmRuntime(args)).resolves.toMatchObject({
+      ok: true,
+      runtime: { status: 'cleaned' }
+    })
   })
 
   it('does not overwrite a completed cleanup with a late suspend result', async () => {

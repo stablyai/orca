@@ -79,8 +79,7 @@ it('passes only approved project build variables and saves the recipe policy use
   })
 
   await writeFile(yamlPath, approvedYaml)
-  const project = store.createProject({
-    displayName: 'Test Project',
+  const project = store.updateProject(store.getProjects()[0]!.id, {
     config: {
       envVars: { APP_ENV: 'fixture', BUILD_MODE: 'fixture' },
       secretDeclarations: [
@@ -89,12 +88,14 @@ it('passes only approved project build variables and saves the recipe policy use
       ]
     }
   })
+  expect(project).not.toBeNull()
+  const projectId = project!.id
   const bindings = new secretBindings.HostProjectSecretBindingStore(join(profile, 'bindings.json'))
   vi.spyOn(secretBindings, 'getHostProjectSecretBindingStore').mockReturnValue(bindings)
   vi.stubEnv('ORCA_TEST_BUILD_TOKEN', 'fixture-secret')
   for (const name of ['APP_BUILD_TOKEN', 'OTHER_BUILD_TOKEN']) {
     await bindings.setBinding({
-      projectId: project.id,
+      projectId,
       name,
       kind: 'host-env',
       envVarName: 'ORCA_TEST_BUILD_TOKEN'
@@ -116,7 +117,7 @@ it('passes only approved project build variables and saves the recipe policy use
       stderr: ''
     }
   })
-  const reply = await provision(undefined, project.id)
+  const reply = await provision(undefined, projectId)
   if (!reply.ok) {
     throw new Error(reply.error)
   }

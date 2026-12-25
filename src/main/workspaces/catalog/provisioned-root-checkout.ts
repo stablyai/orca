@@ -56,6 +56,7 @@ export type ProvisionedRootRequest = Pick<
   crossStoreParentInferredFrom?: CrossStoreInferredSource
   expectedRefHead?: string
   automationProvenance?: AutomationWorkspaceProvenance
+  cliProvenance?: WorktreeMeta['cliProvenance']
 }
 
 export function provisionedRootPathsEqual(left: string, right: string): boolean {
@@ -147,6 +148,7 @@ export function buildProvisionedRootMeta(
     creatorProvenance: { kind: 'host' },
     orcaCreationWorkspaceLayout: getWorktreeCreationLayout(repo, store.getSettings()),
     ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
+    ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
     ...(args.compareBaseRef || args.baseBranch
       ? { baseRef: args.compareBaseRef ?? args.baseBranch }
       : {}),

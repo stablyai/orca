@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { removeTempDirs } from '../../testing/remove-temp-dirs.test-support'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  getEphemeralVmRuntimeStorePath,
+  listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus,
   upsertEphemeralVmRuntime
 } from './ephemeral-vm-runtime-store'
@@ -74,5 +76,26 @@ describe('ephemeral VM runtime store rollback projection', () => {
       upsertEphemeralVmRuntime(userDataPath, { ...writeAhead, status: 'provisioning' })
     ).toThrow()
     expect(readFileSync(sidecarPath, 'utf8')).toBe(unreadable)
+  })
+
+  it('blocks legacy lifecycle commands and restores their policy after a rollback rewrite', () => {
+    const userDataPath = makeUserDataPath()
+    upsertEphemeralVmRuntime(
+      userDataPath,
+      runtimeRecord({
+        recipeExecutionOptions: { passEnv: ['VM_API_TOKEN'], timeoutSeconds: { destroy: 45 } }
+      })
+    )
+    const path = getEphemeralVmRuntimeStorePath(userDataPath)
+    const previousBuild = JSON.parse(readFileSync(path, 'utf8'))
+    expect(previousBuild.runtimes[0].recipe.destroy).toBe('exit 1')
+    expect(previousBuild.runtimes[0].recipeExecutionOptions).toBeUndefined()
+    previousBuild.runtimes[0].updatedAt = 2_000
+    writeFileSync(path, JSON.stringify(previousBuild))
+    expect(listEphemeralVmRuntimes(userDataPath)[0]).toMatchObject({
+      updatedAt: 2_000,
+      recipe: { destroy: './destroy.sh' },
+      recipeExecutionOptions: { passEnv: ['VM_API_TOKEN'], timeoutSeconds: { destroy: 45 } }
+    })
   })
 })

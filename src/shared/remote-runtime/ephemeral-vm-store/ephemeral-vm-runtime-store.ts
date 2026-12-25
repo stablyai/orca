@@ -7,7 +7,10 @@ import { writeSecureJsonFileWithinLimit } from '../../secure-storage/bounded-sec
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
 import { applyEphemeralVmRuntimeStatusPatch } from './ephemeral-vm-runtime-status-update'
 import { notifyEphemeralVmRuntimesChanged } from './ephemeral-vm-runtime-store-events'
-import { EphemeralVmRuntimeStoreError } from './ephemeral-vm-runtime-store-error'
+import {
+  EphemeralVmRuntimeStoreError,
+  unreadableRuntimeStoreError
+} from './ephemeral-vm-runtime-store-error'
 import {
   featureEntryFromRuntime,
   featureIdentity,
@@ -40,13 +43,6 @@ import {
 
 const EPHEMERAL_VM_RUNTIMES_FILE = 'orca-ephemeral-vm-runtimes.json'
 export const MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES = 1024 * 1024
-
-export function unreadableRuntimeStoreError(path: string): EphemeralVmRuntimeStoreError {
-  return new EphemeralVmRuntimeStoreError(
-    'runtime_error',
-    `Could not read Orca ephemeral VM runtimes at ${path}; the file is invalid.`
-  )
-}
 
 export function getEphemeralVmRuntimeStorePath(userDataPath: string): string {
   return join(userDataPath, EPHEMERAL_VM_RUNTIMES_FILE)
@@ -99,6 +95,18 @@ export function upsertEphemeralVmRuntimeRollbackRecovery(
 ): void {
   const parsed = EphemeralVmRuntimeRecordSchema.parse(record)
   const loaded = readEphemeralVmRuntimeStore(userDataPath)
+  if (
+    parsed.recipeExecutionOptions &&
+    !loaded.features.features.some(
+      (feature) => featureIdentity(feature) === featureIdentity(parsed) && feature.approvedRecipe
+    )
+  ) {
+    // Keep the original write-ahead record rather than replacing it with a non-runnable projection.
+    throw new EphemeralVmRuntimeStoreError(
+      'runtime_error',
+      'Could not preserve ephemeral VM runtime compatibility metadata.'
+    )
+  }
   const path = getEphemeralVmRuntimeStorePath(userDataPath)
   try {
     writeSecureJsonFileWithinLimit(
@@ -266,6 +274,15 @@ function writeEphemeralVmRuntimeStore(
       })
     )
     const preparedFeatures = mergeRuntimeFeatures(features.features, requiredFeatures)
+    if (!features.writable && requiredFeatures.length > 0) {
+      throw new EphemeralVmRuntimeStoreError(
+        'runtime_error',
+        'Could not preserve ephemeral VM runtime compatibility metadata.'
+      )
+    }
+    if (features.writable && !runtimeFeatureListsEqual(features.features, preparedFeatures)) {
+      writeEphemeralVmRuntimeFeatureStore(userDataPath, features, preparedFeatures)
+    }
     writeSecureJsonFileWithinLimit(
       path,
       RollbackEphemeralVmRuntimeStoreSchema.parse({ version: 1, runtimes: rollback }),
@@ -277,15 +294,6 @@ function writeEphemeralVmRuntimeStore(
       writeWriteAheadRuntimes(userDataPath, writeAhead)
     } finally {
       notifyEphemeralVmRuntimesChanged()
-    }
-    if (!features.writable && requiredFeatures.length > 0) {
-      throw new EphemeralVmRuntimeStoreError(
-        'runtime_error',
-        'Could not preserve ephemeral VM runtime compatibility metadata.'
-      )
-    }
-    if (features.writable && !runtimeFeatureListsEqual(features.features, preparedFeatures)) {
-      writeEphemeralVmRuntimeFeatureStore(userDataPath, features, preparedFeatures)
     }
     if (features.writable && !runtimeFeatureListsEqual(preparedFeatures, requiredFeatures)) {
       try {

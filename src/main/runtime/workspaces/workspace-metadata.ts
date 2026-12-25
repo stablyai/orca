@@ -62,7 +62,11 @@ export abstract class RuntimeWorkspaceMetadata extends OrcaRuntimeWithActivateMa
     if (!this.providerWorkspaceCreator) {
       throw new Error('Creating a workspace on a provider requires a running Orca desktop.')
     }
-    return this.providerWorkspaceCreator(await this.resolveRepoSelector(repoSelector), params, signal)
+    return this.providerWorkspaceCreator(
+      await this.resolveRepoSelector(repoSelector),
+      params,
+      signal
+    )
   }
 
   private readonly worktreeCreation = new ManagedWorktreeCreation(

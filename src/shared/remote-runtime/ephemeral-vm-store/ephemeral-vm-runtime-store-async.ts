@@ -1,6 +1,7 @@
 import { readNodeFileWithinLimit } from '../../file-content/node-bounded-file-reader'
 import * as featureStore from './ephemeral-vm-runtime-feature-store'
 import * as mainStore from './ephemeral-vm-runtime-store'
+import { unreadableRuntimeStoreError } from './ephemeral-vm-runtime-store-error'
 import { ephemeralVmRuntimesVersion } from './ephemeral-vm-runtime-store-events'
 import { compareRuntimeRecords } from './ephemeral-vm-runtime-rollback-projection'
 import * as walStore from './ephemeral-vm-runtime-write-ahead-store'
@@ -39,7 +40,7 @@ async function readRuntimesAsync(
       if (isFileMissing(e)) {
         return []
       }
-      throw mainStore.unreadableRuntimeStoreError(mainPath)
+      throw unreadableRuntimeStoreError(mainPath)
     })
   if (main.length > 0) {
     const features = await readSidecar(

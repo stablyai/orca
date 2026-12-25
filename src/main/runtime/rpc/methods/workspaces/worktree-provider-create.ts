@@ -50,7 +50,8 @@ export async function createProviderWorktreeFromRpc(
       'Provider creates do not support activation, parents, setup overrides, sparse checkout, startup commands or member selection.'
     )
   }
-  return context.runtime.dedupeWorktreeCreate(
+  context.signal?.throwIfAborted()
+  const creation = context.runtime.dedupeWorktreeCreate(
     { ...worktreeCreateDedupeOptions(params), retainFailure: true },
     async () => {
       const deadline = new AbortController()
@@ -88,4 +89,5 @@ export async function createProviderWorktreeFromRpc(
       }
     }
   )
+  return waitForPromiseWithSignal(creation, context.signal)
 }

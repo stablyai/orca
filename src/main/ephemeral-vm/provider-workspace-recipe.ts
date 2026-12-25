@@ -30,6 +30,15 @@ export async function resolveProviderWorkspaceRecipe(
 
 export class WorkspaceRecipeApprovalError extends InvalidArgumentError {}
 
+export function isWorkspaceRecipeApproved(store: Store, repoId: string, hash: string): boolean {
+  return isOrcaHookContentApproved(
+    getCommittedStoreTrustedOrcaHooks(store),
+    repoId,
+    'vmRecipe',
+    hash
+  )
+}
+
 export async function resolveApprovedWorkspaceRecipe(
   store: Store,
   repo: Repo,
@@ -52,14 +61,7 @@ export async function resolveApprovedWorkspaceRecipe(
     }
     const hash = hashOrcaHookContent(getVmRecipeTrustContent(hooks))
     const assertApproval = () => {
-      if (
-        !isOrcaHookContentApproved(
-          getCommittedStoreTrustedOrcaHooks(store),
-          repo.id,
-          'vmRecipe',
-          hash
-        )
-      ) {
+      if (!isWorkspaceRecipeApproved(store, repo.id, hash)) {
         throw new WorkspaceRecipeApprovalError(
           `Review and approve the current VM recipe in Orca's New workspace dialog before using recipe:${recipeId}.`
         )

@@ -14,6 +14,7 @@ import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
 } from '#shared/remote-runtime/protocol/protocol-version'
+import { WORKSPACE_PROVIDER_CREATE_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { WorktreeRemovalPtyStop } from '../workspaces/removal/worktree-removal-pty-stop'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeNotifier } from './events/runtime-notifier-contract'
@@ -160,9 +161,7 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     return this.graphStatus
   }
 
-  protected supportsProviderWorkspaceCreate(): boolean {
-    return false
-  }
+  protected abstract supportsProviderWorkspaceCreate(): boolean
 
   getStatus(): RuntimeStatus {
     // Advertise screencast for renderer/offscreen backends; headless ownership prevents client-local fallback.
@@ -368,4 +367,3 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     return getSettingsFocusedExecutionHostId(this.store?.getSettings?.())
   }
 }
-import { WORKSPACE_PROVIDER_CREATE_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'

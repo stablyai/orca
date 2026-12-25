@@ -1,5 +1,12 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { resolveApprovedWorkspaceRecipe } from '../../ephemeral-vm/provider-workspace-recipe'
+import {
+  isWorkspaceRecipeApproved,
+  resolveApprovedWorkspaceRecipe
+} from '../../ephemeral-vm/provider-workspace-recipe'
+import { hashOrcaHookContent } from '../../../shared/hashing/orca-hook-content-hash'
+import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/vm-recipe-trust-content'
+import { toEphemeralVmRuntimeRecipeSnapshot } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
+import { mutateEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-mutations'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { OrcaHooks, OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -107,7 +114,7 @@ export async function getRuntimeRecipeContext(
   repoPath: string
   recipe: OrcaVmRecipe
 }> {
-  const runtime = (await listEphemeralVmRuntimesCachedAsync(userDataPath)).find(
+  let runtime = (await listEphemeralVmRuntimesCachedAsync(userDataPath)).find(
     (entry) => entry.id === runtimeId
   )
   if (!runtime) {
@@ -115,10 +122,10 @@ export async function getRuntimeRecipeContext(
   }
   const repo = runtime.repoId ? getRecipeRepo(store, runtime.repoId) : null
   let repoPath = repo?.ok ? repo.repo.path : undefined
-  // Keep the removed-project checkout guard; its YAML never supplies execution settings.
+  let hooks: OrcaHooks | null = null
   if (!repoPath && runtime.repoPath && runtime.recipe) {
     const saved = runtime.recipe
-    const hooks = await loadHooksAsync(runtime.repoPath)
+    hooks = await loadHooksAsync(runtime.repoPath)
     if (
       hooks?.environmentRecipes?.some(
         (entry) => entry.id === saved.id && entry.create === saved.create
@@ -149,15 +156,55 @@ export async function getRuntimeRecipeContext(
       ephemeralVmFailure('recipeNotFound', { recipeId: runtime.recipeId })
     )
   }
-  const options = runtime.recipe ? runtime.recipeExecutionOptions : undefined
+  if (!runtime.recipe) {
+    return { runtime, repoPath, recipe }
+  }
+  let timeoutFallback: OrcaVmRecipe['timeoutSeconds']
+  if (!runtime.recipeExecutionOptions) {
+    if (repo?.ok) {
+      hooks = await loadHooksAsync(repoPath)
+    }
+    const matching = hooks?.environmentRecipes?.find(
+      (entry) =>
+        entry.id === recipe.id &&
+        entry.create === recipe.create &&
+        entry.suspend === recipe.suspend &&
+        entry.resume === recipe.resume &&
+        entry.destroy === recipe.destroy &&
+        Boolean(entry.destroyDisabled) === Boolean(recipe.destroyDisabled)
+    )
+    timeoutFallback = matching?.timeoutSeconds
+    if (
+      matching &&
+      repo?.ok &&
+      isWorkspaceRecipeApproved(
+        store,
+        repo.repo.id,
+        hashOrcaHookContent(getVmRecipeTrustContent(hooks))
+      )
+    ) {
+      const migrated = await mutateEphemeralVmRuntime(userDataPath, {
+        kind: 'recoverRecipeOptions',
+        runtimeId,
+        createdAt: runtime.createdAt,
+        options: toEphemeralVmRuntimeRecipeSnapshot(matching).recipeExecutionOptions
+      })
+      if (!migrated) {
+        throw new Error(
+          `Ephemeral VM runtime changed before recovering recipe settings: ${runtimeId}`
+        )
+      }
+      runtime = migrated
+    }
+  }
+  const options = runtime.recipeExecutionOptions
   return {
     runtime,
     repoPath,
     recipe: {
       ...recipe,
-      // Legacy records cannot establish which inherited credentials were approved.
       passEnv: options ? (options.passEnv ?? undefined) : [],
-      timeoutSeconds: options?.timeoutSeconds
+      timeoutSeconds: options ? options.timeoutSeconds : timeoutFallback
     }
   }
 }

@@ -30,7 +30,7 @@ import { resolveLocalGitUsername } from '../git/repositories/git-username'
 import { provisionRecipeEnvironment } from '../ipc/ephemeral-vm/ephemeral-vm-provision-handler'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { sanitizeWorktreeName } from '../ipc/worktrees/paths/worktree-logic'
+import { sanitizeWorktreeName } from '../workspaces/paths/worktree-logic'
 import type { Store } from '../persistence/loading-store/store'
 import type { PluginService } from '../plugins/plugin-service'
 import { InvalidArgumentError } from '../runtime/rpc/core'
@@ -195,7 +195,8 @@ export async function createProviderWorkspace(input: {
       displayNameKind: 'user',
       baseBranch,
       branchNameOverride,
-      createdWithAgent
+      createdWithAgent,
+      cliProvenanceRequest: {}
     }
     phase = 'creating-workspace'
     let result: unknown
@@ -212,8 +213,7 @@ export async function createProviderWorkspace(input: {
     } else {
       result = await call('worktree.create', {
         ...create,
-        noParent: true,
-        cliProvenanceRequest: {}
+        noParent: true
       })
     }
     const { worktree } = CreatedWorktree.parse(result)

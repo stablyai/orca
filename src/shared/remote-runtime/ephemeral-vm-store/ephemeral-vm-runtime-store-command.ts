@@ -1,4 +1,4 @@
-import { assertEphemeralVmRuntimeCheckoutModeCanPersist } from './ephemeral-vm-runtime-feature-store'
+import { assertEphemeralVmRuntimeFeaturesCanPersist } from './ephemeral-vm-runtime-feature-store'
 import {
   listEphemeralVmRuntimes,
   removeEphemeralVmRuntime,
@@ -15,6 +15,12 @@ import type {
 export type EphemeralVmRuntimeMutation =
   | { kind: 'migrateLegacy' }
   | { kind: 'begin' | 'upsert' | 'recover'; record: EphemeralVmRuntimeRecord }
+  | {
+      kind: 'recoverRecipeOptions'
+      runtimeId: string
+      createdAt: number
+      options: NonNullable<EphemeralVmRuntimeRecord['recipeExecutionOptions']>
+    }
   | {
       kind: 'update'
       runtimeId: string
@@ -33,24 +39,25 @@ export function executeEphemeralVmRuntimeMutation(
     case 'migrateLegacy':
       listEphemeralVmRuntimes(userDataPath, 'migrate-legacy')
       return undefined
-    case 'begin': {
-      const { record } = mutation
-      const checkoutMode = record.recipe?.checkoutMode
-      if (checkoutMode) {
-        assertEphemeralVmRuntimeCheckoutModeCanPersist(userDataPath, {
-          id: record.id,
-          recipeId: record.recipeId,
-          createdAt: record.createdAt,
-          checkoutMode
-        })
-      }
-      return upsertEphemeralVmRuntime(userDataPath, record)
-    }
+    case 'begin':
+      assertEphemeralVmRuntimeFeaturesCanPersist(userDataPath, mutation.record)
+      return upsertEphemeralVmRuntime(userDataPath, mutation.record)
     case 'upsert':
       return upsertEphemeralVmRuntime(userDataPath, mutation.record)
     case 'recover':
       upsertEphemeralVmRuntimeRollbackRecovery(userDataPath, mutation.record)
       return mutation.record
+    case 'recoverRecipeOptions': {
+      const runtime = findRuntime(userDataPath, mutation.runtimeId)
+      if (!runtime?.recipe || runtime.createdAt !== mutation.createdAt) {
+        return undefined
+      }
+      return runtime.recipeExecutionOptions
+        ? runtime
+        : updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+            recipeExecutionOptions: mutation.options
+          })
+    }
     case 'update':
       return updateEphemeralVmRuntimeStatus(
         userDataPath,
