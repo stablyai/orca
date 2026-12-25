@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as OsModule from 'node:os'
 import { dirname, join } from 'node:path'
@@ -135,6 +135,21 @@ Host 'quoted-key' team#1 # comment
     writeFile(home, '.ssh/conf.d/10-first.conf', 'Host first\n  HostName first.example.com\n')
 
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['first', 'second'])
+  })
+
+  it('reads ** one folder deep and through links, as OpenSSH does', () => {
+    const home = makeHome()
+    writeFile(home, '.ssh/config', 'Include entry/back/conf.d/**/*.conf\n')
+    writeFile(home, '.ssh/conf.d/top.conf', 'Host top\n')
+    writeFile(home, '.ssh/conf.d/a/one.conf', 'Host one\n')
+    writeFile(home, '.ssh/conf.d/a/b/two.conf', 'Host two\n')
+    writeFile(home, 'dotfiles/work.conf', 'Host linked\n')
+    mkdirSync(join(home, '.ssh/entry'))
+    symlinkSync(join(home, '.ssh'), join(home, '.ssh/entry/back'), 'junction')
+    symlinkSync(join(home, 'dotfiles'), join(home, '.ssh/conf.d/link'), 'junction')
+    symlinkSync(join(home, '.ssh/conf.d'), join(home, '.ssh/conf.d/self'), 'junction')
+
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['one', 'linked', 'top'])
   })
 
   it('supports relative includes, ${VAR}, and local % tokens', () => {
@@ -323,6 +338,7 @@ describe('ssh config IdentityFile', () => {
         'Host multi-key',
         '  IdentityFile /keys/primary',
         '  IdentityFile /keys/fallback',
+        '  IdentityFile /keys/primary',
         'Host none-then-key',
         '  IdentityFile none',
         '  IdentityFile /keys/explicit',
@@ -359,6 +375,9 @@ describe('ssh config IdentityFile', () => {
       { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
       { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
     ])
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).flatMap((target) => target.identityFiles ?? [])
+    ).toEqual(['/keys/primary', '/keys/fallback'])
   })
 })
 

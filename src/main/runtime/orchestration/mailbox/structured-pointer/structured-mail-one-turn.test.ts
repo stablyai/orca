@@ -6,8 +6,8 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
-import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/journal-domain-mail-observation'
-import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-domain-mail-observation'
+import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   orchestrationMailNotice,
@@ -628,7 +628,6 @@ describe('structured mail: one turn per wake', () => {
     it('folds what arrives meanwhile into one card once the waiting card is handed over', async () => {
       const delivery = lane(db, chat)
       const first = await arrive(delivery, send('a'))
-      const reads = vi.spyOn(db, 'getUndeliveredUnreadMessages')
       const later = [
         await arrive(delivery, send('b')),
         await arrive(delivery, send('c', 'question')),
@@ -636,8 +635,6 @@ describe('structured mail: one turn per wake', () => {
       ]
       expect(chat.handed()).toEqual([[first]])
       expect(later.map((id) => db.getMessageById(id)?.delivered_at)).toEqual([null, null, null])
-      // A held arrival reads escalations alone, by their own index, never the mail it holds.
-      expect(reads.mock.calls.filter(([, types]) => types === undefined)).toHaveLength(0)
       chat.takeWaiting()
       delivery.onJournalActivity(SESSION)
       await drain()

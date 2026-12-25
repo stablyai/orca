@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readLarkFetchedMessage } from './lark-merge-forward'
 import { formatLarkListedMessage } from './lark-message-text'
 import { LarkRestClient } from './lark-rest-client'
@@ -16,7 +16,7 @@ const mention = (place: number, id: string, name: string) => ({
 })
 type Mention = ReturnType<typeof mention>
 type Form = { content: unknown; mentions?: Mention[] }
-type Card = { id: string; normal: Form; original: Form }
+type Card = { id: string; from?: string; normal: Form; original: Form }
 
 // As Lark answers: a normal read of a Card 2.0 holds a picture and no mentions; the original has the
 // sending app's ids in its text, ours in `mentions`, no entry for @all, and no name for a bot.
@@ -104,7 +104,11 @@ const LONG_CARD = card2Of('om_long', `${'x'.repeat(1_985)} <at id=ou_pips_sam></
   mention(1, 'ou_sam', 'Sam')
 ])
 
-function setup(cards: Card[], onOriginal: () => Promise<Response | void> = async () => {}) {
+function setup(
+  cards: Card[],
+  onOriginal: () => Promise<Response | void> = async () => {},
+  onMembers?: (pageToken: string | null) => Promise<object>
+) {
   clearLarkTopicHistoryCache()
   const ok = (data: object) => Response.json({ code: 0, ...data })
   const client = new LarkRestClient({
@@ -117,6 +121,9 @@ function setup(cards: Card[], onOriginal: () => Promise<Response | void> = async
         return ok({ tenant_access_token: 't', expire: 7200 })
       }
       if (url.pathname.endsWith('/members/list')) {
+        if (onMembers) {
+          return ok({ data: await onMembers(url.searchParams.get('page_token')) })
+        }
         const bots = [
           { member_id: 'ou_scout', name: 'Scout', app_id: APP },
           { member_id: 'ou_pip', name: 'Pip', app_id: 'cli_pip' }
@@ -132,7 +139,9 @@ function setup(cards: Card[], onOriginal: () => Promise<Response | void> = async
           chat_id: CHAT,
           msg_type: 'interactive',
           create_time: String(1_700_000_000_000 + i),
-          sender: { id: 'cli_other', id_type: 'app_id', sender_type: 'app' },
+          sender: card.from
+            ? { id: card.from, id_type: 'open_id', sender_type: 'user' }
+            : { id: 'cli_other', id_type: 'app_id', sender_type: 'app' },
           body: { content: JSON.stringify(form.content) },
           ...(form.mentions ? { mentions: form.mentions } : {})
         }
@@ -166,11 +175,15 @@ function setup(cards: Card[], onOriginal: () => Promise<Response | void> = async
     const result = await readLarkTopicHistory({ client, routed, stateStore, timeoutMs })
     return result.status === 'ok' ? result.items.map((i) => 'text' in i && i.text) : result.error
   }
+  const senders = async () => {
+    const result = await readLarkTopicHistory({ client, routed, stateStore })
+    return result.status === 'ok' ? result.items.map((i) => 'name' in i && i.name) : result.error
+  }
   const fetched = async (id: string) => {
     const items = await client.getMessage(id)
     return (await readLarkFetchedMessage({ client, routed, stateStore }, items, items[0]!)).text
   }
-  return { history, fetched }
+  return { history, senders, fetched }
 }
 
 describe('Feishu/Lark cards as their sender wrote them', () => {
@@ -203,6 +216,35 @@ describe('Feishu/Lark cards as their sender wrote them', () => {
     expect(await refused.history()).toEqual(['[card]', 'Build\nAsk @Sam'])
     const slow = setup([ANSWER, PEOPLE_CARD], () => new Promise(() => {}))
     expect(await slow.history(500)).toEqual(['[card]', 'Build\nAsk @Sam'])
+  })
+
+  it('keeps every message, with the names read so far, when the member list is slow', async () => {
+    vi.useFakeTimers()
+    try {
+      const lastPage = Promise.withResolvers<object>()
+      const { senders } = setup(
+        [
+          { ...PEOPLE_CARD, from: 'ou_first' },
+          { ...TEMPLATE_CARD, from: 'ou_last' }
+        ],
+        undefined,
+        async (pageToken) =>
+          pageToken
+            ? lastPage.promise
+            : {
+                users: [{ member_id: 'ou_first', name: 'Kim' }],
+                has_more: true,
+                page_token: 'p2'
+              }
+      )
+      const first = senders()
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(await first).toEqual(['Kim', 'ou_last'])
+      lastPage.resolve({ users: [{ member_id: 'ou_last', name: 'Lin' }], has_more: false })
+      expect(await senders()).toEqual(['Kim', 'Lin'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('names tags by their place, and never guesses when they do not line up', () => {

@@ -8,7 +8,11 @@ import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { createHookListenerState } from '../../../../../shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { pickParsedAgentStatusPayload } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   getActivityThreadInputs,
   readActivityThreadSnapshot
@@ -20,6 +24,13 @@ import {
   makeWorktree,
   paneKeyForTab
 } from '../../activity/threads/activity-thread-projection.test-fixture'
+import { recordHostSessionTabIdMapping } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
+import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
+import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { createServerLayoutFrameTranslator } from '@/runtime/workspace-layout/server/server-layout-frame-ids'
+import { createServerLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-stream-policy'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { prepareThreadClose } from './close-thread'
 import { sidebarThreads } from './sidebar-threads'
 import { useThreadHistory } from './thread-history'
 
@@ -212,4 +223,134 @@ it('moves a thread closed while unread to Done after a week, and back if its pan
   })
   expect(back).toEqual({ open: [[left, 'Fix login', 'done']], closed: [] })
   expect(done()).toEqual([])
+})
+
+const pane = chatPaneKey('chat')
+const original = 'agent-session:chat'
+const reopened = 'agent-chat-tab-v1-00000000-0000-4000-8000-000000000000'
+
+function showChatTab(id: string, executionHostId: ExecutionHostId) {
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      [worktreeId]: [
+        makeUnifiedTab({
+          id,
+          entityId: 'chat',
+          contentType: 'agent-session',
+          agentSessionAgent: 'claude',
+          worktreeId,
+          groupId: 'group',
+          executionHostId,
+          label: 'Fix login'
+        })
+      ]
+    }
+  })
+}
+
+/** Leaves a stop of `tabId` whose reply was lost. */
+async function loseStopReply(list: ReturnType<typeof showThreads>, tabId: string) {
+  const record = list.history().records.get(pane)!
+  const pendingClose = { kind: 'chat', tabId } as const
+  await act(() => list.history().replace(record, { ...record, pendingClose }))
+  return pendingClose
+}
+
+it('drops an unconfirmed stop only when the host lists the chat under another tab', async () => {
+  const map = (hostTabId: string) =>
+    recordHostSessionTabIdMapping(
+      { environmentId: LOCAL_STRUCTURED_SESSION_OWNER, worktreeId, tabId: 'chat-tab' },
+      hostTabId
+    )
+  const list = showThreads()
+  list.after(() => showChatTab('chat-tab', LOCAL_EXECUTION_HOST_ID))
+  const pendingClose = await loseStopReply(list, original)
+  const stop = () => list.history().records.get(pane)?.pendingClose
+
+  list.after(() => {})
+  expect(stop()).toEqual(pendingClose)
+  list.after(() => map(original))
+  expect(stop()).toEqual(pendingClose)
+
+  act(() => map(reopened))
+  expect(stop()).toBeUndefined()
+  const thread = list.history().threads.find((row) => row.paneKey === pane)!
+  const close = await prepareThreadClose(thread, list.history().records.get(pane)!)
+  expect(close.pending).toEqual({ kind: 'chat', revision: undefined, tabId: reopened })
+  map(original)
+  expect(close.check).toThrow('Thread tab changed')
+})
+
+it('drops an unconfirmed stop when a server that draws the workspace lists another tab', async () => {
+  const host = toRuntimeExecutionHostId('server')
+  const canonical = 'structured-agent-session-chat'
+  const translator = createServerLayoutFrameTranslator('server')
+  const publish = (tabId: string | null) =>
+    translator.translate({
+      type: 'workspace',
+      seq: 1,
+      key: worktreeId,
+      layout: {
+        worktreeId,
+        groups: [{ id: 'group', tabIds: tabId ? [tabId] : [] }],
+        tabs: tabId
+          ? [
+              {
+                id: tabId,
+                kind: 'agent-session',
+                entityId: 'chat',
+                executionHostId: 'local',
+                createdAt: BASE_NOW,
+                customTitle: null,
+                color: null,
+                isPinned: false,
+                isPreview: false
+              }
+            ]
+          : [],
+        editorFiles: [],
+        browserTabs: []
+      }
+    })
+  const stopRoutes = provideServerLayoutApplyRoutes('server', () =>
+    createServerLayoutApplyRoute({
+      environmentId: 'server',
+      worktreeId,
+      translator,
+      redraw: () => {},
+      capabilities: []
+    })
+  )
+  try {
+    useAppStore.setState({
+      repos: [makeRepo('repo-1', 'Repo 1', host)],
+      worktreesByRepo: { 'repo-1': [makeWorktree(worktreeId, 'repo-1', 'main', { hostId: host })] }
+    })
+    const threads = showThreads()
+    const stop = () => threads.history().records.get(pane)?.pendingClose
+    const draw = (listed: string | null, tabId: string) =>
+      threads.after(() => {
+        publish(listed)
+        showChatTab(tabId, host)
+      })
+
+    draw(null, canonical)
+    const first = await loseStopReply(threads, original)
+    draw(null, canonical)
+    expect(stop()).toEqual(first)
+    draw(canonical, canonical)
+    expect(stop()).toEqual(first)
+    draw(reopened, reopened)
+    expect(stop()).toBeUndefined()
+
+    const second = await loseStopReply(threads, reopened)
+    draw(reopened, reopened)
+    expect(stop()).toEqual(second)
+    draw(null, canonical)
+    expect(stop()).toEqual(second)
+    draw(canonical, canonical)
+    expect(stop()).toBeUndefined()
+  } finally {
+    stopRoutes()
+  }
 })

@@ -39,6 +39,15 @@ it('pairs strikethrough around a bare url cut at CJK punctuation', () => {
   )
   expect(inline('~https://a.com/x~、')).toBe('root(paragraph(delete(link(https://a.com/x))、))')
   expect(inline('~~https://a.com/x~~')).toBe('root(paragraph(delete(link(https://a.com/x))))')
+  expect(inline('~~https://a.com/x~~、~~https://b.com/y~~')).toBe(
+    'root(paragraph(delete(link(https://a.com/x))、delete(link(https://b.com/y))))'
+  )
+  expect(inline('~https://a.com/x~、~https://b.com/y~')).toBe(
+    'root(paragraph(delete(link(https://a.com/x))、delete(link(https://b.com/y))))'
+  )
+  expect(inline('*old*~~https://a.com/x~~。 _old_~~https://b.com/y~~、')).toBe(
+    'root(paragraph(emphasis(old)delete(link(https://a.com/x))。 emphasis(old)delete(link(https://b.com/y))、))'
+  )
 })
 
 it('keeps single tildes as text around a cut url where only double tildes strike', () => {

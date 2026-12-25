@@ -67,29 +67,47 @@ it("holds other sources' older rows until GitHub's pages reach them", () => {
 })
 
 it('puts a merge request with several to-dos where it asks most of you', () => {
-  const todo = (id: number, actionName: string, target: number, n: number) =>
+  // GitLab's target_url anchors a comment's to-do on its note and a failed pipeline's on Pipelines.
+  const todo = (id: number, actionName: string, target: number, n: number, suffix = '') =>
     createGitLabTodoTask({
       id,
       actionName,
       targetType: 'MergeRequest',
       targetIid: target,
       targetTitle: `!${target}`,
-      targetUrl: `https://gitlab.com/acme/web/-/merge_requests/${target}`,
+      targetUrl: `https://gitlab.com/acme/web/-/merge_requests/${target}${suffix}`,
       projectPath: 'acme/web',
       updatedAt: day(n)
     })
   const items = [
-    todo(1, 'mentioned', 7, 9),
+    todo(1, 'mentioned', 7, 9, '#note_101'),
     todo(2, 'review_requested', 7, 3),
     todo(3, 'ok_to_merge', 8, 8),
     todo(5, 'ok_to_merge', 9, 7),
-    todo(4, 'build_failed', 9, 2)
+    todo(4, 'build_failed', 9, 2, '/pipelines'),
+    todo(6, 'review_changes_requested', 10, 1),
+    todo(7, 'review_approved', 11, 5),
+    todo(8, 'added_approver', 12, 6),
+    createGitLabTodoTask({
+      id: 9,
+      actionName: 'mentioned',
+      targetType: 'Issue',
+      targetIid: 7,
+      targetTitle: '#7',
+      targetUrl: 'https://gitlab.com/acme/web/-/issues/7#note_102',
+      projectPath: 'acme/web',
+      updatedAt: day(4)
+    })
   ]
   const rows = forYouSections([{ provider: 'gitlab', query: '', params: {}, items }], '')
 
-  expect(rows.review.map(({ title }) => title)).toEqual(['!7'])
-  expect(rows.mine.map(({ title }) => title)).toEqual(['!9', '!8'])
-  expect(rows.assigned).toEqual([])
+  const titles = (section: TaskItem[]) => section.map(({ title }) => title)
+
+  expect({
+    review: titles(rows.review),
+    mine: titles(rows.mine),
+    assigned: titles(rows.assigned)
+  }).toEqual({ review: ['!12', '!7'], mine: ['!9', '!10', '!8', '!11'], assigned: ['#7'] })
 })
 
 it('keeps late rows out from above what is being read, and still loads below', () => {

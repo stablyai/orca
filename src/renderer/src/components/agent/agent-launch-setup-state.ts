@@ -30,6 +30,7 @@ import {
   type AgentPickerEntry,
   type AgentPickerModel
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 import {
   agentLaunchSetupCatalogState,
   agentLaunchSetupOptionRows
@@ -148,7 +149,7 @@ export function agentLaunchSetupShownChoices(
 // by agent, host and model, so no other surface's listing can replace a name.
 const PICKED_MODELS_KEPT = 32
 const pickedModels = new Map<string, AgentPickerModel>()
-const pickedModelListeners = new Set<() => void>()
+const pickedModelListeners = createListenerSet()
 const pickedModelKey = (agent: string, executionHostId: string | undefined, modelId: string) =>
   `${agent}\u0000${executionHostId ?? ''}\u0000${modelId}`
 
@@ -170,15 +171,8 @@ export function rememberPickedAgentModel(entry: AgentPickerEntry, draft: AgentPi
     pickedModels.delete(pickedModels.keys().next().value!)
   }
   if (!unchanged) {
-    for (const listener of pickedModelListeners) {
-      listener()
-    }
+    pickedModelListeners.notify()
   }
-}
-
-function subscribePickedAgentModels(listener: () => void): () => void {
-  pickedModelListeners.add(listener)
-  return () => pickedModelListeners.delete(listener)
 }
 
 /** The row the user last picked for this agent, host and model; only its own pick re-renders a reader. */
@@ -188,7 +182,7 @@ export function usePickedAgentModel(
   modelId: string | undefined
 ): AgentPickerModel | undefined {
   const key = agent && modelId ? pickedModelKey(agent, executionHostId, modelId) : undefined
-  return useSyncExternalStore(subscribePickedAgentModels, () =>
+  return useSyncExternalStore(pickedModelListeners.subscribe, () =>
     key ? pickedModels.get(key) : undefined
   )
 }

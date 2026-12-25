@@ -3,10 +3,14 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
 import { activateAndRevealWorktreeWithOutcome } from './worktree-activation'
 
 const REPO_ID = 'repo-1'
 const WORKTREE_ID = `${REPO_ID}::/tmp/wt`
+const FOLDER_WORKSPACE_ID = 'folder-1'
+const FOLDER_WORKSPACE_KEY = folderWorkspaceKey(FOLDER_WORKSPACE_ID)
 const SHELL_TAB_ID = 'term-1'
 const CHAT_TAB_ID = 'structured-agent-session-chat-1'
 const CHAT_GROUP_ID = 'group-1'
@@ -14,8 +18,11 @@ const CHAT_GROUP_ID = 'group-1'
 type ShellOptions = NonNullable<Parameters<ReturnType<typeof useAppStore.getState>['createTab']>[3]>
 
 /** Creates the shell as the background terminal reveal does, which also marks it active. */
-function seedBackgroundShell(options?: Pick<ShellOptions, 'launchAgent'>): void {
-  useAppStore.getState().createTab(WORKTREE_ID, undefined, undefined, {
+function seedBackgroundShell(
+  options?: Pick<ShellOptions, 'launchAgent'>,
+  workspaceId = WORKTREE_ID
+): void {
+  useAppStore.getState().createTab(workspaceId, undefined, undefined, {
     id: SHELL_TAB_ID,
     initialPtyId: 'pty-1',
     activate: false,
@@ -24,15 +31,15 @@ function seedBackgroundShell(options?: Pick<ShellOptions, 'launchAgent'>): void 
   })
 }
 
-function publishBackgroundChat(): void {
+function publishBackgroundChat(workspaceId = WORKTREE_ID): void {
   useAppStore.setState((state) => {
-    const [group] = state.groupsByWorktree[WORKTREE_ID] ?? []
+    const [group] = state.groupsByWorktree[workspaceId] ?? []
     const groupId = group?.id ?? CHAT_GROUP_ID
     const chat: Tab = {
       id: CHAT_TAB_ID,
       entityId: 'chat-1',
       groupId,
-      worktreeId: WORKTREE_ID,
+      worktreeId: workspaceId,
       contentType: 'agent-session',
       label: 'OpenCode',
       customLabel: null,
@@ -42,20 +49,20 @@ function publishBackgroundChat(): void {
     }
     return {
       unifiedTabsByWorktree: {
-        [WORKTREE_ID]: [...(state.unifiedTabsByWorktree[WORKTREE_ID] ?? []), chat]
+        [workspaceId]: [...(state.unifiedTabsByWorktree[workspaceId] ?? []), chat]
       },
       groupsByWorktree: {
-        [WORKTREE_ID]: [
+        [workspaceId]: [
           {
             id: groupId,
-            worktreeId: WORKTREE_ID,
+            worktreeId: workspaceId,
             activeTabId: group?.activeTabId ?? null,
             tabOrder: [...(group?.tabOrder ?? []), CHAT_TAB_ID]
           }
         ]
       },
-      layoutByWorktree: { [WORKTREE_ID]: { type: 'leaf', groupId } },
-      activeGroupIdByWorktree: { [WORKTREE_ID]: groupId }
+      layoutByWorktree: { [workspaceId]: { type: 'leaf', groupId } },
+      activeGroupIdByWorktree: { [workspaceId]: groupId }
     }
   })
 }
@@ -67,11 +74,14 @@ function openWorktree(): void {
   expect(outcome).toHaveProperty('opened')
 }
 
-function shownSurface(): { type: string; tabId: string | null | undefined } {
+function shownSurface(workspaceId = WORKTREE_ID): {
+  type: string
+  tabId: string | null | undefined
+} {
   const state = useAppStore.getState()
   return {
     type: state.activeTabType,
-    tabId: state.groupsByWorktree[WORKTREE_ID]?.[0]?.activeTabId
+    tabId: state.groupsByWorktree[workspaceId]?.[0]?.activeTabId
   }
 }
 
@@ -143,5 +153,42 @@ describe('worktree activation with a running structured chat', () => {
     openWorktree()
 
     expect(shownSurface()).toEqual({ type: 'terminal', tabId: SHELL_TAB_ID })
+  })
+
+  it('opens an unvisited folder workspace on its running chat instead of the background shell', () => {
+    useAppStore.setState({
+      folderWorkspaces: [
+        {
+          id: FOLDER_WORKSPACE_ID,
+          projectGroupId: 'group-folder',
+          name: 'Scratch',
+          folderPath: '/tmp/scratch',
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      getFreshFolderWorkspacePathStatus: () => ({ path: '/tmp/scratch', exists: true })
+    })
+    seedBackgroundShell(undefined, FOLDER_WORKSPACE_KEY)
+    publishBackgroundChat(FOLDER_WORKSPACE_KEY)
+    expect(useAppStore.getState().activeTabIdByWorktree[FOLDER_WORKSPACE_KEY]).toBe(SHELL_TAB_ID)
+
+    const outcome = activateAndRevealFolderWorkspaceWithOutcome(FOLDER_WORKSPACE_ID, {
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    expect(outcome).toHaveProperty('opened')
+    expect(shownSurface(FOLDER_WORKSPACE_KEY)).toEqual({
+      type: 'agent-session',
+      tabId: CHAT_TAB_ID
+    })
+    expect(useAppStore.getState().tabsByWorktree[FOLDER_WORKSPACE_KEY]).toHaveLength(1)
   })
 })

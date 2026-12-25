@@ -1,6 +1,10 @@
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import {
+  safeFit,
+  safeFitAndThen,
+  type SafeFitContinuationHandle
+} from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 import {
@@ -20,8 +24,40 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindReplayDataDrain(session: ConnectPanePtySession): void {
+export type ReplayDataDrain = {
+  pendingReattachFit: SafeFitContinuationHandle | null
+  suppressStructuralReplayPtyResize: boolean
+  sendFocusedReattachFocusInAfterReplay: (
+    expectedPtyId?: string | null,
+    expectedStreamGeneration?: number
+  ) => void
+  scheduleReplayDataDrain: () => void
+}
+
+export type ReplayDataDrainSession = PaneSessionBase &
+  PaneSnapshotReplay &
+  ReplayDataDrain &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'reattachReplayPayloadSignalGeneration'
+    | 'reattachReplayImageTitle'
+    | 'hasLiveAgentReattachStatusOrTitleSignal'
+    | 'reattachReplayPayloadHasCursorAgentSignal'
+    | 'pendingReplayData'
+    | 'replayPayloadGeneration'
+    | 'writeReplayDataAsync'
+    | 'rememberReattachPayloadAgentSignal'
+    | 'chooseReattachReplayReset'
+    | 'createReattachGridPush'
+    | 'beginReattachLiveDataDeferral'
+    | 'replayWriteQueue'
+    | 'finishReattachLiveDataDeferral'
+  >
+
+export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
     expectedPtyId: string | null = session.transport.getPtyId(),
     expectedStreamGeneration = session.transportStreamGeneration
@@ -44,14 +80,13 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       // Dead replay screens can remain above shell prompts; require parsed parked-cursor screen or corroborating status/title before retaining agent focus behavior.
       if (
         !session.hasLiveAgentReattachStatusOrTitleSignal(imageTitle) &&
-        session.reattachReplayPayloadHasCursorAgentSignal
+        session.reattachReplayPayloadHasCursorAgentSignal &&
+        parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false
       ) {
-        if (parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false) {
-          session.reattachReplayPayloadHasCursorAgentSignal = false
-          // Plain shells never restore cursors hidden by a dead agent’s replay.
-          session.writeReplayData(`${CURSOR_SHOW_SEQUENCE}${FOCUS_REPORTING_DISABLE_SEQUENCE}`)
-          return
-        }
+        session.reattachReplayPayloadHasCursorAgentSignal = false
+        // Plain shells never restore cursors hidden by a dead agent’s replay.
+        session.writeReplayData(`${CURSOR_SHOW_SEQUENCE}${FOCUS_REPORTING_DISABLE_SEQUENCE}`)
+        return
       }
       // The host sent ESC[O on detach, and xterm's ESC[I for the replayed ?1004h was dropped as replay input; only live-owner resets keep ?1004h.
       if (
@@ -90,7 +125,6 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       const payload = session.pendingReplayData
       const {
         data,
-        clearBeforeReplay,
         pendingEscapeTailAnsi,
         alternateScreen,
         terminalOwner,
@@ -109,30 +143,27 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       if (!isCurrentPayload()) {
         continue
       }
-      // Relay replay may overlap painted output; eager replay decides earlier so metadata-only frames preserve saved scrollback.
-      // Clear before source-grid resize to avoid reflowing history that replay immediately discards.
+      // Replay may overlap painted output; clear before source-grid resize to avoid reflowing history that replay immediately discards.
       let replayPayload = data
-      if (clearBeforeReplay) {
-        if (carriesNormalBuffer) {
-          // Wait for queued alt-screen transitions before choosing replay’s target buffer.
-          await waitForTerminalOutputParsed(session.pane.terminal)
-          if (!isCurrentPayload()) {
-            continue
-          }
-          const image = buildFoldedImageReplayWrites(
-            data,
-            session.isPaneOnAlternateScreen(),
-            carriesHistory === true
-          )
-          replayPayload = image.payload
-          await session.writeReplayDataAsync(image.preamble)
-        } else {
-          // Reconnect can sever DEC 2026 mid-frame; clear-screen does not release its latch, leaving replay invisible until timeout.
-          await session.writeReplayDataAsync(`${RELEASE_SYNCHRONIZED_OUTPUT}\x1b[2J\x1b[3J\x1b[H`)
-        }
+      if (carriesNormalBuffer) {
+        // Wait for queued alt-screen transitions before choosing replay’s target buffer.
+        await waitForTerminalOutputParsed(session.pane.terminal)
         if (!isCurrentPayload()) {
           continue
         }
+        const image = buildFoldedImageReplayWrites(
+          data,
+          session.isPaneOnAlternateScreen(),
+          carriesHistory === true
+        )
+        replayPayload = image.payload
+        await session.writeReplayDataAsync(image.preamble)
+      } else {
+        // Reconnect can sever DEC 2026 mid-frame; clear-screen does not release its latch, leaving replay invisible until timeout.
+        await session.writeReplayDataAsync(`${RELEASE_SYNCHRONIZED_OUTPUT}\x1b[2J\x1b[3J\x1b[H`)
+      }
+      if (!isCurrentPayload()) {
+        continue
       }
       // Replay wraps/cursor moves require host geometry; wrong-grid clipping can persist forever on idle TUIs.
       const sourceGrid = resolvePositiveTerminalDimensions(snapshotCols, snapshotRows)
@@ -150,29 +181,22 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
         }
         replayedAtSourceGrid = true
       }
-      if (clearBeforeReplay || data.length > 0) {
-        // Authoritative empty clearing frames must also retire prior agent-screen evidence.
-        session.rememberReattachPayloadAgentSignal(data, {
-          fullScreenReplay: clearBeforeReplay,
-          imageTitle: lastTitle
-        })
-      }
+      // Authoritative empty clearing frames must also retire prior agent-screen evidence.
+      session.rememberReattachPayloadAgentSignal(data, lastTitle)
       // Re-arm Kitty from application replay using set semantics so repeated windows cannot grow its stack.
       session.applySnapshotKittyKeyboardModes(data, payload)
       await session.writeReplayDataAsync(replayPayload)
       if (!isCurrentPayload()) {
         continue
       }
-      if (clearBeforeReplay || data.length > 0) {
-        await session.writeReplayEpilogue(
-          session.chooseReattachReplayReset(data, false, alternateScreen, terminalOwner, lastTitle),
-          session.writeReplayDataAsync
-        )
-        if (!isCurrentPayload()) {
-          continue
-        }
-        session.sendFocusedReattachFocusInAfterReplay(payload.ptyId, payload.streamGeneration)
+      await session.writeReplayEpilogue(
+        session.chooseReattachReplayReset(data, false, alternateScreen, terminalOwner, lastTitle),
+        session.writeReplayDataAsync
+      )
+      if (!isCurrentPayload()) {
+        continue
       }
+      session.sendFocusedReattachFocusInAfterReplay(payload.ptyId, payload.streamGeneration)
       // Write dangling escapes last, after reset ESCs, so live tails complete them instead of printing literally; guard cancellation (#7329).
       if (pendingEscapeTailAnsi) {
         await session.writeReplayDataAsync(pendingEscapeTailAnsi)

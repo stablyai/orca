@@ -1,19 +1,46 @@
-import type { ChatWorkerRelease } from '../records/runtime-terminal-state-records'
-import { OrcaRuntimeWithAgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles-runtime'
+import type {
+  RuntimePtyWorktreeRecord,
+  RuntimeWorktreeTerminalSleepState,
+  ChatWorkerRelease
+} from '../records/runtime-terminal-state-records'
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
+import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
+import type { TerminalIntentionalStops } from './terminal-intentional-stops'
+import type { WorktreeTerminalLeases } from './worktree-terminal-leases'
+import type { WorktreeSleepResumeRecorder } from './worktree-sleep-resume-records'
+import { commitSleptPtys, type SleptPtyCommitHost } from './slept-pty-commit'
 import {
-  includeTargetResolvedWorktree,
-  type ResolvedWorktree
+  type ResolvedWorktree,
+  includeTargetResolvedWorktree
 } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
-import { sleptNothing } from './worktree-terminal-sleep-result'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
+import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { withoutCwdGuesses } from './worktree-pty-collection'
+import { sleptNothing } from './worktree-terminal-sleep-result'
+import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
+import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
+
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
+export type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
+  getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  getPtyController(): RuntimePtyController | null
+  getTerminalHandlesForPtyId(ptyId: string): string[]
+  noteWorkspaceSleepStops(ptyIds: readonly string[]): void
+}
+/** Puts a worktree's terminals to sleep: records their agents, stops them and keeps what wakes them. */
+export class WorktreeTerminalSleep {
+  private generation = 0
 
-export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends OrcaRuntimeWithAgentGeneratedTabTitles {
-  protected async sleepResolvedWorktreeTerminals(
+  constructor(
+    private readonly host: WorktreeTerminalSleepHost,
+    private readonly leases: WorktreeTerminalLeases,
+    private readonly inventory: WorktreeTerminalInventory,
+    private readonly intentionalPtyStops: TerminalIntentionalStops,
+    private readonly sleepResumeRecords: WorktreeSleepResumeRecorder
+  ) {}
+
+  async sleep(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
     {
@@ -22,29 +49,25 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
     }: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const sleepDeadline = Date.now() + WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS
-    const releaseMutation = await this.acquireWorktreeTerminalMutation(
-      worktree.id,
-      'exclusive',
-      sleepDeadline
-    )
+    const releaseMutation = await this.leases.acquire(worktree.id, 'exclusive', sleepDeadline)
     const { key, fence, list, listWorkspaceId } = scope
     // The list's own terminals, fenced: a same-id twin's PTYs are another host's; a cwd guess may
     // be a same-path sibling's (#36716).
     const liveHere = (fresh: ReadonlySet<string>) =>
       withoutCwdGuesses(
-        this.ptysById,
-        this.getLivePtyIdsForWorktree(worktree.id, list, fresh, fence)
+        this.host.getPtys(),
+        this.inventory.livePtyIds(worktree.id, list, fresh, fence)
       )
-    const existingSleepState = this.terminalSleepStateByHostWorktree.get(key)
+    const existingSleepState = this.leases.sleepStates.get(key)
     if (existingSleepState?.phase === 'sleeping') {
       const retry = existingSleepState.workerRelease && workerRelease
       existingSleepState.workerRelease = retry && { stopped: false }
       try {
         const resolvedWorktrees = includeTargetResolvedWorktree(
-          [...(await this.getResolvedWorktreeMap()).values()],
+          await this.inventory.resolvedWorktrees(),
           worktree
         )
-        const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
+        const refreshedPtyLiveness = await this.inventory.refresh(
           resolvedWorktrees,
           worktree.id,
           sleepDeadline
@@ -59,7 +82,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           releaseMutation()
           return sleptNothing()
         }
-        this.emitClientEvent({
+        this.host.emitClientEvent({
           type: 'worktreeTerminalSleepState',
           worktreeId: existingSleepState.worktreeId,
           generation: existingSleepState.generation,
@@ -67,7 +90,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           ptyIds: existingSleepState.ptyIds,
           terminalHandles: existingSleepState.terminalHandles
         })
-        this.terminalSleepStateByHostWorktree.delete(key)
+        this.leases.sleepStates.delete(key)
       } catch (error) {
         releaseMutation()
         throw error
@@ -77,17 +100,27 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
     const committedPtyIds = new Set(priorPartialState?.ptyIds ?? [])
     const terminalHandlesByPtyId = { ...priorPartialState?.terminalHandlesByPtyId }
     const handlesOf = (ptyIds: Iterable<string>) =>
-      this.getRecordedTerminalSleepHandles(ptyIds, terminalHandlesByPtyId)
+      recordedTerminalSleepHandles(ptyIds, terminalHandlesByPtyId)
     const pendingPtyIds = new Set<string>()
     let generation = 0
     let fullyCommitted = false
+    const stateNow = (
+      phase: RuntimeWorktreeTerminalSleepState['phase']
+    ): RuntimeWorktreeTerminalSleepState => ({
+      worktreeId: listWorkspaceId,
+      generation,
+      phase,
+      ptyIds: [...committedPtyIds].sort(),
+      terminalHandles: handlesOf(committedPtyIds),
+      terminalHandlesByPtyId
+    })
     const settleReversibleStops = new Map<string, (stopped: boolean) => void>()
     try {
       const resolvedWorktrees = includeTargetResolvedWorktree(
-        [...(await this.getResolvedWorktreeMap()).values()],
+        await this.inventory.resolvedWorktrees(),
         worktree
       )
-      const refreshedPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(
+      const refreshedPtyLiveness = await this.inventory.refresh(
         resolvedWorktrees,
         worktree.id,
         sleepDeadline
@@ -104,21 +137,14 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       if (workerRelease && livePtyIds.size > 0) {
         throw new Error('terminal_worktree_sleep_terminal_opened')
       }
-      generation = ++this.terminalSleepGeneration
+      generation = ++this.generation
       for (const ptyId of livePtyIds) {
         pendingPtyIds.add(ptyId)
-        terminalHandlesByPtyId[ptyId] = this.getTerminalHandlesForPtyId(ptyId)
+        terminalHandlesByPtyId[ptyId] = this.host.getTerminalHandlesForPtyId(ptyId)
       }
       const liveTerminalHandles = handlesOf(livePtyIds)
-      this.terminalSleepStateByHostWorktree.set(key, {
-        worktreeId: listWorkspaceId,
-        generation,
-        phase: 'stopping',
-        ptyIds: [...committedPtyIds].sort(),
-        terminalHandles: handlesOf(committedPtyIds),
-        terminalHandlesByPtyId
-      })
-      this.emitClientEvent({
+      this.leases.sleepStates.set(key, stateNow('stopping'))
+      this.host.emitClientEvent({
         type: 'worktreeTerminalSleepState',
         worktreeId: listWorkspaceId,
         generation,
@@ -127,7 +153,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         terminalHandles: liveTerminalHandles
       })
       if (committedPtyIds.size > 0) {
-        this.emitClientEvent({
+        this.host.emitClientEvent({
           type: 'worktreeTerminalSleepState',
           worktreeId: listWorkspaceId,
           generation,
@@ -137,36 +163,30 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         })
       }
       if (livePtyIds.size === 0) {
-        const terminalHandles = handlesOf(committedPtyIds)
-        this.terminalSleepStateByHostWorktree.set(key, {
-          worktreeId: listWorkspaceId,
-          generation,
-          phase: 'sleeping',
-          ...(workerRelease && !priorPartialState ? { workerRelease } : {}),
-          ptyIds: [...committedPtyIds].sort(),
-          terminalHandles,
-          terminalHandlesByPtyId
+        this.leases.sleepStates.set(key, {
+          ...stateNow('sleeping'),
+          ...(workerRelease && !priorPartialState ? { workerRelease } : {})
         })
         fullyCommitted = true
         return sleptNothing()
       }
       // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
       const resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
-      const ptyController = this.ptyController
+      const ptyController = this.host.getPtyController()
       if (!ptyController?.stopAndWait) {
         throw new Error('terminal_worktree_sleep_unavailable')
       }
       const stopAndWait = ptyController.stopAndWait.bind(ptyController)
       const orderedLivePtyIds = [...livePtyIds].sort()
       // Before the stop: an exit wait settling on it must not take the pane for an Agent-slept one.
-      this.noteWorkspaceSleepStops(orderedLivePtyIds)
+      this.host.noteWorkspaceSleepStops(orderedLivePtyIds)
       for (const ptyId of orderedLivePtyIds) {
         settleReversibleStops.set(
           ptyId,
           this.intentionalPtyStops.mark(
             ptyId,
             'reversible',
-            this.ptysById.get(ptyId)?.incarnationId ?? null
+            this.host.getPtys().get(ptyId)?.incarnationId ?? null
           )
         )
       }
@@ -187,13 +207,13 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       const failedStopIndex = stopResults.findIndex((result) =>
         result.status === 'rejected' ? true : !result.value.stopped
       )
-      const postStopLiveness = await this.refreshPtyWorktreeRecordsFromController(
+      const postStopLiveness = await this.inventory.refresh(
         resolvedWorktrees,
         worktree.id,
         sleepDeadline
       )
       if (!postStopLiveness) {
-        this.commitWorktreeTerminalSleepPtys({
+        commitSleptPtys(this.host, {
           worktreeId: listWorkspaceId,
           generation,
           ptyIds: successfulStopPtyIds,
@@ -222,7 +242,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       const provenStoppedPtyIds = orderedLivePtyIds.filter(
         (ptyId) => !remainingLivePtyIds.has(ptyId)
       )
-      this.commitWorktreeTerminalSleepPtys({
+      commitSleptPtys(this.host, {
         worktreeId: listWorkspaceId,
         generation,
         ptyIds: provenStoppedPtyIds,
@@ -254,15 +274,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           remainingLivePtyIds: [...remainingLivePtyIds].sort()
         }
       }
-      const terminalHandles = handlesOf(committedPtyIds)
-      this.terminalSleepStateByHostWorktree.set(key, {
-        worktreeId: listWorkspaceId,
-        generation,
-        phase: 'sleeping',
-        ptyIds: [...committedPtyIds].sort(),
-        terminalHandles,
-        terminalHandlesByPtyId
-      })
+      this.leases.sleepStates.set(key, stateNow('sleeping'))
       fullyCommitted = true
       return {
         stopped: provenStoppedPtyIds.length,
@@ -277,7 +289,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       if (!fullyCommitted && generation > 0) {
         const cancelledPtyIds = [...pendingPtyIds].sort()
         if (cancelledPtyIds.length > 0) {
-          this.emitClientEvent({
+          this.host.emitClientEvent({
             type: 'worktreeTerminalSleepState',
             worktreeId: listWorkspaceId,
             generation,
@@ -287,17 +299,9 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           })
         }
         if (committedPtyIds.size > 0) {
-          const terminalHandles = handlesOf(committedPtyIds)
-          this.terminalSleepStateByHostWorktree.set(key, {
-            worktreeId: listWorkspaceId,
-            generation,
-            phase: 'partial',
-            ptyIds: [...committedPtyIds].sort(),
-            terminalHandles,
-            terminalHandlesByPtyId
-          })
+          this.leases.sleepStates.set(key, stateNow('partial'))
         } else {
-          this.terminalSleepStateByHostWorktree.delete(key)
+          this.leases.sleepStates.delete(key)
         }
       }
       releaseMutation()

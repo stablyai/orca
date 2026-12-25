@@ -14,7 +14,7 @@ import {
   setPtyHostBindings,
   type PtyIpcSurface
 } from '../../ipc/pty/pty-host-bindings'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import { installPtySessionListingIpcHandler } from '../../ipc/pty/ipc/session-listing'
 import { partitionRegisteredPtys, registerPty, unregisterPty } from '../../memory/pty-registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'

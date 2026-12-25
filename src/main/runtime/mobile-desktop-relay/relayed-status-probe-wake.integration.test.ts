@@ -1,4 +1,4 @@
-// E9: `orca status` on a relayed WSL host may wake a host Orca stopped idle at most once per
+// `orca status` on a relayed WSL host may wake a host Orca stopped idle at most once per
 // interval. The desktop's own grant syncs for that CLI (on open, and again when it disconnects)
 // are bookkeeping, not a person's call: they must not reset that allowance, or every status probe
 // wakes the host again (QA: woken at 9 and 7 minute intervals by `orca status` alone).

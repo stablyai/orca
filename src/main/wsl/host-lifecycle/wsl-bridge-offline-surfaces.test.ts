@@ -1,4 +1,4 @@
-// Slice 10, the surfaces around the chokepoint: a folder workspace's terminal, Remove and its
+// The offline bridge's surfaces around the chokepoint: a folder workspace's terminal, Remove and its
 // archive step, the WSL hosts switch off in main, and the capability the window reads.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcess from 'node:child_process'

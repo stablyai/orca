@@ -436,7 +436,7 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
     })
   ])
 
-  // N2(a): a newly paged Closed item resolves to its read's host, not the later paired twin in botById.
+  // A newly paged Closed item resolves to its read's host, not the later paired twin in botById.
   const localPagedClosed = makeTestBotItem(3, {
     uid: 'item-local-closed',
     status: 'done',

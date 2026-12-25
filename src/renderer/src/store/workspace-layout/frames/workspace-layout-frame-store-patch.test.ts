@@ -612,10 +612,6 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     expect(afterFrame1.activeTabTypeByWorktree[WT]).toBe('agent-session')
 
     // Frame 2 publishes [Setup, Chat] with server pick = Chat: ledger clears and Chat stays active.
-    forgetPublishedServerTabs(WT, [SETUP_TAB_ID, CHAT_TAB_ID, CHAT_SESSION_ID])
-    expect(isDesktopCreatedServerTab(afterFrame1.unifiedTabsByWorktree[WT], WT, CHAT_TAB_ID)).toBe(
-      false
-    )
     const serverChatTab = unifiedTab(
       WT,
       CHAT_TAB_ID,
@@ -640,6 +636,10 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
       },
       activeTabTypeByWorktree: { [WT]: 'agent-session' }
     }
+    forgetPublishedServerTabs([WT], (key) => frame2.unifiedTabsByWorktree[key])
+    expect(isDesktopCreatedServerTab(afterFrame1.unifiedTabsByWorktree[WT], WT, CHAT_TAB_ID)).toBe(
+      false
+    )
     const frame2Patch = buildLayoutFrameStorePatch(
       afterFrame1,
       frame2,

@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
+  type AgentSessionWorkflowAgentTranscript
+} from '../../../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
+import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+
+const LIVE_READ_MS = 2_000
+
+type Read = {
+  key: string
+  status: 'loading' | 'ready' | 'missing' | 'error'
+  messages: readonly NativeChatMessage[]
+  hasMore: boolean
+  /** The last re-read failed, so these rows may be behind. */
+  stale?: boolean
+}
+
+/** The open agent's transcript from the host that runs the chat, re-read while the agent works. */
+export function useNativeChatWorkflowAgentTranscript(input: {
+  target: RuntimeClientTarget
+  sessionId: string
+  agentId: string
+  working: boolean
+  isVisible: boolean
+}): Read {
+  const { target, sessionId, agentId, working, isVisible } = input
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const key = JSON.stringify([environmentId, sessionId, agentId])
+  const [read, setRead] = useState<Read | null>(null)
+  // A dropped connection must not leave a finished agent unreadable for good.
+  const live = working || (read?.key === key && (read.status === 'error' || read.stale === true))
+  useEffect(() => {
+    if (!isVisible) {
+      return undefined
+    }
+    let stopped = false
+    let reading = false
+    let revision: string | undefined
+    const load = async (): Promise<void> => {
+      try {
+        const result = await callRuntimeRpc<AgentSessionWorkflowAgentTranscript>(
+          environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId },
+          AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
+          { sessionId, agentId, ...(revision ? { revision } : {}) },
+          { background: true }
+        )
+        if (stopped) {
+          return
+        }
+        if (result.status === 'unchanged') {
+          setRead(freshRead)
+          return
+        }
+        if (result.status === 'read') {
+          revision = result.revision
+          const { messages, hasMore } = result
+          setRead({ key, status: 'ready', messages, hasMore })
+          return
+        }
+        setRead((held) => settledRead(held, key, 'missing'))
+      } catch {
+        if (!stopped) {
+          setRead((held) => settledRead(held, key, 'error'))
+        }
+      }
+    }
+    const read = (): void => {
+      if (reading) {
+        return
+      }
+      reading = true
+      void load().finally(() => {
+        reading = false
+      })
+    }
+    const stop = live
+      ? installWindowVisibilityInterval({
+          run: read,
+          intervalMs: LIVE_READ_MS,
+          slowWhileUnfocused: true
+        })
+      : read()
+    return () => {
+      stopped = true
+      stop?.()
+    }
+  }, [agentId, environmentId, isVisible, key, sessionId, live])
+  return read?.key === key ? read : { key, status: 'loading', messages: [], hasMore: false }
+}
+
+/** Drops the mark a failed re-read left; the same object when there is none. */
+function freshRead(held: Read | null): Read | null {
+  return held?.stale ? { ...held, stale: undefined } : held
+}
+
+/** A failed re-read keeps the rows already shown. */
+function settledRead(held: Read | null, key: string, status: 'missing' | 'error'): Read {
+  return held?.key === key && held.status === 'ready'
+    ? held.stale || status === 'missing'
+      ? held
+      : { ...held, stale: true }
+    : { key, status, messages: [], hasMore: false }
+}
