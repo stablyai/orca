@@ -11,7 +11,7 @@ export type TaskListResult = {
     assignee_handle?: string | null
     dispatch_id?: string | null
     failed_attempt_status?: string
-    failure_count?: number | null
+    failure_count?: number
     last_failure?: string | null
     spec_truncated?: boolean
     deps?: string
@@ -62,7 +62,7 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<strin
       dispatchId: task.dispatch_id ?? undefined,
       assignee: task.assignee_handle ?? undefined,
       lastAttempt: task.failed_attempt_status,
-      failureCount: task.failure_count ?? undefined,
+      failureCount: task.failure_count,
       lastFailure:
         task.last_failure == null ? undefined : sliceAtCodeUnitLimit(task.last_failure, 200)
     })),

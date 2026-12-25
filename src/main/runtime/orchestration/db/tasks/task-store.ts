@@ -37,8 +37,9 @@ const TASK_RUNTIME_LINEAGE_SQL = `SELECT ${selectColumns(TASK_COLUMNS, 't')},
 type TaskWithDispatchRow = TaskRow & {
   assignee_handle: string | null
   dispatch_id: string | null
-  /** The latest attempt's outcome; all three are null unless that attempt failed. */
+  /** The latest attempt's outcome, here or on a paired server; all three are null unless that attempt failed. */
   failed_attempt_status: Extract<DispatchStatus, 'failed' | 'circuit_broken'> | null
+  /** Also null for an attempt on a paired server, which reports no count. */
   failure_count: number | null
   last_failure: string | null
 }
@@ -186,9 +187,9 @@ export class TaskStore extends OrchestrationStore {
       t.*,
       d.assignee_handle AS assignee_handle,
       d.id              AS dispatch_id,
-      latest.status        AS failed_attempt_status,
-      latest.failure_count AS failure_count,
-      latest.last_failure  AS last_failure
+      COALESCE(remote.status, latest.status)             AS failed_attempt_status,
+      latest.failure_count                               AS failure_count,
+      COALESCE(remote.last_failure, latest.last_failure) AS last_failure
     FROM tasks t
     LEFT JOIN dispatch_contexts d ON d.rowid = (
       SELECT candidate.rowid
@@ -198,7 +199,12 @@ export class TaskStore extends OrchestrationStore {
       ORDER BY candidate.rowid DESC
       LIMIT 1
     )
-    LEFT JOIN dispatch_contexts latest ON latest.rowid = (
+    -- A placement means the latest attempt is the server's; a reserved one still names the attempt before it.
+    LEFT JOIN remote_placements placed ON placed.task_id = t.id
+    LEFT JOIN remote_dispatches remote ON remote.dispatch_id = placed.dispatch_id
+      AND placed.state = 'accepted'
+      AND remote.status IN ('failed', 'circuit_broken')
+    LEFT JOIN dispatch_contexts latest ON placed.task_id IS NULL AND latest.rowid = (
       SELECT candidate.rowid
       FROM dispatch_contexts candidate
       WHERE candidate.task_id = t.id
@@ -208,7 +214,7 @@ export class TaskStore extends OrchestrationStore {
     ${where}
     ORDER BY t.created_at
   `
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every tasks column plus the five aliased Dispatch columns.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every tasks column plus the five aliased attempt columns.
     return this.db.prepare(sql).all(...params) as TaskWithDispatchRow[]
   }
 

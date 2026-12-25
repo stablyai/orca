@@ -137,7 +137,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         return {
           ...base,
           ...(base.status === 'dispatched' ? { assignee_handle, dispatch_id } : {}),
-          ...(failed_attempt_status ? { failed_attempt_status, failure_count, last_failure } : {})
+          ...(failed_attempt_status ? { failed_attempt_status, last_failure } : {}),
+          ...(failure_count === null ? {} : { failure_count })
         }
       })
       return {
