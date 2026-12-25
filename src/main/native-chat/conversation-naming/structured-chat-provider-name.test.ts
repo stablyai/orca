@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
 import { botRecentChatsSection } from '../../bots/bot-recent-chats'
 import { setAgentSessionRecordConversationName } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import { createStructuredChatProviderNamer } from './structured-chat-provider-name'
@@ -53,10 +54,13 @@ const recentChats = botRecentChatsSection(
 )!.text
 
 describe('provider titles made of Orca context', () => {
-  it('never names a chat after the context sent ahead of its first message', async () => {
+  it.each([
+    ['recent chats', recentChats],
+    ['rules update', formatBotRulesUpdate({ block: '## Tools', name: 'Ada' })]
+  ])('never names a chat after the %s sent ahead of its first message', async (_part, context) => {
     const chat = sideChat({ conversationName: 'Fix the login page' })
 
-    expect(await chat.namer.setProviderName('chat-1', recentChats)).toBe(false)
+    expect(await chat.namer.setProviderName('chat-1', context)).toBe(false)
     expect(chat.record().conversationName).toBe('Fix the login page')
 
     expect(await chat.namer.setProviderName('chat-1', 'Repair login redirects')).toBe(true)
