@@ -47,6 +47,17 @@ const optionalSchemaMembers: Record<OptionalProjectItemField, readonly string[]>
   ]
 }
 
+export function isMissingSchemaMemberError(error: GhGraphqlError): boolean {
+  const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
+  return (
+    ['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) ||
+    (code === '' &&
+      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
+        error.message ?? ''
+      ))
+  )
+}
+
 export function unsupportedItemFieldsFromErrors(
   errors: GhGraphqlError[],
   stderr: string
@@ -56,19 +67,10 @@ export function unsupportedItemFieldsFromErrors(
     unsupported.add('parent')
   }
   for (const error of errors) {
-    const code = (error.type ?? error.extensions?.code ?? '').replace(/_/g, '').toUpperCase()
-    const message = error.message ?? ''
-    const missing =
-      /doesn't exist|does not exist|cannot query field|unknown field|undefined field|no such type/i.test(
-        message
-      )
-    if (
-      !['FIELDNOTFOUND', 'UNDEFINEDFIELD', 'FIELDERRORS', 'UNDEFINEDTYPE'].includes(code) &&
-      !(code === '' && missing)
-    ) {
+    if (!isMissingSchemaMemberError(error)) {
       continue
     }
-    const messageNames = message.toLowerCase().split(/[^a-z0-9_]+/)
+    const messageNames = (error.message ?? '').toLowerCase().split(/[^a-z0-9_]+/)
     for (const field of OPTIONAL_PROJECT_ITEM_FIELDS) {
       if (
         optionalSchemaMembers[field].some(

@@ -18,7 +18,7 @@ import {
   selectEmptyFloatingWorkspacePanelVisible,
   type EmptyFloatingWorkspacePanelState
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'

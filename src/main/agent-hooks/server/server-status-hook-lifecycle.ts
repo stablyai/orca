@@ -5,12 +5,18 @@ import {
 } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import { HookServerRuntimeEnv } from './server-runtime-env'
+import { claudeAttachRequest, findAttachedClaudeSession } from './server-claude-continuation'
+import { endedPresenceOf } from './agent-exit-evidence'
 import { AgentHookServerIngestRemote } from './server-ingest-remote'
 import { PaneClaudeAgentViews } from './pane-claude-agent-views'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { EnrichedAgentHookEventPayload, HookServerStartOptions } from './server-types'
+import {
+  isServerRow,
+  type EnrichedAgentHookEventPayload,
+  type HookServerStartOptions
+} from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
@@ -22,10 +28,10 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   })
   protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   protected readonly paneClaudeViews = new PaneClaudeAgentViews(this.state.lastStatusByPaneKey, {
-    resolvePaneKey: (paneKey) => this.resolvePaneKeyAlias(paneKey),
+    resolvePaneKey: (paneKey) => this.paneKeyAliases.resolve(paneKey),
     statusForPane: (paneKey) => this.getStatusSnapshotForPane(paneKey),
     statusHooksEnabled: () => this.statusHooksEnabled,
-    statusHydrationFailed: () => this.statusHydrationFailed
+    statusHydrationFailed: () => this.lastStatusRestore.failed
   })
   readonly claudeAgentViews = this.paneClaudeViews.bridge
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
@@ -41,7 +47,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   get lastStatusPath(): string | null {
-    return this.lastStatusFilePath
+    return this.statusPersistence.filePath
   }
 
   protected stopStatusHookLifecycle(): void {
@@ -83,7 +89,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if ((await this.checkAgentPresence(paneKey)) === 'exited') {
       return false
     }
-    const row = this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+    const row = this.state.lastStatusByPaneKey.get(this.paneKeyAliases.resolve(paneKey))
     return row?.agentPresence?.suspended !== true && row?.agentPresence?.ended !== true
   }
 
@@ -103,7 +109,79 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       clearAgentToolCallInputs(before.paneKey)
     }
     this.paneClaudeViews.followRow(before, after)
+    // An attached Claude reports by OSC 7501 alone, over the row that kept the pane's session.
+    const unattached = before?.providerSessionOnly
+      ? before
+      : before?.attachedFrom && !before.providerSession
+        ? this.toRetainedProviderSessionRow(before)
+        : null
+    if (before && (!after || after.providerSessionOnly)) {
+      this.claudeContinuations.requests.cancel(claudeAttachRequest(before.paneKey))
+    } else if (
+      unattached?.connectionId === null &&
+      unattached.payload.agentType === 'claude' &&
+      after?.payload.agentType === 'claude' &&
+      after.observation?.origin === 'osc'
+    ) {
+      void this.followClaudeAttach(unattached)
+    }
     return committed
+  }
+
+  private async followClaudeAttach(previous: EnrichedAgentHookEventPayload): Promise<void> {
+    const { paneKey } = previous
+    const rows = this.state.lastStatusByPaneKey
+    const generation = this.statusHookGeneration
+    const providerSession = await findAttachedClaudeSession(
+      this.claudeContinuations,
+      rows,
+      previous,
+      () => this.statusHooksEnabled && this.statusHookGeneration === generation,
+      async (key) =>
+        (await this.terminalPaneLifecycle?.readForegroundCommandLine?.(key, 'claude')) ?? null
+    )
+    const row = rows.get(paneKey)
+    // A row naming another session heard from its own Claude meanwhile.
+    const sessionId = row?.providerSession?.id ?? previous.providerSession?.id
+    if (
+      !providerSession ||
+      !row ||
+      !isServerRow(row) ||
+      row.providerSessionOnly ||
+      row.payload.agentType !== 'claude' ||
+      row.connectionId !== null ||
+      sessionId !== previous.providerSession?.id
+    ) {
+      return
+    }
+    // A `done` report leaves the row marked ended by the previous client; this one runs.
+    const { agentPresence, ...unowned } = row
+    const ended = agentPresence?.ended === true
+    // The earlier session lives on in the job, so its own end keeps no resume for the pane.
+    this.forgetAgentExit(paneKey)
+    const { resumeKept: _kept, ...endedPresence } = endedPresenceOf(previous)
+    this.applyNormalizedStatus(
+      {
+        ...(ended ? unowned : row),
+        providerSession,
+        // Claude's daemon runs the job; this pane only shows it until its client ends.
+        executionHost: 'shared',
+        attachedFrom: {
+          providerSession: previous.providerSession,
+          agentPresence: endedPresence
+        },
+        isReplay: true,
+        hookEventName: undefined,
+        hasExplicitPrompt: undefined
+      },
+      undefined,
+      'osc',
+      undefined,
+      row,
+      false,
+      false,
+      ended
+    )
   }
 
   setStatusHooksEnabled(
@@ -159,11 +237,11 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     const statusHookGeneration = this.statusHookGeneration
     if (!this.ownerStateInitialized) {
       // Hydrate before binding so the first live hook sees restored ownership.
-      if (this.lastStatusFilePath) {
+      if (this.statusPersistence.filePath) {
         this.hydrateLastStatusFromDisk()
         this.modelWaits.resumeRestoredTurns()
       }
-      this.captureHydratedAuthorityCommitments()
+      this.launchAuthority.captureRestored()
       // Held, the offline spool stays unread: draining consumes it, and no undo puts it back.
       if (this.heldIngress) {
         return
@@ -176,13 +254,13 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         await drainAgentHookSpoolAsync({
           endpointDir: this.runtimeEnv.endpointDir,
           getPersistedLaunchTokenHash: (paneKey) =>
-            this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey)),
+            this.launchAuthority.tokenHashes.get(this.paneKeyAliases.resolve(paneKey)),
           ingest: async (record: SpoolRecord) => {
             if (this.token !== token || this.statusHookGeneration !== statusHookGeneration) {
               throw new Error('Status hook spool replay interrupted')
             }
             await this.ingestSpoolRecord(record, answerBy)
-            replayedPaneKeys.add(this.resolvePaneKeyAlias(record.paneKey))
+            replayedPaneKeys.add(this.paneKeyAliases.resolve(record.paneKey))
           }
         })
         if (this.token !== token || this.statusHookGeneration !== statusHookGeneration) {
