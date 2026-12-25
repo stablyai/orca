@@ -102,7 +102,9 @@ const { status } = await orca.files.saveAs({
 ```
 
 `orca.locale` is Orca's UI language as a BCP-47 tag (`navigator.language` follows the
-operating system, not Orca). `<input type="file">` opens the system file picker.
+operating system, not Orca). When Orca's language changes, `orca.locale` updates in place and
+`orca.on('locale', ({ locale }) => ...)` fires without reloading the frame. `<input type="file">`
+opens the system file picker.
 
 Methods, their surfaces and their errors are in the [host API reference](plugin-host-api.md).
 Aborting the `signal` rejects the call with `cancelled`. Treat an error `code` you do not know as

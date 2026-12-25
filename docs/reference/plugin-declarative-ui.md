@@ -102,8 +102,8 @@ The `orca` module has the same facade as frame panels:
   [plugin-host-api.md](./plugin-host-api.md)); rejections carry a `code` such as `timeout` or
   `capability_denied`. `host.has(method)` says whether this Orca offers a method to the panel.
 - `api` is `{ major, minor }` of the host API.
-- `env.locale` is Orca's UI language, `env.theme` is `{ colorScheme }` (reading it while rendering
-  re-renders on a switch) and `env.client` is `'desktop'`.
+- `env.locale` is Orca's UI language and `env.theme` is `{ colorScheme }` (reading either while
+  rendering re-renders on a switch); `env.client` is `'desktop'`.
 - `shell.openExternal(url)` and `files.saveAs({ suggestedName, mimeType, data })` are shorthands for
   `host.call('shell.openExternal' | 'files.saveAs', ...)` and resolve with the same result. They follow
   the user-gesture rule below; the hidden module has no `window.orca.shell` or `window.orca.files`.

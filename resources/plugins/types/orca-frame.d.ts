@@ -14,6 +14,7 @@ declare module 'orca/frame' {
   } from 'orca/host'
 
   export type FrameTheme = { colorScheme: 'light' | 'dark' }
+  export type FrameLocale = { locale: string }
   /** `bytes` documents come from editors whose manifest sets `"contentKind": "bytes"`. */
   export type EditorContent = { kind: 'text'; text: string } | { kind: 'bytes'; bytes: ArrayBuffer }
   export type EditorDocument = {
@@ -34,6 +35,8 @@ declare module 'orca/frame' {
   export type FrameEvents = PluginEvents & {
     /** The `--orca-*` variables and the `light`/`dark` class on `<html>` already changed. */
     theme: FrameTheme
+    /** Orca's UI language changed; `orca.locale` already returns the new BCP-47 tag. */
+    locale: FrameLocale
     /** Custom editors: a new document; `orca.document.onDidChange` is the usual way to listen. */
     'editor.document': EditorDocument
     /** Custom editors: post pending edits before a save; Orca waits for a returned promise. */

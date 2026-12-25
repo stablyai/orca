@@ -6,6 +6,7 @@ import {
 } from '../plugin-declarative-messages'
 import type { PluginDeclarativeNode } from '../plugin-declarative-catalog'
 import { installOrcaDeclarativeRuntime } from '../runtime/orca-module'
+import { readHostLocale, readHostMessage } from '../runtime/declarative-host-messages'
 import type { OrcaDeclarativeRuntime, OrcaPanelModule } from '../runtime/declarative-runtime-types'
 import type { MockHost } from './testing-host'
 import {
@@ -81,6 +82,7 @@ export async function mountPanel(
   }
   seedPersisted(storage, options.persisted)
   let visible = options.visible ?? true
+  let locale = readHostLocale(options.locale) ?? 'en'
   let shown: { document: string; revision: number; tree: PluginDeclarativeNode | null } = {
     document: '',
     revision: 0,
@@ -147,10 +149,13 @@ export async function mountPanel(
     post,
     awaitHydration: true,
     colorScheme: options.theme ?? 'dark',
+    locale,
     schedule: (flush) => queue.push(flush),
     bridge: {
       api: host.bridge.api,
-      locale: options.locale ?? 'en',
+      get locale() {
+        return locale
+      },
       host: { call: host.bridge.call, has: host.bridge.has },
       ...data.facades,
       on(event, handler) {
@@ -270,6 +275,12 @@ export async function mountPanel(
     /** What Orca shows in a value control (what the person typed, until the panel resets it). */
     valueOf: (target: Target): unknown => controls.valueOf(resolve(target, 'valueOf')),
     async emit(event: string, payload: unknown): Promise<void> {
+      if (event === 'locale') {
+        const next = readHostLocale(readHostMessage(payload).locale)
+        if (next !== null) {
+          locale = next
+        }
+      }
       emit(event, payload)
       await settled()
     },
