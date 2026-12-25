@@ -75,7 +75,8 @@ export async function callOrchestrationMutation<TResult>(
         {
           // Only a fresh id that never got past the contract check is known not to have run.
           unsent: !retryRequest && !sentError && isRequestUnsent(error),
-          flags
+          flags,
+          method
         }
       )
     }

@@ -17,6 +17,7 @@ import {
 } from './external-conversation-turn-ends'
 import {
   openerAnswerDeliveryId,
+  opensRequest,
   opensConversationReport,
   reportClaimMatches,
   stampedRequests
@@ -51,7 +52,9 @@ export function resolveOriginTurnEnd(input: {
     !(originReported && turn.originAttributionSuppressed)
       ? openerAnswerDeliveryId((originReported ? turn.originOpener : opener)?.body, link)
       : undefined
-  const endOrigin: 'delivery' | 'local' = reported ? 'delivery' : origin
+  // By the journal: a delivery's mark is gone after a restart.
+  const own = reported || opensRequest(link, turn.opener ?? null)
+  const endOrigin: 'delivery' | 'local' = own ? 'delivery' : origin
   return {
     reported,
     endFields: {
@@ -140,7 +143,7 @@ export async function settleReadTurnEnd(input: {
     return
   }
   const words = originEnd.words(replied)
-  if (!heard && !originEnd.reported) {
+  if (!heard && originEnd.endFields.origin === 'local') {
     if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
       end.ended.turnId = persistedAdopted.at
       const adopted = endAdoptedTurn(end, deps.promptsAudience, turn)

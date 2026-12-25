@@ -1,3 +1,4 @@
+import type { ExpectedRuntimeSource } from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/bot-link-open-target'
 import {
   openStructuredAgentSession,
@@ -23,7 +24,7 @@ import {
   type MobileGroupRoomTarget
 } from './mobile-group-member-room'
 import { isBotGroupMemberSession } from '../../../../../src/shared/bots/bot-group'
-import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
+import { readWhileBotLinkConnected } from '../../../bots/links/bot-link-connection-read'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'
 import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
@@ -32,13 +33,17 @@ import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
  *  A group member's chat comes back as its `room` and is never activated or revealed. */
 export async function openMobileStructuredSession(args: {
   botLinkTarget?: BotLinkOpenTarget
+  expectedRuntimeSource?: ExpectedRuntimeSource
+  timeoutMs?: number
+  onBeforeWrite?: () => void
+  onFrameRefused?: () => void
   client: RpcClient
   source: StructuredSessionOpenSource
   current: () => boolean
   signal?: AbortSignal
   inventory?: { worktreeId: string; tabs: readonly StructuredSessionOpenTab[] }
 }): Promise<StructuredSessionOpenResult | MobileGroupRoomTarget> {
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + (args.timeoutMs ?? 15_000)
   const generation = args.client.getGeneration?.()
   // A bot link's open stops when the desktop reports its server connection reset, rather than
   // letting advisory inventory failures carry it on to activate or reveal through the next one.
@@ -50,7 +55,10 @@ export async function openMobileStructuredSession(args: {
     args.client.getState() === 'connected' &&
     args.client.getGeneration?.() === generation &&
     Date.now() < deadline
-  const stage = async <T>(request: (options: SendRequestOptions) => Promise<T>): Promise<T> => {
+  const stage = async <T>(
+    request: (options: SendRequestOptions) => Promise<T>,
+    onSend?: () => void
+  ): Promise<T> => {
     if (!current()) {
       throw new Error('Opening no longer belongs to this view')
     }
@@ -63,10 +71,15 @@ export async function openMobileStructuredSession(args: {
           timeoutMs,
           budgetSpansConnect: true,
           failWhenDisconnected: true,
+          envelope: args.expectedRuntimeSource && {
+            expectedRuntimeSource: args.expectedRuntimeSource
+          },
+          onFrameRefused: onSend && args.onFrameRefused,
           beforeSend: () => {
             if (!current() || signal.aborted) {
               throw new Error('Opening cancelled')
             }
+            onSend?.()
           }
         }),
       { signal: args.signal, timeoutMs }
@@ -79,6 +92,8 @@ export async function openMobileStructuredSession(args: {
     }
     return reply
   }
+  const write = <T>(request: (options: SendRequestOptions) => Promise<T>) =>
+    stage(request, args.onBeforeWrite)
   const openMemberRoom = async (sessionId: string) => {
     try {
       const reply = await stage((options) => groupList.request(args.client, undefined, options))
@@ -162,7 +177,7 @@ export async function openMobileStructuredSession(args: {
           code: 'structured_agent_session_unsupported'
         })
       }
-      const reply = await stage((options) =>
+      const reply = await write((options) =>
         sessionTabActivate.request(
           args.client,
           {
@@ -185,7 +200,7 @@ export async function openMobileStructuredSession(args: {
       if (target.agent && !isStructuredAgentId(target.agent)) {
         return { reason: 'unsupported', beforeEffects: true }
       }
-      const reply = await stage((options) =>
+      const reply = await write((options) =>
         structuredOpenReveal.request(
           args.client,
           {

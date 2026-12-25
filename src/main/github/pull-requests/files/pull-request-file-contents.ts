@@ -25,7 +25,7 @@ import { isMaxBufferOverflowError } from '../../../git/command-runner/process-ca
 import { parseGitHubRestResponse, type GitHubRestResponse } from '../../api/github-rest-response'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { assertRateLimitBudget } from '../../client/lookup/pr-lookup-rate-limit'
-import { gitBlobSha1 } from '../../../plugins/catalog/plugin-catalog-cached-blobs'
+import { gitBlobSha1 } from '../../../git/objects/git-blob-sha1'
 
 const GITHUB_RAW_CONTENT_MAX_BYTES = 8 * 1024 * 1024
 const GITHUB_RESPONSE_HEADERS_MAX_BYTES = 64 * 1024

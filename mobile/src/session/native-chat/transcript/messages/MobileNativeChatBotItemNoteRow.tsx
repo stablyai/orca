@@ -9,7 +9,7 @@ import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/n
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
-import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
+import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/items/bot-item-open'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
