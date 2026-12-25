@@ -11,6 +11,7 @@ import {
 } from '../../hosts/connections/runtime-host-contact-regained'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { isRuntimeConnectionChangedError } from './runtime-file-mutation-rpc'
 
 type TempFileHost = {
@@ -28,14 +29,19 @@ export async function removeRuntimeTempFile(
   try {
     await remove()
   } catch (error) {
+    const { environmentId } = host.target
+    // A re-paired or removed host never takes this request again, so there is nothing to wait for.
+    const pairingHeld = (): boolean =>
+      getRuntimeEnvironmentRevision(environmentId) === host.expectedEnvironmentPairingRevision
     // Nothing else is an answer: with the host lost, this window itself refuses to send.
-    if (error instanceof RuntimeRpcCallError && !hostNotReached(error)) {
+    if (!pairingHeld() || (error instanceof RuntimeRpcCallError && !hostNotReached(error))) {
       return
     }
-    const { environmentId } = host.target
     const removeLate = async (): Promise<void> => {
       try {
-        await deleteFromAnsweringHost(host, params)
+        if (pairingHeld()) {
+          await deleteFromAnsweringHost(host, params)
+        }
       } catch (lateError) {
         if (hostNotReached(lateError)) {
           return

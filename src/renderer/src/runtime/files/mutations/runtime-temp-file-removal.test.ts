@@ -2,9 +2,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
+import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { uploadRuntimeFileWithoutClobber } from '../imports/runtime-file-upload-client'
+import { removeRuntimeTempFile } from './runtime-temp-file-removal'
 
 afterEach(() => {
+  replaceRuntimeEnvironmentRevisions([])
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -87,4 +91,35 @@ it.each([
   hostAnswers(true)
   await vi.advanceTimersByTimeAsync(20)
   expect(host.deletesAsked).toBe(asked)
+})
+
+it('asks nothing of a host that was paired again, also when the old pairing returns', async () => {
+  const call = vi.fn(async () => createCompatibleRuntimeStatusResponse('runtime-1'))
+  vi.stubGlobal('api', { runtimeEnvironments: { call } })
+  const pair = (pairingRevision: number) =>
+    replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1, pairingRevision }])
+  const hostAnswers = (answers: boolean) =>
+    useAppStore.getState().setRuntimeEnvironmentStatus('server', {
+      status: answers ? createCompatibleRuntimeStatusResponse('runtime-1').result : null,
+      checkedAt: 1_000
+    })
+  pair(1)
+  hostAnswers(true)
+  await removeRuntimeTempFile(
+    {
+      target: { kind: 'environment', environmentId: 'server' },
+      expectedEnvironmentPairingRevision: 1
+    },
+    { worktree: 'id:repo::/srv/app', relativePath: '.orca-upload-1', recursive: false },
+    readRuntimeHostContact('server'),
+    () => Promise.reject(new Error('Remote Orca runtime closed the connection.'))
+  )
+  hostAnswers(false)
+
+  pair(2)
+  hostAnswers(true)
+  hostAnswers(false)
+  pair(1)
+  hostAnswers(true)
+  expect(call).not.toHaveBeenCalled()
 })
