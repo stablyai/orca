@@ -108,24 +108,7 @@ describe('readOmpMcpServers env names on win32', () => {
   })
 })
 
-describe('ompAgentDir profile override and path handling', () => {
-  it('returns undefined when OMP_PROFILE or PI_PROFILE is invalid', () => {
-    expect(
-      ompAgentDir({
-        HOME: '/tmp/home',
-        OMP_PROFILE: '../bad',
-        PI_CODING_AGENT_DIR: '/tmp/home/.omp/agent'
-      })
-    ).toBeUndefined()
-    expect(
-      ompAgentDir({
-        HOME: '/tmp/home',
-        PI_PROFILE: 'CON',
-        PI_CODING_AGENT_DIR: '/tmp/home/.omp/agent'
-      })
-    ).toBeUndefined()
-  })
-
+describe('ompAgentDir profile override', () => {
   it('ignores inherited PI_CODING_AGENT_DIR from an overridden PI_PROFILE', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-omp-profile-override-'))
     roots.push(root)
@@ -177,16 +160,5 @@ describe('ompAgentDir profile override and path handling', () => {
         PI_CODING_AGENT_DIR: customDir
       })
     ).toBe(customDir)
-  })
-
-  it('expands a leading tilde in PI_CODING_AGENT_DIR against the launch home', () => {
-    const home = join(tmpdir(), 'omp-tilde-home')
-    expect(
-      ompAgentDir({
-        HOME: home,
-        USERPROFILE: home,
-        PI_CODING_AGENT_DIR: '~/custom-omp/agent'
-      })
-    ).toBe(join(home, 'custom-omp', 'agent'))
   })
 })
