@@ -199,6 +199,7 @@ const FILE = {
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
   strandedDrafts: own('editorDraft', 'strandedDrafts'),
+  fromProjectMove: own('file', 'fromProjectMove'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
   isUntitled: own('file', 'isUntitled'),
