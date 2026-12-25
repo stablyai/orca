@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/journal-domain-operation-window'
+import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { indexBotGroupTurnStretches } from '../../shared/bots/bot-group-journal'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { removeBotFromGroups } from './bot-group-membership'
