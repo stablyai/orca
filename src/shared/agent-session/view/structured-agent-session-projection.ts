@@ -32,7 +32,10 @@ import { itemBlocks } from './structured-agent-session-item-blocks'
 import { agentJournalItemRowOrigin } from '../journal/agent-session-journal-position'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
-import { statusStructuredAgentSessionToolCall } from './structured-agent-session-live-turn'
+import {
+  statusStructuredAgentSessionToolCall,
+  activeStructuredAgentSessionTurn
+} from './structured-agent-session-live-turn'
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionPrompt,
@@ -45,7 +48,11 @@ import { nativeChatMessageSenderFields } from '../../native-chat-message-sender-
 import { tookOverGoalBlocks } from '../../native-chat/took-over-notice'
 import { structuredAgentSessionStatusStartedAt } from './structured-agent-session-status-started-at'
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
-import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
+import {
+  isStructuredAgentSessionCommandOnlyWork,
+  isStructuredAgentSessionMainAgentWorking,
+  type StructuredAgentSessionWorkScope
+} from './structured-agent-session-main-agent-working'
 import {
   agentSessionCurrentContextBody,
   agentSessionCurrentContextRows
@@ -173,7 +180,7 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'commandOnly'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -258,15 +265,38 @@ export function projectStructuredAgentSessionStatusState(
     currentFence,
     request
   )
+  const activeTurn =
+    status === 'idle'
+      ? null
+      : activeStructuredAgentSessionTurn(
+          items,
+          scope && ((item) => scope.isCurrentItem(item.itemId))
+        )
+  const commandOnly =
+    status === 'working' &&
+    isStructuredAgentSessionCommandOnlyWork(
+      activeTurn,
+      submissions,
+      bodyOf ?? ((itemId) => items.findLast((item) => item.itemId === itemId)?.body),
+      currentFence,
+      scope
+    )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
   return {
     latestRequest,
     owesWork:
-      status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),
+      status !== 'idle' &&
+      isStructuredAgentSessionMainAgentWorking(
+        activeTurn?.turnId ?? null,
+        submissions,
+        currentFence,
+        scope
+      ),
     pendingPromptIds: pending.map((item) => item.itemId),
     summary: {
       status,
+      ...(commandOnly ? { commandOnly: true as const } : {}),
       latestPrompt: normalizePromptField(latestPrompt),
       ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),

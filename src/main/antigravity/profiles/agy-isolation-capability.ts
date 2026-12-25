@@ -157,10 +157,12 @@ function acquireProbe(binaryPath: string, generation: string) {
 export async function probeAgyIsolationCapability({
   command,
   pathEnv = process.env.PATH ?? '',
+  userHome,
   signal
 }: {
   command: string
   pathEnv?: string
+  userHome?: string
   signal?: AbortSignal
 }): Promise<AgyIsolationCapability> {
   try {
@@ -178,6 +180,7 @@ export async function probeAgyIsolationCapability({
       }
       cache.delete(generation)
     }
+    await assertOutsideGemini(join(tmpdir(), 'orca-agy-cap-'), userHome)
     const entry = acquireProbe(binaryPath, generation)
     const { controller, waiters } = entry
     try {

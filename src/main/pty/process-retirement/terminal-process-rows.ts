@@ -2,6 +2,7 @@
 
 import { runProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
 import { hasNativeReadSlot } from '../../../shared/process-observation/darwin/libproc-native-reads'
 import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
 import {
@@ -28,6 +29,9 @@ export async function readTerminalPs(
   try {
     const env = psLocaleEnvironment()
     const maxOutputBytes = shutdown?.maxOutputBytes ?? PS_MAX_OUTPUT_BYTES
+    if (shutdown && !hasNativeReadSlot() && loadLibprocAddon()?.isOutOfProcessHelper) {
+      return null
+    }
     // A short shutdown deadline must not start a pool-wide cooldown during a burst.
     let result =
       shutdown && !hasNativeReadSlot()
@@ -39,6 +43,9 @@ export async function readTerminalPs(
             callerRunsPs: !!shutdown,
             maxOutputBytes
           })
+    if (result?.stalled) {
+      return null
+    }
     if (!result || (shutdown && result.timedOut)) {
       const launch = shutdown ? await shutdown.prepareLaunch(shutdown.deadline) : undefined
       const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs

@@ -3,10 +3,12 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
-import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
+import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
+import { handleTelegramRead } from './telegram-action-read-download'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
@@ -14,6 +16,7 @@ import {
   parseTelegramRef,
   resolveTelegramHost,
   sendTelegramActionPost,
+  telegramLinkProblem,
   type PostableTelegramRef,
   type TelegramActionHost
 } from './telegram-action-refs'
@@ -254,21 +257,14 @@ export const telegramChatActions: LocalChatActions = {
       }
     }
     const host = await resolveTelegramHost(runtime)
-    const available = Boolean(
-      host &&
-      bots.some(({ telegramBotId: id }) => {
-        const c = host.getCredential(id)
-        return host.getClient(id) !== null && c?.botId === bot.id && Boolean(c.ownerUserId)
-      })
-    )
     return {
       ...base,
-      available,
-      ...(!available
-        ? { unavailableReason: 'Telegram connection is starting, offline, or unclaimed.' }
-        : {}),
-      verbs: ['find', 'post'],
-      restrictions: ['no history', 'find lists owner & seen Who can ask']
+      ...localLinksState(
+        bots.map((link) => telegramLinkProblem(host, bot, link.telegramBotId)),
+        'Telegram connection is starting, offline, or unclaimed.',
+        ['read: --download only (no history)', 'find lists owner & seen Who can ask']
+      ),
+      verbs: ['find', 'read', 'post']
     }
   },
   async act({ verb, ref, args }, context) {
@@ -279,11 +275,13 @@ export const telegramChatActions: LocalChatActions = {
     if (aborted) {
       return aborted
     }
-    if (!host) {
-      return fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
+    if (verb === 'read') {
+      return handleTelegramRead(host, ref, args, context)
     }
-    if (verb !== 'find' && verb !== 'post') {
-      return fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
+    if (!host || (verb !== 'find' && verb !== 'post')) {
+      return !host
+        ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
+        : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
     }
     const listed = listDestinations(host, context.bot, args.workspace)
     if (typeof listed === 'string') {

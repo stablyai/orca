@@ -8,6 +8,7 @@ import { basename, extname, resolve } from 'node:path'
 import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -73,6 +74,8 @@ const UPLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.htm': 'text/html'
 }
 
+const HTML_MAX_BYTES = 10 * 1024 * 1024
+
 /** The file's bytes to the source's upload URL, read from disk as they go; the URL itself is the
  *  credential, so nothing else is sent. A file that changed size since staging is refused, as the
  *  slot was cut for the old size. */
@@ -82,7 +85,7 @@ export async function uploadFile(
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<void> {
   const type = UPLOAD_CONTENT_TYPES[extname(file.name).toLowerCase()]
-  const blob = await openAsBlob(file.path, type ? { type } : undefined)
+  let blob = await openAsBlob(file.path, type ? { type } : undefined)
   if (blob.size !== file.size) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -91,6 +94,12 @@ export async function uploadFile(
   }
   let response: Response
   try {
+    if (type && blob.size <= HTML_MAX_BYTES) {
+      const page = Buffer.from(await blob.arrayBuffer())
+      blob = new Blob([Uint8Array.from(slackHtmlUploadBytes(file.name, page, HTML_MAX_BYTES))], {
+        type
+      })
+    }
     response = await request(url, { method: 'POST', body: blob })
   } catch {
     throw UPLOAD_FAILED(file.name)

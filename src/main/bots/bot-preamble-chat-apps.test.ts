@@ -65,6 +65,9 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     expect(withLocalApps).toContain(DISCORD_APP_LINE)
     expect(withLocalApps).toContain(IMESSAGE_APP_LINE)
     expect(withLocalApps).toContain('Multiple chat apps are connected:')
+    expect(withLocalApps).toContain(
+      'Leave a Lark, Telegram or Discord thread (`orca bot reply --leave-thread`)'
+    )
     expect(withLocalApps).not.toContain('Slack is always you, the bot:')
     // Discord exposes read only, never find or waking-thread avoidance.
     expect(withLocalApps).not.toContain('discord find')
@@ -81,18 +84,32 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     expect(withDiscordOnly).not.toContain('Multiple chat apps are connected:')
     expect(withDiscordOnly).not.toContain('Slack is always you, the bot:')
 
-    const withSlackAndDiscord = buildBotPreamble({
-      name: 'BothDiscord',
+    for (const [source, label] of [
+      ['slack', 'Slack'],
+      ['lark', 'Lark'],
+      ['telegram', 'Telegram'],
+      ['discord', 'Discord']
+    ] as const) {
+      const rendered = buildBotPreamble({
+        name: 'ThreadBot',
+        agent: 'claude',
+        soul: null,
+        memory: null,
+        chatApps: [source]
+      })
+      expect(rendered).toContain(`Leave a ${label} thread (\`orca bot reply --leave-thread\`)`)
+    }
+    const imessageOnly = buildBotPreamble({
+      name: 'OwnerOnlyBot',
       agent: 'claude',
       soul: null,
       memory: null,
-      chatApps: ['slack', 'discord']
+      chatApps: ['imessage']
     })
-    expect(withSlackAndDiscord).toContain(SLACK_IDENTITY_LINE)
-    expect(withSlackAndDiscord).toContain(DISCORD_APP_LINE)
-    expect(withSlackAndDiscord).not.toContain('Multiple chat apps are connected:')
+    expect(imessageOnly).toContain(IMESSAGE_APP_LINE)
+    expect(imessageOnly).not.toContain('--leave-thread')
 
-    // Single-app Slack bot never gets the multi-app line or Discord mention.
+    // Single-app Slack bot never gets the multi-app line.
     expect(withSlack).not.toContain('Multiple chat apps are connected:')
     expect(withSlack).not.toContain('orca discord')
     const withSlackAndLark = buildBotPreamble({
@@ -103,6 +120,22 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
       chatApps: ['slack', 'lark']
     })
     expect(withSlackAndLark).toContain(SLACK_IDENTITY_LINE)
+    expect(withSlackAndLark).toContain(
+      'Leave a Slack or Lark thread (`orca bot reply --leave-thread`)'
+    )
+    const withSlackAndDiscord = buildBotPreamble({
+      name: 'DiscordSlackBot',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      chatApps: ['slack', 'discord']
+    })
+    expect(withSlackAndDiscord).toContain(SLACK_IDENTITY_LINE)
+    expect(withSlackAndDiscord).toContain(
+      'Leave a Slack or Discord thread (`orca bot reply --leave-thread`)'
+    )
+    expect(withSlackAndDiscord).toContain(DISCORD_APP_LINE)
+    expect(withSlackAndDiscord).not.toContain('Multiple chat apps are connected:')
     expect(withSlackAndLark).toContain(LARK_APP_LINE)
     expect(withSlackAndLark).toContain('Multiple chat apps are connected:')
   })

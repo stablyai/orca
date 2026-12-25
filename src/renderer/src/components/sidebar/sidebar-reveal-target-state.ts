@@ -24,7 +24,7 @@ import { readBotHostIds, readBots, subscribeToBotChanges } from '@/lib/bot-catal
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibility'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
@@ -152,8 +152,9 @@ function ownerInputs(
   groups: readonly BotGroup[]
 ): SidebarWorkspaceOwnerInputs {
   const entries = ownerEntries(bots, groups, selectFolderWorkspaces(state) ?? [], readBotHostIds())
-  const botsEnabled = selectBotsEnabled(state)
-  const hideBotCreatedWorkspaces = state.hideBotCreatedWorkspaces !== false
+  const botsEnabled = selectBotsListed(state)
+  const hideBotCreatedWorkspaces =
+    state.hideBotCreatedWorkspaces !== false || !selectProjectsListed(state)
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
@@ -201,7 +202,7 @@ function targetFrom(
     state.activeWorkspaceKey,
     state.activeWorktreeId
   )
-  return resolveSidebarRevealTarget({
+  const target = resolveSidebarRevealTarget({
     ...ownerInputs(state, statuses, bots, groups),
     activeView: state.activeView,
     activeWorkspaceId,
@@ -209,6 +210,9 @@ function targetFrom(
     frontTab: selectFrontTab(state),
     activeIsArchived: activeWorkspaceId ? activeIsArchived(state, activeWorkspaceId) : false
   })
+  return target.section === 'projects' && !selectProjectsListed(state)
+    ? { section: 'none', reason: 'projects-hidden' }
+    : target
 }
 
 /** What "Reveal current" points at right now, for a click or a command. */

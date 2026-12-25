@@ -12,10 +12,12 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from './connectors/external-conversation-link'
+import { slackThreadOf, threadReadCommand } from './connectors/connector-thread-read'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -35,6 +37,7 @@ const MAX_NAME_LENGTH = 64
 const APP_ROLE = ', another app your owner lets ask you (not a person, not your owner)'
 // Source-assigned ids only: a value with anything else is left out rather than escaped.
 const SOURCE_ID = /^[A-Za-z0-9._/#-]+$/
+const DISCORD_USER_ID = /^\d{17,19}$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -63,9 +66,8 @@ function shownPersonName(name: string | undefined): string | null {
     return shownName(name)
   }
   const label = `(${standing[1]})`
-  const base = shownName(name.slice(0, standing.index))
-    ?.slice(0, MAX_NAME_LENGTH - label.length - 1)
-    .trim()
+  const shown = shownName(name.slice(0, standing.index))
+  const base = shown && sliceAtCodeUnitLimit(shown, MAX_NAME_LENGTH - label.length - 1).trim()
   return base ? `${base} ${label}` : label
 }
 
@@ -74,12 +76,16 @@ function personText(
   person: { userId: string; name?: string | undefined }
 ): string {
   const name = shownPersonName(person.name)
-  if (source === 'slack') {
+  if (source === 'slack' || (source === 'lark' && person.userId.startsWith('ou_'))) {
     const id = sourceId(person.userId)
     if (id === null) {
       return name ?? 'someone'
     }
-    return name === null ? `<@${id}>` : `<@${id}|${name}>`
+    return name === null || (source === 'lark' && name === id) ? `<@${id}>` : `<@${id}|${name}>`
+  }
+  // Discord's tag takes no label.
+  if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
+    return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
   }
   // A GitHub name is the login.
   return name === null ? 'someone' : source === 'github' ? `@${name}` : name
@@ -98,33 +104,6 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker.place)} · from ${personText(source, asker)}${role}${via}]`
 }
 
-// A Slack message's ref as its thread's ref and the message's own ts; only source ids pass.
-function slackThreadOf(asker: ConnectorAsker): { thread: string; reply: boolean } | null {
-  const ref = /^(slack:[A-Z0-9]+:[A-Z0-9]+:(\d+\.\d+))(?::(\d+\.\d+))?$/.exec(
-    asker.messageRef ?? ''
-  )
-  return ref ? { thread: ref[1], reply: ref[3] !== undefined && ref[3] !== ref[2] } : null
-}
-
-const DISCORD_PLACE_REF =
-  /^(discord:(?:\d{17,20}|discord\.com):\d{17,20})(?::(\d{17,20})(?::\d{17,20})?|::\d{17,20})?$/
-
-// How the bot reads the whole thread where more was posted than its context carries.
-function threadReadCommand(source: ConnectorSource, asker: ConnectorAsker): string | null {
-  if (source === 'slack') {
-    const thread = slackThreadOf(asker)
-    return thread ? `orca slack read ${thread.thread}` : null
-  }
-  if (source === 'discord') {
-    const match = DISCORD_PLACE_REF.exec(asker.messageRef ?? '')
-    return match ? `orca discord read ${match[2] ? `${match[1]}:${match[2]}` : match[1]}` : null
-  }
-  const issue = source === 'github' ? /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(asker.place.id) : null
-  return issue
-    ? `gh ${asker.place.kind === 'pull_request' ? 'pr' : 'issue'} view ${issue[2]} --repo ${issue[1]} --comments`
-    : null
-}
-
 function contextPart(
   source: ConnectorSource,
   asker: ConnectorAsker,
@@ -140,10 +119,16 @@ function contextPart(
       return `[Orca: ${item.kind === 'issue' ? 'the issue as written' : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
-    case 'quoted':
+    case 'quoted': {
+      const author = shownName(item.name) ?? (item.noAccess ? 'someone' : null)
+      return `[Orca: the message being replied to${author ? `, from ${author}` : ''}${item.noAccess ? ', who does not have access' : ''} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+    }
     case 'bot':
-      return `[Orca: ${item.kind === 'quoted' ? `the message being replied to${shownName(item.name) ? `, from ${shownName(item.name)}` : ''}` : `posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'}`} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
+      if (source === 'telegram') {
+        return '[Orca: more was posted in this thread than fits here; older messages are not available]'
+      }
       const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
     }

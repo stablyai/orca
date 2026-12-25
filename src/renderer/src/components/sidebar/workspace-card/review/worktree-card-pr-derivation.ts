@@ -61,7 +61,11 @@ export function deriveWorktreeCardPrDisplay(
   hostedReviewEntry: HostedReviewEntry | undefined,
   prCacheEntry: PrCacheEntry | undefined,
   t: Translate = translate
-): { prDisplay: WorktreeCardPrDisplay | null; cachedBranchFallbackGitHubPRNumber: number | null } {
+): {
+  prDisplay: WorktreeCardPrDisplay | null
+  prDisplayFetchedAt: number | undefined
+  cachedBranchFallbackGitHubPRNumber: number | null
+} {
   const hostedReview: HostedReviewInfo | null | undefined =
     hostedReviewEntry !== undefined ? hostedReviewEntry.data : undefined
   const linkedGitHubPR = worktree.linkedPR ?? null
@@ -148,5 +152,11 @@ export function deriveWorktreeCardPrDisplay(
     },
     t
   )
-  return { prDisplay, cachedBranchFallbackGitHubPRNumber }
+  return {
+    prDisplay,
+    prDisplayFetchedAt: useCachedBranchReview
+      ? cachedBranchPRFetchedAt
+      : hostedReviewEntry?.fetchedAt,
+    cachedBranchFallbackGitHubPRNumber
+  }
 }
