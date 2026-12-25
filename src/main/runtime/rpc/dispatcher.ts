@@ -218,7 +218,7 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
     // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
+    const clientHostedBrowser = await (runtime.browserRpcRouting?.routeToClientPages(
       request.method,
       params,
       context.caller
@@ -228,7 +228,7 @@ export class RpcDispatcher {
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
+    const desktopBrowser = await (runtime.browserRpcRouting?.routeToDesktopBridge(
       request.method,
       params,
       request.orchestrationCompatibilityEvidence

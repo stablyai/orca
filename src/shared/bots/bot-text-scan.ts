@@ -11,6 +11,43 @@ const SECRET_LINE =
 // Shapes keys have even where no word names them.
 const SECRET_SHAPE =
   /\b(sk-[\w-]{8,}|sk-ant-[\w-]{8,}|xox[abprse]-[\w-]{8,}|xapp-[\w-]{8,}|gh[opsu]_[\w]{8,}|github_pat_\w{8,}|AKIA[0-9A-Z]{12,}|AIza[\w-]{20,}|tvly-[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,})/
+// Providers whose prefix also turns up in names and docs (npm_config_x, hf_hub_download): only a full-length
+// key counts, and its own alphabet must carry mixed case (or digits and letters for lowercase-only formats),
+// so placeholders such as `npm_xxxx…`, `glpat-your-token…` or `dop_v1_0000…` do not block a share.
+// Public keys (Stripe pk_) and test keys (sk_test_) are left alone.
+const mixed = (chars: string, length: number) => {
+  // Bounded to the key's own chars so repeated prefixes stay linear and lookaheads never cross delimiters.
+  const span = Math.min(length - 1, 40)
+  return `(?=[${chars}]{0,${span}}[a-z])(?=[${chars}]{0,${span}}[A-Z])[${chars}]{${length}}`
+}
+const lowerAlnum = (chars: string, letters: string, length: number) => {
+  const span = Math.min(length - 1, 40)
+  return `(?=[${chars}]{0,${span}}[0-9])(?=[${chars}]{0,${span}}[${letters}])[${chars}]{${length}}`
+}
+const FULL_LENGTH_KEY = new RegExp(
+  `\\b(?:${[
+    `npm_${mixed('A-Za-z0-9', 36)}`,
+    `hf_${mixed('A-Za-z0-9', 34)}`,
+    `gl(?:pat|dt|rt|cbt|ft|agent|soat)-${mixed('\\w-', 20)}`,
+    `glptt-${lowerAlnum('a-f0-9', 'a-f', 40)}`,
+    `gl(?:oas|ft)-${lowerAlnum('a-f0-9', 'a-f', 64)}`,
+    `glimt-${lowerAlnum('a-z0-9', 'a-z', 25)}`,
+    `[sr]k_live_${mixed('A-Za-z0-9', 24)}`,
+    `whsec_${mixed('A-Za-z0-9+/', 32)}`,
+    `xai-${mixed('A-Za-z0-9', 40)}`,
+    `gsk_${mixed('A-Za-z0-9', 52)}`,
+    `GOCSPX-${mixed('\\w-', 28)}`,
+    `ya29\\.${mixed('\\w-', 40)}`,
+    `ghr_${mixed('A-Za-z0-9', 36)}`,
+    `SG\\.${mixed('\\w-', 22)}\\.[\\w-]{43}`,
+    `lin_api_${mixed('A-Za-z0-9', 40)}`,
+    `ntn_${mixed('A-Za-z0-9', 40)}`,
+    `r8_${mixed('A-Za-z0-9', 37)}`,
+    `pypi-AgE${mixed('\\w-', 50)}`,
+    `do[opr]_v1_${lowerAlnum('a-f0-9', 'a-f', 64)}`,
+    'ASIA[A-Z0-9]{16}\\b'
+  ].join('|')})`
+)
 // A URL's query and sign-in part (user:pass@) often carry its key, as MCP addresses do.
 const URL_QUERY = /\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/@"'`<>]+@)?([^\s?#"'`<>]*)\?[^\s#"'`<>]*/gi
 const KEY_BLOCK_START = /-----BEGIN [A-Z0-9 ]+-----/
@@ -22,9 +59,13 @@ function wordsOf(line: string): string {
   return line.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')
 }
 
+function hasKeyShape(line: string): boolean {
+  return SECRET_SHAPE.test(line) || FULL_LENGTH_KEY.test(line)
+}
+
 function looksSecret(line: string): boolean {
   // redactString is the log redactor; anything it would rewrite is a line to leave out.
-  return SECRET_LINE.test(wordsOf(line)) || SECRET_SHAPE.test(line) || redactString(line) !== line
+  return SECRET_LINE.test(wordsOf(line)) || hasKeyShape(line) || redactString(line) !== line
 }
 
 type SecretRead = {
@@ -285,7 +326,7 @@ export function scanBotText(text: string): BotTextFlag[] {
     const raw = lines[index]
     const line = index + 1
     // Narrower than what import leaves out: only key shapes, key blocks and keys in a URL query.
-    if (block !== null || SECRET_SHAPE.test(raw) || hasSecretQueryParam(raw)) {
+    if (block !== null || hasKeyShape(raw) || hasSecretQueryParam(raw)) {
       flags.push({ kind: 'secret', line })
     }
     const words = commandWords(raw)

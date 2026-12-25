@@ -4,6 +4,16 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 
+// The panel includes items and asks, but can lag behind a new host prompt.
+export function botAttentionCount(
+  published: number | null,
+  items: number | null,
+  pairedServerAsk: boolean,
+  liveAsks: number
+): number {
+  return Math.max(published ?? 0, (items ?? 0) + Number(pairedServerAsk) + liveAsks)
+}
+
 const published = new Map<string, Map<symbol, number>>()
 const listeners = new Set<(key: string) => void>()
 
