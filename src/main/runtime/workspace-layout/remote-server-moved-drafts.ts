@@ -121,11 +121,39 @@ export function releaseStagedDrafts(
   return changed
 }
 
+/** No tab names this path, so the text is recovered as a copy of its own and never fills the file's tab. */
+const pathWithoutTab = (filePath: string): string =>
+  filePath.replace(/([\\/])([^\\/]+)$/, '$1.orca-moved-edit$1$2')
+
+/**
+ * A window that never read the moved edits saved or discarded its own edit of such a file: the moved
+ * text is older than that decision, but no one has seen it yet.
+ */
+export function setMovedDraftsApart(
+  entry: PersistedServerOverlay,
+  windowKey: string,
+  endedTabKeys: readonly string[] = []
+): void {
+  const ended = endedTabKeys.filter((tabKey) => tabKey in (entry.byWindow[windowKey]?.drafts ?? {}))
+  for (const [key, { drafts }] of Object.entries(entry.byWindow)) {
+    for (const tabKey of isMovedDraftsKey(key) ? ended : []) {
+      const file = drafts[tabKey]
+      if (file) {
+        delete drafts[tabKey]
+        const apart = { ...file, filePath: pathWithoutTab(file.filePath) }
+        const apartKey = pureClientDraftTabKey(apart.worktreeId, apart.filePath)
+        const held = drafts[apartKey]
+        drafts[apartKey] = held ? foldRepeatedEditorFile(held, apart) : apart
+      }
+    }
+  }
+}
+
 /** Hands over the edits of a move that already committed, once. Returns how to take that back. */
 export function addCommittedMoveDrafts(
   entry: PersistedServerOverlay,
   { migrationId, drafts }: Pick<MovedDrafts, 'migrationId' | 'drafts'>
-): (() => void) | null {
+): { takeBack: () => void; holdsEdits: boolean } | null {
   const handled = entry.movesWithEditsHandled
   if (handled?.includes(migrationId)) {
     return null
@@ -136,13 +164,15 @@ export function addCommittedMoveDrafts(
   const added = entry.draftsInitialized
     ? withNewerDrafts(emptyOverlayBucket(), drafts)
     : emptyOverlayBucket()
-  if (!isOverlayBucketEmpty(added)) {
+  const holdsEdits = !isOverlayBucketEmpty(added)
+  if (holdsEdits) {
     entry.byWindow[key] = added
   }
-  return () => {
+  const takeBack = (): void => {
     entry.movesWithEditsHandled = handled
     delete entry.byWindow[key]
   }
+  return { takeBack, holdsEdits }
 }
 
 /** The unsaved texts a saved session holds for a draft's file, as one record of it. */

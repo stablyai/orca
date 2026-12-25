@@ -318,6 +318,8 @@ export type SshManagedServerStatus =
       linked?: SshManagedServerLinkedProject[]
       /** Set on the connect that moved this host's automations, when its server kept some off. */
       automationsLeftDisabled?: number
+      /** A move brought unsaved edits that the main window, open since before it, does not show yet. */
+      unsavedEditsAfterRestart?: true
       /**
        * macOS 15+: the SSH session that started this server proved exited, so its terminals may
        * have lost Local Network access (#25934). Absent when unknown, e.g. an older launch.

@@ -1,7 +1,7 @@
 // Windows that settled on a server never read its saved session again, where a move renames its drafts.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
@@ -84,8 +84,11 @@ function commitMove(): string {
   return manifest.migrationId
 }
 
+const readRows = (): PersistedOpenFile[] =>
+  partitions.readLastSeenSession(HOST)?.openFilesByWorktree?.[WORKTREE] ?? []
+
 const readTexts = (): (string | undefined)[] =>
-  (partitions.readLastSeenSession(HOST)?.openFilesByWorktree?.[WORKTREE] ?? []).flatMap((row) => [
+  readRows().flatMap((row) => [
     row.dirtyDraftContent,
     ...(row.strandedDrafts ?? []).map((text) => text.dirtyDraftContent)
   ])
@@ -146,4 +149,31 @@ it('does not bring a discarded edit back when a move is finished again', async (
   writeOrcadMigrationSourceCutover(directory, { ...retained, sourceRetainedAt: undefined })
   await retainOrcadMigrationSource(directory, migrationId, store)
   expect(readTexts()).toEqual([])
+})
+
+it('sets the edit apart once a window that never showed it ends its own edit of the file', async () => {
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  // A window that connects again reports every file it has open without unsaved text.
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(readRows()).toMatchObject([{ filePath: FILE, dirtyDraftContent: 'typed over SSH' }])
+
+  partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsSet: { [TAB_KEY]: file('typed on the server') }
+  })
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  partitions.dispose()
+
+  await launch()
+  // No tab has this path, so the window opens the text as a recovered copy, named after the file.
+  const [apart, ...others] = readRows()
+  expect(others).toEqual([])
+  expect(apart).toMatchObject({ dirtyDraftContent: 'typed over SSH', fromProjectMove: true })
+  expect(apart?.filePath).not.toBe(FILE)
+  expect(posix.basename(apart!.filePath)).toBe('a.ts')
+
+  partitions.applyDesktopOverlayPatch(ENV, 'main', {
+    draftsRemove: [pureClientDraftTabKey(WORKTREE, apart!.filePath)]
+  })
+  expect(readRows()).toEqual([])
 })

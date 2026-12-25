@@ -14973,6 +14973,7 @@
           "linkedProjectsNoAutomations": "此主机的 Orca 服务器已有 {{paths}}，因此此桌面现在使用服务器的副本，此桌面在那里的标签页未被迁移，它在那里创建的工作树会显示为外部工作树",
           "automationsLeftDisabled_one": "此主机上的 Orca 服务器接管了 {{count}} 个自动化任务，但无法重新启用。请在“自动化”中开启",
           "automationsLeftDisabled_other": "此主机上的 Orca 服务器接管了 {{count}} 个自动化任务，但无法重新启用。请在“自动化”中开启",
+          "unsavedEditsAfterRestart": "重新启动 Orca 后，已移动项目中未保存的更改就会显示。",
           "nodeDownloadBlocked": "这台电脑和这台主机都无法下载 Orca 服务器所需的 Node.js，请使用 Node.js 镜像，或检查两台机器的网络",
           "nodeDownloadBlockedNoMirror": "这台电脑和这台主机都无法下载 Orca 服务器所需的 Node.js，请检查两台机器的网络或代理，然后重新连接",
           "nodeDownloadBlockedMirrorTried": "这台电脑和这台主机都无法下载 Node.js，包括从 Node.js 下载镜像下载，请检查镜像设置，然后重新连接",

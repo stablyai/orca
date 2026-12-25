@@ -2,8 +2,10 @@ import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-f
 import type {
   DetectedPort,
   EnrichedDetectedPort,
-  SshConnectionState
+  SshConnectionState,
+  SshManagedServerStatus
 } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
 import {
   enrichSshDetectedPorts,
@@ -50,8 +52,19 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
     targetId,
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
-    ...(managedServer ? { managedServer } : {})
+    ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {})
   }
+}
+
+/** Read when published: a reload of the window shows the edits too. */
+function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServerStatus {
+  return status.kind === 'managed' &&
+    currentRuntime?.remoteServerLayouts?.partitions.overlay.isWindowWithoutMovedDrafts(
+      status.environmentId,
+      MAIN_WINDOW_KEY
+    )
+    ? { ...status, unsavedEditsAfterRestart: true }
+    : status
 }
 
 /** Unlinking clears managed status and republishes to invalidate cached worktree scans without reconnecting. */

@@ -26,6 +26,15 @@ export type PureClientDesktopOverlaySyncOptions = {
   readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => void
 }
 
+/** An edit saved or discarded within the delay: main must hear of it, or a moved text fills that file. */
+function endsUnsentEdit(pending: AppState, state: AppState): boolean {
+  return (
+    pending.openFiles !== state.openFiles ||
+    (pending.editorDrafts !== state.editorDrafts &&
+      Object.keys(pending.editorDrafts).some((fileId) => !(fileId in state.editorDrafts)))
+  )
+}
+
 export function createPureClientDesktopOverlaySync(
   environmentId: string,
   options?: PureClientDesktopOverlaySyncOptions
@@ -229,6 +238,9 @@ export function createPureClientDesktopOverlaySync(
       if (force || debounceMs <= 0 || endedDrafts.size > 0) {
         flushState(state)
         return
+      }
+      if (pendingState && endsUnsentEdit(pendingState, state)) {
+        flushState(pendingState)
       }
       pendingState = state
       clearTimer()
