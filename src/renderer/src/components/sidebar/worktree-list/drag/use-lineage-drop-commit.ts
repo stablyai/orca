@@ -33,8 +33,6 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
 
-export type WorktreeLineageDropCommit = ReturnType<typeof useWorktreeLineageDropCommit>
-
 export function useWorktreeLineageDropCommit(args: {
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>

@@ -3,6 +3,7 @@ import type {
   RateLimitWindow,
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Muse plans meter a five-hour session window and a weekly allowance.
 const SESSION_WINDOW_MINUTES = 300
@@ -17,10 +18,6 @@ export type MuseUsageReading =
       apiKeyBilling?: true
     }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isTimestampMs(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
@@ -30,7 +27,7 @@ function parseWindow(value: unknown, windowMinutes: number): RateLimitWindow | n
     return null
   }
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.usedPercent !== 'number' ||
     !Number.isFinite(value.usedPercent) ||
     value.usedPercent < 0 ||
@@ -66,6 +63,13 @@ function describeMissingAllowance(reason: unknown): {
       message: 'Muse usage is unavailable. This account has no Muse subscription allowance.'
     }
   }
+  if (reason === 'server_sent_no_usage') {
+    return {
+      failureKind: 'usage-not-reported',
+      message:
+        'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
+    }
+  }
   return {
     failureKind: 'usage-unavailable',
     message: 'Muse usage is unavailable. Muse did not report a subscription allowance.'
@@ -80,14 +84,14 @@ export function parseMuseUsageStdout(stdout: string, now: number): MuseUsageRead
   } catch {
     return null
   }
-  if (!isRecord(payload) || payload.schemaVersion !== 1 || !('allowance' in payload)) {
+  if (!isPlainRecord(payload) || payload.schemaVersion !== 1 || !('allowance' in payload)) {
     return null
   }
   const allowance = payload.allowance
   if (allowance === null) {
     return { kind: 'no-allowance', ...describeMissingAllowance(payload.reason) }
   }
-  if (!isRecord(allowance)) {
+  if (!isPlainRecord(allowance)) {
     return null
   }
   const session = parseWindow(allowance.window, SESSION_WINDOW_MINUTES)

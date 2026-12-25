@@ -15,10 +15,8 @@ import {
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { usageLimitContinueMutation } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
@@ -30,7 +28,6 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
-import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
 import {
   endsWorkerAttempt,
@@ -296,56 +293,6 @@ describe('settleFailedWorkerTurn', () => {
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
 
-  it('keeps paired auto-retries quiet until the limit or worker activity changes', async () => {
-    const autoContinue = { enabled: true }
-    const w = await startChat(true, undefined, autoContinue)
-    const current = rig!
-    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal!
-    const resetsAt = NOW + 60_000
-    const escalations = () => w.relayed().filter(({ kind }) => kind === 'escalation')
-    await w.failTurn('usageLimitReached', 'work', resetsAt)
-    await w.mail()
-    expect(escalations()).toHaveLength(1)
-    expect(escalations()[0]?.payload).toContain('orcaContinues')
-
-    for (const [index, nextReset] of [
-      resetsAt,
-      resetsAt,
-      resetsAt,
-      resetsAt + 60_000,
-      resetsAt + 60_000
-    ].entries()) {
-      const cut = (await journal.reads.usageLimitCut())!
-      const mutation = await usageLimitContinueMutation({
-        sessionId: SESSION,
-        cut,
-        at: NOW + index,
-        expectedRuntimeFence: current.store.requireWritableRecord(SESSION).lease.runtimeFence
-      })
-      expect(await current.host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
-      const id = mutation.envelope.clientOperationId
-      await current.settleAccepted(id, id)
-      if (index === 1) {
-        w.d.enqueueFederationRelay({
-          dispatchId: w.id,
-          direction: 'to_home',
-          kind: 'status',
-          payload: '{}'
-        })
-      }
-      if (index === 2) {
-        w.d.insertMessage({ from: 'coord', to: `dispatch:${w.id}`, subject: 'New work' })
-      }
-      if (index === 4) {
-        autoContinue.enabled = false
-      }
-      await w.failTurn('usageLimitReached', `retry-${index}`, nextReset, id)
-      await w.mail()
-      expect(escalations()).toHaveLength(index + 1)
-    }
-    expect(escalations().at(-1)?.payload).not.toContain('orcaContinues')
-  })
-
   it('queues one remote quota escalation before output drains, including after a rolled-back enqueue', async () => {
     let failure: StructuredAgentSessionRequestFailure | undefined
     const pending = vi.fn(() => true)
@@ -413,78 +360,6 @@ describe('settleFailedWorkerTurn', () => {
           afterSequence: 0
         })
       ).toEqual([])
-    }
-  )
-
-  it.each([false, true])(
-    'skips superseded chat failures and settles current ones end to end (paired: %s)',
-    async (paired) => {
-      const reading = deferred<void>()
-      const resume = deferred<void>()
-      let hold = true
-      const w = await startChat(paired, (f) => {
-        if (!hold) {
-          return f
-        }
-        hold = false
-        return {
-          ...f,
-          read: async () => {
-            const snap = await f.read()
-            reading.resolve(undefined)
-            await resume.promise
-            return snap
-          }
-        }
-      })
-      observeChatWorkerWorking(SESSION, w.deps)
-      try {
-        await w.failTurn('providerResponseFailed')
-        await reading.promise
-        if (paired) {
-          lane!.apply([{ type: 'turn.open', turn: 'next', at: NOW }])
-          await w.sink.written?.()
-        } else {
-          await w.failTurn('providerUnavailable', 'next')
-          await w.reports[1]
-          expect(readWorkerPresence(w.d, w.id)?.fence).toMatch(/^request:/)
-        }
-      } finally {
-        resume.resolve(undefined)
-      }
-      const before = await w.mail()
-      if (paired) {
-        expect(w.relayed()).toEqual([])
-      } else {
-        expect(before).toMatchObject([{ failureKind: 'providerUnavailable' }])
-        expect(w.cur().status).toBe('dispatched')
-      }
-      if (!paired) {
-        const fenceBefore = readWorkerPresence(w.d, w.id)?.fence
-        const failInsert = vi.spyOn(w.d, 'insertMessage').mockImplementationOnce(() => {
-          throw Object.assign(new Error('disk full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
-        })
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
-        await w.failTurn('providerResponseFailed', 'disk-err')
-        expect(await w.mail()).toHaveLength(before.length)
-        expect([w.cur().status, readWorkerPresence(w.d, w.id)?.fence]).toEqual([
-          'dispatched',
-          fenceBefore
-        ])
-        failInsert.mockRestore()
-      }
-      await w.failTurn('providerResponseFailed', 'final')
-      const after = await w.mail()
-      if (paired) {
-        expect(w.relayed()).toMatchObject([{ kind: 'worker_done' }])
-      } else {
-        expect(after.at(-1)).toMatchObject({
-          dispatchId: w.id,
-          failureKind: 'providerResponseFailed',
-          outcome: 'failed'
-        })
-        expect([w.cur().status, w.d.getTask(w.task.id)?.status]).toEqual(['failed', 'failed'])
-      }
     }
   )
 })

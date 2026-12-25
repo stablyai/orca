@@ -30,7 +30,3 @@ export function splitOpenCodeSqliteCandidate(
         : databaseName === SQLITE_DATABASE_NAMES[agent]
   return validName ? { dbPath, sessionId } : null
 }
-
-export function looksLikeOpenCodeSqliteCandidate(candidatePath: string): boolean {
-  return splitOpenCodeSqliteCandidate(candidatePath) !== null
-}

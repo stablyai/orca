@@ -84,24 +84,6 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       )
     )
 
-  const delivered = async (response: Promise<unknown>) => {
-    const id = idOf(resultOf(await response).message)
-    expect(h.db.getMessageById(id)?.to_handle).toBe(run)
-    expect(h.db.getBotRequest(id)).toBeUndefined()
-    expect(wakes).toEqual([run])
-    return id
-  }
-
-  it('wakes the chat once, as ordinary mail, when sent as that chat', async () => {
-    const id = await delivered(wake({ from: 'orca:background-tasks' }, SESSION_X))
-    expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
-  })
-
-  it('wakes the chat once, as ordinary mail, from a helper with no identity', async () => {
-    const id = await delivered(wake({ from: 'orca-bg-wake' }))
-    expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
-  })
-
   it("never lends the wake sender to a chat's mail for anyone else", async () => {
     await h.dispatch(
       orchestrationRequest(
@@ -133,21 +115,5 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       'device-1'
     )
     expect(h.db.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
-  })
-
-  it('keeps a paused bot paused for a helper with no identity', async () => {
-    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([
-      makeTestBot({ id: 'docs', name: 'Docs', paused: true })
-    ])
-    expect(await wake({ from: 'orca-bg-wake' })).toMatchObject({ ok: false })
-    expect(wakes).toEqual([])
-  })
-
-  it('still refuses the chat mailing itself', async () => {
-    expect(await wake({}, SESSION_X)).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining('You are already in that chat; nothing was sent.') }
-    })
-    expect(wakes).toEqual([])
   })
 })

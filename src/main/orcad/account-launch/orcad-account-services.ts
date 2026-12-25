@@ -36,7 +36,7 @@ type OrcadAccountServices = {
     resolveCodexStructuredLaunchHome: (
       input: StructuredLaunchInput
     ) => string | null | Promise<string | null>
-    prepareCodexCatalogProbeHome: (homePath: string) => void | Promise<void>
+    prepareCodexCatalogProbeHome: (homePath: string) => boolean | void | Promise<boolean | void>
     prepareAiVaultSessionResume: (
       args: AiVaultPrepareSessionResumeArgs
     ) => Promise<AiVaultPrepareSessionResumeResult>

@@ -1,7 +1,8 @@
-// Known limitation: live completion shares upgrade-backfill shape, so dashboards forward-fill cohort from _started (onboarding-telemetry-extensions.md §2). TODO: add a migration sentinel. Failed/uninitialized reads omit the optional cohort rather than break telemetry.
+// Known limitation: live completion shares upgrade-backfill shape, so dashboards forward-fill cohort from _started. TODO: add a migration sentinel. Failed/uninitialized reads omit the optional cohort rather than break telemetry.
 
 import { ONBOARDING_FINAL_STEP } from '../../shared/onboarding/onboarding-defaults'
 import type { OnboardingCohort } from '../../shared/telemetry/telemetry-event-classification'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 
 let storeRef: Store | null = null
@@ -38,7 +39,7 @@ export function getOnboardingCohortAtEmit(): { cohort: OnboardingCohort | undefi
     }
     return { cohort: undefined }
   } catch (err) {
-    warnOnce(err instanceof Error ? err.message : String(err))
+    warnOnce(errorMessage(err))
     return { cohort: undefined }
   }
 }
