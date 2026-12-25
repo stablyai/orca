@@ -12,7 +12,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../shared/bots/bot-share-phone'
+} from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'

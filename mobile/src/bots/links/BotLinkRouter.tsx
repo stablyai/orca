@@ -32,7 +32,7 @@ import {
   resolveBotLink,
   type BotLinkMatch,
   type BotLinkResolution
-} from '../../../../src/shared/bots/bot-link-resolution'
+} from '../../../../src/shared/bots/links/bot-link-resolution'
 import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'

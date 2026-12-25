@@ -1154,6 +1154,27 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "Bereiche der Seitenleiste",
+      "hide": "Diesen Bereich ausblenden",
+      "customize": "Seitenleiste anpassen",
+      "open": "Einstellungen der Seitenleiste",
+      "intro": {
+        "title": "Gestalte deine Seitenleiste",
+        "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
+        "notNow": "Nicht jetzt",
+        "preview": "Ausprobieren",
+        "previewTitle": "Wähle deine Bereiche",
+        "previewBody": "Die Seitenleiste ändert sich, während du umschaltest. Mit „Zurück“ machst du deine Änderungen rückgängig.",
+        "failed": "Die Einstellungen der Seitenleiste konnten nicht gespeichert werden. Versuche es erneut.",
+        "laterTitle": "Seitenleiste bleibt unverändert",
+        "laterDescription": "Du kannst Bereiche jederzeit unter Einstellungen › Darstellung ein- oder ausblenden.",
+        "keptTitle": "Bereiche der Seitenleiste gespeichert",
+        "keptDescription": "Du kannst sie jederzeit unter Einstellungen › Darstellung ändern."
+      },
+      "description": "Lass mindestens einen Bereich sichtbar.",
+      "botsUnavailable": "Bots sind ausgeschaltet."
+    },
     "pages": {
       "groups": {
         "agents": "Agenten",
@@ -1299,7 +1320,17 @@
         "increase": "Schrift vergrößern"
       },
       "manageSessions": {
-        "degraded": "Neue lokale Shells werden beim Beenden von Orca geschlossen. Starte den Daemon neu, damit deine Terminals auch nach dem Beenden von Orca weiterlaufen."
+        "currentHost": "Auf dem aktuellen Terminal-Host",
+        "degraded": "Neue lokale Shells werden beim Beenden von Orca geschlossen. Starte den Daemon neu, damit deine Terminals auch nach dem Beenden von Orca weiterlaufen.",
+        "hostStarted": "Host gestartet: {{when}}",
+        "olderHosts": "Auf älteren Terminal-Hosts, die nach einem Update weiterlaufen",
+        "olderHostsRemaining": "Einige Sitzungen auf älteren Hosts laufen möglicherweise noch.",
+        "olderHostsStopFailed": "Die Sitzungen auf älteren Hosts konnten nicht gestoppt werden.",
+        "olderHostsStopped": "Alle Sitzungen auf älteren Hosts wurden gestoppt.",
+        "stopAll": "Alle stoppen",
+        "stopAllOlderHosts": "Alle auf älteren Hosts stoppen",
+        "stopOlderHostsDescription": "Erzwingt das Beenden aller aufgeführten Sitzungen auf einem älteren Terminal-Host und ihrer Agenten, auch solcher mit offenem Tab. Nicht gespeicherte Arbeit geht verloren. Dies kann nicht rückgängig gemacht werden.",
+        "stopOlderHostsTitle": "Alle Sitzungen auf älteren Hosts stoppen?"
       }
     },
     "appearance": {
@@ -4727,6 +4758,11 @@
           "copilotNoWslSignIn": "Keine Anmeldung der GitHub Copilot CLI in WSL ({{distro}}) gefunden – führe dort `copilot login` aus.",
           "copilotUnexpectedUsageResponse": "Unerwartete Antwort von der GitHub-Copilot-Nutzungs-API.",
           "copilotCreditsNotReadYet": "Anmeldung der Copilot CLI gefunden, aber KI-Guthaben konnte noch nicht gelesen werden. Führe einen Copilot-CLI-Befehl aus oder melde dich mit `gh auth login` beim selben Konto an.",
+          "copilotCachedGhSignedOut": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Melde dich mit `gh auth login` an, um sie zu aktualisieren.",
+          "copilotCachedGhMissing": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Installiere die GitHub CLI und melde dich an, um sie zu aktualisieren.",
+          "copilotCachedGhMismatch": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI für @{{copilotLogin}}. Die GitHub CLI ist als @{{ghLogin}} angemeldet.",
+          "copilotCachedRefreshFailed": "Die GitHub CLI konnte die zwischengespeicherte Nutzung der Copilot CLI nicht aktualisieren.",
+          "copilotCachedWslGhSetup": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI aus WSL ({{distro}}). Melde die Windows-GitHub-CLI als @{{login}} an, um sie zu aktualisieren.",
           "grokRefreshCancelled": "Aktualisierung der Grok-Nutzung wurde abgebrochen.",
           "grokCapabilityCheckFailed": "Funktionsprüfung der Grok CLI fehlgeschlagen",
           "grokUsageTimedOut": "Zeitüberschreitung bei der Grok-Nutzungsanfrage",
@@ -4964,9 +5000,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Nicht mehr anzeigen",
-        "titleOne": "macOS hat gerade eine Dateiabfrage angezeigt",
+        "fileAccessTitle": "macOS hat nach Dateizugriff gefragt",
         "titleMany": "macOS hat {{count}} Dateiabfragen angezeigt",
-        "subtitle": "Mit „Festplattenvollzugriff“ entfallen diese Abfragen.",
+        "subtitle": "Festplattenvollzugriff kann diese Abfragen reduzieren.",
         "enable": "Festplattenvollzugriff aktivieren",
         "close": "Schließen"
       },
@@ -5682,6 +5718,26 @@
         "moreActions": "Weitere Aktionen",
         "markedReady": "Pull Request für das Review freigegeben",
         "markReadyFailed": "Pull Request konnte nicht für das Review freigegeben werden",
+        "reviewSubmitAction": "Review abgeben",
+        "reviewPlaceholder": "Kommentar hinterlassen",
+        "reviewSummary": "Zusammenfassung des Reviews",
+        "reviewComment": "Kommentieren",
+        "reviewCommentNote": "Feedback geben, ohne zu genehmigen.",
+        "reviewApprove": "Genehmigen",
+        "reviewApproveNote": "Diese Änderungen können gemergt werden.",
+        "reviewRequestChanges": "Änderungen anfordern",
+        "reviewRequestChangesNote": "Feedback, das vor dem Mergen umgesetzt werden muss.",
+        "reviewSubmit": "Review absenden",
+        "reviewApproved": "Pull Request genehmigt",
+        "reviewChangesRequested": "Änderungen angefordert",
+        "reviewCommented": "Review abgesendet",
+        "reviewFailed": "Review konnte nicht abgesendet werden",
+        "approveCommentPlaceholder": "Kommentar hinterlassen (optional)",
+        "approveSubmit": "Pull Request genehmigen",
+        "approvedState": "Genehmigt",
+        "approvedByYou": "Du hast diesen Pull Request genehmigt",
+        "approveOwnUnavailable": "GitHub lässt dich deinen eigenen Pull Request nicht genehmigen",
+        "reviewOwnVerdictUnavailable": "Bei deinem eigenen Pull Request nicht verfügbar.",
         "filesTab": "Dateien",
         "hideWhitespace": "Leerraum ausblenden",
         "diffUnified": "Untereinander",
@@ -16053,6 +16109,7 @@
           "forceUpdate": "Update erzwingen",
           "chip": "WSL",
           "notStartedAsWslHost": "Ein SSH-Host hat diesen Server gestartet, daher können keine Projekte hierher verschoben werden. Starte ihn als WSL-Host neu, um das zu beheben.",
+          "distroIdUnproven": "Dieser Server wurde ohne die ID gestartet, die Windows dieser Distribution gibt, daher können keine Projekte hierher verschoben werden. Starte ihn neu, um das zu beheben.",
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
@@ -23465,6 +23522,7 @@
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
+        "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
         "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
@@ -24203,6 +24261,22 @@
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"
+      },
+      "piGoal": {
+        "label": "Ziel",
+        "statusLabel": "Status",
+        "objectiveLabel": "Ziel",
+        "usageLabel": "Nutzung",
+        "tokenUsage": "{{used}} / {{budget}} Tokens",
+        "status": {
+          "active": "aktiv",
+          "continuation": "läuft weiter",
+          "paused": "pausiert",
+          "resumed": "fortgesetzt",
+          "cleared": "entfernt",
+          "budgetLimited": "Budget erreicht",
+          "complete": "erreicht"
+        }
       },
       "fileLinks": {
         "notFound": "Datei nicht gefunden: {{value0}}",
@@ -29432,6 +29506,7 @@
       "automationsPendingMany": "{{n}} Automatisierungen sind auf dem Host vorerst deaktiviert. Orca fordert den Host weiterhin auf, sie wieder zu aktivieren.",
       "reset": "Der Verschiebevorgang wurde gestoppt und alles wurde wiederhergestellt. Die Projekte funktionieren auf diesem Computer wie zuvor; pausierte Terminals starten beim Öffnen wieder.",
       "resetReason": "Grund für den Abbruch: {{detail}}",
+      "resetHostNotProven": "Der Orca-Server in {{distro}} konnte nicht bestätigen, dass er in dieser Distribution läuft. Beende Orca und öffne es erneut, und verbinde dann den Host {{distro}} in den Einstellungen. Wenn dort „Als WSL-Host neu starten“ angeboten wird, wähle es. Versuche es dann erneut.",
       "waiting": "Der Verschiebevorgang hat den {{distro}}-Host möglicherweise erreicht, aber der Host antwortet nicht. Diese Projekte bleiben hier schreibgeschützt, bis der Host wieder antwortet. Den Host in den Einstellungen verbinden, dann diesen Dialog erneut öffnen und einen Verschiebevorgang starten: Orca schließt zuerst den bisherigen Vorgang ab oder macht ihn rückgängig.",
       "reloading": "Wird neu geladen…",
       "reload": "Jetzt neu laden",
@@ -29480,14 +29555,17 @@
       "unknownTerminalService": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, ob noch eine andere Version seines Terminaldienstes läuft. Versuchen Sie es in einer Minute erneut. Wenn das weiterhin passiert, starten Sie Ihren Computer neu.",
       "scopeChanged": "Ein Projekt wurde während der Vorbereitung des Verschiebevorgangs geändert, daher wurde nichts verschoben. Die Projekte prüfen und erneut versuchen.",
       "cancelled": "Verschieben abgebrochen. Es wurde nichts verschoben.",
+      "earlierMoveWaitsForText": "Dieser Verschiebevorgang wurde nicht gestartet. Orca schließt noch einen früheren Verschiebevorgang nach {{distro}} ab und wartet dabei auf nicht gespeicherte Änderungen in den folgenden Dateien. Diese Änderungen speichern oder rückgängig machen und dann erneut versuchen. Wenn eine Datei nicht geöffnet ist, die Änderungsansicht, in der sie bearbeitet wurde (zum Beispiel „Alle Änderungen“), erneut öffnen. Auch ein Neustart von Orca schließt den früheren Verschiebevorgang ab, kann diese Änderungen aber verwerfen.",
       "cancelledAfterPause": "Verschieben abgebrochen. Es wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder.",
       "finishedEarlierMove": "Orca hat zunächst einen früheren Verschiebevorgang nach {{distro}} abgeschlossen. Das Fenster neu laden und dann diesen Verschiebevorgang erneut starten.",
       "hostLaunchUnproven": "Der Orca-Server in {{distro}} läuft mit dieser Orca-Version, kann diese Projekte aber nicht übernehmen, daher hilft ein Update nicht. Er wurde möglicherweise außerhalb der WSL-Hosts gestartet, etwa von einem SSH-Host. Entferne den Host {{distro}} in den Einstellungen und füge ihn dann erneut hinzu.",
       "hostNotWslLaunched": "Der Orca-Server in {{distro}} wurde nicht als WSL-Host gestartet (meist hat ihn ein SSH-Host für diese Distribution gestartet), daher kann er diese Projekte nicht übernehmen. Ein Update hilft nicht. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
+      "hostDistroIdUnproven": "Der Orca-Server in {{distro}} wurde ohne die ID gestartet, die Windows dieser Distribution gibt, daher kann er diese Projekte nicht übernehmen. Wähle in den Einstellungen beim Host {{distro}} „Als WSL-Host neu starten“ und versuche es dann erneut.",
       "mappedDriveUnverifiable": "Orca konnte einen Laufwerksbuchstaben, auf dem einige Projekte gespeichert sind, nicht prüfen. Stelle sicher, dass das Laufwerk verbunden ist, und versuche es dann erneut.",
       "nothingMovable": "Keines dieser Projekte kann bisher auf den Host {{distro}} verschoben werden. Bei jedem steht, warum.",
-      "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in diesen Dateien beim Verschieben verloren gegangen wären. Die Dateien speichern oder schließen und erneut versuchen:",
-      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen."
+      "unsavedTextNotKept": "Es wurde nichts verschoben, weil die nicht gespeicherten Änderungen in den folgenden Dateien beim Verschieben verloren gegangen wären. Diese Änderungen speichern oder rückgängig machen und dann erneut versuchen. Wenn eine Datei nicht geöffnet ist, die Änderungsansicht, in der sie bearbeitet wurde (zum Beispiel „Alle Änderungen“), erneut öffnen. Auch nach einem Neustart von Orca ist das Verschieben wieder möglich, diese Änderungen können dabei aber verworfen werden.",
+      "windowNotSaved": "Es wurde nichts verschoben, weil ein Orca-Fenster seinen nicht gespeicherten Text nicht rechtzeitig sichern konnte. Erneut versuchen.",
+      "windowNotPaused": "Es wurde nichts verschoben, weil Orca sein Fenster „{{window}}“ nicht pausieren konnte. Erneut versuchen. Wenn das weiterhin passiert, schließen Sie zuerst dieses Fenster."
     },
     "step": {
       "preparing": "Vorbereiten",
@@ -30468,7 +30546,17 @@
     "pasteImageFile": "Füge das Bild als Datei ein, um es an GitHub anzuhängen.",
     "imageUploadFailed": "Bild konnte nicht angehängt werden: {{message}}",
     "imageUploadError": "GitHub konnte dieses Bild nicht hochladen.",
-    "waitForImageUploads": "Warte, bis die Bilder hochgeladen sind, und versuche dann erneut, den PR zu erstellen."
+    "waitForImageUploads": "Warte, bis die Bilder hochgeladen sind, und versuche dann erneut, den PR zu erstellen.",
+    "hiddenComment": {
+      "abuse": "Kommentar von {{author}} als missbräuchlich markiert",
+      "duplicate": "Kommentar von {{author}} als Duplikat markiert",
+      "lowQuality": "Kommentar von {{author}} als minderwertig markiert",
+      "offTopic": "Kommentar von {{author}} als themenfremd markiert",
+      "outdated": "Kommentar von {{author}} als veraltet markiert",
+      "resolved": "Kommentar von {{author}} als gelöst markiert",
+      "spam": "Kommentar von {{author}} als Spam markiert",
+      "hidden": "Ausgeblendeter Kommentar von {{author}}"
+    }
   },
   "automations": {
     "runFailures": {
