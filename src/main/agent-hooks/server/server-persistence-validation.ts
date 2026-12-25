@@ -160,9 +160,7 @@ export function sanitizeHydratedEntry(
   return {
     paneKey,
     // A sleep also settles a conversation that had no turn yet (a session boundary).
-    ...(payload.state === 'done' && (!providerSessionOnly || validRetainedIdentity)
-      ? { paneSleep: readPaneSleep(record.paneSleep) }
-      : {}),
+    ...(payload.state === 'done' ? { paneSleep: readPaneSleep(record.paneSleep) } : {}),
     agentPresence: readSavedAgentPresence(record.agentPresence),
     source,
     tabId: typeof tabId === 'string' ? tabId : undefined,

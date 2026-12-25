@@ -1,5 +1,6 @@
 import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import {
+  isPaneSleepRecord,
   isResumableTuiAgent,
   normalizeAgentProviderSession,
   type SleepingAgentSessionRecord
@@ -80,25 +81,22 @@ export async function captureWorktreeSleepResumeRecords(args: {
             worktreeId: args.worktreeId,
             ended: presence === 'exited'
           })
+      // This terminal never ran the saved conversation: its wake opened only a shell.
+      const reports = args.readRowsForPane(paneKey).filter((row) => row.paneKey === paneKey)
+      if (
+        savedRecord &&
+        (isPaneSleepRecord(savedRecord)
+          ? reports.every((row) => row.providerSessionOnly)
+          : presence === 'exited' && reports.length === 0)
+      ) {
+        continue
+      }
       if (
         identity?.ended ||
         identity?.executionHost === 'shared' ||
         (presence === 'exited' && !identity?.status.paneSleep)
       ) {
-        // An empty shell has no new launch to save over the conversation the exit kept.
-        const kept =
-          identity?.resumeKept &&
-          identity.executionHost !== 'shared' &&
-          savedRecord &&
-          savedRecord.agent === identity.status.agentType &&
-          agentProviderSessionsEqual(
-            savedRecord.agent,
-            savedRecord.providerSession,
-            identity.status.providerSession
-          )
-        if (!kept) {
-          retiredPaneKeys.push(paneKey)
-        }
+        retiredPaneKeys.push(paneKey)
         continue
       }
       const row = identity?.status
