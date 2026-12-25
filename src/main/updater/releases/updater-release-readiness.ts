@@ -5,7 +5,10 @@ import {
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type {
+  RemoteServerUpdateDistribution,
+  RemoteServerUpdateInstallMode
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
@@ -177,23 +180,88 @@ async function getReleaseAssetReadiness(
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
 
-export function isLinuxHeadlessServerTarget(target: {
+const SUPPORTED_DISTRIBUTION_ARCHES = new Set(['x64', 'arm64'])
+
+export type RemoteServerReleaseTarget = {
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
-}): boolean {
-  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+  distribution?: RemoteServerUpdateDistribution
 }
 
-export async function probeRemoteServerTagReadiness(
-  tag: string,
-  target: { hostPlatform?: NodeJS.Platform; installMode?: RemoteServerUpdateInstallMode },
-  signal?: AbortSignal
-): Promise<PlatformManifestStatus> {
-  const assetNames = isLinuxHeadlessServerTarget(target)
+function parseDistribution(
+  distribution: RemoteServerUpdateDistribution | undefined
+): RemoteServerUpdateDistribution | 'unknown-kind' | null {
+  if (!distribution || typeof distribution !== 'object') {
+    return null
+  }
+  const kind: unknown = distribution.kind
+  const arch: unknown = distribution.arch
+  if (typeof kind !== 'string' || typeof arch !== 'string') {
+    return null
+  }
+  return kind === 'app' || kind === 'server' ? { kind, arch: arch.trim() } : 'unknown-kind'
+}
+
+function getExplicitDistributionProbeAssets(
+  hostPlatform: NodeJS.Platform | undefined,
+  distribution: RemoteServerUpdateDistribution
+): readonly string[] | null {
+  if (!SUPPORTED_DISTRIBUTION_ARCHES.has(distribution.arch)) {
+    return null
+  }
+  if (distribution.kind === 'server') {
+    return hostPlatform === 'linux' ? [ORCA_SERVER_SHA256SUMS_ASSET] : null
+  }
+  if (hostPlatform === 'darwin') {
+    return ['latest-mac.yml']
+  }
+  if (hostPlatform === 'win32') {
+    return [
+      `${distribution.arch === 'arm64' ? WINDOWS_ARM64_UPDATE_CHANNEL : WINDOWS_X64_UPDATE_CHANNEL}.yml`
+    ]
+  }
+  return hostPlatform === 'linux'
+    ? [distribution.arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml']
+    : null
+}
+
+export function getRemoteServerRequiredAsset(
+  target: RemoteServerReleaseTarget
+): string | undefined {
+  const assets = getRemoteServerProbeAssets(target)
+  if (!assets || assets.length !== 1) {
+    return undefined
+  }
+  return parseDistribution(target.distribution) || assets[0] === ORCA_SERVER_SHA256SUMS_ASSET
+    ? assets[0]
+    : undefined
+}
+
+export function getRemoteServerProbeAssets(
+  target: RemoteServerReleaseTarget
+): readonly string[] | null {
+  const parsed = parseDistribution(target.distribution)
+  if (parsed) {
+    return parsed === 'unknown-kind'
+      ? null
+      : getExplicitDistributionProbeAssets(target.hostPlatform, parsed)
+  }
+  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
     ? [ORCA_SERVER_SHA256SUMS_ASSET]
     : target.hostPlatform
       ? getUpdateManifestNamesForPlatform(target.hostPlatform)
       : []
+}
+
+export async function probeRemoteServerTagReadiness(
+  tag: string,
+  target: RemoteServerReleaseTarget,
+  signal?: AbortSignal
+): Promise<PlatformManifestStatus> {
+  const assetNames = getRemoteServerProbeAssets(target)
+  if (assetNames === null) {
+    return { readiness: 'not-ready', daemonProtocolVersion: null }
+  }
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }

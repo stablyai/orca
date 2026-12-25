@@ -84,7 +84,8 @@ it('reports a manual update for an AppImage-marked copy launched without $APPIMA
   expect(updater.getRemoteServerUpdateSupport()).toEqual({
     installMode: 'interactive',
     automatic: false,
-    reason: 'manual-service-update-required'
+    reason: 'manual-service-update-required',
+    distribution: { kind: 'app', arch: process.arch }
   })
   // Refused outright, never settled as "not available" by the inactive updater.
   expect(() => updater.checkForRemoteServerUpdate('runtime-1')).toThrow(
@@ -99,6 +100,7 @@ it('keeps automatic remote updates for a copy launched from its AppImage', async
   expect(updater.getRemoteServerUpdateSupport()).toEqual({
     installMode: 'interactive',
     automatic: true,
-    reason: 'available'
+    reason: 'available',
+    distribution: { kind: 'app', arch: process.arch }
   })
 })
