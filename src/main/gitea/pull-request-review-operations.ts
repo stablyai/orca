@@ -13,7 +13,8 @@ import {
   giteaRepoGet,
   giteaRepoGetAllPages,
   giteaRepoGetText,
-  giteaRepoWrite
+  giteaRepoWrite,
+  readAllGiteaPages
 } from './requests/gitea-request'
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { mapGiteaUser, type RawGiteaUser } from './issues/gitea-work-item-mappers'
@@ -43,6 +44,8 @@ type RawGiteaStatusEntry = {
 type RawGiteaCombinedStatusDetail = {
   statuses?: RawGiteaStatusEntry[] | null
 }
+
+const MAX_CHECK_PAGES = 20
 
 function mapCheckState(value: string | null | undefined): GiteaPRCheck['state'] {
   switch (value?.trim().toLowerCase()) {
@@ -163,13 +166,13 @@ export async function getGiteaPullRequestChecks(
   if (!repo || !headSha) {
     return []
   }
-  const raw = await giteaRepoGet<RawGiteaCombinedStatusDetail>(
-    repo,
-    `/repos/${encodedRepoPath(repo)}/commits/${encodeURIComponent(headSha)}/status`,
-    {},
-    true
-  )
-  return (raw?.statuses ?? []).map((entry) => ({
+  const path = `/repos/${encodedRepoPath(repo)}/commits/${encodeURIComponent(headSha)}/status`
+  // Gitea lists the newest update first, so a check that failed early is on the last page.
+  const statuses = await readAllGiteaPages(MAX_CHECK_PAGES, async (searchParams) => {
+    const raw = await giteaRepoGet<RawGiteaCombinedStatusDetail>(repo, path, { searchParams }, true)
+    return raw?.statuses
+  })
+  return statuses.map((entry) => ({
     context: entry.context?.trim() || 'status',
     state: mapCheckState(entry.status ?? entry.state),
     targetUrl: entry.target_url?.trim() || undefined,

@@ -126,26 +126,30 @@ export async function giteaRepoGet<T>(
 
 const GITEA_PAGE_LIMIT = 50
 
-/** Every page of a list endpoint; Gitea caps pages at 50 by default, so only an empty page ends it. */
-export async function giteaRepoGetAllPages<T>(
-  repo: GiteaRepoRef,
-  path: string,
-  maxPages: number
+/** Servers cap pages at their own size, so only an empty page ends the list. */
+export async function readAllGiteaPages<T>(
+  maxPages: number,
+  readPage: (searchParams: GiteaSearchParams) => Promise<T[] | null | undefined>
 ): Promise<T[]> {
   const all: T[] = []
   for (let page = 1; page <= maxPages; page += 1) {
-    const batch = await giteaRepoGet<T[]>(
-      repo,
-      path,
-      { searchParams: { limit: GITEA_PAGE_LIMIT, page } },
-      true
-    )
+    const batch = await readPage({ limit: GITEA_PAGE_LIMIT, page })
     if (!Array.isArray(batch) || batch.length === 0) {
       break
     }
     all.push(...batch)
   }
   return all
+}
+
+export function giteaRepoGetAllPages<T>(
+  repo: GiteaRepoRef,
+  path: string,
+  maxPages: number
+): Promise<T[]> {
+  return readAllGiteaPages(maxPages, (searchParams) =>
+    giteaRepoGet<T[]>(repo, path, { searchParams }, true)
+  )
 }
 
 // Repo-scoped authenticated GET that returns the raw response text (e.g. the
