@@ -13,6 +13,8 @@ import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
+// The budget desktop and mobile give the same clone.
+const PROJECT_CLONE_TIMEOUT_MS = 10 * 60_000
 
 /** Give server-side waits time to finish before the client transport times out. */
 export function resolveRuntimeMethodTimeoutMs(
@@ -90,6 +92,9 @@ export function botUpdateTimeoutMs(method: string, params: unknown): number {
 export function workspaceMutationTimeoutMs(method: string, params: unknown): number {
   if (method === 'worktree.create') {
     return WORKTREE_CREATE_TIMEOUT_MS
+  }
+  if (method === 'projectHostSetup.clone') {
+    return PROJECT_CLONE_TIMEOUT_MS
   }
   if (
     (method === 'agent.launch' || method === 'agent.launchReplay') &&
