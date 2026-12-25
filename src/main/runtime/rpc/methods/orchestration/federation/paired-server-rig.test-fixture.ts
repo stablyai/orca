@@ -304,7 +304,7 @@ export function usePairedServerRig() {
       ?.awaiting
 
   const access = () => getPairedServerAccess(computer.db, 'fingerprint_s')?.state ?? null
-  const askerMail = () => server.db.getUnreadMessages(ASKER).map((mail) => mail.body)
+  const askerMail = () => server.db.inbox.getUnreadMessages(ASKER).map((mail) => mail.body)
 
   return {
     state,

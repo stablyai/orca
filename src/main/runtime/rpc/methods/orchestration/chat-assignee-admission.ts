@@ -38,9 +38,9 @@ function closedWorkerChatMessage(
   record: AgentSessionConversationView | null | undefined
 ): string {
   const latest = isStructuredWorkerHandle(terminal)
-    ? db.getLatestDispatchForTerminal(terminal)
+    ? db.dispatchLookup.getLatestDispatchForTerminal(terminal)
     : undefined
-  const worker = latest && db.getWorkerDispatch(latest.id)
+  const worker = latest && db.workerDispatches.getWorkerDispatch(latest.id)
   const command = replacementWorkerCommand({
     item: origin?.slice(BOT_ITEM_ORIGIN_PREFIX.length),
     workspaceId: worker?.worktree_id ?? record?.location.workspaceId,

@@ -12,7 +12,7 @@ it('drops the superseded mail indexes on open, returns urgent mail in order, and
   try {
     const initial = new OrchestrationDb(file)
     openDbs.push(initial)
-    const run = initial.createRun({
+    const run = initial.runs.createRun({
       objective: 'urgent index upgrade',
       coordinatorHandle: null,
       coordinatorPaneKey: null

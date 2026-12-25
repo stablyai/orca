@@ -39,12 +39,12 @@ export function readUsageLimitStall(
   ) {
     return null
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!isOpen(dispatch) || db.isWorkerStopRequested(dispatchId)) {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!isOpen(dispatch) || db.workerStops.isWorkerStopRequested(dispatchId)) {
     return null
   }
   // A repeat limit Orca kept quiet left its rest unreported: the report is still the promise.
-  const report = db.getMessageById(presenceReportId(dispatchId, presence.reportedGeneration))
+  const report = db.inbox.getMessageById(presenceReportId(dispatchId, presence.reportedGeneration))
   const payload = parsePayload(report?.payload ?? null)
   const since = parseDispatchUtcMs(report?.created_at ?? null)
   if (
@@ -64,7 +64,7 @@ export function readUsageLimitStall(
   // A reminder that set its own next reminder promised once more; one that did not was the last.
   let links = 0
   for (; ; links += 1) {
-    const reminder = db.getMessageById(stallReportId(dispatchId, promise))
+    const reminder = db.inbox.getMessageById(stallReportId(dispatchId, promise))
     if (!reminder) {
       break
     }

@@ -12,6 +12,7 @@ import type { RuntimeTerminalState } from '../../../../../shared/terminal/runtim
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { WorkerTerminalStore } from '../../db/worker-terminal/worker-terminal-resource-store'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   readAgentSessionRecordStore,
@@ -71,7 +72,10 @@ export function readStructuredAgentSessionRecord(
 /** Registry entry for a handle, rehydrated from the durable row when this process restarted. */
 export function resolveStructuredWorkerIdentity(
   handle: string,
-  db: OrchestrationDb | null | undefined
+  db:
+    | { workerTerminals: Pick<WorkerTerminalStore, 'getWorkerTerminalResourceByHandle'> }
+    | null
+    | undefined
 ): StructuredWorkerIdentity | null {
   if (!isStructuredWorkerHandle(handle)) {
     return null
@@ -80,7 +84,7 @@ export function resolveStructuredWorkerIdentity(
   if (known) {
     return known
   }
-  const row = db?.getWorkerTerminalResourceByHandle?.(handle)
+  const row = db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)
   return row ? structuredWorkerIdentities.rehydrate(row) : null
 }
 
@@ -105,7 +109,7 @@ export function resolveStructuredWorkerIdentityForRoot(
   if (known) {
     return known
   }
-  const row = db?.getWorkerTerminalResourceByProcessIncarnation?.(
+  const row = db?.workerTerminals.getWorkerTerminalResourceByProcessIncarnation(
     structuredWorkerProcessIncarnation(rootSessionId)
   )
   return row ? structuredWorkerIdentities.rehydrate(row) : null
@@ -116,7 +120,7 @@ export function isRecordedStructuredWorkerSession(
   sessionId: OrcaSessionId,
   db: SessionPartyReader
 ): boolean {
-  return db.hasRecordedStructuredWorkerSession(
+  return db.dispatchLookup.hasRecordedStructuredWorkerSession(
     sessionId,
     structuredWorkerProcessIncarnation(sessionId)
   )
@@ -177,7 +181,7 @@ export function requireRunningStructuredWorker(
 export function holdStructuredWorker(
   identity: StructuredWorkerIdentity,
   db: OrchestrationDb | null | undefined,
-  row = db?.getWorkerTerminalResourceByHandle?.(identity.handle),
+  row = db?.workerTerminals.getWorkerTerminalResourceByHandle(identity.handle),
   context?: StructuredWorkerReadContext
 ): StructuredWorkerHold {
   const located = locateStructuredWorker(identity, context)
@@ -225,7 +229,7 @@ export function resolveStructuredWorkerAuthority(
   }
   const compute = (): StructuredWorkerAuthority | null => {
     const known = structuredWorkerIdentities.get(handle)
-    const row = known ? undefined : db?.getWorkerTerminalResourceByHandle?.(handle)
+    const row = known ? undefined : db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)
     const identity = known ?? (row ? structuredWorkerIdentities.rehydrate(row) : null)
     const hold = identity ? holdStructuredWorker(identity, db, row, context) : null
     return hold?.kind === 'held' ? { identity: hold.identity, running: hold.running } : null
