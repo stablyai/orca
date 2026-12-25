@@ -1,4 +1,4 @@
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueueBatchBlock,

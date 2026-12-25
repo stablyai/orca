@@ -6,7 +6,7 @@ import {
 } from '../items/journal-domain-item'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalStepOutcome } from './journal-writer-step'
-import { journalSqlFailure, type JournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
 

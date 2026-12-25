@@ -133,10 +133,15 @@ export function sendPreparation(
     'openConversation' | 'deps' | 'sessions' | 'publish' | 'now'
   >,
   envelope: AgentSessionMutationEnvelope,
-  arrival: { clearInFlight?: boolean; refusesInRun?: boolean } = {},
+  arrival: {
+    clearInFlight?: boolean
+    refusesInRun?: boolean
+    asked?: (ledger: 'admit' | 'replay') => void
+  } = {},
   selection?: ReadyOperationSelection
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
   return async (ledger) => {
+    arrival.asked?.(ledger)
     if (ledger === 'admit' && arrival.clearInFlight) {
       return { ok: false, refusal: conversationCommandInFlight() }
     }

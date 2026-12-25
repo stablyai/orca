@@ -9,7 +9,7 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
-import { journalSqlFailure } from './sql-writer/journal-sql-failure'
+import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
 

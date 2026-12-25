@@ -16,7 +16,7 @@ import {
   openJournalSqlWorkerDatabase,
   runJournalSqlWorkerWrites
 } from './sql-writer/journal-sql-worker-writes'
-import { journalSqlFailure } from './sql-writer/journal-sql-failure'
+import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './sql-writer/journal-sql-protocol'
 import { tryFoldJournalTextTails } from './text-tail/journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'

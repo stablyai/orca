@@ -1,6 +1,6 @@
 import type { JournalSubmissionSelector } from '../../agent-session-journal/submissions/journal-submission-selector'
-import type { JournalWriterSettled } from '../../agent-session-journal/sql-writer/journal-sql-failure'
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type {
   StructuredAgentSessionHostDeps,

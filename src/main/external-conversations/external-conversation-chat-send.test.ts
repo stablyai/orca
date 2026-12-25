@@ -7,7 +7,7 @@ import { JournalSqlBatchError } from '../native-chat/agent-session-journal/sql-w
 import {
   journalSqlFailure,
   restoreJournalSqlFailure
-} from '../native-chat/agent-session-journal/sql-writer/journal-sql-failure'
+} from '../native-chat/agent-session-journal/journal-sql-failure'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,

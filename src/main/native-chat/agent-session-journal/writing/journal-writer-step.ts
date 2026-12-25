@@ -10,7 +10,7 @@ import type {
   JournalItemAppendOptions,
   JournalLifecycleBatchInput
 } from '../journal-store-contracts'
-import type { JournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import type { JournalSqlFailure } from '../journal-sql-failure'
 import type { JournalLifecycleIdentityMutationInput } from './journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from './journal-timeline-resolution'
 import type { ProviderTimelineSettlementResolution } from '../../agent-session-timeline/provider-timeline-writer-resolution'

@@ -1,4 +1,4 @@
-import { journalSqlSourceContent } from '../sql-writer/journal-sql-failure'
+import { journalSqlSourceContent } from '../journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from '../sql-reader/journal-sql-reader-reply-limit'
 import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
 import type { LegacyProofCursor, LegacyProofPage } from './journal-legacy-source-proof'

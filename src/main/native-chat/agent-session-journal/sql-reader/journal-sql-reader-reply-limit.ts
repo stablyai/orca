@@ -1,6 +1,6 @@
 import { serialize } from 'node:v8'
 import { describeWorkerMessage } from '../../../worker-threads/worker-message-shape'
-import { journalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure } from '../journal-sql-failure'
 import type { JournalSqlReaderReply } from '../journal-sql-reader-protocol'
 
 /**

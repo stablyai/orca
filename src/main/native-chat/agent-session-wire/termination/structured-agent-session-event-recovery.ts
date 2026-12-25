@@ -2,8 +2,8 @@ import { classifyJournalOpenFailure } from '../../agent-session-journal/replay/j
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionLifecycleEvent } from '../providers/structured-agent-session-adapter'
-import type { JournalWriterSettled } from '../../agent-session-journal/sql-writer/journal-sql-failure'
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import {
   structuredAgentSessionHandingOver,
   finalizingStructuredAgentSessionInput

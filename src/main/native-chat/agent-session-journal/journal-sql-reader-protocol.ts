@@ -8,7 +8,7 @@ import type {
   JournalForkPreparationInput,
   JournalForkPreparationResult
 } from './forks/journal-fork-preparation'
-import type { JournalSqlFailure } from './sql-writer/journal-sql-failure'
+import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalDomainImportHeader, JournalDomainImportPage } from './journal-domain-import'
 import type {
   JournalSqlDatabaseRead,

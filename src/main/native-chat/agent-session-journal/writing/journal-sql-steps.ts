@@ -3,7 +3,7 @@ import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../../sqlite/sync-database'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
-import { journalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure } from '../journal-sql-failure'
 import {
   journalHistoryResolutionBytes,
   parseJournalHistoryMutations,

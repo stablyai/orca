@@ -1,7 +1,7 @@
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
-import type { JournalSqlFailure } from './journal-sql-failure'
+import type { JournalSqlFailure } from '../journal-sql-failure'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from '../journal-sql-maintenance'
 
 export type JournalSqlRequest = {

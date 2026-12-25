@@ -28,7 +28,7 @@ import {
   type JournalDomainInputCommit
 } from './journal-domain-input-commit'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
-import { journalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure } from '../journal-sql-failure'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal

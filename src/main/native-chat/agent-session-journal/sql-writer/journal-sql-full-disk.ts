@@ -2,7 +2,7 @@ import { existsSync, statfsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
 import { JournalSqlBatchError } from './journal-sql-batch'
-import { journalSqlFailure, type JournalSqlFailure } from './journal-sql-failure'
+import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 
 const SQLITE_CANTOPEN = 14
 const SQLITE_IOERR_SHMSIZE = 4874

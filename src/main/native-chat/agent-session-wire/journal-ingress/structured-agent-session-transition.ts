@@ -5,7 +5,7 @@ import type {
   JournalWriterSettlementResolution,
   JournalWriterStep
 } from '../../agent-session-journal/writing/journal-writer-step'
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type {
   StructuredAgentSessionItemAppendOptions,
   StructuredAgentSessionSinkAdmission

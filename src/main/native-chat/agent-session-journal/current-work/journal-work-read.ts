@@ -1,6 +1,6 @@
 import type { JournalSqlQueueFacts } from '../queued-messages/journal-sql-queue-read'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
-import type { JournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import type { JournalSqlFailure } from '../journal-sql-failure'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {

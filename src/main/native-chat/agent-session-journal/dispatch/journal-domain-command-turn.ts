@@ -27,7 +27,7 @@ import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-i
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { spendJournalSqlCommandCards } from '../writing/journal-sql-message-effects'
-import { journalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure } from '../journal-sql-failure'
 import {
   journalDomainInputCommit,
   appendJournalDomainInputCommit,

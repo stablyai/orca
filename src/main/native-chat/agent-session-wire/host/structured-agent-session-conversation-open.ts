@@ -10,7 +10,7 @@ import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kep
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { openAgentSessionJournal } from '../../agent-session-journal/store/journal-store-factory'
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import {

@@ -7,7 +7,7 @@ import { applyJournalDomainControlCommand } from './journal-domain-control-comma
 import { journalDomainQueueAwaitsReopen } from '../queued-messages/journal-domain-queue-reads'
 import { finishJournalSqlCommand } from '../journal-sql-command-result'
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
-import { journalSqlFailure, type JournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem

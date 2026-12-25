@@ -16567,8 +16567,10 @@
           "searchLanguages": "Rechercher des langues…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
           "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
           "codexSignInUnavailable": "La connexion Codex est temporairement indisponible. Réessayez dans une minute.",
+          "claudeSignInClosedEarly": "La connexion Claude ne s'est pas terminée",
           "claudeSignInFailed": "Échec de la connexion Claude. Réessayez.",
           "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `{{command}}` est dans votre {{pathVariable}} (redémarrez Orca si vous venez de l’installer), puis réessayez."
         },
@@ -24434,7 +24436,7 @@
         "statusCanContinueNow": "{{agent}} peut reprendre maintenant.",
         "titleCanContinueNow": "{{agent}} peut reprendre maintenant",
         "turnOnAutoContinue": "Reprise automatique à la réinitialisation",
-        "titleLimitHit": "{{agent}} a atteint sa limite",
+        "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
         "titleIsBack": "{{agent}} est de nouveau disponible",
@@ -30326,7 +30328,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} a été ajouté à {{distro}}",
+    "addedNext": "Lancez les agents et les terminaux depuis la nouvelle entrée. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows.",
+    "back": "Retour",
     "choice": "Garder sur {{drive}}, exécuter les agents dans {{distro}}",
+    "confirm": "Confirmer",
+    "done": "Terminé",
     "updateHost": "Mettez à jour Orca dans {{distro}} pour y exécuter des agents dans un dossier d’un lecteur Windows.",
     "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers. Le Git que les agents exécutent eux-mêmes à cet endroit peut signaler de faux changements de fin de ligne et être lent."
   },
@@ -36940,5 +36947,13 @@
     "noticeSettingsLink": "Paramètres › Agents",
     "turnOff": "Désactiver",
     "gotIt": "Compris"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Le clonage s’exécute sans interaction (BatchMode=yes) sur la machine qui hébergera le dépôt, avec les clés SSH et l’agent de la machine cible plutôt que ceux de cet ordinateur.",
+      "sshPassphrase": "Une clé protégée par une phrase secrète ne peut pas la demander sur la machine cible. Chargez-la donc dans un agent sur la machine cible (ssh-add), puis réessayez.",
+      "untrustedHostKey": "La machine cible ne fait pas encore confiance à cette clé d’hôte — connectez-vous une fois depuis un shell sur la machine cible pour l’enregistrer dans son fichier known_hosts.",
+      "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

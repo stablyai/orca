@@ -6,7 +6,7 @@ import Database from '../../../sqlite/sync-database'
 import { JournalForkStages } from '../forks/journal-fork-stages'
 import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from '../writing/journal-sql-command'
-import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
 import { classifyJournalOpenFailure } from '../replay/journal-open-failure'
 

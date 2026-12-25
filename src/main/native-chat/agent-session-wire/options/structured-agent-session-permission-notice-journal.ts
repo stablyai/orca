@@ -20,7 +20,7 @@ import {
 } from '../../agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { JournalSqlStoreOperation } from '../../agent-session-journal/store/journal-sql-store'
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { JournalStepsResult } from '../../agent-session-journal/writing/journal-writer-step'
 import { estimateStructuredAgentSessionItemBytes } from '../journal-ingress/structured-agent-session-event-sink-estimate'
 

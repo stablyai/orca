@@ -1,5 +1,5 @@
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
-import { journalSqlSourceFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { journalSqlSourceFailure } from '../../agent-session-journal/journal-sql-failure'
 
 /**
  * A corrupt journal fails status reads the same way until a commit or reopen moves it, so a

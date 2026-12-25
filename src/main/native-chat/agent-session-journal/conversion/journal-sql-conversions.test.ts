@@ -7,7 +7,7 @@ import { JournalSqlActivity } from '../maintenance/journal-sql-activity'
 import type { JournalSqlConversionReader, JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalConversionStorage } from './journal-conversion-storage'
 import type { JournalSqlMaintenanceResult } from '../journal-sql-maintenance'
-import { journalSqlFailure, restoreJournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure, restoreJournalSqlFailure } from '../journal-sql-failure'
 import { JournalSqlBatchError } from '../sql-writer/journal-sql-batch'
 
 const GB = 1024 ** 3

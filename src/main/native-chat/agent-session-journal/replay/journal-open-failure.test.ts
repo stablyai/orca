@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { journalOpenRefusal } from './journal-open-failure'
-import { journalSqlFailure, restoreJournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure, restoreJournalSqlFailure } from '../journal-sql-failure'
 import { JournalSqlBatchError } from '../sql-writer/journal-sql-batch'
 import { agentSessionReadHistoryRefusalParts } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 

@@ -38,8 +38,8 @@ import { isAssistantOutputWrite } from '../writing/journal-writer-command'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from '../writing/journal-writer-step'
 import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import type { JournalWriterSettled } from '../sql-writer/journal-sql-failure'
-import { restoreJournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import type { JournalWriterSettled } from '../journal-sql-failure'
+import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { claimJournalAutomaticSubmission } from '../submissions/journal-sql-automatic-submission'
 import type {
   JournalAutomaticAdmit,

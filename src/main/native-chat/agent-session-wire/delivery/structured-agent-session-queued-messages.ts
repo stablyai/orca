@@ -16,7 +16,7 @@ import type {
   JournalAutomaticSelection
 } from '../../agent-session-journal/journal-automatic-submission'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'

@@ -11,8 +11,8 @@ import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
-// Earlier projections omitted prompt timestamps or folded restart messages.
-const OUTLINE_CACHE_VERSION = 3
+// Earlier projections omitted prompt timestamps, folded restart messages or listed automation runs.
+const OUTLINE_CACHE_VERSION = 4
 
 export type JournalOutlineCache = {
   sessionId: string

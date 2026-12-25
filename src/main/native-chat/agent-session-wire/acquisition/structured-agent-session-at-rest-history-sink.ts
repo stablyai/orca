@@ -1,6 +1,6 @@
 // Writes at-rest history catch-up commits directly to a journal no provider child holds.
 
-import { restoreJournalSqlFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 import { compactedBySteps } from '../journal-ingress/structured-agent-session-dispatch'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'

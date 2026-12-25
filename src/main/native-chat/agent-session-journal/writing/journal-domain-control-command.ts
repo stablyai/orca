@@ -35,7 +35,7 @@ import {
   readJournalDomainQueuePauses
 } from '../queued-messages/journal-domain-queue-reads'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
-import { restoreJournalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { invalidateJournalDomainQueue } from '../queued-messages/journal-domain-queue-revision'
 import { queueWaitingPersonalSteers } from '../stops/journal-domain-stop-steers'
 import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'

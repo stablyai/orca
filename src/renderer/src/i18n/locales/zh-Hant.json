@@ -16886,8 +16886,10 @@
           "searchLanguages": "搜尋語言…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex 登入未完成",
           "codexSignInTimedOut": "Codex 登入花費太久，未能完成。請再試一次。",
           "codexSignInUnavailable": "Codex 登入暫時無法使用。請過一分鐘再試一次。",
+          "claudeSignInClosedEarly": "Claude 登入未完成",
           "claudeSignInFailed": "Claude 登入失敗。請再試一次。",
           "claudeCliNotFound": "找不到 Claude Code CLI。請安裝 Claude Code，並確認 `{{command}}` 在你的 {{pathVariable}} 中（若剛安裝完畢，請重新啟動 Orca），然後再試一次。"
         },
@@ -25353,7 +25355,7 @@
         "statusCanContinueNow": "{{agent}} 現在可以繼續。",
         "titleCanContinueNow": "{{agent}} 現在可以繼續",
         "turnOnAutoContinue": "重設時自動繼續",
-        "titleLimitHit": "{{agent}} 已達上限",
+        "titleLimitHit": "帳戶已達用量上限",
         "titleModelLimitHit": "{{model}} 已達用量上限",
         "titleUnnamedModelLimitHit": "模型已達用量上限",
         "titleIsBack": "{{agent}} 已恢復",
@@ -36140,7 +36142,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "已將 {{name}} 加入 {{distro}}",
+    "addedNext": "請從新項目啟動代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。",
+    "back": "返回",
     "choice": "保留在 {{drive}}，在 {{distro}} 中執行代理程式",
+    "confirm": "確認",
+    "done": "完成",
     "updateHost": "請更新 {{distro}} 中的 Orca，以便在 Windows 磁碟機上的資料夾中執行代理程式。",
     "warning": "僅用於代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。在 Windows 中所做的編輯會在重新整理時顯示。在大型資料夾中，搜尋和快速開啟可能較慢或逾時。 代理程式在那裡自行執行的 Git 可能會回報錯誤的換行字元變更，而且速度較慢。"
   },
@@ -36458,5 +36465,13 @@
     "noticeSettingsLink": "設定 › 代理程式",
     "turnOff": "關閉",
     "gotIt": "知道了"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "複製會在儲存存放庫的目標機器上以非互動模式（BatchMode=yes）執行，使用目標機器上的 SSH 金鑰和代理程式，而非本機的金鑰和代理程式。",
+      "sshPassphrase": "受金鑰密碼保護的金鑰無法在目標機器上提示輸入金鑰密碼。請在目標機器上將金鑰載入代理程式（ssh-add），然後重試。",
+      "untrustedHostKey": "目標機器尚未信任此主機金鑰。請從目標機器的 shell 連線一次，將金鑰記錄到該機器的 known_hosts 中。",
+      "httpsSignIn": "此複製作業無法提示你登入，因此 Git 需要在執行複製的機器上儲存此主機的憑證（對於 GitHub，請先用 gh auth login 登入，再執行 gh auth setup-git）。若已儲存多個帳戶，請在 URL 中指定要使用的帳戶：https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

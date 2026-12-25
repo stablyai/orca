@@ -4,7 +4,7 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalCurrentWorkAuthority } from './status/journal-observer-read'
-import type { JournalSqlFailure } from './sql-writer/journal-sql-failure'
+import type { JournalSqlFailure } from './journal-sql-failure'
 
 /** Only external owner observations cross the port; SQL derives work and card eligibility. */
 export type JournalAutomaticSelection = {

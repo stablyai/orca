@@ -4,7 +4,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/j
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
-} from '../../agent-session-journal/sql-writer/journal-sql-failure'
+} from '../../agent-session-journal/journal-sql-failure'
 
 /** A chat's history never waits long on a late terminal host; its first send waits instead. */
 const KEPT_LISTING_OPEN_WAIT_MS = 1_500

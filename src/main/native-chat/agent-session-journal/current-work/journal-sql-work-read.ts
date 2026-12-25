@@ -8,7 +8,7 @@ import {
   journalDomainInputEligibility,
   selectJournalEligibleQueueCard
 } from '../input-order/journal-domain-input-eligibility'
-import { journalSqlFailure } from '../sql-writer/journal-sql-failure'
+import { journalSqlFailure } from '../journal-sql-failure'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { latestStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'

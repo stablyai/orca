@@ -14,7 +14,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
-} from '../../agent-session-journal/sql-writer/journal-sql-failure'
+} from '../../agent-session-journal/journal-sql-failure'
 import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
