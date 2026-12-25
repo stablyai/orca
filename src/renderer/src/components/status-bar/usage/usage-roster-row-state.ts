@@ -1,6 +1,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { DshGatewayStatus } from '../../../../../shared/settings/dsh-local-gateway'
 import {
   getOwnerNotSetUpLabel,
   getOwnerNotSetUpNote
@@ -66,12 +67,56 @@ function getApiSpendRowState(
   }
 }
 
+export function gatewayStatusLabel(status: DshGatewayStatus | 'checking', t: Translate): string {
+  switch (status) {
+    case 'checking':
+      return t('auto.components.status.bar.StatusBar.gatewayChecking', 'Checking…')
+    case 'connected':
+      return t('auto.components.status.bar.StatusBar.gatewayConnected', 'Connected')
+    case 'manual':
+      return t(
+        'auto.components.status.bar.StatusBar.gatewayManual',
+        'Refresh and confirm the address to check the gateway'
+      )
+    case 'unauthorized':
+      return t(
+        'auto.components.status.bar.StatusBar.gatewayUnauthorized',
+        'Gateway authentication failed'
+      )
+    case 'model-missing':
+      return t(
+        'auto.components.status.bar.StatusBar.gatewayModelMissing',
+        'Model not listed by gateway'
+      )
+    case 'unverified':
+      return t(
+        'auto.components.status.bar.StatusBar.gatewayUnverified',
+        'Cannot verify the gateway model list'
+      )
+    case 'unreachable':
+      return t(
+        'auto.components.status.bar.StatusBar.gatewayUnreachable',
+        'Cannot connect to local gateway'
+      )
+  }
+}
+
 export function getUsageRosterRowState(
   provider: ProviderRateLimits,
   hasUsage: boolean,
   t: Translate = translate,
   mode?: StatusBarUsageMode
 ): UsageRosterRowState {
+  const gateway = provider.usageMetadata?.dshGateway
+  if (gateway) {
+    const kind =
+      provider.status === 'ok' ? 'usage' : provider.status === 'fetching' ? 'loading' : 'error'
+    return {
+      kind: gateway.status === 'manual' ? 'unavailable' : kind,
+      statusLabel: gatewayStatusLabel(gateway.status, t),
+      detail: `${t('auto.components.settings.DeepSeekAccountsSection.gatewayTitle', 'Local gateway')} · ${gateway.model}`
+    }
+  }
   if (hasUsage) {
     return {
       kind: 'usage',

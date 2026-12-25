@@ -1,6 +1,6 @@
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../codex-accounts/service'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { DshGatewayStore } from '../dsh/check-dsh-gateway'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
 const RATE_LIMIT_IPC_CHANNELS = [
@@ -22,6 +22,7 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshOpenCodeGo',
   'rateLimits:refreshZcode',
   'rateLimits:refreshDeepSeek',
+  'rateLimits:checkDshGateway',
   'rateLimits:refreshAntigravity',
   'rateLimits:readUsageForRuntimeTarget',
   'rateLimits:readAntigravityUsageForTarget'
@@ -30,10 +31,10 @@ const RATE_LIMIT_IPC_CHANNELS = [
 export function registerLazyRateLimitHandlers(
   rateLimits: RateLimitService,
   codexAccounts: CodexAccountService,
-  getSettings: () => GlobalSettings
+  store: DshGatewayStore
 ): void {
   registerLazyIpcHandleGroup(RATE_LIMIT_IPC_CHANNELS, async (ipc) => {
     const { registerRateLimitHandlers } = await import('./rate-limits')
-    registerRateLimitHandlers(rateLimits, codexAccounts, getSettings, ipc)
+    registerRateLimitHandlers(rateLimits, codexAccounts, store, ipc)
   })
 }

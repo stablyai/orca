@@ -20,6 +20,7 @@ import {
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
+import { stopRowKeyDown } from './UsageRefreshButton'
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 export const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
@@ -69,6 +70,9 @@ export function UsageHeaderRefreshButton({
       disabled={disabled}
     >
       <Button
+        data-usage-refresh=""
+        // Let the browser generate the trusted click before Radix can synthesize one.
+        onKeyDownCapture={stopRowKeyDown(true)}
         variant="ghost-muted"
         size="icon-xs"
         type="button"

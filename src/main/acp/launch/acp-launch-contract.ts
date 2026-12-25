@@ -178,7 +178,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   scrubEnvironment?(
     env: Record<string, string>,
     inherited: NodeJS.ProcessEnv,
-    antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityChatAuth?: AntigravityChatAuthConfig,
+    settings?: Pick<GlobalSettings, 'dshLocalGateway'>
   ): string[]
   dialect: AcpDialect
   /** Dialect override when a host-home launch runs under a saved auth method. */

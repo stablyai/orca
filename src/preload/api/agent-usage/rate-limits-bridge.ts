@@ -16,6 +16,30 @@ import type {
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { PreloadApi } from '../../api-types'
 
+// A route identifier is public. Accept it as a manual check only once during a real refresh click.
+let refreshClick: WeakRef<Event> | undefined
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (
+        event.isTrusted &&
+        event.target instanceof Element &&
+        event.target.closest('button[data-usage-refresh]')
+      ) {
+        refreshClick = new WeakRef(event)
+      }
+    },
+    true
+  )
+}
+
+function consumeRefreshClick(): boolean {
+  const click = refreshClick?.deref()
+  refreshClick = undefined
+  return !!click && click.eventPhase !== Event.NONE && navigator.userActivation.isActive
+}
+
 export const rateLimitsApi = {
   get: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:get'),
   getReadings: (hostId?: string): Promise<UsageReadingsSnapshot> =>
@@ -45,6 +69,11 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
   refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
   refreshDeepSeek: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshDeepSeek'),
+  checkDshGateway: (manualConfigKey?: string) =>
+    ipcRenderer.invoke(
+      'rateLimits:checkDshGateway',
+      manualConfigKey && consumeRefreshClick() ? manualConfigKey : undefined
+    ),
   refreshAntigravity: (): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (

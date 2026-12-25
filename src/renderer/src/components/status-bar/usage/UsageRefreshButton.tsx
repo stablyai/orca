@@ -112,11 +112,13 @@ export function UsageRefreshButton({
   providerName,
   isRefreshing,
   onRefresh,
+  refreshesDshGateway = false,
   stopRowEvents = false
 }: {
   providerName: string
   isRefreshing: boolean
   onRefresh: () => void
+  refreshesDshGateway?: boolean
   stopRowEvents?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -133,6 +135,7 @@ export function UsageRefreshButton({
       <TooltipTrigger asChild>
         <RowActionGuard enabled={stopRowEvents}>
           <Button
+            data-usage-refresh={refreshesDshGateway ? '' : undefined}
             type="button"
             variant="ghost-muted"
             size="icon-xs"

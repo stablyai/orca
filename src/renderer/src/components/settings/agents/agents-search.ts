@@ -1,4 +1,4 @@
-import { getAgentSettingsRowId } from './agent-settings-navigation'
+import { DSH_LOCAL_GATEWAY_SECTION_ID, getAgentSettingsRowId } from './agent-settings-navigation'
 import {
   getClaudeSubagentNavigationTitle,
   getClaudeSubagentNavigationDescription,
@@ -97,6 +97,7 @@ type AgentsPaneSearchOptions = {
   includeDeleteAgentHistory?: boolean
   /** Chat UI's per-agent Chat | CLI choice, shown in the Installed list. */
   includeAgentChatChoice?: boolean
+  includeDshLocalGateway?: boolean
   includeAgentRuntime?: boolean
   includeAgentWorkspaceTrust?: boolean
   includeCodexTerminalServerIsolation?: boolean
@@ -117,6 +118,27 @@ const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
 const CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID = 'codex-terminal-server-isolation'
 const AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID = 'agent-cache-timer-duration'
 
+export const getDshLocalGatewaySearchEntry = createLocalizedCatalog(() => ({
+  id: DSH_LOCAL_GATEWAY_SECTION_ID,
+  targetSectionId: DSH_LOCAL_GATEWAY_SECTION_ID,
+  title: translate(
+    'auto.components.settings.DeepSeekAccountsSection.gatewayTitle',
+    'Local gateway'
+  ),
+  description: translate(
+    'auto.components.settings.DeepSeekAccountsSection.gatewayHelp',
+    'Set the default model for new DeepSeek Harness chats on this computer. Balance checks still use the DeepSeek API.'
+  ),
+  keywords: searchKeywords([
+    [
+      'auto.components.settings.DeepSeekAccountsSection.gatewayTitle',
+      'Local gateway',
+      { aliases: ['DeepSeek Harness', 'dsh'] }
+    ],
+    ['auto.components.settings.DeepSeekAccountsSection.gatewayBaseUrl', 'Base URL']
+  ])
+}))
+
 const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.agents.search.bb9ad95777', 'Agents'),
@@ -132,6 +154,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     targetSectionId: getAgentSettingsRowId(agent.id),
     keywords: [agent.id, agent.cmd, ...(agent.searchAliases ?? [])]
   })),
+  getDshLocalGatewaySearchEntry(),
   {
     title: translate('auto.components.settings.agents.search.1523c4190f', 'Agent runtime'),
     id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
@@ -255,6 +278,7 @@ export function getAgentsPaneSearchEntries({
   includeAgentAwake = true,
   includeDeleteAgentHistory = true,
   includeAgentChatChoice = false,
+  includeDshLocalGateway = false,
   includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
   includeCodexTerminalServerIsolation = true,
@@ -266,6 +290,7 @@ export function getAgentsPaneSearchEntries({
     [!includeDeleteAgentHistory, DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_ORCA_CHATS_SEARCH_ENTRY_ID],
     [!includeAgentChatChoice, AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID],
+    [!includeDshLocalGateway, DSH_LOCAL_GATEWAY_SECTION_ID],
     [!includeAgentRuntime, AGENT_RUNTIME_SEARCH_ENTRY_ID],
     [!includeAgentWorkspaceTrust, AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID],
     [!includeCodexTerminalServerIsolation, CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID],

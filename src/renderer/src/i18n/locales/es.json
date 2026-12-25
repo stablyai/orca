@@ -6567,6 +6567,13 @@
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
             "antigravityUsageMenu": "Uso de Antigravity",
+            "gatewayChecking": "Comprobando…",
+            "gatewayManual": "Actualiza y confirma la dirección para comprobar la puerta de enlace",
+            "gatewayConnected": "Conectado",
+            "gatewayUnauthorized": "Error de autenticación de la puerta de enlace",
+            "gatewayModelMissing": "El modelo no figura en la puerta de enlace",
+            "gatewayUnverified": "No se puede verificar la lista de modelos de la puerta de enlace",
+            "gatewayUnreachable": "No se puede conectar con la puerta de enlace local",
             "deepseekUsageMenu": "Saldo de DeepSeek",
             "retryReset": "Reintentar",
             "retryResetTooltip": "El reinicio no se completó. Al reintentar no se gastará un segundo reinicio",
@@ -15966,6 +15973,20 @@
           "samePublisher": "Más elementos incluidos como {{value0}}"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "Puerta de enlace local",
+          "gatewayHelp": "Define el modelo predeterminado para los nuevos chats de DeepSeek Harness en este equipo. El saldo se sigue consultando a través de la API de DeepSeek.",
+          "gatewayUrlError": "Usa una URL HTTP o HTTPS en localhost, 127.0.0.1 o [::1] sin credenciales, parámetros de consulta ni fragmentos.",
+          "gatewayModelError": "Introduce un ID de modelo sin espacios ni expresiones de plantilla.",
+          "gatewaySaveFailed": "No se pudo guardar la configuración de la puerta de enlace.",
+          "gatewayBaseUrl": "URL base",
+          "gatewayModel": "ID de modelo",
+          "gatewayProtocol": "Protocolo de API",
+          "gatewayKeyHelp": "Orca comprueba automáticamente las puertas de enlace sin clave. Si se requiere una clave, configura la variable de entorno ORCA_DSH_GATEWAY_API_KEY. En cada actualización manual, Orca envía la clave una sola vez tras confirmar la dirección.",
+          "gatewayEnable": "Guardar y activar",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "usingEnvOnHostHelp": "Orca lee DEEPSEEK_API_KEY del entorno del host «{{host}}». Guarda una clave a continuación para usarla en su lugar.",
           "keyStoredOnHostHelpNoName": "La clave se guarda en el servidor remoto y desde allí se envía únicamente a api.deepseek.com para consultar el saldo. Tiene prioridad sobre DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca lee DEEPSEEK_API_KEY del entorno del servidor remoto. Guarda una clave a continuación para usarla en su lugar.",
@@ -22221,6 +22242,17 @@
             "message": "Se subirá el archivo de diagnóstico de la app, ya censurado, que revisaste.",
             "detail": "ID de diagnóstico: {{id}}\nRegistros de diagnóstico: {{records}}\nTamaño: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "¿Permitir que los chats de DeepSeek Harness usen esta puerta de enlace?",
+          "chatDetail": "{{url}}\n\nModelo: {{model}} ({{api}})\n\nHasta que cambies o desactives esta puerta de enlace, DeepSeek Harness podrá enviar a esta dirección el contenido de los chats y cualquier clave de la puerta de enlace configurada o heredada del entorno. Permítelo solo si confías en el programa que escucha en esta dirección.",
+          "chatHttpWarning": "HTTP envía estos datos sin cifrar.",
+          "chatAllow": "Permitir chats",
+          "title": "¿Enviar la clave de la puerta de enlace de DeepSeek Harness una sola vez?",
+          "detail": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave por HTTP sin cifrar para comprobar si el modelo {{model}} está disponible.",
+          "detailHttps": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave una sola vez por HTTPS para comprobar si el modelo {{model}} está disponible.",
+          "send": "Enviar una vez",
+          "cancel": "Cancelar"
         }
       }
     },

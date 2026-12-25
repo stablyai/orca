@@ -1,3 +1,12 @@
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { acpGatewayChanged } from './acp-structured-session-contract'
+import { bareCommandAbsentFromSpawnPath } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
+import { resolveAcpLaunchCommandAsync } from '../launch/acp-launch-command'
+import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
@@ -127,14 +136,61 @@ export function acpChildReconcileStaleWork(
   return true
 }
 
+/** A stale DSH process cannot take another send to wake itself after a task has settled. */
+export function acpSkipSettledWake(session: AcpStructuredChild | undefined): boolean {
+  return (
+    isAcpReadySession(session) &&
+    acpGatewayChanged(session) &&
+    !session.spec.dialect.reactiveWakeups &&
+    !session.spec.dialect.wakesOnBackgroundExit
+  )
+}
+
+/** A reattach can succeed without a CLI. Check the current PATH before giving up the live child. */
+async function replacementAvailable(
+  { spec, cwd }: AcpStructuredChild,
+  launch: AcpStructuredSessionAdapterDeps['textTaskLaunch']
+): Promise<boolean> {
+  if (!launch) {
+    return false
+  }
+  const base = await launch.resolveEnvironment()
+  const env = overlayEnvironmentVariables(
+    base,
+    launch.resolveLaunchEnv?.(spec.agent),
+    process.platform
+  )
+  inheritWindowsDiscoveryPath(base, env)
+  const { command } = await resolveAcpLaunchCommandAsync(spec, env, {
+    homePath: launch.homePath,
+    dataDirectory: launch.dataDirectory
+  })
+  const path = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path
+  return !(await bareCommandAbsentFromSpawnPath(command, path, cwd))
+}
+
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; only a ready chat's kept agent answers. */
 export async function acpChildKeptLaunchOutgrown(
   session: AcpStructuredChild | undefined,
   toolsOutdated: boolean,
   owesWork: () => Promise<boolean>,
-  backgroundCompaction?: () => boolean
+  {
+    backgroundCompaction,
+    textTaskLaunch
+  }: Pick<AcpStructuredSessionAdapterDeps, 'backgroundCompaction' | 'textTaskLaunch'> = {}
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
+  if (isAcpReadySession(session) && acpGatewayChanged(session)) {
+    if (await owesWork()) {
+      return 'pending'
+    }
+    await kept?.replaySettled()
+    // An initially compatible relay reports false until its replay acknowledgement arrives.
+    if (kept?.launchOutgrown === false || kept?.launchOutgrown === 'pending') {
+      return 'pending'
+    }
+    return (await replacementAvailable(session, textTaskLaunch)) ? true : 'pending'
+  }
   // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
   // while unconfirmed background work may still be running.
   if (session && ompHasUnknownBackgroundWork(session)) {

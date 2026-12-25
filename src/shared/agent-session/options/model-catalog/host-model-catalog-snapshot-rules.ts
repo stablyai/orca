@@ -123,6 +123,7 @@ export const HOST_MODEL_CATALOG_ACCOUNT_SETTINGS = [
   'activeClaudeManagedAccountIdsByRuntime',
   'claudeManagedAccounts',
   'agentDefaultEnv',
+  'dshLocalGateway',
   'agentCmdOverrides'
 ] as const satisfies readonly (keyof GlobalSettings)[]
 

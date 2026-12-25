@@ -66,7 +66,10 @@ export function assertStructuredAgentResolutionCurrent(
 
 /** `antigravityChatAuth` picks the home a host backend launches agy in. */
 export type StructuredAgentCommandSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth'>
+  Pick<
+    GlobalSettings,
+    'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth' | 'dshLocalGateway'
+  >
 >
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>

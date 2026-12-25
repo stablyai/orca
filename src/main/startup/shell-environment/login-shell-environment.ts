@@ -19,57 +19,20 @@ import {
   bindShellProbeLifetime,
   spawnShellProbe
 } from './shell-probe-lifetime'
+import {
+  cachedEnvironment,
+  saveLoginShellCapture,
+  type LoginShellEnvironmentCapture
+} from './login-shell-environment-cache'
+export {
+  loginShellEnvironmentRevision,
+  type LoginShellEnvironmentCapture
+} from './login-shell-environment-cache'
 
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 
 const SPAWN_TIMEOUT_MS = 5000
-
-export type LoginShellEnvironmentCapture = {
-  status: 'captured' | 'fallback'
-  env: NodeJS.ProcessEnv
-  /** On a cached read that came before any result: the first capture, still running. */
-  firstRun?: Promise<LoginShellEnvironmentCapture>
-}
-
-type CachedEnvironment = {
-  /** The last good result: a process-env fallback stays only until a capture replaces it. */
-  last?: LoginShellEnvironmentCapture
-  /** 0 process env, 1 fallback-shell capture, 2 primary-shell capture; a lower rank never replaces a higher one. */
-  lastRank: 0 | 1 | 2
-  /** When the newest finished run started; an older run finishing later is ignored. */
-  attemptedAt: number
-  timeoutUntil?: number
-  running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
-}
-
-const environmentCache = new Map<string, CachedEnvironment>()
-const MAX_CACHED_ENVIRONMENTS = 8
-/** Moves whenever a cached capture is replaced or dropped. */
-let cacheRevision = 0
-
-/** Lets a reader of the cached capture tell, synchronously, that what it read is still current. */
-export function loginShellEnvironmentRevision(): number {
-  return cacheRevision
-}
-
-function cachedEnvironment(key: string): CachedEnvironment {
-  const existing = environmentCache.get(key)
-  if (existing) {
-    return existing
-  }
-  while (environmentCache.size >= MAX_CACHED_ENVIRONMENTS) {
-    const oldest = environmentCache.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    environmentCache.delete(oldest)
-    cacheRevision++
-  }
-  const entry: CachedEnvironment = { attemptedAt: -Infinity, lastRank: 0 }
-  environmentCache.set(key, entry)
-  return entry
-}
 
 function processEnvironment(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
@@ -236,7 +199,7 @@ export function captureLoginShellEnvironment(
       : createHash('sha256')
           .update(JSON.stringify(Object.entries(env).sort(([a], [b]) => a.localeCompare(b))))
           .digest('hex')
-  const entry = cachedEnvironment(`${shell}\0${fallback ?? ''}\0${envKey}`)
+  const entry = cachedEnvironment(shell, fallback, envKey)
   const run = (): Promise<LoginShellEnvironmentCapture> => {
     const generation = shellSelectionGeneration
     const changed = (): boolean => configured && generation !== shellSelectionGeneration
@@ -291,11 +254,7 @@ export function captureLoginShellEnvironment(
           ? startedAt + 60_000
           : undefined
       const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
-      if (rank >= entry.lastRank) {
-        entry.last = result
-        entry.lastRank = rank
-        cacheRevision++
-      }
+      saveLoginShellCapture(entry, result, rank)
     })
     return capture
   }

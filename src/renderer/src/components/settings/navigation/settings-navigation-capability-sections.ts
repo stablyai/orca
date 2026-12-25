@@ -37,6 +37,7 @@ export function buildCapabilitySettingsSections(
     isLinearConnected,
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
+    showDshLocalGateway = !isWebClient,
     showZcodeCliSetup = !isWebClient
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
@@ -54,6 +55,7 @@ export function buildCapabilitySettingsSections(
       searchEntries: getAgentsPaneSearchEntries({
         includeAgentAwake: !isWebClient,
         includeAgentChatChoice: !isWebClient,
+        includeDshLocalGateway: showDshLocalGateway,
         includeAgentRuntime: isLocalWindowsHost,
         includeAgentWorkspaceTrust: !isWebClient,
         includeDeleteAgentHistory: !isWebClient,

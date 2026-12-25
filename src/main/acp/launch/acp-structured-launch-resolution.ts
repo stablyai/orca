@@ -4,6 +4,7 @@ import {
 } from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
+import { dshGatewayCurrentCheck } from '../../dsh/dsh-gateway-key'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
@@ -47,7 +48,8 @@ export {
   type AcpStructuredLaunchPartDeps
 } from './acp-launch-invocation'
 import {
-  acpLaunchSettingsKey,
+  acpLaunchSettingsCheck,
+  assertAcpLaunchAllowed,
   resolveAcpLaunchUserOverrides,
   withOpenCodeBackgroundCompactionEnv,
   type AcpLaunchInvocation,
@@ -84,16 +86,13 @@ async function readAcpLaunchInvocation(
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
-  const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
-  const isSettingsCurrent =
-    deps.resolveCommandSettings && settingsKey !== null
-      ? () => acpLaunchSettingsKey(baseSpec.agent, deps.resolveCommandSettings!()) === settingsKey
-      : undefined
+  const isSettingsCurrent = acpLaunchSettingsCheck(baseSpec.agent, env, commandSettings, deps)
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  const scrubbed =
+    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth, commandSettings) ?? []
   const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
@@ -155,7 +154,11 @@ export function acpStructuredLaunchPart(
       dataDirectory: deps.dataDirectory
     })
     const { env, envToDelete, command, prefixArgs, defaultEnv, spec } = invocation
-    const { antigravityChatAuth } = invocation
+    const { antigravityChatAuth, isSettingsCurrent } = invocation
+    const isDshGatewayCurrent =
+      spec.agent === 'dsh'
+        ? dshGatewayCurrentCheck(env, basis.commandSettings, deps.inheritedEnv)
+        : undefined
     noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
@@ -164,6 +167,7 @@ export function acpStructuredLaunchPart(
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
+    assertAcpLaunchAllowed(invocation)
     const versioned = await resolveAcpVersionedSpec(
       invocation,
       basis,
@@ -252,6 +256,7 @@ export function acpStructuredLaunchPart(
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
+        ...(isDshGatewayCurrent ? { isDshGatewayCurrent } : {}),
         command,
         prefixArgs,
         ...(invocation.configuredProgram
@@ -259,9 +264,7 @@ export function acpStructuredLaunchPart(
           : {}),
         ...(defaultEnv ? { defaultEnv } : {}),
         ...(invocation.authSnapshot ? { authSnapshot: invocation.authSnapshot } : {}),
-        ...(invocation.isSettingsCurrent
-          ? { isSettingsCurrent: invocation.isSettingsCurrent }
-          : {}),
+        ...(isSettingsCurrent ? { isSettingsCurrent } : {}),
         args: [...prefixArgs, ...args],
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),

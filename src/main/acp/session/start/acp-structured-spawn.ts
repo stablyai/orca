@@ -11,7 +11,7 @@ import {
   connectAcpWithSpawnAdmission,
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
-import { acpProcessCwd, assertAcpFullAccessAllowed } from '../../launch/acp-launch-invocation'
+import { acpProcessCwd, assertAcpLaunchAllowed } from '../../launch/acp-launch-invocation'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -70,7 +70,7 @@ export async function spawnAcpStructuredConnection(input: {
   const closedBeforeSpawn = () => {
     input.closedBeforeSpawn()
     assertRestart?.()
-    assertAcpFullAccessAllowed(launch)
+    assertAcpLaunchAllowed(launch)
   }
   const { spec } = launch
   const accountHome =

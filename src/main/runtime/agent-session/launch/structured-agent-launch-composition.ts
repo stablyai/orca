@@ -99,8 +99,9 @@ export type StructuredAgentLaunchBasis = Pick<
   ownSkills(): Promise<readonly string[]>
   /** After launch, when the agent turned the linked skill roots down. */
   linkedSkillsRefused(linkedSkills: string | null): void
+  /** DSH rechecks the gateway at dispatch. Other agents share one settings snapshot. */
   commandSettings(): StructuredAgentCommandSettings
-  /** After a missing program, refresh both environment reads together; absent means no retry. */
+  /** A retry refreshes the base and agent environments, plus the overlay for DSH's live settings. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
   permissionMode?: AgentChatPermissionChoice
@@ -171,7 +172,6 @@ async function composedPart<L>(
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
-  const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !relayFront.takeProviderRelayFrontRefused(record.sessionId)
@@ -179,9 +179,11 @@ async function composedPart<L>(
     !read && relayFront.pinProviderRelayFront({ chatKey: record.sessionId, spawnToken }, front)
   const readEnvironments = () => ({
     base: once(sources.resolveBaseEnvironment),
+    launch: once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {}),
     agent: once(() => sources.resolveAgentEnvironment(definition.agent))
   })
   let environments = readEnvironments()
+  const readSettings = () => sources.resolveCommandSettings?.() ?? {}
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
@@ -192,7 +194,7 @@ async function composedPart<L>(
     ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
     launchDirectory,
     baseEnvironment: () => environments.base(),
-    launchEnv,
+    launchEnv: definition.agent === 'dsh' ? () => environments.launch() : environments.launch,
     sessionEnv: sources.resolveSessionEnv,
     environment: () => environments.agent(),
     // A read-only session gets no visuals folder, which is a place it could write.
@@ -234,15 +236,13 @@ async function composedPart<L>(
     ),
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
-    commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
-    ...(refresh
-      ? {
-          refreshAfterMissingProgram: async (askedAt) => {
-            await refresh(askedAt)
-            environments = readEnvironments()
-          }
-        }
-      : {}),
+    commandSettings: definition.agent === 'dsh' ? readSettings : once(readSettings),
+    refreshAfterMissingProgram:
+      refresh &&
+      (async (askedAt) => {
+        await refresh(askedAt)
+        environments = readEnvironments()
+      }),
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
@@ -257,7 +257,7 @@ async function composedPart<L>(
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
     inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
     cwd: await basis.launchDirectory(),
-    explicitLaunchEnv: launchEnv()
+    explicitLaunchEnv: basis.launchEnv()
   }
 }
 

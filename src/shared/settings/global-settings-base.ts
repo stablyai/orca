@@ -3,6 +3,7 @@ import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
+import type { DshLocalGateway } from './dsh-local-gateway'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -162,6 +163,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatBackgroundCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
+    /** Local DeepSeek Harness chats only. The balance credential is never part of this route. */
+    dshLocalGateway?: DshLocalGateway & { approvedChatTarget?: string }
     /** Main-owned: which settings settings.json decides and which changes it still lacks. */
     settingsFileState?: SettingsFileState
     /** Main sidebar only. Projects and Bots default on, Threads defaults off. */

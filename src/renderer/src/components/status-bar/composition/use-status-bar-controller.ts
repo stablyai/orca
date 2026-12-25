@@ -19,7 +19,7 @@ import {
   isUsageEmptyState
 } from './status-bar-provider-visibility'
 import {
-  getUsageProviderAccountsSectionId,
+  usageProviderSettingsTarget,
   usageRowSignInOpensSettings
 } from '../usage/usage-provider-settings-target'
 import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
@@ -34,6 +34,7 @@ import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usag
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { useDshGatewayStatus } from '../usage/use-dsh-gateway-status'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {
   const t = useTranslate()
@@ -57,6 +58,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const statusBarItems = useAppStoreKey('statusBarItems')
+  const gateway = useDshGatewayStatus(
+    remoteOwned ? null : settings,
+    statusBarVisible && statusBarItems.includes('deepseek')
+  )
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
@@ -99,7 +104,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       canRefresh: hostScope !== null,
       isAllRefreshing: isRefreshing,
       refreshRemote,
-      refreshLocal: refreshProviderUsage
+      refreshLocal: (provider) =>
+        provider === 'deepseek' && gateway.snapshot
+          ? gateway.refresh()
+          : refreshProviderUsage(provider)
     })
 
   if (!statusBarVisible) {
@@ -178,14 +186,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       credentialUsage('copilot', rateLimits.copilot),
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
-      credentialUsage('deepseek', rateLimits.deepseek),
+      gateway.snapshot ?? credentialUsage('deepseek', rateLimits.deepseek),
       credentialUsage('mistral-vibe', rateLimits.mistralVibe)
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: !gateway.snapshot && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters
   })
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
@@ -213,6 +221,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     await runWithFinally(
       () =>
         Promise.all([
+          gateway.refresh(),
           (refreshRemote ?? refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ]),
@@ -235,18 +244,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     if (!hostScope) {
       return
     }
-    const sectionId = provider ? getUsageProviderAccountsSectionId(provider) : null
-    // Why: a placeholder for a CLI-owned provider still leads to the host's accounts.
-    if (provider && !sectionId && !remoteOwner) {
+    const target = usageProviderSettingsTarget(provider, remoteOwned, gateway.enabled)
+    if (!target) {
       return
     }
     setUsageMenuOpen(false)
-    openSettingsTarget({
-      pane: 'accounts',
-      repoId: null,
-      hostScope,
-      ...(sectionId ? { sectionId } : {})
-    })
+    openSettingsTarget({ ...target, repoId: null, hostScope })
     openSettingsPage()
   }
   const canSignInFromUsageRow = (provider: ProviderRateLimits['provider']): boolean =>
@@ -262,6 +265,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   return {
     anyFetching,
     anyVisible,
+    usesDshGateway: gateway.enabled,
     canSignInFromUsageRow,
     detectedAgentIds,
     floatingTerminalActionLabel,

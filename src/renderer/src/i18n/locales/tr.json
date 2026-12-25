@@ -7568,6 +7568,13 @@
             "museUsageMenu": "Muse kullanımı",
             "antigravityUsageMenu": "Antigravity Kullanımı",
             "copilotUsageMenu": "Copilot kullanımı",
+            "gatewayChecking": "Kontrol ediliyor…",
+            "gatewayManual": "Ağ geçidini kontrol etmek için yenileyin ve adresi onaylayın",
+            "gatewayConnected": "Bağlandı",
+            "gatewayUnauthorized": "Ağ geçidi kimlik doğrulaması başarısız",
+            "gatewayModelMissing": "Model ağ geçidinde listelenmiyor",
+            "gatewayUnverified": "Ağ geçidinin model listesi doğrulanamadı",
+            "gatewayUnreachable": "Yerel ağ geçidine bağlanılamıyor",
             "deepseekUsageMenu": "DeepSeek bakiyesi",
             "retryReset": "Yeniden dene",
             "retryResetTooltip": "Sıfırlama tamamlanmadı. Yeniden denemek ikinci bir sıfırlama hakkı kullanmaz",
@@ -16855,6 +16862,20 @@
           }
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "Yerel ağ geçidi",
+          "gatewayHelp": "Bu bilgisayardaki yeni DeepSeek Harness sohbetleri için varsayılan modeli belirleyin. Bakiye sorguları DeepSeek API’sini kullanmaya devam eder.",
+          "gatewayUrlError": "localhost, 127.0.0.1 veya [::1] üzerinde kimlik bilgisi, sorgu parametresi veya parça içermeyen bir HTTP ya da HTTPS URL’si kullanın.",
+          "gatewayModelError": "Boşluk veya şablon ifadesi içermeyen bir model kimliği girin.",
+          "gatewaySaveFailed": "Ağ geçidi ayarları kaydedilemedi.",
+          "gatewayBaseUrl": "Temel URL",
+          "gatewayModel": "Model kimliği",
+          "gatewayProtocol": "API protokolü",
+          "gatewayKeyHelp": "Orca, anahtar gerektirmeyen ağ geçitlerini otomatik olarak kontrol eder. Anahtar gerekiyorsa ORCA_DSH_GATEWAY_API_KEY ortam değişkenini ayarlayın. Her elle yenilemede, adresi onayladıktan sonra Orca anahtarı yalnızca bir kez gönderir.",
+          "gatewayEnable": "Kaydet ve etkinleştir",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "usingEnvOnHostHelp": "Orca, DEEPSEEK_API_KEY değişkenini {{host}} ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
           "keyStoredOnHostHelpNoName": "Anahtar uzak sunucuda saklanır ve bakiye sorgulamak için bu sunucudan yalnızca api.deepseek.com adresine gönderilir. Kaydedilen anahtar DEEPSEEK_API_KEY değişkeninden önceliklidir.",
           "usingEnvOnHostHelpNoName": "Orca, DEEPSEEK_API_KEY değişkenini uzak sunucunun ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
@@ -22990,6 +23011,17 @@
             "message": "Bu işlem, incelediğiniz ve hassas bilgileri gizlenmiş uygulama tanılama dosyasını yükler.",
             "detail": "Tanılama kimliği: {{id}}\nTanılama kayıtları: {{records}}\nBoyut: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "DeepSeek Harness sohbetlerinin bu ağ geçidini kullanmasına izin verilsin mi?",
+          "chatDetail": "{{url}}\n\nModel: {{model}} ({{api}})\n\nBu ağ geçidini değiştirene veya devre dışı bırakana kadar DeepSeek Harness, sohbet içeriğini ve yapılandırılmış ya da ortamdan devralınmış ağ geçidi anahtarlarını bu adrese gönderebilir. Yalnızca bu adreste bağlantı dinleyen programa güveniyorsanız izin verin.",
+          "chatHttpWarning": "HTTP bu verileri şifrelemeden gönderir.",
+          "chatAllow": "Sohbetlere izin ver",
+          "title": "DeepSeek Harness ağ geçidi anahtarı bir defaya mahsus gönderilsin mi?",
+          "detail": "{{url}}\n\nYalnızca bu adreste yanıt veren programa güveniyorsanız devam edin. Orca, {{model}} modelinin kullanılabilir olup olmadığını kontrol etmek için anahtarı şifrelenmemiş HTTP bağlantısı üzerinden gönderecek.",
+          "detailHttps": "{{url}}\n\nYalnızca bu adreste yanıt veren programa güveniyorsanız devam edin. Orca, {{model}} modelinin kullanılabilir olup olmadığını kontrol etmek için anahtarı HTTPS üzerinden yalnızca bir kez gönderecek.",
+          "send": "Bir kez gönder",
+          "cancel": "İptal"
         }
       }
     },

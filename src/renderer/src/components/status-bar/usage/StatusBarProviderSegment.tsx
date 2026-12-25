@@ -24,7 +24,7 @@ import {
   isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { ProviderIcon } from './provider-usage-labels'
+import { DshGatewayChip, ProviderIcon } from './provider-usage-labels'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
@@ -275,6 +275,9 @@ export function ProviderSegment({
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
   const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
+  if (p?.usageMetadata?.dshGateway?.status === 'connected') {
+    return <DshGatewayChip className={chipClass} model={p.usageMetadata.dshGateway.model} />
+  }
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {

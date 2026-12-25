@@ -6449,6 +6449,13 @@
             "windowWeeks": "{{value0}}주",
             "museUsageMenu": "Muse 사용량",
             "antigravityUsageMenu": "Antigravity 사용량",
+            "gatewayChecking": "확인 중…",
+            "gatewayManual": "새로 고침하고 주소를 확인하여 게이트웨이 점검",
+            "gatewayConnected": "연결됨",
+            "gatewayUnauthorized": "게이트웨이 인증 실패",
+            "gatewayModelMissing": "게이트웨이 목록에 모델이 없습니다",
+            "gatewayUnverified": "게이트웨이 모델 목록을 확인할 수 없습니다",
+            "gatewayUnreachable": "로컬 게이트웨이에 연결할 수 없습니다",
             "deepseekUsageMenu": "DeepSeek 잔액",
             "retryReset": "다시 시도",
             "retryResetTooltip": "재설정이 완료되지 않았습니다. 다시 시도해도 재설정 횟수가 추가로 차감되지 않습니다.",
@@ -15725,6 +15732,20 @@
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "로컬 게이트웨이",
+          "gatewayHelp": "이 컴퓨터에서 새로 시작하는 DeepSeek Harness 채팅의 기본 모델을 설정합니다. 잔액 조회에는 계속 DeepSeek API를 사용합니다.",
+          "gatewayUrlError": "localhost, 127.0.0.1 또는 [::1]의 HTTP 또는 HTTPS URL을 입력하세요. 인증 정보, 쿼리, 프래그먼트는 포함할 수 없습니다.",
+          "gatewayModelError": "공백이나 템플릿 표현식이 없는 모델 ID를 입력하세요.",
+          "gatewaySaveFailed": "게이트웨이 설정을 저장하지 못했습니다.",
+          "gatewayBaseUrl": "기본 URL",
+          "gatewayModel": "모델 ID",
+          "gatewayProtocol": "API 프로토콜",
+          "gatewayKeyHelp": "키가 필요 없는 게이트웨이는 Orca가 자동으로 확인합니다. 키가 필요하면 ORCA_DSH_GATEWAY_API_KEY 환경 변수를 설정하세요. 수동으로 새로 고치고 주소를 확인할 때마다 Orca가 키를 한 번만 전송합니다.",
+          "gatewayEnable": "저장 및 활성화",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "usingEnvOnHostHelp": "Orca는 {{host}}의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
           "keyStoredOnHostHelpNoName": "키는 원격 서버에 저장되며, 잔액을 확인할 때 해당 서버에서 api.deepseek.com으로만 전송됩니다. 저장된 키는 DEEPSEEK_API_KEY보다 우선합니다.",
           "usingEnvOnHostHelpNoName": "Orca는 원격 서버의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
@@ -21872,6 +21893,17 @@
             "message": "검토한 마스킹 처리된 앱 진단 파일을 업로드합니다.",
             "detail": "진단 ID: {{id}}\n진단 기록: {{records}}\n크기: {{sizeKb}}KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "DeepSeek Harness 채팅에서 이 게이트웨이를 사용하도록 허용할까요?",
+          "chatDetail": "{{url}}\n\n모델: {{model}} ({{api}})\n\n이 게이트웨이를 변경하거나 비활성화할 때까지 DeepSeek Harness는 채팅 내용과 직접 설정했거나 환경에서 상속한 게이트웨이 키를 이 주소로 전송할 수 있습니다. 이 주소에서 연결을 수신하는 프로그램을 신뢰하는 경우에만 허용하세요.",
+          "chatHttpWarning": "HTTP는 이 데이터를 암호화하지 않고 전송합니다.",
+          "chatAllow": "채팅 허용",
+          "title": "DeepSeek Harness 게이트웨이 키를 이번 한 번만 전송할까요?",
+          "detail": "{{url}}\n\n이 주소에서 응답하는 프로그램을 신뢰하는 경우에만 계속하세요. Orca는 {{model}} 모델을 사용할 수 있는지 확인하기 위해 암호화되지 않은 HTTP로 키를 전송합니다.",
+          "detailHttps": "{{url}}\n\n이 주소에서 응답하는 프로그램을 신뢰하는 경우에만 계속하세요. Orca는 {{model}} 모델을 사용할 수 있는지 확인하기 위해 HTTPS로 키를 한 번만 전송합니다.",
+          "send": "한 번만 전송",
+          "cancel": "취소"
         }
       }
     },

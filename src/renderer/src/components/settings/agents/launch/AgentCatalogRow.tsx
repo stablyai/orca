@@ -73,6 +73,7 @@ export type AgentCatalogRowProps = {
   reserveOpensAsSlot?: boolean
   /** The downloaded chat program's install and sign-in, shown in the row's details. */
   chatRuntime?: React.ReactNode
+  localGateway?: (expanded: boolean) => React.ReactNode
   /** Update for the user's own CLI, shown while a newer release is out. */
   cliUpdate?: React.ReactNode
   launchChoiceEditor?: (permissionControlRef: React.Ref<HTMLDivElement>) => React.ReactNode
@@ -109,6 +110,7 @@ export function AgentCatalogRow({
   opensAs,
   reserveOpensAsSlot = false,
   chatRuntime,
+  localGateway,
   cliUpdate,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
@@ -118,7 +120,7 @@ export function AgentCatalogRow({
   const envSummary = (environmentNames ?? Object.keys(envOverride)).join(' ')
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
-  const panelId = useId()
+  const id = useId()
   const chatCommand =
     opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
@@ -180,7 +182,7 @@ export function AgentCatalogRow({
               type="button"
               onClick={toggleOpen}
               aria-expanded={cmdOpen}
-              aria-controls={panelId}
+              aria-controls={id}
               className={cn(
                 'shrink-0 rounded-sm text-sm leading-none font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 !isEnabled && 'opacity-45'
@@ -302,29 +304,30 @@ export function AgentCatalogRow({
           </DropdownMenu>
           <AgentRowDetailsToggle
             open={cmdOpen}
-            panelId={panelId}
+            panelId={id}
             agentLabel={label}
             onToggle={toggleOpen}
           />
         </div>
       </div>
-      {cmdOpen && (
-        <div id={panelId} ref={panelRef} className="mt-3 space-y-3 @sm/agent-row:pl-10">
-          {chatRuntime}
-          {!launchChoiceEditor && permissionChoice && (
+      {(cmdOpen || localGateway) && (
+        <div id={id} ref={panelRef} className="mt-3 space-y-3 @sm/agent-row:pl-10 empty:hidden">
+          {cmdOpen && chatRuntime}
+          {cmdOpen && !launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>
               <AgentPermissionMenu agentId={agentId} label={label} permission={permissionChoice} />
             </div>
           )}
-          {permission && (
+          {cmdOpen && permission && (
             <AgentRowPermissionControl
               label={label}
               permission={permission}
               controlRef={permissionRef}
             />
           )}
-          {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
+          {cmdOpen && !isDetected && launchChoiceEditor?.(permissionRef)}
+          {localGateway?.(cmdOpen)}
+          {cmdOpen && !isDetected && (
             <div>
               {commandInput}
               <p className="mt-2 text-2xs text-muted-foreground">
@@ -336,7 +339,7 @@ export function AgentCatalogRow({
               </p>
             </div>
           )}
-          {isDetected && (
+          {cmdOpen && isDetected && (
             <div>
               {commandInput}
               <div className="mt-2">

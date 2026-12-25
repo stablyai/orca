@@ -6521,6 +6521,13 @@
             "addAnotherAccount": "添加其他账户…",
             "museUsageMenu": "Muse 使用情况",
             "antigravityUsageMenu": "Antigravity 用量",
+            "gatewayChecking": "检查中…",
+            "gatewayManual": "手动刷新并确认地址以检查网关",
+            "gatewayConnected": "已连接",
+            "gatewayUnauthorized": "网关认证失败",
+            "gatewayModelMissing": "网关未列出该模型",
+            "gatewayUnverified": "无法验证网关模型列表",
+            "gatewayUnreachable": "无法连接到本地网关",
             "deepseekUsageMenu": "DeepSeek 余额",
             "copilotUsageMenu": "Copilot 用量",
             "retryReset": "重试",
@@ -15792,6 +15799,20 @@
           "terminalWarning_one": "此项目中已打开的 {{count}} 个终端将被关闭。"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "本地网关",
+          "gatewayHelp": "为本机新建的 DeepSeek Harness 聊天设置默认模型。余额仍通过 DeepSeek 官方 API 查询。",
+          "gatewayUrlError": "请输入 localhost、127.0.0.1 或 [::1] 的 HTTP 或 HTTPS 地址，不能包含凭据、查询参数或片段。",
+          "gatewayModelError": "请输入模型 ID，不能包含空格或模板表达式。",
+          "gatewaySaveFailed": "无法保存网关设置。",
+          "gatewayBaseUrl": "网关地址",
+          "gatewayModel": "模型 ID",
+          "gatewayProtocol": "API 协议",
+          "gatewayKeyHelp": "无密钥网关会自动检测。如需密钥，请设置环境变量 ORCA_DSH_GATEWAY_API_KEY。手动刷新状态并确认地址后，Orca 只发送一次密钥。",
+          "gatewayEnable": "保存并启用",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "subtitle": "在状态栏和手机上查看你的 DeepSeek API 预付余额",
           "consoleLink": "获取 API 密钥",
           "detailsUnavailable": "DeepSeek API 密钥详情仅可在运行 Orca 的电脑上读取",
@@ -21974,6 +21995,17 @@
             "message": "这将上传你已查看过的、经过脱敏处理的应用诊断文件",
             "detail": "诊断 ID：{{id}}\n诊断记录：{{records}}\n大小：{{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "允许 DeepSeek Harness 聊天使用此网关吗？",
+          "chatDetail": "{{url}}\n\n模型：{{model}}（{{api}}）\n\n在你更改或停用此网关之前，DeepSeek Harness 可以向此地址发送聊天内容和已配置或从环境继承的网关密钥。请仅在信任监听此地址的程序时允许。",
+          "chatHttpWarning": "HTTP 会以未加密的方式发送这些数据。",
+          "chatAllow": "允许聊天",
+          "title": "要发送一次 DeepSeek Harness 网关密钥吗？",
+          "detail": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过未加密的 HTTP 发送密钥，检查模型 {{model}} 是否可用。",
+          "detailHttps": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过 HTTPS 发送一次密钥，检查模型 {{model}} 是否可用。",
+          "send": "仅发送一次",
+          "cancel": "取消"
         }
       }
     },

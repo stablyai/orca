@@ -7,7 +7,10 @@ import {
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
-import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import {
+  acpGatewayChanged,
+  type AcpStructuredSession
+} from '../session/acp-structured-session-contract'
 
 /** Only for a send refused before its prompt was written. */
 export function rejectedAcpDispatch(
@@ -38,6 +41,9 @@ export async function admitAcpDispatch(
   }
   try {
     await admitStructuredAgentSessionInput(admit, () => {
+      if (acpGatewayChanged(session)) {
+        throw new StructuredAgentSessionInputNotAdmitted(undefined, 'tools')
+      }
       if (!session.turns.running) {
         session.lane.agentTurn.retireLostSession()
       }

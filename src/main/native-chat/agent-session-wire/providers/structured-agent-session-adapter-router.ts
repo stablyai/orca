@@ -161,6 +161,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
   liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)
   promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
+  skipSettledWake = (id: string) => this.live(id)?.skipSettledWake?.(id) ?? false
   keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
@@ -352,8 +353,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   private liveOwnerOrNull(sessionId: string): Adapter | null {
-    const route = this.routes.get(sessionId)
-    return route?.state === 'live' ? route.registration.adapter : null
+    return this.capabilityOwner(sessionId)?.adapter ?? null
   }
 
   private requireAgent(

@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron'
+import { checkDshGateway, type DshGatewayStore } from '../dsh/check-dsh-gateway'
+import { confirmDshGatewayCheck } from './dsh-gateway-confirmation'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   HeldTargetUsageLogins,
@@ -10,7 +12,6 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -34,7 +35,7 @@ export async function refreshDesktopUsage(
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
   codexAccounts: CodexAccountService,
-  getSettings: () => GlobalSettings,
+  store: DshGatewayStore,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
@@ -78,6 +79,17 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
   ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
+  ipc.handle('rateLimits:checkDshGateway', (event, manualConfigKey?: string) =>
+    checkDshGateway(
+      store,
+      manualConfigKey
+        ? {
+            configKey: manualConfigKey,
+            confirm: (gateway, signal) => confirmDshGatewayCheck(event.sender, gateway, signal)
+          }
+        : undefined
+    )
+  )
   ipc.handle('rateLimits:refreshAntigravity', () =>
     rateLimits.refreshAntigravity({ allowDisabled: false })
   )
@@ -95,7 +107,7 @@ export function registerRateLimitHandlers(
         target,
         providers,
         () => {
-          const settings = getSettings()
+          const settings = store.getSettings()
           return {
             claude: getSelectedClaudeAccountIdForTarget(settings, target),
             codex: getSelectedCodexAccountIdForTarget(settings, target)

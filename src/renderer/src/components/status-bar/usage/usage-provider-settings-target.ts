@@ -1,3 +1,4 @@
+import { DSH_LOCAL_GATEWAY_SECTION_ID } from '@/components/settings/agents/agent-settings-navigation'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -34,6 +35,22 @@ export function getUsageProviderAccountsSectionId(
     case 'mistral-vibe':
       return 'accounts-mistral-vibe'
   }
+}
+
+export function usageProviderSettingsTarget(
+  provider: ProviderRateLimits['provider'] | null,
+  remoteOwned: boolean,
+  usesDshGateway: boolean
+) {
+  if (provider === 'deepseek' && usesDshGateway) {
+    return { pane: 'agents', sectionId: DSH_LOCAL_GATEWAY_SECTION_ID } as const
+  }
+  const sectionId = provider ? getUsageProviderAccountsSectionId(provider) : null
+  // A placeholder for a CLI-owned provider still leads to the host's accounts.
+  if (provider && !sectionId && !remoteOwned) {
+    return null
+  }
+  return { pane: 'accounts', ...(sectionId ? { sectionId } : {}) } as const
 }
 
 /** Whether a signed-out usage row is a Sign in shortcut to Settings instead of the provider's menu. */

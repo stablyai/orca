@@ -4,6 +4,8 @@ import {
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
+import type { DshLocalGateway } from '#shared/settings/dsh-local-gateway'
+import { prepareDshGatewayEdit } from '../../persistence/applying-settings/dsh-gateway-consent'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -34,6 +36,7 @@ import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/d
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
+  confirmDshGateway?: (gateway: DshLocalGateway) => Promise<boolean>
   confirmDisablePasswordReauth?: () => Promise<boolean>
   onThemeChanged?: (theme: GlobalSettings['theme']) => void
   applySideEffects?: (args: {
@@ -60,6 +63,13 @@ export async function handleSettingsSet(
   hookResult?: AgentHookEditResult
 }> {
   const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
+  if ('dshLocalGateway' in sanitizedArgs) {
+    sanitizedArgs.dshLocalGateway = await prepareDshGatewayEdit(
+      sanitizedArgs.dshLocalGateway,
+      store.getSettings().dshLocalGateway,
+      hostEffects?.confirmDshGateway
+    )
+  }
   // Generic settings writers cannot change the server preference owned by Advanced controls.
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
@@ -210,6 +220,7 @@ export async function handleSettingsSet(
     }
   } else if (
     hooks ||
+    'dshLocalGateway' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {

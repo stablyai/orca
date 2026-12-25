@@ -7211,6 +7211,13 @@
             "resetHourSuffix": "h",
             "resetDaySuffix": "j",
             "copilotUsageMenu": "Utilisation de Copilot",
+            "gatewayChecking": "Vérification…",
+            "gatewayManual": "Actualisez et confirmez l’adresse pour vérifier la passerelle",
+            "gatewayConnected": "Connecté",
+            "gatewayUnauthorized": "Échec de l’authentification de la passerelle",
+            "gatewayModelMissing": "Modèle absent de la liste de la passerelle",
+            "gatewayUnverified": "Impossible de vérifier la liste des modèles de la passerelle",
+            "gatewayUnreachable": "Impossible de se connecter à la passerelle locale",
             "deepseekUsageMenu": "Solde DeepSeek",
             "retryReset": "Réessayer",
             "retryResetTooltip": "La réinitialisation n’a pas abouti. Réessayer ne consommera pas de deuxième réinitialisation.",
@@ -16622,6 +16629,20 @@
           "samePublisher": "Autres éléments répertoriés sous {{value0}}"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "Passerelle locale",
+          "gatewayHelp": "Définissez le modèle par défaut des nouvelles discussions DeepSeek Harness sur cet ordinateur. Le solde est toujours consulté via l’API DeepSeek.",
+          "gatewayUrlError": "Utilisez une URL HTTP ou HTTPS sur localhost, 127.0.0.1 ou [::1] sans identifiants, paramètres de requête ni fragment.",
+          "gatewayModelError": "Saisissez un identifiant de modèle sans espaces ni expressions de gabarit.",
+          "gatewaySaveFailed": "Impossible d’enregistrer les paramètres de la passerelle.",
+          "gatewayBaseUrl": "URL de base",
+          "gatewayModel": "Identifiant du modèle",
+          "gatewayProtocol": "Protocole de l’API",
+          "gatewayKeyHelp": "Orca vérifie automatiquement les passerelles sans clé. Si une clé est requise, définissez la variable d’environnement ORCA_DSH_GATEWAY_API_KEY. À chaque actualisation manuelle, Orca envoie la clé une seule fois après confirmation de l’adresse.",
+          "gatewayEnable": "Enregistrer et activer",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place.",
           "keyStoredOnHostHelpNoName": "La clé est enregistrée sur le serveur distant. Pour vérifier le solde, elle est envoyée depuis ce serveur uniquement à api.deepseek.com. Elle a priorité sur DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca lit DEEPSEEK_API_KEY dans l’environnement du serveur distant. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
@@ -22877,6 +22898,17 @@
             "message": "Le fichier de diagnostic de l'app expurgé que vous avez vérifié sera envoyé.",
             "detail": "ID de diagnostic : {{id}}\nEnregistrements de diagnostic : {{records}}\nTaille : {{sizeKb}} Ko"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "Autoriser les discussions DeepSeek Harness à utiliser cette passerelle ?",
+          "chatDetail": "{{url}}\n\nModèle : {{model}} ({{api}})\n\nTant que vous ne modifiez pas cette passerelle ou ne la désactivez pas, DeepSeek Harness peut envoyer à cette adresse le contenu des discussions et toute clé de passerelle configurée ou héritée de l’environnement. N’accordez cette autorisation que si vous faites confiance au programme à l’écoute à cette adresse.",
+          "chatHttpWarning": "HTTP transmet ces données sans les chiffrer.",
+          "chatAllow": "Autoriser les discussions",
+          "title": "Envoyer la clé de la passerelle DeepSeek Harness une seule fois ?",
+          "detail": "{{url}}\n\nContinuez uniquement si vous faites confiance au programme qui répond à cette adresse. Orca enverra la clé via une connexion HTTP non chiffrée pour vérifier si le modèle {{model}} est disponible.",
+          "detailHttps": "{{url}}\n\nContinuez uniquement si vous faites confiance au programme qui répond à cette adresse. Orca enverra la clé une seule fois via HTTPS pour vérifier si le modèle {{model}} est disponible.",
+          "send": "Envoyer une fois",
+          "cancel": "Annuler"
         }
       }
     },

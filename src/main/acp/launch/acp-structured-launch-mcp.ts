@@ -4,6 +4,7 @@ import type { McpServer } from '../generated/acp-protocol.generated'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
+import { dshGatewayRelayKey } from '../../dsh/dsh-gateway-key'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
@@ -67,7 +68,7 @@ export async function loadAcpLaunchMcpInputs(
   }
 }
 
-export function resolveAcpLaunchMcpServers(
+export async function resolveAcpLaunchMcpServers(
   spec: AcpLaunchSpec,
   dataDirectory: string,
   mcp: AcpLaunchMcpInputs,
@@ -78,13 +79,18 @@ export function resolveAcpLaunchMcpServers(
     inherited: NodeJS.ProcessEnv
   }
 ) {
-  return acpLaunchServers(mcp.tools, mcp.ownServers, mcp.toolsOff, mcp.ownRead, {
+  const servers = await acpLaunchServers(mcp.tools, mcp.ownServers, mcp.toolsOff, mcp.ownRead, {
     agent: spec.agent,
     dataDirectory,
     absoluteCommandsIn: spec.absoluteMcpCommands
       ? { env: childEnvironmentView(env.env, env.inherited, env.envToDelete), cwd: env.cwd }
       : undefined
   })
+  if (spec.agent === 'dsh' && env.env.ORCA_DSH_GATEWAY) {
+    // Disabled and unconfigured chats both use the stock route, including pre-gateway relays.
+    servers.toolsKey = await dshGatewayRelayKey(env.env, servers.toolsKey)
+  }
+  return servers
 }
 
 export function withDirectBridgedMcpEnv(

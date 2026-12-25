@@ -4836,6 +4836,17 @@
             "message": "Isso envia o arquivo de diagnóstico do app com dados ocultados que você revisou.",
             "detail": "ID de diagnóstico: {{id}}\nRegistros de diagnóstico: {{records}}\nTamanho: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "Permitir que os chats do DeepSeek Harness usem este gateway?",
+          "chatDetail": "{{url}}\n\nModelo: {{model}} ({{api}})\n\nAté você alterar ou desativar este gateway, o DeepSeek Harness poderá enviar para este endereço o conteúdo dos chats e qualquer chave de gateway configurada ou herdada do ambiente. Só permita se confiar no programa que recebe conexões neste endereço.",
+          "chatHttpWarning": "O HTTP envia esses dados sem criptografia.",
+          "chatAllow": "Permitir chats",
+          "title": "Enviar a chave do gateway do DeepSeek Harness uma única vez?",
+          "detail": "{{url}}\n\nContinue apenas se você confia no programa que responde neste endereço. O Orca enviará a chave por HTTP sem criptografia para verificar se o modelo {{model}} está disponível.",
+          "detailHttps": "{{url}}\n\nContinue apenas se você confia no programa que responde neste endereço. O Orca enviará a chave uma única vez por HTTPS para verificar se o modelo {{model}} está disponível.",
+          "send": "Enviar uma vez",
+          "cancel": "Cancelar"
         }
       }
     },
@@ -6417,6 +6428,13 @@
             "museUsageMenu": "Uso do Muse",
             "antigravityUsageMenu": "Uso do Antigravity",
             "copilotUsageMenu": "Uso do Copilot",
+            "gatewayChecking": "Verificando…",
+            "gatewayManual": "Atualize e confirme o endereço para verificar o gateway",
+            "gatewayConnected": "Conectado",
+            "gatewayUnauthorized": "Falha na autenticação do gateway",
+            "gatewayModelMissing": "O modelo não consta na lista do gateway",
+            "gatewayUnverified": "Não foi possível verificar a lista de modelos do gateway",
+            "gatewayUnreachable": "Não foi possível conectar ao gateway local",
             "deepseekUsageMenu": "Saldo do DeepSeek",
             "retryReset": "Tentar novamente",
             "retryResetTooltip": "A redefinição não foi concluída. Tentar novamente não vai consumir uma segunda redefinição",
@@ -13311,6 +13329,20 @@
           "unknownHost": "Host desconhecido"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "Gateway local",
+          "gatewayHelp": "Defina o modelo padrão para novas conversas do DeepSeek Harness neste computador. A consulta de saldo continua usando a API do DeepSeek.",
+          "gatewayUrlError": "Use uma URL HTTP ou HTTPS em localhost, 127.0.0.1 ou [::1] sem credenciais, parâmetros de consulta ou fragmentos.",
+          "gatewayModelError": "Insira um ID de modelo sem espaços nem expressões de modelo.",
+          "gatewaySaveFailed": "Não foi possível salvar as configurações do gateway.",
+          "gatewayBaseUrl": "URL base",
+          "gatewayModel": "ID do modelo",
+          "gatewayProtocol": "Protocolo da API",
+          "gatewayKeyHelp": "O Orca verifica automaticamente os gateways sem chave. Se for preciso usar uma chave, defina a variável de ambiente ORCA_DSH_GATEWAY_API_KEY. A cada atualização manual, o Orca envia a chave uma única vez após a confirmação do endereço.",
+          "gatewayEnable": "Salvar e ativar",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "usingEnvOnHostHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente do host “{{host}}”. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
           "keyStoredOnHostHelpNoName": "A chave fica armazenada no servidor remoto. Para consultar o saldo, esse servidor só envia a chave para api.deepseek.com. A chave salva tem prioridade sobre DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "O Orca lê DEEPSEEK_API_KEY do ambiente do servidor remoto. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",

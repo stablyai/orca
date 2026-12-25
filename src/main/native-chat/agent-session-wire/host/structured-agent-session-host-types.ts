@@ -172,6 +172,8 @@ export type StructuredAgentSessionHostSession = {
   lastPlanWrite?: JournalWriterCommit['planWrite']
   lastProviderTurnCommit?: IdleRefresh.StructuredAgentSessionTurnCommit
   lastEndedChild?: StructuredAgentSessionEndedChild
+  /** A successor owes the follow-up for background work that ended after its predecessor's turn. */
+  pendingChildWake?: { carriedBy?: string }
   replayProgress?: ReplayProgress
   /** A pick made during startup wins even if the user picks the launch value again. */
   permissionPickedAtFence?: number
@@ -384,6 +386,7 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
+  childWake?: Pick<StructuredAgentSessionHostSession, 'pendingChildWake'>
   admitFreshInput?: inputAdmission.StructuredAgentSessionAdmitHostInput
   continueInput?: inputAdmission.StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>

@@ -58,6 +58,7 @@ type AgentLaunchSettings = Partial<
     GlobalSettings,
     | 'agentCmdOverrides'
     | 'agentDefaultEnv'
+    | 'dshLocalGateway'
     | 'agentDefaultArgs'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
@@ -79,12 +80,18 @@ function launchKeys(settings: AgentLaunchSettings): Map<string, string> {
   for (const agent of new Set([
     ...commands.keys(),
     ...envs.keys(),
+    ...(settings.dshLocalGateway?.enabled ? ['dsh'] : []),
     ...Object.keys(settings.agentDefaultArgs ?? {})
   ])) {
     const env = Object.entries(envs.get(agent) ?? {}).sort(([a], [b]) => a.localeCompare(b, 'en'))
     keys.set(
       agent,
-      JSON.stringify([commands.get(agent) ?? null, env, settings.agentDefaultArgs?.[agent]])
+      JSON.stringify([
+        commands.get(agent) ?? null,
+        env,
+        settings.agentDefaultArgs?.[agent],
+        agent === 'dsh' && settings.dshLocalGateway?.enabled ? settings.dshLocalGateway : null
+      ])
     )
   }
   return keys

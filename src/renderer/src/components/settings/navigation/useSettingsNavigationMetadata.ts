@@ -124,6 +124,7 @@ export function useSettingsNavigationMetadata(
   )
   // Why: navigation is shared with the palette, which has no host picker.
   const runtimeTarget = defaultScopeHost(settings)
+  const showDshLocalGateway = !isWebClient && (pickedHost ?? runtimeTarget).kind === 'local'
   const promptCacheTimerEnabled = settings?.promptCacheTimerEnabled === true
   const showZcodeCliSetup = useAppStoreKey('runtimeEnvironments', (fieldValue) =>
     isZcodeCliSetupVisible({
@@ -226,6 +227,7 @@ export function useSettingsNavigationMetadata(
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              showDshLocalGateway,
               showLocalNotifications,
               showLocalBrowserSettings,
               showUpdateDelay,
@@ -270,6 +272,7 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showDshLocalGateway,
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,

@@ -57,7 +57,7 @@ export function StatusBarUsageMenuPanel({
       onUsageDetails={handleUsageDetails}
       renderRow={(p, rowNode, renderRowWithAction) => {
         // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
-        if (isOwnerNotSetUpPlaceholder(p)) {
+        if (isOwnerNotSetUpPlaceholder(p) || p.usageMetadata?.dshGateway) {
           return null
         }
         // Claude/Codex detail panels also expose account switching and runtime controls.

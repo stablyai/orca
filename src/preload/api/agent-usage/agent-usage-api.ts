@@ -1,3 +1,4 @@
+import type { DshGatewayCheck } from '../../../shared/settings/dsh-local-gateway'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {
@@ -94,6 +95,7 @@ export type RateLimitsApi = {
   refreshOpenCodeGo: () => Promise<RateLimitState>
   refreshZcode: () => Promise<RateLimitState>
   refreshDeepSeek: () => Promise<RateLimitState>
+  checkDshGateway?: (manualConfigKey?: string) => Promise<DshGatewayCheck | null>
   refreshAntigravity: () => Promise<RateLimitState>
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (

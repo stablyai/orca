@@ -7,6 +7,12 @@ import type {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import {
+  DSH_GATEWAY_KEY_ENV,
+  dshGatewayInheritsShellKey,
+  readDshGatewayKey
+} from '#shared/settings/dsh-local-gateway'
+import { currentDshGatewayKey } from '../../dsh/dsh-gateway-key'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
 import {
@@ -46,6 +52,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     defaultEnv?: Readonly<Record<string, string>>
     authSnapshot?: Promise<string>
     isSettingsCurrent?: () => boolean
+    isDshGatewayCurrent?: () => boolean
     fullAccess: boolean
     /** False for read-only/tool-free launches that must not inherit host user overrides. */
     allowUserOverrides?: boolean
@@ -61,7 +68,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     hostMcpConfigAbsent?: true
     /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
     appBoundGrants?: true
-    /** `mcpServerSetKey` of the servers Orca delivered, not the agent's own (its config's). */
+    /** Orca-delivered MCP server identity, plus the gateway identity for DSH relays. */
     toolsKey?: string
     /** The saved model the launch line carries. */
     launchModel?: string
@@ -107,7 +114,14 @@ export type AcpStructuredLaunchPartDeps = {
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
-  Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>
+  Partial<
+    Pick<
+      GlobalSettings,
+      | 'antigravityChatAuth'
+      | 'nativeChatInheritShellEnvironment'
+      | 'nativeChatShellEnvironmentVariables'
+    >
+  >
 
 export type AcpLaunchInvocationDeps = {
   operation?: StructuredAgentResolutionOperation
@@ -141,12 +155,41 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function acpLaunchSettingsKey(agent: string, settings?: AcpLaunchSettings): string {
-  const cmd = settings?.agentCmdOverrides?.[agent]?.trim() ?? ''
-  const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
-    a.localeCompare(b)
-  )
-  return JSON.stringify([cmd, env])
+function acpLaunchSettingsKey(agent: string, settings: AcpLaunchSettings): string {
+  // The DSH command override launches the terminal UI only.
+  const cmd = agent === 'dsh' ? '' : (settings.agentCmdOverrides?.[agent]?.trim() ?? '')
+  const agentEnv = settings.agentDefaultEnv?.[agent] ?? {}
+  const env = Object.entries(agentEnv).sort(([a], [b]) => a.localeCompare(b))
+  const gateway = agent === 'dsh' ? settings.dshLocalGateway : undefined
+  const inheritsKey =
+    gateway?.enabled &&
+    readEnvironmentVariable(agentEnv, DSH_GATEWAY_KEY_ENV) === undefined &&
+    dshGatewayInheritsShellKey(settings, process.platform)
+  return JSON.stringify([cmd, env, gateway, inheritsKey])
+}
+
+export function acpLaunchSettingsCheck(
+  agent: string,
+  env: Readonly<Record<string, string>>,
+  settings: AcpLaunchSettings | undefined,
+  {
+    resolveCommandSettings: read,
+    inheritedEnv = process.env
+  }: Pick<AcpLaunchInvocationDeps, 'resolveCommandSettings' | 'inheritedEnv'>
+): (() => boolean) | undefined {
+  if (!settings || !read) {
+    return undefined
+  }
+  const settingsKey = acpLaunchSettingsKey(agent, settings)
+  const useGateway = agent === 'dsh' && settings.dshLocalGateway?.enabled
+  const preparedKey = useGateway ? readDshGatewayKey(env, inheritedEnv) : undefined
+  return () => {
+    const latest = read()
+    return (
+      acpLaunchSettingsKey(agent, latest) === settingsKey &&
+      (!useGateway || currentDshGatewayKey(latest, inheritedEnv) === preparedKey)
+    )
+  }
 }
 
 /** Publishes an ACP auth observation only when the launch's command/env settings are still current. */
@@ -217,10 +260,15 @@ export async function resolveAcpLaunchUserOverrides(
   return { userArgs, kept, fullAccess, allowUserOverrides }
 }
 
-/** The team's rule can arrive while a launch waits, after its arguments already grant full access. */
-export function assertAcpFullAccessAllowed(launch: { fullAccess: boolean }): void {
+/** Recheck permissions and the prepared DSH route at the last synchronous spawn boundary. */
+export function assertAcpLaunchAllowed(
+  launch: Pick<AcpLaunchInvocation, 'spec' | 'isSettingsCurrent'> & { fullAccess?: boolean }
+): void {
   if (launch.fullAccess && isAgentFullAccessBlocked()) {
     throw new Error('Your team turned off Full access. Send your message again to continue.')
+  }
+  if (launch.spec.agent === 'dsh' && launch.isSettingsCurrent?.() === false) {
+    throw new Error('DeepSeek Harness settings changed before launch. Please try again.')
   }
 }
 

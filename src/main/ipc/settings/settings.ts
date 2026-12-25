@@ -101,6 +101,14 @@ export function registerSettingsHandlers(
       args,
       pendingRailSaves,
       {
+        confirmDshGateway: async (gateway) => {
+          const { confirmDshGatewayChat } = await import('../dsh-gateway-confirmation')
+          return (
+            !event.sender.isDestroyed() &&
+            event.senderFrame === event.sender.mainFrame &&
+            confirmDshGatewayChat(event.sender, gateway)
+          )
+        },
         confirmDisablePasswordReauth: async () =>
           (
             await import('../../browser-passwords/browser-password-reauth')

@@ -29,7 +29,7 @@ import { acpListingSessionDiscard } from './acp-listing-session-discard'
 import { supportsAcpStructuredLocation } from '../session/acp-structured-location-support'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { acpChatHomeNow } from '../launch/acp-launch-home-before-first-turn'
-import { acpProcessCwd, type AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
+import * as launchPolicy from '../launch/acp-launch-invocation'
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
 import {
   awaitAcpDiscovery,
@@ -38,7 +38,7 @@ import {
   type AcpDiscoveryConnection
 } from './acp-session-discovery'
 
-export type AcpAtRestCommandDeps = AcpLaunchInvocationDeps & {
+export type AcpAtRestCommandDeps = launchPolicy.AcpLaunchInvocationDeps & {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   probeVersion?: AgentCliVersionReader
   connect?: (
@@ -138,10 +138,10 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             )
             check()
             // The account picks the spec: agy on a home Orca owns needs that home's own args.
-            const launchSpec = invocation.spec
+            const { spec: launchSpec, antigravityChatAuth: auth } = invocation
             const launch = {
               ...invocation,
-              cwd: await acpProcessCwd({ spec: launchSpec, cwd, env: invocation.env }),
+              cwd: await launchPolicy.acpProcessCwd({ ...invocation, cwd }),
               env: { ...invocation.env },
               envToDelete: [
                 ...invocation.envToDelete,
@@ -190,7 +190,6 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             check()
             // Like a model listing: no scan while the sign-in method changes, and the files a
             // start writes for the method saved now.
-            const auth = invocation.antigravityChatAuth
             gate = await enterAcpListingAccount(launch, signal, check, accountHome)
             const gated = gate.signal
             discardSessions = acpListingSessionDiscard(
@@ -216,6 +215,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               gated.throwIfAborted()
               check()
             }
+            launchPolicy.assertAcpLaunchAllowed(invocation)
             const connection = gate.retain(
               (deps.connect ?? createAcpAgentConnection)(
                 {

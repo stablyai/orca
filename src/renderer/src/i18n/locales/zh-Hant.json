@@ -7667,6 +7667,13 @@
             "claudeConfirmActiveReset": "這將為目前使用中的帳戶使用 1 次{{kind}}，並{{effect}}。",
             "claudeConfirmActiveResetCount": "這將為目前使用中的帳戶使用 {{count}} 次{{kind}}中的 1 次，並{{effect}}。",
             "staleCodexSessions_one": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
+            "gatewayChecking": "檢查中…",
+            "gatewayManual": "手動重新整理並確認位址以檢查閘道",
+            "gatewayConnected": "已連線",
+            "gatewayUnauthorized": "閘道驗證失敗",
+            "gatewayModelMissing": "閘道未列出此模型",
+            "gatewayUnverified": "無法驗證閘道的模型清單",
+            "gatewayUnreachable": "無法連線至本機閘道",
             "deepseekUsageMenu": "DeepSeek 餘額",
             "copilotUsageMenu": "Copilot 用量",
             "resetMinuteSuffix": "分",
@@ -16942,6 +16949,20 @@
           "samePublisher": "更多列為 {{value0}} 的外掛"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "本機閘道",
+          "gatewayHelp": "設定這台電腦上新建的 DeepSeek Harness 聊天所使用的預設模型。餘額仍透過 DeepSeek 官方 API 查詢。",
+          "gatewayUrlError": "請輸入 localhost、127.0.0.1 或 [::1] 的 HTTP 或 HTTPS 網址，不得包含憑證、查詢參數或片段。",
+          "gatewayModelError": "請輸入模型 ID，不得包含空格或範本運算式。",
+          "gatewaySaveFailed": "無法儲存閘道設定。",
+          "gatewayBaseUrl": "閘道網址",
+          "gatewayModel": "模型 ID",
+          "gatewayProtocol": "API 通訊協定",
+          "gatewayKeyHelp": "無需金鑰的閘道會自動檢查。如需金鑰，請設定環境變數 ORCA_DSH_GATEWAY_API_KEY。手動重新整理狀態並確認位址後，Orca 只會傳送一次金鑰。",
+          "gatewayEnable": "儲存並啟用",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "usingEnvOnHostHelp": "Orca 會讀取 {{host}} 環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
           "keyStoredOnHostHelpNoName": "金鑰儲存在遠端伺服器上，且只會從該伺服器傳送至 api.deepseek.com 以查詢餘額。已儲存的金鑰優先於 DEEPSEEK_API_KEY。",
           "usingEnvOnHostHelpNoName": "Orca 會讀取遠端伺服器環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
@@ -23081,6 +23102,17 @@
             "message": "這會上傳已檢閱且已遮蔽敏感資訊的應用程式診斷檔案。",
             "detail": "診斷 ID：{{id}}\n診斷記錄：{{records}}\n大小：{{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "允許 DeepSeek Harness 聊天使用此閘道嗎？",
+          "chatDetail": "{{url}}\n\n模型：{{model}}（{{api}}）\n\n在你變更或停用此閘道之前，DeepSeek Harness 可以將聊天內容和已設定或從環境繼承的閘道金鑰傳送至此位址。請僅在信任監聽此位址的程式時允許。",
+          "chatHttpWarning": "HTTP 會以未加密的方式傳送這些資料。",
+          "chatAllow": "允許聊天",
+          "title": "要傳送一次 DeepSeek Harness 閘道金鑰嗎？",
+          "detail": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過未加密的 HTTP 傳送金鑰，檢查模型 {{model}} 是否可用。",
+          "detailHttps": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過 HTTPS 傳送一次金鑰，檢查模型 {{model}} 是否可用。",
+          "send": "僅傳送一次",
+          "cancel": "取消"
         }
       }
     },

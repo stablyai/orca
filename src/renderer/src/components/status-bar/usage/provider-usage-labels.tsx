@@ -13,11 +13,33 @@ import {
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
+
+export function dshGatewayLabel(t: Translate): string {
+  const source = t('auto.components.settings.DeepSeekAccountsSection.gatewayTitle', 'Local gateway')
+  return `${TUI_AGENT_DISPLAY_NAMES.dsh} · ${source}`
+}
+
+export function DshGatewayChip({
+  className,
+  model
+}: {
+  className: string
+  model: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className={className} title={`${dshGatewayLabel(t)} · ${model}`}>
+      <ProviderIcon provider="deepseek" size={12} />
+      <span>{t('auto.components.status.bar.StatusBar.gatewayConnected', 'Connected')}</span>
+    </span>
+  )
+}
 
 // Status bar chips read these without pulling ProviderPanel's detail sections into startup.
 export function formatTimeAgo(ts: number, t: Translate = translate): string {

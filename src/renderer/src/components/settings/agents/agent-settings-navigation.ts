@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 const AGENT_SETTINGS_ROW_PREFIX = 'settings-agent-'
+export const DSH_LOCAL_GATEWAY_SECTION_ID = 'dsh-local-gateway'
 export const AGENT_SETTINGS_TARGET_WAIT_MS = 30_000
 
 export function getAgentSettingsRowId(agent: TuiAgent): string {

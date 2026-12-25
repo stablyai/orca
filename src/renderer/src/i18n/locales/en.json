@@ -7693,6 +7693,13 @@
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage",
+            "gatewayChecking": "Checking…",
+            "gatewayManual": "Refresh and confirm the address to check the gateway",
+            "gatewayConnected": "Connected",
+            "gatewayUnauthorized": "Gateway authentication failed",
+            "gatewayModelMissing": "Model not listed by gateway",
+            "gatewayUnverified": "Cannot verify the gateway model list",
+            "gatewayUnreachable": "Cannot connect to local gateway",
             "deepseekUsageMenu": "DeepSeek Balance",
             "copilotUsageMenu": "Copilot Usage",
             "resetMinuteSuffix": "m",
@@ -16941,6 +16948,20 @@
           "unknownHost": "Unknown host"
         },
         "DeepSeekAccountsSection": {
+          "gatewayTitle": "Local gateway",
+          "gatewayHelp": "Set the default model for new DeepSeek Harness chats on this computer. Balance checks still use the DeepSeek API.",
+          "gatewayUrlError": "Use an HTTP or HTTPS URL on localhost, 127.0.0.1 or [::1] without credentials, a query or a fragment.",
+          "gatewayModelError": "Enter a model ID without spaces or template expressions.",
+          "gatewaySaveFailed": "Could not save gateway settings.",
+          "gatewayBaseUrl": "Base URL",
+          "gatewayModel": "Model ID",
+          "gatewayProtocol": "API protocol",
+          "gatewayKeyHelp": "Orca checks gateways without a key automatically. If your gateway requires a key, set ORCA_DSH_GATEWAY_API_KEY in the environment. Each manual refresh sends the key once, after you confirm the address.",
+          "gatewayEnable": "Save and enable",
+          "gatewayUrlExample": "http://127.0.0.1:8080/v1",
+          "gatewayModelExample": "deepseek-v4-flash",
+          "gatewayCompletions": "OpenAI Chat Completions",
+          "gatewayResponses": "OpenAI Responses",
           "title": "DeepSeek API",
           "subtitle": "Track your DeepSeek API prepaid balance in the status bar and on mobile.",
           "consoleLink": "Get API key",
@@ -23109,6 +23130,17 @@
             "message": "This uploads the redacted app diagnostics file you reviewed.",
             "detail": "Diagnostic ID: {{id}}\nDiagnostic records: {{records}}\nSize: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "chatTitle": "Allow DeepSeek Harness chats to use this gateway?",
+          "chatDetail": "{{url}}\n\nModel: {{model}} ({{api}})\n\nUntil you change or disable this gateway, DeepSeek Harness can send chat content and any configured or inherited gateway key to this address. Only allow this if you trust the program listening here.",
+          "chatHttpWarning": "HTTP sends this data without encryption.",
+          "chatAllow": "Allow chats",
+          "title": "Send the DeepSeek Harness gateway key once?",
+          "detail": "{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key over unencrypted HTTP to check for model {{model}}.",
+          "detailHttps": "{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key once over HTTPS to check for model {{model}}.",
+          "send": "Send once",
+          "cancel": "Cancel"
         }
       }
     },

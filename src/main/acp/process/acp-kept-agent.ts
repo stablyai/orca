@@ -1,8 +1,9 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
-import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
+import { assertAcpLaunchAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
+import { dshGatewayChanged } from '../../dsh/dsh-gateway-key'
 import {
   launchRelayedProviderProcess,
   type ProviderRelayLaunch,
@@ -40,6 +41,8 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   turns: AcpRelayTurns
   /** Reattached for a launch whose app-bound tools it lacks: the next send goes to a fresh agent. */
   freshOwed?: true
+  /** Only a changed gateway must block new messages while the kept process still owes work. */
+  gatewayChanged?: true
   /** The login a reattached agent launched on, as its launch note says (`?` when unsaid). */
   keptAccountKey?: string
 }
@@ -113,6 +116,7 @@ export async function launchRelayedAcpAgent(
     | 'release'
     | 'appBoundGrants'
     | 'fullAccess'
+    | 'isSettingsCurrent'
     | 'toolFree'
     | 'toolsKey'
     | 'spec'
@@ -150,15 +154,14 @@ export async function launchRelayedAcpAgent(
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
     keep: { ...acpRelayKeep(spec.dialect), note },
-    // The team's rule can arrive while the relay prepares.
-    assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
+    assertBeforeSpawn: () => assertAcpLaunchAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
   }
   try {
     input.assertRestart?.()
-    assertAcpFullAccessAllowed(launch)
+    assertAcpLaunchAllowed(launch)
   } catch (error) {
     return refuse(error)
   }
@@ -198,13 +201,19 @@ export async function launchRelayedAcpAgent(
     void relayed.managed.close().catch(() => undefined)
   }
   const noted = splitAccountNote(relayed?.child.attachResult?.launchNote)
-  // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
-  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
+  // Earlier gateway builds tagged the stock route explicitly.
+  const noteForComparison = spec.agent === 'dsh' ? noted.note?.replace(/:dsh:off$/, '') : noted.note
+  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noteForComparison)
+  const gatewayChanged =
+    relayed?.reattached &&
+    spec.agent === 'dsh' &&
+    dshGatewayChanged(noteForComparison, launch.toolsKey)
   return (
     relayed && {
       ...relayed,
       turns,
-      ...(stale ? { freshOwed: true as const } : {}),
+      ...(stale || gatewayChanged ? { freshOwed: true as const } : {}),
+      ...(gatewayChanged ? { gatewayChanged: true as const } : {}),
       ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {})
     }
   )

@@ -18,6 +18,7 @@ export type AcpStructuredSession = {
   fence: number
   acquisitionGeneration: string
   spec: AcpLaunchSpec
+  isDshGatewayCurrent?: () => boolean
   /** The session's folder on the agent's host. */
   cwd: string
   /** This chat's own inline visuals scratch folder on the agent's host, when visuals are enabled. */
@@ -59,4 +60,13 @@ export type AcpStructuredSession = {
   unbindReadingControl?: () => void
   dispose: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
+}
+
+export function acpGatewayChanged(
+  session: Pick<AcpStructuredSession, 'spec' | 'connection' | 'isDshGatewayCurrent'>
+): boolean {
+  return (
+    session.spec.agent === 'dsh' &&
+    (session.connection.kept?.gatewayChanged === true || session.isDshGatewayCurrent?.() === false)
+  )
 }

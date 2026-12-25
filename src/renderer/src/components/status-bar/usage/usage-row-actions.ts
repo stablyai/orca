@@ -82,6 +82,9 @@ function isRetryableUsageError(p: ProviderRateLimits, now: number): boolean {
 
 /** True when a per-agent re-read could change what this row shows (derived, nothing stored). */
 export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
+  if (p.usageMetadata?.dshGateway?.status === 'manual') {
+    return true
+  }
   if (
     !canRefreshProviderUsage(p.provider) ||
     p.usageMetadata?.ownerNotSetUp ||
