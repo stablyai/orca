@@ -25,11 +25,17 @@ describe('getStagedCommitContext commitHistory against real git', () => {
   function createRepo() {
     const repoPath = mkdtempSync(join(tmpdir(), 'orca-staged-commit-context-'))
     tempPaths.push(repoPath)
+    // Why: keep the user's global/system config (hooksPath, signing) out of this repo.
+    const env = {
+      ...TEST_GIT_ENV,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: join(repoPath, 'no-global-git-config')
+    }
     const git = (...args: string[]) =>
       execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
         cwd: repoPath,
         encoding: 'utf8',
-        env: TEST_GIT_ENV,
+        env,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     git('init')
@@ -43,7 +49,7 @@ describe('getStagedCommitContext commitHistory against real git', () => {
       execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '-F', '-'], {
         cwd: repoPath,
         encoding: 'utf8',
-        env: TEST_GIT_ENV,
+        env,
         input: message
       })
     }
