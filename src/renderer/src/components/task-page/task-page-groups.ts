@@ -28,7 +28,6 @@ import type { useTaskPageJiraCreationState } from './jira/creation/use-task-page
 import type { useTaskPageJiraCreationProjects } from './jira/creation/use-task-page-jira-creation-projects'
 import type { useTaskPageGitHubListProjection } from './github/listing/use-task-page-github-list-projection'
 import type { useTaskPageGitHubSearchPagination } from './github/listing/use-task-page-github-search-pagination'
-import type { useTaskPageGitHubQuietRefreshScope } from './github/refresh/use-task-page-github-quiet-refresh'
 import type { useTaskPageSearchActions } from './use-task-page-search-actions'
 import type { useTaskPageWorkspaceActions } from './use-task-page-workspace-actions'
 import type { useTaskPageGitHubIssueCreation } from './github/issue-creation/use-task-page-github-issue-creation'
@@ -103,7 +102,6 @@ export type TaskPageGroups = {
   newJiraIssueTarget: ReturnType<typeof useTaskPageJiraCreationProjects>
   githubListing: ReturnType<typeof useTaskPageGitHubListProjection>
   githubPaging: ReturnType<typeof useTaskPageGitHubSearchPagination>
-  quietRefresh: ReturnType<typeof useTaskPageGitHubQuietRefreshScope>
   githubSearchActions: ReturnType<typeof useTaskPageSearchActions>
   workspaceActions: ReturnType<typeof useTaskPageWorkspaceActions>
   githubIssueActions: ReturnType<typeof useTaskPageGitHubIssueCreation>

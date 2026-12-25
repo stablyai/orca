@@ -3,6 +3,7 @@ import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import { useState, useMemo } from 'react'
 import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
 import { useTranslate } from '@/i18n/use-translate'
+import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearTeam } from '../../../../../../shared/linear/workspace-types'
 import {
   buildLinearTeamUrl,
@@ -12,6 +13,31 @@ import {
   reconcileLinearTeamSelection,
   storedLinearTeamSelection
 } from '@/components/task-page/linear/issues/task-page-linear-team-selection'
+
+function linearTeamsFromIssues(issues: readonly LinearIssue[]): LinearTeam[] {
+  const seen = new Set<string>()
+  const teams: LinearTeam[] = []
+  for (const issue of issues) {
+    if (!issue.team.id || seen.has(issue.team.id)) {
+      continue
+    }
+    seen.add(issue.team.id)
+    teams.push({
+      id: issue.team.id,
+      workspaceId: issue.workspaceId,
+      workspaceName: issue.workspaceName,
+      name: issue.team.name,
+      key: issue.team.key,
+      url:
+        buildLinearTeamUrl({
+          organizationUrlKey: getLinearOrganizationUrlKeyFromIssueUrl(issue.url),
+          teamKey: issue.team.key
+        }) ?? undefined
+    })
+  }
+  return teams.sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export function useTaskPageLinearListSelection(
   groups: Pick<
     TaskPageGroups,
@@ -150,29 +176,10 @@ export function useTaskPageLinearListSelection(
         ? linearCustomViewIssueLimit
         : linearIssueLimit
   const displayedLinearIssues = activeLinearIssues
-  const linearIssueTeams = useMemo(() => {
-    const seen = new Set<string>()
-    const teams: LinearTeam[] = []
-    for (const issue of displayedLinearIssues) {
-      if (!issue.team.id || seen.has(issue.team.id)) {
-        continue
-      }
-      seen.add(issue.team.id)
-      teams.push({
-        id: issue.team.id,
-        workspaceId: issue.workspaceId,
-        workspaceName: issue.workspaceName,
-        name: issue.team.name,
-        key: issue.team.key,
-        url:
-          buildLinearTeamUrl({
-            organizationUrlKey: getLinearOrganizationUrlKeyFromIssueUrl(issue.url),
-            teamKey: issue.team.key
-          }) ?? undefined
-      })
-    }
-    return teams.sort((a, b) => a.name.localeCompare(b.name))
-  }, [displayedLinearIssues])
+  const linearIssueTeams = useMemo(
+    () => linearTeamsFromIssues(displayedLinearIssues),
+    [displayedLinearIssues]
+  )
 
   // Why: the full team fetch is async and briefly empty; keep the selector usable from issue metadata until the list lands.
   const linearTeamOptions = useMemo(() => {

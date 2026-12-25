@@ -1,4 +1,5 @@
 import { recomputeOn } from '@/lib/recompute-on'
+import { useTaskPageLinearContextState } from './use-task-page-linear-context-state'
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
@@ -174,7 +175,9 @@ export function useTaskPageLinearViewState(
     setLoading: setLinearProjectIssuesLoading,
     setError: setLinearProjectIssuesError
   } = linearProjectIssueResult
+  const linearContext = useTaskPageLinearContextState(groups)
   return {
+    ...linearContext,
     linearAttachments: {
       linearAttachmentWorkspaces,
       linearIssueAttachmentIndex,

@@ -1,3 +1,4 @@
+import type { useTaskPageGitHubQuietRefreshScope } from './use-task-page-github-quiet-refresh'
 import type { TaskPageGroups } from '../../task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import {
@@ -40,8 +41,7 @@ export type TaskPageGitHubQuietRefreshGroups = Pick<
   | 'githubPages'
   | 'githubLoad'
   | 'githubMutations'
-  | 'quietRefresh'
->
+> & { quietRefresh: ReturnType<typeof useTaskPageGitHubQuietRefreshScope> }
 
 export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefreshGroups) {
   const { selectedRepos } = groups.repoScope
