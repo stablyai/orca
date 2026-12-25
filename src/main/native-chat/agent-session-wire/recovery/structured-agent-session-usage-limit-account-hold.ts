@@ -6,7 +6,6 @@ import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-
 import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   agentSessionAccountHomePath,
@@ -25,8 +24,8 @@ import {
   usageLimitCutLaunch,
   usageLimitAttributionBinding,
   usageLimitAttributionBindingHolds,
-  type UsageLimitAttributionBinding,
-  type UsageLimitAttributionHost
+  type UsageLimitAccountHost,
+  type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
 import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import {
@@ -50,8 +49,6 @@ import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
-type AttributionHost = UsageLimitAttributionHost &
-  Pick<StructuredAgentSessionHostDeps, 'launchAccountHome'>
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -85,7 +82,7 @@ export class UsageLimitAccountHolds {
    *  that launch. */
   async attribute(
     id: string,
-    host: AttributionHost,
+    host: UsageLimitAccountHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
   ): Promise<void> {
@@ -200,7 +197,7 @@ export class UsageLimitAccountHolds {
     (await this.cutAgentHasOpenWork(id, cut.signedOut?.fence ?? cut.fence))
   private cutAgentHasOpenWork = async (id: string, fence: number | undefined) =>
     fence !== undefined && (await this.agentHasOpenWork?.(id, fence).catch(() => true)) === true
-  bindingHolds(id: string, host: AttributionHost, binding?: UsageLimitAttributionBinding) {
+  bindingHolds(id: string, host: UsageLimitAccountHost, binding?: UsageLimitAttributionBinding) {
     const holds = usageLimitAttributionBindingHolds(id, host, binding)
     if (!holds) {
       this.scopes.delete(id)
