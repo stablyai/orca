@@ -20,6 +20,7 @@ import { readJournalDomainSourceItems } from './items/journal-domain-source-item
 import { readJournalDomainPublication } from './chat-reads/journal-domain-publication-read'
 import { readJournalDomainEntity } from './chat-reads/journal-domain-entity-read'
 import { readJournalDomainLifecycle } from './item-lifecycle/journal-sql-lifecycle-reads'
+import { readJournalDomainSendContextRetained } from './submissions/journal-domain-send-context-retained'
 import type Database from '../../sqlite/sync-database'
 import { readJournalSqlObserver } from './status/journal-sql-observer-read'
 import { readJournalSqlWork } from './current-work/journal-sql-work-read'
@@ -286,6 +287,11 @@ function read(
       return {
         kind: 'accepted-send-unopened',
         unopened: readJournalDomainAcceptedSendUnopened(scope)
+      }
+    case 'send-context-retained':
+      return {
+        kind: 'send-context-retained',
+        check: readJournalDomainSendContextRetained(scope, operation.operationId, operation.fence)
       }
     case 'queue':
       return { kind: 'queue', result: readJournalSqlQueue(scope, operation.operation) }
