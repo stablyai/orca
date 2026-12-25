@@ -1,0 +1,9 @@
+// node process-record.mjs <folder> <stop file>: the running distros every 250 ms, and every line of Orca's log with the time it came. The list never starts a distro
+import { execFile } from 'node:child_process'
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+const [dir, stop] = process.argv.slice(2), at = () => new Date().toISOString().slice(11, 23), put = (f, l) => appendFileSync(join(dir, f), l + '\n')
+let last = null, n = 0, slow = 0, busy = false; const old = new Set(readdirSync(dir).filter((f) => /^app-.*\.log$/.test(f))), pos = new Map()
+put('distro-state.txt', `${at()} recorder pid ${process.pid}`)
+setInterval(() => { if (busy) return; busy = true; const t0 = Date.now(), t = at(); execFile('wsl.exe', ['--list', '--running', '--quiet'], { encoding: 'buffer', windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }, (_e, o) => { busy = false; n++; slow = Math.max(slow, Date.now() - t0); const s = o.toString('utf8').replaceAll('\0', '').split(/\r?\n/).filter((x) => /^qa\w+$/.test(x.trim())).join(','); if (s !== last) { put('distro-state.txt', `${t} running [${s}] (asked ${n} times so far, slowest answer ${slow} ms)`); last = s } }) }, 250)
+setInterval(() => { for (const f of readdirSync(dir).filter((f) => /^app-.*\.log$/.test(f) && !old.has(f))) { const p = join(dir, f), z = pos.get(f) ?? 0; if (statSync(p).size <= z) continue; const b = readFileSync(p); const cut = b.lastIndexOf(10) + 1; if (cut <= z) continue; for (const l of b.subarray(z, cut).toString('utf8').split('\n')) if (l.trim()) put('app-log-times.txt', `${at()} ${l.trimEnd().slice(0, 600)}`); pos.set(f, cut) } if (existsSync(stop)) { put('distro-state.txt', `${at()} end, asked ${n} times, slowest answer ${slow} ms, running [${last}]`); process.exit(0) } }, 50)
