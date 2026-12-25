@@ -2,8 +2,8 @@
 // (uncached), `cache_read_tokens` and `output_tokens`. It has no cache-write meter.
 
 import { readFile } from 'node:fs/promises'
-import { isSafeAntigravityConversationId } from '../../antigravity/antigravity-brain-paths'
-import { findAntigravityTranscriptSource } from '../../antigravity/antigravity-transcript-source-discovery'
+import { isSafeAntigravityConversationId } from '../../antigravity/transcripts/antigravity-brain-paths'
+import { findAntigravityTranscriptSource } from '../../antigravity/transcripts/antigravity-transcript-source-discovery'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 
 export type AntigravityWindowUsage = {

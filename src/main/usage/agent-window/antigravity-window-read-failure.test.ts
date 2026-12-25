@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { findAntigravityTranscriptSource } from '../../antigravity/antigravity-transcript-source-discovery'
+import { findAntigravityTranscriptSource } from '../../antigravity/transcripts/antigravity-transcript-source-discovery'
 import { collectAgentWindowUsage } from './agent-window-usage'
 
 vi.mock(
   '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
   () => ({ readAgentSessionRecordStore: vi.fn() })
 )
-vi.mock('../../antigravity/antigravity-transcript-source-discovery', () => ({
+vi.mock('../../antigravity/transcripts/antigravity-transcript-source-discovery', () => ({
   findAntigravityTranscriptSource: vi.fn()
 }))
 
