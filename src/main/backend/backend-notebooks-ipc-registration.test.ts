@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 
 const { standInDir, standInScriptPath } = await vi.hoisted(async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs')
@@ -56,7 +57,6 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
-import type { KernelFrameEvent } from '../../shared/editor/notebooks/notebook-kernel-types'
 import {
   closeTestStores,
   createStore,
@@ -107,7 +107,21 @@ it('delivers burst notebook output in order without dropping frames and stops ke
   store.addRepo(makeRepo({ id: 'nb', path: repoDir }))
 
   const { port1, port2 } = new MessageChannel()
-  const framesBySender = new Map<number | null, KernelFrameEvent[]>()
+  const KernelFrameEventSchema = z.object({
+    filePath: z.string(),
+    frame: z.union([
+      z.object({
+        type: z.literal('stream'),
+        content: z.object({ name: z.string(), text: z.string() })
+      }),
+      z.object({
+        type: z.literal('done'),
+        status: z.string(),
+        execution_count: z.number().nullable()
+      })
+    ])
+  })
+  const framesBySender = new Map<number | null, z.infer<typeof KernelFrameEventSchema>[]>()
   const isSend = (ch: string): ch is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((x) => x === ch)
   let backendRpc!: BackendPortRpc
@@ -153,7 +167,7 @@ it('delivers burst notebook output in order without dropping frames and stops ke
       const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
       if (parsed.op === 'send' && parsed.channel === 'notebook:kernelFrame') {
         const list = framesBySender.get(parsed.senderId) ?? []
-        list.push(parsed.args[0] as KernelFrameEvent)
+        list.push(KernelFrameEventSchema.parse(parsed.args[0]))
         framesBySender.set(parsed.senderId, list)
       }
       return null

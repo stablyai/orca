@@ -315,7 +315,7 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
 
 // Subscribe lazily with the notebook viewer, which owns kernel sessions.
 window.api.notebook.onKernelFrame(handleFrame)
-window.api?.agentStatus?.onBackendReady?.(() =>
+window.api?.notebook?.onBackendDisconnected?.(() =>
   forEachReadySession((p) => handleFrame({ filePath: p, frame: { type: 'exit', detail: '' } }))
 )
 // A kernel shuts down once its notebook's tab closes, however it closed.

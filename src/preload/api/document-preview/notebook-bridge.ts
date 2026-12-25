@@ -2,6 +2,8 @@ import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import type { KernelFrameEvent } from '../../../shared/editor/notebooks/notebook-kernel-types'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { backendUsageTransport } from '../../usage/backend-port-client'
 
 export const notebookApi = {
   listPythonEnvironments: (args) => ipcRenderer.invoke('notebook:listPythonEnvironments', args),
@@ -16,5 +18,15 @@ export const notebookApi = {
     const listener = (_event: Electron.IpcRendererEvent, payload: KernelFrameEvent) =>
       callback(payload)
     return subscribeToIpc('notebook:kernelFrame', listener)
-  }
+  },
+  ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+    ? {
+        onBackendDisconnected: (callback: () => void) =>
+          backendUsageTransport.onConnectionChanged((connected, detail) => {
+            if (!connected && (!detail?.initial || detail.unavailable)) {
+              callback()
+            }
+          })
+      }
+    : {})
 } satisfies PreloadApi['notebook']

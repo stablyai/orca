@@ -111,6 +111,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  let pendingNotebookShutdown: Promise<void> | undefined
+  registerCleanup(() => pendingNotebookShutdown)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
@@ -180,7 +182,10 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     callHost,
     notifyHost,
-    registerCleanup
+    registerCleanup,
+    awaitAfterProfileSave: (pending) => {
+      pendingNotebookShutdown = pending
+    }
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 

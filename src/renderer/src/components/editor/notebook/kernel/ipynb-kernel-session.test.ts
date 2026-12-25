@@ -8,8 +8,9 @@ import type {
 import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
 import { getSession, setEnvironment } from './ipynb-kernel-store'
 
-const { startKernel, execute, frameHandlers } = vi.hoisted(() => {
+const { startKernel, execute, frameHandlers, disconnectHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+  const disconnectHandlers: (() => void)[] = []
   const api = {
     startKernel: vi.fn(),
     execute: vi.fn(),
@@ -18,10 +19,14 @@ const { startKernel, execute, frameHandlers } = vi.hoisted(() => {
     onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
       frameHandlers.push(handler)
       return () => {}
+    },
+    onBackendDisconnected: (handler: () => void) => {
+      disconnectHandlers.push(handler)
+      return () => {}
     }
   }
   Object.assign(window, { api: { notebook: api } })
-  return { ...api, frameHandlers }
+  return { ...api, frameHandlers, disconnectHandlers }
 })
 
 vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
@@ -131,4 +136,20 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   expect(execute.mock.calls).toEqual(
     ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
   )
+})
+
+it('marks a running cell dead when the desktop backend disconnects and never returns', async () => {
+  const filePath = '/project/backend-death.ipynb'
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  await runCells(filePath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+  expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
+
+  disconnectHandlers.forEach((handler) => handler())
+
+  const session = getSession(filePath)
+  expect(session.status).toBe('dead')
+  expect(session.runs.cell.finishedAt).not.toBeNull()
+  expect(session.runs.cell.outputs).toHaveLength(1)
 })

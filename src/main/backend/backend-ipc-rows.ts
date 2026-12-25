@@ -33,6 +33,7 @@ export type RegisterBackendIpcRowsOptions = {
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
 /** Registers every backend-owned desktop IPC row on `coreIpcHost` and returns sender cleanup. */
@@ -48,7 +49,8 @@ export async function registerBackendIpcRows(
     hostSend,
     callHost,
     notifyHost,
-    registerCleanup
+    registerCleanup,
+    awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   const senderCleanups: ((senderId: number) => void)[] = []
@@ -75,13 +77,16 @@ export async function registerBackendIpcRows(
   const disposeFilesystem = registerBackendFilesystemIpcHandlers(ipcOptions)
   const disposeNotebooks = registerBackendNotebookIpcHandlers(ipcOptions)
   const disposeCatalog = registerBackendCatalogIpcHandlers(ipcOptions)
-  // Release base-directory watches, folder/file watches, and notebook kernels together so a stalled
-  // helper terminates within the 5s hard-kill window instead of blocking the final profile save.
+  // Start stopping notebook kernels beside the final profile save; wait for exit afterward so a
+  // wedged bridge never holds the save and no kernel outlives Orca.
   registerCleanup(async () => {
+    const stoppingNotebooks = disposeNotebooks()
+    stoppingNotebooks.catch(() => {})
+    awaitAfterProfileSave?.(stoppingNotebooks)
     const results = await Promise.allSettled([
       disposeCatalog(),
       disposeFilesystem(),
-      disposeNotebooks()
+      ...(awaitAfterProfileSave ? [] : [stoppingNotebooks])
     ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []

@@ -92,14 +92,6 @@ const externalNativeAddons = {
       path: args.path,
       external: true
     }))
-    // Vite non-JS ?asset queries (e.g. kernel-bridge.py?asset&asarUnpack) resolve to file path strings, never JS modules.
-    pluginBuild.onResolve({ filter: /\?asset(?:&|$)/ }, (args) => {
-      const target = args.path.slice(0, args.path.indexOf('?'))
-      if (!/\.[cm]?[jt]sx?$/i.test(target)) {
-        return { path: args.path, external: true }
-      }
-      return undefined
-    })
   }
 }
 

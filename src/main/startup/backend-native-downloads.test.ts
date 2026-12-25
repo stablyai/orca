@@ -109,9 +109,19 @@ it('preserves existing files and removes temp files when a backend-mode download
   for (const [idx, cutoff] of ['close', 'reload', 'cancel', 'dispose'].entries()) {
     const w = makeSender(20 + idx)
     showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: existing })
-    const started = (await ipcHandles.get('fs:startDownloadedFile')!(w.event, {
+    const started = await ipcHandles.get('fs:startDownloadedFile')!(w.event, {
       suggestedName: 'existing.bin'
-    })) as { canceled: false; transferId: string }
+    })
+    if (
+      typeof started !== 'object' ||
+      started === null ||
+      !('canceled' in started) ||
+      started.canceled !== false ||
+      !('transferId' in started) ||
+      typeof started.transferId !== 'string'
+    ) {
+      throw new Error('Expected transferId from fs:startDownloadedFile')
+    }
     await ipcHandles.get('fs:appendDownloadedFileChunk')!(w.event, {
       transferId: started.transferId,
       contentBase64: Buffer.from('partial-chunk').toString('base64')
