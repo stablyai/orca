@@ -16,9 +16,12 @@ import {
   queuePauseLiftOnItsWay,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
-import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
+import {
+  queuePauseUsageLimitCut,
+  visibleQueuePauseOverUsageLimit
+} from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -29,7 +32,7 @@ import { queueBatchCompatibility } from '../../../../shared/agent-session/view/s
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 
 export type QueuePublication = {
   queuedMessages: AgentSessionQueuedMessage[]
@@ -256,13 +259,15 @@ export async function readQueuePublication(
     const memo = await publishedQueueRows(journal)
     const { rows: cardRows, pauses } = memo
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
-    const resumable = visibleResumableQueuePause(pauses, cardRows)
+    const limitCut = await queuePauseUsageLimitCut(journal, pauses, cardRows)
     // The input order indexes pending sends, so a held queue never rescans history.
     const input = await gate(journal)
     if (!input) {
       return null
     }
-    const { state } = input
+    const { state, record } = input
+    // Nothing is awaited from the gate to the publish, so the answer cannot go stale between them.
+    const resumable = visibleQueuePauseOverUsageLimit(limitCut, pauses, cardRows, record)
     const sending = state.owedSendingSubmissions
     const pause =
       resumable &&
@@ -281,7 +286,6 @@ export async function readQueuePublication(
         ? { reason: pause.reason }
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null
-    const record = input.record
     const batchBlock = !record
       ? 'unavailable'
       : isBotGroupMemberSession(record.sessionId)

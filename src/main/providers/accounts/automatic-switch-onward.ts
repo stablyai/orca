@@ -9,11 +9,11 @@ import {
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   normalizeAntigravityHitAccountId
-} from '../../antigravity/agy-usage-limit-accounts'
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut

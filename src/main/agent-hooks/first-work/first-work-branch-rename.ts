@@ -95,7 +95,8 @@ export async function maybeAutoRenameBranchOnFirstWork(
     worktreeId,
     incarnation,
     (attempt) => runFirstWorkRename(worktreeId, source, deps, attempt),
-    deps
+    deps,
+    event.agentType
   ).promise
 }
 
@@ -182,7 +183,13 @@ async function runAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, hostKey, 'branchName', repo)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    hostKey,
+    'branchName',
+    repo,
+    attempt.workspaceAgent
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)
@@ -227,7 +234,7 @@ async function runAutoRename(
   const renamed = await withCheckoutLock(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
-      const username = (await resolveLocalGitUsername(repo.path)) || null
+      const username = (await resolveLocalGitUsername(repo)) || null
       // Companions take this name too, and each repo may store the prefix in its own case.
       const branchSettings =
         companions.length > 0
