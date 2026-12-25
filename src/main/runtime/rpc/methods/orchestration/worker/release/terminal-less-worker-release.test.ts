@@ -329,6 +329,7 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
         runtime,
         db,
         dispatchId: postSpawnId,
+        terminalTitle: 'agent',
         requestedWorktree: 'new-top-level',
         target: { repoSelector: 'repo' },
         params: { name: 'post-spawn-fail', from: 'term_coord' },

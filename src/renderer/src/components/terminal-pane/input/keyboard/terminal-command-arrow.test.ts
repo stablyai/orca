@@ -15,26 +15,12 @@ function cmdArrow(key: 'ArrowLeft' | 'ArrowRight', kittyFlags: number, agent: Tu
     agentLaunchConfigByPaneKey: {}
   }
   const event = { key, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }
-  return resolveTerminalShortcutAction(
-    event,
-    true,
-    'false',
-    0,
-    false,
-    undefined,
-    undefined,
-    () => kittyFlags,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    () => resolveKittyCmdArrowEncodingForPane(state, tabId, pane)
-  )
+  return resolveTerminalShortcutAction(event, {
+    isMac: true,
+    getKittyKeyboardFlagsActivePane: () => kittyFlags,
+    getActivePaneKittyCmdArrowEncoding: () =>
+      resolveKittyCmdArrowEncodingForPane(state, tabId, pane)
+  })
 }
 
 describe('macOS Cmd+Left/Right', () => {

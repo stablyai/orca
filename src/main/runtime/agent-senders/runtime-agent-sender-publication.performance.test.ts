@@ -258,8 +258,9 @@ describe('RuntimeAgentSenderAssociations unchanged-frame refresh budget', () => 
     expect(afterWarm.leafVisits).toBe(50)
     expect(afterWarm.ptyVisits).toBe(50)
 
-    // 200 consecutive unchanged status-frame passes must do zero SQLite or pane-walk work.
+    // 200 consecutive frame passes, each after a graph restating the same terminals, must do zero SQLite or pane-walk work.
     for (let i = 0; i < 200; i++) {
+      identity.advanceGraphSequence()
       await senders.withPreparedPublication(() => senders.buildForFramePass()('repo::/wt-0'))
     }
     const afterStorm = senders.workForTest()

@@ -106,11 +106,13 @@ export function botItemsCardRows(note: BotItemNoteView, t: Translate): BotItemsC
   return rows
 }
 
+export type BotItemsCardChat = Omit<BotItemNoteLineChat, 'after'>
+
 /** Who made the changes, when it isn't this chat's bot: another chat (openable), another agent, you. */
 function botItemsCardActor(
   note: BotItemNoteView,
   t: Translate
-): { label: string; chat?: Omit<BotItemNoteLineChat, 'after'> } | null {
+): { label: string; chat?: BotItemsCardChat } | null {
   const { by } = note
   if (note.run || by === 'owner') {
     return { label: t('bots.items.chat.card.byYou', 'by you') }
@@ -150,20 +152,26 @@ function botItemsCardAct(row: BotItemsCardRow, status: string, t: Translate): st
   return status
 }
 
+/** Another chat of this bot that made the note's changes, when it can be opened. */
+export function botItemsCardChat(note: BotItemNoteView, t: Translate): BotItemsCardChat | null {
+  return botItemsCardActor(note, t)?.chat ?? null
+}
+
 /** A row's state line: where the item ended ("New · " when the note made it), then whose it is and
  *  which chat changed it; `chat` when that chat can be opened. */
 export function botItemsCardState(
   row: BotItemsCardRow,
   note: BotItemNoteView,
-  t: Translate
-): { text: string; chat?: Omit<BotItemNoteLineChat, 'after'> } {
+  t: Translate,
+  options?: { omitChat?: boolean }
+): { text: string; chat?: BotItemsCardChat } {
   const status = botItemStatusName(row.item.status, t)
   let text = botItemsCardAct(row, status, t)
   const ownerName = resolveBotItemOwnerName(note.owner)
   const actor = botItemsCardActor(note, t)
   const context = [
     ownerName ? t('bots.items.chat.card.forOwner', 'for {{name}}', { name: ownerName }) : null,
-    actor?.label,
+    options?.omitChat && actor?.chat ? null : actor?.label,
     row.detail
   ]
   for (const part of context) {
