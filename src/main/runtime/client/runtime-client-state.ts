@@ -325,9 +325,9 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
   }
 
   /** Bots whose chats' unread marks these panes may move; undefined when any bot's may have moved. */
-  protected agentListChangedBotIds(_paneKeys: ReadonlySet<string> | null): string[] | undefined {
-    return undefined
-  }
+  protected abstract agentListChangedBotIds(
+    paneKeys: ReadonlySet<string> | null
+  ): string[] | undefined
 
   protected wireActivityMarkChanges(): void {
     publishEveryonesActivityMarkChanges(this.store, (event, paneKeys) => {
