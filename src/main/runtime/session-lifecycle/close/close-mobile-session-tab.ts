@@ -2,7 +2,7 @@ import type { MainLayoutRowClose } from './main-layout-row-close'
 import type { SavedBrowserTabClose } from './saved-browser-tab-close'
 import type { MobileBrowserTabClose } from './mobile-browser-tab-close'
 import type { MobileEditorSessionTab } from './close-mobile-editor-session-tab'
-import { OrcaRuntimeWithRunningPaneMoves } from '../projection/running-pane-moves'
+import { OrcaRuntimeWithRestartAgentPaneInPlace } from '../projection/restart-agent-pane-in-place'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -24,7 +24,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { closeMobileStructuredSessionPresentation } from '../../session-tabs/chat/structured-session-tab-presentation'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as ChatPresentation } from '../../session-tabs/chat/structured-session-tab-close'
 
-export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWithRunningPaneMoves {
+export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWithRestartAgentPaneInPlace {
   abstract retireStructuredAgentSessionTabFromSnapshot(
     sessionId: string,
     expectedTabId?: string,

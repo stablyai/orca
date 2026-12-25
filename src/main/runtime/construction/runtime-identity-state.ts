@@ -111,7 +111,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected legacyStructuredSessionTabIds: readonly string[] = []
 
-  mobileSessionTabsByWorktree = new MobileSessionSnapshotsByWorktree()
+  readonly mobileSessionTabsByWorktree = new MobileSessionSnapshotsByWorktree()
 
   /** Active scoped title authority during an in-flight graph install, so row writes record prior authority. */
   protected activeScopedTitleAuthority: SessionState.ScopedTitleAuthorityObserver | null = null
@@ -138,7 +138,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   // Main touches advance stored versions; compare renderer resends against the last accepted renderer stamp.
   // Its occupant and inventory let a later frame name that inventory instead of resending every row.
-  protected acceptedRendererMobileSnapshotByWorktree = new Map<
+  protected readonly acceptedRendererMobileSnapshotByWorktree = new Map<
     string,
     SessionState.AcceptedRendererMobileSnapshot
   >()
