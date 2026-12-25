@@ -3,12 +3,11 @@ import type {
   RemoteTrackingBase
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../shared/worktree/types'
+import type { GitHubPrStartPoint, GitPushTarget, Worktree } from '../../../shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
 import { OrcaRuntimeWithActivateManagedWorktree } from './startup/workspace-activation'
 import { ManagedWorktreeCreation } from './creation/managed-worktree-creation'
 import type { RuntimeManagedWorktreeCreateArgs } from './creation/runtime-managed-worktree-create-types'
-import type { Worktree } from '../../../shared/worktree/types'
 import { ManagedWorktreeMetadataUpdates } from './metadata/managed-worktree-metadata-updates'
 import type { RuntimeGitHubWorktreeBaseArgs } from '../integrations/github/runtime-github-worktree-base'
 import type { RuntimeGitLabWorktreeBaseArgs } from '../integrations/gitlab/runtime-gitlab-worktree-base'

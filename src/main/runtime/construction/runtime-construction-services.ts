@@ -1,6 +1,6 @@
 import type { AutomationsChangedPayload } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { TabListRef } from '../../bots/team-share/teammate-rules'
-import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
+import type { selectFreshExplicitAgentStatus } from '../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
 import type * as Calls from './runtime-host-service-calls'
 
@@ -43,7 +43,23 @@ import type * as PtyControllerContract from '../terminal/lifecycle/runtime-pty-c
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
 
-export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
+export abstract class RuntimeConstructionServices {
+  protected abstract readonly getAgentStatusSnapshotForPaneFn:
+    | ((paneKey: string) => AgentStatusIpcPayload[])
+    | null
+
+  protected abstract readonly publicPaneStatusFn?: (
+    paneKey: string,
+    terminalHandle?: string | null
+  ) => AgentStatusIpcPayload[]
+
+  abstract readonly getAgentStatusSnapshotFn: (() => AgentStatusIpcPayload[]) | null
+
+  protected abstract getFreshExplicitAgentStatusForHandle(
+    handle: string,
+    ptyId: string
+  ): ReturnType<typeof selectFreshExplicitAgentStatus>
+
   abstract getOrchestrationDb(): OrchestrationDb
   abstract getExistingOrchestrationDb(): OrchestrationDb | null
   abstract getExistingOrchestrationDbForReceipts(): OrchestrationDb | null

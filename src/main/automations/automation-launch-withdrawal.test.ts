@@ -474,25 +474,23 @@ describe('a launch step that timed out is withdrawn', () => {
     type Followup = Parameters<Ports['sendFollowup']>[1]
     type Terminal = Parameters<Ports['sendFollowup']>[2]
     type ProvisionArgs = Parameters<Ports['provision']>[0]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what each port reads here: the test checks the launch's signal reaches it
-    const terminals = new CreatedWorktreeTerminals(
-      portsHost as unknown as PortsHost
-    ) as unknown as {
-      portsFor: (
-        args: { signal?: AbortSignal },
-        activate: () => void
-      ) => {
-        createTerminal: (selector: string, options: Partial<TerminalOptions>) => Promise<unknown>
-        sendFollowup: (handle: string, followup: Followup, terminal: Partial<Terminal>) => void
-        provision: (options: Pick<ProvisionArgs, 'worktreeSelector'>) => Promise<unknown>
-      }
+    // Only what each port reads here: the test checks the launch's signal reaches it.
+    type TerminalPorts = {
+      createTerminal: (selector: string, options: Partial<TerminalOptions>) => Promise<unknown>
+      sendFollowup: (handle: string, followup: Followup, terminal: Partial<Terminal>) => void
+      provision: (options: Pick<ProvisionArgs, 'worktreeSelector'>) => Promise<unknown>
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host answers everything these ports read
+    const terminals = new CreatedWorktreeTerminals(portsHost as unknown as PortsHost)
+    const portsFor = (args: { signal?: AbortSignal }) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrows only what callers here must pass
+      terminals.portsFor(args, () => {}) as unknown as TerminalPorts
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch reads only createManagedWorktree here
     const runtime = {
       createManagedWorktree: async (args: { signal?: AbortSignal }) => {
         createSignals.push(args.signal)
         await created.held
-        const ports = terminals.portsFor(args, () => {})
+        const ports = portsFor(args)
         await ports.createTerminal('id:r1::wt2', {})
         ports.sendFollowup('terminal-1', { agent: 'claude', prompt: 'Check' }, {})
         await ports.provision({ worktreeSelector: 'id:r1::wt2' })
