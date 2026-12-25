@@ -12,6 +12,7 @@ import { revealElementInScrollContainer } from '@/components/sidebar/worktree-li
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
@@ -72,7 +73,7 @@ export function BotFolderProvider({
   const t = useTranslate()
   const shownFolders = shown.folders
   const manualRootIds = manual ? grouped?.rootIds : undefined
-  const [position, setPosition] = useState('')
+  const { announce, statusRegion } = useStatusAnnouncement()
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
     startWithFolder ? { kind: 'new', keys: [] } : null
   )
@@ -137,10 +138,8 @@ export function BotFolderProvider({
       toggle: (id: string) => {
         const at = rows.findIndex((row) => row.id === id)
         const unpins = isBotPin(id)
-        if (toggleBotPin(id, !listed.length)) {
-          setPosition(
-            unpins ? t('bots.pins.removed', '{{name}} unpinned', { name: nameOf(id) }) : ''
-          )
+        if (toggleBotPin(id, !listed.length) && unpins) {
+          announce(t('bots.pins.removed', '{{name}} unpinned', { name: nameOf(id) }))
         }
         keepRowFocus(listRef.current, [id, (rows[at + 1] ?? rows[at - 1])?.id])
       },
@@ -148,12 +147,12 @@ export function BotFolderProvider({
         const to = listed.indexOf(id) + step
         if (listed[to] && moveBotPin(listed, id, to)) {
           const at = { name: nameOf(id), at: to + 1, count: listed.length }
-          setPosition(t('bots.pins.position', '{{name}}, {{at}} of {{count}}', at))
+          announce(t('bots.pins.position', '{{name}}, {{at}} of {{count}}', at))
           keepRowFocus(listRef.current, [id])
         }
       }
     }
-  }, [canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
+  }, [announce, canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
   const menu = useMemo(
     () =>
       enabled
@@ -198,9 +197,7 @@ export function BotFolderProvider({
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}
-      <div role="status" className="sr-only">
-        {position}
-      </div>
+      {statusRegion}
       {folderAction && (
         <Suspense fallback={null}>
           <FolderDialog

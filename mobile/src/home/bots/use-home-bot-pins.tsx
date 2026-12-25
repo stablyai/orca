@@ -129,6 +129,8 @@ export function useHomeBotPins(
     [showToast, t]
   )
 
+  // A Retry goes once its pin is saved some other way.
+  const noticed = notice.action && !menu.failed ? null : notice.message
   const place = useWhileActive(places.get(menu.key), menu.visible)
   const overlay = (
     <>
@@ -149,7 +151,7 @@ export function useHomeBotPins(
         onClose={() => setMenu((was) => ({ ...was, visible: false }))}
       />
       <TransientToast
-        message={menu.visible ? null : (menu.failed && problem.message) || notice.message}
+        message={menu.visible ? null : (menu.failed && problem.message) || noticed}
         action={menu.failed && problem.message ? null : notice.action}
         bottomInset={bottomInset}
       />
