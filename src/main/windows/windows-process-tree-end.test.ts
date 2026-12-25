@@ -1,0 +1,81 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { WindowsProcessIdentityRow } from './windows-process-table'
+
+type Host = {
+  rows: WindowsProcessIdentityRow[]
+  refused: Set<number>
+  onEnd: (pid: number) => void
+}
+const host = vi.hoisted((): Host => ({ rows: [], refused: new Set(), onEnd: () => {} }))
+
+vi.mock('./windows-process-table', () => {
+  const born = (pid: number): number | null =>
+    host.rows.find((row) => row.pid === pid)?.creationTimeMs ?? null
+  return {
+    readWindowsProcessCreationTime: born,
+    readWindowsProcessIdentityTableFresh: async () => [...host.rows],
+    windowsProcessTreeAddon: () => ({
+      terminateProcessByIdentity: (pid: number, creationTimeMs: number) => {
+        if (host.refused.has(pid) || born(pid) !== creationTimeMs) {
+          return false
+        }
+        host.rows = host.rows.filter((row) => row.pid !== pid)
+        host.onEnd(pid)
+        return true
+      }
+    })
+  }
+})
+
+import { endWindowsProcessTree } from './windows-process-tree-end'
+
+const NOW = 1_000_000
+const row = (pid: number, ppid: number, creationTimeMs: number): WindowsProcessIdentityRow => ({
+  pid,
+  ppid,
+  name: 'p.exe',
+  creationTimeMs
+})
+const running = (): number[] => host.rows.map(({ pid }) => pid)
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  host.refused = new Set()
+  host.onEnd = () => {}
+})
+
+it('ends the tree and children started while it ends, and nothing whose parent pid was reused', async () => {
+  host.rows = [
+    row(10, 1, 500_000),
+    row(11, 10, 500_100),
+    row(12, 11, 500_200),
+    row(13, 11, 500_300),
+    // An earlier holder of pid 11 started this one.
+    row(20, 11, 400_000)
+  ]
+  host.onEnd = (pid) => {
+    if (pid === 13) {
+      // 12 exits by itself, and an unrelated process that gets its pid starts a child.
+      host.rows = host.rows.filter((entry) => entry.pid !== 12)
+      host.rows.push(row(12, 1, NOW - 5), row(21, 12, NOW - 4))
+    } else if (pid === 11) {
+      host.rows.push(row(14, 11, NOW), row(15, 14, NOW), row(22, 11, NOW + 60_000))
+    }
+  }
+
+  await expect(endWindowsProcessTree(10)).resolves.toBe(true)
+  expect(running()).toEqual([20, 12, 21, 22])
+})
+
+it('leaves a refused process reachable from the root for taskkill', async () => {
+  host.refused = new Set([12])
+  host.rows = [
+    row(10, 1, 500_000),
+    row(11, 10, 500_100),
+    row(12, 11, 500_200),
+    row(13, 10, 500_300)
+  ]
+
+  await expect(endWindowsProcessTree(10)).resolves.toBeNull()
+  expect(running()).toEqual([10, 11, 12])
+})
