@@ -155,6 +155,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
+  /** A statusless Kimi's turn end reaches no title or OSC 7501 edge, so its hook offers the mail. */
+  protected offerMailAtKimiTurnEnd(ptyId?: string): void {
+    if (ptyId && this.tuiIdleEvidenceSource.getHookTurn?.(ptyId, 'kimi')?.state === 'done') {
+      this.deliverPendingMessagesForPty(ptyId)
+    }
+  }
+
   protected hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
     const terminal = this.mailboxTerminals.forPty(ptyId)
     return (

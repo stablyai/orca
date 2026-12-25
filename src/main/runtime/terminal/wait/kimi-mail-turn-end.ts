@@ -1,0 +1,13 @@
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { isShellInFront } from '../input/terminal-command-paint-record'
+import type { TuiIdleEvidenceSource } from './tui-idle-evidence-source'
+
+/** Kimi before 2.9 wraps its messages in OSC 133;A, which ends its OSC 7501 status, so only its hook
+ *  still says the turn ended. That report outlives Kimi, so mail reads the foreground before typing. */
+export function hasKimiEndedTurn(
+  pty: RuntimePtyWorktreeRecord,
+  source: Pick<TuiIdleEvidenceSource, 'getHookTurn'>
+): boolean {
+  const turn = source.getHookTurn?.(pty.ptyId, 'kimi')
+  return turn?.state === 'done' && turn.blockedReason === null && !isShellInFront(pty)
+}

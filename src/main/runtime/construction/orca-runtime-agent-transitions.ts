@@ -263,6 +263,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     )
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+    this.agentTransitions.subscribe((change) => {
+      if (change.kind === 'observed' && change.phase !== 'working') {
+        this.offerMailAtKimiTurnEnd(this.getPtyRecordForPaneKey(change.paneKey)?.ptyId)
+      }
+    })
     const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
       this,
       () => this._orchestrationDb
