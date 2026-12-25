@@ -80,7 +80,7 @@
         "notNow": "暂不",
         "preview": "试一试",
         "previewTitle": "选择你的分区",
-        "previewBody": "切换分区时侧边栏会实时更新。返回即可撤销更改",
+        "previewBody": "切换开关时侧边栏会实时更新。返回即可撤销更改",
         "failed": "无法保存侧边栏设置。请重试",
         "laterTitle": "侧边栏保持不变",
         "laterDescription": "你可以随时在“设置 › 外观”中显示或隐藏分区",
