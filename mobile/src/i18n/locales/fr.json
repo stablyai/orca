@@ -628,6 +628,7 @@
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",
+      "forkedFromSchedules": "Les tâches planifiées sont restées dans la conversation d’origine.",
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "signInAccountHint": "Reconnecte ce compte sur l’ordinateur qui exécute ce chat",
       "signedInSendAgain": "Connecté. Renvoyez votre message.",
@@ -7418,6 +7419,11 @@
           "copilotNoWslSignIn": "Aucune connexion GitHub Copilot CLI trouvée dans WSL ({{distro}}) — exécutez-y `copilot login`.",
           "copilotUnexpectedUsageResponse": "Réponse inattendue de l’API d’utilisation de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Connexion Copilot CLI trouvée, mais les crédits IA n’ont pas encore pu être lus. Exécutez une commande Copilot CLI ou connectez-vous au même compte avec `gh auth login`.",
+          "copilotCachedGhSignedOut": "Affichage de l’utilisation en cache de Copilot CLI. Connectez-vous avec `gh auth login` pour l’actualiser.",
+          "copilotCachedGhMissing": "Affichage de l’utilisation en cache de Copilot CLI. Installez GitHub CLI et connectez-vous pour l’actualiser.",
+          "copilotCachedGhMismatch": "Affichage de l’utilisation en cache de Copilot CLI pour @{{copilotLogin}}. GitHub CLI est connecté en tant que @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI n’a pas pu actualiser l’utilisation en cache de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Affichage de l’utilisation en cache de Copilot CLI depuis WSL ({{distro}}). Connectez GitHub CLI de Windows en tant que @{{login}} pour l’actualiser.",
           "grokRefreshCancelled": "L’actualisation de l’utilisation de Grok a été annulée.",
           "grokCapabilityCheckFailed": "Échec de la vérification des capacités de Grok CLI",
           "grokUsageTimedOut": "La demande d’utilisation de Grok a expiré",
@@ -10678,5 +10684,17 @@
       "app": "Faire planter l’application"
     },
     "dontSend": "Ne pas envoyer"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Commentaire de {{author}} marqué comme abusif",
+      "duplicate": "Commentaire de {{author}} marqué comme doublon",
+      "lowQuality": "Commentaire de {{author}} marqué comme de faible qualité",
+      "offTopic": "Commentaire de {{author}} marqué comme hors sujet",
+      "outdated": "Commentaire de {{author}} marqué comme obsolète",
+      "resolved": "Commentaire de {{author}} marqué comme résolu",
+      "spam": "Commentaire de {{author}} marqué comme spam",
+      "hidden": "Commentaire masqué de {{author}}"
+    }
   }
 }
