@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useEffect, useMemo, useState } from 'react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ItsaplanProjectReference } from '../../../../../shared/itsaplan/itsaplan-project-reference'
@@ -75,7 +76,7 @@ async function saveDefaultProject(
     }
     return null
   } catch (caught) {
-    return caught instanceof Error ? caught.message : String(caught)
+    return errorMessage(caught)
   }
 }
 
@@ -98,7 +99,7 @@ async function loadHostProjectInventory(
     const projects = instanceId === null ? [] : await client.listProjects()
     return { source, instanceId, projects, error: null }
   } catch (caught) {
-    const error = caught instanceof Error ? caught.message : String(caught)
+    const error = errorMessage(caught)
     return { source, instanceId: null, projects: [], error }
   }
 }

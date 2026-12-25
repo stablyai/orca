@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../shared/errors/error-message'
 import { useEffect, useId, useRef, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
 import type { ItsaplanFailure, ItsaplanResult } from '../../../shared/itsaplan/itsaplan-types'
@@ -159,7 +160,7 @@ export function ItsaplanConnectDialog({
       if (mountedRef.current && run === detectRunRef.current) {
         setDetecting(false)
         setState('error')
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(errorMessage(caught))
       }
     }
   }

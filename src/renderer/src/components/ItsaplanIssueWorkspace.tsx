@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../shared/errors/error-message'
 import React, { useEffect, useState } from 'react'
 import { ArrowRight, ChevronLeft, ExternalLink, LoaderCircle } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -10,10 +11,7 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ItsaplanIssue } from '../../../shared/itsaplan/itsaplan-types'
 import { ItsaplanStatePill } from './task-page/itsaplan/listing/ItsaplanIssueRow'
-import {
-  getItsaplanErrorMessage,
-  isItsaplanInvalidApiKeyError
-} from './task-page/itsaplan/task-page-itsaplan-load-error'
+import { isItsaplanInvalidApiKeyError } from './task-page/itsaplan/task-page-itsaplan-load-error'
 import { ItsaplanIssueStateControl } from './itsaplan-issue-state-control'
 import { ItsaplanIssueAssigneeControl } from './itsaplan-issue-assignee-control'
 import { ItsaplanIssueComments } from './itsaplan-issue-comments'
@@ -78,7 +76,7 @@ function ItsaplanIssueWorkspaceIssue({
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setDetailError(getItsaplanErrorMessage(error))
+          setDetailError(errorMessage(error))
         }
       })
       .finally(() => {

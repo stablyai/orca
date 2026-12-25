@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { StateCreator } from 'zustand'
 import { createRuntimeItsaplanClient } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
@@ -172,7 +173,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
           return issues
         } catch (error) {
           const entry = get().itsaplanIssueLists[key]
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           setIfCurrent(gen, (state) => ({
             itsaplanIssueLists: {
               ...state.itsaplanIssueLists,

@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { TaskPageJiraListStateModel } from '../jira/use-task-page-jira-list-state'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,10 +12,7 @@ import type {
 } from '../../../../../shared/itsaplan/itsaplan-types'
 import { normalizeTaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { useTaskSearchDebouncedApply } from '../use-task-search-debounced-apply'
-import {
-  getItsaplanErrorMessage,
-  isItsaplanInvalidApiKeyError
-} from './task-page-itsaplan-load-error'
+import { isItsaplanInvalidApiKeyError } from './task-page-itsaplan-load-error'
 
 export const ITSAPLAN_DEFAULT_STATE_TYPES: readonly ItsaplanStateType[] = ['unstarted', 'started']
 const EMPTY_ISSUES: ItsaplanIssue[] = []
@@ -76,7 +74,7 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     setItsaplanProjectsError(null)
     void loadItsaplanProjects().catch((error: unknown) => {
       if (!cancelled) {
-        setItsaplanProjectsError(getItsaplanErrorMessage(error))
+        setItsaplanProjectsError(errorMessage(error))
       }
     })
     return () => {
@@ -184,7 +182,7 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
       void loadItsaplanIssues(query, force ? { force: true } : undefined).catch(
         (error: unknown) => {
           if (isCurrent()) {
-            setItsaplanRequestError({ key, message: getItsaplanErrorMessage(error) })
+            setItsaplanRequestError({ key, message: errorMessage(error) })
           }
         }
       )
@@ -208,7 +206,7 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     void refreshItsaplanStatus().catch(() => setItsaplanStatusFailed(true))
     setItsaplanProjectsError(null)
     void loadItsaplanProjects({ force: true }).catch((error: unknown) => {
-      setItsaplanProjectsError(getItsaplanErrorMessage(error))
+      setItsaplanProjectsError(errorMessage(error))
     })
     // Columns, labels and members can change on the server, so Refresh rereads them too.
     if (itsaplanProjectRef) {
