@@ -43,7 +43,7 @@ export async function inHostWords<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
+    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error)) : error
   }
 }
 
