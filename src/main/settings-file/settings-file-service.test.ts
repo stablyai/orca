@@ -80,6 +80,17 @@ describe('settings.json', () => {
     expect(service.getStatus()).toMatchObject({ state: 'missing', pendingCount: 0 })
   })
 
+  it('keeps chat-agent naming opt-in across an old settings file and a restart', async () => {
+    writeFileSync(path, '{"chat.autoName": true}')
+    const { store, service } = await launch()
+    expect(store.getSettings().nativeChatAutoNameWithAgent).toBe(false)
+    store.updateSettings({ nativeChatAutoNameWithAgent: true })
+    await service.flush()
+    expect(fileValues()).toMatchObject({ 'chat.autoNameWithAgent': true })
+    await quit()
+    expect((await launch()).store.getSettings().nativeChatAutoNameWithAgent).toBe(true)
+  })
+
   it('moves only the portable choices of an existing profile into the file', async () => {
     openProfile().updateSettings({
       terminalFontSize: 19,

@@ -4,6 +4,7 @@ import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/n
 /** Built per call so no profile shares the array and object values. */
 export function getDefaultNativeChatSettings() {
   return {
+    nativeChatAutoNameWithAgent: false,
     nativeChatResumeWorkOnRestart: true,
     nativeChatAutoContinueAfterUsageLimit: true,
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,

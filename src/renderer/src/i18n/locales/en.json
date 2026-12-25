@@ -1203,7 +1203,7 @@
       "description": "Choose how chats look and behave.",
       "names": {
         "title": "Chat names",
-        "description": "Titles default to the first message. Use Antigravity for its chats or set a custom naming recipe in Advanced.",
+        "description": "Choose a default title for new chats or customize title generation in Advanced.",
         "enable": "Name chats automatically",
         "recipe": "Chat name",
         "useChatAgent": "Use chat agent",
@@ -1211,7 +1211,7 @@
         "configuredCliAgentUnknown": "Use configured CLI agent",
         "clearCliArguments": "Clear CLI arguments to use each chat’s agent.",
         "cliArgumentsPlaceholder": "Optional arguments for a configured CLI naming agent",
-        "recipeDescription": "Generate a short name from the first message in a new chat.",
+        "recipeDescription": "Customize how titles are generated. A custom recipe takes precedence over the default chat title.",
         "customCommandDescription": "Shared by Custom command recipes. Pass input with {prompt} or omit it to use stdin.",
         "saveFailed": "Could not save chat name settings.",
         "searchAgent": "agent",
@@ -1222,7 +1222,11 @@
         "antigravityAgentPlatform": "Antigravity names chats from the first message, billed to your Google Cloud project.",
         "antigravityGoogle": "Antigravity names chats from the first message using your Google account’s Antigravity quota.",
         "followsThisComputer": "{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.",
-        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account."
+        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account.",
+        "method": "Default chat title",
+        "firstMessage": "Use first message",
+        "generateWithAgent": "Generate with the chat’s agent",
+        "methodDescription": "Used when no custom naming recipe is set. Unsupported agents keep the first message. Antigravity has its own setting."
       },
       "providers": {
         "title": "Providers",

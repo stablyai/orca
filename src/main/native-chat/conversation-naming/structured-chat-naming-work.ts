@@ -1,6 +1,12 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 
-export type NamingRequest = { record: AgentSessionRecord; automatic: boolean; firstPrompt?: string }
+export type NamingRequest = {
+  record: AgentSessionRecord
+  automatic: boolean
+  firstPrompt?: string
+  requiresAgentOptIn?: boolean
+  optInCancelled?: boolean
+}
 type NamingJob = {
   desired?: NamingRequest
   executing?: NamingRequest
@@ -144,6 +150,15 @@ export function createStructuredChatNamingWork(deps: {
             job.settling !== undefined
         )
         .map(([id]) => id),
+    hasPendingNaming: (record: AgentSessionRecord) => {
+      const job = jobs.get(record.sessionId)
+      return [job?.desired, job?.executing].some(
+        (request) =>
+          request !== undefined &&
+          contextId(request.record) === contextId(record) &&
+          deps.applicable(request)
+      )
+    },
     hasExplicitRequest: (sessionId: string) => {
       const job = jobs.get(sessionId)
       return Boolean(

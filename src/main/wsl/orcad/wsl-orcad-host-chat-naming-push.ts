@@ -2,6 +2,7 @@
 import {
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
+  HOST_CHAT_AUTO_NAME_WITH_AGENT_RUNTIME_CAPABILITY,
   HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY
 } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
@@ -19,6 +20,7 @@ const queue = createWslOrcadHostPushQueue()
 
 export type WslHostChatNaming = {
   nativeChatAutoName: boolean
+  nativeChatAutoNameWithAgent?: boolean
   antigravityChatNaming: boolean
   chatNaming?: HostChatNamingUpdate
 }
@@ -36,6 +38,7 @@ export function pushWslOrcadHostChatAutoName(
       // One after the other, so subsequent checks read the status the first cached.
       const verdicts = [
         await push.hostSupports(HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY),
+        await push.hostSupports(HOST_CHAT_AUTO_NAME_WITH_AGENT_RUNTIME_CAPABILITY),
         await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY),
         await push.hostSupports(HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY)
       ]
@@ -43,7 +46,9 @@ export function pushWslOrcadHostChatAutoName(
         // Unknown capabilities are not proof of an old host; fail so the push retries.
         throw new Error('The host did not report its capabilities.')
       }
-      const [autoName, antigravity, recipe] = verdicts.map((verdict) => verdict === 'supported')
+      const [autoName, withAgent, antigravity, recipe] = verdicts.map(
+        (verdict) => verdict === 'supported'
+      )
       // An older host refuses a key it doesn't know (settings.update is strict).
       const naming = readNaming()
       let validatedChatNaming: HostChatNamingUpdate | undefined
@@ -60,6 +65,9 @@ export function pushWslOrcadHostChatAutoName(
       }
       const updates = {
         ...(autoName ? { nativeChatAutoName: naming.nativeChatAutoName } : {}),
+        ...(withAgent && naming.nativeChatAutoNameWithAgent !== undefined
+          ? { nativeChatAutoNameWithAgent: naming.nativeChatAutoNameWithAgent }
+          : {}),
         ...(antigravity ? { antigravityChatNaming: naming.antigravityChatNaming } : {}),
         ...(validatedChatNaming !== undefined ? { chatNaming: validatedChatNaming } : {})
       }
