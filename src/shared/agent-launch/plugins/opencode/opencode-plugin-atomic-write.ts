@@ -65,23 +65,25 @@ export function resolveCanonicalPluginWritePath(pluginPath: string): string {
  * Sibling-temp rename prevents reloads from seeing partial or missing files.
  * Replaces an overlay link itself; never follows it into user configuration.
  * Pass `renameAttempts` 1 where a file locked on Windows must fail at once instead of blocking on retries.
+ * `mode` replaces the target's permissions; without it they are kept.
  */
 export function writeOverlayOpenCodePluginAtomically(
   targetPath: string,
   content: string,
-  renameAttempts?: number
+  renameAttempts?: number,
+  mode?: number
 ): void {
   const dir = dirname(targetPath)
   mkdirSync(dir, { recursive: true })
-  let existingMode: number | undefined
+  let fileMode = mode
   try {
-    existingMode = statSync(targetPath).mode & 0o777
+    fileMode ??= statSync(targetPath).mode & 0o777
   } catch {}
   const tmpPath = join(dir, `.${basename(targetPath)}.${process.pid}.${randomUUID()}.tmp`)
   try {
-    writeFileSync(tmpPath, content, { encoding: 'utf8', mode: existingMode })
-    if (existingMode !== undefined) {
-      chmodSync(tmpPath, existingMode)
+    writeFileSync(tmpPath, content, { encoding: 'utf8', mode: fileMode })
+    if (fileMode !== undefined) {
+      chmodSync(tmpPath, fileMode)
     }
     renameFileWithWindowsRetry(tmpPath, targetPath, undefined, renameAttempts)
   } finally {
@@ -94,7 +96,11 @@ export function writeOverlayOpenCodePluginAtomically(
 }
 
 // Atomically replace the canonical target, preserving dotfile symlinks.
-export function writeCanonicalOpenCodePluginAtomically(pluginPath: string, source: string): void {
+export function writeCanonicalOpenCodePluginAtomically(
+  pluginPath: string,
+  source: string,
+  mode?: number
+): void {
   const targetPath = resolveCanonicalPluginWritePath(pluginPath)
-  writeOverlayOpenCodePluginAtomically(targetPath, source)
+  writeOverlayOpenCodePluginAtomically(targetPath, source, undefined, mode)
 }

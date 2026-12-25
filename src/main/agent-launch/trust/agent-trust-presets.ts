@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { editJsoncPath } from '../../../shared/json/jsonc-edit'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import {
@@ -10,7 +11,6 @@ import {
   splitByteOrderMark
 } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { writeLinkedFileAtomically } from '../../filesystem/linked-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
@@ -98,7 +98,7 @@ export function markCopilotFolderTrusted(
     mkdirSync(configDir, { recursive: true })
   }
   // Copilot tokens require owner-only permissions, including on shared SSH hosts.
-  writeLinkedFileAtomically(configPath, serialized, { mode: 0o600 })
+  writeCanonicalOpenCodePluginAtomically(configPath, serialized, 0o600)
 }
 
 /**
@@ -136,7 +136,7 @@ export function markAntigravityWorkspaceTrusted(
   if (!existsSync(configDir)) {
     mkdirSync(configDir, { recursive: true, mode: 0o700 })
   }
-  writeLinkedFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
+  writeCanonicalOpenCodePluginAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
   recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
 }
 

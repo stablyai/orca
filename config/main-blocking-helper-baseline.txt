@@ -489,7 +489,6 @@
 1 src/main/external-editors/remote-ssh-editor-launch.ts
 23 src/main/filesystem/atomic-file-publication.ts
 5 src/main/filesystem/durable-file-write.ts
-2 src/main/filesystem/linked-file-publication.ts # per settings save: one lstat finds a dotfiles link before the shared atomic write
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
@@ -647,7 +646,6 @@
 1 src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts # runWslProcess for git worktree repair, once per user click on Repair (wsl.exe path lookup is cached)
 8 src/main/jcode/hook-service.ts
 1 src/main/jsonl-rpc/agent-connection.ts
-1 src/main/keybindings/keybinding-file-parser.ts # per shortcut change: the shared atomic write replaces its own temp write (main-sync-fs 7 -> 3)
 10 src/main/keybindings/keybinding-file.ts
 4 src/main/keybindings/keybinding-service.ts
 6 src/main/kimi/hook-service.ts

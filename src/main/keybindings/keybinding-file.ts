@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeCanonicalOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   findKeybindingConflicts,
   formatKeybindingWriteConflict
@@ -27,7 +28,7 @@ import {
   parsePlatformOverrides,
   readJsonDocument,
   removeConflictingOverrides,
-  writeJsonDocument,
+  serializeJsonDocument,
   type JsonObject
 } from './keybinding-file-parser'
 
@@ -124,7 +125,7 @@ export function ensureKeybindingFile(path: string): void {
   if (existsSync(path)) {
     return
   }
-  writeJsonDocument(path, createEmptyDocument())
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(createEmptyDocument()))
 }
 
 export function migrateLegacyKeybindings(
@@ -208,7 +209,7 @@ function writeActivePlatformSection(
     win32: isJsonObject(platforms.win32) ? platforms.win32 : {},
     [keybindingPlatform]: activePlatform
   }
-  writeJsonDocument(path, document)
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(document))
   return readKeybindingFile(path, platform, defaultOverrides, fallbackOverrides, options)
 }
 

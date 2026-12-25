@@ -216,7 +216,7 @@
 1 src/main/ipc/ssh/ssh-connect-flow.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
 5 src/main/jcode/hook-service.ts
-3 src/main/keybindings/keybinding-file-parser.ts
+2 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
 13 src/main/kimi/hook-service.ts
 3 src/main/kiro/hook-service.ts

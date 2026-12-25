@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { findKeybindingConflicts } from '../../shared/keybindings/formatting'
 import { getKeybindingDefinition, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
@@ -21,7 +20,6 @@ import type {
   KeybindingPlatform,
   KeybindingValidationResult
 } from '../../shared/keybindings/types'
-import { writeLinkedFileAtomically } from '../filesystem/linked-file-publication'
 import { errorMessage } from '../../shared/errors/error-message'
 
 export type JsonObject = Record<string, unknown>
@@ -75,9 +73,8 @@ export function readJsonDocument(path: string): {
   }
 }
 
-export function writeJsonDocument(path: string, document: JsonObject): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeLinkedFileAtomically(path, `${JSON.stringify(document, null, 2)}\n`)
+export function serializeJsonDocument(document: JsonObject): string {
+  return `${JSON.stringify(document, null, 2)}\n`
 }
 
 function normalizeBindingValue(
