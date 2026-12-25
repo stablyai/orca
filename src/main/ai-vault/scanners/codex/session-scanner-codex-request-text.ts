@@ -6,8 +6,7 @@ import { isHiddenContextOpening } from '../../parsing/session-scanner-text-norma
 // Codex:" (IDE context; USER_MESSAGE_BEGIN in codex-rs/protocol/src/protocol.rs).
 const MARKERS = ['\n## My request:\n', '\n## My request for Codex:\n']
 const FIRST_NON_WHITESPACE = /\S/
-const USER_SHELL_COMMAND =
-  /^<user_shell_command>\n<command>\n([\s\S]*?)\n<\/command>\n<result>\n[\s\S]*<\/user_shell_command>\s*$/
+const USER_SHELL_COMMAND_OPENING = '<user_shell_command>\n<command>\n'
 
 /**
  * The trimmed request after the last request marker when context precedes it. Other text, and a
@@ -76,6 +75,15 @@ export function codexUserRequestContent(content: unknown, initialCwd?: string | 
 /** A command run with `!`, as typed, from the user message Codex stores with its output. */
 export function codexUserShellCommand(content: unknown): string | null {
   const block = Array.isArray(content) && content.length === 1 ? asRecord(content[0]) : null
-  const command = typeof block?.text === 'string' ? USER_SHELL_COMMAND.exec(block.text)?.[1] : null
-  return command ? `!${command}` : null
+  const text = typeof block?.text === 'string' ? block.text : ''
+  // String searches, not a pattern: output can repeat the tags for megabytes.
+  if (
+    !text.startsWith(USER_SHELL_COMMAND_OPENING) ||
+    !text.trimEnd().endsWith('</user_shell_command>')
+  ) {
+    return null
+  }
+  const start = USER_SHELL_COMMAND_OPENING.length
+  const end = text.indexOf('\n</command>\n<result>\n', start)
+  return end > start ? `!${text.slice(start, end)}` : null
 }
