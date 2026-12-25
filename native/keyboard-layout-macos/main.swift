@@ -150,7 +150,7 @@ final class PasteboardSettler {
   private func resolve(_ types: [String]) -> Bool {
     var found = false
     for item in board.pasteboardItems ?? [] {
-      for type in types.map(NSPasteboard.PasteboardType.init) where item.types.contains(type) {
+      for type in types.map({ NSPasteboard.PasteboardType($0) }) where item.types.contains(type) {
         if ownerTimedOut {
           return found
         }
