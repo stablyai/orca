@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
 import {
   agentRowSwipeActions,
   clearSwipeAction,
@@ -9,9 +9,9 @@ import {
 import { agentStatusGroup, rowNeedsYou } from '../agents/agent-list-rows'
 import { agentListPreview } from '../agents/agent-list-row-text'
 import { AgentAgedPressable, AgentRelativeTime } from '../agents/presentation/AgentRelativeTime'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
 import { feedAskLine } from '../home/feed-ask-line'
 import { PressWash } from '../components/list/PressWash'

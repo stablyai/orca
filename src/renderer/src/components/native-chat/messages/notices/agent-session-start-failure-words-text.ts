@@ -30,6 +30,11 @@ export const START_FAILURE_PIECES = {
       COPY.savedConversationMissing,
       values
     ),
+  conversationHeldByOrcaServer: () =>
+    translate(
+      'components.native-chat.failureWords.conversationHeldByOrcaServer',
+      COPY.conversationHeldByOrcaServer
+    ),
   claudeBackgroundSessionOwned: () =>
     translate(
       'components.native-chat.failureWords.claudeBackgroundSessionOwned',

@@ -419,6 +419,14 @@
       "bothUpdated": "Âme et mémoire mises à jour",
       "memoryUpdated": "Mémoire mise à jour"
     },
+    "sessionDivider": {
+      "newAgentSession": "Nouvelle session {{agent}}",
+      "newSession": "Nouvelle session d'agent",
+      "historyNotCarried": "Les messages précédents n'ont pas été repris",
+      "earlierMessages": "Messages précédents",
+      "notCarriedOver": "Non repris",
+      "carriedOver": "Repris"
+    },
     "tidyUp": {
       "tidiedMemory": "Mémoire rangée",
       "changes_one": "{{count}} modification",
@@ -620,6 +628,7 @@
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
       "forkedFrom": "Branche créée à partir de",
+      "forkedFromSchedules": "Les tâches planifiées sont restées dans la conversation d’origine.",
       "notSignedIn": "{{agent}} n’est pas connecté.",
       "signInAccountHint": "Reconnecte ce compte sur l’ordinateur qui exécute ce chat",
       "signedInSendAgain": "Connecté. Renvoyez votre message.",
@@ -1029,11 +1038,6 @@
       "switchAccount": "Changer de compte",
       "accounts": "Comptes",
       "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent.",
-      "title": "Limite d’utilisation",
-      "titleSession": "Limite de la session",
-      "titleWeekly": "Limite hebdomadaire",
-      "titleWeeklyModel": "Limite hebdomadaire du modèle",
-      "titleCredits": "Limite d’utilisation supplémentaire",
       "metaReset": "Limite réinitialisée",
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -1112,6 +1116,22 @@
       "checks_one": "{{count}} vérification",
       "checks_other": "{{count}} vérifications",
       "last-check": "Dernière vérification de l'objectif"
+    },
+    "piGoal": {
+      "label": "Objectif",
+      "statusLabel": "Statut",
+      "objectiveLabel": "Objectif",
+      "usageLabel": "Utilisation",
+      "tokenUsage": "{{used}} / {{budget}} tokens",
+      "status": {
+        "active": "actif",
+        "continuation": "se poursuit",
+        "paused": "suspendu",
+        "resumed": "repris",
+        "cleared": "effacé",
+        "budgetLimited": "budget atteint",
+        "complete": "atteint"
+      }
     },
     "rewind": {
       "title": "Revenir ici ?",
@@ -1486,7 +1506,11 @@
     "tidyUpOff": {
       "turnedOff_one": "Rangement désactivé : {{count}} rangement a échoué. {{error}}",
       "turnedOff_many": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
-      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}"
+      "turnedOff_other": "Rangement désactivé : les {{count}} derniers rangements ont échoué. {{error}}",
+      "title": "Le rangement est désactivé",
+      "meta_one": "Le dernier rangement a échoué",
+      "meta_other": "Les {{count}} derniers rangements ont échoué",
+      "meta_many": "Les {{count}} derniers rangements ont échoué"
     },
     "mcp": {
       "status": {
@@ -1561,7 +1585,8 @@
         "task": "Tâche envoyée par",
         "update": "Mise à jour envoyée par",
         "message": "Message envoyé par",
-        "notSentYet": "pas encore envoyé"
+        "notSentYet": "pas encore envoyé",
+        "workerWaiting": "En attente"
       },
       "kind": {
         "started": "Démarré",
@@ -1586,6 +1611,10 @@
     "lookAroundOff": {
       "turnedOff_one": "Exploration désactivée : la dernière tentative ({{count}}) a échoué. Réactivez-la dans les Paramètres.",
       "turnedOff_other": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres.",
+      "title": "Le tour d’horizon est désactivé",
+      "meta_one": "La dernière tentative a échoué",
+      "meta_other": "Les {{count}} dernières tentatives ont échoué",
+      "meta_many": "Les {{count}} dernières tentatives ont échoué",
       "turnedOff_many": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres."
     },
     "sharedHeld": {
@@ -1728,7 +1757,28 @@
       "taskCount_many": "{{count}} tâches",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers",
-      "workerCount_many": "{{count}} workers"
+      "workerCount_many": "{{count}} workers",
+      "workflow": "Workflow",
+      "doneCount": "Terminés : {{count}}",
+      "endedTitle": "Terminé",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Échec",
+      "workflowRunning": "En cours",
+      "workflowQueued": "En file d’attente",
+      "workflowStopped": "Arrêté",
+      "workflowUnknown": "État inconnu",
+      "workflowNotRun": "Non exécuté",
+      "workflowDone": "Terminé",
+      "workflowAgents": "Agents",
+      "workflowMore": "+{{count}} de plus",
+      "workflowRunFailed": "L’exécution a échoué",
+      "workflowProgress": "{{done}} agents terminés sur {{total}} affectés",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} de plus non listés",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}",
+      "workflowCount_many": "{{count}} workflows"
     },
     "liveLine": {
       "waitingOnCommands_one": "En attente de la fin de {{count}} commande",
@@ -1737,6 +1787,9 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "botNotice": {
+      "settings": "Paramètres"
     },
     "question": {
       "fromChat": "Du chat « {{chat}} »",
@@ -2322,7 +2375,6 @@
       "botFold": {
         "ranTimes": "{{count}} exécutions",
         "didNotFinish": "Inachevées : {{count}}",
-        "since": "depuis {{time}}",
         "count": "{{count}} mises à jour",
         "memoryUpdated": "Mémoire mise à jour",
         "toolAdded": "Outil ajouté",
@@ -4125,22 +4177,6 @@
     "backgroundTask": {
       "agent": "Agent d'arrière-plan",
       "command": "Commande d'arrière-plan",
-      "countAgents_many": "{{count}} agents",
-      "countAgents_one": "{{count}} agent",
-      "countAgents_other": "{{count}} agents",
-      "countMonitors_many": "{{count}} moniteurs",
-      "countMonitors_one": "{{count}} moniteur",
-      "countMonitors_other": "{{count}} moniteurs",
-      "countShellCommandOne": "1 commande shell",
-      "countShell_many": "{{count}} shells",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countTasks_many": "{{count}} tâches",
-      "countTasks_one": "{{count}} tâche",
-      "countTasks_other": "{{count}} tâches",
-      "countWorkflows_many": "{{count}} flux de travail",
-      "countWorkflows_one": "{{count}} flux de travail",
-      "countWorkflows_other": "{{count}} flux de travail",
       "detailsUnavailable": "Les détails des tâches ne sont pas disponibles pour cette session.",
       "outputFile": "Sortie : {{value0}}",
       "groupAgents": "Agents",
@@ -4148,43 +4184,17 @@
       "groupShell": "Shell",
       "groupTasks": "Tâches",
       "groupWorkflows": "Flux de travail",
-      "headerTotalCount_many": "{{count}} tâches en arrière-plan",
-      "headerTotalCount_one": "{{count}} tâche en arrière-plan",
-      "headerTotalCount_other": "{{count}} tâches en arrière-plan",
       "monitor": "Moniteur d'arrière-plan",
-      "monitoring": "Surveillance des tâches en arrière-plan",
       "reasonBlocked": "échec",
       "reasonWaiting": "approbation requise",
       "stateBlocked": "bloqué",
-      "stateBlockedCount_many": "{{value0}} à l'état bloqué",
-      "stateBlockedCount_one": "{{value0}} à l'état bloqué",
-      "stateBlockedCount_other": "{{value0}} à l'état bloqué",
       "stateDone": "terminé",
-      "stateDoneCount_many": "{{value0}} à l'état terminé",
-      "stateDoneCount_one": "{{value0}} à l'état terminé",
-      "stateDoneCount_other": "{{value0}} à l'état terminé",
       "stateIdle": "arrêté",
-      "stateIdleCount_many": "{{value0}} à l'état arrêté",
-      "stateIdleCount_one": "{{value0}} à l'état arrêté",
-      "stateIdleCount_other": "{{value0}} à l'état arrêté",
       "stateMonitoring": "surveillance",
-      "stateMonitoringCount_many": "{{value0}} en surveillance",
-      "stateMonitoringCount_one": "{{value0}} en surveillance",
-      "stateMonitoringCount_other": "{{value0}} en surveillance",
       "stateUnverifiable": "statut indisponible",
-      "stateUnverifiableCount_many": "{{value0}} au statut indisponible",
-      "stateUnverifiableCount_one": "{{value0}} au statut indisponible",
-      "stateUnverifiableCount_other": "{{value0}} au statut indisponible",
       "stateWaiting": "en attente",
-      "stateWaitingCount_many": "{{value0}} en attente",
-      "stateWaitingCount_one": "{{value0}} en attente",
-      "stateWaitingCount_other": "{{value0}} en attente",
       "stateWorking": "en cours",
-      "stateWorkingCount_many": "{{value0}} en cours",
-      "stateWorkingCount_one": "{{value0}} en cours",
-      "stateWorkingCount_other": "{{value0}} en cours",
       "stop": "Arrêter",
-      "stopAll": "Arrêter les tâches en arrière-plan",
       "stopTask": "Arrêter {{value0}}",
       "task": "Tâche en arrière-plan",
       "workflow": "Flux de travail en arrière-plan"
@@ -5488,7 +5498,8 @@
     },
     "commitRunners": {
       "actionFailed": "Échec de l'action de contrôle de code source",
-      "commitFailed": "Échec du commit"
+      "commitFailed": "Échec du commit",
+      "unconfirmed": "Non confirmé. Vérifiez les commits avant d'en refaire un."
     },
     "conflictAbort": {
       "abortMerge": "Abandonner le merge",
@@ -5664,6 +5675,7 @@
       "discardButton": "Abandonner",
       "discardConfirmMessage": "Abandonner les modifications de « {{path}} » ? Cette action est irréversible.",
       "discardTitle": "Abandonner la modification",
+      "loadBranchesFailed": "Impossible de charger les branches",
       "openPrMessage": "L'ouvrir dans votre navigateur ?",
       "openPrWithWarning": "L'ouvrir dans votre navigateur ?\n\n{{warning}}",
       "prCreatedTitle": "Pull request créée",
@@ -6482,10 +6494,10 @@
       "nothingForYou": "Rien ne vous est assigné"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Votre clé est stockée sur l’ordinateur qu’Orca utilise pour les tâches.",
       "connect": "Se connecter",
       "createWorkspaceIn": "Créer un espace de travail dans",
       "description": "Description",
-      "keySecurityHint": "Votre clé est chiffrée via le trousseau du système d'exploitation de l'hôte et stockée localement.",
       "linearSettingsLink": "Ouvrir les paramètres Linear",
       "linearTeam": "Équipe Linear",
       "origin": "Origine",
@@ -6570,11 +6582,15 @@
       "hostBusy": "Cet hôte est occupé. Réessayez dans un instant."
     },
     "jiraConnect": {
+      "savedTitle": "Compte Jira enregistré",
+      "refreshFailed": "Impossible d’actualiser Jira pour le moment.",
+      "refreshStillFailed": "Toujours impossible d’actualiser Jira.",
+      "savedTargetMoved": "Jira est enregistré, mais Orca utilise désormais un autre ordinateur pour les tâches.",
+      "tasksComputerStorageHint": "Votre jeton est stocké sur l’ordinateur qu’Orca utilise pour les tâches.",
       "title": "Connecter Jira",
       "siteUrl": "votre-equipe.atlassian.net",
       "email": "E-mail Atlassian",
       "apiToken": "Jeton d’API",
-      "storageHint": "Votre jeton est stocké sur cet hôte, chiffré si son système le permet.",
       "createToken": "Créer un jeton d’API",
       "failed": "Échec de la connexion",
       "serverNeedsUpdate": "Ce serveur doit d’abord être mis à jour vers une version récente d’Orca. Connectez plutôt Jira depuis Orca sur ordinateur.",
@@ -6599,6 +6615,7 @@
     "listErrors": {
       "connectJiraFailed": "Échec de la connexion à Jira",
       "connectLinearFailed": "Échec de la connexion à Linear",
+      "createIssueUnconfirmed": "Non confirmé. Vérifiez les tickets avant de le recréer.",
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",
@@ -7402,6 +7419,11 @@
           "copilotNoWslSignIn": "Aucune connexion GitHub Copilot CLI trouvée dans WSL ({{distro}}) — exécutez-y `copilot login`.",
           "copilotUnexpectedUsageResponse": "Réponse inattendue de l’API d’utilisation de GitHub Copilot.",
           "copilotCreditsNotReadYet": "Connexion Copilot CLI trouvée, mais les crédits IA n’ont pas encore pu être lus. Exécutez une commande Copilot CLI ou connectez-vous au même compte avec `gh auth login`.",
+          "copilotCachedGhSignedOut": "Affichage de l’utilisation en cache de Copilot CLI. Connectez-vous avec `gh auth login` pour l’actualiser.",
+          "copilotCachedGhMissing": "Affichage de l’utilisation en cache de Copilot CLI. Installez GitHub CLI et connectez-vous pour l’actualiser.",
+          "copilotCachedGhMismatch": "Affichage de l’utilisation en cache de Copilot CLI pour @{{copilotLogin}}. GitHub CLI est connecté en tant que @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI n’a pas pu actualiser l’utilisation en cache de Copilot CLI.",
+          "copilotCachedWslGhSetup": "Affichage de l’utilisation en cache de Copilot CLI depuis WSL ({{distro}}). Connectez GitHub CLI de Windows en tant que @{{login}} pour l’actualiser.",
           "grokRefreshCancelled": "L’actualisation de l’utilisation de Grok a été annulée.",
           "grokCapabilityCheckFailed": "Échec de la vérification des capacités de Grok CLI",
           "grokUsageTimedOut": "La demande d’utilisation de Grok a expiré",
@@ -7647,7 +7669,8 @@
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
       "requests_many": "{{count}} demandes",
       "tidyEveryDayLine": "Tous les jours après {{time}}",
-      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}"
+      "tidyEveryWeekLine": "Tous les 7 jours après {{time}}",
+      "backToChat": "Retour au chat"
     },
     "newHomeChat": {
       "action": "Nouveau chat principal",
@@ -7694,7 +7717,19 @@
     },
     "connectorOffer": {
       "paused": "En pause jusqu’à ce que {{host}} se connecte à Orca.",
-      "connect": "Connecter {{service}}"
+      "connect": "Connecter {{service}}",
+      "slackWhy": "Écrivez à {{bot}} depuis Slack.",
+      "googleWhy": "Pour que {{bot}} puisse utiliser vos e-mails, votre agenda et vos fichiers.",
+      "linearWhy": "Confiez à {{bot}} des issues Linear.",
+      "githubWhy": "Mentionnez {{bot}} dans les issues et les pull requests.",
+      "ghSignedOut": "GitHub est déconnecté sur {{host}}",
+      "ghRunLogin": "Exécutez-y gh auth login.",
+      "copyCommand": "Copier la commande",
+      "addAccess": "Ajouter l'accès",
+      "addMore": "Donner à {{bot}} plus d'accès à {{service}}",
+      "moreGitHub": "Plus de dépôts ou d'organisations",
+      "moreWorkspaces": "Un autre espace de travail",
+      "connectedCapsule": "{{service}} connecté"
     },
     "groups": {
       "manageMembers": "Gérer les membres",
@@ -9828,7 +9863,8 @@
         "ask": "Demander à l’administrateur",
         "asked": "Votre administrateur Slack a été prévenu.",
         "check": "Revérifier",
-        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
+        "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
       }
     },
     "cloudSignIn": {
@@ -10660,5 +10696,17 @@
       "app": "Faire planter l’application"
     },
     "dontSend": "Ne pas envoyer"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Commentaire de {{author}} marqué comme abusif",
+      "duplicate": "Commentaire de {{author}} marqué comme doublon",
+      "lowQuality": "Commentaire de {{author}} marqué comme de faible qualité",
+      "offTopic": "Commentaire de {{author}} marqué comme hors sujet",
+      "outdated": "Commentaire de {{author}} marqué comme obsolète",
+      "resolved": "Commentaire de {{author}} marqué comme résolu",
+      "spam": "Commentaire de {{author}} marqué comme spam",
+      "hidden": "Commentaire masqué de {{author}}"
+    }
   }
 }
