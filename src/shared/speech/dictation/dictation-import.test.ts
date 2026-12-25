@@ -38,6 +38,27 @@ describe('previewDictationImport', () => {
     })
   })
 
+  it('replaces a bare word with a later correction to the same spelling in another case', () => {
+    expect(previewDictationImport('KUBERNETES\ncooper netties → Kubernetes')).toEqual({
+      terms: [{ term: 'Kubernetes', heardAs: 'cooper netties' }],
+      duplicates: 1,
+      invalid: 0,
+      overCapacity: 0
+    })
+  })
+
+  it('reads an arrow inside a quoted CSV field as part of the field', () => {
+    expect(previewDictationImport('"a → b","C"\n"Acme, Inc."').terms).toEqual([
+      { term: 'C', heardAs: 'a → b' },
+      { term: 'Acme, Inc.' }
+    ])
+    // A quoted word beside a real arrow is still a copied page, where commas belong to the entry.
+    expect(previewDictationImport('"acmy" → Acme, Inc.\nJane Doe, Ltd.').terms).toEqual([
+      { term: 'Acme, Inc.', heardAs: '"acmy"' },
+      { term: 'Jane Doe, Ltd.' }
+    ])
+  })
+
   it('reports invalid overly long terms and ignores empty fields', () => {
     const result = previewDictationImport(`${'x'.repeat(101)}\n\n,;\t`)
     expect(result.terms).toEqual([])

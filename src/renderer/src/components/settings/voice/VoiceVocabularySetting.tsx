@@ -22,19 +22,18 @@ import {
 } from '../form-controls/SettingsFormControls'
 import { appStoreActions } from '@/store/actions'
 import { DictationImportDialog } from './DictationImportDialog'
+import { savePersonalDictationTerms } from './save-personal-dictation-terms'
 
 type VocabularyScope = 'personal' | 'repo'
 
 type VoiceVocabularySettingProps = {
   voiceSettings: VoiceSettings
-  onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
 }
 
 const NO_TERMS: readonly DictationTerm[] = []
 
 export function VoiceVocabularySetting({
-  voiceSettings,
-  onUpdateVoiceSettings
+  voiceSettings
 }: VoiceVocabularySettingProps): React.JSX.Element {
   const t = useTranslate()
   // The repo you're working in; a folder workspace has none, so only personal terms show.
@@ -80,8 +79,16 @@ export function VoiceVocabularySetting({
     if (scope === 'repo' && repo) {
       return saveRepoTerms(repo.id, getRepoExecutionHostId(repo), next)
     }
-    onUpdateVoiceSettings({ dictationTerms: next })
-    return true
+    const saved = await savePersonalDictationTerms(next)
+    if (!saved) {
+      toast.error(
+        t(
+          'components.settings.voice.vocabulary.personalSaveFailed',
+          "Couldn't save your terms. Try again."
+        )
+      )
+    }
+    return saved
   }
 
   return (

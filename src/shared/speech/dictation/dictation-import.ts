@@ -62,15 +62,15 @@ export function previewDictationImport(
       }
       seen.add(key)
       seenSpellings.add(spelling)
-      const bareIndex = heardAs ? bareIndexes.get(term) : undefined
+      const bareIndex = heardAs ? bareIndexes.get(spelling) : undefined
       if (bareIndex !== undefined) {
         terms[bareIndex] = candidate
-        bareIndexes.delete(term)
+        bareIndexes.delete(spelling)
         duplicates += 1
         continue
       }
       if (!heardAs) {
-        bareIndexes.set(term, terms.length)
+        bareIndexes.set(spelling, terms.length)
       }
       terms.push(candidate)
     }
@@ -116,9 +116,26 @@ function readQuotedField(text: string, start: number): { value: string; end: num
 function parseRows(text: string): ImportRow[] {
   const lines = text.split(/\r\n|\r|\n/)
   // A copied Dictionary page has one entry per line, so commas there belong to the entry ("Acme, Inc.").
-  return lines.some((line) => CORRECTION_ARROW_RE.test(line))
+  return lines.some((line) => CORRECTION_ARROW_RE.test(withoutQuotedFields(line)))
     ? lines.map(parseCopiedLine)
     : parseDelimitedRows(text)
+}
+
+/** A line without its quoted CSV fields, whose arrows are plain text. */
+function withoutQuotedFields(line: string): string {
+  let kept = ''
+  let atFieldStart = true
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index]!
+    const quotedField = character === '"' && atFieldStart ? readQuotedField(line, index) : null
+    if (quotedField) {
+      index = quotedField.end - 1
+      continue
+    }
+    kept += character
+    atFieldStart = ',;\t'.includes(character) || (atFieldStart && character === ' ')
+  }
+  return kept
 }
 
 function parseCopiedLine(line: string): ImportRow {

@@ -26297,6 +26297,7 @@
           "add": "Add",
           "repoNameHint": "Use the repo name as a hint",
           "repoNameHintDescription": "Helps recognize the repo's name.",
+          "personalSaveFailed": "Couldn't save your terms. Try again.",
           "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Orca update.",
           "importTitle": "Import word list",
           "importDescription": "Paste one word per line, or a CSV with a misspelling and its correction on each row.",
