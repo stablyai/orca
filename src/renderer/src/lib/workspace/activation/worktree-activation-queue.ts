@@ -12,16 +12,20 @@ type Wake = ResumeSleepingAgentSessionsOptions
 export type MobileWake = Pick<Wake, 'onSessionLaunched' | 'skipClaimKeys'> & {
   requestedRecords: readonly SleepingAgentSessionRecord[]
 }
+type PendingWake = Omit<MobileWake, 'requestedRecords'> & {
+  claims: ReadonlyMap<string, string>
+  release: () => void
+}
 type Activation = {
   connectionId: string | null
   gate: Promise<WorktreeAgentActivationOutcome>
   desktopRequested: boolean
-  wake?: Wake
+  wake?: PendingWake
   hasFreshClaims: boolean
 }
 
 const inFlight = new Map<string, Activation>()
-const pendingWakes = new Map<string, Wake & { release: () => void }>()
+const pendingWakes = new Map<string, PendingWake>()
 
 // Provider heartbeats replace the record object. Keep a wake only while the
 // same pane still represents the requested conversation on its original host.
@@ -45,14 +49,14 @@ function rememberWake(owner: string, { requestedRecords, ...wake }: MobileWake) 
   const unsubscribe = subscribeAppStoreKeys(['sleepingAgentSessionsByPaneKey'], pruneClaims)
   const pending = {
     ...wake,
-    matchesWake: (record) => claims.get(record.paneKey) === getProviderSessionClaimKey(record),
+    claims,
     release: () => {
       unsubscribe()
       if (pendingWakes.get(owner) === pending) {
         pendingWakes.delete(owner)
       }
     }
-  } satisfies Wake & { release: () => void }
+  } satisfies PendingWake
   pendingWakes.set(owner, pending)
   // Waking an in-place pane can synchronously retire its sleeping record.
   pruneClaims()
@@ -101,7 +105,7 @@ export function queueWorktreeActivation(
         const claim = getProviderSessionClaimKey(record)
         if (
           mobile.skipClaimKeys.has(claim) &&
-          mobile.matchesWake?.(record) &&
+          mobile.claims.get(paneKey) === claim &&
           !liveClaims?.has(claim)
         ) {
           dispatchHibernatedAgentWake({
@@ -113,8 +117,12 @@ export function queueWorktreeActivation(
         }
       }
     }
+    // The sweep may retire the original pane before resuming a newer record
+    // for the same conversation. Freeze the surviving claims for this sweep.
+    const requested = new Set(mobile.claims.values())
     return {
-      ...mobile,
+      onSessionLaunched: mobile.onSessionLaunched,
+      matchesWake: (record) => requested.has(getProviderSessionClaimKey(record)),
       suppressNavigation: !request.desktopRequested,
       skipClaimKeys: request.hasFreshClaims ? mobile.skipClaimKeys : skipClaimKeys
     }

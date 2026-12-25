@@ -2,16 +2,16 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemCommentMailOf,
   botItemCommentWaitText
-} from '../../../../../shared/bots/bot-item-comment-wait'
+} from '../../../../../shared/bots/items/bot-item-comment-wait'
 import {
   createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook,
   SENDING_CUE_DELAY_MS
-} from '../../../../../shared/bots/bot-item-pending-comment-row'
+} from '../../../../../shared/bots/items/bot-item-pending-comment-row'
 import { useSessionFeed } from '../../native-chat/session/status/structured-agent-session-status-hooks'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })

@@ -79,7 +79,7 @@ export class WslRelayRecovery {
         `[agent-hooks] WSL hook relay (${state.distro}): distro not running (or probe failed); staying down until it runs again or a WSL terminal re-ensures`
       )
       this.io.dropState(state)
-      // E9: come back when the distro runs again (started by the user or another act), never boot it.
+      // Come back when the distro runs again (started by the user or another act), never boot it.
       let restarted = false
       const restartOnce = (confirmedRunning = false): void => {
         if (restarted || this.io.isDisposed()) {

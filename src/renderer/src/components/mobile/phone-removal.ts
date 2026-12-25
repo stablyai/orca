@@ -52,8 +52,12 @@ export function useConfirmPhoneRemoval(): (
   )
 }
 
-/** `stillSignedIn`: this computer cut it off, but Orca has yet to sign it out for the others. */
-export function toastPhoneRemoved(stillSignedIn?: boolean): void {
+/** `stillSignedIn`: this computer cut it off, but Orca has yet to sign it out for the others.
+ *  `signOutUnsaved`: that is forgotten once Orca quits. */
+export function toastPhoneRemoved({
+  stillSignedIn,
+  signOutUnsaved
+}: { stillSignedIn?: true; signOutUnsaved?: true } = {}): void {
   if (!stillSignedIn) {
     toast.success(translate('auto.components.mobile.phoneRemoval.removed', 'Phone removed'))
     return
@@ -61,10 +65,15 @@ export function toastPhoneRemoved(stillSignedIn?: boolean): void {
   toast.success(
     translate('auto.components.mobile.phoneRemoval.removedHere', 'Removed from this computer'),
     {
-      description: translate(
-        'auto.components.mobile.phoneRemoval.stillSignedIn',
-        'Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying.'
-      )
+      description: signOutUnsaved
+        ? translate(
+            'auto.components.mobile.phoneRemoval.signOutUnsaved',
+            'Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying, but only until you quit it.'
+          )
+        : translate(
+            'auto.components.mobile.phoneRemoval.stillSignedIn',
+            'Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying.'
+          )
     }
   )
 }

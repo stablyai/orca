@@ -5,7 +5,7 @@ import {
   getStructuredAgentSessionTabs,
   structuredTabPaneKey,
   type StructuredTab
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'

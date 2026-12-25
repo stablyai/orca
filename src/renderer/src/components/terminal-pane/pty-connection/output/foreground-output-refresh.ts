@@ -11,7 +11,6 @@ import {
   declareRendererPtyDeliveryVisible
 } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 
-import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from '../output-restore/hidden-output-restore-limits'
 import {
   FOREGROUND_THROUGHPUT_IMMEDIATE_CHARS,
   FOREGROUND_INTERACTIVE_REDRAW_CHARS,
@@ -27,27 +26,37 @@ import { bindModelRestoreNeededSubscription } from './model-restore-needed-subsc
 
 import { terminalInputEchoAllowanceMs } from './terminal-input-echo-delay'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { ForegroundOutputRefreshSession } from './foreground-output-refresh-session'
 
-export function bindForegroundOutputRefresh(session: ConnectPanePtySession): void {
-  // Extends the suppression window; every backpressure signal resets the timer so the deferred repaint fires once, SUPPRESS_MS after the last signal.
-  session.noteHiddenOutputRestoreFloodBackpressure = function (): void {
-    session.extendHiddenOutputRestoreFloodSuppression()
-    const ptyId = session.transport.getPtyId()
-    if (ptyId === null) {
-      return
-    }
-    session.clearHiddenOutputRestoreFloodRepaintTimer()
-    session.hiddenOutputRestoreFloodRepaintTimer = setTimeout(() => {
-      session.hiddenOutputRestoreFloodRepaintTimer = null
-      if (session.disposed || session.transport.getPtyId() !== ptyId) {
-        return
-      }
-      // Why one repaint: flood-dropped bytes leave a gap the live stream can't heal; once quiet, one snapshot restore repaints from main's authoritative buffer.
-      session.repaintAfterFloodWhenFollowingOutput(ptyId)
-    }, HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+export type ForegroundOutputRefresh = {
+  foregroundRewriteChunkEndedWithCarriageReturn: boolean
+  foregroundRewriteCsiScanTail: string
+  syncHiddenRendererPtyDelivery: (relayReplayNeeded?: boolean) => void
+  releaseHiddenRendererPtyDelivery: () => void
+  handleRemoteOutputPauseChanged: (
+    paused: boolean,
+    supported: boolean,
+    dropsReported?: boolean
+  ) => void
+  handleRemotePausedOutputDropped: () => void
+  remoteOutputGatedPtyId: string | null
+  remoteOutputFactConsumerPtyId: string | null
+  hiddenDeliverySyncedPtyId: string | null
+  releaseHiddenDeliveryClaim: (() => void) | null
+  beforeTerminalOutputWrite: (data: string) => void
+  consumeForegroundImmediateBudget: (dataLength: number) => boolean
+  /** Absent until the deferred connect runs. */
+  isActiveSplitPane?: () => boolean
+  isLatencySensitiveForegroundOutput: (data: string) => boolean
+  containsNonAsciiOutput: (data: string) => boolean
+  foregroundRewriteOutputPrefersRenderRefresh: (data: string) => boolean
+  shouldForceForegroundRenderRefresh: (data: string) => {
+    refresh: boolean
+    inPlaceRewrite: boolean
   }
+}
 
+export function bindForegroundOutputRefresh(session: ForegroundOutputRefreshSession): void {
   const syncModelRestoreNeededSubscription = bindModelRestoreNeededSubscription(session)
 
   session.handleRemoteOutputPauseChanged = (paused, supported, dropsReported): void => {
@@ -63,7 +72,7 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
           session.dropSideEffectFactConsumer()
         }
       }
-      if (wasGated && session.hiddenOutputRestorePtyId === ptyId) {
+      if (wasGated && session.hiddenRestore.ptyId === ptyId) {
         session.requestHiddenOutputRestoreIfNeeded()
       }
       return
@@ -88,10 +97,10 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     }
     // Why: the gap invalidates cross-chunk carry, exactly like a local drop marker.
     session.transport.resetCrossChunkParserState?.()
-    const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
+    const restoreWasInFlight = session.hiddenRestore.inFlight !== null
     session.markHiddenOutputRestoreNeeded()
     if (restoreWasInFlight) {
-      session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      session.hiddenRestore.requireFreshSnapshot()
     }
   }
 
@@ -184,16 +193,17 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     )
   }
 
-  session.isActiveSplitPane = function (): boolean {
+  function isActiveSplitPane(): boolean {
     if (!session.deps.isActiveRef.current) {
       return false
     }
     const activePane = session.manager.getActivePane?.() ?? null
     return activePane ? activePane.id === session.pane.id : true
   }
+  session.isActiveSplitPane = isActiveSplitPane
 
   session.isLatencySensitiveForegroundOutput = function (data: string): boolean {
-    if (!session.isActiveSplitPane()) {
+    if (!isActiveSplitPane()) {
       // Why: many visible split panes each emit tiny TUI frames; a shared budget keeps them live without letting aggregate xterm work starve typing in the active pane.
       if (data.includes('\x1b[')) {
         return false
