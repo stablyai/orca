@@ -1,5 +1,5 @@
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
 import {
   claudeCompactingOnScreen,
   claudeReplyScreen,

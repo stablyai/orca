@@ -158,6 +158,7 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
 
   /** Drop every status/cache claim attributable to a closed tab prefix. */
   dropStatusEntriesByTabPrefix(tabId: string): void {
+    this.modelWaits.dropTab(tabId)
     this.markTabClosedForAgentStatus(tabId)
     this.clearTmuxTabSubjects(tabId)
     this.unprovenExits.forgetWhere((key) => paneCacheKeyMatchesTab(key, tabId))
