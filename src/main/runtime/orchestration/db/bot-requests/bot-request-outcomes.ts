@@ -36,10 +36,13 @@ export function recordBotRequestOutcome(
 
 /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
 function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
-  db.db
+  const { changes } = db.db
     .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
     .run(messageId)
-  noteQuestionEdge({ kind: 'settled', id: messageId })
+  // A handoff never awaits: it holds its parent until its chat stops, not until its outcome.
+  if (changes > 0) {
+    noteQuestionEdge({ kind: 'settled', id: messageId })
+  }
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);

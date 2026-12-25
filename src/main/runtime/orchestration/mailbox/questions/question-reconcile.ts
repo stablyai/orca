@@ -149,13 +149,16 @@ function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null 
   return null
 }
 
-type PassedOnRequest = { id: string; toHandle: string; sameBot: boolean; awaiting: boolean }
+type PassedOnRequest = { id: string; toHandle: string; sameBot: boolean; undecided: boolean }
 
 /** The taker's open requests, to any local bot, whose `answersRequest` names this question. */
 function openPassedOn(db: OrchestrationDb, messageId: string): PassedOnRequest[] {
   return db.db
     .prepare(
-      `SELECT f.message_id, m.to_handle, f.awaiting, f.to_bot_id = q.to_bot_id AS same_bot
+      `SELECT f.message_id, m.to_handle, f.to_bot_id = q.to_bot_id AS same_bot,
+         f.awaiting = 1 AND NOT EXISTS (
+           SELECT 1 FROM bot_request_pending_notices p WHERE p.message_id = f.message_id
+         ) AS undecided
        FROM bot_requests q
        CROSS JOIN open_bot_requests ob
        CROSS JOIN bot_requests f ON f.message_id = ob.message_id
@@ -166,14 +169,14 @@ function openPassedOn(db: OrchestrationDb, messageId: string): PassedOnRequest[]
          AND json_extract(f.record, '$.answersRequest') = q.message_id`
     )
     .all(messageId)
-    .flatMap(({ message_id, to_handle, awaiting, same_bot }) =>
+    .flatMap(({ message_id, to_handle, undecided, same_bot }) =>
       typeof message_id === 'string' && typeof to_handle === 'string'
         ? [
             {
               id: message_id,
               toHandle: to_handle,
               sameBot: same_bot === 1,
-              awaiting: awaiting === 1
+              undecided: undecided === 1
             }
           ]
         : []
@@ -202,9 +205,9 @@ function passedOnWorking(
   facts: QuestionPartyFacts,
   messageId: string
 ): boolean {
-  return openPassedOn(db, messageId).some(({ awaiting, toHandle }) => {
-    // A taken question's own decision ends it, and that end wakes this taker or decides again.
-    if (awaiting) {
+  return openPassedOn(db, messageId).some(({ undecided, toHandle }) => {
+    // Its own decision ends it or tells this taker it waits on its owner; either decides again.
+    if (undecided) {
       return true
     }
     const party = mailboxChatParty(db, toHandle)

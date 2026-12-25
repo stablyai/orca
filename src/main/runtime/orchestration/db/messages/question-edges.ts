@@ -14,7 +14,7 @@ export type QuestionEdge =
   | { kind: 'pane'; ptyId: string }
   /** A Dispatch or its worker's start changed state. */
   | { kind: 'dispatch'; id: string }
-  /** A bot request got its outcome: a question it was sent to answer may wait on it. */
+  /** An awaiting bot question ended: a question it was sent to answer may wait on it. */
   | { kind: 'settled'; id: string }
   /** A paired computer answered a pull again: a notice it couldn't take before is sent again. */
   | { kind: 'reachable'; environmentId: string }
