@@ -82,12 +82,16 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
     expect(parseResumeInvocations('qoderclicn --acp')).toEqual([])
   })
 
-  it('isolates discovery config in a disposable --config-dir without exposing live settings or history', async () => {
+  it('isolates the selected discovery config in a disposable --config-dir without exposing live settings or history', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-qoder-cn-discovery-'))
     const sourceConfig = join(root, 'live-qoder-cn')
+    const envConfig = join(root, 'env-qoder-cn')
     const dataDir = join(root, 'data')
     try {
       await mkdir(join(sourceConfig, '.auth'), { recursive: true })
+      await mkdir(join(envConfig, '.auth'), { recursive: true })
+      await writeFile(join(envConfig, 'settings.json'), '{"model":{"name":"env-model"}}')
+      await writeFile(join(envConfig, '.auth', 'user'), 'env-token')
       await mkdir(join(sourceConfig, 'projects', 'secret-chat'), { recursive: true })
       if (process.platform === 'win32') {
         await writeFile(join(sourceConfig, 'settings.json'), '{"model":{"name":"auto"}}')
@@ -119,7 +123,7 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
         const args = await listing.argsInSessionFolder(
           folder.path,
           ['--config-dir', sourceConfig, '--acp'],
-          { QODERCN_CONFIG_DIR: sourceConfig }
+          { QODERCN_CONFIG_DIR: envConfig }
         )
         const isolatedConfig = join(folder.path, 'config')
         expect(args).toEqual(['--acp', '--config-dir', isolatedConfig])

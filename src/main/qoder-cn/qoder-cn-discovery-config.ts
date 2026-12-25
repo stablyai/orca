@@ -5,6 +5,8 @@ import {
   insertBeforeAgentArgTerminator,
   removeAgentArgOption
 } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
+import { findOptionOccurrence } from '../../shared/cli/command-option-occurrence'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import {
@@ -186,6 +188,19 @@ export async function qoderCnDiscoveryFolder(dataDirectory: string) {
   }
 }
 
+function explicitConfigDirFromArgs(args: readonly string[]): string | undefined {
+  let cursor = 0
+  let explicit: string | undefined
+  for (;;) {
+    const found = findOptionOccurrence(args, ['--config-dir'], true, [], cursor, 'required')
+    if (!found) {
+      return explicit
+    }
+    explicit = found.value ?? explicit
+    cursor = found.index + found.consumed
+  }
+}
+
 /** Copies auth and settings into a disposable `--config-dir` so probing never rewrites the live `settings.json`. */
 export async function qoderCnDiscoveryArgs(
   folder: string,
@@ -195,7 +210,8 @@ export async function qoderCnDiscoveryArgs(
   const configDir = join(folder, 'config')
   await mkdir(configDir, { recursive: true, mode: 0o700 })
 
-  const sourceDir = qoderUserConfigDir(env, resolveUserHome(env), '.qoder-cn')
+  const envSourceDir = qoderUserConfigDir(env, resolveUserHome(env), '.qoder-cn')
+  const sourceDir = resolveAbsoluteDirOverride(explicitConfigDirFromArgs(args), envSourceDir)
   for (const name of DISCOVERY_CONFIG_FILES) {
     await copyBoundedRegularFile(join(sourceDir, name), join(configDir, name))
   }
