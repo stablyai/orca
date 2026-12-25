@@ -7,8 +7,8 @@ import {
   type BotConnectorWorkspace,
   type BotConnectorsView,
   type LocalChatConnectorState
-} from '../../../../shared/bots/bot-connectors-view'
-import { withChosenGitHubPlaces } from '../../../../shared/bots/bot-connectors-github-repos'
+} from '../../../../shared/bots/connectors/bot-connectors-view'
+import { withChosenGitHubPlaces } from '../../../../shared/bots/connectors/bot-connectors-github-repos'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'

@@ -12,7 +12,7 @@ import { botEffectiveLaunchOptions } from './bot-start-options'
 import { handleBotItemAskPress, runtimeBotItemAskPress } from './bot-item-ask-press'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from './bot-preamble'
 import { connectorOpenerActsFor } from './access/bot-stamped-askers'
@@ -20,7 +20,7 @@ import {
   botGitHubRepoRuledOut,
   botTakesGitHubRepo,
   gitHubThreadRepo
-} from '../../shared/bots/bot-github-repos'
+} from '../../shared/bots/connectors/bot-github-repos'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>

@@ -14,7 +14,7 @@ import {
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
-import { botTakesGitHubRepo, mergedGitHubRepo } from '../../shared/bots/bot-github-repos'
+import { botTakesGitHubRepo, mergedGitHubRepo } from '../../shared/bots/connectors/bot-github-repos'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
 

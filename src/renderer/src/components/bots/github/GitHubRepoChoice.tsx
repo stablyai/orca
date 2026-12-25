@@ -25,7 +25,7 @@ import {
   GitHubReposTooManyError,
   botGitHubRepos,
   parseGitHubRepoNames
-} from '../../../../../shared/bots/bot-github-repos'
+} from '../../../../../shared/bots/connectors/bot-github-repos'
 import { botErrorMessage } from '../bot-presentation'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 

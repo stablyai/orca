@@ -3,7 +3,7 @@
 # Prune after a fix: pnpm check:ratchets cloud-file-size --prune
 306 cloud/apps/relay-edge/src/host-relay-base.ts
 762 cloud/apps/relay-edge/src/splice-relay.ts
-9224 cloud/apps/relay/src/assignment/assignment-store.ts
+653 cloud/apps/relay/src/assignment/assignment-store.ts
 311 cloud/apps/relay/src/assignment/public-admission/public-assignment-admission.ts
 768 cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
 321 cloud/apps/relay/src/cell/admission/cell-admission-migration-registration.ts

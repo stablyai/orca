@@ -1,7 +1,13 @@
 // `orca bot connectors [--offer <source> [--repos owner/name,…]]`: what a bot can use where, or a Connect card for its owner.
-import { connectorOfferWorkspace, OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
+import {
+  connectorOfferWorkspace,
+  OFFER_SOURCES
+} from '../../shared/bots/connectors/bot-connector-offer'
+import {
+  formatBotConnectors,
+  type BotConnectorsView
+} from '../../shared/bots/connectors/bot-connectors-view'
 import { offeredGitHubRepos } from './bot-offer-repos'
-import { formatBotConnectors, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'

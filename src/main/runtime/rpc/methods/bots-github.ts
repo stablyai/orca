@@ -1,4 +1,4 @@
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
 // `bots.github.*`: the host account's GitHub link and installs, as this host's own Orca account.
@@ -12,7 +12,10 @@ import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
 import { gitHubReposForBot } from '../../../bots/connectors/bot-github-repo-choice'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { GITHUB_CHOICE_OWNER_ONLY, ownerDevicesOnly } from './bots-caller-gates'
-import { botGitHubRepos, withGitHubRepos } from '../../../../shared/bots/bot-github-repos'
+import {
+  botGitHubRepos,
+  withGitHubRepos
+} from '../../../../shared/bots/connectors/bot-github-repos'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { withHostCloudClient } from './bots-slack'
 

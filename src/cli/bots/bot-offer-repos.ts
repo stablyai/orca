@@ -4,7 +4,7 @@ import { errorMessage } from '../../shared/errors/error-message'
 import {
   GITHUB_REPOS_WITH_WORKSPACE,
   parseGitHubRepoNames
-} from '../../shared/bots/bot-github-repos'
+} from '../../shared/bots/connectors/bot-github-repos'
 
 /** The names in --repos, or undefined without it; throws where it can't go with the offer. */
 export function offeredGitHubRepos(

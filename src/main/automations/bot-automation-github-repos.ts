@@ -11,7 +11,7 @@ import {
   botTakesGitHubRepo,
   gitHubRepoNotChosen,
   mergedGitHubRepo
-} from '../../shared/bots/bot-github-repos'
+} from '../../shared/bots/connectors/bot-github-repos'
 
 /** What a run, or its Couldn't start card, keeps of where its event happened. */
 type SavedEvent = Pick<AutomationRunEvent, 'source' | 'repoId' | 'subject' | 'place' | 'url'>

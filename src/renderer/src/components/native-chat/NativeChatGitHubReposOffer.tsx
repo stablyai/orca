@@ -9,7 +9,10 @@ import { setBotGitHubRepos } from '@/lib/bot-github-repos-write'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_GITHUB_REPOS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import { botGitHubRepos, botGitHubReposInclude } from '../../../../shared/bots/bot-github-repos'
+import {
+  botGitHubRepos,
+  botGitHubReposInclude
+} from '../../../../shared/bots/connectors/bot-github-repos'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
