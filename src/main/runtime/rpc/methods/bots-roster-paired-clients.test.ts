@@ -75,14 +75,14 @@ describe("bots.roster's paired computers", () => {
       pull('dev_only', 'install_only', 'Maple', [{ id: 'maple-a', name: 'Maple' }], 'shared-agent')
 
       const coordinator = `orca_session_id:${sharedAgent.chatSessionId}`
-      const run = db.createRun({
+      const run = db.runs.createRun({
         objective: 'Shared work',
         coordinatorHandle: coordinator,
         coordinatorPaneKey: null
       })
       const dispatchFor = (assigneeHandle: string) => {
-        const task = db.createTask({ runId: run.id, spec: assigneeHandle })
-        db.createDispatchContext({
+        const task = db.tasks.createTask({ runId: run.id, spec: assigneeHandle })
+        db.dispatches.createDispatchContext({
           taskId: task.id,
           assigneeHandle,
           creator: { kind: 'terminal', handle: coordinator },

@@ -70,7 +70,7 @@ export function hasDeliverableFollowUpMail(
     if (ids.length === 0) {
       continue
     }
-    if (ids.some((id) => db.getBotRequest(id) !== undefined)) {
+    if (ids.some((id) => db.botRequests.getBotRequest(id) !== undefined)) {
       return false
     }
     hasFollowUp = true
@@ -133,7 +133,9 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
     const party = facts.dispatchParty(dispatchId)
     // A worker still starting has no turn to observe yet; its start settles through E5.
     return (
-      !party || db.getWorkerDispatch(dispatchId)?.state === 'starting' || busy(db, facts, party)
+      !party ||
+      db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'starting' ||
+      busy(db, facts, party)
     )
   })
 }
@@ -144,7 +146,7 @@ function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null 
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
   if (toHandle.startsWith('run:')) {
-    const run = db.getRun(toHandle.slice('run:'.length))
+    const run = db.runs.getRun(toHandle.slice('run:'.length))
     const sessionId = run ? currentRunCoordinatorOrcaSessionId(run) : null
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
@@ -207,7 +209,7 @@ function passedOnWorking(
   facts: QuestionPartyFacts,
   messageId: string
 ): boolean {
-  const takerBotId = db.getBotRequest(messageId)?.to_bot_id
+  const takerBotId = db.botRequests.getBotRequest(messageId)?.to_bot_id
   if (takerBotId && facts.botDeleted(takerBotId)) {
     return false
   }

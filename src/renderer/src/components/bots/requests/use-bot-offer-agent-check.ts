@@ -1,5 +1,6 @@
 // Whether the computer a bot's offer card would make its bot on can run the agent the card asks for:
 // that computer's own New bot answer (bots.agentChoices), one read shared by every card there.
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -35,7 +36,7 @@ function readHostAnswer(hostId: ExecutionHostId, key: string, ready: boolean): P
     reads,
     key,
     () =>
-      callRuntimeRpc<{ agents?: unknown; unavailable?: unknown }>(
+      callRuntimeRpc<RpcResultByMethod['bots.agentChoices']>(
         botHostTarget(hostId),
         'bots.agentChoices'
       ).then(

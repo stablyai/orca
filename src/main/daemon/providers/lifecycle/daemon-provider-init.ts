@@ -29,10 +29,8 @@ import {
   getDaemonRuntimeDir as getRuntimeDir,
   resolveStaleDaemonRecycleVersion
 } from '../../launch/daemon-launch-paths'
-import {
-  createOutOfProcessLauncher,
-  type DaemonLaunchPolicy
-} from '../../launch/daemon-out-of-process-launcher'
+import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
+import type { DaemonLaunchPolicy } from '../../launch/daemon-spawner-types'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { disposeProviderSubscriptionsOnly, type DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'

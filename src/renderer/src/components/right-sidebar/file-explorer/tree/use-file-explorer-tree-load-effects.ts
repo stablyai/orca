@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { decideFileExplorerReset } from '../navigation/file-explorer-reset'
 import {
   fileExplorerTreeOwner,
@@ -136,7 +136,7 @@ export function useFileExplorerTreeLoadEffects({
   }, [sshConnectedGeneration, visibleFilesWorktreePath]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The same for a runtime host (WSL or SSH server): a relaunch can load before it answers.
-  const runtimeEnvironmentId = useAppStore((s) =>
+  const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, workspaceKey)
   )
   const retryAfterContactRef = useRef(() => {})

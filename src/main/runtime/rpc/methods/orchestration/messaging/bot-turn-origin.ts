@@ -15,12 +15,12 @@ import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin
-} from '../../../../../bots/bot-item-slack-origin'
+} from '../../../../../bots/items/bot-item-slack-origin'
 import {
   isRootTurnRecord,
   isRootUserMessage,
   turnMessages
-} from '../../../../../bots/bot-turn-messages'
+} from '../../../../../bots/turns/bot-turn-messages'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import {
@@ -43,7 +43,9 @@ async function readNewestTurn(
   const conversation = target
     ? { ...target.key, ...(target.slackPlace ? { slackPlace: target.slackPlace } : {}) }
     : link
-  const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
+  const recorded = chatId
+    ? db.botConversationActsFor.getBotConversationActsFor(chatId)?.actsFor
+    : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
   const retry = fallback === 'always' || (fallback === 'slack' && link?.source === 'slack')

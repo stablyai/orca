@@ -225,7 +225,14 @@ export function registerSessionReadAndFlushHandlers(
     }
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipc.handle('session:flush', () => store.flushPendingOrThrowAsync({ trackedOnly: true }))
+  ipc.handle('session:flush', async (_event, options?: { unsavedTexts?: boolean }) => {
+    if (options?.unsavedTexts) {
+      const partitions = runtime.remoteServerLayouts?.partitions
+      await partitions?.ready()
+      partitions?.overlay.flushOrThrow()
+    }
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+  })
   ipc.handle(
     'session:confirm-rehydration',
     (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {
@@ -255,6 +262,8 @@ export function registerSessionReadAndFlushHandlers(
     )
   })
   ipc.handle('session:read-terminal-scrollback', (_event, args: { ref?: unknown } | undefined) =>
-    typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
+    typeof args?.ref === 'string'
+      ? store.parts.sessions.readTerminalScrollbackSnapshotAsync(args.ref)
+      : null
   )
 }

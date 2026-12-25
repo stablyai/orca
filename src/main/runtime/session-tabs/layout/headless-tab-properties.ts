@@ -22,7 +22,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     setWorkspaceSessionForWorktree: (worktreeId, session) =>
       this.setWorkspaceSessionForWorktree(worktreeId, session),
-    canSave: () => Boolean(this.store?.setWorkspaceSession)
+    canSave: () => Boolean(this.store?.parts?.sessionSnapshots?.setWorkspaceSession)
   })
 
   protected readonly headlessTerminalActivation = new HeadlessTerminalActivation(
@@ -180,7 +180,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     props: { color?: string | null; isPinned?: boolean; viewMode?: 'terminal' | 'chat' }
   ): void {
     const session = this.getWorkspaceSessionForWorktree(worktreeId)
-    if (!session || !this.store?.setWorkspaceSession) {
+    if (!session || !this.store?.parts?.sessionSnapshots?.setWorkspaceSession) {
       return
     }
     const tabs = session.tabsByWorktree[worktreeId]

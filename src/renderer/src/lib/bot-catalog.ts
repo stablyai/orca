@@ -273,7 +273,7 @@ export async function createBot(
   options?: BotRpcOptions
 ): Promise<Bot> {
   const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
+  const { bot } = await callRuntimeRpc(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }

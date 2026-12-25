@@ -264,6 +264,8 @@ export type IPtyProvider = {
       replacedByRestart?: true
       /** The session's host went away; its pane and history stay to cold-restore. */
       hostLost?: true
+      /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+      hostStopping?: true
       /** The emitting provider already reported this exit to the runtime through configure().onExit. */
       runtimeFed?: true
     }) => void

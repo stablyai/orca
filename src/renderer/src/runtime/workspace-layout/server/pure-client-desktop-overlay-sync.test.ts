@@ -118,7 +118,18 @@ describe('createPureClientDesktopOverlaySync', () => {
     expect(kept).not.toHaveProperty('strandedDrafts')
     expect(
       recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)
-    ).toMatchObject({ draftsRemove: [KEY], draftsEnded: [KEY] })
+    ).toMatchObject({
+      draftsRemove: [KEY],
+      draftsEnded: [KEY],
+      draftsRecovered: { [KEY]: ['stranded'] }
+    })
+    const other = { ...stranded, dirtyDraftContent: 'still waiting' }
+    const waiting = { ...after, openFiles: [], strandedEditorDrafts: { [WORKTREE_ID]: [other] } }
+    expect(recoveredDraftPatches(waiting, [stranded]).get(ENV_ID)?.draftsSet?.[KEY]).toMatchObject({
+      dirtyDraftContent: 'still waiting',
+      waiting: true
+    })
+    expect(kept).not.toHaveProperty('waiting')
   })
 
   it('tells a text saved or discarded here from one that left with its tab', () => {
