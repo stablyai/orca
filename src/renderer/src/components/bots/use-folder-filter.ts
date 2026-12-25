@@ -20,6 +20,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { subscribeBotFolders } from './bot-folder-preference'
 import { botNeedsYouCount } from './bot-needs-you-read'
+import type { BotAskPermissions } from './bot-folder-attention'
 import { subscribeFilterSources } from './folder-filter-sources'
 import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../../shared/bot-types'
@@ -50,7 +51,7 @@ import {
 } from './folder-filter-state'
 
 type DoneHit = { bot: Bot; paneKey: string; at: number }
-const EMPTY_PERMISSIONS: ReadonlySet<string> = new Set()
+const EMPTY_PERMISSIONS: BotAskPermissions = new Map()
 
 /** Bumped for each shared-layout change while a failed restore waits for its retry, so the hook
  *  re-renders only then and not on every fold change (WC-A). */
@@ -93,7 +94,7 @@ function doneHits(state: ReturnType<AppStateView['getState']>, members: readonly
 export function useFolderFilter(
   rows: readonly FolderListRow[],
   grouped?: FolderKeyIndex,
-  permissions: ReadonlySet<string> = EMPTY_PERMISSIONS,
+  permissions: BotAskPermissions = EMPTY_PERMISSIONS,
   foldersEnabled = true,
   pinnedOwn?: ReadonlySet<string>
 ) {

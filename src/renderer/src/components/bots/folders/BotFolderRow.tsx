@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   useFolderAttention,
   useFolderRunning,
-  type BotAskPanes,
+  type BotAskPermissions,
   type FolderReview
 } from './bot-folder-attention'
 import { FolderBadges, FolderSize } from './FolderBadges'
@@ -125,7 +125,7 @@ function PinnedNeedsYou({
   onReview
 }: {
   members: Entry[]
-  permissions: BotAskPanes
+  permissions: BotAskPermissions
   onReview: (review: FolderReview, pinned?: boolean) => void
 }) {
   const t = useTranslate()
@@ -186,7 +186,7 @@ export function BotFolderRow({
   onJumpDone = noop
 }: {
   row: FolderRow<Entry>
-  permissions: BotAskPanes
+  permissions: BotAskPermissions
   onReview: (review: FolderReview) => void
   onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean

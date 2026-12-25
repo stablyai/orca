@@ -11,6 +11,7 @@ import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/statu
 import { botHomeFeedAgentStatusEntries } from './bot-feed-home-status-projection'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderRow } from './bot-sidebar-folders'
+import type { BotAskPermissions } from './bot-folder-attention'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 /** One fold snapshot: every folder's `folded` at a moment (S-FOLD-8: folder level only). */
@@ -180,8 +181,8 @@ export type NeedsYouProbe = (members: readonly Entry[]) => ReadonlySet<string>
 /** Builds the probe from the permissions set the sidebar already collects: a bot counts when its
  *  shared needs-you read is > 0. Keyed by entry id, the id the reader filters on. */
 export function needsYouProbe(
-  permissions: ReadonlySet<string>,
-  countOf: (bot: Bot, permissions: ReadonlySet<string>) => number,
+  permissions: BotAskPermissions,
+  countOf: (bot: Bot, permissions: BotAskPermissions) => number,
   pinnedOwn?: ReadonlySet<string>
 ): NeedsYouProbe {
   return (members) => {

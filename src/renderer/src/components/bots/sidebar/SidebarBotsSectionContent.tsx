@@ -152,17 +152,13 @@ export function SidebarBotsSectionContent({
     canReorder,
     list.manual,
     list.showOrder,
-    grouped
-      ? { layout, rows: shown, order, visibleEntries: arranged, selectedEntries, clearSelection }
-      : undefined,
+    grouped ? { layout, rows: shown, order, visibleEntries: arranged, selectedEntries, clearSelection } : undefined,
     { selectedEntries, clearSelection },
     windowScoped || list.pinned ? allEntries : undefined,
     list.pinned?.listed
   )
-  const folderPointerDown = (id: string) => (e: React.PointerEvent<HTMLElement>) =>
-    drag.onHandlePointerDown(e, id)
   const draggingId = drag.state.draggingGroupId
-  const showNoFolder = draggingId && drag.draggedKeys.some((key) => grouped?.byKey.has(key))
+  const showNoFolder = draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
@@ -245,7 +241,6 @@ export function SidebarBotsSectionContent({
             onNewBot={creation.openNew}
             onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
-            foldAllFolders={{ expand: list.expandAllFolders, collapse: list.collapseAllFolders }}
           />
         ) : null}
         {!collapsed && offlineStripDown ? (
@@ -301,17 +296,21 @@ export function SidebarBotsSectionContent({
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
                         if (entry.kind === 'folder') {
-                          const rowProps = {
-                            row: entry,
-                            permissions: list.permissions,
-                            onReview: review,
-                            filtered: entry.folder.keys.some((key) => list.savedIds.has(key)),
-                            showFilterHint: arranged.length > 0,
-                            dragging: draggingId === entry.id,
-                            onPointerDown: canDragFolders ? folderPointerDown(entry.id) : undefined,
-                            ...list.folderProps(entry)
-                          }
-                          return <BotFolderRow {...rowProps} />
+                          const onPointerDown = canDragFolders
+                            ? (event: React.PointerEvent<HTMLElement>) =>
+                                drag.onHandlePointerDown(event, entry.id)
+                            : undefined
+                          return (
+                            <BotFolderRow
+                              row={entry}
+                              permissions={list.permissions}
+                              onReview={review}
+                              filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
+                              showFilterHint={arranged.length > 0}
+                              dragging={draggingId === entry.id} onPointerDown={onPointerDown}
+                              {...list.folderProps(entry)}
+                            />
+                          )
                         }
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                         const dragIndex = canReorder ? index - list.topCount : undefined
