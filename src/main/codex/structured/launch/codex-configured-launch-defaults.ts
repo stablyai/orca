@@ -168,15 +168,26 @@ export function applyCodexConfiguredLaunchDefaults(
   models: AgentSessionModelOption[],
   configured: CodexConfiguredLaunchDefaults | null
 ): AgentSessionModelOption[] {
-  const configuredModel = configured?.model
-    ? models.find((model) => model.id === configured.model)
+  const configuredId = configured?.model
+  const configuredModel = configuredId
+    ? models.find((model) => model.id === configuredId)
     : undefined
-  if (configured?.model && !configuredModel) {
-    // Codex runs a configured model the listing omits, so no listed row is what a launch runs.
-    return models.map(({ defaultFastMode: _priorFast, ...model }) => ({
-      ...model,
-      isDefault: false
-    }))
+  if (configuredId && !configuredModel) {
+    // Config proves the default model, while only a listing can describe its supported efforts.
+    return [
+      ...models.map(({ defaultFastMode: _priorFast, ...model }) => ({
+        ...model,
+        isDefault: false
+      })),
+      {
+        id: configuredId,
+        label: configuredId,
+        isDefault: true,
+        efforts: [],
+        declaredDefaultEffort: null,
+        effortsKnown: false
+      }
+    ]
   }
   const defaultModel = configuredModel ?? models.find((model) => model.isDefault)
   const effort = configured?.effort ?? null

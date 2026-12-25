@@ -186,9 +186,6 @@ export async function fetchCodexModelCatalogListing(input: {
       })
   )
   assertStructuredAgentResolutionCurrent(input.operation)
-  if (parsedModels.length === 0 && !input.modelProfileFiles?.length) {
-    return { models: [], complete: false }
-  }
   if (parsedModels.length > 0) {
     input.publish?.({ models: parsedModels, complete: false })
   }
