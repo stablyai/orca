@@ -3,19 +3,26 @@ import {
   AiVaultSearchResponseSchema,
   AiVaultSearchStatusRequestSchema,
   AiVaultSearchStatusSchema
-} from '../../shared/ai-vault-search-contract'
-import { unavailableSessionSearchStatus } from '../../shared/ai-vault-search-client'
-import { sessionSearchScopeCatalog } from './session-search-scope-catalog'
-import { resolveSessionSearchScope } from './session-search-scope-resolution'
-import type { AiVaultSearchResponse, AiVaultSearchStatus } from '../../shared/ai-vault-search-types'
+} from '../../shared/ai-vault/search/ai-vault-search-contract'
+import { unavailableSessionSearchStatus } from '../../shared/ai-vault/search/ai-vault-search-client'
+import { sessionSearchScopeCatalog } from './scope/session-search-scope-catalog'
+import { resolveSessionSearchScope } from './scope/session-search-scope-resolution'
+import type {
+  AiVaultSearchResponse,
+  AiVaultSearchStatus
+} from '../../shared/ai-vault/search/ai-vault-search-types'
 import {
   redactForTransport,
   redactStatusForTransport,
   type SessionSearchTransport
-} from '../../shared/ai-vault-search-transport'
+} from '../../shared/ai-vault/search/ai-vault-search-transport'
 import type { SessionSearchService } from './session-search-service'
-import { AI_VAULT_AGENTS } from '../../shared/ai-vault-types'
-import { compatibleSearchAgents } from '../../shared/ai-vault-search-agent-compatibility'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  type AiVaultSearchNamedSession
+} from '../../shared/ai-vault/search/ai-vault-search-title-match'
+import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
 
 let service: SessionSearchService | null = null
 
@@ -26,16 +33,19 @@ export function setSessionSearchService(next: SessionSearchService | null): void
 export async function searchSessionService(
   raw: unknown,
   transport: SessionSearchTransport,
-  freshnessTimeoutMs = 5_000
+  freshnessTimeoutMs = 5_000,
+  options?: {
+    redact?: boolean
+    /** This host's chats whose name matches the query, added to the caller's own. */
+    chatNamed?: readonly AiVaultSearchNamedSession[]
+  }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
   const current = service
   if (!current) {
     return { kind: 'unavailable', reason: 'no-service' }
   }
-  // The choke point every entry point funnels through, so every host kind
-  // resolves alike; the verdict goes to the service, which answers off and
-  // not-ready first.
+  // Let the service answer disabled/not-ready before scope errors.
   const { within, supportedAgents, supportsQoderHistory, supportsJcodeHistory, ...request } = parsed
   // Older clients reject the whole page when a hit has an unknown agent tag.
   const requestedAgents = request.filters?.agents
@@ -52,16 +62,28 @@ export async function searchSessionService(
           supportsJcodeHistory
         }
   )
-  const compatibleRequest =
-    compatibleAgents.length === 0 || compatibleAgents.length === agents.length
-      ? request
-      : {
-          ...request,
-          filters: {
-            ...request.filters,
-            agents: compatibleAgents
-          }
-        }
+  const searchedAgents = new Set<string>(compatibleAgents)
+  const chatNamed = (options?.chatNamed ?? []).filter(
+    // The child parser refuses the whole search over one out-of-range entry.
+    ({ agent, sessionId }) =>
+      agent.length <= 64 && sessionId.length <= 512 && searchedAgents.has(agent)
+  )
+  // Chat names take at most half the list, so neither source can crowd the other out.
+  const named = [
+    ...chatNamed.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2),
+    ...(request.namedSessions ?? [])
+  ]
+  const namedSessions = named.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
+  // Names past a cap were never looked up, so the answer says it may be missing sessions.
+  const namesCut =
+    chatNamed.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2 || named.length > namedSessions.length
+  const compatibleRequest = {
+    ...request,
+    ...(namedSessions.length > 0 ? { namedSessions } : {}),
+    ...(compatibleAgents.length === 0 || compatibleAgents.length === agents.length
+      ? {}
+      : { filters: { ...request.filters, agents: compatibleAgents } })
+  }
   const hostScope = within
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
@@ -79,14 +101,19 @@ export async function searchSessionService(
   if (result.kind !== 'results') {
     return result
   }
+  const shouldRedact = options?.redact !== false
   const { debug, ...fields } = result
   return {
     ...fields,
     ...(compatibleAgents.length === 0 ? { page: { cursor: null, hasMore: false } } : {}),
     hits: result.hits
       .filter((hit) => compatibleAgents.includes(hit.agent))
-      .map((hit) => redactForTransport(hit, transport)),
-    truncated: { ...result.truncated, freshness: result.truncated.freshness || freshness },
+      .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
+    truncated: {
+      ...result.truncated,
+      candidates: result.truncated.candidates || namesCut,
+      freshness: result.truncated.freshness || freshness
+    },
     ...(request.debug && debug ? { debug } : {})
   }
 }

@@ -1,14 +1,20 @@
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
-import { findWorktreeById } from '../../worktree-helpers'
-import { getEditorFileOperationContext } from '@/lib/editor-file-operation-owner'
-import { getDiskBaselineSignature } from '@/components/editor/diff-content-signature'
-import {
-  deleteRuntimePath,
-  deleteRuntimeRelativePath,
-  statRuntimePath
-} from '@/runtime/runtime-file-client'
+import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
+import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
+import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+
+const deletionsInFlight = new Set<Promise<void>>()
+
+/** Resolves once every deletion started so far has finished or failed. */
+export async function untitledFileDeletionsSettled(): Promise<void> {
+  await Promise.all(deletionsInFlight)
+}
 
 export function deleteUntouchedUntitledFile(getState: () => AppState, file: OpenFile): void {
   const hasRetainedView = () =>
@@ -17,7 +23,7 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
     return
   }
   const state = getState()
-  const worktree = findWorktreeById(state.worktreesByRepo, file.worktreeId)
+  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)
   const owningRuntimeEnvironmentId = file.runtimeEnvironmentId?.trim()
   let context: ReturnType<typeof getEditorFileOperationContext>
   try {
@@ -25,18 +31,32 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
   } catch {
     return
   }
-  // Why: agents, external editors, and paired clients can fill the file without this window seeing it, so delete only a still-empty placeholder.
-  void statRuntimePath(context, file.filePath)
-    .then(async (stat) => {
+  const pairing = captureRuntimeTargetPairing(context.target)
+  if (!pairing.isCurrent()) {
+    return
+  }
+  const guarded = { ...context, target: pairing.target }
+  // Delete only still-empty placeholders; agents/external editors/paired clients may write unseen content.
+  const deletion: Promise<void> = loadChunkWithRetry(
+    () => import('@/runtime/files/mutations/runtime-file-mutation-client'),
+    { reloadKey: 'untitled-file-cleanup', canRecover: () => false }
+  )
+    .then(async ({ deleteRuntimePath, deleteRuntimeRelativePath }) => {
+      if (!pairing.isCurrent() || hasRetainedView()) {
+        return
+      }
+      const stat = await statRuntimePath(guarded, file.filePath)
       if (stat.size !== 0 || hasRetainedView()) {
         return
       }
-      const deletedRemotely = await deleteRuntimeRelativePath(context, file.relativePath)
+      const deletedRemotely = await deleteRuntimeRelativePath(guarded, file.relativePath)
       if (!deletedRemotely && !owningRuntimeEnvironmentId && !hasRetainedView()) {
-        await deleteRuntimePath(context, file.filePath)
+        await deleteRuntimePath(guarded, file.filePath)
       }
     })
     .catch(() => {})
+    .finally(() => deletionsInFlight.delete(deletion))
+  deletionsInFlight.add(deletion)
 }
 
 const EMPTY_DISK_SIGNATURE = getDiskBaselineSignature('')
@@ -50,7 +70,7 @@ export function shouldDeleteUntouchedUntitledFile(
     !file.isDirty &&
     !hasDraft &&
     file.deleteUntouchedOnClose !== false &&
-    // Why: a save or reload that left content on disk makes it a real note; the size check still catches writes this window never saw.
+    // Saved/reloaded content makes real notes; disk size also catches writes this window missed.
     (file.lastKnownDiskSignature === undefined ||
       file.lastKnownDiskSignature === EMPTY_DISK_SIGNATURE)
   )

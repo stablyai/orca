@@ -1,47 +1,49 @@
-import { existsSync } from 'node:fs'
-import path from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { is } from '@electron-toolkit/utils'
-import type { AppIdentity } from '../../shared/app-identity'
-import type { MarkdownDocument } from '../../shared/filesystem-entry-types'
-import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome-types'
-import { relaunchApp, runBeforeRelaunchCleanup } from '../app-relaunch'
-import { quitProcess } from '../startup/process-quit-request'
-import type { Store } from '../persistence'
-import { getDevInstanceIdentity } from '../startup/dev-instance-identity'
-import { isPwshAvailableAsync } from '../pwsh'
-import { isWslAvailableAsync, listWslDistrosAsync } from '../wsl'
-import { isGitBashAvailable } from '../git-bash'
-import { setUnreadDockBadgeCount } from '../dock/unread-badge'
-import { destroySystemTray } from '../tray/system-tray'
+import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import type { MarkdownDocument } from '../../shared/file-listing/file-document'
+import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import {
-  ensureDefaultFloatingWorkspacePath,
-  trustFloatingWorkspaceDirectory,
-  resolveFloatingTerminalCwd
-} from './floating-workspace-directory'
-import { isMarkdownDocumentName, markdownDocumentFromFilePath } from './markdown-documents'
-import { registerMacSymbolicHotkeysProbeHandler } from './macos-symbolic-hotkeys-probe'
+  announceRuntimeRelaunch,
+  relaunchApp,
+  runBeforeRelaunchCleanup,
+  scheduleAppRelaunchExit
+} from '../startup/quit/app-relaunch'
+import { resolveSenderWindow } from '../window/app-window-routing'
+import { isFullTrustUIRenderer } from './ui'
+import { routeAppRestartRequest } from './renderer-requests/app-restart-request'
+import { quitProcess } from '../startup/quit/process-quit-request'
+import type { Store } from '../persistence/loading-store/store'
+import { destroySystemTray, inspectSystemTrayForQA } from '../tray/system-tray'
 import { registerRendererShutdownCheckpointHandler } from './renderer-shutdown-checkpoint'
-import { readMacKeyboardLayoutSnapshot } from './macos-keyboard-layout-snapshot'
-import { registerMacKeyboardLayoutChangeNotifications } from './macos-keyboard-layout-change-notifications'
-import { isProfileStateSaveDelayed } from '../startup/profile-state-save-delay'
-import { readCommandStdout, readKeyboardInputSourceId } from './macos-keyboard-input-source'
+import type { RendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
+import { registerNativeAppHandlers } from './native-app-handlers'
 
 type RegisterAppHandlersOptions = {
+  rendererCheckpoint: RendererShutdownCheckpointService
   onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
+  /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
+  onBeforeRelaunchExit?: () => void | Promise<void>
+  /** Ordinary user quit, the same path as the app menu and tray Quit. */
+  onQuit?: () => void
 }
 
 async function pickFloatingMarkdownDocument(
   event: IpcMainInvokeEvent
 ): Promise<MarkdownDocument | null> {
+  const [
+    { ensureDefaultFloatingWorkspacePath },
+    { isMarkdownDocumentName, markdownDocumentFromFilePath }
+  ] = await Promise.all([
+    import('../workspaces/paths/floating-workspace-directory'),
+    import('../../shared/file-listing/markdown-document-paths')
+  ])
   const cwd = await ensureDefaultFloatingWorkspacePath()
   const options = {
     defaultPath: cwd,
     properties: ['openFile'],
     filters: [{ name: 'Markdown', extensions: ['md', 'mdx', 'markdown'] }]
   } satisfies Electron.OpenDialogOptions
-  const parentWindow = BrowserWindow.fromWebContents(event.sender)
+  const parentWindow = resolveSenderWindow(event.sender)
   const result = parentWindow
     ? await dialog.showOpenDialog(parentWindow, options)
     : await dialog.showOpenDialog(options)
@@ -59,9 +61,9 @@ async function pickFloatingWorkspaceDirectory(
   event: IpcMainInvokeEvent,
   store: Store
 ): Promise<string | null> {
-  const parentWindow = BrowserWindow.fromWebContents(event.sender)
+  const parentWindow = resolveSenderWindow(event.sender)
   const options = {
-    // Why: this picker only chooses an existing directory; creation belongs to explicit file actions.
+    // Creation belongs to explicit file actions; this picker selects existing directories.
     properties: ['openDirectory']
   } satisfies Electron.OpenDialogOptions
   const result = parentWindow
@@ -71,114 +73,95 @@ async function pickFloatingWorkspaceDirectory(
     return null
   }
   const selectedDir = result.filePaths[0]
-  // Why: only a user-approved picker selection may become the floating terminal's cwd, unlike typed settings text.
+  // Only picker-approved paths may become the floating terminal cwd.
+  const { trustFloatingWorkspaceDirectory } =
+    await import('../workspaces/paths/floating-workspace-directory')
   await trustFloatingWorkspaceDirectory(store, selectedDir)
   return selectedDir
 }
 
-function getFeatureWallAssetBaseUrl(): string {
-  const assetDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'onboarding', 'feature-wall')
-    : resolveDevFeatureWallAssetDir()
-
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    const vitePath = assetDir.split(path.sep).join('/')
-    const absoluteVitePath = vitePath.startsWith('/') ? vitePath : `/${vitePath}`
-    // Why: Chromium blocks file:// image loads from the http dev origin; Vite's /@fs route serves the same local media.
-    return new URL(`/@fs${absoluteVitePath}/`, process.env.ELECTRON_RENDERER_URL).toString()
+export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
+  registerNativeAppHandlers(store, {
+    onBeforeRelaunch: options.onBeforeRelaunch,
+    onQuit: options.onQuit
+  })
+  if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
+    ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
+      if (
+        !isFullTrustUIRenderer(event.sender) ||
+        !command ||
+        typeof command !== 'object' ||
+        !('operation' in command)
+      ) {
+        throw new Error('Menu bar QA request unavailable')
+      }
+      if (command.operation === 'inspect' || command.operation === 'tracking') {
+        return inspectSystemTrayForQA({ operation: command.operation })
+      }
+      if (
+        command.operation === 'invoke' &&
+        'action' in command &&
+        (command.action === 'open' ||
+          command.action === 'settings' ||
+          command.action === 'updates' ||
+          command.action === 'quit-completely' ||
+          command.action === 'quit')
+      ) {
+        return inspectSystemTrayForQA({ operation: 'invoke', action: command.action })
+      }
+      throw new Error('Invalid menu bar QA request')
+    })
   }
-
-  return `${pathToFileURL(assetDir).toString()}/`
-}
-
-function resolveDevFeatureWallAssetDir(): string {
-  const relativeDir = path.join('resources', 'onboarding', 'feature-wall')
-  const candidates = [
-    path.join(app.getAppPath(), relativeDir),
-    path.resolve(app.getAppPath(), '..', '..', relativeDir),
-    path.join(process.cwd(), relativeDir)
-  ]
-
-  // Why: E2E launches out/main, so app.getAppPath() can point there while dev resources live at the repo root.
-  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
-}
-
-export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions = {}): void {
-  registerRendererShutdownCheckpointHandler(store)
-  registerMacKeyboardLayoutChangeNotifications()
-  ipcMain.handle('app:isProfileStateSaveDelayed', isProfileStateSaveDelayed)
-
-  ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): string => getFeatureWallAssetBaseUrl())
-
-  ipcMain.handle('app:getIdentity', (): AppIdentity => {
-    const identity = getDevInstanceIdentity(is.dev)
-    return {
-      name: identity.name,
-      isDev: identity.isDev,
-      devLabel: identity.devLabel,
-      devBranch: identity.devBranch,
-      devWorktreeName: identity.devWorktreeName,
-      devRepoRoot: identity.devRepoRoot,
-      dockBadgeLabel: identity.dockBadgeLabel
-    }
-  })
-
-  // Why: these probes spawn wsl.exe/pwsh.exe; the sync variants would block the main event
-  // loop — every PTY message, window IPC and watchdog beat — for up to 5s per renderer read.
-  ipcMain.handle('wsl:isAvailable', (): Promise<boolean> => isWslAvailableAsync())
-  ipcMain.handle('wsl:listDistros', (): Promise<string[]> => listWslDistrosAsync())
-  ipcMain.handle('pwsh:isAvailable', (): Promise<boolean> => isPwshAvailableAsync())
-  ipcMain.handle('gitBash:isAvailable', (): boolean => isGitBashAvailable())
-
-  // The selected IME identity must win over its US-shaped backing keyboard layout.
-  ipcMain.handle('app:getKeyboardInputSourceId', async (): Promise<string | null> => {
-    if (process.platform !== 'darwin') {
-      return null
-    }
-    try {
-      // Why: async so the focus-in probe (see option-as-alt-probe.ts) never blocks the main event loop.
-      const stdout = await readKeyboardInputSourceId()
-      const trimmed = stdout?.trim() ?? ''
-      return trimmed.length > 0 ? trimmed : null
-    } catch {
-      // A failed probe must not promote an IME's backing layout into an Alt default.
-      return null
-    }
-  })
-
-  ipcMain.handle('app:getKeyboardLayoutSnapshot', () => readMacKeyboardLayoutSnapshot())
+  registerRendererShutdownCheckpointHandler(options.rendererCheckpoint)
 
   ipcMain.handle('app:relaunch', async () => {
-    // Why: brief delay lets the renderer paint "Restarting…" before the window tears down.
+    // Register first: a failure rejects the renderer before cleanup closes anything.
+    relaunchApp('renderer-request')
+    // Delay teardown so the renderer can paint Restarting after cleanup.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
-    setTimeout(() => {
-      // Why: app.exit(0) skips before-quit, so destroy the Windows tray manually to avoid a stale icon.
+    await announceRuntimeRelaunch()
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
+    scheduleAppRelaunchExit(store, () => {
+      // app.exit skips both quit hooks.
+      options.onRelaunchCommitted?.()
       destroySystemTray()
-      relaunchApp('renderer-request')
-      app.exit(0)
-    }, 150)
+    })
   })
 
-  ipcMain.handle('app:restart', async () => {
-    // Why: use the normal quit pipeline so daemon checkpoints and telemetry flush before exit.
+  ipcMain.handle('app:restart', async (event) => {
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
+    relaunchApp('admin-restart')
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
-    setTimeout(() => {
-      relaunchApp('admin-restart')
-      quitProcess()
-    }, 150)
+    await announceRuntimeRelaunch()
+    // Normal quit flushes daemon checkpoints and telemetry.
+    setTimeout(quitProcess, 150)
   })
 
-  registerMacSymbolicHotkeysProbeHandler(readCommandStdout)
-
-  ipcMain.handle('app:setUnreadDockBadgeCount', (_event, count: number) => {
-    setUnreadDockBadgeCount(Number.isFinite(count) ? count : 0)
+  ipcMain.handle('app:restartAsAdministrator', async () => {
+    const { prepareWindowsAdministratorRestart } =
+      await import('../windows/windows-administrator-restart')
+    relaunchApp('windows-administrator', undefined, prepareWindowsAdministratorRestart())
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
+    await announceRuntimeRelaunch()
+    setTimeout(quitProcess, 150)
   })
 
-  ipcMain.handle('app:getFloatingTerminalCwd', (_event, args?: FloatingTerminalCwdRequest) =>
-    resolveFloatingTerminalCwd(store, args)
+  ipcMain.handle(
+    'app:getFloatingTerminalCwd',
+    async (_event, args?: FloatingTerminalCwdRequest) => {
+      const { resolveFloatingTerminalCwd } =
+        await import('../workspaces/paths/floating-workspace-directory')
+      return resolveFloatingTerminalCwd(store, args)
+    }
   )
 
-  ipcMain.handle('app:getFloatingMarkdownDirectory', () => ensureDefaultFloatingWorkspacePath())
+  ipcMain.handle('app:getFloatingMarkdownDirectory', async () => {
+    const { ensureDefaultFloatingWorkspacePath } =
+      await import('../workspaces/paths/floating-workspace-directory')
+    return ensureDefaultFloatingWorkspacePath()
+  })
 
   ipcMain.handle('app:pickFloatingMarkdownDocument', (event) => pickFloatingMarkdownDocument(event))
 

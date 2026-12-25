@@ -1,38 +1,42 @@
-/* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: slug dialog details are loaded through GitHub IPC and must clear stale request state before each lookup. */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import React, { useMemo } from 'react'
 import { CircleDot, ExternalLink, GitPullRequest, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
-import { useAppStore } from '@/store'
-import { callRuntimeRpc, getActiveRuntimeTarget } from '@/runtime/runtime-rpc-client'
-import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-item-types'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { GitHubItemDialogProjectOrigin } from '@/components/GitHubItemDialog'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
+import type { GitHubItemDialogProjectOrigin } from '@/components/github-item-dialog/load-item-details/github-item-dialog-types'
 import { LabelsEditor } from './LabelsEditor'
 import { AssigneesEditor } from './AssigneesEditor'
 import { CommentsList, NewCommentForm } from './Comments'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
+import { useProjectItemDetails } from './use-project-item-details'
+import { useProjectItemBodyEdit, useProjectItemTitleEdit } from './use-project-item-text-edit'
+import { ProjectItemDescription } from './ProjectItemDescription'
+import { ProjectItemTitle } from './ProjectItemTitle'
 
 export function SlugDialogBody({
   projectOrigin,
-  sourceSettings,
+  sourceTarget,
   onClose
 }: {
   projectOrigin: GitHubItemDialogProjectOrigin
-  sourceSettings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
+  sourceTarget: RuntimeClientTarget
   onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
-  const patchProjectIssueOrPr = useAppStore((s) => s.patchProjectIssueOrPr)
-  const projectViewCache = useAppStore((s) => s.projectViewCache)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
+  const table = useGitHubTaskProjectTable(
+    useAppStoreEntry('projectViewCache', cacheKey, (entry) => entry?.data ?? null),
+    sourceTarget
+  )
 
-  // Why: the Project row is the source of truth for the list-side columns;
-  // reading it reactively here keeps the dialog in sync with optimistic
-  // patches applied by the table (e.g. inline assignee edits).
+  // Read Project rows reactively so optimistic table edits also update the open dialog.
   const row = useMemo(() => {
-    const table = projectViewCache[cacheKey]?.data
     if (!table) {
       return null
     }
@@ -43,101 +47,18 @@ export function SlugDialogBody({
           r.content.repository?.toLowerCase() === `${owner}/${repo}`.toLowerCase()
       ) ?? null
     )
-  }, [projectViewCache, cacheKey, owner, repo, number])
+  }, [table, owner, repo, number])
 
-  const [details, setDetails] = useState<GitHubWorkItemDetails | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const requestIdRef = useRef(0)
-
-  useEffect(() => {
-    requestIdRef.current += 1
-    const rid = requestIdRef.current
-    setLoading(true)
-    setError(null)
-    setDetails(null)
-    const target = getActiveRuntimeTarget(sourceSettings)
-    const request =
-      target.kind === 'environment'
-        ? callRuntimeRpc<
-            { ok: true; details: GitHubWorkItemDetails } | { ok: false; error: { message: string } }
-          >(
-            target,
-            'github.project.workItemDetailsBySlug',
-            { owner, repo, host, number, type },
-            { timeoutMs: 30_000 }
-          )
-        : window.api.gh.projectWorkItemDetailsBySlug({ owner, repo, host, number, type })
-    request
-      .then((res) => {
-        if (rid !== requestIdRef.current) {
-          return
-        }
-        if (res.ok) {
-          setDetails(res.details)
-        } else {
-          setError(res.error.message)
-        }
-      })
-      .catch((err) => {
-        if (rid !== requestIdRef.current) {
-          return
-        }
-        setError(err instanceof Error ? err.message : 'Failed to load details')
-      })
-      .finally(() => {
-        if (rid !== requestIdRef.current) {
-          return
-        }
-        setLoading(false)
-      })
-  }, [owner, repo, host, number, type, sourceSettings])
+  const { details, setDetails, loading, error } = useProjectItemDetails(projectOrigin, sourceTarget)
 
   const title = row?.content.title ?? details?.item.title ?? ''
   const url = row?.content.url ?? details?.item.url ?? null
   const Icon = type === 'pr' ? GitPullRequest : CircleDot
 
-  const [editingTitle, setEditingTitle] = useState(false)
-  const [titleDraft, setTitleDraft] = useState('')
+  const titleEdit = useProjectItemTitleEdit({ title, row, cacheKey })
 
-  const commitTitle = useCallback(async () => {
-    const next = titleDraft.trim()
-    setEditingTitle(false)
-    if (!next || next === title) {
-      return
-    }
-    // Why: without a row id we can't address the project item — the helper
-    // would just return "Row not found" and toast-spam the user. The title
-    // button is also disabled in this case (see render below).
-    if (!row) {
-      return
-    }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
-    if (!res.ok) {
-      toast.error(res.error.message)
-    }
-  }, [titleDraft, title, patchProjectIssueOrPr, cacheKey, row])
-
-  const [editingBody, setEditingBody] = useState(false)
-  const [bodyDraft, setBodyDraft] = useState('')
   const body = details?.body ?? ''
-  const commitBody = useCallback(async () => {
-    setEditingBody(false)
-    if (bodyDraft === body) {
-      return
-    }
-    // Why: same reason as commitTitle — bail rather than ask the helper to
-    // patch a missing row. The body button is also disabled when row is null.
-    if (!row) {
-      return
-    }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft })
-    if (!res.ok) {
-      toast.error(res.error.message)
-      return
-    }
-    setDetails((prev) => (prev ? { ...prev, body: bodyDraft } : prev))
-  }, [bodyDraft, body, patchProjectIssueOrPr, cacheKey, row])
+  const bodyEdit = useProjectItemBodyEdit({ body, row, cacheKey, setDetails })
 
   const labels = row?.content.labels.map((l) => l.name) ?? []
   const assignees = row?.content.assignees.map((u) => u.login) ?? []
@@ -153,40 +74,7 @@ export function SlugDialogBody({
                 {owner}/{repo}#{number}
               </span>
             </div>
-            {editingTitle ? (
-              <Input
-                autoFocus
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={() => void commitTitle()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    void commitTitle()
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault()
-                    setEditingTitle(false)
-                  }
-                }}
-                className="mt-1 h-8"
-              />
-            ) : (
-              <button
-                type="button"
-                disabled={!row}
-                className="mt-1 text-left text-[15px] font-semibold leading-tight hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-80"
-                onClick={() => {
-                  setTitleDraft(title)
-                  setEditingTitle(true)
-                }}
-              >
-                {title ||
-                  translate(
-                    'auto.components.github.project.slug.dialog.SlugDialogBody.7c302f8174',
-                    'Untitled'
-                  )}
-              </button>
-            )}
+            <ProjectItemTitle title={title} editable={row !== null} edit={titleEdit} />
           </div>
           <div className="flex items-center gap-1">
             {url ? (
@@ -194,8 +82,8 @@ export function SlugDialogBody({
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7"
-                onClick={() => void window.api.shell.openUrl(url)}
-                aria-label={translate(
+                onClick={(event) => openAppHttpLink(url, { event })}
+                aria-label={t(
                   'auto.components.github.project.slug.dialog.SlugDialogBody.69caf40ae8',
                   'Open in GitHub'
                 )}
@@ -208,7 +96,7 @@ export function SlugDialogBody({
               size="icon"
               className="h-7 w-7"
               onClick={onClose}
-              aria-label={translate(
+              aria-label={t(
                 'auto.components.github.project.slug.dialog.SlugDialogBody.ae98897edf',
                 'Close'
               )}
@@ -224,10 +112,8 @@ export function SlugDialogBody({
             host={host}
             selected={labels}
             disabled={!row}
-            sourceSettings={sourceSettings}
+            sourceTarget={sourceTarget}
             onChange={async (add, remove) => {
-              // Why: bail rather than call the helper with an empty id —
-              // see commitTitle above. Trigger is also disabled when !row.
               if (!row) {
                 return
               }
@@ -236,7 +122,7 @@ export function SlugDialogBody({
                 ...(remove.length ? { removeLabels: remove } : {})
               })
               if (!res.ok) {
-                toast.error(res.error.message)
+                toast.error(projectViewErrorMessage(res.error))
               }
             }}
           />
@@ -246,7 +132,7 @@ export function SlugDialogBody({
             host={host}
             selected={assignees}
             disabled={!row}
-            sourceSettings={sourceSettings}
+            sourceTarget={sourceTarget}
             onChange={async (add, remove) => {
               if (!row) {
                 return
@@ -256,7 +142,7 @@ export function SlugDialogBody({
                 ...(remove.length ? { removeAssignees: remove } : {})
               })
               if (!res.ok) {
-                toast.error(res.error.message)
+                toast.error(projectViewErrorMessage(res.error))
               }
             }}
           />
@@ -267,71 +153,23 @@ export function SlugDialogBody({
         {loading && !details ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />{' '}
-            {translate(
-              'auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9',
-              'Loading…'
-            )}
+            {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>
-              {editingBody ? (
-                <div className="flex flex-col gap-2">
-                  <textarea
-                    autoFocus
-                    value={bodyDraft}
-                    onChange={(e) => setBodyDraft(e.target.value)}
-                    className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void commitBody()}>
-                      {translate(
-                        'auto.components.github.project.slug.dialog.SlugDialogBody.e64f6c3eff',
-                        'Save'
-                      )}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingBody(false)}>
-                      {translate(
-                        'auto.components.github.project.slug.dialog.SlugDialogBody.a91735d19f',
-                        'Cancel'
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              ) : body ? (
-                <button
-                  type="button"
-                  disabled={!row}
-                  className="block w-full text-left disabled:cursor-not-allowed"
-                  onClick={() => {
-                    setBodyDraft(body)
-                    setEditingBody(true)
-                  }}
-                >
-                  <CommentMarkdown content={body} variant="document" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!row}
-                  className="text-xs italic text-muted-foreground hover:underline disabled:cursor-not-allowed disabled:no-underline"
-                  onClick={() => {
-                    setBodyDraft('')
-                    setEditingBody(true)
-                  }}
-                >
-                  {translate(
-                    'auto.components.github.project.slug.dialog.SlugDialogBody.41169e41fb',
-                    'Add a description…'
-                  )}
-                </button>
-              )}
+              <ProjectItemDescription
+                body={body}
+                bodyImageUrls={details.bodyImageUrls}
+                editable={row !== null}
+                edit={bodyEdit}
+              />
             </section>
             <section className="flex flex-col gap-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.github.project.slug.dialog.SlugDialogBody.598ad6a517',
                   'Comments'
                 )}
@@ -341,15 +179,17 @@ export function SlugDialogBody({
                 repo={repo}
                 host={host}
                 comments={details.comments}
-                sourceSettings={sourceSettings}
-                onChange={(next) => setDetails((d) => (d ? { ...d, comments: next } : d))}
+                sourceTarget={sourceTarget}
+                onChange={(update) =>
+                  setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
+                }
               />
               <NewCommentForm
                 owner={owner}
                 repo={repo}
                 host={host}
                 number={number}
-                sourceSettings={sourceSettings}
+                sourceTarget={sourceTarget}
                 onAdded={(c) => setDetails((d) => (d ? { ...d, comments: [...d.comments, c] } : d))}
               />
             </section>

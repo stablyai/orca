@@ -1,11 +1,16 @@
 version: 2
 updates:
-  # Why only ripgrep: the bundled rg ships in every artifact and to SSH remotes, and a bump is a
-  # one-line pin change (the SSH cache keys on the binary's hash). Other dependencies stay manual.
+  # Automate bundled ripgrep (whose hash invalidates SSH cache) and Electron minor/patch updates (for Chromium/V8 security backports not listed as npm GHSAs). Other dependency updates stay manual.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+    cooldown:
+      default-days: 3
     allow:
       - dependency-name: '@vscode/ripgrep-universal'
-    open-pull-requests-limit: 1
+      - dependency-name: 'electron'
+    ignore:
+      - dependency-name: 'electron'
+        update-types: ['version-update:semver-major']
+    open-pull-requests-limit: 2

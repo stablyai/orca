@@ -1,8 +1,13 @@
-import type { ArtifactWriteRequest } from '../../../../../shared/artifacts'
-import { ARTIFACT_MAX_CONTENT_BYTES } from '../../../../../shared/artifacts'
-import { getRuntimePathBasename } from '../../../../../shared/cross-platform-path'
+import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
+import { ARTIFACT_MAX_CONTENT_BYTES } from '../../../../../shared/artifacts/artifacts'
+import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
-import { userNamedFileAccess } from '@/lib/local-file-access'
+import {
+  canonicalArtifactFilePath,
+  fileArtifactSourceKey,
+  LOCAL_FILE_ARTIFACT_OWNER
+} from '@/lib/files/artifacts/file-artifact-source-key'
+import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 
 export type ShareableBrowserArtifactFile = {
   fileName: string
@@ -17,14 +22,10 @@ export function browserFileUrlToAbsolutePath(url: string): string | null {
     }
     const hostPrefix =
       parsed.hostname && parsed.hostname !== 'localhost' ? `//${parsed.hostname}` : ''
-    let absolutePath = `${hostPrefix}${decodeURIComponent(parsed.pathname)}`
-    if (/^\/[A-Za-z]:\//.test(absolutePath)) {
-      absolutePath = absolutePath.slice(1)
-    }
-    if (/^[A-Za-z]:\//.test(absolutePath) || absolutePath.startsWith('//')) {
-      absolutePath = absolutePath.replaceAll('/', '\\')
-    }
-    return absolutePath
+    const absolutePath = `${hostPrefix}${decodeURIComponent(parsed.pathname)}`
+    return canonicalArtifactFilePath(
+      /^\/[A-Za-z]:\//.test(absolutePath) ? absolutePath.slice(1) : absolutePath
+    )
   } catch {
     return null
   }
@@ -47,7 +48,8 @@ export async function readBrowserHtmlArtifactRequest(url: string): Promise<Artif
   try {
     const stat = await window.api.fs.stat({
       filePath: file.filePath,
-      access: userNamedFileAccess()
+      access: userNamedFileAccess(),
+      wakeWslDistro: true
     })
     if (stat.isDirectory) {
       throw new ArtifactPublishPreparationError('unsupported')
@@ -57,13 +59,14 @@ export async function readBrowserHtmlArtifactRequest(url: string): Promise<Artif
     }
     const result = await window.api.fs.readFile({
       filePath: file.filePath,
-      access: userNamedFileAccess()
+      access: userNamedFileAccess(),
+      wakeWslDistro: true
     })
     if (result.isBinary) {
       throw new ArtifactPublishPreparationError('binary')
     }
     return {
-      sourceKey: file.filePath,
+      sourceKey: fileArtifactSourceKey(LOCAL_FILE_ARTIFACT_OWNER, file.filePath),
       content: result.content,
       contentType: 'text/html',
       fileName: file.fileName
@@ -72,6 +75,6 @@ export async function readBrowserHtmlArtifactRequest(url: string): Promise<Artif
     if (error instanceof ArtifactPublishPreparationError) {
       throw error
     }
-    throw new ArtifactPublishPreparationError('unreadable')
+    throw new ArtifactPublishPreparationError('unreadable', { cause: error })
   }
 }

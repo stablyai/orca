@@ -1,6 +1,7 @@
-import { PINNED_GROUP_KEY, getWorktreeLineageGroupKey } from '../grouping/group-keys'
-import type { HostSectionRow } from '../../host-section-rows'
-import type { RenderRow } from './render-row'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 
 export type WorktreeItemRow = Extract<HostSectionRow, { type: 'item' }>
 export type FolderWorkspaceItemRow = Extract<HostSectionRow, { type: 'folder-workspace' }>
@@ -9,42 +10,25 @@ export function isWorktreeItemRow(row: HostSectionRow): row is WorktreeItemRow {
   return row.type === 'item'
 }
 
-export function isPinnedWorktreeRow(row: WorktreeItemRow): boolean {
-  return row.sectionKey === PINNED_GROUP_KEY
+export type WorkspaceItemRow = WorktreeItemRow | FolderWorkspaceItemRow
+
+export function isWorkspaceItemRow(row: HostSectionRow): row is WorkspaceItemRow {
+  return row.type === 'item' || row.type === 'folder-workspace'
 }
 
-// Collapse a parent and its visible lineage descendants into one virtual row so the card renders them inline.
-export function buildRenderableRows(rows: HostSectionRow[]): RenderRow[] {
-  const renderRows: RenderRow[] = []
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index]
-    if (
-      !isWorktreeItemRow(row) ||
-      row.lineageChildCount === 0 ||
-      row.lineageCollapsed ||
-      rows[index + 1]?.type !== 'item' ||
-      (rows[index + 1] as WorktreeItemRow).depth <= row.depth
-    ) {
-      renderRows.push(row)
-      continue
-    }
+export function isPinnedWorktreeRow(row: WorkspaceItemRow): boolean {
+  return row.type === 'item' ? row.sectionKey === PINNED_GROUP_KEY : row.pinnedRowKey !== undefined
+}
 
-    const groupRows: WorktreeItemRow[] = [row]
-    let cursor = index + 1
-    while (cursor < rows.length) {
-      const child = rows[cursor]
-      if (!isWorktreeItemRow(child) || child.depth <= row.depth) {
-        break
-      }
-      groupRows.push(child)
-      cursor++
-    }
-    renderRows.push({
-      type: 'lineage-group',
-      key: `${row.sectionKey}:${getWorktreeLineageGroupKey(row.worktree)}`,
-      rows: groupRows
-    })
-    index = cursor - 1
-  }
-  return renderRows
+export function workspaceRowIdentity(row: WorkspaceItemRow): string {
+  return row.type === 'item'
+    ? getWorktreeHostIdentity(row.worktree)
+    : getFolderWorkspaceHostIdentity(row.folderWorkspace)
+}
+
+/** One selectable workspace can have two mounted options. Natural folders keep their existing key. */
+export function workspaceRowKey(row: WorkspaceItemRow): string {
+  return row.type === 'item'
+    ? row.rowKey
+    : (row.pinnedRowKey ?? getFolderWorkspaceHostIdentity(row.folderWorkspace))
 }
