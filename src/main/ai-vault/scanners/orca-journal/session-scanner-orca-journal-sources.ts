@@ -124,12 +124,26 @@ export async function orcaJournalDiscoveries(
     scopeOnly && options.scopeWorkspaceId
       ? { worktreeId: options.scopeWorkspaceId, priorWorktreeIds: options.scopeWorkspacePriorIds }
       : null
+  const ownedSessionKeys =
+    scopeOnly && options.scopeOwnedSessionKeys?.length
+      ? new Set(options.scopeOwnedSessionKeys)
+      : null
+  const placedSessionKeys =
+    scopeOnly && options.scopePlacedSessionKeys?.length
+      ? new Set(options.scopePlacedSessionKeys)
+      : null
+  const hasRowKey = (keys: ReadonlySet<string> | null, row: OrcaJournalDiscoveryRow): boolean =>
+    keys !== null &&
+    (keys.has(`${row.agent}\0${row.sessionId}`) ||
+      (row.nativeId !== null && keys.has(`${row.agent}\0${row.nativeId}`)))
   const rows = rawRows.filter((row) => {
+    const isPlaced = hasRowKey(placedSessionKeys, row)
+    const isOwned = isPlaced || hasRowKey(ownedSessionKeys, row)
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
-    if (scopeOnly && !matchesScope) {
+    if (scopeOnly && !matchesScope && !isPlaced) {
       return false
     }
-    if (scopeOwner) {
+    if (scopeOwner && !isOwned) {
       if (row.workspaceId) {
         if (!aiVaultWorkspaceOwnerMatchesId(scopeOwner, row.workspaceId)) {
           return false
@@ -174,7 +188,7 @@ export async function orcaJournalDiscoveries(
       limited && inScope
         ? agentRows
             .slice(limitPerAgent)
-            .filter((row) => inScope(row.cwd, dbPath))
+            .filter((row) => inScope(row.cwd, dbPath) || hasRowKey(placedSessionKeys, row))
             .map(toFile)
         : undefined
     discoveries.push({

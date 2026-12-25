@@ -23,6 +23,7 @@ import {
 } from '../../structured-sessions/structured-session-ownership'
 import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
+import { orcaJournalDiscoveries } from './session-scanner-orca-journal-sources'
 
 describe('Orca journal session scanner & search indexing', () => {
   let root: string
@@ -134,5 +135,65 @@ describe('Orca journal session scanner & search indexing', () => {
     } finally {
       setSessionSearchService(null)
     }
+  })
+
+  it('retains placed group-room member journal rows while excluding unrelated sibling workspaces', async () => {
+    const dbPath = '/tmp/agent-sessions.sqlite'
+    const memberSessionId = 'bot-group-member-11111111-2222-4333-8444-555555555555'
+    const siblingSessionId = 'sibling-chat-1'
+    const unownedSessionId = 'unowned-chat-1'
+    const discoveries = await orcaJournalDiscoveries(
+      {
+        scopePaths: ['/path/to/group'],
+        scopeOnly: true,
+        scopeWorkspaceId: 'folder:group-home',
+        scopeWorkspaceSharesPath: true,
+        scopeOwnedSessionKeys: [`devin\0${memberSessionId}`],
+        scopePlacedSessionKeys: [`devin\0${memberSessionId}`]
+      },
+      10,
+      [],
+      [],
+      undefined,
+      {
+        status: 'ready',
+        dbPath,
+        rootDir: '/tmp',
+        dbIssues: [],
+        rows: [
+          {
+            sessionId: memberSessionId,
+            nativeId: null,
+            agent: 'devin',
+            workspaceId: 'folder:bot-home',
+            cwd: '/path/to/bot',
+            mtimeMs: 3,
+            lastSequence: 1
+          },
+          {
+            sessionId: siblingSessionId,
+            nativeId: null,
+            agent: 'devin',
+            workspaceId: 'folder:sibling',
+            cwd: '/path/to/group',
+            mtimeMs: 2,
+            lastSequence: 1
+          },
+          {
+            sessionId: unownedSessionId,
+            nativeId: null,
+            agent: 'devin',
+            workspaceId: null,
+            cwd: '/path/to/group',
+            mtimeMs: 1,
+            lastSequence: 1
+          }
+        ]
+      }
+    )
+
+    expect(discoveries.flatMap((d) => d.files.map((f) => f.path))).toEqual([
+      `${dbPath}#orca-journal:${memberSessionId}`
+    ])
   })
 })

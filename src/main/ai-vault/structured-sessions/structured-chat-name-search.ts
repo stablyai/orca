@@ -13,6 +13,7 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { listStructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { resolvePlacedOwnerWorkspaceId } from './workspace-scope-ownership'
 
 /** History rows of the chats whose name matches the query; the index holds transcript titles only. */
 export function historyRowsOfChatsNamed(
@@ -29,7 +30,10 @@ export function historyRowsOfChatsNamed(
     .filter(
       (chat) =>
         (!workspaceOwner ||
-          aiVaultWorkspaceOwnerMatchesId(workspaceOwner, chat.location.workspaceId)) &&
+          aiVaultWorkspaceOwnerMatchesId(
+            workspaceOwner,
+            resolvePlacedOwnerWorkspaceId(chat.sessionId) ?? chat.location.workspaceId
+          )) &&
         aiVaultTitleMatchesTerms(chat.conversationName ?? '', titleQuery.terms)
     )
   // A chat without a provider transcript is indexed from its journal, under its own id.

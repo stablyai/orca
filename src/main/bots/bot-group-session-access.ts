@@ -1,7 +1,35 @@
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupSessionIds, isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { InvalidArgumentError } from '../runtime/rpc/core'
+import type { BotGroupRuntime } from './bot-group-runtime'
 import { loadedBotGroups } from './bot-group-runtime-registry'
+
+const roomOwnerCaches = new WeakMap<
+  BotGroupRuntime,
+  {
+    refs: ReturnType<BotGroupRuntime['ownershipGroupRefs']>
+    owners: ReadonlyMap<string, string>
+  }
+>()
+
+function roomOwnerFolderId(groups: BotGroupRuntime, sessionId: string): string | null {
+  const refs = groups.ownershipGroupRefs()
+  let cached = roomOwnerCaches.get(groups)
+  if (cached?.refs !== refs) {
+    const owners = new Map<string, string>()
+    for (const group of groups.store.list()) {
+      for (const id of botGroupSessionIds([group, ...(group.threads ?? [])])) {
+        if (!owners.has(id)) {
+          owners.set(id, group.folderWorkspaceId)
+        }
+      }
+    }
+    cached = { refs, owners }
+    roomOwnerCaches.set(groups, cached)
+  }
+  return cached.owners.get(sessionId) ?? null
+}
 
 /** True for every non-group session, and for a group member session while it is still a member. */
 export function botGroupSessionMembershipCurrent(
@@ -9,6 +37,23 @@ export function botGroupSessionMembershipCurrent(
   sessionId: string
 ): boolean {
   return !isBotGroupMemberSession(sessionId) || loadedBotGroups(runtime, sessionId) !== null
+}
+
+/** Group-home workspace key owning a current or former group-room member chat in Session History, or null. */
+export function botGroupRoomOwnerWorkspaceId(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  hasFolderWorkspace?: (folderWorkspaceId: string) => boolean
+): string | null {
+  if (!isBotGroupMemberSession(sessionId) || !runtime.bots.enabled()) {
+    return null
+  }
+  const groups = loadedBotGroups(runtime)
+  const folderId = groups ? roomOwnerFolderId(groups, sessionId) : null
+  if (!folderId || (hasFolderWorkspace && !hasFolderWorkspace(folderId))) {
+    return null
+  }
+  return folderWorkspaceKey(folderId)
 }
 
 /** Any caller, a person or an agent, may operate a group member session while it is still a member. */

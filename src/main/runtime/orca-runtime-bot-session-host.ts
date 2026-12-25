@@ -2,7 +2,10 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { SessionEnvLaunch } from './agent-session/launch/structured-session-env-resolver'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
-import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
+import {
+  botGroupRoomOwnerWorkspaceId,
+  botGroupSessionMembershipCurrent
+} from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
@@ -141,6 +144,13 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
           this as unknown as OrcaRuntimeService,
           sessionId
+        ),
+      groupRoomOwnerWorkspaceId: (sessionId: string) =>
+        botGroupRoomOwnerWorkspaceId(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+          this as unknown as OrcaRuntimeService,
+          sessionId,
+          (folderId) => Boolean(store().getFolderWorkspace?.(folderId)?.folderPath)
         )
     }
   }
