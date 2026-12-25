@@ -138,8 +138,13 @@ export function startDaemonJitDelivery(): void {
     }
     const next = install(version)
       .then(async () => {
-        if (version === current && isWanted(version)) {
-          setInstalledDaemonJitPath(await findReadyDaemonJitRuntime(userDataPath, version))
+        if (version !== current || !isWanted(version)) {
+          return
+        }
+        const path = await findReadyDaemonJitRuntime(userDataPath, version)
+        // A check cut short by quitting must not replace what the next start selected.
+        if (!stop.signal.aborted) {
+          setInstalledDaemonJitPath(path)
         }
       })
       .catch(() => {})
