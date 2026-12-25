@@ -24579,6 +24579,8 @@
         "tooltip": "Créer une branche à partir de cette réponse. La nouvelle conversation contient toute cette réponse, jusqu’à la fin de son tour.",
         "unconfirmed": "{{agent}} n’a pas pu confirmer la création de la branche",
         "unconfirmedDetail": "La conversation s’est peut-être ouverte malgré tout. Consultez l’historique des sessions avant de réessayer.",
+        "sourceRuns": "Les workers rendent toujours compte au chat d’origine",
+        "sourceRunsDetail": "Les questions et rapports des workers pour {{runs}} y restent. Pour coordonner plutôt depuis la branche, demandez-lui d’exécuter {{command}}. La branche libère alors toute autre exécution qu’elle coordonne.",
         "failed": "{{agent}} n’a pas pu créer de branche de cette conversation",
         "hostUnsupported": "Cet hôte utilise une ancienne version d’Orca. Mettez Orca à jour sur l’hôte, puis réessayez.",
         "failedDetail": "Votre conversation est inchangée. Réessayez.",
