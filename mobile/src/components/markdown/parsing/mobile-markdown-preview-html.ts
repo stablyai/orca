@@ -7,6 +7,8 @@ import {
 } from './mobile-markdown-preview-tag-stripper'
 import { headingLine, withHeadingBreaks } from './mobile-markdown-image-token'
 
+export const RAW_LT = '\uE000ORCA_MD_ENTITY_RAW_LT\uE000'
+
 // Avoid repeated entity decoding: escaped README &amp;lt; must not become real tag and disappear.
 const escapedHtmlEntityTokens = [
   { pattern: /&amp;nbsp;/gi, token: '\uE000ORCA_MD_ENTITY_NBSP\uE000', value: '&nbsp;' },
@@ -14,7 +16,7 @@ const escapedHtmlEntityTokens = [
   { pattern: /&amp;gt;/gi, token: '\uE000ORCA_MD_ENTITY_GT\uE000', value: '&gt;' },
   { pattern: /&amp;quot;/gi, token: '\uE000ORCA_MD_ENTITY_QUOT\uE000', value: '&quot;' },
   { pattern: /&amp;#39;/gi, token: '\uE000ORCA_MD_ENTITY_APOS\uE000', value: '&#39;' },
-  { pattern: /&lt;/gi, token: '\uE000ORCA_MD_ENTITY_RAW_LT\uE000', value: '<' },
+  { pattern: /&lt;/gi, token: RAW_LT, value: '<' },
   { pattern: /&gt;/gi, token: '\uE000ORCA_MD_ENTITY_RAW_GT\uE000', value: '>' }
 ] as const
 
@@ -25,9 +27,9 @@ function protectEscapedHtmlEntities(value: string): string {
   )
 }
 
-function restoreEscapedHtmlEntities(value: string): string {
+function restoreEscapedHtmlEntities(value: string, keepLt: boolean): string {
   return escapedHtmlEntityTokens.reduce(
-    (next, entity) => next.replaceAll(entity.token, entity.value),
+    (next, { token, value }) => (keepLt && token === RAW_LT ? next : next.replaceAll(token, value)),
     value
   )
 }
@@ -203,17 +205,15 @@ function normalizeAnchorTags(value: string, marked: boolean): string {
 
     const body = value.slice(end + 1, closingStart)
     const before = value.slice(copyCursor, start)
-    const prefix =
-      mark && body.includes(LINK_LINE + LINK_LINE) ? before.replaceAll(LINK_LINE, '') : before
+    const prefix = mark && body.includes(mark + mark) ? before.replaceAll(mark, '') : before
     const marker = mark ? prefix.lastIndexOf(LINK_LINE) : -1
     if (mark && (marker !== -1 || prefix.includes('\n'))) {
       linkLine = marker > prefix.lastIndexOf('\n') && !prefix.endsWith(LINK_LINE, marker)
     }
-    // Keep literal tag labels escaped through the second Markdown pass.
-    let text = stripTags(linkLine ? body.replace(/&lt;/gi, '&amp;lt;') : body)
+    let text = stripTags(body)
     if (linkLine && !/^#{1,6} /m.test(text)) {
       // CR was normalized on input. Keep label breaks out of the block parser's line count.
-      text = text.replace(/\n+/g, '\r')
+      text = text.replaceAll('\n', '\r')
     }
     output += prefix + (text ? `[${mark}${text}](${href})` : '')
     copyCursor = closingStart + 4
@@ -246,6 +246,7 @@ function normalizeInlineHtml(value: string, marked: boolean): string {
 }
 
 // Why: Markdown code is literal source, so it must bypass the HTML strip pass.
+export const INLINE_CODE = /`[^`\n]+`/g
 const CODE_PLACEHOLDER_PREFIX_BASE = '\uE000ORCA_MD_CODE_'
 const CODE_PLACEHOLDER_SUFFIX = '\uE000'
 
@@ -299,7 +300,7 @@ function protectMarkdownCode(content: string): {
       continue
     }
 
-    protectedLines.push(line.replace(/`[^`\n]+`/g, store))
+    protectedLines.push(line.replace(INLINE_CODE, store))
     index += 1
   }
 
@@ -340,6 +341,6 @@ export function normalizeMobileMarkdownPreviewHtml(content: string, mark?: (s: s
   )
   next = stripTags(normalizeInlineHtml(next, !!mark))
 
-  next = withHeadingBreaks(restoreEscapedHtmlEntities(next))
+  next = withHeadingBreaks(restoreEscapedHtmlEntities(next, !!mark))
   return restoreMarkdownCode(next, codeSpans, placeholderPrefix)
 }

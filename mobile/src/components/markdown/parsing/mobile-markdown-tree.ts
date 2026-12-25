@@ -279,7 +279,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = splitTagLines(normalizeHtmlPiece(piece, inline, markdown, env))
+      const text = splitTagLines(normalizeHtmlPiece(piece, !inline && !nested, markdown, env))
       if (!text) {
         return []
       }

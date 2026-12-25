@@ -3,7 +3,12 @@ import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import type { MathEnv } from '../math/mobile-markdown-math'
 import { showTags } from './mobile-markdown-unknown-tags'
 import { unindentImages } from './mobile-markdown-html-images'
-import { LINK_LINE, normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
+import {
+  INLINE_CODE,
+  LINK_LINE,
+  RAW_LT,
+  normalizeMobileMarkdownPreviewHtml
+} from './mobile-markdown-preview-html'
 
 // Match whole tags so a quoted '<pre>' cannot change the indentation mode.
 const HTML_LAYOUT =
@@ -24,7 +29,11 @@ const isLinkLine = (line: string | undefined) =>
   !MARKDOWN_BLOCK.test(line.trimStart())
 
 function clearMarks(text: string) {
-  return text.replaceAll(PRE_LINE, '').replaceAll(CAPTION_LINE, '').replaceAll(LINK_LINE, '')
+  return text
+    .replaceAll(RAW_LT, '<')
+    .replaceAll(PRE_LINE, '')
+    .replaceAll(CAPTION_LINE, '')
+    .replaceAll(LINK_LINE, '')
 }
 
 function markLinkLines(html: string, env: MathEnv): string {
@@ -87,17 +96,17 @@ function markLinkLines(html: string, env: MathEnv): string {
 // Reflow only indented code made from layout whitespace. Lists, fences and pre remain untouched.
 export function normalizeHtmlPiece(
   html: string,
-  inline: boolean,
+  reflow: boolean,
   markdown: MarkdownIt,
   env: MathEnv
 ): string {
   const mark =
-    !inline && /<a\s/i.test(html) && !html.includes(LINK_LINE)
+    reflow && /<a\s/i.test(html) && !html.includes(LINK_LINE)
       ? (s: string) => markLinkLines(s, env)
       : undefined
   const text = unindentImages(normalizeMobileMarkdownPreviewHtml(html, mark))
   if (!mark || !text.includes(LINK_LINE)) {
-    return text
+    return mark ? text.replaceAll(RAW_LT, '<') : text
   }
   const plain = clearMarks(text).replaceAll('\r', ' ')
   const blocks: Token[] = []
@@ -111,7 +120,16 @@ export function normalizeHtmlPiece(
     for (let row = block.map[0]; row < block.map[1]; row++) {
       const line = lines[row] ?? ''
       if (isLinkLine(line)) {
-        lines[row] = line.trimStart()
+        // Markdown decodes prose entities, but code spans need the literal character.
+        lines[row] = line
+          .trimStart()
+          .replace(/\r{2,}/g, '\r')
+          .replace(INLINE_CODE, (span) => span.replaceAll(RAW_LT, '<'))
+          .replaceAll(RAW_LT, '&lt;')
+        // A preceding table can swallow the first link row and discard extra cells.
+        if (row === block.map[0] && lines[row - 1]?.trim()) {
+          lines[row] = `\n${lines[row]}`
+        }
         afterLink = true
       } else if (afterLink) {
         afterLink = false
