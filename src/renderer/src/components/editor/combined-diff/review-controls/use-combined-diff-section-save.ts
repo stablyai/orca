@@ -109,10 +109,7 @@ export function useCombinedDiffSectionSave({
                 ? { kind: 'explicit-overwrite' }
                 : {
                     kind: 'guarded',
-                    signature:
-                      utf8DiskSignature === undefined || loadedResult?.modifiedHasUtf16Bom
-                        ? getDiskBaselineSignature(loaded)
-                        : utf8DiskSignature,
+                    signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
                     allowMissing: false,
                     // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
                     requireLosslessUtf8:
