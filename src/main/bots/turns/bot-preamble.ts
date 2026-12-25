@@ -13,6 +13,10 @@ import {
   type BotChatAppLinks,
   type ChatAppSource
 } from '../../../shared/connectors/chat-app-registry'
+import {
+  describeEffortRange,
+  type BotAgentEffortRange
+} from '../../../shared/bots/settings/bot-agent-effort-range'
 import { botNameLine } from '../../../shared/bots/turns/bot-rules-update-text'
 import { renderBotBlockWithChatApps } from '../connectors/bot-preamble-chat-apps'
 
@@ -184,7 +188,9 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
   return provider && isBotAgent(provider) ? provider : botAgent
 }
 
-export type BotRulesOwner = Pick<Bot, 'name'> & BotChatAppLinks & BotWakeConnectionOwner
+export type BotRulesOwner = Pick<Bot, 'name' | 'agentEffortRange'> &
+  BotChatAppLinks &
+  BotWakeConnectionOwner
 
 export function buildBotPreamble(
   input: {
@@ -265,7 +271,7 @@ export function botRulesBlock(
 ): string {
   const hasWakeConnection =
     bot === null || botHasWakeConnection(bot) || (chatApps !== undefined && chatApps.length > 0)
-  return renderBotBlockWithChatApps(
+  const block = renderBotBlockWithChatApps(
     cachedBotRulesSections(agent, bot, hasWakeConnection, cliCommand),
     chatApps,
     {
@@ -279,7 +285,12 @@ export function botRulesBlock(
       slackGuideLine: SLACK_GUIDE_LINE
     }
   )
+  // Per bot, so never part of the shared sections above.
+  return bot?.agentEffortRange ? `${block}\n\n${effortRangeRule(bot.agentEffortRange)}` : block
 }
+
+const effortRangeRule = (range: BotAgentEffortRange): string =>
+  `**Effort for agents you start:** your owner set ${describeEffortRange(range)}. For each worker, subagent and workflow agent you start, choose an effort in that range by how hard its task is, and set it as you start it. This counts as your owner asking for an effort and for the \`--model\` that \`worker-start --effort\` requires: pass both, whatever a guide says about adding them only when asked, with the model you would otherwise use. If you know no model id for that agent, leave both out; Orca starts the worker in this range anyway.`
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
 
