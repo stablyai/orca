@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,25 +10,19 @@ import type { LinuxPackageInstallRecovery } from '../../../shared/updater/update
 import type { LinuxPackageArtifact } from './linux-package-update-recovery'
 import type * as RecoveryModule from './linux-package-update-recovery'
 
-const { getPackageTypeMock, buildCommandMock, hashPasses } = vi.hoisted(() => ({
-  getPackageTypeMock: vi.fn(),
-  buildCommandMock: vi.fn(),
-  hashPasses: { count: 0 }
-}))
+const getPackageTypeMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./linux-update-package-type', () => ({ getLinuxRootPackageType: getPackageTypeMock }))
-
-vi.mock('./linux-package-install-command', () => ({
-  buildLinuxPackageInstallCommand: buildCommandMock
-}))
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
   return {
     ...actual,
-    createReadStream: (...args: Parameters<typeof actual.createReadStream>) => {
-      hashPasses.count += 1
-      return actual.createReadStream(...args)
+    statSync: (file: string) => {
+      if (!['/usr/bin/sudo', '/usr/bin/apt', '/usr/bin/dnf'].includes(file)) {
+        throw new Error('Executable unavailable')
+      }
+      return actual.statSync('/bin/sh')
     }
   }
 })
@@ -76,9 +72,7 @@ function capture(overrides: Record<string, unknown> = {}): LinuxPackageArtifact 
 
 beforeEach(async () => {
   vi.resetModules()
-  hashPasses.count = 0
   getPackageTypeMock.mockReset().mockReturnValue('deb')
-  buildCommandMock.mockReset().mockReturnValue({ ok: true, command: 'installed command' })
   tempRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'orca-recovery-'))
   cacheRoot = path.join(tempRoot, 'cache')
   updaterDir = path.join(cacheRoot, 'orca-updater')
@@ -127,14 +121,82 @@ describe('captureLinuxPackageArtifact', () => {
     expect(recovery.getTrackedLinuxPackageArtifact()).toBeNull()
   })
 
-  it('keeps a retained artifact when a later event carries a malformed digest', () => {
-    capture()
+  it('retains the verified download when a later event is missing or invalid', () => {
+    const retained = capture()
+    expect(retained).not.toBeNull()
+    expect(recovery.captureLinuxPackageArtifact(null)).toBeNull()
+    expect(capture({ downloadedFile: 'orca.deb' })).toBeNull()
     expect(capture({ files: [{ url: 'orca.deb', sha512: 'not-a-digest' }] })).toBeNull()
-    expect(recovery.getTrackedLinuxPackageArtifact()?.sha512).toBe(SHA512)
+    expect(recovery.getTrackedLinuxPackageArtifact()).toBe(retained)
   })
 })
 
 describePosix('resolveLinuxPackageInstallInstructions', () => {
+  it.skipIf(process.platform !== 'linux' && !existsSync('/sbin/sha512sum'))(
+    'installs only the verified copy even if the cached RPM changes after copying the command',
+    async () => {
+      getPackageTypeMock.mockReturnValue('rpm')
+      const file = await writePackage("Orca's update.rpm")
+      capture({ downloadedFile: file })
+      const result = await recovery.resolveLinuxPackageInstallInstructions(
+        recoveryFor({ packageType: 'rpm' })
+      )
+      if (!result.ok) {
+        throw new Error(result.reason)
+      }
+
+      // Emulate a sudo rule allowing only the package manager. Never execute a real installer.
+      const command = result.command
+        .replaceAll('/usr/bin/sudo ', '/bin/sh ./authorize ')
+        .replaceAll('/usr/bin/dnf', './dnf')
+        .replace('/var/tmp/', './')
+      expect(command).not.toContain('sudo')
+      const mode = process.platform === 'darwin' ? 'stat -f %Lp' : 'stat -c %a'
+      await fsp.writeFile(
+        path.join(tempRoot, 'authorize'),
+        [
+          '#!/bin/sh',
+          '[ "$1" = ./dnf ] || exit 2',
+          'for pkg do :; done',
+          `[ "$(${mode} "$pkg")" = 400 ] || exit 3`,
+          `[ "$(${mode} "$(dirname "$pkg")")" = 500 ] || exit 4`,
+          'echo replaced > "$CACHE"',
+          'cat "$pkg" >> installed'
+        ].join('\n')
+      )
+      const run = (input = 'y\n') =>
+        spawnSync('/bin/sh', ['-c', command], {
+          cwd: tempRoot,
+          env: { CACHE: file },
+          input
+        })
+      const installed = path.join(tempRoot, 'installed')
+
+      expect(run('').status).toBe(1)
+      expect(existsSync(installed)).toBe(false)
+
+      await fsp.writeFile(file, `${PAYLOAD}x`)
+      expect(run().status).toBe(1)
+      expect(existsSync(installed)).toBe(false)
+
+      await fsp.writeFile(file, PAYLOAD)
+      expect(run().status).toBe(0)
+      expect(await fsp.readFile(installed, 'utf8')).toBe('orca package payloadorca package payload')
+    }
+  )
+
+  it('refuses installation when the pending cache stops being a directory', async () => {
+    await writePackage('orca.deb')
+    capture()
+    await fsp.rename(downloadDir, path.join(updaterDir, 'retired'))
+    await fsp.writeFile(downloadDir, 'unusable cache')
+
+    await expect(recovery.resolveLinuxPackageInstallInstructions(recoveryFor())).resolves.toEqual({
+      ok: false,
+      reason: 'read-failed'
+    })
+  })
+
   it('reports missing when the package was deleted', async () => {
     const filePath = await writePackage('orca.deb')
     capture()
@@ -198,9 +260,10 @@ describePosix('pending-directory anchoring', () => {
     await writePackage('orca.deb')
     await fsp.symlink(updaterDir, path.join(cacheRoot, 'link-to-updater'))
     capture({ downloadedFile: path.join(cacheRoot, 'link-to-updater', 'pending', 'orca.deb') })
-    await expect(recovery.resolveLinuxPackageInstallInstructions(recoveryFor())).resolves.toEqual({
+    await expect(
+      recovery.resolveLinuxPackageInstallInstructions(recoveryFor())
+    ).resolves.toMatchObject({
       ok: true,
-      command: 'installed command',
       packageFileName: 'orca.deb'
     })
   })

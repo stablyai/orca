@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   LinuxPackageInstallRecovery,
   LinuxRootPackageType
@@ -17,7 +18,7 @@ export type LinuxPackageArtifact = {
   packageType: LinuxRootPackageType
   version: string
   path: string
-  sha512: string
+  sha512: Buffer
 }
 
 export type LinuxPackageRecoveryUnavailableReason =
@@ -38,7 +39,7 @@ export type LinuxPackageRevealResult =
   | { ok: false; reason: LinuxPackageRecoveryUnavailableReason }
 
 type ValidationResult =
-  | { ok: true; artifact: LinuxPackageArtifact }
+  | { ok: true; artifact: LinuxPackageArtifact; size: number }
   | { ok: false; reason: 'missing' | 'not-regular' | 'hash-mismatch' | 'read-failed' }
 
 let trackedArtifact: LinuxPackageArtifact | null = null
@@ -111,11 +112,10 @@ function resolveExpectedSha512(
 /** Trust only the release event’s digest; retain the download for manual recovery. */
 export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifact | null {
   const packageType = getLinuxRootPackageType()
-  if (!packageType) {
+  if (!packageType || !isRecord(event)) {
     return null
   }
-  const downloadedFile = (event as { downloadedFile?: unknown })?.downloadedFile
-  const version = (event as { version?: unknown })?.version
+  const { downloadedFile, version, files } = event
   if (typeof downloadedFile !== 'string' || !path.isAbsolute(downloadedFile)) {
     return null
   }
@@ -125,13 +125,8 @@ export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifac
   if (typeof version !== 'string' || version.length === 0) {
     return null
   }
-  const sha512 = resolveExpectedSha512(
-    (event as { files?: unknown })?.files,
-    downloadedFile,
-    packageType
-  )
-  // Reject malformed release metadata before offering recovery that cannot validate.
-  if (!sha512 || !decodeExpectedDigest(sha512)) {
+  const sha512 = decodeExpectedDigest(resolveExpectedSha512(files, downloadedFile, packageType))
+  if (!sha512) {
     // Keep the prior artifact: it has its own digest and is revalidated on use.
     return null
   }
@@ -168,7 +163,10 @@ export async function isInUpdaterPendingCache(filePath: string): Promise<boolean
   return path.dirname(path.dirname(realParent)) === realCacheRoot
 }
 
-function decodeExpectedDigest(sha512: string): Buffer | null {
+function decodeExpectedDigest(sha512: string | null): Buffer | null {
+  if (!sha512) {
+    return null
+  }
   const trimmed = sha512.trim()
   const decoded = Buffer.from(trimmed, 'base64')
   if (decoded.byteLength !== SHA512_BYTE_LENGTH) {
@@ -189,10 +187,7 @@ function streamSha512(filePath: string): Promise<Buffer> {
 }
 
 async function validateArtifact(artifact: LinuxPackageArtifact): Promise<ValidationResult> {
-  const expectedDigest = decodeExpectedDigest(artifact.sha512)
-  if (!expectedDigest) {
-    return { ok: false, reason: 'hash-mismatch' }
-  }
+  const expectedDigest = artifact.sha512
   try {
     if (!(await isInUpdaterPendingCache(artifact.path))) {
       return { ok: false, reason: 'not-regular' }
@@ -208,7 +203,7 @@ async function validateArtifact(artifact: LinuxPackageArtifact): Promise<Validat
     ) {
       return { ok: false, reason: 'hash-mismatch' }
     }
-    return { ok: true, artifact }
+    return { ok: true, artifact, size: stats.size }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code
     return { ok: false, reason: code === 'ENOENT' ? 'missing' : 'read-failed' }
@@ -229,7 +224,7 @@ function runValidation(artifact: LinuxPackageArtifact): Promise<ValidationResult
   return promise
 }
 
-/** Release-metadata integrity only; a same-user process can still replace the file after validation. */
+/** The cache can change after this check, so the install command verifies its own private copy. */
 async function validateTrackedArtifact(
   recovery: LinuxPackageInstallRecovery
 ): Promise<ValidationResult> {
@@ -251,8 +246,13 @@ export async function resolveLinuxPackageInstallInstructions(
   if (!validation.ok) {
     return validation
   }
-  const { artifact } = validation
-  const command = buildLinuxPackageInstallCommand(artifact.packageType, artifact.path)
+  const { artifact, size } = validation
+  const command = buildLinuxPackageInstallCommand(
+    artifact.packageType,
+    artifact.path,
+    artifact.sha512,
+    size
+  )
   if (!command.ok) {
     return command
   }

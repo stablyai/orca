@@ -22258,7 +22258,7 @@
       "LinuxPackageInstallRecoveryCard": {
         "53c4b8e148": "Ayrıcalıklı kurulum isteğine yanıt veren kullanılabilir bir kimlik doğrulama ajanı yok.",
         "aa57fa4f80": "Komut kopyalandı. Orca'dan çıkın, {{value0}} paketini kurmak için bir sistem terminalinde çalıştırın, ardından Orca'yı yeniden açın.",
-        "b7e7c5bc95": "Orca, bu komutu oluşturduğu anda indirilen dosyayı sürüm meta verileriyle karşılaştırarak kontrol eder. Sistem paketinin kendisi imza kontrolünden geçirilmez ve Orca bu noktadan sonra dosya için garanti veremez.",
+        "b7e7c5bc95": "Kopyalanan komut kurulumdan önce korumalı bir kopyayı sürümün SHA-512 sağlama toplamıyla karşılaştırır. Bu adım paket imzasını doğrulamaz. Doğrulama başarısız olursa paketi yeniden indirin.",
         "title": "Güncellemeyi elle yükle",
         "body": "Orca'dan çıkın, ardından komutu bir terminalde çalıştırın.",
         "bodyCommandUnavailable": "Orca'dan çıkın, ardından paketi yükleyin.",

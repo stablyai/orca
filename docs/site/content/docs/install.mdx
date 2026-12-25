@@ -123,11 +123,9 @@ The AppImage has a stable download link per architecture — [`orca-linux.AppIma
 
 **The AppImage self-updates.** Choose it if you want automatic updates. Orca checks for a new release, you click **Update**, and it replaces the AppImage in place — the same flow as macOS and Windows.
 
-**The `.deb` and `.rpm` do not self-update.** Orca still notices the new version and downloads the package, then gives you a **Copy command** button. Copy it rather than retyping it: Orca resolves every program to an absolute path in a trusted system directory and single-quotes the package path, so what you paste looks like this:
+**The `.deb` and `.rpm` do not self-update.** Orca downloads the update and offers **Copy command**. Run the whole command in a system terminal. It creates a private, read-only copy under your account and checks it against the SHA-512 checksum from the release metadata. After you confirm, the command checks the copy again before each `sudo` call. Only the package manager runs with elevated privileges. If the file is missing or verification fails, reopen Orca and download the update again.
 
-```
-/usr/bin/sudo /usr/bin/apt -o Binary::file::APT::Sandbox::User=root install -- '/home/you/.cache/orca-updater/pending/orca-ide_1.4.194_amd64.deb'
-```
+This check does not verify a package signature. Your account owns the temporary copy, so another process running as you could change its permissions and contents. If `dnf` or `yum` requires signed local RPMs, ask your administrator for an approved signed package.
 
 Which package manager appears depends on what your system actually has: `apt`, else `dpkg -i`, for a `.deb`; `zypper`, `dnf`, `yum`, then `rpm -Uvh` for an `.rpm`. The download directory follows `XDG_CACHE_HOME` when that is set and falls back to `~/.cache` when it is not.
 

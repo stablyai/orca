@@ -22263,7 +22263,7 @@
         "checking": "Wird geprüft…",
         "53c4b8e148": "Kein verwendbarer Authentifizierungsagent hat auf die Installationsanfrage mit erhöhten Rechten geantwortet.",
         "aa57fa4f80": "Befehl kopiert. Orca beenden, den Befehl in einem Systemterminal ausführen, um {{value0}} zu installieren, und anschließend Orca erneut öffnen.",
-        "b7e7c5bc95": "Orca gleicht die heruntergeladene Datei beim Erstellen dieses Befehls mit den Release-Metadaten ab. Die Signatur des Systempakets selbst wird nicht geprüft, und Orca kann danach nicht mehr für die Datei bürgen."
+        "b7e7c5bc95": "Vor der Installation prüft der kopierte Befehl eine geschützte Kopie anhand der SHA-512-Prüfsumme der Version. Die Paketsignatur wird dabei nicht geprüft. Falls die Prüfung fehlschlägt, lade das Paket erneut herunter."
       },
       "pr-check-counts": {
         "passingChip": "{{value0}} erfolgreich",

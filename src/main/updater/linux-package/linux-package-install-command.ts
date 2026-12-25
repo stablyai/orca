@@ -1,4 +1,4 @@
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe as quote } from '../../../shared/shell/launch/shell-argument-quoting'
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
@@ -14,7 +14,7 @@ type PackageManagerCandidate = PackageManagerStep[]
 // (dnf4, dnf5, yum, apt, zypper, rpm), so every candidate must also repair that state.
 const DEB_PACKAGE_MANAGERS: PackageManagerCandidate[] = [
   [
-    // Preset apt's own root fallback for file: reads (_apt can't read ~/.cache); network methods stay sandboxed.
+    // Only file: reads need root for the private staging directory. Network methods stay sandboxed.
     // --reinstall also installs when absent and upgrades when older, so it replaces a bare install.
     {
       name: 'apt',
@@ -32,12 +32,12 @@ const RPM_PACKAGE_MANAGERS: PackageManagerCandidate[] = [
   // -f already reinstalls a damaged same-version package, and install still upgrades.
   [{ name: 'zypper', args: ['--no-refresh', 'install', '--allow-unsigned-rpm', '-f'] }],
   [
-    { name: 'dnf', args: ['reinstall', '--nogpgcheck'] },
-    { name: 'dnf', args: ['install', '--nogpgcheck'] }
+    { name: 'dnf', args: ['reinstall'] },
+    { name: 'dnf', args: ['install'] }
   ],
   [
-    { name: 'yum', args: ['reinstall', '--nogpgcheck'] },
-    { name: 'yum', args: ['install', '--nogpgcheck'] }
+    { name: 'yum', args: ['reinstall'] },
+    { name: 'yum', args: ['install'] }
   ],
   // rpm -Uvh refuses an already-installed version; --replacepkgs makes it re-unpack anyway.
   [{ name: 'rpm', args: ['-Uvh', '--replacepkgs'] }]
@@ -71,9 +71,10 @@ export function hasTrustedPackageManagerFor(packageType: LinuxRootPackageType): 
 /** Produces a command for the user to run and confirm in their terminal. */
 export function buildLinuxPackageInstallCommand(
   packageType: LinuxRootPackageType,
-  packagePath: string
+  packagePath: string,
+  expectedDigest: Buffer,
+  size: number
 ): LinuxPackageInstallCommandResult {
-  // Absolute paths prevent option injection in managers that lack -- support.
   if (!path.isAbsolute(packagePath)) {
     return { ok: false, reason: 'invalid-package-path' }
   }
@@ -91,18 +92,40 @@ export function buildLinuxPackageInstallCommand(
         resolvable = false
         break
       }
-      // No -y/--noconfirm: the user must see and confirm the privileged transaction.
-      commands.push(
-        [
-          sudoPath,
-          managerPath,
-          ...step.args,
-          quotePosixShellDoubleQuotedApostrophe(packagePath)
-        ].join(' ')
-      )
+      commands.push(['verify_orca;', sudoPath, managerPath, ...step.args, '"$pkg"'].join(' '))
     }
     if (resolvable) {
-      return { ok: true, command: commands.join(' ; ') }
+      // Keep the shell unprivileged so sudoers can authorize the package manager alone.
+      const script = [
+        `export PATH=${TRUSTED_EXECUTABLE_DIRECTORIES.join(':')}`,
+        'download_again() { echo "Cannot verify the package. Reopen Orca and download the update again." >&2; exit 1; }',
+        'staging_failed() { echo "Cannot prepare a private copy. Check that the package is readable and /var/tmp is writable with enough free space." >&2; exit 1; }',
+        'dir=$(mktemp -d /var/tmp/orca.XXXXXXXXXX) || staging_failed',
+        `pkg="$dir/orca.${packageType}"`,
+        'trap \'chmod 700 "$dir"; rm -f "$pkg"; rmdir "$dir"\' EXIT',
+        'trap "exit 1" HUP INT TERM',
+        '[ -f "$1" ] && [ ! -L "$1" ] || download_again',
+        // Bound the copy and include one extra byte to reject appended data.
+        `head -c ${size + 1} < "$1" > "$pkg" || staging_failed`,
+        'chmod 400 "$pkg" && chmod 500 "$dir" || staging_failed',
+        `verify_orca() { [ -f "$pkg" ] && [ ! -L "$pkg" ] && echo "${expectedDigest.toString('hex')}  $pkg" | sha512sum -c - || download_again; }`,
+        'verify_orca',
+        'printf "Install the verified Orca package? [y/N] "',
+        'read -r answer || exit 1',
+        'case "$answer" in y|Y) ;; *) exit 1 ;; esac',
+        ...commands
+      ]
+      if (candidate.some((step) => ['dnf', 'yum'].includes(step.name))) {
+        script.push(
+          'status=$?',
+          'if [ "$status" -ne 0 ]; then echo "If your system requires signed local RPMs, ask your administrator for an approved signed package." >&2; fi',
+          'exit "$status"'
+        )
+      }
+      return {
+        ok: true,
+        command: `/bin/sh -c ${quote(script.join('; '))} orca ${quote(packagePath)}`
+      }
     }
   }
   return { ok: false, reason: 'no-package-manager' }
