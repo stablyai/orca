@@ -47,7 +47,7 @@ export function NewWorkspaceComposerFooter({
           {createDisabledReason}
         </p>
       ) : null}
-      {createError ? (
+      {createError && !opensWorkspace ? (
         <div
           role="alert"
           className="wrap-anywhere rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"

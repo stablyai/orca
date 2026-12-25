@@ -9,6 +9,7 @@ import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-ca
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
 import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import { NEW_WORKSPACE } from './ComposerPrWorkspaceChoice'
@@ -19,7 +20,7 @@ export function useComposerPrWorkspaces(card: ComposerCardProps, onOpened: () =>
   const { repoId, selectedRepoExecutionHostId: hostId, linkedWorkItem: pr } = card
   const { onSmartGitHubItemSelect } = card
   // A PR the composer opened with is there to create from, so only a pick made here counts.
-  const [picked, setPicked] = useState<{ url: string; choice?: string }>()
+  const [picked, setPicked] = useState<{ url: string; choice?: string; target?: string }>()
   const pick = useCallback(
     (item: GitHubWorkItem): void => {
       setPicked({ url: item.url })
@@ -51,10 +52,13 @@ export function useComposerPrWorkspaces(card: ComposerCardProps, onOpened: () =>
   if (!offered || workspaces.length === 0) {
     return { pick }
   }
+  // Changing Run on keeps the PR, so a choice counts only on the host it was made for.
+  const target = getRepoHostIdentityForParts(repoId, hostId)
+  const chosen = picked.target === target ? picked.choice : undefined
   const selected =
-    picked.choice === NEW_WORKSPACE
+    chosen === NEW_WORKSPACE
       ? undefined
-      : (workspaces.find(({ id }) => id === picked.choice) ?? workspaces[0])
+      : (workspaces.find(({ id }) => id === chosen) ?? workspaces[0])
   const open = (workspaceId: string): void => {
     const outcome = activateAndRevealWorktreeWithOutcome(workspaceId, {
       executionHostId: hostId,
@@ -76,7 +80,7 @@ export function useComposerPrWorkspaces(card: ComposerCardProps, onOpened: () =>
     choice: {
       workspaces,
       selected,
-      onSelect: (choice: string) => setPicked({ url: pr.url, choice })
+      onSelect: (choice: string) => setPicked({ url: pr.url, choice, target })
     },
     open: selected && (() => open(selected.id))
   }

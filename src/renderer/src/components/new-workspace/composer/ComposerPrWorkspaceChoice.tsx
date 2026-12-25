@@ -40,7 +40,7 @@ export function ComposerPrWorkspaceChoice({
                 </span>
                 <span className="block truncate font-medium">{workspace.displayName}</span>
                 <span className="block truncate font-mono text-2xs text-muted-foreground">
-                  {branchRefLabel(workspace.branch)} · {workspace.path}
+                  {[branchRefLabel(workspace.branch), workspace.path].filter(Boolean).join(' · ')}
                 </span>
               </span>
             ) : (
