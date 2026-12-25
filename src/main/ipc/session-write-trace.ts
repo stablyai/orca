@@ -13,6 +13,10 @@ import {
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
 import {
+  readyChangedSourceSessions,
+  withoutMovedSourceRows
+} from '../persistence/migrating-orcad-catalog/retained-source/orcad-changed-source-session'
+import {
   isHiddenRetainedSourceSessionHostId,
   visibleSessionHostIds
 } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
@@ -130,13 +134,21 @@ export function registerSessionReadAndFlushHandlers(
       await runtime.windowOwnership?.ready
 
       await runtime.remoteServerLayouts?.partitions.ready()
+      await readyChangedSourceSessions(store, runtime.remoteServerLayouts?.partitions.overlay)
 
       if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
         return getDefaultWorkspaceSession()
       }
       const stored = store.getWorkspaceSession(hostId)
       const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
-      const session = lastSeen ?? stored
+      const unmoved = withoutMovedSourceRows(store, hostId, stored)
+      if (unmoved) {
+        runtime.windowOwnership?.runtimeRehydration?.setHiddenWorkspaces(
+          hostId,
+          unmoved.hiddenWorkspaceIds
+        )
+      }
+      const session = lastSeen ?? unmoved?.session ?? stored
       const senderWindowKey = resolveSender(event)?.windowKey ?? null
       const requestedWorkspaceKeys = Array.isArray(options?.workspaceKeys)
         ? options.workspaceKeys.filter(
@@ -177,6 +189,7 @@ export function registerSessionReadAndFlushHandlers(
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
   ipc.handle('session:list-host-ids', async () => {
     await runtime.remoteServerLayouts?.partitions.ready()
+    await readyChangedSourceSessions(store, runtime.remoteServerLayouts?.partitions.overlay)
 
     const hostIds = store.getWorkspaceSessionHostIds()
     const lastSeenHostIds = runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? []

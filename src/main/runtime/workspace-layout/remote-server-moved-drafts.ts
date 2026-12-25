@@ -35,6 +35,8 @@ export type ReadMovedDrafts = (migrationId: string) => MovedDrafts['drafts'] | n
 export type CommittedMoveDrafts = Pick<MovedDrafts, 'migrationId' | 'drafts'> & {
   /** The open windows do not show the edits, so only a restart does. */
   hiddenFromWindows: boolean
+  /** Recorded with the move, so a copy of a text left in the old session is known. */
+  textIds?: readonly string[]
 }
 
 export type MovedDrafts = {
@@ -177,14 +179,14 @@ export function setMovedDraftsApart(
 /** Hands over the edits of a move that already committed, once. Returns how to take that back. */
 export function addCommittedMoveDrafts(
   entry: PersistedServerOverlay,
-  { migrationId, drafts, hiddenFromWindows }: CommittedMoveDrafts
+  { migrationId, drafts, hiddenFromWindows, textIds = [] }: CommittedMoveDrafts
 ): { takeBack: () => void; holdsEdits: boolean } | null {
   const handled = entry.movesWithEditsHandled
   if (handled?.includes(migrationId)) {
     return null
   }
   const key = `${MOVED_KEY_PREFIX}${migrationId}`
-  entry.movesWithEditsHandled = [...(handled ?? []), migrationId]
+  entry.movesWithEditsHandled = [...new Set([...(handled ?? []), migrationId, ...textIds])]
   // Before a window settled on the server, its saved session hands over the edits windows show already.
   const added =
     entry.draftsInitialized || hiddenFromWindows

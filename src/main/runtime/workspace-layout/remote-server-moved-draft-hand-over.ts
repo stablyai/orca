@@ -16,6 +16,7 @@ import {
   type CommittedMoveDrafts,
   type MovedDrafts
 } from './remote-server-moved-drafts'
+import { handedOverTextIds, newOlderSessionDrafts } from './remote-server-older-session-drafts'
 import { UnreadMovedDrafts } from './remote-server-unread-moved-drafts'
 
 export class MovedDraftHandOver {
@@ -48,7 +49,10 @@ export class MovedDraftHandOver {
   addCommitted(environmentId: string, moved: CommittedMoveDrafts): void {
     const { file, hooks } = this.overlay
     const entry = file.entries.get(environmentId) ?? newOverlayEntry()
-    const added = addCommittedMoveDrafts(entry, moved)
+    const added = addCommittedMoveDrafts(entry, {
+      textIds: handedOverTextIds(moved.drafts),
+      ...moved
+    })
     if (!added) {
       return
     }
@@ -56,6 +60,20 @@ export class MovedDraftHandOver {
     this.write(environmentId, entry, added.takeBack)
     if (added.holdsEdits) {
       this.unread.arrived(environmentId, hooks().getLiveWindowKeys?.() ?? [])
+    }
+  }
+
+  /** What an older Orca typed in a moved project's old session. On disk when this returns; throws otherwise. */
+  addFromOlderSession(environmentId: string, drafts: CommittedMoveDrafts['drafts']): void {
+    const entry = this.overlay.file.entries.get(environmentId) ?? newOverlayEntry()
+    const added = newOlderSessionDrafts(entry, drafts)
+    if (added) {
+      this.addCommitted(environmentId, {
+        migrationId: `older-session:${added.textIds[0]}`,
+        drafts: added.drafts,
+        hiddenFromWindows: true,
+        textIds: added.textIds
+      })
     }
   }
 
