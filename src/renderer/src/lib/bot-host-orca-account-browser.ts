@@ -150,7 +150,7 @@ export type WaitSignInStepResult =
   | { ok: 'expired' }
   | { ok: 'stopped' }
 
-/** Waits for one sign-in revision with bounded retries, local deadline, and `wake: false` (E9). */
+/** Waits for one sign-in revision with bounded retries, local deadline, and `wake: false`. */
 export async function waitBotHostSignInStep(
   hostId: ExecutionHostId,
   flow: OrcaAccountSignInStatus,
@@ -162,7 +162,7 @@ export async function waitBotHostSignInStep(
       return { ok: 'expired' }
     }
     try {
-      // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow (E9).
+      // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow.
       const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
         botHostTarget(hostId),
         'orcaAccount.signIn.wait',

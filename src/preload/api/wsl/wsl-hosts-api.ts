@@ -45,7 +45,7 @@ export type WslHostsPreloadApi = {
   onStatusChanged: (callback: (status: WslHostStatus) => void) => () => void
   /** The WSL hosts an open project or terminal needs; only these may boot a stopped distro. */
   setVisibleWork: (args: { environmentIds: string[] }) => Promise<void>
-  /** The user switched to a workspace on this host; may boot its distro (E9). */
+  /** The user switched to a workspace on this host; may boot its distro. */
   focusHost: (args: { environmentId: string | null }) => Promise<void>
   /** Each host's "Connect on launch" switch (#49559); absent in older preloads. */
   getConnectOnLaunch?: () => Promise<Record<string, boolean>>

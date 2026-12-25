@@ -119,7 +119,7 @@ export class RuntimeTargetUsageReader {
     provider: TargetUsageReadProvider,
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
-    request: { explicit: boolean; recordLogin: boolean; heldLogin: string | undefined }
+    request: { explicit: boolean; recordLogin: boolean; heldLogin: string | null | undefined }
   ): Promise<ProviderRead> {
     const { explicit, recordLogin, heldLogin } = request
     // Why: off Windows there is no WSL route, and the resolvers would fall back to the host's account.
@@ -130,10 +130,10 @@ export class RuntimeTargetUsageReader {
     const isBlocked = (): boolean =>
       providerSignal.aborted || (!explicit && !this.host.isProviderUsageEnabled(provider))
     if (isBlocked()) {
-      return provider !== 'copilot' && heldLogin && !explicit
+      return provider !== 'copilot' && heldLogin !== undefined && !explicit
         ? {
             reading: null,
-            heldLoginChanged: await this.hasLoginChanged(provider, target, signal, heldLogin)
+            ...(await this.checkHeldLogin(provider, target, signal, heldLogin))
           }
         : { reading: null }
     }
@@ -175,14 +175,14 @@ export class RuntimeTargetUsageReader {
   }
 
   /** Checks files only; an unreadable login (a stopped distro) is no evidence of a change. */
-  private async hasLoginChanged(
+  private async checkHeldLogin(
     provider: RuntimeTargetUsageProvider,
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
-    heldLogin: string
-  ): Promise<boolean> {
+    heldLogin: string | null
+  ): Promise<Pick<ProviderRead, 'login' | 'heldLoginChanged'>> {
     if (provider === 'claude' && !this.host.isClaudeOAuthUsageEnabled()) {
-      return false
+      return {}
     }
     const combinedSignal = AbortSignal.any([signal, this.host.providerUsageAbortSignal(provider)])
     let current: TargetUsageLogin
@@ -199,9 +199,15 @@ export class RuntimeTargetUsageReader {
         current = await readCodexUsageLogin(home?.homePath ?? null, combinedSignal)
       }
     } catch {
-      return false
+      return {}
     }
-    return current !== undefined && current !== heldLogin
+    if (current === undefined) {
+      return {}
+    }
+    // Why null counts as a change: a kept reading needed a login, even one that could not be read.
+    return heldLogin === null && current !== null
+      ? { login: current }
+      : { heldLoginChanged: current === null || current !== heldLogin }
   }
 
   private async readClaudeUsageForTarget(

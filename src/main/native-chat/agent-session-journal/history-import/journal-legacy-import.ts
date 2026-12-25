@@ -24,7 +24,7 @@ import {
 import { createPiTranscriptCollector } from './journal-pi-active-branch'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
-import type { AgentSessionJournal } from '../journal-store'
+import type { AgentSessionJournal } from '../store/journal-store'
 // Hydrating a journal from a bridge-era transcript.
 //
 // Ordinary messages reuse the existing per-agent transcript decoders; Pi also

@@ -1,7 +1,7 @@
 /**
  * #49559: at launch, connect each WSL host the user left on (the default) whose distro already
- * runs. One running-list read decides; a stopped or unconfirmed distro is never booted (E9,
- * #20184/#27684). Its host connects the next time any read confirms the distro running. A connect
+ * runs. One running-list read decides; a stopped or unconfirmed distro is never booted
+ * (#20184/#27684). Its host connects the next time any read confirms the distro running. A connect
  * that failed is tried again with a backoff while the distro runs (#78581).
  * Every attempt is a plain no-boot connect with no intent, so it never forces an update, never
  * passes a refused build and never withdraws a Remove.
