@@ -23,7 +23,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimeP
 
   protected abstract watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 
+  protected abstract resetStateLeftByExitedProcess(ptyId: string): void
+
   protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
+    this.resetStateLeftByExitedProcess(pty.ptyId)
     pty.lastExitCode = null
     pty.lastExitCause = null
     for (const leaf of this.getLeavesForPty(pty.ptyId)) {

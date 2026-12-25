@@ -157,10 +157,15 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       if (pty) {
         this.terminalIdentity.setPtyWslDistro(pty, null)
       }
-      if (replacesExistingRuntimeGeneration && postSpawnSequence === 0) {
-        // The replaced process's live facet says nothing about its successor.
-        this.agentStatusPublisher.clearLiveFacet(ptyId)
-        this.resetTrackedTerminalStateForProviderGeneration(ptyId)
+      if (postSpawnSequence === 0) {
+        if (replacesExistingRuntimeGeneration) {
+          // The replaced process's live facet says nothing about its successor.
+          this.agentStatusPublisher.clearLiveFacet(ptyId)
+          this.resetTrackedTerminalStateForProviderGeneration(ptyId)
+          this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
+        } else {
+          this.resetStateLeftByExitedProcess(ptyId)
+        }
       }
     }
 

@@ -53,6 +53,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** The slept agent this start resumed in the caller's `terminalHandle`. */
+  wokenAgent?: string | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
   startupPromptCarried?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
@@ -94,6 +96,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
+        wokenAgent: args.wokenAgent,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
   const warning = joinWorkerStartWarnings(

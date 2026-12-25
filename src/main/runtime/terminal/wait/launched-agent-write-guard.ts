@@ -129,7 +129,7 @@ export function createLaunchedAgentWriteGuard(
   return { beforeWrite, dispose }
 }
 
-/** Fresh worker launches share prompt-write guards; caller-supplied terminals have no launch to guard. */
+/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,

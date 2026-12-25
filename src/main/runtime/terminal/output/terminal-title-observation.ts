@@ -315,7 +315,14 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       leaf.tailWaitState = undefined
     }
     this.markPaneLiveTitlesDirty(ptyId)
-    this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
     this.waitBlockedChecks.primeBaselineFromSeededTail(ptyId)
+  }
+
+  /** An exited process's title and status stay for display until a new process takes its id. */
+  protected override resetStateLeftByExitedProcess(ptyId: string): void {
+    const hasNewOutput = this.ptyOutputSequenceById.has(ptyId)
+    if (!hasNewOutput && this.getPtyLivenessVerdict(ptyId)?.status === 'exited') {
+      this.resetTrackedTerminalStateForProviderGeneration(ptyId)
+    }
   }
 }

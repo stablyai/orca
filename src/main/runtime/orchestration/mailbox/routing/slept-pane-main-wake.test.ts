@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
@@ -8,6 +9,8 @@ import {
   committingSpawn,
   registerBoundPty
 } from '../../../terminal/layout/bind-first-pane.test-fixture'
+import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { storeOf } from '../../../terminal/layout/profile-session-store.test-fixture'
 import type { RestoredPaneTrigger } from '../../../terminal/recovery/restored-pane-start'
@@ -18,12 +21,18 @@ import {
   LEAF_ID,
   PANE_KEY,
   PTY_ID,
+  registerSecondPane,
+  SECOND_TERMINAL_HANDLE,
   TAB_ID,
   temporaryDirectories,
   WORKTREE_ID
 } from '../terminal-pointer/orchestration-mailbox-notification-test-harness'
 
 const WOKEN_PTY_ID = 'pty-woken'
+const READY_TITLE = {
+  codex: '\x1b]0;Codex done\x07',
+  antigravity: '\x1b]0;Antigravity ready\x07'
+}
 const SIBLING_LEAF_ID = '33333333-3333-4333-8333-333333333333'
 
 /** With the switch on, main owns the pane, so main starts every slept-pane wake itself. */
@@ -121,17 +130,80 @@ describe('main wakes a slept pane it owns', () => {
     expect(starts).toEqual([])
     slept.db.close()
   })
+
+  it.each([
+    ['codex', false],
+    ['antigravity', false],
+    ['codex', true]
+  ] as const)(
+    'holds a %s wake under its old terminal id until the resumed agent itself is ready (printed before the spawn reply: %s)',
+    async (agent, printsFirst) => {
+      const slept = await agentSleptPane({ agent }, { launchAgent: agent })
+      resumeUnderOldTerminalId(slept.runtime, agent, printsFirst)
+      let settled = 0
+      const wake = Promise.resolve(
+        slept.runtime.wakeSleptAgentHandle(slept.handle, { timeoutMs: 5_000 })
+      ).finally(() => (settled += 1))
+      await untilResumed(slept.runtime, slept.handle)
+      expect(settled).toBe(0)
+
+      slept.runtime.onPtyData(PTY_ID, '$ ', 2)
+      slept.runtime.onPtyData(PTY_ID, '\x1b]133;C\x07', 3)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(settled).toBe(0)
+
+      slept.runtime.onPtyData(PTY_ID, READY_TITLE[agent], 4)
+      await expect(wake).resolves.toBe(slept.handle)
+      expect(settled).toBe(1)
+      slept.db.close()
+    }
+  )
+
+  it.each([
+    ['reads ready under a shell', READY_TITLE.codex, 5_000, 'agent_not_in_foreground'],
+    ['never reads ready', '$ ', 50, 'timeout']
+  ])(
+    'types no follow-up into a woken pane that %s',
+    async (_case, output, timeoutMs, lastError) => {
+      const slept = await agentSleptPane({}, { launchAgent: 'codex' })
+      await registerSecondPane(slept.runtime)
+      resumeUnderOldTerminalId(slept.runtime, 'codex')
+      vi.spyOn(slept.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+      const workerStart = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+        ({ name }) => name === 'orchestration.workerStart'
+      )
+      assert(workerStart && !isStreamingMethod(workerStart))
+      const started = workerStart.handler(
+        workerStart.params?.parse({
+          spec: 'rm -rf build',
+          from: SECOND_TERMINAL_HANDLE,
+          terminal: slept.handle,
+          timeoutMs
+        }),
+        { runtime: slept.runtime }
+      )
+      await untilResumed(slept.runtime, slept.handle)
+      slept.runtime.onPtyData(PTY_ID, output, 2)
+
+      await expect(started).resolves.toMatchObject({ state: 'failed', lastError })
+      expect(slept.write).not.toHaveBeenCalled()
+      slept.db.close()
+    }
+  )
 })
 
 /** An idle agent that Agent Sleep stopped in-session, its sleep record saved where main's layout
  *  reads it, and no window graph since. */
 async function agentSleptPane(
   fields: Partial<SleepingAgentSessionRecord> = {},
-  { keepSleepRow = false } = {}
+  { keepSleepRow = false, launchAgent }: { keepSleepRow?: boolean; launchAgent?: TuiAgent } = {}
 ) {
   const db = createDatabase('orca-slept-main-wake-')
   const rows: AgentStatusIpcPayload[] = []
-  const { runtime } = await createRuntime(db, { getAgentStatusSnapshotForPane: () => rows })
+  const { runtime, write } = await createRuntime(db, {
+    getAgentStatusSnapshotForPane: () => rows,
+    launchAgent
+  })
   await driveToLiveIdle(runtime)
   const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slept-pane paths read only paneKey, receivedAt and paneSleep.
@@ -150,7 +222,7 @@ async function agentSleptPane(
   if (!keepSleepRow) {
     rows.splice(0)
   }
-  return { db, runtime, handle }
+  return { db, runtime, write, handle }
 }
 
 function persistSleepRecord(
@@ -203,6 +275,39 @@ function recordStarts(runtime: Awaited<ReturnType<typeof createRuntime>>['runtim
     return WOKEN_PTY_ID
   }
   return starts
+}
+
+/** Main's resume as the daemon answers it: the pane's own terminal id again, under a new process. */
+function resumeUnderOldTerminalId(
+  runtime: Awaited<ReturnType<typeof createRuntime>>['runtime'],
+  agent: TuiAgent,
+  printsFirst = false
+): void {
+  runtime.startRestoredPane = async (pane) => {
+    const name = runtime.sleptAgents.handleForSpawn(`${pane.tabId}:${pane.leafId}`)!
+    if (printsFirst) {
+      runtime.onPtyData(PTY_ID, '\r\n', 2)
+    }
+    runtime.synchronizePtyOutputSequenceFromProvider(PTY_ID, { value: 0, generation: 'reset' }, 0)
+    registerBoundPty(runtime, PTY_ID, WORKTREE_ID, null, {
+      tabId: TAB_ID,
+      leafId: LEAF_ID,
+      incarnationId: 'woken-incarnation',
+      terminalHandle: name,
+      agentLaunchAuthority: { launchToken: 'woken-launch', launchAgent: agent }
+    })
+    runtime.registerPreAllocatedHandleForPty(PTY_ID, name)
+    return PTY_ID
+  }
+}
+
+/** The resumed process is bound under the slept handle, and any wait its old state settles has. */
+async function untilResumed(
+  runtime: Awaited<ReturnType<typeof createRuntime>>['runtime'],
+  handle: string
+): Promise<void> {
+  await vi.waitFor(() => expect(runtime.sleptAgents.wokenPtyId(handle)).toBe(PTY_ID))
+  await new Promise((resolve) => setImmediate(resolve))
 }
 
 function ptyControllerOf(

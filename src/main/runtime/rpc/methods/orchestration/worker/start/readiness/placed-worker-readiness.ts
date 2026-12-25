@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -160,21 +161,20 @@ async function awaitPlacedWorkerReadiness(
 }
 
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
- *  process's; returns the stopped process whose custody passes to the resume. */
+ *  process's; returns the stopped process whose custody passes to the resume, and its agent. */
 export async function wakeReusedSleptAgent(
   runtime: OrcaRuntimeService,
   placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
   workerChat: unknown,
   timeoutMs: number
-): Promise<string | null> {
+): Promise<{ processIncarnation: string | null; agent: TuiAgent | null } | null> {
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
-    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
-    : null
+  const slept = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+  const processIncarnation = slept && runtime.getTerminalProcessIncarnation(placed.terminalHandle)
   await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
-  return incarnation
+  return slept && { processIncarnation, agent: slept.agent }
 }
 
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */

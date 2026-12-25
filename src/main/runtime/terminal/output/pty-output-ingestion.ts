@@ -91,7 +91,12 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     sequenceChars = data.length,
     transformed = false
   ): number {
-    const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + sequenceChars
+    const previousSequence = this.ptyOutputSequenceById.get(ptyId)
+    if (previousSequence === undefined) {
+      // A new process can print before its spawn reply arrives.
+      this.resetStateLeftByExitedProcess(ptyId)
+    }
+    const outputSequence = (previousSequence ?? 0) + sequenceChars
     this.ptyOutputSequenceById.set(ptyId, outputSequence)
     this.scanProviderModeTrackers(ptyId, data)
     const osc7Metadata = this.terminalCwds.recordOutput(ptyId, data)

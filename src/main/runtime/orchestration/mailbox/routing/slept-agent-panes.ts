@@ -1,3 +1,4 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimeGraphStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { SleptLeafHandles } from '../../../session-graph/slept-leaf-handles'
@@ -99,14 +100,16 @@ export class SleptAgentPanes {
   }
 
   /** The pane an Agent-slept handle names: still on its stopped process, and not under the user's own Sleep. */
-  paneForHandle(handle: string): { paneKey: string; worktreeId: string } | null {
-    const slept = this.find(handle)
-    return slept
-      ? {
-          paneKey: makePaneKey(slept.leaf.tabId, slept.leaf.leafId),
-          worktreeId: slept.leaf.worktreeId
-        }
-      : null
+  paneForHandle(
+    handle: string
+  ): { paneKey: string; worktreeId: string; agent: TuiAgent | null } | null {
+    const leaf = this.find(handle)?.leaf
+    if (!leaf) {
+      return null
+    }
+    const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
+    const agent = this.host.sleepRecordOf(paneKey)?.agent ?? null
+    return { paneKey, worktreeId: leaf.worktreeId, agent }
   }
 
   /** A slept agent whose tab the window hasn't mounted: after a reload, or while another workspace shows. */
