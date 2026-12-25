@@ -19,14 +19,12 @@ import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   RUNTIME_GRAPH_RELOAD_TIMEOUT_MS,
   RuntimeGraphReloadLifecycle
 } from '../session-graph/runtime-graph-reload-lifecycle'
 import { ClientHostedPageReconciliationWindow } from '../browser/client-pages/client-hosted-page-reconciliation-window'
 import { ClientSessionTabSelectionStore } from '../client/navigation/client-session-tab-selection'
-import { WorktreeTerminalMutationLock } from '../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { WorktreeCreateIdempotencyLedger } from '../workspaces/creation/worktree-create-idempotency'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
@@ -41,14 +39,13 @@ import type {
 } from '../terminal/lifecycle/runtime-pty-controller-contract'
 import type {
   RuntimeLeafRecord,
-  PtyRegistrationClaim,
-  RuntimeWorktreeTerminalSleepState
+  PtyRegistrationClaim
 } from '../terminal/records/runtime-terminal-state-records'
 import { MailPointerRepointScheduler } from '../orchestration/mailbox/notifications/mail-pointer-repoint-scheduler'
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
-import { WorktreeSleepStateMap } from '../terminal/stop/worktree-terminal-sleep-key'
+import { WorktreeTerminalLeases } from '../terminal/stop/worktree-terminal-leases'
 import {
   TerminalRunFactsRegister,
   type TerminalSpawnCommit
@@ -64,7 +61,6 @@ import {
 } from '../terminal/wait/terminal-idle-policy'
 import { LazyRuntimeTerminalWait, LazyRuntimeTerminalWriter } from './lazy-runtime-terminal-io'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { HostScopedWorktreeKey } from '../../../shared/worktree/host-qualified-identity'
 import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender-associations'
 import type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
@@ -194,18 +190,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     Promise<RuntimeMobileSessionCreateTerminalResult>
   >()
 
-  // Concurrent clients share one teardown per host + workspace, never bare workspace id.
-  protected terminalSleepByHostWorktree = new Map<
-    HostScopedWorktreeKey,
-    Promise<RuntimeWorktreeTerminalSleepResult>
-  >()
-
-  protected readonly terminalMutationLock = new WorktreeTerminalMutationLock()
-
-  protected terminalSleepStateByHostWorktree =
-    new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
-
-  protected terminalSleepGeneration = 0
+  protected readonly terminalLeases = new WorktreeTerminalLeases((event) =>
+    this.emitClientEvent(event)
+  )
 
   // Mobile connection migration and CLI timeout retries reuse the same mutation's worktree create.
   protected readonly worktreeCreateIdempotency = new WorktreeCreateIdempotencyLedger()

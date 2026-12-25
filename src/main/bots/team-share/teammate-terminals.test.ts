@@ -191,7 +191,7 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
   }
 
   // A new terminal in the owner's list leaves Mate's list asleep; one in Mate's wakes it alone.
-  const sleepKeys = () => [...r.runtime['terminalSleepStateByHostWorktree'].keys()]
+  const sleepKeys = () => [...r.runtime['terminalLeases'].sleepStates.keys()]
   const home = spawnWorktreeTarget(r.workspace, null)
   ;(await r.runtime.acquireWorktreeTerminalSpawn(home))()
   expect(sleepKeys()).toEqual([`local|${K}`])

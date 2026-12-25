@@ -3,7 +3,6 @@ import type { MobileSessionTabActivationOptions } from './mobile-session-tab-act
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { OrcaRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNavigation } from './apply-mobile-session-tab-navigation'
 import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
-import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
@@ -33,12 +32,6 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   protected abstract isDeliberatelyParkedPane(
     ...args: Parameters<AgentSessionResume['isDeliberatelyParkedPane']>
   ): ReturnType<AgentSessionResume['isDeliberatelyParkedPane']>
-  protected abstract isWorktreeTerminalSleepHeld(
-    ...args: Parameters<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
-  ): ReturnType<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
-  protected abstract settleWorktreeTerminalSleep(
-    ...args: Parameters<WorktreeTerminalStop['settleWorktreeTerminalSleep']>
-  ): ReturnType<WorktreeTerminalStop['settleWorktreeTerminalSleep']>
   protected abstract shouldMaterializeHeadlessMobileSessionTab(
     ...args: Parameters<MobileSessionNavigation['shouldMaterializeHeadlessMobileSessionTab']>
   ): ReturnType<MobileSessionNavigation['shouldMaterializeHeadlessMobileSessionTab']>
@@ -166,7 +159,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
       if (!automatic) {
         // An open during a sleep waits it out, so main's record decides, not a terminal being stopped.
-        await this.settleWorktreeTerminalSleep(worktreeId)
+        await this.terminalLeases.settleSleep(worktreeId)
       }
       // Read after the wait: a terminal the sleep stopped meanwhile no longer reads ready.
       const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
@@ -185,7 +178,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         // Explicit tab opens wake slept panes (#11598); refuse only automatic probes.
         (!automatic ||
           (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
-            !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
+            !this.terminalLeases.isSleepHeld(worktreeId))) &&
         // An early launch tab waits for its launch's own spawn; a failed launch's pane, for a Restart.
         !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||

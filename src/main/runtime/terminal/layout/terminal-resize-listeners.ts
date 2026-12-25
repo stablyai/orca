@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       throw new Error('terminal_orphan_claims_required')
     }
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(request.worktree)
-    return this.runWorktreeTerminalMutation(workspace.id, async () => {
+    return this.terminalLeases.run(workspace.id, async () => {
       const resolvedWorkspace = workspace.folderWorkspace
         ? this.folderWorkspaceToResolvedWorktree(workspace.folderWorkspace)
         : await this.resolveGitWorktreeSelector(`id:${workspace.id}`)

@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithStopTerminalsForProject } from '../../terminal/stop/project-terminal-stop'
+import { OrcaRuntimeWithWorktreeTerminalStops } from '../../terminal/stop/runtime-worktree-terminal-stops'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowOwns } from '../person/person-workspace-target'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
@@ -74,7 +74,7 @@ function surfaceIdsDiffer(
   return false
 }
 
-export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWithStopTerminalsForProject {
+export abstract class OrcaRuntimeWithSessionTitleAuthority extends OrcaRuntimeWithWorktreeTerminalStops {
   private currentSessionTitlePublisher(
     worktreeId: string,
     mainWrites = this.mainWritesSessionRows(worktreeId)

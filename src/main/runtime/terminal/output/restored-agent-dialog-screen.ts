@@ -43,7 +43,6 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
 
   private readonly deliveryProviderCaptureInFlight = new Set<string>()
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
-  protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   protected abstract getMailRecipientAgent(ptyId: string): TerminalAgent | null
 
   /** Hook rows for every pane key and handle the PTY answers to. A given handle (the prompt guard's) also reads its

@@ -1,10 +1,13 @@
 import type { OrcaRuntimeWithBindPtyIncarnationHandle } from './terminal-handle-bindings'
 import type { OrcaRuntimeWithInvalidateAllHandlesForPty } from '../lifecycle/pty-handle-invalidation'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { randomUUID } from 'node:crypto'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
 import { RuntimeMobileSessionTabSubscriptions } from '../../session-tabs/publication/mobile-session-tab-subscriptions'
 export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSessionTabSubscriptions {
+  protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
+
   protected abstract deliverPendingMessagesForPty(ptyId: string): void
 
   protected abstract invalidatePtyIncarnationHandle(
@@ -174,5 +177,42 @@ export abstract class RuntimePreallocatedTerminalHandles extends RuntimeMobileSe
     }
     // After runtime restart, surviving PTYs still carry their original exported handle.
     this.registerPreAllocatedHandleForPty(ptyId, trimmed)
+  }
+
+  protected getTerminalHandlesForPtyId(ptyId: string): string[] {
+    const handles = new Set(this.getExistingTerminalHandlesForPtyId(ptyId))
+    for (const handle of this.getLeavesForPty(ptyId)
+      .filter((candidate) => candidate.connected)
+      .map((leaf) => this.issueHandle(leaf))) {
+      handles.add(handle)
+    }
+    const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    if (!pty) {
+      throw Object.assign(new Error('terminal_worktree_sleep_handle_unavailable'), { ptyId })
+    }
+    if (handles.size === 0) {
+      handles.add(this.issuePtyHandle(pty))
+    }
+    return [...handles].sort()
+  }
+
+  protected getExistingTerminalHandlesForPtyId(ptyId: string): string[] {
+    const leaves = this.getLeavesForPty(ptyId)
+    const handles = new Set(
+      leaves
+        .map((leaf) => this.handleByLeafKey.get(this.getLeafKey(leaf.tabId, leaf.leafId)))
+        .filter((handle): handle is string => handle !== undefined)
+    )
+    const runtimeHandle = this.handleByPtyId.get(ptyId)
+    if (runtimeHandle) {
+      handles.add(runtimeHandle)
+    }
+    // A paneless alias names the process for exit waits only, not as one of its control handles.
+    const incarnationHandle =
+      leaves.length > 0 ? this.handleByPtyIncarnation.get(ptyId)?.handle : undefined
+    if (incarnationHandle) {
+      handles.add(incarnationHandle)
+    }
+    return [...handles].sort()
   }
 }

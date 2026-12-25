@@ -41,7 +41,6 @@ import {
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
@@ -263,7 +262,7 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
       ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
-      isWorkspaceAsleep: this.isWorktreeTerminalSleepHeld.bind(this),
+      isWorkspaceAsleep: (...args) => this.terminalLeases.isSleepHeld(...args),
       isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters: rt.adapters,
       ...rt.accountSources
@@ -277,12 +276,6 @@ export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServi
   ): ReturnType<
     OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory['refreshPtyWorktreeRecordsFromController']
   >
-
-  protected abstract isWorktreeTerminalSleepHeld(
-    workspaceId: string,
-    host?: ExecutionHostId,
-    awake?: boolean
-  ): boolean
 
   declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
   abstract refreshStructuredConversationTabTitle(

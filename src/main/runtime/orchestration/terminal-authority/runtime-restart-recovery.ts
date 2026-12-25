@@ -31,7 +31,6 @@ import type { LayoutApplyReply } from '../../../../shared/workspace-layout/works
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { RuntimeOrchestrationDatabaseAccess } from '../db/runtime-orchestration-database-access'
 
 /** What a start does with what the last run left: its terminals, workers and chats. */
@@ -94,7 +93,7 @@ export abstract class RuntimeRestartRecovery extends RuntimeOrchestrationDatabas
     refreshInventory: () => this.refreshEveryWorkspaceInventory(),
     isStillBinding: (pty) =>
       this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
-      this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)),
+      this.terminalLeases.hasActiveSpawns(pty.worktreeId),
     applyLayoutCommand: (command) => this.applyLayoutCommand(command),
     setPaneSleeping: (paneKey, sleeping) =>
       sleeping ? this.notePaneSleeping(paneKey) : this.clearPaneSleepingStatus(paneKey)

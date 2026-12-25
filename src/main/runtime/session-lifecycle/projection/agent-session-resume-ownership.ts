@@ -21,7 +21,7 @@ import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lif
 import type { MobileTerminalResumeCommand } from '../../terminal/launch/mobile-terminal-startup'
 import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as PtyExitFloor } from '../../terminal/layout/terminal-input-floor'
-import type { OrcaRuntimeWithStopTerminalsForWorktree as SessionEditHost } from '../../terminal/stop/worktree-terminal-stop'
+import type { OrcaRuntimeWithWorktreeTerminalStops as SessionEditHost } from '../../terminal/stop/runtime-worktree-terminal-stops'
 import { claimSleepRecordForPane, isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
 import {
   AgentSessionResumeClaims,
