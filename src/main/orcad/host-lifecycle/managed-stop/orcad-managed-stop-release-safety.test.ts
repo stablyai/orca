@@ -10,7 +10,7 @@ import { orcadManagedStopRequestPath } from './orcad-managed-stop-request'
 import { completeOrcadManagedStop } from './orcad-managed-stop-completion'
 import { installOrcadStopRequestListeners } from './orcad-stop-request-listener'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
-import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-adapter-options'
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   TerminalUpdateAdmission,

@@ -2,7 +2,7 @@ import type {
   RuntimeVisibleTerminalState,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
-import { OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged } from '../layout/terminal-view-presence'
+import { RuntimeTerminalOutputStreams } from './terminal-output-streams'
 import type { HeadlessTerminalBuffer } from './headless-terminal-snapshots'
 import { PaintedTerminalReads } from './painted-terminal-reads'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
@@ -27,7 +27,7 @@ import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-que
 import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
-export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged {
+export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends RuntimeTerminalOutputStreams {
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
   protected abstract settleLostAgentSession(ptyId: string): void
@@ -49,7 +49,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       getController: () => this.ptyController,
       getScrollbackRows: () => this.headlessTerminalScrollbackRows,
       getSize: (ptyId) => this.getTerminalSize(ptyId),
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       forwardsQueryReply: (ptyId, reply) => this.shouldForwardTerminalQueryReply(ptyId, reply),
       scanProviderModes: (ptyId, data) => this.scanProviderModeTrackers(ptyId, data)
     },
@@ -62,7 +62,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     this.providerSnapshotPreferredPtys,
     this.providerBuffers,
     this.terminalCwds,
-    (ptyId) => this.getPtyLifecycleGeneration(ptyId)
+    (ptyId) => this.ptyGenerations.of(ptyId)
   )
 
   private readonly seededTitles = new SeededTerminalTitles({
@@ -134,7 +134,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     {
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getModel: (ptyId) => this.headlessTerminals.get(ptyId),
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       collectPaneKeys: (ptyId) => this.collectAgentStatusPaneKeysForPty(ptyId),
       identifyForeground: (ptyId) => this.ptyForegroundAgent.identifyForeground(ptyId),
       isRetainedFrameProven: (ptyId, agent) => this.isRetainedFrameProven(ptyId, agent),
@@ -169,8 +169,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     {
       getModel: (ptyId) => this.headlessTerminals.get(ptyId),
       getController: () => this.ptyController,
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
-      isCurrentGeneration: (ptyId, generation) => this.isCurrentGeneration(ptyId, generation),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
+      isCurrentGeneration: (ptyId, generation) => this.ptyGenerations.isCurrent(ptyId, generation),
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       getSize: (ptyId) => this.getTerminalSize(ptyId),
       isRecoveredWorker: (ptyId) => this.legacyWorkerRecovery.hasRecoveredPty(ptyId),

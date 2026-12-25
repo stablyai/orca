@@ -20,7 +20,7 @@ import {
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
+} from '../../../../shared/bots/core/bot-lookup-index'
 import { withBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
 import {
   normalizeSshRemotePtyLease,

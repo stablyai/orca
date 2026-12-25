@@ -8,7 +8,7 @@ import { createLocalJWKSet, type FetchImplementation, type JSONWebKeySet, type J
 // longer here during an auth outage. Covers only isolates that have no set at all, and never lets
 // a token outlive its own exp. Separately, a live control whose refreshes go unjudged in an outage
 // may be held up to this long past its token's exp + 60 s grace, with reduced rights
-// (KEYS_UNAVAILABLE_AUTH_GRACE_MS, host-relay-base.ts).
+// (KEYS_UNAVAILABLE_AUTH_GRACE_MS, host-relay/control-authorization.ts).
 export const PERSISTED_JWKS_MAX_STALE_MS = 30 * 60 * 1000
 const STORED_AT_HEADER = 'x-orca-jwks-stored-at'
 

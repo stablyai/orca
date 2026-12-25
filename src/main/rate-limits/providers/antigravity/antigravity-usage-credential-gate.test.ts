@@ -3,20 +3,20 @@ import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as nativeLinuxCredentials from '../../../antigravity/native-linux-credentials'
-import * as macOSCredentials from '../../../antigravity/native-macos-credentials'
-import { antigravityUsesFileStoreAsync } from '../../../antigravity/native-file-credentials'
+import * as nativeLinuxCredentials from '../../../antigravity/credentials/native-linux-credentials'
+import * as macOSCredentials from '../../../antigravity/credentials/native-macos-credentials'
+import { antigravityUsesFileStoreAsync } from '../../../antigravity/credentials/native-file-credentials'
 import {
   agyCredentialPresence,
   type AgyCredentialPresence
-} from '../../../antigravity/agy-credential-presence'
+} from '../../../antigravity/login/agy-credential-presence'
 import { getKnownRateLimitErrorKey } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
 import type { WslResult } from '../../../wsl/execution/wsl-runner'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
 import { checkWslAntigravityUsageCredentials } from './antigravity-usage-credential-gate'
 
-vi.mock('../../../antigravity/native-file-credentials', () => ({
+vi.mock('../../../antigravity/credentials/native-file-credentials', () => ({
   antigravityUsesFileStoreAsync: vi.fn(async () => false)
 }))
 

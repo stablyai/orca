@@ -144,11 +144,11 @@ const REQUEST_C = '2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0'
 
 it('mints the chat its own operation ID and saves it before the chat is called', async () => {
   const { send, db, rig: current } = await start()
-  const fingerprint = db.getOrCreateLocalMutationCallerFingerprint()
+  const fingerprint = db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   const realSend = current.host.send
   const seen: { operationId: string; pending: unknown }[] = []
   vi.spyOn(current.host, 'send').mockImplementation(async (caller, params) => {
-    const row = db.getMutationReceipt(fingerprint, REQUEST_A)
+    const row = db.mutationReceipts.getMutationReceipt(fingerprint, REQUEST_A)
     seen.push({
       operationId: params.envelope.clientOperationId,
       pending: row?.state === 'pending' ? JSON.parse(row.receipt ?? 'null') : null
@@ -418,7 +418,10 @@ it('a lost reply after admission replays once after a restart, never sending twi
   })
   const lost = await send(REQUEST_A, 'exactly once')
   expect(lost.ok).toBe(false)
-  const row = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)
+  const row = db.mutationReceipts.getMutationReceipt(
+    db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
+    REQUEST_A
+  )
   expect(row?.state).toBe('pending')
   const { chat }: AgentSendReceipt = JSON.parse(row?.receipt ?? 'null')
   expect(await inputsFor(current, chat.operationId)).toBe(1)
@@ -462,7 +465,7 @@ it('a retry replays its receipt, refuses changed input, and sends nothing withou
 
 it('evicts only completed receipts, oldest completion first, and a wait after says unproven', async () => {
   const { send, agentWait, db } = await start()
-  const caller = db.getOrCreateLocalMutationCallerFingerprint()
+  const caller = db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   receiptOf(await send(REQUEST_A, 'admitted first'))
   receiptOf(await send(REQUEST_B, 'admitted second'))
   const setUpdated = (requestId: string, at: string) =>
@@ -497,9 +500,11 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
   // A new send makes room by evicting the oldest completions: the second send, not the first.
   receiptOf(await send(REQUEST_C, 'makes room'))
 
-  expect(db.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
-  expect(db.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
-  expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
+  expect(db.mutationReceipts.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
+  expect(db.mutationReceipts.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
+  expect(db.mutationReceipts.getMutationReceipt('other-caller', 'old-pending')?.state).toBe(
+    'pending'
+  )
   expect(await agentWait(REQUEST_B)).toMatchObject({
     status: 'unproven',
     reason: 'receipt_unavailable'
@@ -512,8 +517,10 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
   // Age eviction also takes only completed rows.
   setUpdated(REQUEST_A, '-31 days')
   receiptOf(await send('3a9c6c31-9e3a-4eb1-8a7f-6c5d4e3f2a1b', 'after a month'))
-  expect(db.getMutationReceipt(caller, REQUEST_A)).toBeUndefined()
-  expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
+  expect(db.mutationReceipts.getMutationReceipt(caller, REQUEST_A)).toBeUndefined()
+  expect(db.mutationReceipts.getMutationReceipt('other-caller', 'old-pending')?.state).toBe(
+    'pending'
+  )
 })
 
 it('epoch fencing refuses an unadmitted retry after rewind, but replays an admitted send whose reply was lost', async () => {
@@ -523,8 +530,8 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   vi.spyOn(current.host, 'send').mockRejectedValueOnce(new Error('crash before admission'))
   expect((await send(REQUEST_A, 'never enter rewound chat')).ok).toBe(false)
   const db1 = runtime.getOrchestrationDb()
-  const pendingA = db1.getMutationReceipt(
-    db1.getOrCreateLocalMutationCallerFingerprint(),
+  const pendingA = db1.mutationReceipts.getMutationReceipt(
+    db1.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_A
   )
   expect(pendingA?.state).toBe('pending')
@@ -561,8 +568,8 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   })
   expect((await send(REQUEST_B, 'already admitted before rewind')).ok).toBe(false)
   const db2 = runtime.getOrchestrationDb()
-  const pendingB = db2.getMutationReceipt(
-    db2.getOrCreateLocalMutationCallerFingerprint(),
+  const pendingB = db2.mutationReceipts.getMutationReceipt(
+    db2.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_B
   )
   expect(pendingB?.state).toBe('pending')

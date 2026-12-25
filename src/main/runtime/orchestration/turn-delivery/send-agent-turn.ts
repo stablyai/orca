@@ -155,7 +155,8 @@ function terminalTurnOptions(turn: TerminalTurn): DispatchPreambleSendOptions {
         inputKind: 'orchestration',
         acceptQueued: true,
         observationTimeoutMs: 0,
-        requestId: turn.operationId
+        requestId: turn.operationId,
+        ...(turn.purpose === 'dispatch-brief-pointer' ? { workerBrief: true } : {})
       }
   }
 }
