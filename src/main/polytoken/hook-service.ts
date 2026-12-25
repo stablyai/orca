@@ -5,6 +5,7 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '#shared/errors/error-message'
 import { localPolytokenHookPath } from './polytoken-launch-roots'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
@@ -48,12 +49,7 @@ function planHooks(raw: string | null, action: Action, script: string, configPat
     }
     return { status, text }
   } catch (error) {
-    return hooksJsonErrorStatus(
-      'polytoken',
-      configPath,
-      error instanceof Error ? error.message : String(error),
-      true
-    )
+    return hooksJsonErrorStatus('polytoken', configPath, errorMessage(error), true)
   }
 }
 
