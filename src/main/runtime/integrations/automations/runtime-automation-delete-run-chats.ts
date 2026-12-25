@@ -11,6 +11,7 @@ export type DeletedAutomationRunChat = {
   automationId: string
   runId: string
   runMessageId: string
+  runCreatedAt: number
   botId?: string
 }
 
@@ -52,15 +53,15 @@ async function closeDeletedAutomationRunChat(
   if (!host.deps.store.getConversation(chat.sessionId)) {
     return
   }
+  if (await sharedOrBotChat(host, chat, guards)) {
+    return
+  }
   if (
     host.deps.store.isSessionExplicitlyClosed(chat.sessionId) &&
     !host.hasSession(chat.sessionId) &&
     !host.reads.agentStarting(chat.sessionId)
   ) {
-    dismissRestartOffer(host, chat.sessionId)
-    return
-  }
-  if (await sharedOrBotChat(host, chat, guards)) {
+    await dismissRestartOffer(host, chat.sessionId)
     return
   }
   if (await hasHumanTakeover(host, chat)) {
@@ -70,8 +71,7 @@ async function closeDeletedAutomationRunChat(
     await import('../../agent-session/lifecycle/structured-agent-session-close')
   const outcome = await closeStructuredAgentSessionChild(chat.sessionId, {
     evictedBy: 'automation-deleted',
-    ...(guards ? { runtime: guards.runtime } : {}),
-    closesHeldTab: true
+    ...(guards ? { runtime: guards.runtime } : {})
   })
   if (!host.hasSession(chat.sessionId)) {
     const [{ providerRelayPlacedRun }, { keptProviderRelay, stopListedDedicatedProviderRelay }] =
@@ -90,17 +90,36 @@ async function closeDeletedAutomationRunChat(
     }
   }
   if (!outcome.stopped && !outcome.whenStartEnds) {
-    dismissRestartOffer(host, chat.sessionId)
+    await dismissRestartOffer(host, chat.sessionId)
+  }
+  if (outcome.whenStartEnds) {
+    void outcome.whenStartEnds
+      .then(async () => {
+        if (!host.hasSession(chat.sessionId)) {
+          await dismissRestartOffer(host, chat.sessionId)
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn('[automations] could not dismiss a restart offer after a cancelled start', {
+          sessionId: chat.sessionId,
+          error
+        })
+      })
   }
 }
 
-function dismissRestartOffer(host: StructuredAgentSessionHost, sessionId: string): void {
-  void host.restartResume.dismiss([sessionId]).catch((error: unknown) => {
+async function dismissRestartOffer(
+  host: StructuredAgentSessionHost,
+  sessionId: string
+): Promise<void> {
+  try {
+    await host.restartResume.dismiss([sessionId])
+  } catch (error: unknown) {
     console.warn("[automations] could not dismiss a deleted automation's restart offer", {
       sessionId,
       error
     })
-  })
+  }
 }
 
 async function sharedOrBotChat(
@@ -129,8 +148,7 @@ async function sharedOrBotChat(
   if (isBotGroupMemberSession(chat.sessionId) || isBotGroupMemberSession(root)) {
     return true
   }
-  const bot = guards.bots.list().find((entry) => entry.id === chat.botId)
-  if (bot && botHomeOfSession(bot, root, rootOf) !== null) {
+  if (guards.bots.list().some((entry) => botHomeOfSession(entry, root, rootOf) !== null)) {
     return true
   }
   const actsFor = guards
@@ -168,12 +186,14 @@ async function hasHumanTakeover(
     { journalSqlReads },
     { queuedByPersonInOrca },
     { RESTART_CONTINUATION_ROW_PREFIX },
-    { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
+    { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE },
+    { readAutomationRunReceipt }
   ] = await Promise.all([
     import('../../../native-chat/agent-session-journal/journal-sql-reads'),
     import('../../../native-chat/agent-session-journal/queued-messages/queued-message-table'),
     import('../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'),
-    import('../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut')
+    import('../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'),
+    import('../../../automations/launch/automation-run-receipt')
   ])
   try {
     const reads = journalSqlReads(host.deps.journalDatabase.readers, chat.sessionId)
@@ -184,17 +204,31 @@ async function hasHumanTakeover(
     if (queue.kind !== 'list' || queue.cards.some(queuedByPersonInOrca)) {
       return true
     }
+    const receipt =
+      chat.botId === undefined
+        ? readAutomationRunReceipt(host.deps.store, {
+            id: chat.runId,
+            createdAt: chat.runCreatedAt
+          })
+        : null
+    const openingMessageId =
+      chat.botId !== undefined
+        ? chat.runMessageId
+        : receipt?.kind === 'chat'
+          ? receipt.messageId
+          : null
+    if (openingMessageId === null) {
+      return sends.length > 0
+    }
     if (
       sends.length <= 1 &&
-      (sends.length === 0 ||
-        sends[0]!.clientMessageId === chat.runMessageId ||
-        chat.botId === undefined)
+      (sends.length === 0 || sends[0]!.clientMessageId === openingMessageId)
     ) {
       return false
     }
-    const linked = await reads.input({ kind: 'linked-to', messageId: chat.runMessageId })
+    const linked = await reads.input({ kind: 'linked-to', messageId: openingMessageId })
     const ownIds = new Set([
-      chat.runMessageId,
+      openingMessageId,
       ...linked.submissions.map((submission) => submission.clientMessageId)
     ])
     const otherIds = sends

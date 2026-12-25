@@ -23,7 +23,10 @@ import { sendBotGroupAutomationRun } from '../../../bots/groups/bot-group-automa
 import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RuntimeAutomationController } from './runtime-automation-controller'
-import { closeDeletedAutomationRunChats } from './runtime-automation-delete'
+import {
+  closeDeletedAutomationRunChats,
+  type DeletedAutomationRunChat
+} from './runtime-automation-delete'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   agentSessionMessagePayload,
@@ -32,18 +35,22 @@ import {
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../../../shared/automations/history/automation-run'
 import { isRestartContinuationMessage } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import {
-  continueStructuredAgentSessionsAtLaunch,
-  structuredAgentSessionLaunchContinuationDeps
-} from '../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW as NOW,
   hostTestOperationId,
   HOST_TEST_THREAD as THREAD
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  attachTestChat,
+  captureWithdrawRead,
+  continueAtTestClock,
+  seedChatLaunchReceipt
+} from './runtime-automation-delete.test-fixture'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -413,11 +420,13 @@ it('stops and closes a running new-chat run when its automation is deleted, and 
     bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
   })
   let turnsSettled = false
+  let turnWatchStarted = false
   const results = {
     watch: async () => {
       const watch = watchBotTurnEnds(current.host, { waitForBackgroundWork: true })
       return {
         next: async (send: Parameters<typeof watch.next>[0]) => {
+          turnWatchStarted = true
           try {
             return await watch.next(send)
           } finally {
@@ -469,6 +478,7 @@ it('stops and closes a running new-chat run when its automation is deleted, and 
   const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
   controller.setService(service)
   const waitForClose = captureOwnedClose(controller)
+  const settleWithdraw = captureWithdrawRead(current)
   try {
     const run = await service.runNow(automation.id)
     await eventually(() =>
@@ -480,9 +490,11 @@ it('stops and closes a running new-chat run when its automation is deleted, and 
       })
     )
     expect(current.host.hasSession(runChatId)).toBe(true)
+    await eventually(() => expect(turnWatchStarted).toBe(true))
 
     await controller.delete(automation.id)
     await waitForClose()
+    await settleWithdraw()
 
     expect(current.host.hasSession(runChatId)).toBe(false)
     expect(current.store.isSessionExplicitlyClosed(runChatId)).toBe(true)
@@ -491,11 +503,10 @@ it('stops and closes a running new-chat run when its automation is deleted, and 
     await eventually(() => expect(turnsSettled).toBe(true))
     expect(results.deliver).not.toHaveBeenCalled()
 
-    await current.crashRestartHostFromDisk()
+    await current.quitRestartHostProcess()
     setStructuredAgentSessionHost(current.host)
-    const deps = structuredAgentSessionLaunchContinuationDeps(current.host, () => true)
     const dispatchesBefore = current.dispatch.mock.calls.length
-    const continued = await continueStructuredAgentSessionsAtLaunch(deps!)
+    const continued = await continueAtTestClock(current)
     expect(continued.continued.size).toBe(0)
     expect(await current.restartOffers()).toEqual([])
     expect(current.dispatch.mock.calls.length).toBe(dispatchesBefore)
@@ -525,21 +536,22 @@ it('closes a cancelled run chat that had a restart offer so it never resumes aft
   await current.quitRestartHostProcess()
   setStructuredAgentSessionHost(current.host)
   expect(await current.restartOffers()).toEqual([expect.objectContaining({ sessionId: runChatId })])
+  const settleWithdraw = captureWithdrawRead(current)
 
   await new RuntimeAutomationController(store, NO_LOOKUPS).delete(automation.id)
 
   await eventually(async () => {
     expect(current.store.isSessionExplicitlyClosed(runChatId)).toBe(true)
-    expect(await current.restartOffers()).toEqual([])
-    expect(await current.host.restartResume.list()).toEqual([])
+    expect(await current.host.deps.recoveryCapsule!.holds(runChatId)).toBe(false)
   })
-  await current.crashRestartHostFromDisk()
+  await settleWithdraw()
+  await current.quitRestartHostProcess()
   setStructuredAgentSessionHost(current.host)
-  const deps = structuredAgentSessionLaunchContinuationDeps(current.host, () => true)
+  expect(await current.host.deps.recoveryCapsule!.holds(runChatId)).toBe(false)
   const dispatchesBefore = current.dispatch.mock.calls.length
-  const continued = await continueStructuredAgentSessionsAtLaunch(deps!)
+  const continued = await continueAtTestClock(current)
   expect(continued.continued.size).toBe(0)
-  expect(await current.restartOffers()).toEqual([])
+  expect(await current.host.deps.recoveryCapsule!.holds(runChatId)).toBe(false)
   expect(current.dispatch.mock.calls.length).toBe(dispatchesBefore)
   expect(await restartContinuationMessages(current, runChatId)).toEqual([])
 })
@@ -570,16 +582,10 @@ it('leaves a new-chat run open when a person took over its chat', async () => {
 
   const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
   const waitForClose = captureOwnedClose(controller)
+  const settleWithdraw = captureWithdrawRead(current)
   await controller.delete(automation.id)
   await waitForClose()
-  await eventually(async () =>
-    expect(
-      await current.host.deps.store.cardsQueuedByAutomation({
-        automationId: automation.id,
-        reuseSendIds: []
-      })
-    ).toEqual([])
-  )
+  await settleWithdraw()
 
   expect(current.host.hasSession(runChatId)).toBe(true)
   expect(current.store.isSessionExplicitlyClosed(runChatId)).toBe(false)
@@ -606,6 +612,139 @@ it('keeps a shared chat open with its active turn and only withdraws its queued 
   expect(current.host.hasSession(chatId)).toBe(true)
   expect(current.store.isSessionExplicitlyClosed(chatId)).toBe(false)
   expect(current.host.collaboratorsForTests().sessions.get(chatId)?.child).toBeTruthy()
+})
+
+it('closes a non-bot fresh-launch chat after automatic continuation messages once its receipt names the opener', async () => {
+  const runChatId = 'automation-non-bot-fresh'
+  const current = await runChatRig(runChatId)
+  const { store, automation } = await storeWith({
+    prompt: 'Run non-bot',
+    agentId: 'codex',
+    launchSetupPatch: { surface: 'chat' }
+  })
+  const run = addChatRun(store, automation, runChatId)
+  const openingId = hostTestOperationId()
+  await sendChatMessage(current, runChatId, openingId, {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Run non-bot' }]
+  })
+  await awaitDispatch(current, runChatId, openingId)
+  const openingTurn = await startTurn(current, runChatId, openingId, 't1')
+  await endTurn(current, runChatId, openingTurn, 't1')
+  await seedChatLaunchReceipt(current, run, runChatId, openingId)
+
+  const restartId = hostTestOperationId()
+  await sendChatMessage(current, runChatId, restartId, {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Continue after restart' }],
+    origin: 'restart-continuation'
+  })
+  await awaitDispatch(current, runChatId, restartId)
+  const restartTurn = await startTurn(current, runChatId, restartId, 't2')
+  await endTurn(current, runChatId, restartTurn, 't2')
+
+  const continueId = hostTestOperationId()
+  await sendChatMessage(current, runChatId, continueId, {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
+  })
+  await awaitDispatch(current, runChatId, continueId)
+  await startTurn(current, runChatId, continueId, 't3')
+
+  const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
+  const waitForClose = captureOwnedClose(controller)
+  const settleWithdraw = captureWithdrawRead(current)
+  await controller.delete(automation.id)
+  await waitForClose()
+  await settleWithdraw()
+  expect(current.host.hasSession(runChatId)).toBe(false)
+  expect(current.store.isSessionExplicitlyClosed(runChatId)).toBe(true)
+})
+
+it('keeps a non-bot fresh-launch chat open when its receipt is missing and a person wrote in it', async () => {
+  const runChatId = 'automation-non-bot-missing-receipt'
+  const current = await runChatRig(runChatId)
+  const { store, automation } = await storeWith({
+    prompt: 'Run non-bot',
+    agentId: 'codex',
+    launchSetupPatch: { surface: 'chat' }
+  })
+  addChatRun(store, automation, runChatId)
+  const followed = current.send('I will take over this chat')
+  await followed.result
+  await awaitDispatch(current, runChatId, followed.id)
+  await startTurn(current, runChatId, followed.id, 't1')
+
+  const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
+  const waitForClose = captureOwnedClose(controller)
+  const settleWithdraw = captureWithdrawRead(current)
+  await controller.delete(automation.id)
+  await waitForClose()
+  await settleWithdraw()
+  expect(current.host.hasSession(runChatId)).toBe(true)
+  expect(current.store.isSessionExplicitlyClosed(runChatId)).toBe(false)
+  expect(current.host.collaboratorsForTests().sessions.get(runChatId)?.child).toBeTruthy()
+})
+
+it('keeps guarded Bot Home, thread-linked, teammate-tab and externally bound chats open', async () => {
+  const current = await runChatRig('guard-primary')
+  const homeId = bot.chatSessionId!
+  const threadLinkedId = 'guard-thread-linked'
+  const teammateTabId = 'guard-teammate-tab'
+  const externallyBoundId = 'guard-externally-bound'
+  await attachTestChat(current, homeId, 'guard-home-thread')
+  await attachTestChat(current, threadLinkedId, 'guard-linked-thread')
+  await attachTestChat(current, teammateTabId, 'guard-teammate-thread')
+  await attachTestChat(current, externallyBoundId, 'guard-external-thread')
+  const db = new OrchestrationDb(':memory:')
+  try {
+    db.botConversationActsFor.recordBotConversationActsFor(externallyBoundId, {
+      actsFor: [],
+      automationId: 'another-automation'
+    })
+    const runtime = {
+      currentLocalStructuredSessionPresentation: () => null,
+      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+      removeCapturedStructuredSessionSavedTabs: vi.fn(),
+      chatTabPersonOf: () => 'owner',
+      chatTabPeople: (id: string) =>
+        id === teammateTabId ? ['owner', 'teammate:bot:acct'] : ['owner'],
+      closeChatTabs: vi.fn(async () => ({ hostList: true })),
+      getExternalConversationSeam: () => ({
+        linkForSession: (id: string) => (id === threadLinkedId ? { sessionId: id } : undefined)
+      })
+    } as unknown as OrcaRuntimeService
+    const chats: DeletedAutomationRunChat[] = [
+      homeId,
+      threadLinkedId,
+      teammateTabId,
+      externallyBoundId
+    ].map((sessionId) => ({
+      sessionId,
+      automationId: 'deleted-automation',
+      runId: `run-${sessionId}`,
+      runMessageId: `message-${sessionId}`,
+      runCreatedAt: NOW
+    }))
+    await closeDeletedAutomationRunChats(current.host, chats, {
+      runtime,
+      bots: { list: () => [bot] },
+      getExistingOrchestrationDb: () => db,
+      listAutomations: () => []
+    })
+    for (const sessionId of [homeId, threadLinkedId, teammateTabId, externallyBoundId]) {
+      expect(current.host.isSessionTabVisible(sessionId)).toBe(true)
+      expect(current.store.isSessionExplicitlyClosed(sessionId)).toBe(false)
+      expect(current.store.getConversation(sessionId)).not.toBeNull()
+    }
+    expect(runtime.closeChatTabs).not.toHaveBeenCalled()
+  } finally {
+    db.close()
+  }
 })
 
 it('does not close or dismiss recovery for a wait removed by --once', async () => {

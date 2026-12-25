@@ -145,6 +145,7 @@ function ownedRunChatsToClose(
       automationId: automation.id,
       runId: run.id,
       runMessageId: automationRunOperationId(run, automation.bot ? 'run-message' : 'fresh-launch'),
+      runCreatedAt: run.createdAt,
       ...(automation.bot ? { botId: automation.bot.botId } : {})
     })
   }
