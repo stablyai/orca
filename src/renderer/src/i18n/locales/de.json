@@ -1889,6 +1889,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Mehrdeutige Zeichen hervorheben",
+      "ambiguousCharactersDescription": "Buchstaben, die gängigen ASCII-Zeichen ähneln, etwa das türkische i ohne Punkt, mit einem Rahmen markieren. Markdown wird nie markiert.",
+      "ambiguousCharactersKeywordUnicode": "Unicode",
+      "ambiguousCharactersKeywordAmbiguous": "mehrdeutig",
+      "ambiguousCharactersKeywordConfusable": "verwechselbar",
+      "ambiguousCharactersKeywordHighlight": "hervorheben",
       "settingsFile": {
         "edit": "Datei bearbeiten",
         "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
@@ -4758,6 +4764,11 @@
           "copilotNoWslSignIn": "Keine Anmeldung der GitHub Copilot CLI in WSL ({{distro}}) gefunden – führe dort `copilot login` aus.",
           "copilotUnexpectedUsageResponse": "Unerwartete Antwort von der GitHub-Copilot-Nutzungs-API.",
           "copilotCreditsNotReadYet": "Anmeldung der Copilot CLI gefunden, aber KI-Guthaben konnte noch nicht gelesen werden. Führe einen Copilot-CLI-Befehl aus oder melde dich mit `gh auth login` beim selben Konto an.",
+          "copilotCachedGhSignedOut": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Melde dich mit `gh auth login` an, um sie zu aktualisieren.",
+          "copilotCachedGhMissing": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI. Installiere die GitHub CLI und melde dich an, um sie zu aktualisieren.",
+          "copilotCachedGhMismatch": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI für @{{copilotLogin}}. Die GitHub CLI ist als @{{ghLogin}} angemeldet.",
+          "copilotCachedRefreshFailed": "Die GitHub CLI konnte die zwischengespeicherte Nutzung der Copilot CLI nicht aktualisieren.",
+          "copilotCachedWslGhSetup": "Zeigt die zwischengespeicherte Nutzung der Copilot CLI aus WSL ({{distro}}). Melde die Windows-GitHub-CLI als @{{login}} an, um sie zu aktualisieren.",
           "grokRefreshCancelled": "Aktualisierung der Grok-Nutzung wurde abgebrochen.",
           "grokCapabilityCheckFailed": "Funktionsprüfung der Grok CLI fehlgeschlagen",
           "grokUsageTimedOut": "Zeitüberschreitung bei der Grok-Nutzungsanfrage",

@@ -829,6 +829,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "紛らわしい文字を強調表示",
+      "ambiguousCharactersDescription": "トルコ語の点のない i など、一般的な ASCII 文字に似た文字を枠で囲みます。Markdown は囲みません。",
+      "ambiguousCharactersKeywordUnicode": "Unicode",
+      "ambiguousCharactersKeywordAmbiguous": "曖昧",
+      "ambiguousCharactersKeywordConfusable": "紛らわしい",
+      "ambiguousCharactersKeywordHighlight": "強調表示",
       "settingsFile": {
         "edit": "ファイルを編集",
         "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",
@@ -3648,6 +3654,11 @@
           "copilotNoWslSignIn": "WSL ({{distro}}) に GitHub Copilot CLI のサインイン情報が見つかりません — そこで `copilot login` を実行してください。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 使用量 API から予期しない応答がありました。",
           "copilotCreditsNotReadYet": "Copilot CLI のログイン情報は見つかりましたが、AI クレジットをまだ読み取れませんでした。Copilot CLI コマンドを実行するか、`gh auth login` で同じアカウントにサインインしてください。",
+          "copilotCachedGhSignedOut": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには `gh auth login` でサインインしてください。",
+          "copilotCachedGhMissing": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには GitHub CLI をインストールしてサインインしてください。",
+          "copilotCachedGhMismatch": "@{{copilotLogin}} の Copilot CLI のキャッシュされた使用量を表示しています。GitHub CLI は @{{ghLogin}} としてサインインしています。",
+          "copilotCachedRefreshFailed": "GitHub CLI で Copilot CLI のキャッシュされた使用量を更新できませんでした。",
+          "copilotCachedWslGhSetup": "WSL ({{distro}}) の Copilot CLI のキャッシュされた使用量を表示しています。更新するには、Windows の GitHub CLI に @{{login}} としてサインインしてください。",
           "grokRefreshCancelled": "Grok の使用量更新がキャンセルされました。",
           "grokCapabilityCheckFailed": "Grok CLI の機能チェックに失敗しました",
           "grokUsageTimedOut": "Grok の使用量リクエストがタイムアウトしました",
