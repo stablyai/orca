@@ -9,7 +9,20 @@ test('preview tracks the rendered Kitty placeholder tile, not clipped or replace
     { waitUntil: 'domcontentloaded' }
   )
   const result = page.getByTestId('kitty-placeholder-result')
-  await expect(result).not.toBeEmpty({ timeout: 30_000 })
+  await page.waitForFunction(
+    () => {
+      const state = document.documentElement.dataset.fixtureState
+      return state === 'ready' || state === 'error'
+    },
+    undefined,
+    { timeout: 30_000 }
+  )
+  const fixture = await page.evaluate(() =>
+    document.documentElement.dataset.fixtureState === 'ready'
+      ? 'ready'
+      : document.documentElement.dataset.fixtureError || 'unknown fixture error'
+  )
+  expect(fixture).toBe('ready')
   const red = [228, 34, 59, 255]
   expect(JSON.parse(await result.innerText())).toEqual({
     painted: [red, red, [0, 0, 0, 0]],

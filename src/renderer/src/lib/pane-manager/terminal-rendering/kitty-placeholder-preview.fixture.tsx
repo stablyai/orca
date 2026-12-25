@@ -7,6 +7,7 @@ import {
   detachInlineImages
 } from './pane-inline-images'
 import { primeTerminalImageAddon } from './terminal-image-addon-loader'
+import { waitForFixtureWrite } from './inline-image-fixture-waits'
 
 function pixel(canvas: HTMLCanvasElement | null | undefined, x = 0, y = 0): number[] | null {
   const data = canvas?.getContext('2d')?.getImageData(x, y, 1, 1).data
@@ -48,20 +49,18 @@ export const unicodeCells = defineFixture({
         height = 8,
         cols = 2
       ): Promise<void> => {
-        const stored = new Promise<void>((resolve) => {
-          const listener = addon.onImageAdded(() => {
-            listener.dispose()
-            resolve()
-          })
-        })
         const image = btoa(
           String.fromCharCode(...Array.from({ length: width * height }, () => rgba).flat())
         )
         const unicode = virtual ? 'U=1,' : ''
-        await write(
-          `\x1b_Ga=T,f=32,s=${width},v=${height},c=${cols},r=1,C=1,q=2,${unicode}i=${id};${image}\x1b\\`
+        await waitForFixtureWrite(
+          () =>
+            write(
+              `\x1b_Ga=T,f=32,s=${width},v=${height},c=${cols},r=1,C=1,q=2,${unicode}i=${id};${image}\x1b\\`
+            ),
+          (resolve) => addon.onImageAdded(resolve),
+          `Timed out storing Kitty image ${id} (${virtual ? 'virtual' : 'physical'})`
         )
-        await stored
       }
       const readCell = (x: number, y: number): number[] | null => {
         const capture = captureTerminalInlineImageCell(terminal, x, y)
@@ -75,22 +74,44 @@ export const unicodeCells = defineFixture({
       // The second tile inherits the first tile's row. The third is outside the two-column placement.
       await write(`\x1b[2;1H\x1b[38;5;71m${glyph}\u0305\u0305${glyph}${glyph}\x1b[0m`)
       terminal.refresh(0, 3)
-      const painted = await new Promise<(number[] | null)[]>((resolve) => {
+      const painted = await new Promise<(number[] | null)[]>((resolve, reject) => {
+        let raf = 0
+        const cleanup = (): void => {
+          clearTimeout(deadline)
+          cancelAnimationFrame(raf)
+        }
+        const fail = (error: unknown): void => {
+          cleanup()
+          reject(error)
+        }
+        const deadline = setTimeout(() => {
+          fail(new Error('Timed out painting virtual Kitty image 71 at row 1'))
+        }, 5000)
         const check = (): void => {
-          const layer = container.querySelector<HTMLCanvasElement>(
-            'canvas[class*="xterm-image-layer"]'
-          )
-          if (layer?.width && layer.height) {
-            const row = Math.floor((1.5 * layer.height) / terminal.rows)
-            const colors = [0, 1, 2].map((col) =>
-              pixel(layer, Math.floor(((col + 0.5) * layer.width) / terminal.cols), row)
+          try {
+            const layer = container.querySelector<HTMLCanvasElement>(
+              'canvas[class*="xterm-image-layer"]'
             )
-            if (colors[0]?.[0] === red[0] && colors[1]?.[0] === red[0]) {
-              resolve(colors)
-              return
+            if (layer?.width && layer.height) {
+              const row = Math.floor((1.5 * layer.height) / terminal.rows)
+              const colors = [0, 1, 2].map((col) =>
+                pixel(layer, Math.floor(((col + 0.5) * layer.width) / terminal.cols), row)
+              )
+              if (colors[0]?.[0] === red[0] && colors[1]?.[0] === red[0]) {
+                cleanup()
+                resolve(colors)
+                return
+              }
             }
+            raf = requestAnimationFrame(check)
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error)
+            fail(
+              new Error(`Failed sampling virtual Kitty image 71 at row 1: ${detail}`, {
+                cause: error
+              })
+            )
           }
-          requestAnimationFrame(check)
         }
         check()
       })

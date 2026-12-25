@@ -7,6 +7,7 @@ import {
   detachInlineImages
 } from './pane-inline-images'
 import { primeTerminalImageAddon } from './terminal-image-addon-loader'
+import { waitForFixtureWrite } from './inline-image-fixture-waits'
 
 function pixel(canvas: HTMLCanvasElement | null | undefined): number[] | null {
   const data = canvas?.getContext('2d')?.getImageData(0, 0, 1, 1).data
@@ -41,30 +42,25 @@ export const retainedRaster = defineFixture({
       const red = [228, 34, 59, 255]
       const blue = [24, 55, 199, 255]
       const place = async (row: number, id: number, rgba: number[]): Promise<void> => {
-        const stored = new Promise<void>((resolve) => {
-          const listener = addon.onImageAdded(() => {
-            listener.dispose()
-            resolve()
-          })
-        })
         const image = btoa(String.fromCharCode(...rgba))
-        await write(
-          `\x1b[${row + 1};1H\x1b_Ga=T,f=32,s=1,v=1,c=1,r=1,C=1,q=2,i=${id};${image}\x1b\\`
+        await waitForFixtureWrite(
+          () =>
+            write(
+              `\x1b[${row + 1};1H\x1b_Ga=T,f=32,s=1,v=1,c=1,r=1,C=1,q=2,i=${id};${image}\x1b\\`
+            ),
+          (resolve) => addon.onImageAdded(resolve),
+          `Timed out storing inline image ${id} at row ${row}`
         )
-        await stored
       }
 
       await place(2, 71, red)
       const original = captureTerminalInlineImageCell(terminal, 0, 2)
       const before = pixel(original?.readCanvas())
-      const parsed = new Promise<void>((resolve) => {
-        const listener = terminal.onWriteParsed(() => {
-          listener.dispose()
-          resolve()
-        })
-      })
-      await write('\x1b[4;1H\r\noutside\r\ntext\r\nmore\r\n')
-      await parsed
+      await waitForFixtureWrite(
+        () => write('\x1b[4;1H\r\noutside\r\ntext\r\nmore\r\n'),
+        (resolve) => terminal.onWriteParsed(resolve),
+        'Timed out parsing terminal scrollback output'
+      )
       const afterTrim = pixel(original?.readCanvas())
       await place(3, 72, blue)
       const afterUnrelatedImage = pixel(original?.readCanvas())
@@ -86,6 +82,21 @@ export const retainedRaster = defineFixture({
       } finally {
         doc.createElement = createElement
       }
+      let missingContext = false
+      try {
+        doc.createElement = new Proxy(createElement, {
+          apply(target, receiver, args) {
+            const element = Reflect.apply(target, receiver, args)
+            if (args[0] === 'canvas') {
+              Object.defineProperty(element, 'getContext', { value: () => null })
+            }
+            return element
+          }
+        })
+        missingContext = original?.hasCanvas() === true && original.readCanvas() === null
+      } finally {
+        doc.createElement = createElement
+      }
       const materialized = pixel(original?.readCanvas())
       original?.release()
 
@@ -104,6 +115,7 @@ export const retainedRaster = defineFixture({
         afterUnrelatedImage,
         presentWithoutCanvas,
         copyBlocked,
+        missingContext,
         materialized,
         replacementStillPresent,
         replaced,

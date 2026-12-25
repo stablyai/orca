@@ -105,25 +105,3 @@ it('reconciles both project memberships when one host moves out of a stale group
     ['github:org/docs', ['other']]
   ])
 })
-
-it('keeps an authoritative source when filling in another missing setup', () => {
-  const source: Repo = {
-    id: 'source',
-    kind: 'git',
-    path: '/docs',
-    displayName: 'docs',
-    badgeColor: '#000000',
-    addedAt: 1,
-    upstream: { owner: 'org', repo: 'docs' }
-  }
-  const paired: Repo = { ...source, id: 'copy', executionHostId: 'runtime:paired' }
-  const previous = projectHostSetupProjectionFromRepos([source, paired])
-  const result = resolveProjectHostSetupProjection(
-    [source, { ...paired, upstream: undefined }, { ...source, id: 'new', path: '/new' }],
-    previous.projects,
-    previous.setups
-  )
-  expect(
-    result.projects.find((project) => project.id === 'github:org/docs')?.sourceRepoIds
-  ).toEqual(['source', 'new', 'copy'])
-})

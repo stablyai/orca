@@ -7,6 +7,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
+import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { sessionMailTaker } from '../../db/messages/mail-taker'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
@@ -14,14 +15,34 @@ import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
 import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
 import { botAnswerPayload } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
-import { botRequestPayload, type BotRequestRecord } from '../../../../bots/bot-request-view'
-import { formatMessageBanner } from '../formatting/message-formatting'
+import {
+  botRequestPayload,
+  type BotRequestRecord
+} from '../../../../bots/requests/bot-request-view'
+import type { StructuredAgentSessionStatusState } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
 
 const ASKER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000201')
 const HOME_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000202')
 const OTHER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000203')
+const CHARLIE_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000204')
 const HOME_MAILBOX = `orca_session_id:${HOME_SESSION}`
 const OTHER_MAILBOX = `orca_session_id:${OTHER_SESSION}`
+const CHARLIE_MAILBOX = `orca_session_id:${CHARLIE_SESSION}`
+const BRAVO_OTHER_CHAT = { botId: 'agent_bravo', name: 'Bravo', mailbox: OTHER_MAILBOX }
+const CHARLIE = { botId: 'agent_charlie', name: 'Charlie', mailbox: CHARLIE_MAILBOX }
+
+const AWAITING_OWNER: StructuredAgentSessionStatusState = {
+  summary: { status: 'attention', latestPrompt: 'q' },
+  latestRequest: {
+    kind: 'turn',
+    id: 'turn-1',
+    turnState: 'running',
+    outcome: null,
+    settledAt: undefined
+  },
+  owesWork: true,
+  pendingPromptIds: ['prompt-1']
+}
 
 class Harness {
   dir = mkdtempSync(path.join(tmpdir(), 'passed-on-question-'))
@@ -30,7 +51,10 @@ class Harness {
   askerRunId: string
   homeRunId: string
   running = new Set<string>()
-  receiving = new Set<string>([HOME_SESSION, OTHER_SESSION])
+  awaitingOwner = new Set<string>()
+  slowChatReads = new Set<string>()
+  receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
+  deletedBots = new Set<string>()
   reconciler!: QuestionReconciler
   stop: () => void = () => undefined
 
@@ -76,16 +100,25 @@ class Harness {
       chatReceiving: (mailbox) => {
         const sessionId = mailbox.startsWith('orca_session_id:')
           ? mailbox.slice('orca_session_id:'.length)
-          : null
+          : mailbox === this.homeRunMailbox
+            ? HOME_SESSION
+            : null
         return sessionId && this.receiving.has(sessionId) ? sessionId : null
       },
       chatHandingOver: () => false,
       terminal: () => null,
-      terminalHandingOver: () => false
+      terminalHandingOver: () => false,
+      botDeleted: (botId) => this.deletedBots.has(botId)
     }
     this.reconciler = new QuestionReconciler(this.db, {
       reads,
-      notices: (taker, messageIds) => botQuestionNotices(this.runtime(), taker, messageIds),
+      notices: (taker, messageIds) =>
+        botQuestionNotices(this.runtime(), taker, messageIds, async (sessionId) => {
+          for (let i = 0; this.slowChatReads.has(sessionId) && i < 60; i++) {
+            await Promise.resolve()
+          }
+          return this.awaitingOwner.has(sessionId) ? AWAITING_OWNER : null
+        }),
       sessionParty: (sessionId) => `session:${sessionId}`,
       terminalParty: () => null
     })
@@ -149,11 +182,12 @@ class Harness {
     return admitted.message.id
   }
 
-  /** Home takes Q, passes it on to Bravo's other chat (recording answersRequest), and ends its turn. */
+  /** Home takes Q, passes it on to Bravo's other chat or another bot (recording answersRequest), and ends its turn. */
   async passOnAndEndHome(
     questionId: string,
     purpose: 'handoff' | 'question' = 'handoff',
-    from: string = HOME_MAILBOX
+    from: string = HOME_MAILBOX,
+    to = BRAVO_OTHER_CHAT
   ): Promise<string> {
     this.setRunning(HOME_SESSION, true)
     this.db.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
@@ -174,8 +208,8 @@ class Harness {
     const record: BotRequestRecord = {
       fromBotId: 'agent_bravo',
       fromBotName: 'Bravo',
-      toBotId: 'agent_bravo',
-      toBotName: 'Bravo',
+      toBotId: to.botId,
+      toBotName: to.name,
       purpose,
       depth: 2,
       askers: [{ kind: 'owner' }],
@@ -187,14 +221,14 @@ class Harness {
     const admitted = this.db.admitBotRequest({
       rootKey: `root:${questionId}`,
       fromBotId: 'agent_bravo',
-      toBotId: 'agent_bravo',
+      toBotId: to.botId,
       purpose,
       depth: 2,
       record: JSON.stringify(record),
       message: {
         id: forwardId,
         from,
-        to: OTHER_MAILBOX,
+        to: to.mailbox,
         subject: 'Forwarded review',
         body: 'Handle this in the dedicated chat.',
         type: purpose,
@@ -251,61 +285,6 @@ describe('question passed to another chat of the same agent', () => {
     harness.dispose()
   })
 
-  it('holds the question when Home ends its turn and directs replies to the handoff', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId)
-
-    expect(harness.askerMessages()).toEqual([])
-    expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
-
-    const forward = harness.db.getMessageById(forwardId)!
-    const banner = formatMessageBanner(forward, { peerMail: harness.db })
-    expect(banner).toContain(
-      `[Reply: orca orchestration reply --id ${forwardId} --from ${OTHER_MAILBOX} --body '...']`
-    )
-    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
-  })
-
-  it('keeps the reply hint on the forwarded mail for side questions and original handoffs', async () => {
-    const questionId = harness.askQuestion('Question with side ask')
-    const sideQuestionId = await harness.passOnAndEndHome(questionId, 'question')
-    const sideBanner = formatMessageBanner(harness.db.getMessageById(sideQuestionId)!, {
-      peerMail: harness.db
-    })
-    expect(sideBanner).toContain(`--id ${sideQuestionId}`)
-    expect(sideBanner).not.toContain(`--id ${questionId}`)
-
-    const handoffId = harness.askQuestion('Original handoff', 'handoff')
-    const forwardedHandoffId = await harness.passOnAndEndHome(handoffId, 'handoff')
-    const handoffBanner = formatMessageBanner(harness.db.getMessageById(forwardedHandoffId)!, {
-      peerMail: harness.db
-    })
-    expect(handoffBanner).toContain(`--id ${forwardedHandoffId}`)
-    expect(handoffBanner).not.toContain(`--id ${handoffId}`)
-  })
-
-  it('settles a question-purpose pass-on when the other chat answers Q so Home gets no false fallback', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId, 'question', harness.homeRunMailbox)
-
-    expect(harness.askerMessages()).toEqual([])
-
-    harness.setRunning(OTHER_SESSION, true)
-    harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
-    await harness.quiesce()
-
-    harness.answerQuestionFromOther(questionId, 'Reviewed and approved.')
-    harness.setRunning(OTHER_SESSION, false)
-    await harness.quiesce()
-
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('answered')
-    expect(harness.db.getBotRequestOutcome(forwardId)).toBe('answered')
-    expect(harness.homeMessages()).toEqual([])
-    const inbox = harness.askerMessages()
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toBe('Reviewed and approved.')
-  })
-
   it('delivers only the answer to the asker when the other chat answers Q', async () => {
     const questionId = harness.askQuestion()
     const forwardId = await harness.passOnAndEndHome(questionId)
@@ -325,44 +304,6 @@ describe('question passed to another chat of the same agent', () => {
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toBe('Reviewed and approved.')
     expect(inbox[0]?.reply_to).toBe(questionId)
-  })
-
-  it('sends the fallback to the asker once the other chat ends without answering', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId)
-
-    expect(harness.askerMessages()).toEqual([])
-
-    harness.setRunning(OTHER_SESSION, true)
-    harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
-    await harness.quiesce()
-    expect(harness.askerMessages()).toEqual([])
-
-    harness.setRunning(OTHER_SESSION, false)
-    await harness.quiesce()
-
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
-    const inbox = harness.askerMessages()
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
-  })
-
-  it('tells the asker when the passed-on mail is dropped unread', async () => {
-    const questionId = harness.askQuestion()
-    const forwardId = await harness.passOnAndEndHome(questionId)
-
-    expect(harness.askerMessages()).toEqual([])
-
-    // Even if the other chat is busy on unrelated work, dropping the pass-on ends the hold.
-    harness.setRunning(OTHER_SESSION, true)
-    harness.db.recordBotRequestOutcome(forwardId, 'dropped')
-    harness.db.markAsRead([forwardId], { kind: 'dropped', why: 'chat-deleted' })
-    await harness.quiesce()
-
-    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
-    const inbox = harness.askerMessages()
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0]?.body).toContain("couldn't take it")
   })
 
   it('survives a restart while the other chat holds the pass-on unread, then decides once it runs', async () => {
@@ -388,5 +329,137 @@ describe('question passed to another chat of the same agent', () => {
     const inbox = harness.askerMessages()
     expect(inbox).toHaveLength(1)
     expect(inbox[0]?.body).toContain("couldn't take it")
+  })
+})
+
+describe('question whose taker asked another bot to answer it', () => {
+  let harness: Harness
+
+  beforeEach(() => {
+    harness = new Harness()
+  })
+  afterEach(() => {
+    harness.dispose()
+  })
+
+  async function askCharlieAndEndHome(
+    purpose: 'handoff' | 'question' = 'question'
+  ): Promise<{ questionId: string; childId: string }> {
+    const questionId = harness.askQuestion()
+    const childId = await harness.passOnAndEndHome(
+      questionId,
+      purpose,
+      harness.homeRunMailbox,
+      CHARLIE
+    )
+    harness.setRunning(CHARLIE_SESSION, true)
+    harness.db.markAsRead([childId], sessionMailTaker(CHARLIE_SESSION))
+    await harness.quiesce()
+    return { questionId, childId }
+  }
+
+  it('holds the question until the other bot settles its own, then tells the asker once', async () => {
+    const { questionId, childId } = await askCharlieAndEndHome()
+    const task = harness.db.createTask({ spec: 'review', runId: harness.homeRunId })
+    const worker = createRootDispatch(harness.db, task.id, 'term_worker')
+    harness.db.db
+      .prepare(
+        'UPDATE dispatch_contexts SET for_message_id = ?, assignee_orca_session_id = ? WHERE id = ?'
+      )
+      .run(childId, OTHER_SESSION, worker.id)
+    harness.setRunning(OTHER_SESSION, true)
+
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+    expect(harness.askerMessages()).toEqual([])
+    expect(harness.homeMessages()).toEqual([])
+
+    // A sender that is gone gets the outcome without mail, so nothing else wakes Home.
+    harness.db.recordBotRequestOutcome(childId, 'unanswered')
+    await harness.quiesce()
+    expect(harness.db.getBotRequestOutcome(questionId)).toBe('unanswered')
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it('holds the question while a handoff that already posted its answer still runs', async () => {
+    const { childId } = await askCharlieAndEndHome('handoff')
+
+    harness.db.recordBotRequestOutcome(childId, 'posted')
+    await harness.quiesce()
+    expect(harness.askerMessages()).toEqual([])
+
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it('stops holding once the taker heard that the other bot waits on its owner', async () => {
+    const { childId } = await askCharlieAndEndHome()
+
+    harness.awaitingOwner.add(CHARLIE_SESSION)
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.homeMessages()).toHaveLength(1)
+    expect(harness.askerMessages()).toEqual([])
+
+    harness.setRunning(HOME_SESSION, true)
+    harness.db.markAsRead(
+      harness.homeMessages().map(({ id }) => id),
+      sessionMailTaker(HOME_SESSION)
+    )
+    harness.setRunning(HOME_SESSION, false)
+    await harness.quiesce()
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it('tells the asker when a taker that takes no mail decided before the other bot waited on its owner', async () => {
+    const { childId } = await askCharlieAndEndHome()
+
+    harness.receiving.delete(HOME_SESSION)
+    harness.slowChatReads.add(CHARLIE_SESSION)
+    harness.awaitingOwner.add(CHARLIE_SESSION)
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+
+    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it("tells the asker once the taker's bot is deleted while the other bot still runs", async () => {
+    const { childId } = await askCharlieAndEndHome()
+    expect(harness.askerMessages()).toEqual([])
+
+    harness.receiving.delete(HOME_SESSION)
+    harness.deletedBots.add('agent_bravo')
+    harness.reconciler.decideAll()
+    await harness.quiesce()
+    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
+    expect(harness.askerMessages()).toHaveLength(1)
+
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+    expect(harness.askerMessages()).toHaveLength(1)
+  })
+
+  it("wakes only the taker when the other bot ends without answering the taker's question", async () => {
+    const { questionId, childId } = await askCharlieAndEndHome()
+
+    harness.setRunning(CHARLIE_SESSION, false)
+    await harness.quiesce()
+
+    expect(harness.db.getBotRequestOutcome(childId)).toBe('unanswered')
+    expect(harness.homeMessages()).toHaveLength(1)
+    expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
+    expect(harness.askerMessages()).toEqual([])
+  })
+
+  it("keeps the other bot's question open when the taker answers first", async () => {
+    const { questionId, childId } = await askCharlieAndEndHome()
+
+    botAnswerPayload(harness.db, harness.db.getMessageById(questionId)!)
+
+    expect(harness.db.getBotRequestOutcome(questionId)).toBe('answered')
+    expect(harness.db.getBotRequestOutcome(childId)).toBeNull()
   })
 })

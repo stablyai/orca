@@ -1,12 +1,21 @@
 // The bot sidebar's split of settled chats untouched for a day under "Show N older": what this client
 // knows holds a chat (tabs, focus, attention, reveal), fed to the shared rule.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  OLDER_BOT_CHATS_MIN,
   botSidebarChatFoldTimes,
   splitOlderBotSidebarChats,
   type OlderBotSidebarChats
@@ -21,6 +30,7 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
+import { createPendingFoldReader, type BotChatChanges } from './use-bot-chat-changes'
 import { createWatchedAttentionReader } from './bot-sidebar-attention'
 
 /** How often fold times are compared with the clock; a chat folds up to this late. */
@@ -65,7 +75,11 @@ export function useBotHomeFrontTab(folderWorkspaceId: string): BotHomeFrontTab |
   return front
 }
 
+const skipChanges = (): (() => void) => () => {}
+const noChange = (): boolean => false
+
 export function useBotSidebarOlderChats(input: {
+  changes: BotChatChanges | null
   bot: Pick<Bot, 'hostId' | 'folderWorkspaceId'>
   entryKey: string
   views: readonly BotSidebarChatView<Worktree>[]
@@ -81,8 +95,7 @@ export function useBotSidebarOlderChats(input: {
   activeLineId: string | null
   reveal: { chatId?: string; lineIds: readonly string[] } | null
   front: BotHomeFrontTab | null
-  /** A read landed since this list opened, its last refresh did not fail and none is pending: only then
-   *  does anything new fold. */
+  /** A read landed since this list opened and its last refresh did not fail. */
   fresh: boolean
   /** The owner is over or in the list (a menu or inline rename included), or it is still mounting. */
   held: boolean
@@ -190,7 +203,7 @@ export function useBotSidebarOlderChats(input: {
   // line no chat claims (whose attention nobody can place). Fewer than two due: nothing can fold, so none.
   const watched = useMemo(() => {
     const chatsByLine = new Map<string, Set<string | null>>()
-    if (dueCount < 2) {
+    if (dueCount < OLDER_BOT_CHATS_MIN) {
       return chatsByLine
     }
     const walked = new Set<string>()
@@ -254,13 +267,23 @@ export function useBotSidebarOlderChats(input: {
     }
     return times
   }, [baseTimes, attentionIds, watched])
+  const changes = dueCount >= OLDER_BOT_CHATS_MIN && fresh && !input.held ? input.changes : null
+  const waitingToFold = useMemo(
+    () =>
+      changes
+        ? createPendingFoldReader(changes, foldTimes, now, () => olderByBot.get(entryKey))
+        : noChange,
+    [changes, entryKey, foldTimes, now]
+  )
+  const unread = useSyncExternalStore(changes?.subscribe ?? skipChanges, waitingToFold, noChange)
+  const holdNewFolds = dueCount > 0 && (!fresh || input.held || unread)
   const split = useMemo(() => {
     const shown = olderByBot.get(entryKey)
     // No fresh read, or the owner over or in the list (or not yet sampled on mount): only what was folded
     // before stays folded, and with nothing drawn before, nothing folds.
-    const keepFoldedOnly = !fresh || input.held ? (shown ?? new Set<string>()) : null
+    const keepFoldedOnly = holdNewFolds ? (shown ?? new Set<string>()) : null
     return splitOlderBotSidebarChats(views, foldTimes, now, keepFoldedOnly)
-  }, [entryKey, fresh, input.held, now, views, foldTimes])
+  }, [entryKey, holdNewFolds, now, views, foldTimes])
   const olderKey = split.older.map((view) => view.chat.chatId).join('\n')
   useEffect(() => {
     olderByBot.set(entryKey, new Set(olderKey ? olderKey.split('\n') : []))

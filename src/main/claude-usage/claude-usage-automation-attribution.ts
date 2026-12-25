@@ -1,8 +1,13 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { ClaudeUsagePersistedState } from './types'
-import { estimateCostUsd } from './claude-model-pricing'
-import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
+import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
+import {
+  addBillableTokens,
+  NO_TOKENS,
+  totalClaudeTokens,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
@@ -176,14 +181,13 @@ export async function resolveAutomationRunUsage(
   return {
     status: 'known',
     provider: 'claude',
-    model: session.model,
+    model: session.model && withoutFastLabel(session.model),
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     cacheReadTokens: totals.cacheReadTokens,
     cacheWriteTokens: totals.cacheWriteTokens,
     reasoningOutputTokens: null,
-    totalTokens:
-      totals.inputTokens + totals.outputTokens + totals.cacheReadTokens + totals.cacheWriteTokens,
+    totalTokens: totalClaudeTokens(totals),
     estimatedCostUsd,
     estimatedCostSource: estimatedCostUsd === null ? null : 'api_equivalent',
     providerSessionId: session.sessionId,

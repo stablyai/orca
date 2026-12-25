@@ -8,8 +8,10 @@ import { pathToFileURL } from 'node:url'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
-// package.json script names, slowest first so short steps fill in around them.
+// package.json script names, slowest first so short steps fill in around them. `check:ratchets` runs
+// every ratchet CI's ratchets job does; only those it leaves to another step belong here by name.
 export const LINT_STEPS = [
+  'check:ratchets',
   'check:import-boundaries',
   'verify:localization-extraction',
   'audit:code-quality:type-aware',
@@ -26,47 +28,21 @@ export const LINT_STEPS = [
   'lint:js-plugins',
   'oxlint',
   'check:dead-classes',
-  'check:layout-writer-ratchets',
-  'check:e2e-typecheck-ratchet',
-  'check:focus-read-ratchet',
   'audit:code-quality:native',
-  'check:legacy-relay-fence-ratchet',
-  'check:runtime-electron-ratchet',
   'verify:rpc-params-catalog',
-  'check:repo-host-read-ratchet',
   'test:ast-grep',
-  'check:max-lines-ratchet',
   'check:mobile-shared-dependency-versions',
-  'check:ts-nocheck-ratchet',
-  'check:vague-module-name-ratchet',
-  'check:workspace-record-read-ratchet',
-  'check:whole-workspace-map-walk-ratchet',
-  'check:person-workspace-key-check-ratchet',
-  'check:tab-map-seam-ratchet',
-  'check:agent-status-map-ratchet',
-  'check:terminal-parking-ownership-ratchet',
-  'check:unproven-pty-retirement-ratchet',
-  'check:raw-tab-list-read-ratchet',
-  'check:daemon-blocking-call-ratchet',
-  'check:main-sync-fs-ratchet',
-  'check:main-blocking-helper-ratchet',
-  'check:recurring-timer-ratchet',
   'check:node-runtime-pin',
-  'check:path-literal-ratchet',
-  'check:host-list-render-ratchet',
-  'check:whole-hot-map-selector-ratchet',
-  'check:zod-prefer-lazy-ratchet',
   'verify:skill-bundle-manifest',
   'check:reliability-gates',
   'verify:bundled-skill-guides',
   'verify:plugin-authoring-skill-references',
   'check:readme-local-links',
-  'check:id-only-store-write-ratchet',
   'verify:acp-protocol'
 ]
 
 // Steps with no package script of their own run as the bare command.
-function resolveLintCommands(scripts, root) {
+function resolveLintCommands(scripts, root, concurrency) {
   const pnpm = resolvePnpmCliInvocation()
   return LINT_STEPS.map((name) => {
     if (name === 'oxlint') {
@@ -76,7 +52,8 @@ function resolveLintCommands(scripts, root) {
     if (!scripts[name]) {
       throw new Error(`Lint step ${name} has no package.json script.`)
     }
-    return { name, program: pnpm.command, args: [...pnpm.prefixArgs, 'run', name] }
+    const stepArgs = name === 'check:ratchets' ? [`--maxWorkers=${concurrency}`] : []
+    return { name, program: pnpm.command, args: [...pnpm.prefixArgs, 'run', name, ...stepArgs] }
   })
 }
 
@@ -113,7 +90,7 @@ async function main(root, argv) {
       throw new Error(`Unknown option ${argument}. Use --maxWorkers=<n> or --timings.`)
     }
   }
-  const steps = resolveLintCommands(scripts, root)
+  const steps = resolveLintCommands(scripts, root, concurrency)
   const results = []
   let next = 0
   await Promise.all(

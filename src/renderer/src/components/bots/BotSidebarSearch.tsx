@@ -12,8 +12,8 @@ import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBots
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { createBotSidebarSearchIndex } from '../../../../shared/bots/bot-sidebar-search'
-import { getBotPurpose, useBotPurposeReader } from './bot-purpose-cache'
-import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
+import { getBotPurpose, useBotPurposeReader } from './create/bot-purpose-cache'
+import { refreshBotPurposes, useKnownBotPurposes } from './create/use-bot-purposes'
 import {
   BotSearchResultRow,
   useBotSearchMenuActions,
@@ -81,11 +81,13 @@ type SearchPanelProps = {
 /** Holds the Bots list in one place whether or not search is open, so typing never remounts its rows or chats. */
 export function BotSidebarSearchHost({
   search,
+  isDragArmed,
   panel,
   fillHeight = false,
   children
 }: {
   search: BotSidebarSearchState
+  isDragArmed: () => boolean
   panel: SearchPanelProps
   fillHeight?: boolean
   children: React.ReactNode
@@ -115,6 +117,7 @@ export function BotSidebarSearchHost({
           !open ||
           event.defaultPrevented ||
           event.key !== 'Escape' ||
+          isDragArmed() ||
           event.nativeEvent.isComposing ||
           event.keyCode === 229
         ) {

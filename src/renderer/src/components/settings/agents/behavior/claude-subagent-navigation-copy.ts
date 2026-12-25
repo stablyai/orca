@@ -43,24 +43,11 @@ export function getClaudeSubagentNavigationPolicyBody(t: Translate = translate):
 
 export function getClaudeSubagentNavigationSearchKeywords(): string[] {
   return searchKeywords([
-    {
-      key: 'auto.components.settings.agents.search.f412abbba5',
-      fallback: 'claude',
-      englishOnly: true
-    },
-    {
-      key: 'auto.components.settings.claudeSubagentNavigation.search.subagent',
-      fallback: 'subagent'
-    },
-    {
-      key: 'auto.components.settings.claudeSubagentNavigation.search.navigation',
-      fallback: 'navigation'
-    },
-    { key: 'auto.components.settings.claudeSubagentNavigation.search.plugin', fallback: 'plugin' },
-    { key: 'auto.components.settings.claudeSubagentNavigation.search.mod', fallback: 'mod' },
-    {
-      key: 'auto.components.settings.claudeSubagentNavigation.search.shortcut',
-      fallback: 'shortcut'
-    }
+    ['auto.components.settings.agents.search.f412abbba5', 'claude', { englishOnly: true }],
+    ['auto.components.settings.claudeSubagentNavigation.search.subagent', 'subagent'],
+    ['auto.components.settings.claudeSubagentNavigation.search.navigation', 'navigation'],
+    ['auto.components.settings.claudeSubagentNavigation.search.plugin', 'plugin'],
+    ['auto.components.settings.claudeSubagentNavigation.search.mod', 'mod'],
+    ['auto.components.settings.claudeSubagentNavigation.search.shortcut', 'shortcut']
   ])
 }

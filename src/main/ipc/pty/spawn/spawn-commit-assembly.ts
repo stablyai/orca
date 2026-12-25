@@ -1,5 +1,6 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtySpawnSizeSeed } from './spawn-options-assembly'
+import type { PtySpawnSizeSeed } from './spawn-size-seed'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -14,7 +15,7 @@ import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/code
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import type { CodexHomePtySpawnedLifecycleArgs } from '../host-env/types'
+import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 import {
   codexReattachedHomeRouteField,
   shouldSkipCodexHomeEnvForWindowsShell
@@ -138,6 +139,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       input.adoptedAgentSession,
       providerReattachLaunchIdentity
     )
+  }
+  if (state.args.tabId && state.metadataLeafId) {
+    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
   }
   reportRuntimeResumeOutcome({
     args: state.args,
@@ -268,6 +272,9 @@ async function commitAdoptedAgentSession(
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
+    runtime?.reconcileHydratedTerminalLimit?.(makePaneKey(surface.tabId, surface.leafId))
+  }
   return {
     kind: 'adopted',
     result: { ...input.response, isReattach: true, agentSessionEnsure: adopted }

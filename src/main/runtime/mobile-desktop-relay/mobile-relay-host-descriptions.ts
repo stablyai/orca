@@ -68,8 +68,9 @@ export function describeRelayHostListing(
         environmentId: host.environmentId,
         identity: { pairingRevision: identity.pairingRevision, runtimeId: identity.runtimeId },
         label: host.label,
-        health: host.health,
+        health: legacyRelayHostHealth(host.health),
         relay: relayVerdict(host.health, answer),
+        ...(host.vmState ? { vmState: host.vmState } : {}),
         ...(host.installationId ? { installationId: host.installationId } : {}),
         ...(liveRuntimeId ? { runtimeId: liveRuntimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
@@ -116,6 +117,7 @@ export function toMobileRelayHost({
   runtimeId,
   rowChanges,
   managedOverSsh,
+  vmState,
   wsl
 }: DescribedRelayHost): MobileRelayHost {
   return {
@@ -129,8 +131,22 @@ export function toMobileRelayHost({
     ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
     ...(managedOverSsh ? { managedOverSsh } : {}),
+    ...(vmState ? { vmState } : {}),
     ...(wsl ? { wsl } : {})
   }
+}
+
+// Shipped phones only recognize the 6 legacy health arms and catch unknown arms as 'error'; carry VM states in `vmState`.
+function legacyRelayHostHealth(
+  health: MobileRelayHost['health']
+): Exclude<MobileRelayHost['health'], 'provisioning' | 'suspended' | 'waking'> {
+  if (health === 'suspended') {
+    return 'disconnected'
+  }
+  if (health === 'waking' || health === 'provisioning') {
+    return 'connecting'
+  }
+  return health
 }
 
 function publishesRowChanges(answer: RuntimeStatus | null): boolean {

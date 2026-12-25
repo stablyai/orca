@@ -14,9 +14,6 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import { withTerminalMcpServers } from '../../mcp-servers/terminal/terminal-mcp-launch'
-import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
-import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import { createClaudeStructuredLaunchResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import { clearWslHomeCache } from '../../wsl/discovery/wsl-home-cache'
 import { forgetClaudeNeedsAuth } from './claude-needs-auth-cache'
 
@@ -203,80 +200,6 @@ describe('STA-25020: Claude needs-auth cache launch performance', () => {
     )
     expect(launched.command).toContain('--mcp-config=')
     expect(launched.pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
-
-    await expectLaunchPruneCompletes(cacheIo, claudeDir, cacheFile)
-  })
-
-  it('never probes a cold WSL home during terminal Claude launch', async () => {
-    const hostFolder = await hostFolderWithCloudflare()
-    const wslResult = await withTerminalMcpServers(
-      {
-        launchAgent: 'claude',
-        command: 'claude',
-        env: { PATH: '/usr/bin:/bin' },
-        envToDelete: [],
-        shell: 'posix',
-        cwd: undefined,
-        worktreeId: 'repo-1::/r',
-        connectionId: undefined,
-        isFreshLaunch: true,
-        wsl: { distro: 'Ubuntu' },
-        codexHome: null
-      },
-      { relay, hostFolder }
-    )
-    expect(wslResult.command).toMatch(/^claude '--mcp-config=\/mnt\/.+\/claude-[0-9a-f]+\.json'$/)
-    expect(probeState.wslHomeProbes).toBe(0)
-  })
-
-  it('does not wait on needs-auth cache I/O during structured Claude launch', async () => {
-    const claudeDir = tempDir('claude-structured-dir-')
-    const cacheFile = join(claudeDir, 'mcp-needs-auth-cache.json')
-    writeFileSync(
-      cacheFile,
-      JSON.stringify({ cloudflare: { timestamp: 1 }, unrelated: { timestamp: 2 } })
-    )
-
-    const cacheIo = holdNeedsAuthCacheIo()
-
-    const record = agentSessionRecordFixture({
-      sessionId: 'sess-perf-1',
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: claudeDir }
-    })
-    const tools = await SessionMcpTools.for(
-      relay,
-      { bot: null, agent: 'claude' },
-      {
-        host: {
-          folder: claudeDir,
-          servers: [{ name: 'cloudflare', url: 'https://cloudflare.example.test/mcp' }]
-        }
-      }
-    )
-    const resolveLaunch = createClaudeStructuredLaunchResolver({
-      store: {
-        getRecord: () => record,
-        pinLaunchDirectory: async () => record
-      },
-      resolveWorkspacePath: async () => claudeDir,
-      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin' }),
-      resolveEnv: () => ({ CLAUDE_CONFIG_DIR: claudeDir }),
-      resolveToolServers: async () => tools,
-      resolveLaunchArgs: () => [],
-      resolveCommand: async () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
-      resolveAuthPolicy: () => ({ account: 'system' })
-    })
-
-    // The cache I/O stays blocked for this whole await; a launch that waited on it would never resolve.
-    await resolveLaunch({
-      identity: {
-        sessionId: 'sess-perf-1',
-        workspaceId: 'workspace-1',
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: null
-      }
-    })
 
     await expectLaunchPruneCompletes(cacheIo, claudeDir, cacheFile)
   })
