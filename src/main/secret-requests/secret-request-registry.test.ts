@@ -145,12 +145,45 @@ describe('SecretRequestRegistry', () => {
     await expect(sliceEnded).resolves.toEqual({ state: 'pending' })
     vi.advanceTimersByTime(SECRET_REQUEST_UNATTENDED_MS)
 
-    for (const { requestId } of [dropped, silent]) {
+    // Gone before its wait began: the signal is already aborted, so no 'abort' event comes.
+    const early = ask()
+    void registry.wait(early.requestId, early.claim, 60_000, AbortSignal.abort())
+    vi.advanceTimersByTime(0)
+
+    for (const { requestId } of [dropped, silent, early]) {
       await expect(
         registry.respond(requestId, { decision: 'provide', value: 'late-key' })
       ).rejects.toThrow('secret_request_closed')
     }
     expect(registry.list()).toEqual([])
     expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('closes a request whose requester left during a delivery that then fails', async () => {
+    let fail: (error: Error) => void = () => {}
+    const deliver = vi
+      .fn(async () => '/private/sr-file')
+      .mockImplementationOnce(() => new Promise<string>((_, reject) => (fail = reject)))
+    const registry = new SecretRequestRegistry(deliver, noVerify)
+    const { requestId, claim } = registry.create({
+      name: 'DEPLOY_KEY',
+      why: 'Deploy to ci-pool',
+      target: { scope: 'once' },
+      ttlMs: 30 * 60_000,
+      requester: 'wt-1'
+    })
+    const connection = new AbortController()
+    const waiting = registry.wait(requestId, claim, 60_000, connection.signal)
+    const first = registry.respond(requestId, { decision: 'provide', value: 'key-1' })
+    connection.abort()
+    await expect(waiting).resolves.toEqual({ state: 'pending' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fail(new Error('disk full'))
+    await expect(first).rejects.toThrow('disk full')
+
+    await expect(
+      registry.respond(requestId, { decision: 'provide', value: 'key-2' })
+    ).rejects.toThrow('secret_request_closed')
+    expect(deliver).toHaveBeenCalledTimes(1)
   })
 })

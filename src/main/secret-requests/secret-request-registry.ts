@@ -1,5 +1,6 @@
 // Values never live here: only the outcome (a private file's path, or a match) is kept for the requester.
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
+import { sameSecretRequestClaim } from './secret-request-claim'
 import {
   SECRET_VERIFY_TRIES,
   type SecretRequestCard,
@@ -30,6 +31,8 @@ type Entry = {
   expiry: ReturnType<typeof setTimeout>
   /** Runs while no wait is open: the requester is gone when it fires. */
   unattended?: ReturnType<typeof setTimeout>
+  /** The request was withdrawn while its answer was delivered: a failed delivery closes it. */
+  withdrawn?: boolean
 }
 
 export type SecretRequestDeliver = (
@@ -54,12 +57,6 @@ export const SECRET_REQUESTS_OPEN_PER_REQUESTER = 5
 // Wrong verify answers per name, across requests, before new ones for it are refused.
 const VERIFY_WRONG_LIMIT = 6
 const VERIFY_WRONG_WINDOW_MS = 15 * 60_000
-
-const sameClaim = (a: string, b: string): boolean => {
-  const left = Buffer.from(a)
-  const right = Buffer.from(b)
-  return left.length === right.length && timingSafeEqual(left, right)
-}
 
 export class SecretRequestRegistry {
   private readonly entries = new Map<string, Entry>()
@@ -177,6 +174,10 @@ export class SecretRequestRegistry {
       clearTimeout(entry.unattended)
       entry.waiters.add(done)
       signal?.addEventListener('abort', aborted, { once: true })
+      // A requester that left before this wait began never fires 'abort'.
+      if (signal?.aborted) {
+        aborted()
+      }
     })
   }
 
@@ -188,6 +189,7 @@ export class SecretRequestRegistry {
     // A delivery runs on: it may have sealed the value already, so it settles as provided. A
     // comparison reads its outcome after the await, so a verify request can end meanwhile.
     if (entry.answering && !entry.card.verify) {
+      entry.withdrawn = true
       return
     }
     this.settle(entry.card.id, { state: 'cancelled' })
@@ -239,6 +241,10 @@ export class SecretRequestRegistry {
       return 'provided'
     } catch (error) {
       entry.answering = false
+      if (entry.withdrawn) {
+        this.settle(requestId, { state: 'cancelled' })
+        throw error
+      }
       const left = entry.card.expiresAt - this.now()
       entry.expiry = setTimeout(
         () => this.settle(requestId, { state: 'expired' }),
@@ -313,7 +319,7 @@ export class SecretRequestRegistry {
 
   private claimed(requestId: string, claim: string): Entry {
     const entry = this.entries.get(requestId)
-    if (!entry || !sameClaim(entry.claim, claim)) {
+    if (!entry || !sameSecretRequestClaim(entry.claim, claim)) {
       throw new Error('secret_request_not_found')
     }
     return entry
