@@ -392,6 +392,13 @@ describe('structured session snapshot worktree alias unification', () => {
     const repos = [
       { id: 'repo-win', path: 'C:/Users/dev/app', displayName: 'app', badgeColor: '', addedAt: 0 },
       {
+        id: 'repo-wsl',
+        path: '//wsl.localhost/Ubuntu/home/u/app',
+        displayName: 'wsl',
+        badgeColor: '',
+        addedAt: 0
+      },
+      {
         id: 'repo-ssh',
         path: 'C:/Users/dev/remote',
         displayName: 'remote',
@@ -409,6 +416,7 @@ describe('structured session snapshot worktree alias unification', () => {
     for (const [workspaceId, sessionId, agent] of [
       ['repo-win::c:\\Users\\dev\\app', 'sess-win-1', 'antigravity'],
       [`repo-win::C:\\Users\\dev\\app::workspace:${folderInstance}`, 'sess-folder-1', 'claude'],
+      ['repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\u\\app', 'sess-wsl-1', 'codex'],
       ['repo-ssh::C:\\Users\\dev\\remote', 'sess-ssh-1', 'codex']
     ] as const) {
       projectStructuredSessionTab(
@@ -420,7 +428,9 @@ describe('structured session snapshot worktree alias unification', () => {
     expect([...runtime.mobileSessionTabsByWorktree.keys()].sort()).toEqual([
       'repo-ssh::C:\\Users\\dev\\remote',
       'repo-win::C:/Users/dev/app',
-      `repo-win::C:/Users/dev/app::workspace:${folderInstance}`
+      `repo-win::C:/Users/dev/app::workspace:${folderInstance}`,
+      // As Git in the distro lists it; the saved `//…` would be a second list for the chat.
+      'repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\u\\app'
     ])
   })
 
