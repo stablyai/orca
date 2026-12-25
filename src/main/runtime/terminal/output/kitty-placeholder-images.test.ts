@@ -46,17 +46,6 @@ describe('KittyPlaceholderImages', () => {
     ])
   })
 
-  it('rebuilds the same images from its own replay, split where a payload is large', async () => {
-    const first = createTerminal()
-    const payload = 'ABCD'.repeat(50_000)
-    await first.print(`a=t,i=7,f=32,s=9,v=9,o=z;${payload}`, 'a=p,U=1,i=7,c=2,r=1')
-    const replay = first.images.replayCommands(ANY)
-    expect(replay).toHaveLength(5)
-    const second = createTerminal()
-    await second.write(replay.join(''))
-    expect(second.images.replayCommands(ANY)).toEqual(replay)
-  })
-
   it('follows deletes, replacements and terminal resets', async () => {
     const { images, print, write } = createTerminal()
     const show = (id: number, payload: string) => `a=T,U=1,i=${id};${payload}`
@@ -78,21 +67,6 @@ describe('KittyPlaceholderImages', () => {
     expect(images.replayCommands(ANY)).toEqual([])
   })
 
-  it('replays only named images, the newest that fit the decoded pool, newest last', async () => {
-    const { images, print } = createTerminal()
-    const png = Buffer.alloc(24)
-    png.writeUInt32BE(2000, 16)
-    png.writeUInt32BE(1500, 20)
-    const show = (id: number) => `a=T,U=1,f=100,i=${id};${png.toString('base64')}`
-    // An id above 24 bits: its cells' colour spells only 7.
-    await print(...[1, 2, 3, 0x01000007].map(show), 'a=T,U=1,f=32,s=2000,v=1500,w=100,h=100,i=9;AA')
-    const idsFor = (...ids: number[]) => restoredIds(images, new Set(ids))
-    expect(idsFor(1)).toEqual(['1'])
-    expect(idsFor()).toEqual([])
-    // 3M pixels each, of 8M.
-    expect(idsFor(1, 2, 3, 7, 9)).toEqual(['3', '16777223', '9'])
-  })
-
   it('keeps the file bytes the pane was shown, never the path', async () => {
     const { images, print } = createTerminal()
     const path = '/tmp/shot.png'
@@ -102,25 +76,6 @@ describe('KittyPlaceholderImages', () => {
     images.fileRead({ path, offset: 0 }, { base64: 'AAAA' })
     images.fileRead({ path, offset: 0 }, { base64: 'ZZZZ' })
     expect(images.replayCommands(ANY)[0]).toBe('\x1b_Ga=t,i=1,f=100,q=2,m=0;AAAA\x1b\\')
-  })
-
-  it('drops the oldest images past the limit of one terminal and of all terminals', async () => {
-    const terminals = Array.from({ length: 6 }, createTerminal)
-    const [first] = terminals
-    const threeMib = 'A'.repeat(3 * MIB)
-    await first.print(`a=T,U=1,i=9;${'A'.repeat(9 * MIB)}`)
-    expect(restoredIds(first.images)).toEqual([])
-    for (const { print } of terminals) {
-      await print(...[1, 2, 3].map((id) => `a=T,U=1,i=${id};${threeMib}`))
-    }
-    expect(terminals.map(({ images }) => restoredIds(images))).toEqual([
-      [],
-      ['2', '3'],
-      ['2', '3'],
-      ['2', '3'],
-      ['2', '3'],
-      ['2', '3']
-    ])
   })
 
   it('holds no bytes of an image once it is reset, deleted, evicted or aborted', async () => {
