@@ -1,4 +1,4 @@
-import { MAX_GUEST_READ_INLINE_FAVICON_LENGTH } from '../../../../../../shared/browser/browser-favicon-url'
+import { MAX_GUEST_READ_INLINE_FAVICON_LENGTH } from '#shared/browser/browser-favicon-url'
 
 export type ReportedGuestFavicons = { favicons: string[]; documentUrl: string }
 

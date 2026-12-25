@@ -125,6 +125,15 @@ export function bindBrowserClientPageChromeListeners(
     }
   }
   const onDidNavigate = (event: { url?: string }): void => {
+    const source = faviconSourceByGuest.get(webview)
+    // The navigation may have begun before this pane listened, so its start cleared nothing.
+    if (
+      source &&
+      event.url &&
+      browserNavigationLeavesFaviconOrigin(source.documentUrl, event.url)
+    ) {
+      clearFavicon()
+    }
     if (isChromeExtensionPageUrl(event.url)) {
       showExtensionPageFavicon()
     }

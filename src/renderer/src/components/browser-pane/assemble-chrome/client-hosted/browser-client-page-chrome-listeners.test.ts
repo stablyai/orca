@@ -66,12 +66,18 @@ function loopbackGuest({ committed = true } = {}) {
   const emitIcon = (favicons = ['http://127.0.0.1:3773/favicon.ico']): void => {
     webview.dispatchEvent(Object.assign(new Event('page-favicon-updated'), { favicons }))
   }
-  const navigate = (url: string): void => {
+  const startNavigation = (url: string): void => {
     webview.dispatchEvent(
       Object.assign(new Event('did-start-navigation'), { isMainFrame: true, isInPlace: false, url })
     )
+  }
+  const commitNavigation = (url: string): void => {
     setUrl(url)
     commit(url)
+  }
+  const navigate = (url: string): void => {
+    startNavigation(url)
+    commitNavigation(url)
   }
   // Electron repeats no icon event here: the reloaded page has the same icon list.
   const commitReload = (): void => {
@@ -87,7 +93,17 @@ function loopbackGuest({ committed = true } = {}) {
   const finishLoad = (): void => {
     webview.dispatchEvent(new Event('did-finish-load'))
   }
-  return { webview, answers, bind, emitIcon, navigate, commitReload, finishLoad }
+  return {
+    webview,
+    answers,
+    bind,
+    emitIcon,
+    navigate,
+    commitReload,
+    finishLoad,
+    startNavigation,
+    commitNavigation
+  }
 }
 
 it('never clears the icon while a guest read is pending or cached', async () => {
@@ -241,4 +257,17 @@ it('does not keep inline icons that are too long to read', () => {
   const guest = loopbackGuest()
   guest.emitIcon([`data:image/png;base64,${'A'.repeat(64 * 1024)}`, PNG_16])
   expect(reportedBrowserGuestFavicons(guest.webview)?.favicons).toEqual([PNG_16])
+})
+
+it('clears a missed icon when a navigation that began before the pane opened reaches another site', () => {
+  const guest = loopbackGuest()
+  guest.emitIcon(['https://cdn.example.com/icon.png'])
+  guest.startNavigation('https://example.com/')
+  const pane = guest.bind()
+  expect(pane.shown).toEqual(['https://cdn.example.com/icon.png'])
+  guest.commitNavigation('https://example.com/')
+  guest.finishLoad()
+  expect(pane.shown).toEqual(['https://cdn.example.com/icon.png', null])
+  expect(pane.published).toEqual(['https://cdn.example.com/icon.png', null])
+  pane.unbind()
 })
