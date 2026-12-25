@@ -164,8 +164,7 @@ const MULTI_CELL_EMOJI =
   /^(?:\p{Regional_Indicator}{2}|\p{Emoji_Modifier_Base}\p{Emoji_Modifier}(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u
 let emojiSegmenter: Intl.Segmenter | undefined
 
-// Chromium shapes these as a single glyph even when xterm measures multiple cells.
-// Measure the complete grapheme (including any ZWJ tail) together without changing the buffer.
+// Chromium draws each of these as one glyph, so xterm must measure the whole grapheme, not its cells.
 function findDomEmojiJoinRanges(text: string): [number, number][] {
   const ranges: [number, number][] = []
   if (!EMOJI_PART.test(text) || Intl.Segmenter === undefined) {
@@ -266,11 +265,11 @@ export function ensureArabicShapingJoinerForText(
   // Why: PTY/replay chunks can split a supplementary-plane RTL code point or an Indic cluster; keep the boundary tail.
   const scanText = state.trailingChunkTail + text
   state.trailingChunkTail = getChunkTail(scanText)
-  // An emoji may straddle PTY chunks. Only DOM needs this joiner for flags and skin tones.
+  // Only the DOM renderer needs joins for flags and skin tones.
   if (
     !containsStrongRtlText(scanText) &&
     findIndicClusterRanges(scanText).length === 0 &&
-    (!EMOJI_PART.test(scanText) || state.isShapingActive())
+    (state.isShapingActive() || !EMOJI_PART.test(scanText))
   ) {
     return
   }
