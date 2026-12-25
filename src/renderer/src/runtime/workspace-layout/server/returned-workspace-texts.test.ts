@@ -8,6 +8,7 @@ import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 
 const ENV = 'env-returned'
@@ -62,11 +63,7 @@ function openWindow(kept: PersistedOpenFile[]) {
     useAppStore.setState({ groupsByWorktree: {}, openFiles: [], editorDrafts: {} })
     controller.onStoreChange(useAppStore.getState(), true)
   }
-  const closesFiles = (): void => {
-    useAppStore.setState({ openFiles: [], editorDrafts: {} })
-    controller.onFrameDrawn([WS])
-  }
-  return { draws, purges, closesFiles, get, lastPatch: () => patches.at(-1) }
+  return { draws, purges, get, lastPatch: () => patches.at(-1) }
 }
 
 it('offers a text again, once, when its workspace returns without the tab', async () => {
@@ -102,11 +99,25 @@ it('offers the text of a workspace that is back before the window reported it mi
 })
 
 it('still calls a workspace missing whose files close with a later change', () => {
-  const { draws, closesFiles, lastPatch } = openWindow([])
-  draws(undefined, true)
-  expect(lastPatch()?.workspacesGone).toBeUndefined()
-  closesFiles()
-  expect(lastPatch()).toMatchObject({ workspacesGone: [WS] })
+  const patches: PureClientDesktopOverlayPatch[] = []
+  const { sync } = createPureClientDesktopOverlaySync(ENV, {
+    debounceMs: 0,
+    sendPatch: (_env, patch) => patches.push(patch)
+  })
+  const shows = (state: Parameters<typeof useAppStore.setState>[0]): void => {
+    useAppStore.setState(state)
+    sync(useAppStore.getState())
+  }
+  setFrameDrawnServerWorkspaces(ENV, new Set([WS]))
+  shows({
+    groupsByWorktree: { [WS]: [group] },
+    openFiles: [{ ...typed, id: 'a', mode: 'edit', isDirty: true }],
+    editorDrafts: { a: 'typed' }
+  })
+  setFrameDrawnServerWorkspaces(ENV, new Set())
+  shows({ groupsByWorktree: {} })
+  shows({ openFiles: [], editorDrafts: {} })
+  expect(patches.at(-1)).toMatchObject({ workspacesGone: [WS] })
 })
 
 it('does not call a workspace missing that another window took', () => {
