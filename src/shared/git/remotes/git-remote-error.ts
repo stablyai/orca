@@ -244,16 +244,6 @@ export const GIT_NETWORK_ERROR_MESSAGE = 'Network error. Check your connection.'
 
 export const GIT_NO_UPSTREAM_MESSAGE = 'Branch has no upstream. Publish the branch first.'
 
-// Why: the renderer interpolates these commands into its translated copy, so they are never translated.
-export const GIT_PULL_POLICY_MERGE_COMMAND = 'git config pull.rebase false'
-export const GIT_PULL_POLICY_REBASE_COMMAND = 'git config pull.rebase true'
-export const GIT_PULL_POLICY_FAST_FORWARD_COMMAND = 'git config pull.ff only'
-
-export const GIT_DIVERGENT_PULL_POLICY_MESSAGE =
-  'Pull needs a Git pull policy for divergent branches. Configure one for this repository ' +
-  `or host, then try again: ${GIT_PULL_POLICY_MERGE_COMMAND} (merge), ` +
-  `${GIT_PULL_POLICY_REBASE_COMMAND} (rebase), or ${GIT_PULL_POLICY_FAST_FORWARD_COMMAND} (fast-forward only).`
-
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {
     return 'Git remote operation failed.'
@@ -298,7 +288,11 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   }
 
   if (operation === 'pull' && DIVERGENT_PULL_RECONCILIATION_PATTERN.test(raw)) {
-    return GIT_DIVERGENT_PULL_POLICY_MESSAGE
+    return (
+      'Pull needs a Git pull policy for divergent branches. Configure one for this repository ' +
+      'or host, then try again: git config pull.rebase false (merge), ' +
+      'git config pull.rebase true (rebase), or git config pull.ff only (fast-forward only).'
+    )
   }
 
   if (

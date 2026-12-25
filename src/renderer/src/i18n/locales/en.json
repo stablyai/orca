@@ -27878,7 +27878,6 @@
       "forcePushDestinationChanged": "The push destination changed. Refresh and review the remote branch.",
       "networkError": "Network error. Check your connection.",
       "noUpstream": "Branch has no upstream. Publish the branch first.",
-      "divergentPullPolicy": "Pull needs a Git pull policy for divergent branches. Configure one for this repository or host, then try again: {{mergeCommand}} (merge), {{rebaseCommand}} (rebase), or {{fastForwardCommand}} (fast-forward only).",
       "forcePushRejected": "Force push rejected — remote changed since last fetch. Fetch first, then try again.",
       "pushRejected": "Push rejected — remote has changes. Pull first, then try again.",
       "untrackedFilesBlocked": {

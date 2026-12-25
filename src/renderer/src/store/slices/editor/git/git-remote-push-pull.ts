@@ -101,7 +101,7 @@ export function createGitRemotePushPull(
         recordGitRemote(get().settings?.telemetry, 'pull', 'pull', 'success', autostashConflict)
       } catch (error) {
         recordGitRemoteError(get().settings?.telemetry, 'pull', 'pull', error)
-        toast.error(resolveRemoteOperationErrorMessage(error, { isPull: true }))
+        toast.error(resolveRemoteOperationErrorMessage(error))
         throw error
       } finally {
         endRemoteOperation()
