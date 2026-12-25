@@ -34,6 +34,7 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   > & {
     /** Only the spend survives projection; the full usage record stays with the host. */
     estimatedCostUsd: number | null
+    hasUnpricedModels?: true
     usageKnown: boolean
     /** Only a skipped precheck that wrote to stderr has one; the full result stays with the host. */
     precheckSkipDetail: AutomationPrecheckSkipDetail | null
@@ -60,6 +61,7 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     occurrenceCount: run.occurrenceCount,
     lastOccurrenceAt: run.lastOccurrenceAt,
     estimatedCostUsd: run.usage?.estimatedCostUsd ?? null,
+    hasUnpricedModels: run.usage?.hasUnpricedModels,
     usageKnown: run.usage?.status === 'known',
     precheckSkipDetail: getAutomationPrecheckSkipDetail(run)
   }

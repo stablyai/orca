@@ -13,7 +13,7 @@ const CLAUDE_FORMS: readonly FullAccessForm[] = [
 export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAccessForm[]>> = {
   claude: CLAUDE_FORMS,
   'claude-agent-teams': CLAUDE_FORMS,
-  openclaude: CLAUDE_FORMS,
+  openclaude: [...CLAUDE_FORMS, ['--yolo'], ['--permission-mode', 'fullAccess']],
   codebuddy: CLAUDE_FORMS,
   qoder: CLAUDE_FORMS,
   'qoder-cn': CLAUDE_FORMS,
