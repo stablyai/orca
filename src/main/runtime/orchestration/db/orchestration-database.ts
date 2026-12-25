@@ -171,9 +171,10 @@ export class OrchestrationDatabase {
   }
 
   private stopMaintenance(): Promise<unknown> {
-    const stopped = [this.maintenance?.stop(), this.checkpoints?.stop()]
+    const maintenance = this.maintenance?.stop() ?? Promise.resolve()
+    const checkpoints = this.checkpoints?.stop() ?? Promise.resolve()
     this.maintenance = undefined
     this.checkpoints = undefined
-    return Promise.all(stopped)
+    return Promise.all([maintenance, checkpoints])
   }
 }
