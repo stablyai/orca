@@ -3,6 +3,7 @@
  * Reads only, and only while the distro runs: a stopped one is reported, never started.
  */
 import { join, win32 } from 'node:path'
+import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -77,8 +78,17 @@ export async function planDistroWorktreeMoves(
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repo.path)).trim()
   )
   const readRecords =
-    deps.readWorktreeRecords ?? ((dir: string) => readWorktreeLinks(join(dir, 'worktrees')))
-  const linuxLinks = (await readRecords(commonDir)).filter(({ link }) => isForeignLink(link, false))
+    deps.readWorktreeRecords ??
+    ((dir: string) => readWorktreeLinks(join(dir, 'worktrees'), 'throw'))
+  let records: Awaited<ReturnType<typeof readRecords>>
+  try {
+    records = await readRecords(commonDir)
+  } catch (error) {
+    console.warn('[distro-worktree-move] Could not read the worktree records:', error)
+    return { outcome: 'records-unreadable' }
+  }
+  const linuxLinks = records.filter(({ link }) => isForeignLink(link, false))
+  const recordedPaths = records.flatMap(({ link }) => distroFolderOf(link, distro) ?? [])
   const pickTarget = targetPicker(deps, repo)
   const worktrees: DistroWorktreeMoveCheck[] = []
   for (const { entry, link } of linuxLinks) {
@@ -90,7 +100,7 @@ export async function planDistroWorktreeMoves(
     if (deps.drivePathOf(distro, link) !== null) {
       continue
     }
-    const path = link.replace(/\/\.git$/, '')
+    const path = folderOf(link)
     try {
       worktrees.push(
         await checkDistroWorktree(
@@ -102,7 +112,7 @@ export async function planDistroWorktreeMoves(
             pickTarget,
             canCreateSymlinks: deps.canCreateSymlinks
           },
-          { repoPath: repo.path, commonDir, entry, path }
+          { repoPath: repo.path, entry, path, recordedPaths }
         )
       )
     } catch (error) {
@@ -115,6 +125,18 @@ export async function planDistroWorktreeMoves(
     }
   }
   return { outcome: 'checked', distro, worktrees }
+}
+
+const folderOf = (link: string): string => link.replace(/\/\.git$/, '')
+
+/** Where a record of any Git's spelling may lie in the distro; null for one on a Windows drive. */
+function distroFolderOf(link: string, distro: string): string | null {
+  if (isDrivePath(link)) {
+    return null
+  }
+  // A relative link (`worktree.useRelativePaths`) climbs out of the drive's mount to the root.
+  const absolute = wslUncPathToLinux(link, distro) ?? link.replace(/^(\.\.\/)+/, '/')
+  return folderOf(absolute)
 }
 
 async function whyNotRunning(

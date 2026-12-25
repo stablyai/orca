@@ -1,6 +1,15 @@
 // Real Git on both sides: a POSIX path stands in for the distro, its repo for the one on the drive.
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -56,9 +65,9 @@ const commitAll = async (): Promise<void> => {
 const check = () =>
   checkDistroWorktree(deps, {
     repoPath: repo,
-    commonDir: join(repo, '.git'),
     entry: join(repo, '.git', 'worktrees', 'feat'),
-    path: worktree
+    path: worktree,
+    recordedPaths: [worktree]
   })
 const blocker = async (): Promise<unknown> => {
   const result = await check()
@@ -165,14 +174,17 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     expect(await blocker()).toEqual({ kind: 'submodules' })
     await git(['reset', '-q', '--hard', commit], worktree)
 
-    await write(
-      '.gitattributes',
-      '# *.bin filter=none\n*.psd filter=lfs diff=lfs merge=lfs -text\n'
-    )
+    await write('.gitattributes', '*.bin -filter\n*.psd filter=lfs diff=lfs merge=lfs -text\n')
+    await write('a.bin', '')
+    // The main checkout's own attributes say nothing about this worktree.
+    await writeFile(join(repo, '.gitattributes'), '*.txt filter=main\n')
+    await commitAll()
+    expect(await blocker()).toBe('can move')
+    await write('a.psd', '')
     await commitAll()
     expect(await blocker()).toEqual({ kind: 'lfs' })
     await mkdir(join(repo, '.git', 'info'), { recursive: true })
-    await writeFile(join(repo, '.git', 'info', 'attributes'), 'secret/** filter=crypt\n')
+    await writeFile(join(repo, '.git', 'info', 'attributes'), 'a.txt filter=crypt\n')
     expect(await blocker()).toEqual({ kind: 'content-filter' })
     await rm(join(repo, '.git', 'info', 'attributes'))
     await git(['reset', '-q', '--hard', commit], worktree)
@@ -183,6 +195,47 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     expect(await blocker()).toBe('can move')
     await git(['config', '--worktree', 'user.email', 'other@example.com'], worktree)
     expect(await blocker()).toEqual({ kind: 'worktree-config' })
+  })
+
+  it.each(['the distro', 'Windows'])(
+    'stays for a filter from the attributes file of the user in %s, with colours on',
+    async (side) => {
+      await writeFile(join(root, 'attributes'), '*.txt filter=lfs\n')
+      const asUser = (args: string[], cwd: string) =>
+        git(
+          [
+            '-c',
+            `core.attributesFile=${join(root, 'attributes')}`,
+            '-c',
+            'color.ui=always',
+            ...args
+          ],
+          cwd
+        )
+      deps[side === 'Windows' ? 'runWindowsGit' : 'runDistroGit'] = asUser
+      expect(await blocker()).toEqual({ kind: 'lfs' })
+    }
+  )
+
+  it('stays while it is locked', async () => {
+    await git(['worktree', 'lock', worktree], repo)
+    expect(await blocker()).toEqual({ kind: 'locked' })
+  })
+
+  it('stays with an untracked file whose name differs from a tracked one only by case', async (test) => {
+    await write('A.TXT', 'other')
+    test.skip((await readFile(join(worktree, 'a.txt'), 'utf8')) === 'other', 'ignores case')
+    await git(['config', 'core.ignorecase', 'true'], repo)
+    expect(await blocker()).toEqual({ kind: 'uncommitted-changes' })
+  })
+
+  it('knows its record by the drive path the distro mounts it at', async () => {
+    const mount = join(root, 'mnt')
+    await symlink(repo, mount)
+    await writeFile(join(worktree, '.git'), `gitdir: ${mount}/.git/worktrees/feat\n`)
+    expect(await blocker()).toEqual({ kind: 'other-repo' })
+    deps.drivePathOf = (path) => path.replace(mount, repo)
+    expect(await blocker()).toBe('can move')
   })
 
   it('stays when its folder is gone or belongs to another record', async () => {
@@ -224,10 +277,58 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
         readDistroState: async () => 'running',
         runDistroGit: vi.fn((_distro, args, cwd) => git(args, cwd)),
         checkDistroFolder: vi.fn((_distro, path) => checkWorktreeFolder(path)),
-        readWorktreeRecords: () => readWorktreeLinks(join(repo, '.git', 'worktrees')),
+        readWorktreeRecords: () => readWorktreeLinks(join(repo, '.git', 'worktrees'), 'throw'),
         newWorktreePath: (_repo, name) => `C:\\orca\\app\\${name}`,
         isTaken: async (_repo, path) => taken.includes(path)
       }
+    })
+
+    it('leaves out a worktree the distro reaches on a Windows drive', async () => {
+      planDeps.drivePathOf = (_distro, path) =>
+        path.startsWith(join(root, 'other')) ? 'D:\\feat' : null
+      const result = await plan()
+      expect(result.outcome === 'checked' && result.worktrees.map(({ path }) => path)).toEqual([
+        worktree
+      ])
+    })
+
+    it('names a worktree inside the folder, also one Git for Windows made', async () => {
+      const nested = join(worktree, 'node_modules', 'n')
+      await git(['worktree', 'add', '-q', '-b', 'n', nested], repo)
+      const outer = async () => {
+        const result = await plan()
+        return result.outcome === 'checked'
+          ? result.worktrees.find(({ path }) => path === worktree)
+          : result
+      }
+      const stays = {
+        path: worktree,
+        canMove: false,
+        blocker: { kind: 'worktree-inside', path: nested }
+      }
+      expect(await outer()).toEqual(stays)
+      const record = join(repo, '.git', 'worktrees', 'n', 'gitdir')
+      for (const link of [`//wsl.localhost/ubuntu${nested}/.git`, `../../../..${nested}/.git`]) {
+        await writeFile(record, `${link}\n`)
+        expect(await outer()).toEqual(stays)
+      }
+      await writeFile(record, `//wsl.localhost/Debian${nested}/.git\n`)
+      expect(await outer()).toMatchObject({ canMove: true })
+    })
+
+    it('knows nothing while the records cannot be read', async () => {
+      const records = join(repo, '.git', 'worktrees')
+      await rm(records, { recursive: true })
+      await symlink('worktrees', records)
+      expect(await plan()).toEqual({ outcome: 'records-unreadable' })
+    })
+
+    it('stays when new worktrees of the project do not go to a Windows drive', async () => {
+      planDeps.newWorktreePath = (_repo, name) => `\\\\server\\share\\${name}`
+      const result = await plan()
+      expect(result.outcome === 'checked' && result.worktrees[0]).toMatchObject({
+        blocker: { kind: 'target-not-on-windows-drive' }
+      })
     })
 
     it('gives each worktree its own free folder', async () => {
