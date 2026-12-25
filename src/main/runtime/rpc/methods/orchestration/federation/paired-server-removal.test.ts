@@ -19,7 +19,7 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
   getPublishedHostDescriptor: () => ({ installationId: 'install_a' })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
@@ -27,11 +27,11 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('../messaging/recipient-routing', async (importOriginal) =>

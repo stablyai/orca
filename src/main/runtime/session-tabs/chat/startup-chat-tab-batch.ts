@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
-import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { isWslMoveChatTabChangeRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isRecordedWslMovedFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
@@ -103,7 +103,7 @@ export function buildPartitionChatTabBatches(
   for (const queued of changes) {
     const { worktreeId, change, eligible } = queued
     const kind = 'open' in change ? 'openAgentSessionTab' : 'closeTabs'
-    if (isWslMoveWorkspaceSessionFrozen(worktreeId)) {
+    if (isWslMoveChatTabChangeRefused(worktreeId, 'close' in change)) {
       console.warn(`[agent-session-tabs] ${kind} refused:`, 'wsl_move_in_progress')
       continue
     }

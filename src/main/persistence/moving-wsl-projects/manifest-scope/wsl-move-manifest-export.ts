@@ -25,7 +25,6 @@ import {
 import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import { hasDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-migration-dormant-state'
 import {
@@ -218,16 +217,12 @@ export function exportWslMoveManifest(
     request.stayingFolders
   )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
-  // Chats stay here with their records, so a tab for one on the host could never open. A folder
-  // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
+  // Chats stay here with their records, so a tab for one on the host could never open.
   const workspaceSession =
     inspection.payload.workspaceSession &&
     withoutDesktopFocus(
       withoutWindowsShellChoices(
-        withoutChatTabs(
-          withoutPtyBindings(inspection.payload.workspaceSession),
-          (owner) => parseWorkspaceKey(owner)?.type === 'folder'
-        )
+        withoutChatTabs(withoutPtyBindings(inspection.payload.workspaceSession))
       )
     )
   const dormantState = workspaceSession

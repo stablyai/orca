@@ -30,7 +30,7 @@ import { collectSavedStructuredAgentSessionIds } from './saved-structured-agent-
 import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-apply.test-fixture'
 import { stopStructuredAgentSessionRuntime } from '../installation/structured-agent-session-runtime'
 import { closeBotsDbStores } from '../../../bots/db-worker/bots-db-worker-entry'
-import { inProcessBotsDbWorkerClient } from '../../../bots/bot-work-worker.test-fixture'
+import { inProcessBotsDbWorkerClient } from '../../../bots/work/bot-work-worker.test-fixture'
 
 export const B = 'chat-b-0002',
   C = 'chat-c-0003',

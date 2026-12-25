@@ -13,7 +13,7 @@ import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
-import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
+import { cliWriterTopology } from '../../agent-hooks/server/rows/cli-writer-topology'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import * as windowTitleStatus from '../../window/window-title-status'
 import {
