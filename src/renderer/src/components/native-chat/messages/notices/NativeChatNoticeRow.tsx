@@ -47,7 +47,6 @@ import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
   isNativeChatFailureRowResolved,
-  isNativeChatSetupFailureKind,
   useNativeChatHostSetupView
 } from '../../host-access/native-chat-host-setup'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
@@ -57,6 +56,7 @@ import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { isAgentSessionResolvableFailureRow } from '../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
 
@@ -401,16 +401,16 @@ export function NativeChatNoticeRow({
       />
     )
   }
-  // Only setup failures read the setup context, so other rows skip its changes.
-  return isNativeChatSetupFailureKind(block.failure?.kind) ? (
-    <NativeChatSetupFailureRow rowId={messageId} row={row} />
+  // Only resolvable failures read the setup context, so other rows skip its changes.
+  return isAgentSessionResolvableFailureRow(block) ? (
+    <NativeChatResolvableFailureRow rowId={messageId} row={row} />
   ) : (
     row(false)
   )
 }
 
-/** A setup failure a later successful turn resolved reads as history: muted, with no action. */
-function NativeChatSetupFailureRow({
+/** A failure a later successful turn resolved reads as history: muted, with no action. */
+function NativeChatResolvableFailureRow({
   rowId,
   row
 }: {

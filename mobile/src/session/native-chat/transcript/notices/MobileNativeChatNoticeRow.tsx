@@ -12,7 +12,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import { isAgentSessionResolvableFailureRow } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
 import {
   MobileNativeChatForkedFromContext,
@@ -133,9 +133,9 @@ export function MobileNativeChatNoticeRow({
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const failureDetail = agentSessionFailureDetailText(failure)
-  // A setup failure a later successful turn resolved reads as history: muted, with no action.
+  // A failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
-    isAgentSessionSetupFailureKind(failure?.kind) &&
+    isAgentSessionResolvableFailureRow(notice) &&
     cardId !== undefined &&
     names.unresolvedFailureRows !== undefined &&
     !names.unresolvedFailureRows.has(cardId)

@@ -312,6 +312,39 @@ export const transcriptRowResolved = defineFixture({
   render: () => <StartFailureRows setup="resolved" />
 })
 
+const BILLING_ERROR =
+  "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)"
+
+/** Claude's billing error while it is the latest outcome, then after a later turn succeeded. */
+export const transcriptRowTurnError = defineFixture({
+  width: 640,
+  render: () => (
+    <div className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} space-y-4 p-3`}>
+      {(['alone', 'resolved'] as const).map((setup) => (
+        <NativeChatHostSetupContext.Provider
+          key={setup}
+          value={setupsFor('claude', 'signedOut')[setup]}
+        >
+          <NativeChatNoticeRow
+            agentName="Claude"
+            messageId="turn-error"
+            block={{
+              type: 'text',
+              tone: 'error',
+              text: BILLING_ERROR,
+              providerFrame: {
+                provider: 'claude',
+                kind: 'message:result:success',
+                payload: { head: '{}', byteLength: 2, digest: '', truncated: false }
+              }
+            }}
+          />
+        </NativeChatHostSetupContext.Provider>
+      ))}
+    </div>
+  )
+})
+
 const UNRELATED_ERROR = "Your draft couldn't be saved. Copy it before closing this chat."
 
 /** The composer's Sign in beside an unrelated error: signing in must not read over that error. */
