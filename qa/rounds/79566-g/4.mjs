@@ -1,2 +1,2 @@
-import { run } from '../../kept-folder-chats.mjs'
-await run()
+import { mapped } from '../../folder-text.mjs'
+await mapped()

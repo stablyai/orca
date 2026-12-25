@@ -52,4 +52,10 @@ async function tree(tag, w) {
   await clean(); log('deleted in the worktree ' + sh(`rm -v ${M}/a.txt ${M}/full.txt; ls ~/${w}/cw`)); await q.sleep(3000)
   for (const l of L) { await chat(); const s = await press('worktree file deleted', l, tag); log(`RESULT worktree file deleted, ${l[0]}: opened ${short(s.files?.map((f) => f[0]))}, main folder's text on screen ${/basecw|MAIN-FULL/.test(JSON.stringify(s.text))}`); await clean() }
 }
-export async function run(kind = 'one') { app(); const id = Date.now().toString(36).slice(-4); try { await (kind === 'tree' ? tree : one)('sl' + id, 's' + id) } catch (e) { log('CASE THREW ' + e.stack); try { await q.shot('threw') } catch {} } try { await q.killApp() } catch {} process.exit(0) }
+// only the local project, to compare with plain main
+async function local(tag, w) {
+  const L = `C:\\links-${w}`; log('stand-in agent ' + q.buildAgent()); log(q.ps(`New-Item -ItemType Directory -Force ${L}\\sub | Out-Null; Set-Content ${L}\\a.txt 'base cw'; Set-Content ${L}\\full.txt 'FULL-FILE'; Set-Content ${L}\\plain.txt 'PLAIN-FILE'; Set-Content ${L}\\sub\\rel.txt 'REL-FILE'; git init -q -b main ${L}; git -C ${L} add -A; git -C ${L} -c user.name=qa -c user.email=qa@example.invalid commit -qm base; 'ok'`))
+  await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('project', () => js(`const r=await g().addRepoPath(A.L,'git');await zz(2500);await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});return r.path`, { L })); await step('open the local project', () => openIt(L)); await step('chat there', () => q.newChat('show-names'), 500); await q.sleep(3000); await cards()
+  for (const l of LINKS) { await press('local project', l, tag); await clean(); await openIt(L) }
+}
+export async function run(kind = 'one') { app(); const id = Date.now().toString(36).slice(-4); try { await ({ tree, local, one })[kind]('sl' + id, 's' + id) } catch (e) { log('CASE THREW ' + e.stack); try { await q.shot('threw') } catch {} } try { await q.killApp() } catch {} process.exit(0) }

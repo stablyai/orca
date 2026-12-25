@@ -1,2 +1,2 @@
-import { run } from '../../paired.mjs'
-await run('closerevoked')
+import { run } from '../../saved-chat-links.mjs'
+await run('local')
