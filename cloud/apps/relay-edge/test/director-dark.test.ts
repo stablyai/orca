@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 // The Worker over stub objects that record every call.
-function harness(vars: Record<string, string> = {}, verifyOutcome: 'none' | 'not_here' = 'none') {
+function harness(vars: Record<string, unknown> = {}, verifyOutcome: 'none' | 'not_here' = 'none') {
   const calls: string[] = []
   const metrics: string[] = []
   const limiterKeys: string[] = []
@@ -102,6 +102,26 @@ describe('director endpoints are dark', () => {
     expect({ ...malformed, metrics: malformed.metrics.filter((m) => !m.startsWith('director:')) }).toEqual(today)
     expect(JSON.stringify(errors.mock.calls)).toContain('relay_edge_director_config_invalid')
     errors.mockRestore()
+  })
+
+  it('bad or non-string front door host and alternates bindings never fail a request, and no host id reaches a log or metric', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const logs = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const ids = ['AAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBB']
+    for (const vars of [
+      { DIRECTOR_FRONT_DOOR_HOSTS: ids, DIRECTOR_ALTERNATES: { mode: 'listed' } },
+      { DIRECTOR_FRONT_DOOR_HOSTS: `${ids[0]}x, ${ids[1]}, ${ids[0]}`, DIRECTOR_ALTERNATES: 'sometimes' }
+    ]) {
+      const h = harness({ ...DIRECTOR_VARS, ...vars })
+      expect((await h.send(DIRECTOR_HOST, '/v1/regions')).status).toBe(200)
+      expect((await h.send(DIRECTOR_HOST, '/v1/assign', REQUESTS[0][1])).status).toBe(401)
+      expect(h.metrics.filter((m) => m.includes(':config:')).length).toBeGreaterThan(0)
+      const reported = JSON.stringify([h.metrics, errors.mock.calls, logs.mock.calls])
+      for (const id of ids) { expect(reported).not.toContain(id) }
+    }
+    expect(JSON.stringify(errors.mock.calls)).toContain('relay_edge_director_config_invalid')
+    errors.mockRestore()
+    logs.mockRestore()
   })
 
   it('an alias hostname is not the director without DIRECTOR_HOSTNAME_ALIASES', async () => {

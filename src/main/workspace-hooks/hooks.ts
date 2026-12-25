@@ -8,6 +8,7 @@ import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hoo
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
+import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
@@ -36,6 +37,10 @@ import {
 import { archiveProjectEnv, type ArchiveProjectStore } from './archive-project-env'
 
 const HOOK_TIMEOUT = 120_000
+const PROJECT_ENV_FAILURE = Object.freeze({
+  success: false,
+  output: 'Could not verify the project environment. Check project settings and retry removal.'
+})
 
 const SIGTERM_GRACE_MS = 2_000
 
@@ -175,16 +180,12 @@ export async function runHook(
     return { success: true, output: '' }
   }
 
+  const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
   const runtimeTarget = getHookRuntimeTarget(projectRuntime)
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 
   if (wslInfo) {
-    // WSL hooks need Linux paths for ORCA_* values, including Windows UNC paths.
-    const envVars = getSetupEnvVars(repo, cwd, options.identity)
-    const wslEnv: Record<string, string> = {}
-    for (const [key, value] of Object.entries(envVars)) {
-      wslEnv[key] = toLinuxPath(value)
-    }
+    const wslEnv = getSetupEnvVars(repo, cwd, options.identity, toLinuxPath)
     // Forward unattended Git flags to WSL; keep host askpass out of the guest.
     const guardedEnv = promptGuardShellEnv(wslEnv)
     const wslCli = wslHookOrcaCliEnv()
@@ -199,10 +200,11 @@ export async function runHook(
       }
     }
 
+    await options.verifyCheckout?.()
     return runWslProcess({
       distro: wslInfo.distro ?? undefined,
       loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script)}`,
+      script: `${wslCli.scriptPrefix}${buildPosixRunnerScript(script, steps)}`,
       // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
       shell: 'bash',
       cwd: wslInfo.linuxPath,
@@ -213,30 +215,33 @@ export async function runHook(
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
   }
 
-  let projectEnv: Record<string, string> = {}
-  if (hookName === 'archive' && options.projectStore) {
-    try {
-      projectEnv = await archiveProjectEnv(options.projectStore, repo, script, cwd)
-    } catch {
-      return {
-        success: false,
-        output:
-          'Could not verify the project environment. Check project settings and retry removal.'
-      }
+  let grant: Awaited<ReturnType<typeof archiveProjectEnv>>
+  try {
+    if (hookName === 'archive') {
+      grant = await archiveProjectEnv(options.projectStore, repo, script, cwd)
     }
+  } catch {
+    return PROJECT_ENV_FAILURE
   }
-  const hideOutput = Object.keys(projectEnv).length > 0
-  if (hideOutput) {
-    await options.verifyCheckout?.()
-  }
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...projectEnv, ...options.extraEnv }
+  const hideOutput = Object.keys(grant?.env ?? {}).length > 0
+  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...grant?.env, ...options.extraEnv }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
-  return Promise.all([getHookShell(), resolveHookCommand(script)]).then(
-    ([shell, hookCommand]) =>
-      new Promise<HookProcessOutcome>((resolve) => {
+  return Promise.all([getHookShell(), resolveHookCommand(script, { failFast: true, steps })]).then(
+    async ([shell, hookCommand]) => {
+      try {
+        await options.verifyCheckout?.()
+        if (grant && !grant.isCurrent()) {
+          await hookCommand.cleanup?.()
+          return PROJECT_ENV_FAILURE
+        }
+      } catch (error) {
+        await hookCommand.cleanup?.()
+        throw error
+      }
+      return new Promise<HookProcessOutcome>((resolve) => {
         // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
         let settled = false
         let deadline: NodeJS.Timeout | undefined
@@ -326,7 +331,8 @@ export async function runHook(
             }, SIGTERM_GRACE_MS).unref?.()
           }, timeoutMs)
         }
-      }),
+      })
+    },
     // Writing the runner failed; runHook still reports a failed hook rather than rejecting.
     (error: unknown) => hookSpawnFailure(error, { hookName, cwd })
   )

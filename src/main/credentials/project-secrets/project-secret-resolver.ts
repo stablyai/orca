@@ -67,7 +67,7 @@ export class ProjectSecretResolver {
 
   constructor(private readonly deps: ProjectSecretResolverDeps) {}
 
-  private generationFor(projectId: string): string {
+  generationFor(projectId: string): string {
     return `${this.globalGeneration}:${this.projectGenerations.get(projectId) ?? 0}`
   }
 

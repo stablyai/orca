@@ -62,11 +62,13 @@ vi.mock('../../window/window-title-status', () => ({
 }))
 
 import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../../shared/backend/backend-control-lane'
+import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema
+  BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
@@ -156,8 +158,8 @@ describe('backend agentStatus IPC & hook intake routing', () => {
             BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
             signal ?? new AbortController().signal
           )
-        : method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD
-          ? (coreIpcHost.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)), null)
+        : method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
+          ? (coreIpcHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params)), null)
           : null
     const forwarder = createBackendRuntimeForwarder({ callRuntimeControl })
     const coreForwarder = createBackendCoreIpcForwarder(

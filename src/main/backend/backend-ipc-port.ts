@@ -176,6 +176,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
 /** Parent-side `UtilityProcess`-compatible bridge over a spawned `orca-runtime` IPC child. */
 export function createBackendParentIpcBridge(child: ChildProcess): {
   readonly pid: number | undefined
+  readonly rawExitCode: number | null
   readonly stdout: ChildProcess['stdout']
   readonly stderr: ChildProcess['stderr']
   postMessage(message: unknown, transfer?: BackendNativePort[]): void
@@ -246,6 +247,9 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
   return {
     get pid() {
       return child.pid
+    },
+    get rawExitCode() {
+      return child.exitCode
     },
     get stdout() {
       return child.stdout

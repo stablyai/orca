@@ -140,7 +140,10 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
 
       const proxy = new CdpWsProxy(
         wc,
-        () => this.browserManager.holdPaintForCapture(webContentsId),
+        (purpose) =>
+          purpose === 'screenshot'
+            ? this.browserManager.holdPaintForScreenshot(webContentsId)
+            : this.browserManager.holdPaintForCapture(webContentsId),
         () => this.browserManager.guardUserFocusForAgentInput(webContentsId),
         (input) => this.browserManager.showAgentPointer(wc, input)
       )

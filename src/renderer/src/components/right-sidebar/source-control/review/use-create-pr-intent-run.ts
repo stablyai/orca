@@ -1,5 +1,7 @@
+import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-control-remote-error'
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import { translate } from '@/i18n/i18n'
 import { createCreatePrIntentRunToken } from './create-pr-intent-flow'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
@@ -35,6 +37,7 @@ export function useSourceControlCreatePrIntentRun({
   createHostedReviewForCreatePrIntent,
   effectiveBaseRef,
   entries,
+  initialHead,
   generateCommitMessageForCreatePrIntent,
   getCreatePrIntentOperationTarget,
   handleCommit,
@@ -59,6 +62,7 @@ export function useSourceControlCreatePrIntentRun({
   createHostedReviewForCreatePrIntent: SourceControlCreatePrIntentReview['createHostedReviewForCreatePrIntent']
   effectiveBaseRef: string | null
   entries: SourceControlWorktreeContext['entries']
+  initialHead: SourceControlWorktreeContext['activeGitStatusHead']
   generateCommitMessageForCreatePrIntent: SourceControlCreatePrIntentCommitMessage['generateCommitMessageForCreatePrIntent']
   getCreatePrIntentOperationTarget: SourceControlCreatePrIntentTarget['getCreatePrIntentOperationTarget']
   handleCommit: SourceControlCommitAction['handleCommit']
@@ -78,6 +82,7 @@ export function useSourceControlCreatePrIntentRun({
   worktreePath: string | null
 }): { runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void> } {
   const scope = useSourceControlScope()
+  const memberReview = useTaskFolderMemberReview()
   const runCreatePrIntent = useCallback(
     async (options?: CreatePrIntentRunOptions): Promise<void> => {
       if (
@@ -111,7 +116,12 @@ export function useSourceControlCreatePrIntentRun({
       })
       const operationTarget = getCreatePrIntentOperationTarget(token)
       const snapshot = createCreatePrIntentRunSnapshot({
+        memberProof:
+          memberReview?.memberRootPath === operationTarget.worktreePath
+            ? memberReview.capture?.()
+            : undefined,
         initialEntries: entries,
+        initialHead,
         initialUpstreamStatus: remoteStatus,
         operationTarget,
         refreshGitStatusForCreatePrIntent,
@@ -163,10 +173,13 @@ export function useSourceControlCreatePrIntentRun({
             if (!snapshot.abortIfStale()) {
               setNotice({
                 tone: 'destructive',
-                message: translate(
-                  'auto.components.right.sidebar.SourceControl.d7492cafce',
-                  'Could not refresh Source Control. Retry Create PR.'
-                )
+                message:
+                  error instanceof SyncRequiresReviewError
+                    ? error.message
+                    : translate(
+                        'auto.components.right.sidebar.SourceControl.d7492cafce',
+                        'Could not refresh Source Control. Retry Create PR.'
+                      )
               })
             }
           }
@@ -188,12 +201,14 @@ export function useSourceControlCreatePrIntentRun({
       createHostedReviewForCreatePrIntent,
       effectiveBaseRef,
       entries,
+      initialHead,
       generateCommitMessageForCreatePrIntent,
       getCreatePrIntentOperationTarget,
       handleCommit,
       isExecutingBulk,
       isGenerating,
       isRemoteOperationActive,
+      memberReview,
       operationStore,
       prGenerating,
       readHostedReviewCreationEligibilityForIntent,

@@ -24,6 +24,7 @@ export function useBotSoulMemorySkills(
   banner: ReactNode,
   page: SettingsRootPage | null,
   setPage: (page: SettingsRootPage | null) => void,
+  back: { label: string; onPress: () => void },
   save: (updates: { skillProjects: string[] }) => Promise<boolean>
 ): SettingsFeature {
   const t = useMobileTranslation()
@@ -39,7 +40,7 @@ export function useBotSoulMemorySkills(
     online: settings.online,
     hostName: settings.hostName,
     banner,
-    onBack: () => setPage(null)
+    onBack: back
   }
   const skills = botSkillSourceCount(scan)
   const memoryTopics = topicNames ? botMemoryTopicCount(topicNames) : null
@@ -97,7 +98,7 @@ export function useBotSoulMemorySkills(
     ],
     page:
       page === 'tools' ? (
-        <MobileBotToolsPage {...settings} bot={bot} reads={reads} onBack={() => setPage(null)} />
+        <MobileBotToolsPage {...settings} bot={bot} reads={reads} onBack={back} />
       ) : page === 'soul' ? (
         <MobileBotSoulPage {...shared} onAskInChat={settings.onAskInChat ?? null} />
       ) : page === 'memory' ? (

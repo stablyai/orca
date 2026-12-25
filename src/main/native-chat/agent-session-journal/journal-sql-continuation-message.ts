@@ -3,6 +3,7 @@ import type {
   NativeChatBlock,
   NativeChatTextBlock
 } from '../../../shared/native-chat/native-chat-types'
+import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isInlineDataUrl } from '../../../shared/native-chat/attachments/native-chat-inline-data-url'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -22,17 +23,22 @@ const MIN_EXCERPT_BYTES = MIN_PROSE_BYTES + 16
 const TEXT_WHITESPACE =
   '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
 
-const BLOCK_VALUES = `SELECT json(tree.value) AS block, tree.value AS binary_block,
+const INLINE_IMAGE = `type='image-ref' AND lower(substr(ltrim(url),1,5))='data:'`
+
+function usefulBlocksSql(db: Database.Database): string {
+  const version = String(db.prepare('SELECT sqlite_version() AS version').get()?.version)
+  // jsonb_each avoids re-serializing large blocks but needs SQLite 3.51; Bun on macOS uses the system's copy.
+  const each = hasReachedAppVersion(version, '3.51.0') ? 'jsonb_each' : 'json_each'
+  return `SELECT block, binary_block, type, prose, url, (${INLINE_IMAGE}) AS inline_image
+  FROM (SELECT json(tree.value) AS block, tree.value AS binary_block,
     json_extract(tree.value,'$.type') AS type,
     json_extract(tree.value,'$.text') AS prose,
     json_extract(tree.value,'$.url') AS url
-  FROM journal_items AS items CROSS JOIN jsonb_each(items.payload_json,'$.body.blocks') AS tree
+  FROM journal_items AS items CROSS JOIN ${each}(items.payload_json,'$.body.blocks') AS tree
   WHERE items.session_id=? AND items.epoch=? AND items.item_id=?
-    AND tree.type='object'`
-const INLINE_IMAGE = `type='image-ref' AND lower(substr(ltrim(url),1,5))='data:'`
-const USEFUL_BLOCKS = `SELECT block, binary_block, type, prose, url, (${INLINE_IMAGE}) AS inline_image
-  FROM (${BLOCK_VALUES})
+    AND tree.type='object')
   WHERE type<>'text' OR trim(prose,?)<>''`
+}
 
 export function excerptLargeHandoffProse(item: AgentJournalRenderItem, bytes: number): boolean {
   if (bytes <= CONTINUED_ROW_BYTES || item.body.kind !== 'message') {
@@ -67,6 +73,7 @@ export function readLargeHandoffMessage(
   if (typeof shell !== 'string') {
     return null
   }
+  const usefulBlocks = usefulBlocksSql(db)
   const stats = db
     .prepare(`SELECT count(*) FILTER (WHERE type='text') AS count,
       sum(octet_length(block)+1) FILTER (WHERE type='text') AS bytes,
@@ -76,7 +83,7 @@ export function readLargeHandoffMessage(
       sum(CASE WHEN inline_image THEN coalesce(octet_length(json_extract(binary_block,'$.alt')),0) +
         coalesce(octet_length(json_extract(binary_block,'$.path')),0) + 32
         ELSE octet_length(block)+1 END) FILTER (WHERE type='image-ref') AS image_bytes
-    FROM (${USEFUL_BLOCKS})`)
+    FROM (${usefulBlocks})`)
     .get(...prefix, id, TEXT_WHITESPACE)
   const room = Math.max(0, budget - Buffer.byteLength(shell) - 12)
   const count = Number(stats?.count ?? 0)
@@ -88,7 +95,15 @@ export function readLargeHandoffMessage(
     Number(stats?.image_bytes ?? 0) > room ? Math.floor(room / Number(stats?.images)) : room
   const item: AgentJournalRenderItem = JSON.parse(shell)
   return fitHandoffMessage(item, budget, {
-    blocks: readMessageBlocks(db, prefix, id, blockBudget, evidenceBudget, imageBudget),
+    blocks: readMessageBlocks(
+      db,
+      usefulBlocks,
+      prefix,
+      id,
+      blockBudget,
+      evidenceBudget,
+      imageBudget
+    ),
     count,
     split
   })
@@ -96,6 +111,7 @@ export function readLargeHandoffMessage(
 
 function* readMessageBlocks(
   db: Database.Database,
+  usefulBlocks: string,
   prefix: readonly [string, string],
   id: string,
   blockBudget: number,
@@ -119,7 +135,7 @@ function* readMessageBlocks(
       THEN block END AS intact,
       type, trim(prose,?) AS prose, url, inline_image,
       json_extract(binary_block,'$.alt') AS alt, json_extract(binary_block,'$.path') AS path
-      FROM (${USEFUL_BLOCKS}) LIMIT -1 OFFSET 0)`)
+      FROM (${usefulBlocks}) LIMIT -1 OFFSET 0)`)
     .iterate(
       blockBudget,
       excerpt,

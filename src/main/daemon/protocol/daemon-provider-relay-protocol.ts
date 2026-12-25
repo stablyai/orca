@@ -230,7 +230,10 @@ export type ProviderRelaySpawnResult =
     }
   | { spawnError: { code: string; message: string } }
   /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
-  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+    }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,

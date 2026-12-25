@@ -296,3 +296,24 @@ describe('a teammate’s search of the work under their Home not made yet', () =
     ])
   })
 })
+
+it('keeps owner read marks and tabs out of a teammate search on the same cached tree', async () => {
+  const tree = buildBotChatTree({
+    chats: [chat('release', { unread: true, tab: true })],
+    placed: [],
+    workers: new Map()
+  })
+  const parts = { tree, placed: [], workerChats: [], rootOf: (id: string) => id }
+  const host = {
+    bots: () => [makeTestBot({ id: 'bot-1' })],
+    treeParts: async () => parts,
+    contentMatches: async () => [],
+    dispatchWorkers: async () => []
+  }
+  const params = { botId: 'bot-1', query: 'release' }
+  const mine = await searchBotChats(host, params)
+  const shared = await searchBotChats(host, params, { person: 'owner', teammateReads: true })
+  expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
+  expect(shared.chats[0]?.unread).toBe(false)
+  expect(shared.chats[0]?.tab).toBeUndefined()
+})

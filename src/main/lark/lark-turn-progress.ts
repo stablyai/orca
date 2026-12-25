@@ -12,6 +12,7 @@ import { LARK_STEP_TITLE_MAX_CHARS, clipCardChars } from './lark-progress-cards'
 
 export type LarkTurnActivityState = {
   currentActivity?: string
+  currentIsCommand?: boolean
   planSteps?: ConnectorTurnActivityStep[]
   lastPatchedKey?: string
   pendingPatch?: { messageId: string; key: string; count: number }
@@ -24,11 +25,12 @@ const MAX_TRACKED_PLAN_STEPS = 20
 /** Records the latest live activity line and bounded explicit plan snapshot on a running turn. */
 export function recordLarkTurnActivity(
   state: LarkTurnActivityState,
-  event: { text?: string; steps?: readonly ConnectorTurnActivityStep[] }
+  event: { text?: string; command?: true; steps?: readonly ConnectorTurnActivityStep[] }
 ): void {
   const text = event.text ? clipCardChars(event.text, LARK_STEP_TITLE_MAX_CHARS) : ''
   if (text) {
     state.currentActivity = text
+    state.currentIsCommand = event.command === true
   }
   state.planSteps = event.steps?.length
     ? event.steps.slice(0, MAX_TRACKED_PLAN_STEPS).map((step) => ({

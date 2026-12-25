@@ -54,6 +54,9 @@ export async function resolveMobileFileTabDoc(
       staged: request.diffSource === 'staged',
       ...(request.diffSource === 'staged' && request.oldPath ? { oldPath: request.oldPath } : {})
     })
+    if (!reply.ok && reply.error?.code === 'diff_too_large') {
+      throw new Error('file_too_large')
+    }
     const result = fileTabDiffRead.interpret(reply)
     if (result.kind !== 'text') {
       const dataUri = mobileDiffImageDataUri(result)
@@ -67,7 +70,10 @@ export async function resolveMobileFileTabDoc(
           return { status: 'ready', kind: 'media', media }
         }
       }
-      throw new Error('binary_file')
+      throw new Error(result.tooLarge ? 'file_too_large' : 'binary_file')
+    }
+    if (result.largeDiffRenderLimit?.limited) {
+      throw new Error('file_too_large')
     }
     const diff = buildMobileDiffLines(result.originalContent, result.modifiedContent, {
       ignoreTrimWhitespace: request.ignoreTrimWhitespace

@@ -1,5 +1,6 @@
 // Telegram outbound file delivery: drains queued words, streams via openAsBlob, and sends photos or documents.
-import { openAsBlob } from 'node:fs'
+import { constants, openAsBlob } from 'node:fs'
+import { access } from 'node:fs/promises'
 import type {
   OutboundFileItem,
   OutboundFileRefusalReason,
@@ -18,7 +19,27 @@ const PHOTO_FALLBACK = new Set<OutboundFileRefusalReason>([
   'too_large'
 ])
 
+type TelegramFileFailure = {
+  readonly failed: OutboundFileRefusalReason
+  readonly failedDetail?: string
+}
+
+class UnreadableFileError extends Error {}
+
+async function openFile(path: string, mime: string | undefined): Promise<Blob> {
+  try {
+    // Bun opens lazily, so a missing file would otherwise fail mid-upload as a network error.
+    await access(path, constants.R_OK)
+    return await openAsBlob(path, mime ? { type: mime } : undefined)
+  } catch (cause) {
+    throw new UnreadableFileError(`Can't read ${path}`, { cause })
+  }
+}
+
 function classify(err: unknown): OutboundFileRefusalReason {
+  if (err instanceof UnreadableFileError) {
+    return 'unreadable'
+  }
   if (isTelegramFileRefusedError(err)) {
     return 'chat_blocks_files'
   }
@@ -39,6 +60,13 @@ function classify(err: unknown): OutboundFileRefusalReason {
       ? 'too_large'
       : 'rejected'
     : 'unknown_outcome'
+}
+
+function fileFailure(err: unknown): TelegramFileFailure {
+  const failed = classify(err)
+  return err instanceof TelegramApiError
+    ? { failed, failedDetail: err.description.replace(/^Bad Request:\s*/i, '') }
+    : { failed }
 }
 
 export async function sendTelegramFiles(
@@ -62,12 +90,8 @@ export async function sendTelegramFiles(
       return { sent: index, failed: 'unreachable' }
     }
     const asPhoto = file.isImage && (!file.imageMimeType || PHOTO_MIMES.has(file.imageMimeType))
-    const sendAs = async (photo: boolean): Promise<OutboundFileRefusalReason | null> => {
+    const sendAs = async (photo: boolean): Promise<TelegramFileFailure | null> => {
       const mime = photo ? file.imageMimeType : undefined
-      const blob = await openAsBlob(file.path, mime ? { type: mime } : undefined).catch(() => null)
-      if (!blob) {
-        return 'rejected'
-      }
       const post = (id: number, data: Blob, reply?: number) => {
         const opts = {
           chatId: id,
@@ -81,6 +105,7 @@ export async function sendTelegramFiles(
           : client.sendDocument({ ...opts, document: data })
       }
       try {
+        const blob = await openFile(file.path, mime)
         const msg = await post(chatId, blob, replyToMessageId).catch(async (err: unknown) => {
           const moved = err instanceof TelegramApiError ? err.migrateToChatId : undefined
           if (moved === undefined || moved === chatId) {
@@ -88,22 +113,22 @@ export async function sendTelegramFiles(
           }
           chatId = moved
           replyToMessageId = undefined
-          return post(chatId, await openAsBlob(file.path, mime ? { type: mime } : undefined))
+          return post(chatId, await openFile(file.path, mime))
         })
         await deps.stateStore
           .addMessageToThread(target.telegramBotId, externalId, msg.message_id)
           .catch(() => undefined)
         return null
       } catch (err: unknown) {
-        return classify(err)
+        return fileFailure(err)
       }
     }
-    let reason = await sendAs(asPhoto)
-    if (asPhoto && reason && PHOTO_FALLBACK.has(reason)) {
-      reason = await sendAs(false)
+    let failure = await sendAs(asPhoto)
+    if (asPhoto && failure && PHOTO_FALLBACK.has(failure.failed)) {
+      failure = await sendAs(false)
     }
-    if (reason) {
-      return { sent: index, failed: reason }
+    if (failure) {
+      return { sent: index, ...failure }
     }
   }
   return { sent: files.length }

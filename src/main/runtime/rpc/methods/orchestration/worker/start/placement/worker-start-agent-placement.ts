@@ -22,6 +22,7 @@ import {
   structuredWorkerLaunchReceipt,
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
+import { appliedSavedArguments } from '../launch/worker-saved-arguments'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
 
@@ -231,12 +232,13 @@ async function launchWorkerAgent(
     throw error
   }
   const warning = joinWorkerStartWarnings(created?.warning, launched.warning)
+  const agentTerminal = created?.terminalCreation ?? terminalCreation
   return {
     mode: launched.receipt,
-    launch: launchedWorkerReceipt(args, structuredSession),
+    launch: launchedWorkerReceipt(args, structuredSession, agentTerminal),
     worktree: existing ?? requirePlacement(created?.worktree),
     terminalHandle: launched.outcome.handle,
-    terminalCreation: created?.terminalCreation ?? terminalCreation,
+    terminalCreation: agentTerminal,
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
     ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
@@ -246,9 +248,20 @@ async function launchWorkerAgent(
 
 function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
-  session: WorkerStructuredSession | null
+  session: WorkerStructuredSession | null,
+  terminal: RuntimeTerminalCreate | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  return session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
+  const receipt = session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
+  const savedArguments = appliedSavedArguments({
+    runtime: args.runtime,
+    agent: args.agent,
+    chat: session !== null,
+    requested: args.launch.preferences,
+    terminal
+  })
+  return savedArguments && receipt.effective
+    ? { ...receipt, effective: { ...receipt.effective, savedArguments } }
+    : receipt
 }
 
 /** A chat runs on its session's saved options, whatever the start requested. */

@@ -145,7 +145,8 @@ class UnmergedStageReader {
 
 class CachedDiffReader {
   private carry = ''
-  private header: { code: string; indexOid: string; gitlink: boolean } | null = null
+  private header: { code: string; indexMode: string; indexOid: string; gitlink: boolean } | null =
+    null
   private readonly listedStaged: Set<string>
   readonly staged: GitStatusEntry[] = []
 
@@ -178,11 +179,12 @@ class CachedDiffReader {
       this.header = {
         code: match.groups.code,
         indexOid: match.groups.newOid,
+        indexMode: match.groups.newMode,
         gitlink: match.groups.oldMode === GITLINK_MODE || match.groups.newMode === GITLINK_MODE
       }
       return false
     }
-    const { code, indexOid, gitlink } = this.header
+    const { code, indexMode, indexOid, gitlink } = this.header
     this.header = null
     if (this.listedStaged.has(field)) {
       return false
@@ -191,6 +193,7 @@ class CachedDiffReader {
       path: field,
       status: parseStatusChar(code),
       area: 'staged',
+      ...(indexMode !== '100644' ? { indexMode } : {}),
       indexOid,
       // Porcelain v2 gives a staged gitlink with a clean checkout `S...`.
       ...(gitlink ? { submodule: parseSubmoduleStatus('S...', code) } : {})

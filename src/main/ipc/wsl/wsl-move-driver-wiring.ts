@@ -88,14 +88,16 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
   registerWslMoveHandlers(
     () => app.getPath('userData'),
     (senderId) => mainWindowWebContents()?.id === senderId,
-    () => createWslMoveDriverDeps(store, runtime, 'user'),
+    () => createWslMoveDriverDeps(store, runtime, 'user', 'move'),
     () => store.getSettings()
   )
   registerWslMoveWorktreeRepairHandler(
     store,
     (senderId) => mainWindowWebContents()?.id === senderId
   )
-  registerWslMoveOrchestrator(store, () => createWslMoveDriverDeps(store, runtime, 'automatic'))
+  registerWslMoveOrchestrator(store, () =>
+    createWslMoveDriverDeps(store, runtime, 'automatic', 'move')
+  )
 }
 
 /** Each live bridge pane's shell folder, one process read per distro. */
@@ -120,7 +122,9 @@ async function readWslMovePaneShellCwds(
 export function createWslMoveDriverDeps(
   store: Store,
   runtime: OrcaRuntimeService,
-  hostConnect: WslMoveHostConnectMode
+  hostConnect: WslMoveHostConnectMode,
+  /** 'pause-only': no exit check follows, as in the drive-path conversion. */
+  use: 'move' | 'pause-only'
 ): WslMoveDriverDeps {
   const userDataPath = app.getPath('userData')
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
@@ -184,24 +188,28 @@ export function createWslMoveDriverDeps(
     sleptSessionPanes: (workspaceIds, reported) =>
       listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported),
     quiesce: {
-      sleepWorkspaces: async (workspaceIds) => {
+      sleepWorkspaces: async (workspaceIds, pausedIds) => {
         const window = mainWindow()
         if (!window) {
           throw new Error('renderer_unavailable')
         }
         // Main's pause barrier: keeps browser tabs and waits for the window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(window, runtime, workspaceIds)
-        const failedWorktreeIds = await wslMoveSleepFailures(outcomes, {
+        const slept = await wslMoveSleepFailures(outcomes, {
           store,
+          pausedIds,
+          stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
+          exitCheckFollows: use === 'move',
+          refreshTerminals: () => runtime.refreshWslMoveLiveTerminalsAfterSleep(),
           hasLiveTerminal: (worktreeId) => runtime.listWslMoveLiveTerminals([worktreeId]).length > 0
         })
-        if (failedWorktreeIds.length > 0) {
+        if (slept.failedWorktreeIds.length > 0) {
           console.warn(
             '[wsl-move] Sleep left workspaces awake:',
-            outcomes.filter((outcome) => failedWorktreeIds.includes(outcome.worktreeId))
+            outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        return { failedWorktreeIds }
+        return slept
       },
       livePtyIds: (workspaceIds) =>
         runtime.listWslMoveLiveTerminals(workspaceIds).map((terminal) => terminal.ptyId),

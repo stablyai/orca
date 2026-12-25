@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { closedBotGroupThreadsScope } from './closed-bot-group-threads-codec'
 import { defaultClosedBotGroupThreadsStore } from './closed-bot-group-threads-store'
+import { botFailureMessage } from './bot-failure-message'
+import { groupNewThread } from './bot-group-operations'
 
 export { clearClosedBotGroupThreads } from './closed-bot-group-threads-store'
 
@@ -82,4 +85,29 @@ export function useMobileBotGroupThreads(
     [setClosed]
   )
   return { threadId, closedThreads, openRoom, closeThread }
+}
+
+// Keeping try/finally outside the room lets React Compiler reuse the posts while typing.
+export function useStartBotGroupThread(
+  client: RpcClient,
+  groupId: string,
+  openRoom: (threadId: string) => void,
+  setError: (error: string) => void
+) {
+  const [startingThread, setStartingThread] = useState(false)
+  const startThread = async () => {
+    if (startingThread) {
+      return
+    }
+    setStartingThread(true)
+    try {
+      const result = groupNewThread.interpret(await groupNewThread.request(client, { groupId }))
+      openRoom(result.threadId)
+    } catch (error) {
+      setError(botFailureMessage(error) ?? String(error))
+    } finally {
+      setStartingThread(false)
+    }
+  }
+  return { startThread, startingThread }
 }

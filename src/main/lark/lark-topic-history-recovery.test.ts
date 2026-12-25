@@ -140,7 +140,9 @@ describe('Feishu/Lark group topic context edge cases (watermark, member paginati
     expect(hPaged.fake.turns[0]!.asker?.context).toEqual([
       { kind: 'no_access', userId: 'ou_page2_cara', name: 'Cara', text: 'Found on page two' }
     ])
-    expect(connectorAskerPrompt('lark', hPaged.fake.turns[0]!.asker!).text).toContain('from Cara')
+    expect(connectorAskerPrompt('lark', hPaged.fake.turns[0]!.asker!).text).toContain(
+      'from <@ou_page2_cara|Cara>'
+    )
   })
 
   it('falls back to distinct sender IDs instead of someone when chat member lookup fails', async () => {
@@ -190,8 +192,8 @@ describe('Feishu/Lark group topic context edge cases (watermark, member paginati
       { kind: 'no_access', userId: 'ou_guest_two', name: 'ou_guest_two', text: 'Second guest note' }
     ])
     const prompt = connectorAskerPrompt('lark', hFail.fake.turns[0]!.asker!).text
-    expect(prompt).toContain('from ou_guest_one')
-    expect(prompt).toContain('from ou_guest_two')
+    expect(prompt).toContain('from <@ou_guest_one>')
+    expect(prompt).toContain('from <@ou_guest_two>')
     expect(prompt).not.toContain('from someone,')
     expect(prompt).not.toContain('earlier in the thread, from someone')
   })

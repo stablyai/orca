@@ -169,6 +169,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
 
   async prepareClaudeAgentTeamsLeader(args: {
     paneKey: string
+    admit?: (ptyId: string) => Promise<void>
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
   }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
@@ -176,8 +177,28 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
     }
+    const livePtyId = () => {
+      const id =
+        this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.getLiveLeafForHandle(handle).leaf.ptyId
+      return id && this.getPtyLivenessVerdict(id)?.status !== 'exited' ? id : null
+    }
+    const ptyId = livePtyId()
+    if (!ptyId) {
+      throw new Error(TERMINAL_HANDLE_STALE_ERROR)
+    }
+    const incarnation = this.ptysById.get(ptyId)?.incarnationId
+    await args.admit?.(ptyId)
     return await this.prepareClaudeAgentTeamsLeaderForHandle({
       handle,
+      checkLeader: () => {
+        if (
+          this.getTerminalHandleForPaneKey(args.paneKey) !== handle ||
+          livePtyId() !== ptyId ||
+          this.ptysById.get(ptyId)?.incarnationId !== incarnation
+        ) {
+          throw new Error(TERMINAL_HANDLE_STALE_ERROR)
+        }
+      },
       baseEnv: args.baseEnv,
       prepareAuth: args.prepareAuth
     })
@@ -185,6 +206,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
 
   async prepareClaudeAgentTeamsLeaderForHandle(args: {
     handle: string
+    checkLeader?: () => void
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
   }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
@@ -196,6 +218,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
     const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
+    args.checkLeader?.()
     const launch = this.claudeAgentTeams.createLaunchEnv({
       leaderHandle: args.handle,
       baseEnv,

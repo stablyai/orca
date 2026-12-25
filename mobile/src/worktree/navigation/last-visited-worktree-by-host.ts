@@ -98,6 +98,12 @@ export function withLastVisitedWorktree(
   return value
 }
 
+/** The computer whose workspace was opened last, if any. */
+export async function lastVisitedHostId(): Promise<string | null> {
+  const raw = await readMirroredKeyOrStore(LAST_VISITED_WORKTREE_STORAGE_KEY).catch(() => null)
+  return readLastVisitedWorktreeRecord(raw)?.hostId ?? null
+}
+
 type Listener = (hostId: string, visited: LastVisitedWorktreeOnHost) => void
 const listeners = new Set<Listener>()
 

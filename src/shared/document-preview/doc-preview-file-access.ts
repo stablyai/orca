@@ -22,6 +22,8 @@ export type DocPreviewFileTarget = {
   implicitRootPath: string | null
   authorizedRootPaths: string[]
   targetPath: string
+  /** Local host policy for a materialized TaskFolder. Never supplied by the RPC caller. */
+  allowLinkedDocument?: (canonicalEntry: string, canonicalTarget: string) => Promise<boolean>
 }
 
 export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
@@ -112,10 +114,10 @@ export async function openAuthorizedDocPreviewTarget(
     (root) =>
       isPathInsideOrEqual(canonicalBoundary, root) && isPathInsideOrEqual(root, canonicalTarget)
   )
-  if (
-    !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
-    (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
-  ) {
+  const authorized = isPathInsideOrEqual(canonicalBoundary, canonicalTarget)
+    ? entryAuthorized || implicitRootAuthorized || explicitRootAuthorized
+    : await request.allowLinkedDocument?.(canonicalEntry, canonicalTarget).catch(() => false)
+  if (!authorized) {
     throw authorizationError()
   }
 

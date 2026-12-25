@@ -98,9 +98,12 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     )
   const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
-  /** Orca quits and starts again over the same orchestration database and chat records. */
-  const restart = async (): Promise<void> => {
-    await current.quitRestartHostProcess()
+  /** Orca quits and starts again over the same orchestration database and chat records.
+   *  `whileClosed` edits the saved chat between the two, when no host holds its position. */
+  const restart = async (whileClosed?: () => Promise<void>): Promise<void> => {
+    await current.host.flushAllStreamedEvents()
+    await whileClosed?.()
+    current.crashRestartHostProcess()
     setStructuredAgentSessionHost(current.host)
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
@@ -684,16 +687,17 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   expect(await inputsFor(current, checkpointA.chat.operationId)).toBe(0)
 
   // Simulate rewind updating context_boundary (> 1 changes the conversation's public epoch).
-  await withTestAgentSessionDatabase(current.root, (sql) => {
-    expect(
-      sql
-        .prepare(
-          'UPDATE journal_chat_state SET context_boundary = MAX(2, last_sequence + 2) WHERE session_id = ?'
-        )
-        .run(CHAT).changes
-    ).toBeGreaterThan(0)
-  })
-  await restart()
+  await restart(() =>
+    withTestAgentSessionDatabase(current.root, (sql) => {
+      expect(
+        sql
+          .prepare(
+            'UPDATE journal_chat_state SET context_boundary = MAX(2, last_sequence + 2) WHERE session_id = ?'
+          )
+          .run(CHAT).changes
+      ).toBeGreaterThan(0)
+    })
+  )
 
   const refusedRetry = resultOf<AgentSendResult>(
     await send(REQUEST_A, 'never enter rewound chat', { replayOnly: true })
@@ -720,16 +724,17 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   const checkpointB: AgentSendReceipt = JSON.parse(pendingB?.receipt ?? 'null')
   expect(await inputsFor(current, checkpointB.chat.operationId)).toBe(1)
 
-  await withTestAgentSessionDatabase(current.root, (sql) => {
-    expect(
-      sql
-        .prepare(
-          'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
-        )
-        .run(CHAT).changes
-    ).toBeGreaterThan(0)
-  })
-  await restart()
+  await restart(() =>
+    withTestAgentSessionDatabase(current.root, (sql) => {
+      expect(
+        sql
+          .prepare(
+            'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
+          )
+          .run(CHAT).changes
+      ).toBeGreaterThan(0)
+    })
+  )
 
   const replayed = resultOf<AgentSendResult>(
     await send(REQUEST_B, 'already admitted before rewind', { replayOnly: true })

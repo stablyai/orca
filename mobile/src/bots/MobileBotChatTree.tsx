@@ -1,11 +1,10 @@
 // Activity's Chats on the phone: the desktop's tree, each chat with its workers one level down.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -37,7 +36,7 @@ import {
 } from '../../../src/shared/bots/use-bot-chat-search'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
-import { MobileBotRowAge } from './items/MobileBotItemRow'
+import { MobileBotChatAge } from './items/MobileBotItemRow'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
@@ -72,6 +71,7 @@ function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): stri
     return chatFoldSummary(t, counts)
   }
   const preview =
+    // Its computer already sends this as plain text.
     chat.preview ??
     (chat.origin === 'home'
       ? t('bots.chats.sayHi', 'Say hi to {{name}}', { name: bot.name })
@@ -95,7 +95,7 @@ function StepLink({ label, onPress }: { label: string; onPress: () => void }) {
   )
 }
 
-function ChatGroup({
+const ChatGroup = memo(function ChatGroup({
   bot,
   hostKey,
   chat,
@@ -120,7 +120,6 @@ function ChatGroup({
   const hasWorkers = chat.runningTotal + chat.finishedTotal > 0
   const open = botChatIsOpen(chat, fold, matches !== null)
   const slice = botChatTreeSlice(chat, shown, matches)
-  const now = useNow(60_000, chat.lastActiveAt > 0)
   const title =
     chat.origin === 'home'
       ? t('bots.chats.home', 'Home Chat')
@@ -161,14 +160,14 @@ function ChatGroup({
             wrapTitle
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
-            leading={<ChatBadgedIcon chat={chat} />}
+            leading={<ChatBadgedIcon origin={chat.origin} live={chat.live} />}
             emphasis="content"
             strong={chat.unread}
             accessory={
               <>
                 {note?.aside}
                 {!note && chat.lastActiveAt > 0 ? (
-                  <MobileBotRowAge at={chat.lastActiveAt} now={now} />
+                  <MobileBotChatAge at={chat.lastActiveAt} />
                 ) : null}
                 {chat.unseen ? (
                   <Text style={styles.newTag}>{t('bots.chats.newTag', 'New')}</Text>
@@ -240,7 +239,7 @@ function ChatGroup({
       ) : null}
     </>
   )
-}
+})
 
 /** A chat opens as the desktop's do; a terminal run has no chat, so its terminal opens, as a worker's does. */
 function openChat(chat: BotChatTreeChat, actions: BotChatTreeActions) {

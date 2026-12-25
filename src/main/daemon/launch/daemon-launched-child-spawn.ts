@@ -13,8 +13,7 @@ import {
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   desktopAppResourcesPathEnv,
-  ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
-  resolveDesktopBunAotRuntimePath
+  ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import {
   buildOrcaInternalChildArgs,
@@ -35,7 +34,8 @@ import {
 import { daemonLogArgs } from './daemon-launch-paths'
 import {
   isWindowsBundledInstallTreeAotPath,
-  resolveAotDaemonExecutablePath
+  resolveAotDaemonExecutablePath,
+  resolveDaemonBunAotRuntimePath
 } from './daemon-aot-runtime-relocation'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
@@ -128,9 +128,10 @@ export function buildDaemonScriptArgs(
 }
 
 export async function resolveAotDaemonRustPtyHostBin(
+  forkEntryPath: string,
   relocatedExecPath?: string
 ): Promise<string | undefined> {
-  if (!resolveDesktopBunAotRuntimePath()) {
+  if (!resolveDaemonBunAotRuntimePath(forkEntryPath)) {
     return undefined
   }
   if (relocatedExecPath && process.platform === 'win32') {
@@ -153,6 +154,7 @@ export async function resolveAotDaemonRustPtyHostBin(
 function resolveEffectiveDesktopAotDaemonRuntime(
   options: Pick<
     DaemonChildSpawnOptions,
+    | 'forkEntryPath'
     | 'relocatedExecPath'
     | 'relocatedAotRuntimePath'
     | 'appImage'
@@ -168,7 +170,7 @@ function resolveEffectiveDesktopAotDaemonRuntime(
   ) {
     return null
   }
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  const desktopAotRuntime = resolveDaemonBunAotRuntimePath(options.forkEntryPath)
   if (!desktopAotRuntime) {
     return null
   }

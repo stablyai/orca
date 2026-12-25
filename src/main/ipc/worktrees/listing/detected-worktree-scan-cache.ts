@@ -166,7 +166,8 @@ export function readDesktopWorktreeCatalog(
   repo: Repo,
   runtimeKey: string,
   gitOptions: { wslDistro?: string },
-  claimsHygiene: boolean
+  claimsHygiene: boolean,
+  verifyNow = false
 ): Promise<WorktreeCatalogRead> {
   const known = peekWorktreeCatalog(repo, runtimeKey)
   // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
@@ -185,6 +186,7 @@ export function readDesktopWorktreeCatalog(
     {
       kind: 'desktop',
       maxAgeMs,
+      verifyNow,
       ...(verifier ? { verifier } : {}),
       ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
     },
@@ -194,7 +196,7 @@ export function readDesktopWorktreeCatalog(
           repo.path,
           gitOptions,
           { family: 'catalog', reason: 'desktop-catalog', cache: 'refresh' },
-          () => listRepoWorktreesForDetectedScan(repo, gitOptions)
+          () => listRepoWorktreesForDetectedScan(repo, gitOptions, verifyNow)
         )
         return worktrees.length > 0 ? { kind: 'rows', worktrees } : { kind: 'true-empty' }
       },

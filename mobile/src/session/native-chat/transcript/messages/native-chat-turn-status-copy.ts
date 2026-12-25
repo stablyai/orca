@@ -33,8 +33,17 @@ export function formatMobileNativeChatTurnStatusLabel(
   t: Translate
 ): string {
   const { key } = describeNativeChatTurnStatus(input)
-  const duration = formatMobileNativeChatDuration(input.workedSeconds ?? input.elapsedSeconds, t)
-  return nativeChatTurnStatusCopy(t, duration)[key]
+  const value0 = formatMobileNativeChatDuration(input.workedSeconds ?? input.elapsedSeconds, t)
+  switch (key) {
+    case 'workingFor':
+      return t('chat.turnStatus.workingFor', 'Working for {{value0}}', { value0 })
+    case 'workedFor':
+      return t('chat.turnStatus.workedFor', 'Worked for {{value0}}', { value0 })
+    case 'interruptedAfter':
+      return t('chat.turnStatus.interruptedAfter', 'Interrupted after {{value0}}', { value0 })
+    case 'failedAfter':
+      return t('chat.turnStatus.failedAfter', 'Failed after {{value0}}', { value0 })
+  }
 }
 
 function formatMobileRetryStatusLabel(
@@ -171,19 +180,13 @@ export function formatMobileNativeChatActiveTurnLabel(
   return label.source === 'activity' ? label.text : nativeChatTurnStatusCopy(t)[label.key]
 }
 
-export function nativeChatTurnStatusCopy(t: Translate, value0?: string) {
+export function nativeChatTurnStatusCopy(t: Translate) {
   return {
     thinking: t('chat.turnStatus.thinking', 'Thinking'),
     working: t('chat.turnStatus.working', 'Working…'),
     stopping: t('chat.turnStatus.stopping', 'Stopping…'),
     queueAfterStop: t('chat.turnStatus.queueAfterStop', 'Queue a message to run after the stop'),
     sendAfterStop: t('chat.turnStatus.sendAfterStop', 'Send a message to run after the stop'),
-    workingFor: t('chat.turnStatus.workingFor', 'Working for {{value0}}', { value0 }),
-    workedFor: t('chat.turnStatus.workedFor', 'Worked for {{value0}}', { value0 }),
-    interruptedAfter: t('chat.turnStatus.interruptedAfter', 'Interrupted after {{value0}}', {
-      value0
-    }),
-    failedAfter: t('chat.turnStatus.failedAfter', 'Failed after {{value0}}', { value0 }),
     toggleDetails: t('chat.turnStatus.toggleDetails', 'Toggle turn details'),
     responding: t('chat.turnStatus.responding', 'Agent is responding')
   }

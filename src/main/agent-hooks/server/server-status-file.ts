@@ -1,3 +1,4 @@
+import { currentSystemBootId } from '../../system/system-boot'
 import { isValidPaneKey } from './server-status-identity'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import { LAST_STATUS_FILE_VERSION } from './server-constants'
@@ -85,7 +86,15 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
       const launchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(paneKey)
       const { claudeTaskWakeupPending: _pendingWakeup, ...persistedStatus } =
         persistedPayload.payload
+      const turnBootId = enrichedPayload.restoredUnconfirmed
+        ? this.restoredTurnBoot(enrichedPayload)
+        : enrichedPayload.payload.state !== 'done' &&
+            enrichedPayload.providerSession &&
+            !enrichedPayload.isReplay
+          ? currentSystemBootId()
+          : null
       entries[paneKey] = {
+        ...(turnBootId ? { turnBootId } : {}),
         ...persistedPayload,
         agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
         payload: persistedStatus,

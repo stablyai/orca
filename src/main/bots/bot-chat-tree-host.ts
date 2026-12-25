@@ -1,6 +1,5 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import type { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import {
@@ -10,6 +9,7 @@ import {
   type BotChatHostTree,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../shared/bots/bot-worker-title'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -24,6 +24,7 @@ import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-cha
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { overlayBotChats } from './bot-chat-tree-overlay'
+import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
 import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import {
@@ -52,8 +53,7 @@ export type BotChatTreeHost = BotActivityHost & {
   db: () => OrchestrationDb
   dispatchWorkers: (dispatchIds: readonly string[]) => Promise<OrchestrationSessionWorker[]>
   backgroundRuns: BotBackgroundRuns
-  /** The desktop window's Agents-list verdicts by pane, read state included; none on a host without a window. */
-  agentListVerdicts?: () => Readonly<Record<string, AgentListVerdict>> | undefined
+  unreadForTree?: () => BotChatUnread
   /** Keeps each bot's base between reads; without it, every read scans every record on the host. */
   index?: Pick<BotChatTreeIndex, 'base'>
   /** Keeps settled workers between reads; without it, every read re-reads every shown worker. */
@@ -162,18 +162,15 @@ export async function readBotChatTreeParts(
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
-    params.chatId !== undefined
-      ? new Set<string>()
-      : await (host.handedWorktreeIds?.(bot) ?? Promise.resolve(new Set<string>())).catch(
-          () => new Set<string>()
-        )
+    (params.chatId === undefined && (await host.handedWorktreeIds?.(bot).catch(() => null))) ||
+    new Set<string>()
   const statusRows = host.statusRows()
   const rowByPaneKey = botStatusRowsByPaneKey(host, statusRows, handedWorkspaces)
   // A thread the bot started on its own is new until first opened anywhere (opening marks its link);
   // the same rule as the bot row's count, so the count and what its click opens agree.
   const chats = overlayBotChats(orderedBaseChats(build.chats.values()), inputs, {
     rowByPaneKey,
-    readVerdicts: host.agentListVerdicts?.(),
+    isUnread: host.unreadForTree?.(),
     tabTitles: new Map(
       tabs.flatMap((tab) => (tab.title ? [[rootOf(tab.sessionId), tab.title] as const] : []))
     ),
@@ -194,7 +191,7 @@ export async function readBotChatTreeParts(
   const placed = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
-  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, rootOf)
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, build)
   const page =
     params.chatId !== undefined
       ? {
@@ -276,7 +273,10 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
-    tree,
+    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
+    tree: page
+      ? tree
+      : { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
     placed,
     workerChats,
     rootOf,
@@ -313,7 +313,7 @@ export function runtimeBotChatTreeHost(
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
     backgroundRuns: runtime.lookAround,
-    agentListVerdicts: () => runtime.readAgentListPublication()?.verdicts,
+    unreadForTree: () => botChatUnreadForTree(runtime),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),

@@ -8,9 +8,12 @@ import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import {
   inflightCommentsRequests,
   nextProviderRequestId,
-  ownsInflightRequest
+  ownsInflightRequest,
+  pendingPRCommentReactions,
+  type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
+import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
@@ -59,6 +62,7 @@ export const createCommentFetchActions = (
     const requestStartedAt = Date.now()
     // Carry the replaced read's local posts: its reply will no longer publish them.
     const postedComments: PRComment[] = [...(inflightRequest?.postedComments ?? [])]
+    const savedReactions: PRCommentReactionChange[] = [...(inflightRequest?.savedReactions ?? [])]
     let reply: Promise<PRComment[]> | undefined
     const request = (async () => {
       try {
@@ -116,6 +120,15 @@ export const createCommentFetchActions = (
             comments = mergePRCommentIntoList(comments, currentById.get(posted.id) ?? posted)
           }
         }
+        const pendingReactions = [...pendingPRCommentReactions].filter(
+          (reaction) => reaction.cacheKey === cacheKey
+        )
+        for (const { reactionSubjectId, content, reacted } of [
+          ...savedReactions,
+          ...pendingReactions
+        ]) {
+          comments = setReactionOnSubject(comments, reactionSubjectId, content, reacted)
+        }
         set((s) => ({
           commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
             data: comments,
@@ -138,7 +151,13 @@ export const createCommentFetchActions = (
       }
     })()
 
-    inflightCommentsRequests.set(cacheKey, { promise: request, reply, requestId, postedComments })
+    inflightCommentsRequests.set(cacheKey, {
+      promise: request,
+      reply,
+      requestId,
+      postedComments,
+      savedReactions
+    })
     return request
   }
   return {

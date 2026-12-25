@@ -128,6 +128,7 @@ export function WorkspaceCleanupSettingsPane({
 
   const showManual = matchesSettingsSearch(query, [search.review])
   const showRuleRows = matchesSettingsSearch(query, [
+    ...(supportsBotWorkspaces ? [search.botWorkspaces] : []),
     search.merged,
     search.unchanged,
     search.inactive,
@@ -140,7 +141,7 @@ export function WorkspaceCleanupSettingsPane({
   const ruleRows = (
     <WorkspaceCleanupRuleRows
       rules={currentRules}
-      botRule={botRuleOnly ? 'only' : 'hidden'}
+      botRule={botRuleOnly ? 'only' : supportsBotWorkspaces ? 'included' : 'hidden'}
       matches={matches}
       previewRule={rulePreviews}
       flushAdvanced

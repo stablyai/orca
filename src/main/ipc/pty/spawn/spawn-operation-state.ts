@@ -11,6 +11,7 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 export type PtySpawnOperationState = Pick<
   RuntimePtySpawnState,
   | 'spawnOptions'
+  | 'applyTeamRules'
   | 'cwd'
   | 'provider'
   | 'result'
@@ -41,6 +42,7 @@ export type PtySpawnOperationState = Pick<
     PtyRuntimeControllerDeps,
     | 'runtime'
     | 'store'
+    | 'getSettings'
     | 'adoptStablePane'
     | 'trustedTerminalHandleEnv'
     | 'getLocalPtyStartupPromise'

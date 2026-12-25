@@ -253,6 +253,8 @@ export function isExecKilledError(error: unknown): boolean {
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
 // Why: Git's closing push summary; it names the remote, not the cause.
+export const PUSH_TRACKING_FAILURE_PREFIX = 'Pushed successfully, but could not set upstream.'
+
 export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =

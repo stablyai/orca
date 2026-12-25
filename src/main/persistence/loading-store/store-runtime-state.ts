@@ -184,6 +184,9 @@ export class StoreRuntimeState {
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
   runDurableMutation!: RunDurableMutationFn
+  readonly settingsAppliedListeners = new Set<
+    (previous: GlobalSettings, next: GlobalSettings) => void
+  >()
   settingsChangeListeners = new Set<
     (
       updates: Partial<GlobalSettings>,

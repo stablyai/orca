@@ -1,6 +1,5 @@
 import type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
-import { readAgentEffortLevel } from '../../agent-launch/choices/agent-effort-level'
-import { readClaudePermissionMode } from './resume/provider-session-live-settings'
+import { normalizeProviderSessionLiveSettings } from './resume/provider-session-live-settings'
 import type { AgentHookSource } from '../../agent-hook-listener/transport/agent-hook-relay'
 import type {
   AgentStatusCacheIdentity,
@@ -50,6 +49,8 @@ export type AgentProviderSessionMetadata = {
   transcriptPath?: string
   /** Folder the agent ran in; resume runs there, not the pane's start folder (#16960). */
   cwd?: string
+  /** Antigravity's live concrete model id (e.g. `gemini-helium-low`); `agy --conversation` does not restore it. */
+  model?: string
   /** Claude's live effort level; resume replays it because Claude restores only its saved per-model default. */
   effort?: string
   /** Claude's live permission mode; a resume with no recorded recipe takes its permission from it. */
@@ -185,15 +186,12 @@ export function normalizeAgentProviderSession(raw: unknown): AgentProviderSessio
   // Persisted/relay paths cross trust boundaries too; reject controls as for hook paths.
   const transcriptPath = readPathFromKeys(record, ['transcriptPath'])
   const cwd = readPathFromKeys(record, ['cwd'])
-  const effort = readAgentEffortLevel(record.effort)
-  const permissionMode = readClaudePermissionMode(record.permissionMode)
   return {
     key: record.key,
     id,
     ...(transcriptPath ? { transcriptPath } : {}),
     ...(cwd ? { cwd } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...normalizeProviderSessionLiveSettings(record)
   }
 }
 

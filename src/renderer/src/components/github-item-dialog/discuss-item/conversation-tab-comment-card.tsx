@@ -3,6 +3,7 @@ import { ExternalLink, MessageSquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { cn } from '@/lib/class-names'
 import {
   PR_COMMENT_OPEN_AUTHOR_CLASS,
@@ -152,6 +153,7 @@ export function renderCommentCard(
           bodyImageUrls={comment.bodyImageUrls}
           variant="document"
           githubRepo={ctx.markdownGitHubRepo}
+          extension={gitHubEmojiMarkdown}
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />

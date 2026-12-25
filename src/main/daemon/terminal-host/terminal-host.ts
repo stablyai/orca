@@ -171,7 +171,10 @@ export class TerminalHost {
     }
   }
 
-  write(sessionId: string, data: string): void {
+  write(sessionId: string, data: string, claimFocus?: boolean): void | Promise<void> {
+    if (claimFocus && !data) {
+      return getAliveTerminalHostSession(this.sessions, sessionId).prepareInput()
+    }
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 

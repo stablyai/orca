@@ -2,7 +2,6 @@
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
-  chatIsGoing,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
@@ -211,14 +210,6 @@ export function botChatListView(
     moreMatches: searching ? (search?.more ?? 0) : 0,
     noneFromPick: picked && !searching && chats.length === 0
   }
-}
-
-/** The Chats tab's one list: chats with something going (replying, waiting on the owner, or a worker
- *  running) first, then the rest; newest first in each. */
-export function orderChatsTab(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return [...chats].sort(
-    (a, b) => Number(chatIsGoing(b)) - Number(chatIsGoing(a)) || b.lastActiveAt - a.lastActiveAt
-  )
 }
 
 /** An unfolded chat's workers in the Chats tab before Show more. */

@@ -1,3 +1,5 @@
+import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
@@ -20,10 +22,9 @@ import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/env
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
-type StructuredLaunchInput = {
-  launchEnv: NodeJS.ProcessEnv
-  pollWindowsSandboxMarker?: boolean
-}
+type StructuredLaunchInput = Parameters<
+  NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
+>[0]
 
 type OrcadAccountServices = {
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
@@ -32,7 +33,9 @@ type OrcadAccountServices = {
   prepareCodexSessionResume: PrepareCodexSessionResume
   runtimeDeps: {
     prepareCodexStructuredLaunch: (input: StructuredLaunchInput) => Promise<string | null>
-    resolveCodexStructuredLaunchHome: (input: StructuredLaunchInput) => string | null
+    resolveCodexStructuredLaunchHome: (
+      input: StructuredLaunchInput
+    ) => string | null | Promise<string | null>
     prepareCodexCatalogProbeHome: (homePath: string) => void | Promise<void>
     prepareAiVaultSessionResume: (
       args: AiVaultPrepareSessionResumeArgs
@@ -59,7 +62,7 @@ export function createOrcadAccountServices(args: {
   /** Client-provided account homes override host selection, as for PTYs. */
   clientCodexHomes: {
     selectLaunchHome: GetSelectedCodexHomePath
-    readLaunchHome: (launchEnv?: NodeJS.ProcessEnv) => string | null
+    readLaunchHome: (launchEnv?: NodeJS.ProcessEnv) => string | null | Promise<string | null>
   }
   isWslHost?: () => boolean
 }): OrcadAccountServices | null {
@@ -97,20 +100,39 @@ export function createOrcadAccountServices(args: {
     prepareClaudeAuth,
     // Client-owned sessions live outside the host’s trusted home list.
     prepareCodexSessionResume: async (resumeArgs) =>
-      clientCodexHomes.readLaunchHome(resumeArgs.launchEnv)
+      (await clientCodexHomes.readLaunchHome(resumeArgs.launchEnv))
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(
-          undefined,
-          launchEnv,
-          pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
-        ),
-      resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
-        clientCodexHomes.readLaunchHome(launchEnv) ??
-        codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),
+      prepareCodexStructuredLaunch: async ({ launchEnv, targetAccount, ...context }) => {
+        if (targetAccount) {
+          if (await clientCodexHomes.readLaunchHome(launchEnv)) {
+            throw launchAccountFencedError()
+          }
+          return prepareCodexHome(undefined, launchEnv, context, targetAccount)
+        }
+        const { assertHome, reusePreparedLaunch } = context
+        return (
+          (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
+            assertHome,
+            reusePreparedLaunch
+          })) ?? prepareCodexHome(undefined, launchEnv, context)
+        )
+      },
+      resolveCodexStructuredLaunchHome: ({ launchEnv }) => {
+        const clientHome = clientCodexHomes.readLaunchHome(launchEnv)
+        if (clientHome instanceof Promise) {
+          return clientHome.then(
+            (resolved) =>
+              resolved ??
+              codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
+          )
+        }
+        return (
+          clientHome ??
+          codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
+        )
+      },
       prepareCodexCatalogProbeHome: (homePath) =>
         codexRuntimeHome.prepareHostCodexHomeForReadOnlyAppServer(
           homePath,

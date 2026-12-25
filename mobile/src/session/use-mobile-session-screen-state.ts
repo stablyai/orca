@@ -66,7 +66,10 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [creating, setCreating] = useState(false)
   // Use a synchronous create id lock to block same-tick double taps and prevent old launches from releasing newer locks.
   const creatingTerminalRef = useRef<string | null>(null)
-  const [creatingBrowser, setCreatingBrowser] = useState(false)
+  const [creatingBrowser, setCreatingBrowser] = useState<{
+    pageId: string
+    isLink: boolean
+  } | null>(null)
   const [creatingMarkdown, setCreatingMarkdown] = useState(false)
   const [createError, setCreateError] = useState('')
   const [createWarningState, setCreateWarningState] = useState(() =>
@@ -156,7 +159,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     creating,
     setCreating,
     creatingTerminalRef,
-    creatingBrowser,
+    creatingBrowser: creatingBrowser !== null,
+    openingLinkPageId: creatingBrowser?.isLink ? creatingBrowser.pageId : null,
     setCreatingBrowser,
     creatingMarkdown,
     setCreatingMarkdown,

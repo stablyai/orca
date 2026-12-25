@@ -143,9 +143,9 @@ export type BotWorkerStampedInput = {
 /** Limit each bot to its candidate stamps. Matching still checks the host and release state. */
 export function createBotWorkerStampsLookup(
   rows: readonly Worktree[],
-  ownerCount: number
+  ownerCount?: number
 ): (owner: BotOwnerMatchTarget) => BotWorkerStampedInput {
-  if (ownerCount <= 1 || rows.length === 0) {
+  if ((ownerCount !== undefined && ownerCount <= 1) || rows.length === 0) {
     return (owner) => ({ owner, rows })
   }
   let byInstallation: Map<string | undefined, Worktree[]> | undefined

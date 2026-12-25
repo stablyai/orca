@@ -9,7 +9,10 @@ const CODEX_SNAPSHOT_VERSION = 1
 
 type AccumulatorSnapshot = Omit<
   SessionAccumulator,
-  'messages' | 'antigravityOpeningPrompt' | 'copilotCumulativeShutdownTokens'
+  | 'messages'
+  | 'antigravityOpeningPrompt'
+  | 'antigravitySubagent'
+  | 'copilotCumulativeShutdownTokens'
 >
 
 const NULLABLE_STRING_FIELDS = [
@@ -61,6 +64,7 @@ export function codexParseStateSnapshot(state: CodexSessionParseState): unknown 
     },
     previousTotals: state.previousTotals,
     sawSessionMeta: state.sawSessionMeta,
+    inInitialContext: state.inInitialContext,
     historyMode: state.historyMode,
     titleSource: state.titleSource
   }
@@ -76,21 +80,36 @@ export function readCodexParseStateSnapshot(
     return null
   }
   const accumulator = readAccumulator(value.accumulator, filePath)
-  const { previousTotals, sawSessionMeta, historyMode, titleSource } = value
+  const { previousTotals, sawSessionMeta, historyMode, titleSource, inInitialContext } = value
   if (
     !accumulator ||
     !isUsage(previousTotals) ||
     typeof sawSessionMeta !== 'boolean' ||
+    (inInitialContext !== undefined && typeof inInitialContext !== 'boolean') ||
     !isNullableString(historyMode) ||
     (titleSource !== null && titleSource !== 'meta' && titleSource !== 'user')
   ) {
     return null
+  }
+  if (inInitialContext === undefined && sawSessionMeta && historyMode !== 'paginated') {
+    // An old checkpoint can outlive its repaired row or end before the first turn.
+    const marker = '<environment_context>'
+    const hasRequest = titleSource === 'user' || accumulator.lastUserPrompt !== null
+    if (
+      !hasRequest ||
+      accumulator.title?.startsWith(marker) ||
+      accumulator.firstUserPrompt?.startsWith(marker) ||
+      accumulator.previewMessages.some((m) => m.role === 'user' && m.text.startsWith(marker))
+    ) {
+      return null
+    }
   }
   return {
     accumulator: { ...accumulator, messages },
     previousTotals,
     nonUserOrigin: null,
     sawSessionMeta,
+    inInitialContext: inInitialContext ?? false,
     historyMode,
     titleSource
   }

@@ -146,6 +146,7 @@
     "../src/main/runtime/window-ownership/window-view-save-fence.ts",
     "../src/main/runtime/window-ownership/window-view-session-read-projection.ts",
     "../src/main/runtime/window-ownership/window-view-session-scoped-read.ts",
+    "../src/main/runtime/window-ownership/window-view-shared-split.ts",
     "../src/main/runtime/window-ownership/window-view-split-fence.ts",
     "../src/main/runtime/window-ownership/window-view-unhydrated-preserve.ts",
     "../src/main/persistence/runtime-authored-workspace-session-fields.ts",

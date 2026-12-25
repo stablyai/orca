@@ -1,5 +1,6 @@
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import {
   forgetLocalWatchRoot,
   noteLocalWatchRootHeld,
@@ -7,6 +8,36 @@ import {
 } from '../reload-from-disk/editor-watch-pause-store'
 
 export type WatchRootArgs = { worktreePath: string; connectionId: string | undefined }
+
+export function watchTargetRootKey(
+  worktreePath: string,
+  runtimeEnvironmentId: string | null,
+  connectionId: string | undefined
+): string {
+  // Why: a local and an SSH root can share a path; runtime streams are already per host.
+  const hostScope = runtimeEnvironmentId !== null ? '' : (connectionId ?? '')
+  return `${runtimeEnvironmentId ?? ''}::${hostScope}::${normalizeRuntimePathForComparison(worktreePath)}`
+}
+
+export function indexWatchTargetsByRoot(
+  targets: readonly EditorExternalWatchTarget[]
+): Map<string, EditorExternalWatchTarget[]> {
+  const byRoot = new Map<string, EditorExternalWatchTarget[]>()
+  for (const target of targets) {
+    const key = watchTargetRootKey(
+      target.worktreePath,
+      target.runtimeEnvironmentId,
+      target.connectionId
+    )
+    const list = byRoot.get(key)
+    if (list) {
+      list.push(target)
+    } else {
+      byRoot.set(key, [target])
+    }
+  }
+  return byRoot
+}
 
 export function localWatchRoot(path: string): WatchRootArgs {
   return { worktreePath: path, connectionId: undefined }
@@ -167,6 +198,26 @@ function forgetHeldLocalRoot(held: HeldWatchRoot): void {
   held.requestGeneration += 1
   if (held.args.connectionId === undefined) {
     forgetLocalWatchRoot(held.args.worktreePath)
+  }
+}
+
+/** Re-requests every held local root after a backend restart; notifies once each still-held root settles. */
+export function reacquireLocalWatchRoots(
+  roots: HeldWatchRoots,
+  onError: (worktreePath: string, error: unknown) => void,
+  onSettled: (worktreePath: string, status: WatchRootStatus) => void
+): void {
+  for (const held of roots.values()) {
+    if (held.args.connectionId !== undefined) {
+      continue
+    }
+    requestWatch(held, (error) => onError(held.args.worktreePath, error))
+    const generation = held.requestGeneration
+    void held.installed.then(() => {
+      if (held.requestGeneration === generation) {
+        onSettled(held.args.worktreePath, held.status)
+      }
+    })
   }
 }
 

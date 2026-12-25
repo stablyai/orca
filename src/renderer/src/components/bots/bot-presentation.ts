@@ -72,7 +72,7 @@ export function botErrorText(error: unknown): string {
   return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
-// A sentence for people: capital first, end punctuation, and no snake_case code inside.
+// A sentence for people: capital first, end punctuation, and no snake_case code before any path.
 const HOST_SENTENCE = /^[A-Z][^\n]*\s[^\n]*[.!?]$/
 const CODE_TOKEN = /\b[a-z0-9]+_[a-z0-9_]+\b/
 
@@ -85,7 +85,9 @@ function hostSentenceOf(error: unknown): string | null {
   const text = error.message.trim()
   // A paired server's words call itself "this computer", which here would mean the Mac.
   const remote = error.target?.kind === 'environment' && /this computer/i.test(text)
-  return HOST_SENTENCE.test(text) && !CODE_TOKEN.test(text) && !remote ? text : null
+  // Folder names may hold underscores.
+  const beforePath = text.split(/[\\/]/, 1)[0]
+  return HOST_SENTENCE.test(text) && !CODE_TOKEN.test(beforePath) && !remote ? text : null
 }
 
 /** A create's refusal; an older host that checks the earlier purpose limit says so. */

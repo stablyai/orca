@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { type DerivedQueuePause, visibleResumableQueuePause } from './queued-message-pause'
+import type { DerivedQueuePause } from './queued-message-pause'
+import { visibleResumableQueuePause } from './queued-message-pause-visible'
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -61,6 +62,12 @@ describe('visibleResumableQueuePause', () => {
 
   it('ignores the person’s card queued after the restart', () => {
     expect(visibleResumableQueuePause([pause('restarted', 10)], [card('a', 15)])).toBeNull()
+  })
+
+  it('shows a lost conversation over the person’s card behind an older hold on mail alone', () => {
+    const lost = { ...pause('restarted', 20), lostConversation: true as const }
+    const cards = [card('m', 5, MAIL), card('a', 15)]
+    expect(visibleResumableQueuePause([pause('restarted', 10), lost], cards)).toBe(lost)
   })
 
   it('keeps a clear silent', () => {

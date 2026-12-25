@@ -635,3 +635,29 @@ it('surfaces chat-tree failure with retry in group scope so an itemless worker a
   expect(readLatest()!.needsYou).toBe(1)
   expect(consoleError).toHaveBeenCalled()
 })
+
+it('reports a failed member only once no other member is still loading', async () => {
+  const members: readonly Bot[] = [
+    { ...largeBots[0], id: 'failing-bot' },
+    { ...largeBots[0], id: 'slow-bot' }
+  ]
+  const chatIdsOf = (): readonly string[] => ['room-harbor']
+  rpcResolvers.failNextChatTree.add('failing-bot')
+  const seen: BotGroupItems[] = []
+  render(
+    <GroupItemsHarness members={members} chatIdsOf={chatIdsOf} onResult={(v) => seen.push(v)} />
+  )
+  const stateOf = (id: string) => seen.at(-1)?.reads.find((read) => read.bot.id === id)?.state
+
+  await waitFor(() => expect(stateOf('failing-bot')).toBe('failed'))
+  expect(stateOf('slow-bot')).toBe('loading')
+  expect(seen.at(-1)!.failedRetry).toBeNull()
+
+  for (const resolve of rpcResolvers.items.get('slow-bot')?.splice(0) ?? []) {
+    resolve({ items: [], counts: {}, seenEventId: 'e1' })
+  }
+  for (const resolve of rpcResolvers.chatTree.get('slow-bot')?.splice(0) ?? []) {
+    resolve({ chats: [], workspaceChats: {} })
+  }
+  await waitFor(() => expect(seen.at(-1)!.failedRetry).not.toBeNull())
+})

@@ -6,7 +6,7 @@ import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearanc
 import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
-import { findRepoForHost, repoMatchesHostIdentity } from './repo-host-identity'
+import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -129,6 +129,15 @@ export function createRepoUpdateActions(
       const ownerTarget = getProjectSetupRuntimeTarget(ownerHostId)
       const updateChainKey = getRepoHostIdentityForParts(projectId, ownerHostId)
       const applyRepoUpdate = async () => {
+        if (options?.expectedRepo) {
+          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced registrations.
+          const matches = get().repos.filter((r) =>
+            repoMatchesHostIdentity(r, projectId, ownerHostId)
+          )
+          if (matches.length !== 1 || !isSameRepoTarget(matches[0], options.expectedRepo)) {
+            return false
+          }
+        }
         // Why at dispatch: an earlier queued update (an account change) may legitimately replace the owner.
         const sourceOwner = get().githubSourceCollections?.capture(
           get().repos.find((r) => repoMatchesHostIdentity(r, projectId, ownerHostId)) ?? ownerRepo

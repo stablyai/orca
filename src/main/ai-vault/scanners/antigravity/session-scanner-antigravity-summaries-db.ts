@@ -68,6 +68,8 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   sawPreparingReader: () => boolean
   sawTransientFailure: (dbPath: string) => boolean
   sawTitleTransientFailure: (dbPath: string) => boolean
+  /** One stat per database and session, shared by every read. */
+  probeDb: (dbPath: string) => Promise<SummaryDbProbe | null>
   dispose: () => void
 } {
   const signal = options?.signal
@@ -89,14 +91,14 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     transientFailureDbs.add(dbPath)
   }
 
-  function probeDb(dbPath: string, isWsl: boolean): Promise<SummaryDbProbe | null> {
+  function probeDb(dbPath: string): Promise<SummaryDbProbe | null> {
     const existing = probeCache.get(dbPath)
     if (existing) {
       return existing
     }
     const pending = (async (): Promise<SummaryDbProbe | null> => {
       throwIfAiVaultScanCancelled(signal)
-      if (disposed || (!isWsl && !isSqliteAvailable())) {
+      if (disposed || (!openCodeWslPath(dbPath) && !isSqliteAvailable())) {
         return null
       }
       return probeAntigravitySummaryDb({
@@ -123,7 +125,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
       return new Map()
     }
     const wsl = openCodeWslPath(dbPath)
-    const probe = await probeDb(dbPath, Boolean(wsl))
+    const probe = await probeDb(dbPath)
     const cacheKey = summaryCrossScanCacheKey(which, dbPath)
     if (!probe) {
       deleteCachedSummaryDb(cacheKey)
@@ -192,6 +194,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     sawPreparingReader: () => preparingReader,
     sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
     sawTitleTransientFailure: (dbPath: string) => transientTitleFailureDbs.has(dbPath),
+    probeDb,
     dispose() {
       disposed = true
       probeCache.clear()

@@ -187,6 +187,7 @@ export function createClaudeSessionPublication(input: {
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
+      latestReadDispatchSequence: 0,
       optionMutationSequence: 0,
       options: new Map(input.launch.savedOptions.options),
       capabilities: [],

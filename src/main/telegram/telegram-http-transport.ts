@@ -18,17 +18,21 @@ export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promi
 
 export type TelegramReplyParameters = {
   message_id: number
-  allow_sending_without_reply: true
+  allow_sending_without_reply?: true
 }
 
-/** Private chats omit quote-replies; groups and supergroups keep the reply target. */
+/** Private chats omit quote-replies unless `explicitReply` is set (refused when that message is gone). */
 export function buildTelegramReplyParameters(params: {
   chatId: number | string
   chatType?: TelegramChatType
   replyToMessageId?: number
+  explicitReply?: boolean
 }): TelegramReplyParameters | undefined {
   if (params.replyToMessageId === undefined) {
     return undefined
+  }
+  if (params.explicitReply) {
+    return { message_id: params.replyToMessageId }
   }
   const isPrivate =
     params.chatType !== undefined

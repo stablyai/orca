@@ -28,6 +28,7 @@ import {
   mapWorkspaceCleanupWithConcurrency,
   throwIfWorkspaceCleanupScanAborted
 } from './workspace-cleanup-scan-primitives'
+import { isWorkspaceCleanupLockedByGit } from './workspace-cleanup-git-lock'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   createWorkspaceCleanupProgressEmitter,
@@ -65,6 +66,7 @@ export async function scanWorkspaceCleanup(
   if (hasTargetedWorkspaceCleanupScan(args) && targetWorktreeIdsByRepo.size === 0) {
     return { scannedAt, candidates: [], errors: [] }
   }
+  const passId = args.worktreeIds?.length ? args.catalogPassId : undefined
   const allRepos = store.getRepos()
   // Hidden source rows (an SSH host now served by its own orcad) are that server's to scan.
   const visibleRepos = runtimeVisibleRepos(store)
@@ -126,6 +128,7 @@ export async function scanWorkspaceCleanup(
           repoOwnerCount: repoOwnerCountById.get(repo.id) ?? 1,
           scannedAt,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
+          catalogCheck: options.catalogCheck?.(repo.id) ?? (passId ? { passId } : 'verify'),
           includeAllWorkspaces,
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
@@ -263,9 +266,11 @@ async function scanLocalRepoWorkspaces(
       if (!reportDiscoveredUpfront) {
         onWorktreesDiscovered?.(1)
       }
+      const lockedByGit = await isWorkspaceCleanupLockedByGit(worktree, discovered, signal)
       const rawCandidate = await buildWorkspaceCleanupCandidate({
         repo,
         worktree: worktreeWithActivity,
+        lockedByGit,
         scannedAt,
         route,
         prCache,
@@ -285,7 +290,12 @@ async function scanLocalRepoWorkspaces(
           throw error
         }
         console.error('Workspace cleanup candidate scan failed', error)
-        return buildWorkspaceCleanupCandidateFromError(repo, worktreeWithActivity, scannedAt)
+        return buildWorkspaceCleanupCandidateFromError(
+          repo,
+          worktreeWithActivity,
+          scannedAt,
+          lockedByGit
+        )
       })
       const botHolds = await getRepoBotHolds()
       const candidate = botHolds

@@ -27,7 +27,7 @@ const MAX_PREFETCH_ITEM_CHANGES = 400
 const MAX_PREFETCH_ACTIVE_LINES = 1_000
 const MAX_PREFETCH_ACTIVE_CHARS = 120_000
 const HEAVY_DIFF_PATH_PATTERN =
-  /(?:^|\/)(?:dist|coverage)\/|\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
+  /\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
 
 const isLikelyHeavyDiffItem = (item: MobileDiffReviewQueueItem): boolean =>
   item.isGeneratedOrLockFile ||

@@ -1,5 +1,5 @@
 // Local actor display-name resolution (no extra Lark scopes) and owner-pairing completion.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import { larkMembersOf, type Bot } from '../../shared/bot-types'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { PlaceNameCache } from '../external-conversations/external-conversation-place'
 import type { LarkAppCredential } from './lark-credential-store'
@@ -7,6 +7,18 @@ import type { LarkOwnerPairedMetadata } from './lark-host-service-types'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+
+/** How Who can ask names someone on this app: a person, or another bot. */
+function larkMemberName(
+  bot: Pick<Bot, 'members'> | undefined,
+  appId: string,
+  openId: string
+): string | undefined {
+  const name = larkMembersOf(bot?.members ?? [], appId).find(
+    (m) => m.kind !== 'group' && m.id === openId
+  )?.name
+  return name && name !== openId ? name : undefined
+}
 
 /** Finds a person's display name from local metadata/member/seen data; null if unknown (never a raw open_id). */
 export function findLarkPersonName(
@@ -23,21 +35,12 @@ export function findLarkPersonName(
     return app.ownerName
   }
   const bot = app ? bots.find((b) => b.id === app.botId) : undefined
-  const member = bot?.members.find(
-    (m) =>
-      botMemberSource(m) === 'lark' &&
-      m.kind !== 'group' &&
-      m.workspaceId === appId &&
-      m.id === openId
-  )
-  if (member?.name && member.name !== openId) {
-    return member.name
+  const memberName = larkMemberName(bot, appId, openId)
+  if (memberName) {
+    return memberName
   }
-  const seen = stateStore.listSeenPeople(appId).find((p) => p.openId === openId)
-  if (seen?.name && seen.name !== openId) {
-    return seen.name
-  }
-  return null
+  const seenName = stateStore.findSeenPersonName(appId, openId)
+  return seenName && seenName !== openId ? seenName : null
 }
 
 /** Resolves a display name from local metadata/chat-member data only; never returns a raw open_id. */

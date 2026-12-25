@@ -1,9 +1,11 @@
 // A pasted image becomes the bot's picture, with Undo; text fields keep their own paste.
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { avatarPngFromBlob, BotAvatarIntakeFailure, pastedAvatarSource } from '../bot-avatar-intake'
+import { setWaitingPicture } from '../avatar-generation-requests'
 import { useIntakeErrorMessage } from '../BotPictureIntakeLine'
 import { pictureMascotIndex } from '../BotPicturePicker'
 import { updateBotReporting } from '../bot-update-reporting'
@@ -34,6 +36,8 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
     void avatarPngFromBlob(image)
       .then(
         (png) => {
+          // The newer choice: a generated picture still waiting is discarded.
+          setWaitingPicture(botRefKey(bot), null)
           picture.upload(png, after)
           toast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
             action: { label: t('bots.avatar.intake.undo', 'Undo'), onClick: picture.undo }

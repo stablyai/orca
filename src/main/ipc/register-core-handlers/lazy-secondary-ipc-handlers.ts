@@ -72,6 +72,7 @@ export const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
 
 export const AVATAR_GENERATION_IPC_CHANNELS = [
   'avatarGeneration:capability',
+  'avatarGeneration:antigravitySignIn',
   'avatarGeneration:generate',
   'avatarGeneration:cancel'
 ] as const

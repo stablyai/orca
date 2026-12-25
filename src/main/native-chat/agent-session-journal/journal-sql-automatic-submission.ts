@@ -63,9 +63,14 @@ export async function claimJournalAutomaticSubmission(
 export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
-  { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers
+  { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers,
+  queue?: { readonly releasedMailTurn?: string }
 ) {
   for (;;) {
+    // A custody or admission round trip may outlive the setting or account that released mail.
+    if (queue && command.facts) {
+      command.facts.releasedMailTurn = queue.releasedMailTurn
+    }
     const commit = await writer.write(command)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automatic-submission returns its named outcome.
     const result = commit.value as JournalAutomaticSubmissionResult | JournalSendAdmissionResult

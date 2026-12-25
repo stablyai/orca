@@ -68,6 +68,8 @@ export type AgentStatusEntry = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. */
+  commandOnly?: true
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
   /** Timestamp (ms) of the last status update. */
@@ -166,6 +168,8 @@ export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. Set only from a chat's session summary. */
+  commandOnly?: true
   prompt?: string
   agentType?: AgentType
   model?: string

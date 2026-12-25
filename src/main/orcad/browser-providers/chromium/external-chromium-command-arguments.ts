@@ -1,4 +1,8 @@
 import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
+import {
+  agentBrowserOfflineCommand,
+  type AgentBrowserOfflineState
+} from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
@@ -25,7 +29,8 @@ export function externalChromiumWaitCommand(
 
 export function externalChromiumCommandArguments(
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  offline: AgentBrowserOfflineState = false
 ): string[] | null {
   const text = (key: string): string => String(params[key] ?? '')
   const optional = (key: string): string[] => (params[key] == null ? [] : [String(params[key])])
@@ -69,7 +74,7 @@ export function externalChromiumCommandArguments(
     case 'browserSetDevice':
       return ['set', 'device', text('name')]
     case 'browserSetOffline':
-      return ['set', 'offline', ...optional('state')]
+      return agentBrowserOfflineCommand(params.state, offline)
     case 'browserSetHeaders':
       return ['set', 'headers', text('headers')]
     case 'browserSetCredentials':

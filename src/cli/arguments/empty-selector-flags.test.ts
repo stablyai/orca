@@ -140,7 +140,7 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'domain',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
@@ -149,7 +149,7 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'path',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
@@ -158,24 +158,24 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'sameSite',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
       ]
     ],
-    ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
-    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'domain', ['browser', 'cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'url', ['browser', 'cookie', 'delete'], [['name', 'n']]],
     // A blank entry among --domain values used to import fewer sites than named.
-    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    ['cookie import', 'domain', ['browser', 'cookie', 'import'], [['from', 'chrome']]],
     [
       'cookie import (blank among domains)',
       'domain',
-      ['cookie', 'import'],
+      ['browser', 'cookie', 'import'],
       [['from', 'chrome']],
       `github.com${REPEATED_FLAG_SEPARATOR}`
     ],
-    ['set offline', 'state', ['set', 'offline'], []],
+    ['set offline', 'state', ['browser', 'set', 'offline'], []],
     ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']]],
     ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']], '   '],
     [
@@ -344,11 +344,11 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
-    ['snapshot', 'selector', ['snapshot'], [['page', 'page-1']]],
+    ['snapshot', 'selector', ['browser', 'snapshot'], [['page', 'page-1']]],
     [
       'wait',
       'selector',
-      ['wait'],
+      ['browser', 'wait'],
       [
         ['page', 'page-1'],
         ['timeout', '5000']
@@ -532,7 +532,7 @@ describe('empty selector flags', () => {
   it('set offline without --state still toggles', async () => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([['page', 'page-1']])
-    await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
+    await dispatch(['browser', 'set', 'offline'], { flags, client, cwd: '/tmp', json: true })
     expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
   })
 

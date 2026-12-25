@@ -10,7 +10,7 @@ import { runStackMotion } from './host-stack-motion.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
-import { BackClaimScopeContext, RouteShownContext } from './route-shown'
+import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -144,7 +144,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             visible={route.key === topKey || leaving || route.key === underKey}
             onPainted={released ? null : release}
           >
-            {descriptor?.render()}
+            <RouteBackActiveContext value={route.key === topKey}>
+              {descriptor?.render()}
+            </RouteBackActiveContext>
           </StackScreen>
         )
       })}

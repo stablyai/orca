@@ -14,7 +14,7 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
   if (
     src[0] !== '$' ||
     src[1] === '$' ||
-    rejectsSingleDollarOpen(src[1]) ||
+    rejectsSingleDollarOpen(previous?.raw?.at(-1), src[1]) ||
     // The tail of a `$` run never opens; an escaped `\$` is not part of a run.
     (previous?.type !== 'escape' && previous?.raw?.endsWith('$'))
   ) {

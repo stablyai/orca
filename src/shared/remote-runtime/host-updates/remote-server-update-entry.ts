@@ -50,7 +50,7 @@ export type RemoteServerUpdateEntry = {
   install?: RemoteServerUpdateInstallResult
   /** True when a stale-runtime refusal requires a fresh check before retrying download. */
   needsRecheck?: boolean
-  /** Held for running terminals; only this row's Update anyway sends it, never Update all. */
+  /** Only this row's Update anyway confirms a handoff warning, never Update all. */
   updateAnyway?: OrcadManagedPastLiveTerminals
 }
 

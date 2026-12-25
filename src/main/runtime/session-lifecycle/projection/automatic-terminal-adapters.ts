@@ -99,7 +99,7 @@ export const liveSnapshotGuards = (
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime,
   accountRevision?: () => number,
-  hasRecoveredAfter?: (key: string, since: number) => boolean
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   let cachedKey: string | null = null
   let cachedSnapshot: ClaudeRateLimitAccountsState | null = null

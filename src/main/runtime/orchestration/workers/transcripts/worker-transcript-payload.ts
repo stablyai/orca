@@ -161,9 +161,6 @@ function boundMessage(
 }
 
 function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): NativeChatBlock {
-  if (block.type === 'text') {
-    return { ...block, text: clipText(block.text, state) }
-  }
   if (block.type === 'tool-result') {
     return { ...block, output: clipText(block.output, state) }
   }
@@ -179,6 +176,7 @@ function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): Native
     }
   }
   if (
+    block.type === 'text' ||
     block.type === 'subagent-group' ||
     block.type === 'subagent' ||
     block.type === 'background-task'

@@ -9,7 +9,6 @@ import {
 } from '../../source-control/review/github-operations/github-target-invocation'
 import { assemblePrSidebarState } from '../../source-control/review/pull-request/pr-sidebar-slice-operations'
 import type { PendingHostedStateChange } from '../mobile-tasks-project-workspace-types'
-import { jiraFilterLabel } from '../providers/jira/mobile-jira-issue-filters'
 import {
   buildPartialRepositoryNotice,
   repositoryCount,
@@ -132,10 +131,7 @@ describe('phone task formatters', () => {
     expect(getHostedStateConfirmMessage(closePr, zhT)).toBe('要關閉 PR #7 嗎？')
   })
 
-  it('formats Jira filters and repository presentation copy', () => {
-    expect(jiraFilterLabel(enT, 'reported')).toBe('Reported')
-    expect(jiraFilterLabel(zhT, 'reported')).toBe('已回報')
-
+  it('formats repository presentation copy', () => {
     expect(repositoryCount(1, enT)).toBe('1 repository')
     expect(repositoryCount(3, enT)).toBe('3 repositories')
     expect(repositoryCount(3, zhT)).toBe('3 個存放庫')

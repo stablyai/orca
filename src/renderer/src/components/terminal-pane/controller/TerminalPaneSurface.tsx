@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useState, type CSSProperties } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
@@ -27,6 +27,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -104,6 +105,7 @@ export function TerminalPaneSurface({
     splitTerminalPaneFromHeader,
     tabId,
     terminalMountPhase,
+    terminalBackground,
     terminalManager,
     terminalContainerStyle,
     terminalContentVisible,
@@ -137,6 +139,13 @@ export function TerminalPaneSurface({
           titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
         }
       : null
+  // The chat sets its colors below this root, whose top border continues its canvas (native-chat-appearance.css).
+  const rootStyle: CSSProperties & Record<`--${string}`, string> = {
+    ...terminalContainerStyle,
+    '--terminal-chat-canvas': chatMatchesTerminal
+      ? (terminalBackground ?? '#000000')
+      : 'var(--chat-canvas)'
+  }
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -158,11 +167,7 @@ export function TerminalPaneSurface({
         data-pane-headers={hasPaneHeader ? '' : undefined}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
         inert={!terminalManager}
-        style={
-          terminalManager
-            ? terminalContainerStyle
-            : { ...terminalContainerStyle, visibility: 'hidden' }
-        }
+        style={terminalManager ? rootStyle : { ...rootStyle, visibility: 'hidden' }}
         onContextMenuCapture={contextMenu.onContextMenuCapture}
         onMouseDownCapture={(event) => {
           contextMenu.onMouseDownCapture(event)
@@ -270,6 +275,7 @@ export function TerminalPaneSurface({
             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
             canToggleNativeChat={contextMenuCanToggleChat}
+            draftPaneKey={contextMenu.menuPane && makePaneKey(tabId, contextMenu.menuPane.leafId)}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
             canResumeInNewNativeChat={contextMenuCanResumeInChat}

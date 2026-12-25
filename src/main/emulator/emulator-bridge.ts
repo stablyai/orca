@@ -63,6 +63,10 @@ export class EmulatorBridge {
     return this.iosBackend.checkServeSimAvailable()
   }
 
+  isDeviceOccupiedByOther(worktreeId: string | undefined, deviceId: string): boolean {
+    return this.sessionRegistry.hasActiveWorktreeForSession(deviceId, worktreeId)
+  }
+
   registerActiveEmulator(
     worktreeId: string,
     info: EmulatorSessionInfo,
@@ -105,13 +109,6 @@ export class EmulatorBridge {
       }
     }
     return (await backend.isSessionReusable(active)) ? active : null
-  }
-
-  async stopActiveForWorktree(
-    worktreeId: string,
-    options: { shutdownDevice?: boolean } = {}
-  ): Promise<string | null> {
-    return this.stopActiveForWorktreeInternal(worktreeId, options)
   }
 
   async stopActiveManagedForWorktree(

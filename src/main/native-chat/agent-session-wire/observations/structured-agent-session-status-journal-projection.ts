@@ -4,6 +4,8 @@ import {
   sameJournalWorkAuthority
 } from '../../agent-session-journal/journal-observer-read'
 import {
+  assertJournalPositionReachable,
+  journalPosition,
   journalSqlWorkAnswerIsCurrent,
   readJournalSqlWorkFrame
 } from '../../agent-session-journal/journal-sql-work-answer'
@@ -155,9 +157,10 @@ export class StructuredAgentSessionJournalProjections {
         return answer
       }
       const authority = copyJournalCurrentWorkAuthority(captured.authority)
+      const asked = journalPosition(journal)
       const result = await this.pendingWork.read(
         journal,
-        JSON.stringify([journal.cursor(), journal.physicalCursor(), captured.contextId, authority]),
+        JSON.stringify([asked.cursor, asked.physicalCursor, captured.contextId, authority]),
         (readSignal) =>
           journal.reads.work({ authority, operation: { kind: 'state' } }, { signal: readSignal }),
         signal
@@ -175,6 +178,7 @@ export class StructuredAgentSessionJournalProjections {
         recaptured.contextId !== captured.contextId ||
         !journalSqlWorkAnswerIsCurrent(journal, () => recaptured.authority, authority, result)
       ) {
+        assertJournalPositionReachable(journal, asked, result)
         continue
       }
       this.remember(journal, recaptured, result, captured.contextId)
@@ -248,7 +252,8 @@ export class StructuredAgentSessionJournalProjections {
       }
       const contextId = captured.contextId
       const authority = copyJournalWorkAuthority(captured.authority)
-      const cursor = journal.cursor()
+      const asked = journalPosition(journal)
+      const { cursor } = asked
       const priorEntry = this.byJournal.get(journal)
       const prior = priorEntry?.kind === 'full' ? priorEntry.projection : undefined
       const sameContext =
@@ -260,12 +265,7 @@ export class StructuredAgentSessionJournalProjections {
         firstInputSubmissionKey: sameContext?.firstInputSubmissionKey ?? null,
         ...(turnEnd?.botSession ? { botSession: true as const } : {})
       }
-      const key = JSON.stringify({
-        cursor,
-        physicalCursor: journal.physicalCursor(),
-        contextId,
-        input
-      })
+      const key = JSON.stringify({ ...asked, contextId, input })
       const result = await this.pending.read(journal, key, () => journal.reads.observer(input))
       if (!result) {
         continue
@@ -282,6 +282,7 @@ export class StructuredAgentSessionJournalProjections {
         !sameJournalWorkAuthority(current.authority, authority) ||
         !sameJournalWorkAuthority(result.authority, authority)
       ) {
+        assertJournalPositionReachable(journal, asked, result)
         invalidated()
         return null
       }

@@ -21,6 +21,7 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
@@ -226,7 +227,12 @@ export class RpcDispatcher {
     const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
       request.method,
       params,
-      context
+      request.orchestrationCompatibilityEvidence
+        ? {
+            ...context,
+            orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+          }
+        : context
     ) ?? { handled: false as const })
     if (desktopBrowser.handled) {
       return desktopBrowser.result
@@ -292,7 +298,8 @@ export class RpcDispatcher {
           context.deviceSelf?.clientInstanceId(),
           context.clientKind === 'mobile' &&
             context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
-            MOBILE_TASK_FILE_METHODS.has(request.method)
+            MOBILE_TASK_FILE_METHODS.has(request.method),
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
         )
       }
     )

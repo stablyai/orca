@@ -18,5 +18,7 @@ export type ConnectorTurnActivity = {
   kind: 'activity'
   turnId: number
   text?: string
+  /** `text` is the agent's words for a command. For apps this host draws; never sent to the cloud. */
+  command?: true
   steps?: ConnectorTurnActivityStep[]
 }

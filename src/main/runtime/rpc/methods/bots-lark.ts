@@ -1,10 +1,10 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
-  BOT_LARK_OFF,
   LARK_APP_ID_PATTERN,
   type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
   type ConnectorLarkDiagnosticsResult,
+  type ConnectorLarkHearsAppsResult,
   type ConnectorLarkManualConnectResult,
   type ConnectorLarkPeopleResult,
   type ConnectorLarkQrPollResult,
@@ -20,16 +20,10 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
-import { larkConnectorOn } from '../../../lark/lark-switch'
-import {
-  LarkCredentialStore,
-  type LarkAppCredentialInput
-} from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
-import type { LarkHostService } from '../../../lark/lark-host-service'
+import { checkLarkHearsApps } from '../../../lark/lark-send-permission'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
@@ -39,18 +33,8 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
-import { defineMethod, type RpcContext } from '../core'
-
-const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
-const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
-
-const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>({
-  offError: BOT_LARK_OFF,
-  isEnabled: larkConnectorOn,
-  getHost: (ctx) => ctx.runtime.larkHost,
-  getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
-  overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
-})
+import { defineMethod } from '../core'
+import { fail, larkAppsLinkedWith, larkRpc, ok } from './bots-lark-rpc'
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -249,7 +233,20 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
+      larkRpc.withHost(ctx, async (host) =>
+        ok(await listLarkCandidatePeople(host, appId, larkAppsLinkedWith(ctx, appId), query))
+      )
+  }),
+  defineMethod({
+    name: 'bots.lark.hearsApps',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotLarkAppId,
+    handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkHearsAppsResult>> =>
+      larkRpc.withHost(ctx, async (host) => {
+        const client = host.getRestClient(appId)
+        return ok({ hearsApps: client ? await checkLarkHearsApps(client) : undefined })
+      })
   }),
   defineMethod({
     name: 'bots.lark.disconnect',

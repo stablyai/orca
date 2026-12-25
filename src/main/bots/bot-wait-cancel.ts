@@ -10,6 +10,7 @@ import type { AutomationOwnerPrecondition } from '../../shared/automations/owner
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { BotCancelledWait } from '../../shared/bots/bot-cancelled-waits'
+import { deleteWithdrawsRunPrompt } from '../runtime/integrations/automations/runtime-automation-delete'
 
 /** The runtime calls a cancel makes. */
 export type WaitCancelRuntime = {
@@ -21,6 +22,7 @@ export type WaitCancelRuntime = {
   ) => readonly Pick<
     AutomationRun,
     | 'id'
+    | 'createdAt'
     | 'status'
     | 'trigger'
     | 'scheduledFor'
@@ -38,6 +40,7 @@ export type WaitCancelRuntime = {
     update: (botId: string, updates: { cancelledWait: BotCancelledWait }) => Promise<unknown>
   }
   botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> }
+  openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0]
   /** The scheduler's lane for this automation, where a wait's run is admitted. */
   inAutomationLane: <T>(automationId: string, operation: () => Promise<T>) => Promise<T>
 }
@@ -46,15 +49,36 @@ type DeletedWait =
   | { kind: 'cancelled'; botId?: string; facts: ItemWaitFacts }
   | { kind: 'run'; ended: ItemWaitEnded }
 
-/** How a wait being deleted ended: cancelled if still waiting, or by its claimed run if one started. */
-function waitEndingOnDelete(runtime: WaitCancelRuntime, id: string): DeletedWait | null {
+/** Whether the delete withdraws the wait's own prompt before any agent took it. */
+async function withdrawsClaimedPrompt(
+  runtime: WaitCancelRuntime,
+  automation: ReturnType<WaitCancelRuntime['showAutomation']>,
+  runs: ReturnType<WaitCancelRuntime['listAutomationRuns']>
+): Promise<boolean> {
+  try {
+    return await deleteWithdrawsRunPrompt(
+      () => runtime.openAgentSessionRecordStore(),
+      automation,
+      runs.filter((run) => run.trigger !== 'manual')
+    )
+  } catch (error) {
+    console.warn("[bots] could not read a deleted wait's queued prompt", error)
+    return false
+  }
+}
+
+/** How a wait being deleted ended: cancelled if no agent took its prompt yet, or by its claimed run. */
+async function waitEndingOnDelete(
+  runtime: WaitCancelRuntime,
+  id: string
+): Promise<DeletedWait | null> {
   try {
     const automation = runtime.showAutomation(id)
     if (!automation.once) {
       return null
     }
     const runs = runtime.listAutomationRuns(id)
-    if (!onceClaimed(runs)) {
+    if (!onceClaimed(runs) || (await withdrawsClaimedPrompt(runtime, automation, runs))) {
       return {
         kind: 'cancelled',
         botId: automation.bot?.botId,
@@ -70,9 +94,9 @@ function waitEndingOnDelete(runtime: WaitCancelRuntime, id: string): DeletedWait
 }
 
 /**
- * Deletes the automation; a wait still waiting is recorded as cancelled, while one whose run was
- * already claimed records that run's ending before deletion drops its runs. Done in the wait's
- * scheduler lane so every delete path writes `wait_ended` at most once.
+ * Deletes the automation; a wait still waiting, or whose prompt is still queued, is recorded as
+ * cancelled, while one whose prompt went records that run's ending before deletion drops its runs.
+ * Done in the wait's scheduler lane so every delete path writes `wait_ended` at most once.
  */
 export async function deleteAutomationRecordingCancelledWait(
   runtime: WaitCancelRuntime,
@@ -80,7 +104,7 @@ export async function deleteAutomationRecordingCancelledWait(
   expectedOwner: AutomationOwnerPrecondition | undefined
 ): Promise<{ removed: boolean; id: string }> {
   const { wait, result } = await runtime.inAutomationLane(id, async () => ({
-    wait: waitEndingOnDelete(runtime, id),
+    wait: await waitEndingOnDelete(runtime, id),
     result: await runtime.deleteAutomation(id, expectedOwner)
   }))
   if (wait && result.removed) {

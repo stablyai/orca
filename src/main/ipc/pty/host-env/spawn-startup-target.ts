@@ -209,8 +209,10 @@ export function startupCwdFallbackOutcome(
     : undefined
 }
 
-async function resolveStartupCwdWithFallback(
-  { worktreeId, resolveStartupCwd, ...args }: PtySpawnStartupArgs,
+type StartupCwdArgs = Pick<PtySpawnStartupArgs, 'cwd' | 'worktreeId' | 'resolveStartupCwd'>
+
+export async function resolveStartupCwdWithFallback(
+  { worktreeId, resolveStartupCwd, ...args }: StartupCwdArgs,
   runtimeOptions: LocalWindowsTerminalRuntimeOptions
 ): Promise<
   Pick<

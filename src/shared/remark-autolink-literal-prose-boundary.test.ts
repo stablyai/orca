@@ -63,6 +63,18 @@ it('ends a bare url before CJK prose glued to it', () => {
   expect(inline('"https://a.com/x中文"和"https://b.com/y中文"')).toBe(
     'root(paragraph("link(https://a.com/x)中文"和"link(https://b.com/y)中文"))'
   )
+  expect(inline('*https://a.com/x*看**https://b.com/y?q=1**查看v1.0')).toBe(
+    'root(paragraph(emphasis(link(https://a.com/x))看strong(link(https://b.com/y?q=1))查看v1.0))'
+  )
+  expect(inline('**https://a.com**和**https://b.com**')).toBe(
+    'root(paragraph(strong(link(https://a.com))和strong(link(https://b.com))))'
+  )
+  expect(inline('***www.a.com/x***看 **https://b.com/x?**看')).toBe(
+    'root(paragraph(emphasis(strong(link(http://www.a.com/x)))看 **link(https://b.com/x)?**看))'
+  )
+  expect(inline('https://a.com/**/x中文 https://a.com/?q=*中文&p=1')).toBe(
+    'root(paragraph(link(https://a.com/**/x)中文 link(https://a.com/?q=*中文&p=1)))'
+  )
   expect(inline('[标题](https://example.com/docs中文) <https://example.com/docs中文>')).toBe(
     'root(paragraph(link(https://example.com/docs中文) link(https://example.com/docs中文)))'
   )

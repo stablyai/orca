@@ -58,6 +58,29 @@ export function isDictationHostUpdateRefusal(message: string): boolean {
  *  message is the old sentence, for a screen that doesn't show the shared update notice. */
 export class DictationHostUpdateError extends Error {}
 
+/** Translates host speech catalog error tokens into localized guidance; other messages pass through. */
+export function dictationSetupErrorMessage(message: string, t: Translate): string {
+  switch (message) {
+    case 'voice_model_in_use':
+      return t(
+        'dictation.setup.modelInUse',
+        'This speech model is busy. Wait a moment and try again.'
+      )
+    case 'voice_model_not_downloadable':
+      return t('dictation.setup.modelNotDownloadable', 'This speech model cannot be downloaded.')
+    case 'voice_model_unknown':
+      return t('dictation.setup.modelUnknown', 'This speech model is no longer available.')
+    case 'voice_model_not_deletable':
+      return t('dictation.setup.modelNotDeletable', 'This speech model cannot be deleted.')
+    case 'voice_model_delete_failed':
+      return t('dictation.setup.deleteFailed', 'Failed to delete model')
+    case 'voice_dictation_unavailable':
+      return t('dictation.setup.dictationUnavailable', 'Voice dictation is unavailable right now.')
+    default:
+      return message
+  }
+}
+
 /**
  * Why dictation failed, in words. `hostUpdate` is the shared update line for the computer or server
  * this screen is on ("Needs a newer Orca on …"); refusals an update fixes say it, or their old
@@ -87,7 +110,7 @@ export function dictationFailureMessage(
   }
   const fallback = hostDictationErrorMessage(message)
   if (fallback === undefined) {
-    return message
+    return dictationSetupErrorMessage(message, t)
   }
   switch (message) {
     case 'dictation_already_active':

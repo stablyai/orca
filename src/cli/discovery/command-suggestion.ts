@@ -70,10 +70,9 @@ export function suggestCommands(specs: CommandSpec[], commandPath: string[]): st
     ) {
       continue
     }
-    const candidates = specPaths(spec).map((path) =>
-      commandPath.length === 1 ? path.slice(0, 1) : path
-    )
-    for (const candidate of candidates) {
+    const retired = new Set(spec.retiredPaths)
+    for (const path of specPaths(spec)) {
+      const candidate = commandPath.length === 1 ? path.slice(0, 1) : path
       if (candidate.length !== commandPath.length) {
         continue
       }
@@ -83,7 +82,11 @@ export function suggestCommands(specs: CommandSpec[], commandPath: string[]): st
       }
       seen.add(joined)
       if (Math.abs(input.length - joined.length) <= SUGGESTION_THRESHOLD) {
-        scored.push({ label: joined, distance: levenshtein(input, joined) })
+        // A typo of a retired path is answered with the command's current path.
+        const label = retired.has(path)
+          ? spec.path.slice(0, spec.path.length - (path.length - candidate.length)).join(' ')
+          : joined
+        scored.push({ label, distance: levenshtein(input, joined) })
       }
     }
   }

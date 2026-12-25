@@ -3,10 +3,10 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 
 type ReviewLook = Extract<
   NativeChatNoticeLook,
-  { kind: 'settled-permission' | 'auto-review-denied' }
+  { kind: 'settled-permission' | 'auto-review-denied' | 'codex-notice' }
 >
 
-/** The collapsed line of a reviewed action: a settled permission or an automatic review's denial. */
+/** The collapsed line of a reviewed action or of Codex's own notice. */
 export function nativeChatReviewNoticeSummary(
   look: ReviewLook,
   agent: string,
@@ -17,6 +17,13 @@ export function nativeChatReviewNoticeSummary(
       agent,
       action: look.denial.summary
     })
+  }
+  if (look.kind === 'codex-notice') {
+    return look.label === 'configuration'
+      ? t('chat.notice.configurationWarning', '{{agent}} configuration warning. View details.', {
+          agent
+        })
+      : t('chat.notice.deprecationNotice', '{{agent}} deprecation notice. View details.', { agent })
   }
   if (look.decision === 'approved') {
     return t('chat.notice.safetyReviewApproved', '{{agent}} approved this action. View details.', {

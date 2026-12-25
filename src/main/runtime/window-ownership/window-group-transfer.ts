@@ -10,6 +10,7 @@ import {
   type WindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { splitSelectionOf } from '../../../shared/window-ownership/window-split-selection'
 import { tabsPoppedOutWith } from '../../../shared/window-ownership/window-group-layout-moves'
 import type {
   ClaimOptions,
@@ -223,13 +224,7 @@ async function popOut(
     view: {
       activeWorkspace: { hostId, workspaceKey },
       activeRepoId: null,
-      split: {
-        activeGroupId: groupId,
-        activeTabId: first,
-        activeTabType: null,
-        activeFileId: null,
-        activeBrowserTabId: null
-      }
+      split: splitSelectionOf(groupId)
     }
   })
   const assign =

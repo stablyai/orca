@@ -4,7 +4,8 @@ import { dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
-import { FileExplorerRow } from './FileExplorerRow'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { FileExplorerRow, type FileExplorerRowProps } from './FileExplorerRow'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import {
@@ -17,7 +18,20 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 
-type FileExplorerVirtualRowsProps = {
+type NodeActions = {
+  onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
+  onDoubleClick: (node: TreeNode) => void
+  onViewFile: (node: TreeNode) => void
+  onContextMenuSelect: (node: TreeNode) => void
+  onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  onAddFolderAsProject: (node: TreeNode) => void
+  onOpenInTerminal: (node: TreeNode) => void
+  onRequestDelete: (node: TreeNode) => void
+  onCollapseFolderSubtree: (node: TreeNode) => void
+  onFindInFolder: (node: TreeNode) => void
+}
+
+type FileExplorerVirtualRowsProps = NodeActions & {
   virtualizer: Virtualizer<HTMLDivElement, Element>
   inlineInputIndex: number
   rowProjection: FileExplorerRowProjection
@@ -41,20 +55,10 @@ type FileExplorerVirtualRowsProps = {
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
   canOpenInOrcaBrowser?: (filePath: string) => boolean
-  onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
-  onDoubleClick: (node: TreeNode) => void
-  onViewFile: (node: TreeNode) => void
-  onContextMenuSelect: (node: TreeNode) => void
-  onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
-  onAddFolderAsProject: (node: TreeNode) => void
   canAddFolderAsProject: (node: TreeNode) => boolean
-  onOpenInTerminal: (node: TreeNode) => void
-  onRequestDelete: (node: TreeNode) => void
-  onCollapseFolderSubtree: (node: TreeNode) => void
-  onFindInFolder: (node: TreeNode) => void
   onMoveDrop: (sourcePath: string, destDir: string) => void
   onDragTargetChange: (dir: string | null) => void
   onDragSourceChange: (path: string | null) => void
@@ -103,6 +107,64 @@ function resolveDragSourceOwner(
   }
   return sourceOwner
 }
+
+const NO_DRAG_SELECTION = new Set<string>()
+
+type VirtualFileExplorerRowProps = Omit<
+  FileExplorerRowProps,
+  keyof NodeActions | 'compactSegment'
+> &
+  NodeActions & {
+    compactTail?: TreeNode
+    compactFirst: boolean
+    compactExpanded: boolean
+  }
+
+// Bind actions inside the memoized row so scrolling only creates handlers for new rows.
+const VirtualFileExplorerRow = React.memo(function VirtualFileExplorerRow(
+  props: VirtualFileExplorerRowProps
+) {
+  const { compactTail, compactFirst, compactExpanded, ...row } = props
+  const { node } = row
+  return (
+    <FileExplorerRow
+      {...row}
+      compactSegment={
+        compactTail
+          ? {
+              first: compactFirst,
+              last: node.path === compactTail.path,
+              tail: compactTail,
+              expanded: compactExpanded
+            }
+          : undefined
+      }
+      onClick={(event) => {
+        if (
+          compactTail &&
+          event.target instanceof Element &&
+          event.target.closest('[data-folder-toggle]')
+        ) {
+          event.currentTarget.parentElement
+            ?.querySelector<HTMLButtonElement>('[data-compact-tail]')
+            ?.focus({ preventScroll: true })
+          props.onClick(compactTail, event)
+        } else {
+          props.onClick(node, event)
+        }
+      }}
+      onDoubleClick={() => props.onDoubleClick(node)}
+      onViewFile={() => props.onViewFile(node)}
+      onContextMenuSelect={() => props.onContextMenuSelect(node)}
+      onCopyPaths={(pathKind) => props.onCopyPaths(node, pathKind)}
+      onAddFolderAsProject={() => props.onAddFolderAsProject(node)}
+      onOpenInTerminal={() => props.onOpenInTerminal(node)}
+      onRequestDelete={() => props.onRequestDelete(node)}
+      onCollapseFolderSubtree={() => props.onCollapseFolderSubtree(node)}
+      onFindInFolder={() => props.onFindInFolder(node)}
+    />
+  )
+})
 
 export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): React.JSX.Element {
   const {
@@ -154,9 +216,12 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
   } = props
 
   const visibleSelectionCount = rowProjection.countVisiblePaths(selectedPaths)
-  // Resolve only at dragstart; row virtualization renders on every scroll frame.
-  const resolveSourceOwner = (paths: readonly string[]) =>
+  // These actions need the current selection and directory listing only at event time.
+  const resolveSourceOwner = useLatestHandler((paths: readonly string[]) =>
     resolveDragSourceOwner(rowProjection, dirCache, paths)
+  )
+  const moveDrop = useLatestHandler(onMoveDrop)
+  const requestDelete = useLatestHandler(onRequestDelete)
 
   return (
     <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
@@ -203,7 +268,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
         const rowDir = row.isDirectory ? row.path : dirname(row.path)
         const offset = displayDepthOffset + rowProjection.getCompactedLevels(rowDir)
         const renderRow = (n: TreeNode, index: number): React.JSX.Element => {
-          const last = n.path === row.path
+          const selected = selectedPaths.has(n.path)
           // Paths are already normalized at construction; avoid two redundant regexes per row render.
           const normalizedRelativePath = n.relativePath
           const nodeStatus = n.isDirectory
@@ -223,21 +288,19 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               dropTargetDir !== sourceParentDir) ||
             (nativeDropTargetDir != null && nativeDropTargetDir === rowParentDir)
           return (
-            <FileExplorerRow
+            <VirtualFileExplorerRow
               key={n.path}
               displayDepthOffset={offset}
-              compactSegment={
-                segments
-                  ? { first: index === 0, last, tail: row, expanded: expanded.has(row.path) }
-                  : undefined
-              }
+              compactTail={segments ? row : undefined}
+              compactFirst={index === 0}
+              compactExpanded={!!segments && expanded.has(row.path)}
               isDropTarget={isInDropTarget}
               node={n}
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
               loadError={n.isDirectory ? (dirCache?.[n.path]?.error ?? null) : null}
-              isSelected={selectedPaths.has(n.path) || activeFileId === n.path}
-              selectedPaths={selectedPaths}
+              isSelected={selected || activeFileId === n.path}
+              selectedPaths={selected ? selectedPaths : NO_DRAG_SELECTION}
               isFlashing={flashingPath === n.path}
               nodeStatus={nodeStatus}
               statusColor={nodeStatus ? STATUS_COLORS[nodeStatus] : null}
@@ -251,35 +314,22 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={rowParentDir}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
-              selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
-              onClick={(event) => {
-                if (
-                  segments &&
-                  event.target instanceof Element &&
-                  event.target.closest('[data-folder-toggle]')
-                ) {
-                  event.currentTarget.parentElement
-                    ?.querySelector<HTMLButtonElement>('[data-compact-tail]')
-                    ?.focus({ preventScroll: true })
-                  onClick(row, event)
-                } else {
-                  onClick(n, event)
-                }
-              }}
-              onDoubleClick={() => onDoubleClick(n)}
-              onViewFile={() => onViewFile(n)}
-              onContextMenuSelect={() => onContextMenuSelect(n)}
-              onCopyPaths={(pathKind) => onCopyPaths(n, pathKind)}
+              selectionSize={selected ? visibleSelectionCount : 1}
+              onClick={onClick}
+              onDoubleClick={onDoubleClick}
+              onViewFile={onViewFile}
+              onContextMenuSelect={onContextMenuSelect}
+              onCopyPaths={onCopyPaths}
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}
-              onAddFolderAsProject={() => onAddFolderAsProject(n)}
+              onAddFolderAsProject={onAddFolderAsProject}
               canAddAsProject={canAddFolderAsProject(n)}
-              onOpenInTerminal={() => onOpenInTerminal(n)}
-              onRequestDelete={() => onRequestDelete(n)}
-              onCollapseFolderSubtree={() => onCollapseFolderSubtree(n)}
-              onFindInFolder={() => onFindInFolder(n)}
-              onMoveDrop={onMoveDrop}
+              onOpenInTerminal={onOpenInTerminal}
+              onRequestDelete={requestDelete}
+              onCollapseFolderSubtree={onCollapseFolderSubtree}
+              onFindInFolder={onFindInFolder}
+              onMoveDrop={moveDrop}
               onDragTargetChange={onDragTargetChange}
               onDragSourceChange={onDragSourceChange}
               onDragExpandDir={onDragExpandDir}

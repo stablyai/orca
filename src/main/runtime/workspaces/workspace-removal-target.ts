@@ -134,6 +134,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
           (record) =>
             interruptedLocalWorktreeRemovalJob(record, {
               ...this.localRemovalJobHost(store),
+              discardSubmoduleWork: options.force === true && allowUnverifiedPtyStop,
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
                   allowUnverifiedStop: allowUnverifiedPtyStop,
@@ -205,7 +206,11 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     worktreeId: string,
     hostId?: ExecutionHostId,
     // Why: folder sessions and forgotten orphans keep the directory on disk for siblings.
-    options: { dropAgentTrust?: boolean; keepArchivedMeta?: boolean } = {}
+    options: {
+      dropAgentTrust?: boolean
+      keepArchivedMeta?: boolean
+      snapshotPruneBatchId?: string
+    } = {}
   ): Promise<void> {
     // Purge history/caches before path-derived ids can name a recreated workspace.
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
@@ -258,7 +263,12 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     await pretrustDrop
     const snapshotDirectory = store.getProfileStorageDirectory?.()
     if (snapshotDirectory) {
-      pruneRemovedWorktreeSnapshots(snapshotDirectory, worktreeId, hostId)
+      pruneRemovedWorktreeSnapshots(
+        snapshotDirectory,
+        worktreeId,
+        hostId,
+        options.snapshotPruneBatchId
+      )
     }
   }
 

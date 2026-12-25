@@ -2,7 +2,10 @@ import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionWorkspaceSleepResult } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import type {
+  AgentSessionMovePauseRefusal,
+  AgentSessionWorkspaceSleepResult
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type {
   StructuredAgentSessionHostDeps,
@@ -15,6 +18,10 @@ import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-s
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionConversationDelivery } from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'
+import {
+  judgeStructuredAgentSessionMovePause,
+  type StructuredAgentSessionMovePauseVerdict
+} from './structured-agent-session-move-pause-verdict'
 import type { StructuredAgentSessionCloseWork } from './structured-agent-session-close-work'
 
 /** A caller's last word on stopping one of the workspace's chats, given in that chat's session lane. */
@@ -24,13 +31,17 @@ export type WorkspaceChatStopAdmission = (
 ) => boolean
 
 type WorkspaceSleepHost = {
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'hasOpenDispatch' | 'now'>
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'adapter' | 'logger' | 'hasOpenDispatch' | 'now'
+  >
   tasks: StructuredAgentSessionTaskQueue
   lifetime: Pick<StructuredAgentSessionConversationLifetime, 'closeForWorkspaceSleep'>
   sessions: StructuredAgentSessionConversations
   deliveryRunning: (sessionId: string) => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   publishRecordNotes: (sessionId: string) => void
+  judgeMovePause: (sessionId: string) => Promise<StructuredAgentSessionMovePauseVerdict>
 }
 
 export function createStructuredAgentSessionWorkspaceSleeper(
@@ -40,16 +51,18 @@ export function createStructuredAgentSessionWorkspaceSleeper(
       'childWorkIncomplete' | 'publishRecordNotes'
     >
     conversationDelivery: Pick<StructuredAgentSessionConversationDelivery, 'loop'>
-    runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
+    runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'probeRecord'>
   }
 ) {
   const sleep = (
     workspaceId: string,
     markAsleep?: boolean,
     admit?: WorkspaceChatStopAdmission,
-    member?: (sessionId: string) => boolean
+    member?: (sessionId: string) => boolean,
+    projectMove?: boolean
   ) => {
     const host = readHost()
+    const { store, adapter } = host.deps
     return sleepStructuredAgentSessionWorkspace(
       {
         deps: host.deps,
@@ -60,12 +73,24 @@ export function createStructuredAgentSessionWorkspaceSleeper(
         deliveryRunning: (id) =>
           host.conversationDelivery.loop.isRunning(id) || host.runtimeState.startFlights.has(id),
         childWorkIncomplete: host.clientDelivery.childWorkIncomplete,
-        publishRecordNotes: host.clientDelivery.publishRecordNotes
+        publishRecordNotes: host.clientDelivery.publishRecordNotes,
+        judgeMovePause: (id) =>
+          judgeStructuredAgentSessionMovePause(
+            {
+              store,
+              adapter,
+              sessions: host.sessions,
+              starting: (sessionId) => host.runtimeState.startFlights.has(sessionId),
+              probeRecord: (record) => host.runtimeState.probeRecord(record)
+            },
+            id
+          )
       },
       workspaceId,
       markAsleep,
       admit,
-      member
+      member,
+      projectMove
     )
   }
   /** Chats still being created in a local workspace, which this Sleep would stop too. */
@@ -74,16 +99,21 @@ export function createStructuredAgentSessionWorkspaceSleeper(
   return Object.assign(sleep, { pendingChats })
 }
 
-type WorkspaceSleepVerdict = { stopped: true } | { stopped: false; fence: number } | null
+type WorkspaceSleepVerdict =
+  | { stopped: true; unproven?: true }
+  | { stopped: false; fence: number; moveRefusal?: AgentSessionMovePauseRefusal }
+  | null
 
 /** Return only this call’s current proven stops; markAsleep marks exactly those receipts. `member`
- *  keeps the sleep to one tab list's chats (a teammate's own in a shared agent's Home). */
+ *  keeps the sleep to one tab list's chats (a teammate's own in a shared agent's Home).
+ *  `projectMove` also takes a chat whose agent an earlier app run left without proof. */
 export async function sleepStructuredAgentSessionWorkspace(
   host: WorkspaceSleepHost,
   workspaceId: string,
   markAsleep = false,
   admit?: WorkspaceChatStopAdmission,
-  member: (sessionId: string) => boolean = () => true
+  member: (sessionId: string) => boolean = () => true,
+  projectMove = false
 ): Promise<AgentSessionWorkspaceSleepResult> {
   let records: ReturnType<StructuredAgentSessionHostDeps['store']['listConversations']>
   try {
@@ -105,7 +135,7 @@ export async function sleepStructuredAgentSessionWorkspace(
   const sessionIds = [...candidates].filter(member)
   // async converts synchronous close failures to rejections while admitting every close immediately.
   const stops = await Promise.allSettled(
-    sessionIds.map(async (sessionId) => {
+    sessionIds.map(async (sessionId): Promise<WorkspaceSleepVerdict> => {
       const stop = await host.lifetime.closeForWorkspaceSleep(
         sessionId,
         workspaceId,
@@ -124,13 +154,29 @@ export async function sleepStructuredAgentSessionWorkspace(
           return null
         }
         if (!stop.stopped) {
-          return { stopped: false as const, fence: record.currentFence }
+          const pause = projectMove ? await host.judgeMovePause(sessionId) : null
+          if (!pause?.paused) {
+            return {
+              stopped: false,
+              fence: record.currentFence,
+              ...(pause ? { moveRefusal: pause.refusal } : {})
+            }
+          }
+          const settled = await settleWorkspaceSleepChat(host, sessionId, true, markAsleep)
+          if (pause.proven) {
+            return settled
+          }
+          // Unfinished work means something may still hold it, which only proof would settle.
+          return settled?.stopped
+            ? { ...settled, unproven: true }
+            : { stopped: false, fence: record.currentFence, moveRefusal: 'chat_unverifiable' }
         }
         return settleWorkspaceSleepChat(host, sessionId, true, markAsleep)
       })
     })
   )
   const stoppedSessionIds: string[] = []
+  const unprovenSessionIds: string[] = []
   const failures: NonNullable<AgentSessionWorkspaceSleepResult['failures']> = []
   for (const [index, stop] of stops.entries()) {
     const sessionId = sessionIds[index]
@@ -143,14 +189,26 @@ export async function sleepStructuredAgentSessionWorkspace(
       failures.push({ sessionId, reason: 'stop-unverifiable' })
     } else if (stop.value?.stopped) {
       stoppedSessionIds.push(sessionId)
+      if (stop.value.unproven) {
+        unprovenSessionIds.push(sessionId)
+      }
     } else if (
       stop.value &&
       host.deps.store.getConversation(sessionId)?.currentFence === stop.value.fence
     ) {
-      failures.push({ sessionId, reason: 'stop-unverifiable' })
+      const { moveRefusal } = stop.value
+      failures.push({
+        sessionId,
+        reason: 'stop-unverifiable',
+        ...(moveRefusal ? { moveRefusal } : {})
+      })
     }
   }
-  return failures.length > 0 ? { stoppedSessionIds, failures } : { stoppedSessionIds }
+  return {
+    stoppedSessionIds,
+    ...(unprovenSessionIds.length > 0 ? { unprovenSessionIds } : {}),
+    ...(failures.length > 0 ? { failures } : {})
+  }
 }
 
 async function settleWorkspaceSleepChat(

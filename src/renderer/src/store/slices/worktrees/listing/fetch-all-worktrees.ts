@@ -64,7 +64,7 @@ export function createFetchAllWorktrees(
             executionHostId: hostId,
             repoKind,
             waitForStartupBatch:
-              requestStartedWorktrees === undefined ? waitForStartupBatch : undefined,
+              requestStartedDetectedWorktrees === undefined ? waitForStartupBatch : undefined,
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,

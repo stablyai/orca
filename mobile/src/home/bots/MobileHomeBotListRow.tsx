@@ -1,0 +1,149 @@
+import { Users } from 'lucide-react-native'
+import { memo } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { markdownPreviewLine } from '../../components/markdown/parsing/markdown-preview-line'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
+import type { HomeBotRow } from './home-bot-rows'
+import { MobileHomeBotFace } from './MobileHomeBotFace'
+import { BOT_LANE, type BotFaceState } from '../../bots/BotFace'
+import { useHomeBotRowLimit } from './MobileHomeBotRow'
+import { LineageRail } from '../list-style/LineageRail'
+
+/** Where a folder's line runs down its tile's middle. */
+export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
+// A folder's bot starts where the folder's name does.
+const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
+
+/** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
+export type HomeBotAskLine = {
+  text: string
+  more: number
+  /** How long its newest ask has waited. */
+  age: string
+  onPress: () => void
+}
+
+/**
+ * A bot or room in the Bots tab, shaped like the Sessions rows: its face with the Feed strip's state,
+ * the name, and one muted line (what it asks, else what it last did) with the time on the right.
+ */
+function HomeBotListRowComponent(props: {
+  row: HomeBotRow
+  state: BotFaceState
+  ask?: HomeBotAskLine
+  /** Another row has the same name on another computer, so its line names its own. */
+  nameComputer?: boolean
+  /** Inside an open folder: indented under its line, which fades out after the last bot. */
+  nested?: 'middle' | 'last'
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const { row, state, ask } = props
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  // Asks it can't word stay off this list's lines: it says what it last did, not a count.
+  const said =
+    ask?.text ??
+    limitText ??
+    markdownPreviewLine(
+      row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview
+    )
+  // A shared agent runs on its owner's computer, so its line names none.
+  const line =
+    (props.nameComputer || row.offline) && row.kind !== 'shared'
+      ? [row.hostLabel, said].filter(Boolean).join(' · ')
+      : said
+  const more = ask && ask.more > 0 ? `+${ask.more}` : null
+  const age = ask?.age ?? row.age
+  const asleep = state === 'asleep'
+  return (
+    <View style={styles.cell}>
+      {props.nested ? (
+        <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[
+          row.title,
+          line,
+          more,
+          age,
+          state === 'new' ? t('bots.chats.unread', 'Unread') : null
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        style={({ pressed }) => [
+          styles.row,
+          props.nested && { paddingLeft: NESTED_INSET },
+          pressed && styles.pressed
+        ]}
+      >
+        <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
+        <View style={styles.text}>
+          <View style={styles.titleLine}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.title,
+                (state === 'ask' || state === 'new') && styles.strong,
+                asleep && styles.titleAsleep
+              ]}
+            >
+              {row.title}
+            </Text>
+            {row.kind === 'shared' ? (
+              <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
+            ) : null}
+          </View>
+          <View style={styles.subLine}>
+            <Text numberOfLines={1} style={styles.sub}>
+              {line}
+            </Text>
+            {more ? <Text style={styles.more}>{more}</Text> : null}
+            <View style={styles.fill} />
+            {age ? <Text style={styles.age}>{age}</Text> : null}
+          </View>
+        </View>
+      </Pressable>
+    </View>
+  )
+}
+
+// Each host refresh rebuilds the row objects, including bots whose data stayed the same.
+export const MobileHomeBotListRow = memo(HomeBotListRowComponent, areStructurallyEqual)
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // Opaque, so the folder's line shows only where it's drawn.
+  cell: { backgroundColor: colors.groupedPage },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    minHeight: 62
+  },
+  pressed: { backgroundColor: colors.translucentFill },
+  text: { flex: 1, minWidth: 0 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  // 400 at rest, 500 when it asks or finished unread, as the Sessions rows.
+  title: { ...type.rowTitle, flexShrink: 1, fontWeight: '400', color: colors.textPrimary },
+  strong: { fontWeight: '500' },
+  titleAsleep: { color: colors.textSecondary },
+  subLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
+    marginTop: spacing.xxs
+  },
+  sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
+  fill: { flex: 1 },
+  age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+}))

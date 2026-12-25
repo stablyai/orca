@@ -7,6 +7,7 @@ import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { releaseReplacedCodexPanePty } from './detached-pane-restart-pty-release'
+import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 
@@ -41,16 +42,23 @@ export async function restartsDetachedPaneInMain(
   tab: TerminalTab,
   leafId: string,
   replacedPtyId: string,
-  onRefused: () => void
+  onRefused: () => void,
+  agent?: AccountRestartAgent
 ): Promise<boolean> {
   if (!mainRestartsDetachedPane(state, tab, leafId)) {
     return false
   }
+  const launchAgent = agent === 'codex' || agent === 'antigravity' ? agent : undefined
   const outcome = await new Promise<'restarted' | 'refused' | 'as-today'>((resolve) => {
     const sent = sendLayoutApply(
       useAppStore.getState(),
       tab.worktreeId,
-      { type: 'restartPane', tabId: tab.id, paneKey: makePaneKey(tab.id, leafId) },
+      {
+        type: 'restartPane',
+        tabId: tab.id,
+        paneKey: makePaneKey(tab.id, leafId),
+        ...(launchAgent ? { launchAgent } : {})
+      },
       {
         apply: () => resolve('restarted'),
         asToday: () => resolve('as-today'),

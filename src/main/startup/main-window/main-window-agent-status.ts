@@ -9,7 +9,7 @@ import {
 } from '../../window/app-window-registry'
 import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
@@ -139,7 +139,7 @@ export function installMainWindowAgentStatusListeners(
   options: ProcessAgentStatusListenerOptions
 ): void {
   // Backend-owned desktop routes hook rows through backend-core-ipc-forwarding instead.
-  if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode) {
+  if (isDesktopCoreOwnerBackend() && !state.isServeMode) {
     return
   }
   recordAgentStateCallback = options.onRecordAgentState

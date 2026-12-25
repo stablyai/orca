@@ -59,6 +59,8 @@ export const LARK_BASE_TENANT_SCOPES = [
   'im:message:update',
   'im:message.p2p_msg:readonly',
   'im:message.group_at_msg:readonly',
+  // The same mentions when another bot writes them.
+  'im:message.group_at_msg.include_bot:readonly',
   'im:message:readonly',
   'im:message.reactions:write_only',
   'im:resource',
@@ -149,11 +151,14 @@ export type ConnectorLarkCheckApprovalResult = {
   canSendReplies?: boolean
 }
 
-export type ConnectorLarkPerson = { openId: string; name: string }
+/** `app`: another app's bot in one of the chats, not a person. */
+export type ConnectorLarkPerson = { openId: string; name: string; app?: true }
 export type ConnectorLarkGroup = { chatId: string; name: string }
 export type ConnectorLarkPeopleResult = {
   people: ConnectorLarkPerson[]
   groups?: ConnectorLarkGroup[]
   complete?: boolean
 }
+/** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
+export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }
 export type ConnectorLarkDiagnosticsResult = { json: string }

@@ -1,5 +1,5 @@
 // A bot chat row's leading glyph on the phone: where it came from, its state on the icon's corner.
-import { useId } from 'react'
+import { memo, useId } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { Circle, Defs, Mask, Rect } from 'react-native-svg'
 import { CalendarClock, House, MessageSquare } from 'lucide-react-native'
@@ -17,7 +17,7 @@ import { MobileConnectorSourceIcon, SOURCE_ICON_VIEW_BOX } from './MobileConnect
 type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
 
 /** The chat's icon always, its state on the icon's corner (as the desktop sidebar's badge). */
-export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
+export const ChatBadgedIcon = memo(function ChatBadgedIcon(chat: LeadingChat) {
   const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
   const size = isConnectorChatOrigin(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
   return (
@@ -32,7 +32,7 @@ export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
       ) : null}
     </View>
   )
-}
+})
 
 const SOURCE_SIZE = 14
 const LUCIDE_SIZE = 15

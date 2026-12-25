@@ -6,6 +6,7 @@ import { splitWorktreeId } from '../worktree/id'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  claimedWorkspaceClaimsOf,
   isBotWindowClaims,
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
@@ -26,7 +27,12 @@ export type WindowClaimMutationResult = {
 }
 
 export type ItemGoneEvent =
-  | { readonly kind: 'workspace'; readonly hostId: ExecutionHostId; readonly workspaceKey: string }
+  | {
+      readonly kind: 'workspace'
+      readonly hostId: ExecutionHostId
+      readonly workspaceKey: string
+      readonly instanceId?: string
+    }
   | { readonly kind: 'project'; readonly hostId: ExecutionHostId; readonly repoId: string }
   | { readonly kind: 'bot'; readonly hostId: ExecutionHostId; readonly homeWorkspaceKey: string }
 
@@ -253,6 +259,10 @@ export function dropClaimsForItemGone(
 ): WindowClaimMutationResult {
   if (event.kind === 'workspace') {
     const goneId = workspaceIdentityOf(event.hostId, event.workspaceKey)
+    const liveInstanceId = claimedWorkspaceClaimsOf(windows).get(goneId)?.instanceId
+    if (event.instanceId && liveInstanceId && liveInstanceId !== event.instanceId) {
+      return { windows, windowsToClose: [], affectedWindowKeys: [] }
+    }
     return filterWindowClaims(
       windows,
       (claim) =>

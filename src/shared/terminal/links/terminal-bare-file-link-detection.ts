@@ -7,6 +7,7 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import { readFortranColumnSuffix } from './terminal-file-link-line-suffix'
+import { createLsListingMarkClassifier } from './terminal-ls-listing-line'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
@@ -15,10 +16,11 @@ const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
+const GNU_PROGRAM_BEFORE_LOCATION = /^[A-Za-z][\w-]+:(?=[^:]+:\d+(?::\d+)?$)/
 const LS_MARK_AFTER_FILENAME = /[\p{L}\p{N}\p{M}][*@]$/u
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
-function looksLikeFilename(token: string): boolean {
+function looksLikeFilename(token: string, allowExtensionless = false): boolean {
   if (token.length < 2 || token.length > 100) {
     return false
   }
@@ -31,12 +33,15 @@ function looksLikeFilename(token: string): boolean {
   if (token.includes('.')) {
     return !/^[.$]+$/.test(token)
   }
-  return isKnownExtensionlessFilename(token)
+  return allowExtensionless || isKnownExtensionlessFilename(token)
 }
 
-function readBareFilenameLink(range: DetectedTerminalFileLinkRange): ParsedTerminalFileLink | null {
+function readBareFilenameLink(
+  range: DetectedTerminalFileLinkRange,
+  allowExtensionless = false
+): ParsedTerminalFileLink | null {
   const link = toParsedTerminalFileLink(range)
-  return link && looksLikeFilename(link.pathText) ? link : null
+  return link && looksLikeFilename(link.pathText, allowExtensionless) ? link : null
 }
 
 function readBareFortranLinePrefix(
@@ -66,6 +71,23 @@ function readBareLocationPrefix(
     : null
 }
 
+// Non-compiler GNU tools print `program:sourcefile:lineno: message` (psql, m4, troff).
+function withoutGnuProgram(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const program =
+    range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH
+      ? GNU_PROGRAM_BEFORE_LOCATION.exec(range.text)?.[0]
+      : undefined
+  return program
+    ? {
+        text: range.text.slice(program.length),
+        startIndex: range.startIndex + program.length,
+        endIndex: range.endIndex
+      }
+    : null
+}
+
 // `ls -F` (Ubuntu's `ll`) marks an executable `run.sh*` and a symlink `link.txt@`; it never prints a
 // location, so a marked `notes.txt:3:5*` keeps its grep reading.
 function withoutLsMark(range: DetectedTerminalFileLinkRange): DetectedTerminalFileLinkRange | null {
@@ -81,10 +103,13 @@ function withoutLsMark(range: DetectedTerminalFileLinkRange): DetectedTerminalFi
 // Reject obvious prose before filesystem probes while retaining common extensionless project filenames.
 export function detectBareFilenameLinks(
   lineText: string,
-  claimedRanges: readonly [number, number][]
+  claimedRanges: readonly [number, number][],
+  sourceLineText = lineText,
+  allowLsExtensionless = true
 ): Pick<TerminalFileLinkReadings, 'links' | 'guesses'> {
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
+  const classifyLsMark = createLsListingMarkClassifier(sourceLineText, allowLsExtensionless)
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
     const claimed = terminalFileLinkRangesOverlap(range, claimedRanges)
     // A claim from the token's first character also covers any grep location prefix.
@@ -97,7 +122,13 @@ export function detectBareFilenameLinks(
     // Bound bare-file candidates before parsing; unbroken terminal blobs must not block hover interaction.
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
       const unglued = trimGluedNonAsciiProse(range)
-      const link = readBareFilenameLink(unglued ?? withoutLsMark(range) ?? range)
+      const marked = unglued ? null : withoutLsMark(range)
+      const markStatus = marked ? classifyLsMark(range) : 'allow-known'
+      const candidate = unglued ?? (markStatus === 'reject' ? null : marked) ?? range
+      const link = readBareFilenameLink(
+        candidate,
+        marked !== null && !marked.text.includes('.') && markStatus === 'allow-extensionless'
+      )
       if (link) {
         // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.
         const readings = unglued || link.pathText.includes('$') ? guesses : links
@@ -106,7 +137,7 @@ export function detectBareFilenameLinks(
       }
     }
 
-    const prefix = readBareLocationPrefix(range, lineText)
+    const prefix = readBareLocationPrefix(range, lineText) ?? withoutGnuProgram(range)
     if (!prefix || (claimed && terminalFileLinkRangesOverlap(prefix, claimedRanges))) {
       continue
     }

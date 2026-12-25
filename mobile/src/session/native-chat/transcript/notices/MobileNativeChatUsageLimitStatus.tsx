@@ -12,6 +12,13 @@ import { ListRow } from '../../../../components/list/ListRow'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import { mobileNativeChatToneTile } from '../kit/MobileNativeChatStatusCard'
+import {
+  CHAT_CARD_GAP,
+  CHAT_CARD_INSET,
+  CHAT_CARD_SLOT,
+  chatCardEdge
+} from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import {
@@ -128,13 +135,12 @@ export function MobileNativeChatUsageLimitCard({
   }
   const toggles = details !== undefined && details !== null && details !== false
   const label = [title, meta].filter(Boolean).join(', ')
+  const tone = mobileNativeChatToneTile(colors, shownPassed ? 'neutral' : 'amber')
   const header = (
     <>
-      <Gauge
-        size={16}
-        color={shownPassed ? colors.textMuted : colors.statusAmber}
-        strokeWidth={2}
-      />
+      <View style={[styles.tile, { backgroundColor: tone.tile }]}>
+        <Gauge size={16} color={tone.ink} strokeWidth={2.2} />
+      </View>
       <Text style={[styles.title, chatRowType(fontScale)]} numberOfLines={1}>
         {title}
       </Text>
@@ -232,27 +238,26 @@ export function MobileNativeChatUsageLimitCard({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    overflow: 'hidden'
-  },
+  card: { ...chatCardEdge(colors), overflow: 'hidden' },
   header: {
-    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
+    gap: CHAT_CARD_GAP,
+    padding: CHAT_CARD_INSET
+  },
+  tile: {
+    width: CHAT_CARD_SLOT,
+    height: CHAT_CARD_SLOT,
+    borderRadius: radii.tile,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   pressed: { backgroundColor: colors.translucentFill },
   // The title keeps its words; a long account name in the time cuts first.
   title: {
     flexShrink: 0,
     color: colors.textPrimary,
-    fontWeight: '600'
+    fontWeight: '500'
   },
   meta: {
     flex: 1,

@@ -15,6 +15,8 @@ import { reconcileNativeChatStagedDraft } from './native-chat-draft-attachment-s
 // Memory owns drafts; storage keeps a copy shared by the API and persistence modules.
 
 import type {
+  CopiedPaneDraft,
+  DeferredDraftRemoval,
   NativeChatComposerDraft,
   NativeChatComposerDraftImage,
   NativeChatComposerDraftOwner,
@@ -27,17 +29,17 @@ export type DraftRecord = StoredNativeChatComposerDraft & { readonly unsavedText
 export type UnconfirmedDraftChange = {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly at: number
+  readonly retire?: ReadonlyMap<string, CopiedPaneDraft>
+  readonly transfer?: { id: string; previous?: UnconfirmedDraftChange }
 }
 
 export const records = new Map<string, DraftRecord>()
 export type NativeChatDraftPosition = (
-  | { at: 'start' | 'end' }
+  | { at: 'loaded' | 'end' }
   | { at: 'selection'; from: number; to: number }
 ) & { target?: string; pending: boolean }
-export const nativeChatDraftPositions = new WeakMap<
-  NativeChatComposerDraft,
-  NativeChatDraftPosition
->()
+type DraftPositions = WeakMap<NativeChatComposerDraft, NativeChatDraftPosition>
+export const nativeChatDraftPositions: DraftPositions = new WeakMap()
 
 export function retireNativeChatDraftPosition(
   draft: NativeChatComposerDraft | undefined,
@@ -82,7 +84,7 @@ export function installNativeChatDraftRecord(
 export const dirtyScopes = new Set<string>()
 export const unconfirmed = new Map<string, UnconfirmedDraftChange>()
 /** Source deletions wait for a write containing the moved draft, including later retries. */
-export const deferredRemovals = new Map<string, { destinationScope: string; savedAt: number }>()
+export const deferredRemovals = new Map<string, DeferredDraftRemoval>()
 // Drafts whose last write storage refused; shown so the user knows they are held in memory only.
 export const refusedScopes = new Set<string>()
 export type DraftImageCheck = {
@@ -138,8 +140,8 @@ export const load: LoadBookkeeping = {
 let lastSavedAt = 0
 
 /** Monotonic within a run, so drafts changed in the same millisecond still age in order. */
-export function nextSavedAt(): number {
-  lastSavedAt = Math.max(Date.now(), lastSavedAt + 1)
+export function nextSavedAt(after = 0): number {
+  lastSavedAt = Math.max(Date.now(), lastSavedAt + 1, after + 1)
   return lastSavedAt
 }
 

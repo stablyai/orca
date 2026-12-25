@@ -14,6 +14,12 @@ import {
 
 // Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
 const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
+// Feishu's receive-message docs: any one of these brings what other apps write in a group.
+const HEAR_APPS_SCOPES = new Set([
+  'im:message.group_at_msg.include_bot:readonly',
+  'im:message.group_msg.include_bot:read',
+  'im:message.group_bot_msg:readonly'
+])
 const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
 
 // Documented non-permission send/reply refusals that can never recover on retry:
@@ -43,10 +49,20 @@ export function isLarkPermanentSendFailure(error: unknown): boolean {
   )
 }
 
+type ScopeClient = { authedGet: (path: string) => Promise<LarkRawRecord> }
+
+export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boolean | undefined> =>
+  holdsLarkScope(client, SEND_AS_BOT_SCOPES)
+
+/** Whether the app may hear other apps in groups; undefined when Feishu/Lark didn't say. */
+export const checkLarkHearsApps = (client: ScopeClient): Promise<boolean | undefined> =>
+  holdsLarkScope(client, HEAR_APPS_SCOPES).catch(() => undefined)
+
 /** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes). */
-export async function checkLarkSendAsBotPermission(client: {
-  authedGet: (path: string) => Promise<LarkRawRecord>
-}): Promise<boolean | undefined> {
+async function holdsLarkScope(
+  client: ScopeClient,
+  wanted: ReadonlySet<string>
+): Promise<boolean | undefined> {
   try {
     const scopes = asLarkRecord(
       (await client.authedGet('/open-apis/application/v6/scopes')).data
@@ -57,9 +73,7 @@ export async function checkLarkSendAsBotPermission(client: {
     return scopes.some((entry) => {
       const rec = asLarkRecord(entry)
       const name = asLarkString(rec?.scope_name)
-      return (
-        name !== undefined && SEND_AS_BOT_SCOPES.has(name) && asLarkNumber(rec?.grant_status) === 1
-      )
+      return name !== undefined && wanted.has(name) && asLarkNumber(rec?.grant_status) === 1
     })
   } catch (error) {
     if (isLarkAuthError(error)) {

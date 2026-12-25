@@ -7,7 +7,7 @@ import {
 import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { isGroupStorageBusy } from './bot-group-write-retry'
+import { isGroupStorageBusy, retryBotGroupWrite } from './bot-group-write-retry'
 
 export function isGroupTurnReadFailure(error: unknown): boolean {
   return error instanceof UnreadableBotGroupError || isGroupStorageBusy(error)
@@ -70,6 +70,28 @@ export function assertGroupQueuedMessageAllowed(
     }
     throw error
   }
+}
+
+/** Cards withdrawn from a member's chat never run, so their room turns read not started. */
+export async function settleWithdrawnGroupTurns(
+  groups: BotGroupRuntime,
+  sessionId: string,
+  operationIds: readonly string[]
+): Promise<void> {
+  await retryBotGroupWrite(groups, () => {
+    for (const operationId of operationIds) {
+      const found = groupOperationTurn(groups, sessionId, operationId)
+      if (found && found.turn.error === undefined) {
+        recordTurnError(
+          groups,
+          found.message.id,
+          operationId,
+          new BotFailureError('groupTurnInactive')
+        )
+        groups.changed(found.message.groupId)
+      }
+    }
+  })
 }
 
 export function assertTurnActive(

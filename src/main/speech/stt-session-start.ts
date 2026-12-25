@@ -4,6 +4,7 @@ import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
+import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { SttEventSink } from './stt-service'
 import {
   MAX_STT_SESSIONS,
@@ -89,6 +90,7 @@ export async function startSttDictation(
         throw new Error(STT_WORKER_EXITED_ERROR)
       }
     } else {
+      assertTeamAllowsCloudVoice()
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)

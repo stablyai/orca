@@ -38,9 +38,9 @@ export type MuseSettingsSource = {
 
 export function parseMuseSettingsText(
   text: string,
-  diagnosticName: string
+  diagnosticName: string,
+  errors: ParseError[] = []
 ): Record<string, unknown> | null {
-  const errors: ParseError[] = []
   const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
@@ -54,7 +54,10 @@ export function parseMuseSettingsText(
   return isPlainObject(parsed) ? parsed : null
 }
 
-export function readMuseSettingsSource(configPath: string): MuseSettingsSource | null {
+export function readMuseSettingsSource(
+  configPath: string,
+  errors?: ParseError[]
+): MuseSettingsSource | null {
   let text: string
   try {
     text = readFileSync(configPath, 'utf-8')
@@ -64,7 +67,7 @@ export function readMuseSettingsSource(configPath: string): MuseSettingsSource |
   return (
     readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
       parseMuseSettingsText(backupText, 'Muse settings.json.bak')
-    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json'))
+    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json', errors))
   )
 }
 

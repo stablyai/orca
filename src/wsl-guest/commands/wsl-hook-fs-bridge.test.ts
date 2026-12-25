@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { registerWslHookFsHandlers } from './wsl-hook-fs-bridge'
+import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-hook-fs-adapter'
+import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
+import type { SshChannelMultiplexer } from '../../main/ssh/protocol/ssh-channel-multiplexer'
 import type { MethodHandler, RequestContext } from '../transport/connection/dispatcher-contract'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
@@ -88,5 +91,31 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     const inside = await call(WSL_HOOK_FS_METHODS.mkdir, { path: dir })
     expect(inside.ok).toBe(true)
     expect(statSync(dir).isDirectory()).toBe(true)
+  })
+
+  it('creates a missing nested hook path via mkdirpRemote while keeping parent mkdir and sibling stat blocked', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter only calls request.
+    const sftp = createWslHookSftpAdapter({
+      request: (method: string, params: Record<string, unknown>) => call(method, params)
+    } as unknown as SshChannelMultiplexer)
+    const hookDir = posix.join(home, '.orca', 'agent-hooks')
+
+    await mkdirpRemote(sftp, hookDir)
+    expect(statSync(hookDir).isDirectory()).toBe(true)
+
+    const hookFile = posix.join(hookDir, 'hook.sh')
+    await call(WSL_HOOK_FS_METHODS.writeFile, { path: hookFile, content: '#!/bin/sh\n' })
+    const fileStats = await new Promise<{ mode: number; isDirectory: () => boolean }>(
+      (resolve, reject) => {
+        sftp.stat(hookFile, (err, stats) => (err ? reject(err) : resolve(stats)))
+      }
+    )
+    expect(fileStats.isDirectory()).toBe(false)
+
+    const parentMkdir = await call(WSL_HOOK_FS_METHODS.mkdir, { path: posix.dirname(home) })
+    expect(parentMkdir).toMatchObject({ ok: false, errno: 'EACCES' })
+
+    const siblingStat = await call(WSL_HOOK_FS_METHODS.stat, { path: `${home}-sibling` })
+    expect(siblingStat).toMatchObject({ ok: false, errno: 'EACCES' })
   })
 })

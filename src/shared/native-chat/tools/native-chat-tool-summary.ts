@@ -36,7 +36,11 @@ export type ToolInputDisplay = {
 
 export function summarizeToolInput(input: unknown): string {
   // Strip shell wrappers before clipping because their closing quote proves the match.
-  const collapsed = collapsedToolInputPrefix(unwrapLoginShellCommand(formatToolInputPreview(input)))
+  return clipToolInputPreview(unwrapLoginShellCommand(formatToolInputPreview(input)))
+}
+
+export function clipToolInputPreview(text: string): string {
+  const collapsed = collapsedToolInputPrefix(text)
   return collapsed.length <= MAX_TOOL_PREVIEW_LENGTH
     ? collapsed
     : `${textSlice.sliceAtCodeUnitLimit(collapsed, MAX_TOOL_PREVIEW_LENGTH - 1)}…`

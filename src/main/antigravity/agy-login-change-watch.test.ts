@@ -129,27 +129,23 @@ vi.mock('./native-macos-credentials', async (original) => ({
   }
 }))
 
-// The child owns production watches. Observe the same files here without depending on macOS
-// directory FSEvents, whose delayed registration and blocking teardown motivated the child.
-vi.mock('../filesystem/directory-entry-watch', async () => {
-  const { watchFile, unwatchFile } = await import('node:fs')
-  const { join } = await import('node:path')
-  return {
-    watchDirectoryEntries: (
-      dir: string,
-      names: readonly string[],
-      onChange: (name: string | null) => void
-    ) => {
-      const releases = names.map((name) => {
-        const path = join(dir, name)
-        const changed = () => onChange(name)
-        watchFile(path, { persistent: false, interval: 25 }, changed)
-        return () => unwatchFile(path, changed)
-      })
-      return { close: () => releases.forEach((release) => release()), ready: Promise.resolve() }
-    }
+// Deliver file changes after the fixture writes them, only to names the real watch subscribed to.
+const fileChanges = new EventEmitter()
+vi.mock('../filesystem/directory-entry-watch', () => ({
+  watchDirectoryEntries: (
+    dir: string,
+    names: readonly string[],
+    onChange: (name: string | null) => void
+  ) => {
+    const releases = names.map((name) => {
+      const path = join(dir, name)
+      const changed = () => onChange(name)
+      fileChanges.on(path, changed)
+      return () => fileChanges.off(path, changed)
+    })
+    return { close: () => releases.forEach((release) => release()), ready: Promise.resolve() }
   }
-})
+}))
 
 const { followAgyLoginChanges, reconcileAgyLoginWatchAfterInAppSignIn } =
   await import('./agy-login-change-watch')
@@ -193,6 +189,17 @@ async function writePrivateToken(path: string, contents: string): Promise<void> 
   if (process.platform !== 'win32') {
     await chmod(path, 0o600)
   }
+  fileChanges.emit(path)
+}
+
+async function writeFlag(path: string): Promise<void> {
+  await writeFile(path, '')
+  fileChanges.emit(path)
+}
+
+async function removeWatchedFile(path: string): Promise<void> {
+  await rm(path)
+  fileChanges.emit(path)
 }
 
 let tempHome = ''
@@ -287,7 +294,7 @@ it('treats an external file-store account switch as a direct login change, but i
     const countAfterSwitch = revisions.length
     antigravityChatSignIn.set({ auth: 'signedIn', flow: null })
     const signInBeforeLogout = antigravityChatSignIn.get().revision
-    await rm(tokenPath)
+    await removeWatchedFile(tokenPath)
     await vi.waitFor(() => expect(revisions.length).toBeGreaterThan(countAfterSwitch), {
       timeout: 3_000
     })
@@ -594,7 +601,7 @@ it('retires direct shared servers on sign-out without bumping directLoginRevisio
     // Removing the token file (signed-in -> signed-out) bumps directSharedServerRevision,
     // invalidates caches, and retires direct shared servers without bumping directLoginRevision.
     const signInBeforeLogout = antigravityChatSignIn.get().revision
-    await rm(tokenPath)
+    await removeWatchedFile(tokenPath)
     const signedOutSnap = await readAgyLoginStoreSnapshot(fileStore)
     await publishAgyLoginStoreChange(signedOutSnap, () => true)
     expect(agyDirectLoginRevision()).toBe(0)
@@ -661,14 +668,14 @@ it('follows the login slot the unified session flag selects in the file store, n
     await follow.ready
     expect(agyDirectLoginRevision()).toBe(0)
 
-    await writeFile(join(dir, 'antigravity-oauth-token-unified-session'), '')
+    await writeFlag(join(dir, 'antigravity-oauth-token-unified-session'))
     await vi.waitFor(() => expect(agyDirectLoginRevision()).toBe(1), { timeout: 3_000 })
     const [fileStore] = agyLoginStores(tempHome)
     const snapshot = await readAgyLoginStoreSnapshot(fileStore!)
     expect(snapshot.contents.startsWith('unified:')).toBe(true)
     expect(snapshot.grantId?.startsWith('file:unified:')).toBe(true)
 
-    await rm(join(dir, 'antigravity-oauth-token-unified'))
+    await removeWatchedFile(join(dir, 'antigravity-oauth-token-unified'))
     expect(await readAgyLoginStoreSnapshot(fileStore!)).toEqual({
       contents: 'none',
       grantId: null,
@@ -729,7 +736,7 @@ async function signInMovingFlag(exitCode: number, revisions: () => number[]): Pr
     'client'
   )
   await vi.waitFor(() => expect(state.spawns).toBe(1))
-  await writeFile(desktopFlag(), '')
+  await writeFlag(desktopFlag())
   await vi.waitFor(() => expect(state.signInHoldReads).toBe(1), { timeout: 3_000 })
   expect(antigravitySignInHoldsNativeLogin()).toBe(true)
   expect(revisions()).toEqual(before)
@@ -755,7 +762,7 @@ it.each(['linux', 'win32'] as const)(
       )
       expect(revisions()).toEqual([0, 1, 0])
 
-      await writeFile(desktopFlag(), '')
+      await writeFlag(desktopFlag())
       await vi.waitFor(() => expect(revisions()[2]).toBe(1), { timeout: 3_000 })
       expect(revisions()).toEqual([1, 2, 1])
       expect(antigravityChatSignIn.get().value.auth).toBe('unknown')
@@ -763,14 +770,14 @@ it.each(['linux', 'win32'] as const)(
       expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
 
       antigravityChatSignIn.set({ auth: 'signedIn', flow: null })
-      await rm(desktopFlag())
+      await removeWatchedFile(desktopFlag())
       await vi.waitFor(() => expect(revisions()[2]).toBe(2), { timeout: 3_000 })
       expect(revisions()).toEqual([1, 3, 2])
       expect(retireScopes).toEqual(['direct', 'direct', 'direct'])
 
       state.keyring = 'locked'
       antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
-      await writeFile(desktopFlag(), '')
+      await writeFlag(desktopFlag())
       await vi.waitFor(() => expect(revisions()[2]).toBe(3), { timeout: 3_000 })
       // Moving to a locked slot retires the previous slot's pooled servers without counting a login or clearing signedOut.
       expect(revisions()).toEqual([1, 4, 3])
@@ -804,12 +811,12 @@ it.each(['linux', 'win32'] as const)(
 
     const revisionsAfterReopen = onDesktopKeyring(platform)
     await watches[0]!.ready
-    await rm(unifiedFile())
+    await removeWatchedFile(unifiedFile())
     expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
     expect(revisionsAfterReopen().slice(0, 2)).toEqual([1, 1])
 
     // Moving back to the legacy fallback file counts as a change even though loginA was the pre-sign-in baseline.
-    await rm(desktopFlag())
+    await removeWatchedFile(desktopFlag())
     await vi.waitFor(() => expect(agyDirectLoginRevision()).toBe(2), { timeout: 3_000 })
     state.signInHoldReads = 0
     await signInMovingFlag(1, revisionsAfterReopen)
@@ -824,15 +831,15 @@ it.each(['linux', 'win32'] as const)(
     state.keyring = 'locked'
     const revisions = onDesktopKeyring(platform)
     await watches[0]!.ready
-    await writeFile(desktopFlag(), '')
+    await writeFlag(desktopFlag())
     await vi.waitFor(() => expect(revisions()[2]).toBe(1), { timeout: 3_000 })
     expect(revisions()).toEqual([0, 2, 1])
     expect((await reconcileAgyDirectLoginFromDisk()).changed).toBe(false)
 
     state.keyring = {}
-    await rm(desktopFlag())
+    await removeWatchedFile(desktopFlag())
     await vi.waitFor(() => expect(revisions()[2]).toBe(2), { timeout: 3_000 })
-    await writeFile(desktopFlag(), '')
+    await writeFlag(desktopFlag())
     await vi.waitFor(() => expect(revisions()).toEqual([1, 4, 3]), { timeout: 3_000 })
   }
 )
@@ -856,12 +863,12 @@ it('discards a superseded keyring unreadable result after an in-app sign-in reco
   }
   const revisions = onDesktopKeyring('linux')
   await watches[0]!.ready
-  await writeFile(desktopFlag(), '')
+  await writeFlag(desktopFlag())
   await unifiedReadReady
 
   // In-app sign-in completes on the legacy file store while the unified keyring check is in flight.
   state.keyring = {}
-  await rm(desktopFlag())
+  await removeWatchedFile(desktopFlag())
   await writePrivateToken(legacyFile, loginA())
   await reconcileAgyLoginWatchAfterInAppSignIn()
   const afterSignIn = revisions()
@@ -877,7 +884,7 @@ it('discards a superseded keyring unreadable result after an in-app sign-in reco
   // A subsequent real slot move runs only after the superseded publishChanges exits, proving the
   // stale read neither retired servers nor emitted an extra follower notification.
   state.keyring = { unified: loginB() }
-  await writeFile(desktopFlag(), '')
+  await writeFlag(desktopFlag())
   await vi.waitFor(() => expect(revisions()[2]).toBe(afterSignIn[2]! + 1), { timeout: 3_000 })
   expect(revisions()).toEqual([afterSignIn[0]! + 1, afterSignIn[1]! + 1, afterSignIn[2]! + 1])
 })

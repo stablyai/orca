@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useRecordedPageSession } from '../../navigation/restore/launch-place-session'
 import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT,
   MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
 } from '../../transport/web-bundle/mobile-web-bundle-compat'
+import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import {
@@ -41,6 +43,7 @@ export function usePageOpenTarget(args: {
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
   const { route, sessionId, pageVersion } = args
+  const recordPageSession = useRecordedPageSession()
   const [located, setLocated] = useState<PageLocation | null>(null)
   const [restore, setRestore] = useState<string | null>(null)
   const [openIntentOwner, setOpenIntentOwner] = useState<string | null>(null)
@@ -85,7 +88,7 @@ export function usePageOpenTarget(args: {
   const pushNatively = useEffectEvent((target: string) => {
     args.onRouteParamClear?.(BRIDGE_OPEN_ROUTE_PARAM, target)
     // A screen opened on top while this page downloaded is newer than the tap.
-    if (args.isFocused()) {
+    if (args.isFocused() && acceptsWorkspacePeerHref(target, true)) {
       args.openNatively(target)
     }
   })
@@ -108,6 +111,7 @@ export function usePageOpenTarget(args: {
     pageRoute,
     recordLocation: (rawHref) => {
       const href = stripOpenIntentParam(rawHref)
+      recordPageSession(href)
       if (sessionId !== null) {
         setLocated((current) =>
           current?.sessionId === sessionId && current.href === href ? current : { sessionId, href }

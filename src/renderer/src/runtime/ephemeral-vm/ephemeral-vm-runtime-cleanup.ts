@@ -1,3 +1,4 @@
+import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   isRuntimeOwnedSshTargetId,
   toRuntimeExecutionHostId,
@@ -13,7 +14,33 @@ export type EphemeralVmCleanupSummary = {
   retainedSshTargetIds: string[]
 }
 
+type VmOwner = Pick<
+  EphemeralVmRuntimeRecord,
+  'id' | 'workspaceId' | 'runtimeEnvironmentId' | 'sshTargetId' | 'cleanupStatus'
+>
+
+// A re-pair can publish a new VM under the same host and workspace IDs before deletion returns.
+export async function captureWorkspaceVmOwners(workspaceId: string): Promise<VmOwner[]> {
+  const records = (await window.api.ephemeralVm?.listRuntimes?.(workspaceId)) ?? []
+  return records
+    .filter((record) => record.workspaceId === workspaceId)
+    .map(({ id, workspaceId, runtimeEnvironmentId, sshTargetId, cleanupStatus }) => ({
+      id,
+      workspaceId,
+      runtimeEnvironmentId,
+      sshTargetId,
+      cleanupStatus
+    }))
+}
+
+export type PairedWorkspaceVmCleanup = {
+  owners: VmOwner[]
+  workspaceId: string
+  pairingRevision: () => number | null
+}
+
 export async function cleanupEphemeralVmRuntimesForDeleted(args: {
+  paired?: PairedWorkspaceVmCleanup
   workspaceIds?: readonly string[]
   /** Workspace owners whose same-id siblings on other hosts must survive. */
   hostScopedWorkspaces?: readonly {
@@ -35,7 +62,7 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
         composeWorktreeHostIdentity(target.executionHostId, target.workspaceId)
       )
     )
-    const runtimes = await window.api.ephemeralVm.listRuntimes()
+    const runtimes = args.paired?.owners ?? (await window.api.ephemeralVm.listRuntimes())
     const matchingRuntimes = runtimes.filter(
       (runtime) =>
         (runtime.cleanupStatus !== 'succeeded' || runtime.sshTargetId !== undefined) &&
@@ -60,7 +87,15 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
     let releasedServer = false
     for (const runtime of matchingRuntimes) {
       try {
-        const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId: runtime.id })
+        const cleaned = await window.api.ephemeralVm.cleanup({
+          runtimeId: runtime.id,
+          owner: args.paired
+            ? {
+                workspaceId: args.paired.workspaceId,
+                pairingRevision: args.paired.pairingRevision()
+              }
+            : undefined
+        })
         releasedServer ||=
           runtime.runtimeEnvironmentId !== undefined || runtime.sshTargetId !== undefined
         if (runtime.sshTargetId) {

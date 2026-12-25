@@ -178,7 +178,7 @@ export class ClaudeAgentTeamsService {
         if (!team.panes.has(request.envPane)) {
           throw new Error(`unknown pane: ${request.envPane}`)
         }
-        return await dispatcher.dispatch(team, command, args, request.envPane, api)
+        return await dispatcher.dispatch(team, command, args, request.envPane, api, signal)
       }
       const stdout = UNSERIALIZED_TMUX_COMMANDS.has(command)
         ? await run()

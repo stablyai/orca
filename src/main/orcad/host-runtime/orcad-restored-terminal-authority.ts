@@ -1,3 +1,4 @@
+import type { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadFeatureReadiness } from '../../runtime/rpc/startup/orcad-readiness'
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
@@ -7,7 +8,8 @@ import type { createOrcadStartupTiming } from '../diagnostics/orcad-startup-timi
 export async function restoreOrcadTerminalAuthority(
   runtime: OrcaRuntimeService,
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
-  readiness: OrcadFeatureReadiness
+  readiness: OrcadFeatureReadiness,
+  localProvider: typeof getLocalPtyProvider
 ): Promise<void> {
   await timed('orchestration', () => runtime.refreshRestoredOrchestrationAuthority())
   readiness.open('orchestration')
@@ -19,4 +21,6 @@ export async function restoreOrcadTerminalAuthority(
   await placeUnshownLiveTerminalsBestEffort(runtime)
 
   readiness.open('unshownPlacement')
+  runtime.agentTransitions.seedRestoredRows()
+  void runtime.sidebarFacts?.reconcileSortStampTiers(localProvider())
 }

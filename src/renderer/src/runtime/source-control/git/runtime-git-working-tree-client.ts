@@ -5,7 +5,8 @@ import {
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import type { ConflictResolution } from '../../../../../shared/source-control/listing/source-control-entry-actions'
 import type {
-  DiscardStagedReceipt,
+  BulkDiscardReply,
+  BulkDiscardResult,
   DiscardStagedResult
 } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
@@ -171,7 +172,7 @@ export async function discardStagedRuntimeGitPaths(
           filePaths: [],
           stagedPaths
         })
-      : await callRuntimeRpc<Partial<DiscardStagedReceipt>>(
+      : await callRuntimeRpc<BulkDiscardReply>(
           target,
           'git.bulkDiscard',
           { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths: [], stagedPaths },
@@ -191,22 +192,22 @@ export async function discardStagedRuntimeGitPaths(
 export async function bulkDiscardRuntimeGitPaths(
   context: RuntimeGitContext,
   filePaths: string[]
-): Promise<void> {
+): Promise<BulkDiscardResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    await window.api.git.bulkDiscard({
-      worktreePath: resolveLocalWorktreePath(context),
-      filePaths,
-      connectionId: context.connectionId
-    })
-    return
-  }
-  await callRuntimeRpc(
-    target,
-    'git.bulkDiscard',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
-    { timeoutMs: 15_000 }
-  )
+  const reply =
+    target.kind === 'local' || !context.worktreeId
+      ? await window.api.git.bulkDiscard({
+          worktreePath: resolveLocalWorktreePath(context),
+          filePaths,
+          connectionId: context.connectionId
+        })
+      : await callRuntimeRpc<BulkDiscardReply>(
+          target,
+          'git.bulkDiscard',
+          { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
+          { timeoutMs: 15_000 }
+        )
+  return { refused: reply?.refused ?? [] }
 }
 
 export async function discardRuntimeGitPath(

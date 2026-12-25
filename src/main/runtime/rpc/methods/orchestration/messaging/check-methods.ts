@@ -65,7 +65,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from: handle,
         authority: undefined,
-        hasSessionCaller: Boolean(orchestrationCaller),
+        sessionCaller: orchestrationCaller,
         evidence: orchestrationCompatibilityEvidence
       })
       const caller = orchestrationCallerIdentity(runtime, {

@@ -11,6 +11,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { desktopBrowserBridgeRequesterPeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -18,9 +19,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalSubscribe,
-    handler: async (
-      params,
-      {
+    handler: async (params, context, emit) => {
+      const {
         runtime,
         connectionId,
         requestId,
@@ -31,9 +31,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         pairedDeviceId,
         clientId: viewerDeviceId,
         clientCapabilities
-      },
-      emit
-    ) => {
+      } = context
       const isMobile = params.client?.type === 'mobile'
       const useBinaryStream = params.capabilities?.terminalBinaryStream === 1 && Boolean(sendBinary)
       // Validate before registration so impossible requests cannot evict a live stream.
@@ -110,6 +108,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           clientId,
           viewer: remoteTerminalViewer(viewerDeviceId, clientCapabilities),
           pairedDeviceId,
+          getDesktopBridgeRequesterPeerKey: () =>
+            desktopBrowserBridgeRequesterPeerKey(context, params.clientInstanceId),
           isMobile,
           supportsDesktopViewportClaims: params.capabilities?.desktopViewportClaims === 1,
           supportsWriteUnavailable: params.capabilities?.writeUnavailable === 1,

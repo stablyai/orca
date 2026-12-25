@@ -109,7 +109,7 @@ export function usePhoneConnectorNeeds({
     hostKey,
     bot.id,
     again,
-    shown && botSlackApps(bot).length > 0
+    shown && (botSlackApps(bot).length > 0 || bot.slackPending !== undefined)
   )
   const linear = usePhoneLinearAccount(
     client,

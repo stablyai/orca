@@ -1,5 +1,9 @@
 // @protected-copy scope=file
 import { toast } from 'sonner'
+import {
+  trySnapshotPruneBatchStep,
+  type WorkspaceCleanupSnapshotPruneBatch
+} from '../workspace-cleanup-snapshot-prune-batch'
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
@@ -10,6 +14,7 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
+  createCleanupPathLengthOrder,
   getSkippedAncestorMessage,
   WorkspaceCleanupBlockerIndex,
   type SkippedWorkspaceCleanupAncestor
@@ -61,11 +66,7 @@ export type WorkspaceCleanupBackgroundRemovalArgs = {
   onRowKept?: (candidate: WorkspaceCleanupCandidate) => void
   removalTimeoutMs?: number
   removalSettlementGraceMs?: number
-  snapshotPruneBatch?: {
-    batchId: string
-    begin: () => Promise<void>
-    finish: () => Promise<void>
-  }
+  snapshotPruneBatch?: WorkspaceCleanupSnapshotPruneBatch
   getRemoveOptions?: (candidate: WorkspaceCleanupCandidate) => WorkspaceCleanupRemoveOptions
 }
 
@@ -137,7 +138,9 @@ export function startWorkspaceCleanupBackgroundRemoval({
   emitProgress()
 
   // Preserve child-before-parent deletion order even with per-row progress.
-  const queue = [...candidates].sort((a, b) => b.path.length - a.path.length)
+  const byPathLength = createCleanupPathLengthOrder(candidates)
+  const queue = candidates.toReversed().sort(byPathLength)
+  const retries: WorkspaceCleanupCandidate[] = []
 
   const skipBlockedAncestor = (
     candidate: WorkspaceCleanupCandidate,
@@ -174,27 +177,30 @@ export function startWorkspaceCleanupBackgroundRemoval({
     for (const failure of updatedFailures) {
       notifyWorkspaceCleanupRowObserver(onRowFailed, failure)
     }
-    for (const candidate of unblocked) {
-      processedCount -= 1
-      queue.push(candidate)
+    // A child can unblock again while its parent is already queued for retry.
+    if (unblocked.length > 0) {
+      processedCount -= unblocked.length
+      retries.push(...unblocked)
+      retries.sort(byPathLength)
     }
   }
 
   void (async () => {
-    let snapshotPruneBatchActive = false
-    if (snapshotPruneBatch) {
-      try {
-        await snapshotPruneBatch.begin()
-        snapshotPruneBatchActive = true
-      } catch (error) {
-        console.warn('Failed to begin workspace cleanup snapshot prune batch:', error)
-      }
+    let batch = snapshotPruneBatch
+    if (batch && !(await trySnapshotPruneBatchStep(batch, 'begin'))) {
+      batch = undefined
     }
     try {
-      while (queue.length > 0) {
-        const candidate = queue.shift()
+      // A late child can unblock an ancestor while the snapshot is being written.
+      for (;;) {
+        const candidate = retries.pop() ?? queue.pop()
         if (!candidate) {
-          break
+          if (!batch) {
+            break
+          }
+          await trySnapshotPruneBatchStep(batch, 'finish')
+          batch = undefined
+          continue
         }
         const blockers = blockerIndex.findBlockingDescendants(candidate)
         if (blockers.length > 0) {
@@ -207,9 +213,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
             removeCandidates([candidate.worktreeId], {
               approvedCandidates: [candidate],
               ...getRemoveOptions?.(candidate),
-              ...(snapshotPruneBatchActive && snapshotPruneBatch
-                ? { snapshotPruneBatchId: snapshotPruneBatch.batchId }
-                : {})
+              ...(batch ? { snapshotPruneBatchId: batch.batchId } : {})
             }),
             removalTimeoutMs,
             removalSettlementGraceMs
@@ -269,12 +273,8 @@ export function startWorkspaceCleanupBackgroundRemoval({
         }
       }
     } finally {
-      if (snapshotPruneBatchActive && snapshotPruneBatch) {
-        try {
-          await snapshotPruneBatch.finish()
-        } catch (error) {
-          console.warn('Failed to finish workspace cleanup snapshot prune batch:', error)
-        }
+      if (batch) {
+        await trySnapshotPruneBatchStep(batch, 'finish')
       }
     }
 

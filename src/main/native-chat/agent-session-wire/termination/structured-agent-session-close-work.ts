@@ -9,6 +9,7 @@ import { journalSqlWorkAnswerIsCurrent } from '../../agent-session-journal/journ
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionOwnerUnverifiable } from '../observations/structured-agent-session-work-policy'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import type { StructuredAgentSessionEvictedBy } from './structured-agent-session-stop-cause'
 import {
   cutClosingStructuredAgentSession,
   type StructuredAgentSessionConversationLifetimeHost
@@ -18,6 +19,14 @@ export type StructuredAgentSessionCloseWork = {
   /** A replaced source grants no subject, even to an explicit release that joined the read. */
   sessionId: string | null
   state: 'idle' | 'busy' | 'unknown'
+}
+
+export type StructuredAgentSessionHostCloseOptions = {
+  admit?: (work: StructuredAgentSessionCloseWork) => boolean
+  /** With `admit`, an accepted person send after this cut-off keeps the chat open. */
+  keepPersonInputAfter?: number
+  /** Every production 'evict' names its caller. */
+  evictedBy?: StructuredAgentSessionEvictedBy
 }
 
 /** Caller holds host serialization; the resource decision and cut finish before the journal lane releases. */

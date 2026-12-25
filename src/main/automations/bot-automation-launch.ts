@@ -278,7 +278,8 @@ export function createBotAutomationDispatcher(
                   beforeDelivery: gate.open,
                   actsFor: {
                     actsFor,
-                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {})
+                    ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
+                    automationId: automation.id
                   }
                 })
     } catch (error) {

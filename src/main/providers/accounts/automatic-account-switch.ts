@@ -71,7 +71,7 @@ type Deps = {
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
-  hasRecoveredAfter?: (key: string, since: number) => boolean
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>

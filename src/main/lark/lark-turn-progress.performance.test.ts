@@ -8,7 +8,7 @@ import {
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 // Bounds plan reads to 20 entries and keeps status, settled, and answer cards within Lark's 24 KB limit.
-it('bounds plan reads and card bytes across 600 activity updates', () => {
+it('bounds plan reads and card bytes across 600 activity updates', async () => {
   const state: LarkTurnActivityState = {}
   let titleReads = 0
   const plan = Array.from({ length: 25 }, (_, i) => {
@@ -39,7 +39,7 @@ it('bounds plan reads and card bytes across 600 activity updates', () => {
   expect(serializedCardByteLength(statusCard)).toBeLessThanOrEqual(24 * 1024)
 
   const settledCard = buildSettledStatusCard({ kind: 'done', tookMs: 90_000 })
-  const delivery = prepareAnswerDelivery({
+  const delivery = await prepareAnswerDelivery({
     markdown: `a\n${' \n'.repeat(1021)}${'x'.repeat(30_000)}`,
     footerText: 'Scout'
   })

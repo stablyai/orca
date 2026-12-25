@@ -33,6 +33,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -178,7 +179,13 @@ export async function callAgentLaunch(
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
+    client.call<AgentLaunchResult>(
+      operationId ? 'agent.launchReplay' : 'agent.launch',
+      params,
+      request.target.kind === 'create-worktree'
+        ? withMemberSelectionCheck(request.target.create, params)
+        : undefined
+    ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )
   return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }

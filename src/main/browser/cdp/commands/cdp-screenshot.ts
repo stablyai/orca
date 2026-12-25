@@ -2,6 +2,7 @@ import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-cap
 import {
   holdPaintUntilCdpCaptureSettles,
   holdPaintUntilSettled,
+  tryInvalidateGuest,
   type CapturePaintHold
 } from '../debugger/guest-paint-hold'
 import { BrowserWindow, type WebContents } from 'electron'
@@ -104,14 +105,6 @@ function normalizeQuality(value: unknown): number | undefined {
     : undefined
 }
 
-function tryInvalidateGuest(webContents: WebContents): void {
-  try {
-    webContents.invalidate()
-  } catch {
-    // Guest teardown can reject repaint requests; still try CDP.
-  }
-}
-
 // Undrawn pages can leave captures pending; cheap probes trigger a frame for the original request.
 export function captureUntilDrawn(
   webContents: WebContents,
@@ -176,6 +169,16 @@ export function captureUntilDrawn(
     const onCaptureError = (error: unknown): void =>
       finish(() => reject(error instanceof Error ? error : new Error(String(error))))
     if (params.clip || params.captureBeyondViewport) {
+      const webview = !webContents.isDestroyed() && webContents.getType() === 'webview'
+      const repaint = (): void => {
+        clearProbes()
+        probes = FRAME_PROBE_OFFSETS_MS.map((ms) =>
+          setTimeout(
+            () => !settled && checkAccess() && tryInvalidateGuest(webContents, webview),
+            ms
+          )
+        )
+      }
       // Prime at the same clip so CopyFromSurface does not read a stale y=0 frame, and serialize
       // per WebContents until each native capture settles so two clipped captures never overlap.
       runSerializedClippedCapture({
@@ -183,12 +186,8 @@ export function captureUntilDrawn(
         isSettled: () => settled,
         sendProbe: () => send({ ...params, format: 'jpeg', quality: 1 }),
         sendCapture: () => send(params),
-        onProbeStarted: () => {
-          probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
-            setTimeout(() => !settled && checkAccess() && tryInvalidateGuest(webContents), offsetMs)
-          )
-        },
-        onCaptureStarted: clearProbes,
+        onProbeStarted: repaint,
+        onCaptureStarted: webview ? repaint : clearProbes,
         onResult: onCaptureResult,
         onError: onCaptureError
       })

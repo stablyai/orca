@@ -21,6 +21,8 @@ import {
 } from './process-gone-sibling-attribution'
 import {
   childProcessNames,
+  isWindowsRendererKill,
+  MAIN_PROCESS_SURVIVAL_MS,
   shouldRecordProcessGoneCrash,
   type ExpectedTeardownScope,
   type ProcessGoneSource
@@ -35,6 +37,7 @@ import {
 } from './process-gone-sibling-correlation'
 import { selfInitiatedTreeKillDetails } from './self-initiated-tree-kill-log'
 import { getMainProcessLifecycleIdentity } from './main-process-lifecycle-identity'
+import { isSystemSessionEnding } from './expected-teardown-state'
 import { captureMinidumpSignature, scheduleCrashpadDumpPrune } from '../capture/crashpad-capture'
 import { captureLinuxOomKillDetailsAtIncident } from '../memory/pre-gone-host-memory'
 import {
@@ -235,6 +238,9 @@ export function recordProcessGoneCrash(
   )
   drainActiveSinkAsync()
 
+  if (span.spanId && isWindowsRendererKill(process.platform, event) && !isSystemSessionEnding()) {
+    crashDetails.processGoneSpanId = span.spanId
+  }
   const crashedAtMs = Date.now()
   const expectedProcessType = expectedCrashpadProcessType(event)
   // Snapshot baseline synchronously at goneAt and read procfs/cgroupfs without blocking main.
@@ -264,6 +270,12 @@ export function recordProcessGoneCrash(
   )
   void recorded
     .then((report) => {
+      if (crashDetails.processGoneSpanId) {
+        // An unrelated later main exit must not reclassify a renderer-only incident.
+        setTimeout(() => {
+          void store.attachDetails(report.id, { mainProcessSurvived: true }).catch(() => {})
+        }, MAIN_PROCESS_SURVIVAL_MS).unref()
+      }
       void linuxOomKillDetails
         .then((details) =>
           Object.keys(details).length > 0 ? store.attachDetails(report.id, details) : undefined
@@ -285,7 +297,8 @@ export function recordProcessGoneCrash(
         report.id,
         crashedAtMs,
         expectedProcessType,
-        capture
+        capture,
+        event.exitCode
       ).catch((error) => {
         console.error('[crash-reporting] Failed to attach minidump signature:', error)
         recordDurableCrashBreadcrumb(

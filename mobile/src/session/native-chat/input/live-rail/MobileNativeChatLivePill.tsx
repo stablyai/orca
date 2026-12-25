@@ -67,10 +67,12 @@ export function MobileNativeChatLivePill({
             style={({ pressed }) => [styles.body, pressed && styles.pressed]}
             onPress={onOpen}
           >
-            <Glyph
-              pill={pill}
-              color={pill.kind === 'failed' ? colors.statusRed : colors.textMuted}
-            />
+            <View style={styles.glyph}>
+              <Glyph
+                pill={pill}
+                color={pill.kind === 'failed' ? colors.statusRed : colors.textMuted}
+              />
+            </View>
             {words ? (
               <Text
                 style={[
@@ -167,8 +169,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // In a row that scrolls, a long name cuts off inside its pill instead of widening it.
   capped: { maxWidth: CAPPED_WIDTH },
-  // Alone, it takes the row's width, whatever its words: a zero basis keeps them from widening the row.
-  lone: { flexGrow: 1, flexBasis: 0 },
+  // Alone, it fills the row and shrinks inside it instead of widening past the edge.
+  lone: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   amber: {
     backgroundColor: `${colors.statusAmber}22`,
     borderColor: `${colors.statusAmber}66`
@@ -192,9 +194,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   amberWords: { color: colors.statusAmberText },
   redWords: { color: colors.statusRed },
   detail: { flex: 1, minWidth: 0, color: colors.textMuted },
-  time: { marginLeft: 'auto', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  time: {
+    marginLeft: 'auto',
+    flexShrink: 0,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums']
+  },
   // The circle sits 4 pt inside the pill's end, as the composer's controls sit inside its box.
   stop: { justifyContent: 'center', paddingRight: (PILL_HEIGHT - STOP_CIRCLE_SIZE) / 2 },
+  glyph: { flexShrink: 0 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: {
     width: FACE,

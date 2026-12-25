@@ -123,6 +123,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             provider: 'github',
             targetKey: githubTaskKey(actionItem.source),
             body: details.body ?? '',
+            bodyUnavailable: details.bodyUnavailable,
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],

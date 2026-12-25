@@ -16,7 +16,6 @@ import {
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
-  formatKimiSessionExpired,
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -183,6 +182,9 @@ export function ProviderPanel({
     )
   }
 
+  const hasOwnStatusCopy =
+    p.usageMetadata?.refreshNeedsGhSetup ||
+    (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
   const updatedAt = p.updatedAt
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedAgo = updatedAt
@@ -281,16 +283,11 @@ export function ProviderPanel({
 
       {p.error ? (
         <ProviderUsageErrorMessage
-          label={
-            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageStatusLabel(p, t)
-              : undefined
-          }
+          label={hasOwnStatusCopy ? getProviderUsageStatusLabel(p, t) : undefined}
           message={
-            formatKimiSessionExpired(p, t) ??
-            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+            hasOwnStatusCopy
               ? getProviderUsageErrorMessage(p, t)
-              : p.error)
+              : formatRateLimitUserFacingError(p.error, t)
           }
           stale={hasUsageData(p)}
           inverted={inverted}

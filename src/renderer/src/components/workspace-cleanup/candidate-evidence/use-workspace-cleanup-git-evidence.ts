@@ -84,6 +84,7 @@ export function useWorkspaceCleanupGitEvidence({
   const inFlightIdentitiesByWorktreeIdRef = useRef(new Map<string, Set<string>>())
   // Why: restarted filters must share one physical RPC/subprocess cap.
   const activeRequestWorktreeIdsRef = useRef(new Set<string>())
+  const catalogPassRef = useRef<string | undefined>(undefined)
   const activeScanIdRef = useRef<string | null>(null)
   const totalRef = useRef(0)
   const enabledRef = useRef(enabled)
@@ -136,6 +137,8 @@ export function useWorkspaceCleanupGitEvidence({
     const batchAcceptedByIdentity = new Map<string, WorkspaceCleanupCandidate>()
     const scanId = createBrowserUuid()
     activeScanIdRef.current = scanId
+    const catalogPassId = catalogPassRef.current ?? scanId
+    catalogPassRef.current = queueRef.current.length ? catalogPassId : undefined
     for (const entry of batch) {
       queuedWorktreeIdsRef.current.delete(entry.worktreeId)
       inFlightWorktreeIdsRef.current.add(entry.worktreeId)
@@ -175,8 +178,10 @@ export function useWorkspaceCleanupGitEvidence({
       publish()
     }
     let batchSettled = false
-    void scanWorkspaceCleanupHosts({ worktreeIds, scanId }, useAppStore.getState(), (progress) =>
-      acceptCandidates(progress.candidates)
+    void scanWorkspaceCleanupHosts(
+      { worktreeIds, scanId, catalogPassId },
+      useAppStore.getState(),
+      (progress) => acceptCandidates(progress.candidates)
     )
       .then((result) => {
         batchSettled = true
@@ -232,6 +237,7 @@ export function useWorkspaceCleanupGitEvidence({
     const closing = wasEnabled && !enabled
     if (closing || snapshotChanged) {
       generationRef.current += 1
+      catalogPassRef.current = undefined
       const activeScanId = activeScanIdRef.current
       if (activeScanId) {
         void cancelWorkspaceCleanupHostScan(activeScanId)

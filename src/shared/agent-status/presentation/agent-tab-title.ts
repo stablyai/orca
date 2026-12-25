@@ -8,6 +8,13 @@ export const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B]
 // A dot before a lowercase letter, digit or path slash belongs to a file name or version.
 const CLAUSE_SPLIT_RE =
   /\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u
+// Outside these scripts quote marks often touch words, so an apostrophe there counts as a quote mark.
+const WORD_LETTER_SOURCE = String.raw`[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]`
+// Keeps the apostrophe in "don't" and "l'app"; other punctuation and stray marks become spaces.
+const TITLE_SCRUB_RE = new RegExp(
+  String.raw`\.(?![\p{Ll}\p{N}])|[^\p{L}\p{M}\p{N}\s.](?<!(?:${WORD_LETTER_SOURCE}|\p{N})\p{M}*['\u2019](?=${WORD_LETTER_SOURCE}))\p{M}*|(?:^|\s)\p{M}+`,
+  'gu'
+)
 
 const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^(?:can|could|would)\s+you(?:\s+please)?\s+/i,
@@ -15,7 +22,7 @@ const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^i\s+(?:want|need)\s+(?:you\s+)?to\s+/i,
   /^help\s+me(?:\s+to)?\s+/i,
   /^help\s+/i,
-  /^let'?s\s+/i,
+  /^let['\u2019]?s\s+/i,
   /^we\s+need\s+to\s+/i,
   /^need\s+to\s+/i
 ]
@@ -30,14 +37,14 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
   }
   const rawSlice = sliceAtCodeUnitLimit(value, maxLength)
   const sliced = rawSlice.trim()
-  if (sliced.length < rawSlice.length) {
+  if (sliced.length < rawSlice.length || value[rawSlice.length] === ' ') {
     return sliced
   }
   const lastSpace = sliced.lastIndexOf(' ')
   if (lastSpace >= Math.floor(maxLength * 0.55)) {
     return sliced.slice(0, lastSpace).trim()
   }
-  return sliced.replace(/[.\s]+$/u, '')
+  return sliced.replace(/[.'\u2019\s]+$/u, '')
 }
 
 // Collapse pasted-prompt whitespace without a regex pass on renderer state paths.
@@ -106,9 +113,7 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     }
   }
 
-  candidate = foldGeneratedTabTitleWhitespace(
-    candidate.replace(/\.(?![\p{Ll}\p{N}])|[^\p{L}\p{M}\p{N}\s.]\p{M}*|(?:^|\s)\p{M}+/gu, ' ')
-  )
+  candidate = foldGeneratedTabTitleWhitespace(candidate.replace(TITLE_SCRUB_RE, ' '))
 
   if (!candidate) {
     return null

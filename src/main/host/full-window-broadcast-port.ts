@@ -17,8 +17,11 @@ export type FullWindowLiveChecker = (
   fallbackWindow: Pick<BroadcastableWindow, 'isDestroyed'> | null | undefined
 ) => boolean
 
+export type FullWindowVisibilityChecker = () => boolean
+
 let broadcaster: FullWindowBroadcaster | null = null
 let liveChecker: FullWindowLiveChecker | null = null
+let visibilityChecker: FullWindowVisibilityChecker | null = null
 
 export function setFullWindowBroadcaster(next: FullWindowBroadcaster | null): void {
   broadcaster = next
@@ -26,6 +29,15 @@ export function setFullWindowBroadcaster(next: FullWindowBroadcaster | null): vo
 
 export function setFullWindowLiveChecker(next: FullWindowLiveChecker | null): void {
   liveChecker = next
+}
+
+export function setFullWindowVisibilityChecker(next: FullWindowVisibilityChecker | null): void {
+  visibilityChecker = next
+}
+
+/** True while any desktop window is visible (or the host has no window to wait on). */
+export function anyWindowVisible(): boolean {
+  return visibilityChecker ? visibilityChecker() : true
 }
 
 /** True while any registered full desktop window is live, or the passed fallback window is live. */

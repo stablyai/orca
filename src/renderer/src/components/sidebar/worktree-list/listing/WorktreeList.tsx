@@ -12,7 +12,7 @@ import {
   useWorktreeMap
 } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
-import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { ProjectOrderPreview, useSidebarProjectOrder } from '../drag/sidebar-project-order'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { openHeaderCreateComposer } from '../rows/header-create-workspace-target'
@@ -34,7 +34,6 @@ import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useWorktreeViewportPending, WorktreeViewport } from '../viewport/WorktreeViewport'
 import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
-import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from '../drag/drop-commit-context'
 import { useAgentSendTargetWorktreeId } from './use-agent-send-target'
 import { useProjectGroupDialogs } from '../rows/use-project-group-dialogs'
@@ -115,9 +114,8 @@ const WorktreeList = React.memo(function WorktreeList({
   onViewportPendingChange = ignoreViewportPending
 }: ListProps) {
   const allWorktrees = useAllWorktrees()
-  const repoMap = useRepoMap()
+  const { repoMap, repos, projectGroups, preview } = useSidebarProjectOrder()
   const worktreeMap = useWorktreeMap()
-  const repos = useAppStoreKey('repos')
   const worktreeLineageById = useAppStoreKey('worktreeLineageById')
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
@@ -139,7 +137,6 @@ const WorktreeList = React.memo(function WorktreeList({
   const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const collapsedGroups = useAppStoreKey('collapsedGroups')
-  const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const settings = useAppStoreKey('settings')
   const cardProps = useAppStoreKey('worktreeCardProperties')
@@ -276,7 +273,7 @@ const WorktreeList = React.memo(function WorktreeList({
   }
 
   return (
-    <>
+    <ProjectOrderPreview value={preview}>
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton
@@ -392,7 +389,7 @@ const WorktreeList = React.memo(function WorktreeList({
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}
       />
-    </>
+    </ProjectOrderPreview>
   )
 })
 

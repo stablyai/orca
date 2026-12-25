@@ -477,7 +477,7 @@ describe('NativeChatQuestionCard in a short dock', () => {
       fitLevelFor({
         questions: [{ question: 'Which build is on the phone?', multiSelect: false, options: [] }]
       })
-    ).toBe('queue composer card transcript')
+    ).toBe('queue composer card history transcript')
   })
 
   it('still lets a card with options scroll first', () => {

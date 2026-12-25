@@ -5,6 +5,7 @@ import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -157,7 +158,7 @@ function CommentRow({
           </div>
         </div>
       ) : (
-        <CommentMarkdown content={comment.body} />
+        <CommentMarkdown content={comment.body} extension={gitHubEmojiMarkdown} />
       )}
     </div>
   )

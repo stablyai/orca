@@ -2,7 +2,7 @@
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
-import { Bot, Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
+import { Eye, UserMinus, UserPlus, UserRound, Users, X, type LucideIcon } from 'lucide-react-native'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
@@ -11,6 +11,7 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { MobileBotFaceIcon } from '../components/icons/MobileBotFaceIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
 import { radii, type } from '../theme/mobile-theme'
@@ -32,33 +33,30 @@ export function whoCanAskName(member: Pick<BotMember, 'id' | 'name' | 'kind'>): 
   return member.kind === 'app' ? name.replace(/\s*\(app\)$/i, '') || name : name
 }
 
-/** A picture, else initials on the person's tint; an app or the owner, a mark on a grey disc. */
+/** A picture, else initials on the person's tint, or for an app or the owner a mark on a grey disc. */
 export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon
+  mark?: LucideIcon | typeof RoleDot
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const [failed, setFailed] = useState<string | null>(null)
-  if (props.mark) {
-    const Mark = props.mark
-    return (
-      <View style={styles.disc}>
-        <Mark size={15} color={colors.textSecondary} strokeWidth={2.2} />
-      </View>
-    )
-  }
+  const Mark = props.mark
   return (
-    <View style={styles.face}>
-      {/* The sheets' one placeholder face: initials at 13/600 on the person's tint. */}
-      <PrCommentAvatar
-        login={props.id}
-        label={connectorAskerInitials(props.name)}
-        size={FACE}
-        labelType={type.buttonCompact}
-      />
+    <View style={Mark ? styles.disc : styles.face}>
+      {Mark ? (
+        <Mark size={15} color={colors.textSecondary} strokeWidth={2.2} />
+      ) : (
+        // The sheets' one placeholder face: initials at 13/600 on the person's tint.
+        <PrCommentAvatar
+          login={props.id}
+          label={connectorAskerInitials(props.name)}
+          size={FACE}
+          labelType={type.buttonCompact}
+        />
+      )}
       {props.picture && failed !== props.picture ? (
         <Image
           source={{ uri: props.picture }}
@@ -71,14 +69,22 @@ export function MobilePersonFace(props: {
   )
 }
 
-/** A person's face, or an app's mark. */
+/** A Discord role, in Discord's blue: a saved role keeps no colour of its own. */
+function RoleDot({ size }: { size: number }) {
+  const dot = Math.round(size * 0.6)
+  return <View style={{ width: dot, height: dot, borderRadius: dot, backgroundColor: '#5865F2' }} />
+}
+
+const MEMBER_MARKS = { app: MobileBotFaceIcon, role: RoleDot, group: Users } as const
+
+/** A person's or an app's picture, else initials or the app's mark. */
 export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   return (
     <MobilePersonFace
       id={member.id}
       name={whoCanAskName(member)}
       picture={botMemberAvatarUrl(member) ?? undefined}
-      mark={member.kind === 'app' ? Bot : undefined}
+      mark={member.kind ? MEMBER_MARKS[member.kind] : undefined}
     />
   )
 }

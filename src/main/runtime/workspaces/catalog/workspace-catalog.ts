@@ -200,7 +200,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     retireObsoleteWorktreeCatalogs()
   }
 
-  private peekRepoWorktreeObservation(repo: Repo) {
+  protected peekRepoWorktreeObservation(repo: Repo) {
     return this.store
       ? peekWorktreeCatalog(repo, ScanCache.resolveWorktreeScanRuntime(this.store, repo).runtimeKey)
       : null

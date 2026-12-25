@@ -193,7 +193,7 @@ export async function attachMainWindowServices(
   } else {
     await sshReady
   }
-  registerDroppedPathPreparation(async () => {
+  registerDroppedPathPreparation(store, async () => {
     const [{ ensureStructuredAgentSessionHostUnlessRefused }, { getAgentSessionAttachmentStore }] =
       await Promise.all([
         import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),

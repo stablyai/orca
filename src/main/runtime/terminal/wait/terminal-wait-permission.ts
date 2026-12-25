@@ -14,7 +14,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { createTerminalInputReservation } from '../input/terminal-input-admission'
+import { createTerminalWriteGuards } from '../input/terminal-input-admission'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { resolvePtyWriteHostPlatform } from '../input/pty-write-host-platform'
@@ -267,10 +267,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeAction(ptyId, action, payload, {
-      ...options,
-      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
-    })
+    return this.terminalWriter.writeAction(
+      ptyId,
+      action,
+      payload,
+      this.withInputGuards(options, payload)
+    )
   }
 
   protected writeTerminalInputChunks(
@@ -278,10 +280,17 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     text: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeChunks(ptyId, text, {
-      ...options,
-      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
-    })
+    return this.terminalWriter.writeChunks(ptyId, text, this.withInputGuards(options, text))
+  }
+
+  private withInputGuards(options: RuntimeTerminalWriteOptions, payload: string) {
+    return createTerminalWriteGuards(
+      this,
+      options,
+      (id) => this.ptyController?.prepareInput?.(id),
+      (id) => this.getPtyLifecycleGeneration(id),
+      payload
+    )
   }
 
   protected getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform {

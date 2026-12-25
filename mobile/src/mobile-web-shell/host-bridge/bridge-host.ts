@@ -23,7 +23,6 @@ import { createBridgeHostConnectorReturn } from './bridge-host-connector-return'
 import { createBridgeHostTerminalKeyRail } from './bridge-host-terminal-key-rail'
 import { createBridgeNotifyForwarder } from '../host-streams/bridge-host-notify'
 import { createBridgeHostRoute } from './bridge-host-route'
-import { pageStorageForReader } from '../page-storage/page-storage-keys'
 import { createBridgeVerdictHold, isDesktopBound } from './bridge-host-verdict-hold'
 import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 
@@ -43,9 +42,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const routes = createBridgeHostRoute({
     opened: options.route,
     refused: routeGrantsIssue !== null,
-    sendInit: () => {
-      sendInit()
-    },
+    sendInit,
     onRefused: (issue) => options.onDiagnostic?.({ kind: 'route-update-refused', issue }),
     ...(options.safeAreaInsets === undefined ? {} : { safeAreaInsets: options.safeAreaInsets }),
     ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset }),
@@ -111,11 +108,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
    * no further attempt: nothing here holds a frame, and nothing retries one.
    */
   function sendInit(refreshTerminalShortcuts = false): void {
-    const route = routes.current()
-    if (route === null || (refreshTerminalShortcuts && !deliverable())) {
-      return
-    }
-    if (!pageReaders.accepts(route)) {
+    const route =
+      refreshTerminalShortcuts && !deliverable()
+        ? null
+        : pageReaders.forInit(routes, options.onRouteParamClear)
+    if (route === null) {
       return
     }
     initSent = true
@@ -142,7 +139,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
           host,
           ownsHostArea: options.ownsHostArea === true,
           hostStatus: options.readHostStatus?.() ?? null,
-          ...pageStorageForReader(options.readStorage(), pageReaders.storageKeys),
+          ...pageReaders.storageForInit(options.readStorage(), refreshTerminalShortcuts),
           refreshTerminalShortcuts
         })
       )
@@ -243,7 +240,10 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       return
     }
     // A session with no handshake has no grants/caps; refuse requests and streams too. Inherited handshake state keeps client-rebuilt hosts serving live pages.
-    if (!initSent && isDesktopBound(message)) {
+    if (
+      isDesktopBound(message) &&
+      (!initSent || !pageReaders.acceptsPeer(routes.current() ?? options.route))
+    ) {
       options.onDiagnostic?.({ kind: 'notify-refused', name: message.method, why: 'before-ready' })
       sendError(message.id, new BridgeCapExceededError('before-ready'))
       return
@@ -270,6 +270,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         streamFrames.ack(message.id, message.seq)
         return
       case 'notify':
+        pageReaders.noteStorageWrite(message)
         forwardNotify(message)
         return
       case 'close':
@@ -317,8 +318,9 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       dispatch(read.message)
     },
     publishRoute: (next) => {
-      if (!initSent || pageReaders.accepts(next)) {
-        routes.publish(next, serving && initSent)
+      const route = initSent ? pageReaders.forPage(next, options.onRouteParamClear) : next
+      if (!initSent || pageReaders.accepts(route)) {
+        routes.publish(route, serving && initSent)
       }
     },
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),

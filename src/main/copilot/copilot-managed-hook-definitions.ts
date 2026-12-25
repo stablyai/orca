@@ -5,23 +5,33 @@ import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-j
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 
-// VS Code-compatible PascalCase names reuse the hook server's event normalization.
-export const COPILOT_EVENTS = [
-  'SessionStart',
-  'SessionEnd',
-  'UserPromptSubmit',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  // This event is documented only in camelCase; the wrapper supplies its name for normalization.
-  'subagentStart',
-  'SubagentStop',
-  'PreCompact',
-  'Stop',
-  'ErrorOccurred',
-  'PermissionRequest',
-  'Notification'
-] as const
+/** Copilot's native config keys: VS Code flags PascalCase keys as its deprecated Local hook format. */
+const COPILOT_EVENT_BY_CONFIG_KEY = {
+  sessionStart: 'SessionStart',
+  sessionEnd: 'SessionEnd',
+  userPromptSubmitted: 'UserPromptSubmit',
+  preToolUse: 'PreToolUse',
+  postToolUse: 'PostToolUse',
+  postToolUseFailure: 'PostToolUseFailure',
+  subagentStart: 'subagentStart',
+  subagentStop: 'SubagentStop',
+  preCompact: 'PreCompact',
+  agentStop: 'Stop',
+  errorOccurred: 'ErrorOccurred',
+  permissionRequest: 'PermissionRequest',
+  notification: 'Notification'
+} as const
+
+export const COPILOT_HOOKS = Object.entries(COPILOT_EVENT_BY_CONFIG_KEY).map(
+  ([configKey, eventName]) => ({ configKey, eventName })
+)
+
+export const COPILOT_CONFIG_KEYS: ReadonlySet<string> = new Set(
+  Object.keys(COPILOT_EVENT_BY_CONFIG_KEY)
+)
+
+/** Names managed commands carry; renaming one orphans installed Windows hooks, whose ownership check lists them. */
+export const COPILOT_EVENTS = Object.values(COPILOT_EVENT_BY_CONFIG_KEY)
 
 // The script answers {} before any guard, so the skipped-script path answers the same.
 export function getPosixManagedCommand(scriptPath: string, eventName: string): string {

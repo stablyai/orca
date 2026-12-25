@@ -1,0 +1,52 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { AttachedWorktreeCards } from './AttachedWorktreeCards'
+import {
+  FIXTURE_REPO,
+  makeWorktree,
+  seedWorkspaces,
+  type WorkspaceSeed
+} from './worktree-card-slot-fixture-seeds'
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+it('shows a waiting agent on a one-line card even when agent lists are set to stay open', () => {
+  const now = Date.UTC(2026, 0, 5, 12)
+  vi.useFakeTimers({ now })
+  const seed: WorkspaceSeed = {
+    id: 'worker',
+    name: 'Test the restore',
+    agents: [
+      { agentType: 'claude', state: 'working', minutesAgo: 1 },
+      { agentType: 'codex', state: 'waiting', minutesAgo: 2 }
+    ]
+  }
+  const worktree = { ...makeWorktree(seed, now), hostId: 'local' as const }
+  seedWorkspaces([seed], now)
+  useAppStore.setState({
+    settings: getDefaultSettings('/home/fixture'),
+    agentActivityDisplayMode: 'full',
+    worktreeCardProperties: ['status', 'inline-agents'],
+    worktreesByRepo: { [FIXTURE_REPO.id]: [worktree] }
+  })
+
+  render(
+    <TooltipProvider>
+      <AttachedWorktreeCards
+        roots={[worktree]}
+        lineageChildrenByParentIdentity={new Map()}
+        compactLine
+        lineOwnerHostId="local"
+      />
+    </TooltipProvider>
+  )
+
+  expect(screen.queryByRole('img', { name: 'Needs permission' })).not.toBeNull()
+})

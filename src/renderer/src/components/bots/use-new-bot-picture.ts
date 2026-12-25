@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { uploadBotAvatar } from '@/lib/bot-catalog'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
@@ -12,6 +13,8 @@ import {
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { PICKABLE_BOT_MASCOT_IDS, isBotMascotId, mascotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
+import { readyForToast } from './avatar-generation-request-apply'
+import { setWaitingPicture } from './avatar-generation-requests'
 import { botErrorMessage } from './bot-presentation'
 import { useBotMascotLook, type BotOutfitArt } from './bot-mascot-look'
 import { wornBotOutfit, type BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
@@ -33,8 +36,8 @@ function firstMascot(chosen: string | undefined): BotPictureValue {
   }
 }
 
-/** An uploaded picture, placed just after the mascot it was chosen from. */
-type NewBotUpload = { png: string; after: number }
+/** An upload, placed after the mascot it was chosen from; a generated one keeps its description. */
+type NewBotUpload = { png: string; after: number; description?: string | null }
 
 export type NewBotPicture = {
   /** For BotPicturePicker. */
@@ -136,7 +139,7 @@ export function useNewBotPicture(
     },
     onUpload: (png, after) => {
       setDirty(true)
-      setUpload({ png, after })
+      setUpload({ png, after, description: generatedPictureDescription(png) })
       setValue({ kind: 'custom' })
     },
     placeUpload: (png) => {
@@ -175,11 +178,16 @@ export function useNewBotPicture(
         ? // Settings can try again if the upload is refused.
           uploadBotAvatar(bot, upload.png).then(
             (saved) => {
-              keepSavedPictureDescription(saved, upload.png)
+              keepSavedPictureDescription(saved, upload.png, upload.description)
               return saved
             },
             (error: unknown) => {
               toast.error(botErrorMessage(error))
+              const description = generatedPictureDescription(upload.png) ?? upload.description
+              if (description) {
+                setWaitingPicture(botRefKey(bot), { png: upload.png, description })
+                readyForToast(bot, bot.name)
+              }
               return bot
             }
           )

@@ -8,15 +8,18 @@ import { newBotMembers } from '../../../src/shared/bots/bot-access-request'
 import { readBotMembersFull } from '../../../src/shared/bots/bot-member-capacity'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import { ListGroup, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import type { Translate } from '../i18n/mobile-i18n'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { getUiIntlLocale, intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botSharedApproves } from '../../../src/shared/bots/bot-access-grant'
 import type { PhoneAccessBot } from './bot-access-request-copy'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import {
@@ -95,6 +98,8 @@ export function MobileBotWhoCanAskPage(props: {
   locked: boolean
   banner: ReactNode
   hostName: string
+  /** One connector's list alone, from its row in Connectors. */
+  only?: string
   routeBot: Pick<RouteBot, 'applyBot' | 'reads' | 'hostKey'>
   onBack: { label: string; onPress: () => void }
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
@@ -102,6 +107,7 @@ export function MobileBotWhoCanAskPage(props: {
   showToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { bot, access, client } = props
   const { applyBot } = props.routeBot
   const [removing, setRemoving] = useState<BotMember | null>(null)
@@ -171,10 +177,15 @@ export function MobileBotWhoCanAskPage(props: {
           grant={{
             people: picking.picked.map((member) => ({
               id: member.id,
-              name: member.name || member.id
+              name: member.name || member.id,
+              ...(member.kind ? { [member.kind]: true as const } : {})
             })),
             connector: adding.kind,
-            workspace: adding.workspace
+            ...(adding.service ? { service: adding.service } : {}),
+            workspace: adding.workspace,
+            invited:
+              adding.listed.some((member) => member.kind === undefined) ||
+              botSharedApproves(bot, adding.kind)
           }}
           bot={bot}
           onGrant={() => {
@@ -225,7 +236,7 @@ export function MobileBotWhoCanAskPage(props: {
       if (failed.length > 0) {
         props.showToast(
           mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
-            names: mobileBotAccessNames(failed, getUiIntlLocale())
+            names: mobileBotAccessNames(t, failed, getUiIntlLocale())
           }),
           2400
         )
@@ -262,7 +273,9 @@ export function MobileBotWhoCanAskPage(props: {
       )
     }
 
-    const requests = access?.requests ?? []
+    const requests = props.only ? [] : (access?.requests ?? [])
+    const shown = connectors.filter((entry) => !props.only || entry.key === props.only)
+    const outdated = shown.filter((entry) => entry.needsUpdate)
     return (
       <>
         <SheetHeader title={t('bots.settings.whoCanAsk', 'Who can ask')} onBack={props.onBack} />
@@ -283,22 +296,45 @@ export function MobileBotWhoCanAskPage(props: {
             ))}
           </SettingsSection>
         ) : null}
-        {connectors.map((connector) => (
-          <ConnectorPeople
-            key={connector.key}
-            connector={connector}
-            members={bot.members.length}
-            locked={props.locked}
-            onRemove={setRemoving}
-            onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
+        {shown
+          // One an older computer can't add to is only its people: with none, the update row says it.
+          .filter((entry) => !entry.needsUpdate || entry.listed.length > 0)
+          .map((connector) => (
+            <ConnectorPeople
+              key={connector.key}
+              connector={connector}
+              members={bot.members.length}
+              locked={props.locked}
+              onRemove={setRemoving}
+              onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
+            />
+          ))}
+        {outdated.length > 0 ? (
+          <ListGroup style={{ marginTop: 16 }}>
+            <HostUpdateNotice
+              variant="row"
+              feature={t('bots.whoCanAsk.needsUpdate', 'To add people from {{services}}', {
+                services: mobileBotAccessNames(
+                  t,
+                  [
+                    ...new Set(
+                      outdated.map((entry) => entry.service ?? CONNECTOR_SOURCE_NAMES[entry.kind])
+                    )
+                  ],
+                  intlLocale
+                )
+              })}
+            />
+          </ListGroup>
+        ) : null}
+        {props.only ? null : (
+          <MobileBotWhoCanAskEnd
+            bot={bot}
+            disabled={props.locked}
+            onKeepOnlyMe={() => setFixing('only-me')}
+            onAskForApproval={() => setFixing('ask-for-approval')}
           />
-        ))}
-        <MobileBotWhoCanAskEnd
-          bot={bot}
-          disabled={props.locked}
-          onKeepOnlyMe={() => setFixing('only-me')}
-          onAskForApproval={() => setFixing('ask-for-approval')}
-        />
+        )}
       </>
     )
   }
@@ -318,12 +354,16 @@ function addFailedLine(error: unknown, picked: readonly BotMember[], t: Translat
   if (!full) {
     return t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
       names: mobileBotAccessNames(
+        t,
         picked.map((member) => member.name || member.id),
         getUiIntlLocale()
       )
     })
   }
-  const values = { names: mobileBotAccessNames(full.names, getUiIntlLocale()), count: full.limit }
+  const values = {
+    names: mobileBotAccessNames(t, full.names, getUiIntlLocale()),
+    count: full.limit
+  }
   return full.scope === 'bot'
     ? t(
         'bots.whoCanAsk.fullBot',

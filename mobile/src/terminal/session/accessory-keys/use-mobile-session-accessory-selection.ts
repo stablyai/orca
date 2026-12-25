@@ -259,7 +259,10 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionFileActio
       return null
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const repoResponse = await newTabRepoListRead.request(client)
+    const repoResponse = await newTabRepoListRead.request(client, undefined, {
+      timeoutMs: 20_000,
+      budgetSpansConnect: true
+    })
     const repos: MobileRuntimeRepoSummary[] = newTabRepoListRead.interpret(repoResponse)
     return repos.find((repo) => repo.id === repoId)?.connectionId?.trim() || null
   }, [client, isFloatingWorkspaceRoute, worktreeId])

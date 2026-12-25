@@ -94,6 +94,8 @@ export class WslHostPhoneGate {
       hasServerFiles: () => boolean
       /** Wakes the host if Orca stopped it idle; false when it did not. */
       wakeIdleStopped?: (environmentId: string) => Promise<boolean>
+      /** Reconnects a host whose distro runs but whose server is down; false when it may not. */
+      reconnectRequested?: (environmentId: string) => Promise<boolean>
     }
   ) {}
 
@@ -102,7 +104,9 @@ export class WslHostPhoneGate {
     environmentId: string,
     wake: PhoneWake = 'never',
     /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
-    audience: RelayedClientAudience = 'phone'
+    audience: RelayedClientAudience = 'phone',
+    /** Its client says a person asked. Only a claim, so it allows no more than a no-boot reconnect. */
+    personAsked = false
   ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId
@@ -133,6 +137,12 @@ export class WslHostPhoneGate {
     if (reachability === 'available') {
       this.confirmedStops.delete(environmentId)
       return
+    }
+    if (reachability === 'unreachable' && personAsked && wake !== 'never') {
+      if (await this.host.reconnectRequested?.(environmentId)) {
+        this.confirmedStops.delete(environmentId)
+        return
+      }
     }
     const current = this.statusOf(environmentId)
     // Why: a read can be shared with one begun before a ready status, so it never outranks ready.

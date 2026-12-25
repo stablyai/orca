@@ -22,6 +22,10 @@ import {
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journal/codex-browser-completion'
 import { antigravityUserDisplayText } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import {
+  structuredAgentSessionBotRequest,
+  type StructuredAgentSessionBotRequest
+} from '../../../shared/agent-session/requests/structured-agent-session-bot-request'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
@@ -33,6 +37,8 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** A bot's session: who sent its newest request, skipping Orca's own messages. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
 }
 
 type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
@@ -180,6 +186,15 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
+  // The prompt row, then every user row before it: the same rows newest first as the array read.
+  function* newestUsers(newest: typeof firstPrompt) {
+    if (newest) {
+      yield newest.item
+      for (const row of selects({ kind: 'users', before: newest.position })) {
+        yield row.item
+      }
+    }
+  }
   const lastAssistantMessage = normalizeOptionalField(
     botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
     AGENT_STATUS_MAX_FIELD_LENGTH
@@ -187,6 +202,9 @@ export function readJournalSqlRequestStatus(
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
+    ...(botSession
+      ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
+      : {}),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {})

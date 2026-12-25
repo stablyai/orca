@@ -179,9 +179,9 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
   resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
 
-  async reportFocusLost(id: string): Promise<void> {
-    await this.providerFor(id).reportFocusLost?.(id)
-  }
+  reportFocusLost = async (id: string): Promise<void> => this.providerFor(id).reportFocusLost?.(id)
+
+  prepareInput = (id: string): Promise<void> | void => this.providerFor(id).prepareInput?.(id)
 
   async requestRepaint(id: string): Promise<void> {
     await this.providerFor(id).requestRepaint?.(id)

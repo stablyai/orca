@@ -19,6 +19,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { BotWorkerTaskOf } from '../../../../shared/bots/bot-worker-title'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
@@ -34,7 +35,7 @@ import { useWorktreeActivityStatuses } from './workspace-card/activity/use-workt
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
 import { appStoreActions } from '@/store/actions'
 
-const COMPACT_LINES = { compactLine: true }
+const COMPACT_LINES = { compactLine: true, v2: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
 
 /** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it. */
@@ -46,6 +47,7 @@ export function AttachedWorktreeCards({
   lineOwnerHostId,
   affiliateListMode = false,
   lineNotes,
+  lineTaskOf,
   onOpen
 }: {
   roots: readonly Worktree[]
@@ -60,6 +62,8 @@ export function AttachedWorktreeCards({
   affiliateListMode?: boolean
   /** A muted note after a line's name, by worktree id, as under a bot's chat. */
   lineNotes?: ReadonlyMap<string, string>
+  /** What a line's worker was asked to do, which names the line. */
+  lineTaskOf?: BotWorkerTaskOf
   /** Runs when a card is opened, as a sidebar card closes the workspace board. */
   onOpen?: () => void
 }): React.JSX.Element {
@@ -209,12 +213,14 @@ export function AttachedWorktreeCards({
                     renameRowKey={botWorkerLineRowKey(row.rowKey)}
                     lineOwnerHostId={lineOwnerHostId}
                     lineNote={lineNotes?.get(row.worktree.id)}
+                    lineTask={lineTaskOf?.(row.worktree)}
                     nativeDragEnabled={false}
                     flushSurface
                     contentIndent={frame.contentIndent}
                     lineageChildCount={row.lineageChildCount}
                     lineageChildRefs={row.lineageChildRefs}
                     lineageCollapsed={row.lineageCollapsed}
+                    lineageDescendantIdentities={row.lineageDescendantIdentities}
                     onLineageToggle={
                       row.lineageChildCount > 0 && row.lineageGroupKey
                         ? lineageToggle(row.lineageGroupKey)
@@ -353,14 +359,15 @@ function buildBotLineFamilies(
               lineageChildRef(child, repoById.get(child.repoId))
             ),
             lineageGroupKey,
-            lineageCollapsed
+            lineageCollapsed,
+            lineageDescendantIdentities: summaryChildren.map(getWorktreeHostIdentity)
           })
         }
       }
     )
     return {
       rows,
-      projection: buildLineageRowProjection(rows, 'none', false, false, COMPACT_LINES)
+      projection: buildLineageRowProjection(rows, 'none', true, false, COMPACT_LINES)
     }
   })
 }

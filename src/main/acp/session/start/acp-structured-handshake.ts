@@ -246,20 +246,21 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const permissionOutcome = await applyAcpHandshakePermissionMode({
+  const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
     child,
     connection,
     options,
     agentName,
     reopen: started.kind !== 'new',
+    keepStricterMode: resume?.adopted && spec.dialect.keepStricterAdoptedMode,
     wanted: acquire.permissionMode,
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
+  const warnings = await acpStartWarningRows(launch, takeover, initialized, started)
   assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
@@ -268,7 +269,6 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
     reading.apply(warnings)
   }
@@ -295,8 +295,8 @@ export async function initializeAcpStructuredSession(
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
-  if (deferredPermission !== undefined) {
-    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  if (deferred !== undefined) {
+    deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
   }
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
@@ -309,7 +309,7 @@ export async function initializeAcpStructuredSession(
     (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
-    catalogListing: options.startListing(),
-    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
+    catalogListing: options.modelListing.start(Boolean(connection.kept)),
+    ...(permissionFallback ? { permissionFallback } : {})
   }
 }

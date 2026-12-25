@@ -4,14 +4,6 @@ import type * as GateModule from '../../wsl/discovery/wsl-background-distro-gate
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
-const { listRepoWorktreeGraph } = vi.hoisted(() => ({
-  listRepoWorktreeGraph: vi.fn(async () => [])
-}))
-
-vi.mock('../../workspaces/catalog/repo-worktrees', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  listRepoWorktreeGraph
-}))
 vi.mock('../../workspaces/execution-host/project-runtime-git-options', () => ({
   getLocalProjectWorktreeGitOptions: () => ({})
 }))
@@ -49,5 +41,4 @@ it("refuses to list a stopped distro's worktrees instead of running Git there", 
   await expect(listCleanupGitWorktrees(store, repo, false)).rejects.toBeInstanceOf(
     WslDistroStoppedError
   )
-  expect(listRepoWorktreeGraph).not.toHaveBeenCalled()
 })

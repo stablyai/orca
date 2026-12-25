@@ -1,6 +1,7 @@
 import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
+  parseAntigravityNativeCredential,
   resolveAntigravityLoginEmail,
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
@@ -13,6 +14,7 @@ export {
   type AntigravityLoginResolver,
   type AntigravityStrongLoginMatcher
 } from './native-account-match'
+import { rememberRemovedLogin } from './native-account-removed-logins'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type { AntigravityLoginView } from './native-account-login-view'
 import type {
@@ -203,14 +205,24 @@ export async function readAntigravityVaultSelection(
 
 export async function removeAntigravityVaultAccount(
   store: AntigravityAccountStore,
-  id: string
+  id: string,
+  parseCredential = parseAntigravityNativeCredential
 ): Promise<AntigravityAccountVault> {
   const latest = await store.read()
+  const removed = latest.accounts.find((entry) => entry.id === id)
+  if (removed) {
+    rememberRemovedLogin(latest, parseCredential(removed.credentials))
+  }
   latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
   latest.selectedAccountId = latest.selectedAccountId === id ? null : latest.selectedAccountId
   await store.write(latest)
   return latest
 }
+
+/** A login Google won't name that expired with nothing to renew it can't sign in again. */
+export const antigravityLoginIsDead = (
+  login: NonNullable<AntigravityAccountState['currentAccount']>
+): boolean => !login.identityKnown && login.cannotRefresh === true && login.expiredAt !== undefined
 
 /** `unread`: agy is signed in, but which account isn't known without reading its login. */
 export function antigravityAccountState(

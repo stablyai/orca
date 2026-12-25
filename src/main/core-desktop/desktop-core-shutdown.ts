@@ -20,6 +20,8 @@ import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { settleGoogleSetupRuns } from '../google/google-setup-runs'
+import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
@@ -225,7 +227,8 @@ export function beginDesktopCoreShutdown(
     paintLedgerSave,
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
-    profileCheckpoint.catch(() => {})
+    profileCheckpoint.catch(() => {}),
+    finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)
@@ -254,11 +257,12 @@ export function beginDesktopCoreShutdown(
         })
         .catch((error) => console.error('[runtime] Failed to stop local RPC transport:', error))
     : Promise.resolve()
-  // After session and RPC teardown, which can still retire notifications; will-quit is past every veto.
-  const notificationDismissalClose = Promise.allSettled([
-    structuredAgentSessionShutdown,
-    rpcStopAndClear
-  ]).then(() => runtime?.closeNotificationDismissals())
+  // Sessions and RPCs can still queue setup deliveries and retire notifications.
+  const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
+  const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
+  const notificationDismissalClose = sessionsStopped.then(() =>
+    runtime?.closeNotificationDismissals()
+  )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.
   const daemonTeardown = Promise.all([
@@ -288,6 +292,7 @@ export function beginDesktopCoreShutdown(
     { name: 'notification-dismissals', promise: notificationDismissalClose },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
+    { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
     { name: 'state', promise: storeFlush }

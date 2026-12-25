@@ -6,6 +6,7 @@ import type {
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
+  createCleanupPathLengthOrder,
   getSkippedAncestorMessage,
   getWorkspaceCleanupCandidatePathKey,
   hasStrictWorkspaceCleanupAncestorIn,
@@ -187,7 +188,8 @@ async function reconcilePostBatchLateSettlement(
   lateFailures.push(...updatedFailures)
 
   // Retry deepest descendants first so failed parents block ancestors before their retries.
-  unblocked.sort((a, b) => b.path.length - a.path.length)
+  const byPathLength = createCleanupPathLengthOrder(unblocked)
+  unblocked.sort((a, b) => byPathLength(b, a))
   for (const ancestor of unblocked) {
     const blockers = state.blockerIndex.findBlockingDescendants(ancestor)
     if (blockers.length > 0) {

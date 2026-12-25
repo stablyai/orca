@@ -106,6 +106,7 @@ export function installMainWindowFocusLifecycle(args: {
       void watchdogReady
         .then((watchdog) => {
           if (
+            !watchdog ||
             disposed ||
             recoveryEpoch !== epoch ||
             isWindowClosing() ||
@@ -151,7 +152,7 @@ export function installMainWindowFocusLifecycle(args: {
           watchdog.issue(details, recovery.recentRecoveryCount)
         })
         .catch((error: unknown) =>
-          console.error('[window] Failed to load renderer recovery watchdog:', error)
+          console.error('[window] Failed to run renderer recovery:', error)
         )
     }, launchRetryDelayMs ?? 250)
   }

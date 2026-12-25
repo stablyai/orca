@@ -1,4 +1,3 @@
-import { access } from 'node:fs/promises'
 import process from 'node:process'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -17,29 +16,31 @@ import {
   bunAotRuntimeInstallPath,
   downloadAndVerifyBunAotBinary,
   isUsableBundledBunAotBinary,
+  isUsableBunAotBinary,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget,
   revokeAllBunAotCliMarkers,
   syncBunAotCliMarker
 } from './bun-aot-runtime-download'
-import { setBunAotFallbackObserver } from './bun-aot-runtime-health'
+import {
+  bindBunAotCircuitBreakerObservers,
+  BunAotCircuitBreaker,
+  clearBunAotCircuitBreakerObservers,
+  FALLBACK_CIRCUIT_BREAKER_THRESHOLD
+} from './bun-aot-circuit-breaker'
 import { BUN_AOT_STALL_TIMEOUT_MS, type BunAotRuntimeManager } from './bun-aot-runtime-manager'
 import { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes } from './bun-aot-runtime-prune'
 
-export { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes }
+export {
+  FALLBACK_CIRCUIT_BREAKER_THRESHOLD,
+  findLiveDaemonPinnedBunAotVersions,
+  pruneBunAotRuntimes
+}
 
 const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
 const BOOT_SELF_HEAL_JITTER_MS = 45_000
-export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
-
-const pathExists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false
-  )
 
 type PrestageHandler = (nextVersion: string) => Promise<void>
-
 let activePrestageHandler: PrestageHandler | null = null
 
 export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null): void {
@@ -48,10 +49,7 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
 
 /** Called from electron-updater's `update-downloaded` hook so the next boot starts on Bun AOT. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
-  if (!activePrestageHandler) {
-    return
-  }
-  await activePrestageHandler(nextVersion)
+  await activePrestageHandler?.(nextVersion)
 }
 
 export function createBunAotRuntimeLifecycleController(options: {
@@ -65,7 +63,7 @@ export function createBunAotRuntimeLifecycleController(options: {
   manager: BunAotRuntimeManager
   bundled?: boolean
   disabledAfterFailure?: boolean
-  initialFallbackCount?: number
+  breaker?: BunAotCircuitBreaker
   onAutoDisabled?: (reason: string) => void
 }): {
   onBootInitialized: (binaryPresent: boolean) => void
@@ -84,8 +82,11 @@ export function createBunAotRuntimeLifecycleController(options: {
   let selfHealTimer: ReturnType<typeof setTimeout> | null = null
   let selfHealAttempted = false
   let disposed = false
-  let fallbackCount = options.initialFallbackCount ?? 0
-  let circuitBreakerTripped = options.disabledAfterFailure === true
+  const breaker =
+    options.breaker ?? new BunAotCircuitBreaker({ tripped: options.disabledAfterFailure === true })
+  if (options.disabledAfterFailure) {
+    breaker.trip()
+  }
   let markerQueue: Promise<void> = Promise.resolve()
   let activePrune: Promise<void> = Promise.resolve()
 
@@ -102,7 +103,7 @@ export function createBunAotRuntimeLifecycleController(options: {
   const scheduleSelfHealIfNeeded = (): void => {
     if (
       disposed ||
-      circuitBreakerTripped ||
+      breaker.isTripped() ||
       options.bundled ||
       selfHealAttempted ||
       selfHealTimer !== null ||
@@ -117,7 +118,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     // Single quiet background download per session; takes effect cleanly on next restart.
     selfHealTimer = setTimeout(() => {
       selfHealTimer = null
-      if (disposed || circuitBreakerTripped || selfHealAttempted || !options.isEnabled()) {
+      if (disposed || breaker.isTripped() || selfHealAttempted || !options.isEnabled()) {
         return
       }
       selfHealAttempted = true
@@ -127,7 +128,7 @@ export function createBunAotRuntimeLifecycleController(options: {
         resourcesPath: options.resourcesPath
       })
         .then((available) => {
-          if (available || disposed || circuitBreakerTripped || !options.isEnabled()) {
+          if (available || disposed || breaker.isTripped() || !options.isEnabled()) {
             return
           }
           return options.manager.install({ clearCircuitBreaker: false, source: 'auto' })
@@ -203,7 +204,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       ) {
         return
       }
-      if (await pathExists(installPath)) {
+      if (await isUsableBunAotBinary(installPath)) {
         await authorizeNextVersionCli()
         return
       }
@@ -215,6 +216,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
+        platform: target.platform,
         signal: controller.signal,
         onProgress: () => armStall(),
         onVerifying: () => armStall()
@@ -243,7 +245,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     // Preserve active/healthy rollout binaries and in-flight downloads, but prune confirmed failed inactive binaries.
     const keepCurrent =
       enabled ||
-      (rolloutEnabled && !circuitBreakerTripped) ||
+      (rolloutEnabled && !breaker.isTripped()) ||
       binaryPresent ||
       options.manager.isDownloadActive()
     const keepVersions = new Set<string>([
@@ -263,18 +265,17 @@ export function createBunAotRuntimeLifecycleController(options: {
     activePrune = activePrune.then(() => pruneRun)
 
     if (binaryPresent) {
-      setBunAotFallbackObserver((childRole, fallbackReason) => {
-        if (disposed || circuitBreakerTripped) {
-          return
+      bindBunAotCircuitBreakerObservers({
+        breaker,
+        isActive: () => !disposed,
+        onTrip: (reason) => {
+          void writeBunAotDisabledAfterFailureMarker(
+            options.userDataPath,
+            options.appVersion,
+            reason
+          )
+          options.onAutoDisabled?.(reason)
         }
-        fallbackCount += 1
-        if (childRole !== 'daemon' && fallbackCount < FALLBACK_CIRCUIT_BREAKER_THRESHOLD) {
-          return
-        }
-        circuitBreakerTripped = true
-        const reason = `${childRole}_${fallbackReason}`
-        void writeBunAotDisabledAfterFailureMarker(options.userDataPath, options.appVersion, reason)
-        options.onAutoDisabled?.(reason)
       })
     }
 
@@ -293,33 +294,26 @@ export function createBunAotRuntimeLifecycleController(options: {
   const revokeCliMarkers = (channel?: ReleaseAssetPolicyChannel): void => {
     void enqueueMarkerOp(() => revokeAllBunAotCliMarkers(options.userDataPath, channel))
   }
-  const handleKillSwitch = (): void => {
-    cancelPendingWork()
-    revokeCliMarkers(releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
-  }
-  const resetCircuitBreaker = (): void => {
-    circuitBreakerTripped = false
-    fallbackCount = 0
-  }
-  const tripCircuitBreaker = (): void => {
-    circuitBreakerTripped = true
-    clearSelfHeal()
-  }
-  const dispose = (): void => {
-    disposed = true
-    setBunAotFallbackObserver(null)
-    cancelPendingWork()
-  }
   return {
     onBootInitialized,
     waitForPendingPrune: () => activePrune,
     prestageForUpdate,
     scheduleSelfHealIfNeeded,
-    resetCircuitBreaker,
-    tripCircuitBreaker,
+    resetCircuitBreaker: () => breaker.reset(),
+    tripCircuitBreaker: () => {
+      breaker.trip()
+      clearSelfHeal()
+    },
     cancelPendingWork,
     revokeCliMarkers,
-    handleKillSwitch,
-    dispose
+    handleKillSwitch: () => {
+      cancelPendingWork()
+      revokeCliMarkers(releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
+    },
+    dispose: () => {
+      disposed = true
+      clearBunAotCircuitBreakerObservers()
+      cancelPendingWork()
+    }
   }
 }

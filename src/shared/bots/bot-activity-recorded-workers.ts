@@ -85,7 +85,10 @@ export function workerRowIsRunning(row: BotWorkerRow): boolean {
 
 /** The bot's recorded workers by dispatch, each credited to what started the chat or pane that created it. */
 export function recordedWorkersByDispatch(
-  input: Pick<BotActivityInput, 'sessions' | 'runs' | 'links' | 'recordedWorkers'>,
+  input: Pick<
+    BotActivityInput,
+    'sessions' | 'runs' | 'automationChats' | 'links' | 'recordedWorkers'
+  >,
   originByPaneKey: ReadonlyMap<string, BotActivityOrigin>
 ): Map<string, { worker: OrchestrationSessionWorker; origin: BotActivityOrigin }> {
   const recorded = new Map<
@@ -98,11 +101,13 @@ export function recordedWorkersByDispatch(
       session.sessionId,
       originByPaneKey.get(session.paneKey)
     ]),
-    ...input.runs.flatMap((run): [string, BotActivityOrigin | undefined][] =>
-      run.chatSessionId
-        ? [[run.chatSessionId, originByPaneKey.get(chatPaneKey(run.chatSessionId))]]
-        : []
-    ),
+    ...[
+      ...input.runs.flatMap((run) => run.chatSessionId ?? []),
+      ...(input.automationChats?.keys() ?? [])
+    ].map((sessionId): [string, BotActivityOrigin | undefined] => [
+      sessionId,
+      originByPaneKey.get(chatPaneKey(sessionId))
+    ]),
     ...input.links.flatMap((link): [string, BotActivityOrigin | undefined][] =>
       link.sessionId ? [[link.sessionId, { kind: 'thread', source: link.source }]] : []
     )

@@ -58,7 +58,10 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
-import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
+import {
+  discardJournalConnectorReplies,
+  updateJournalConnectorAcknowledgement
+} from './connector-replies/journal-connector-replies-read'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorFilledReply,
@@ -114,6 +117,7 @@ export type JournalSqlMaintenance =
   | { kind: 'connector-replies-fill'; fills: readonly JournalConnectorReplyFill[]; now: number }
   | { kind: 'connector-replies-enqueue-filled'; row: JournalConnectorFilledReply }
   | { kind: 'connector-replies-sent'; keys: readonly JournalConnectorReplyKey[]; now: number }
+  | { kind: 'connector-replies-discard-account'; account: string }
   | { kind: 'connector-replies-cut'; rows: JournalConnectorReplyCutRows }
   | {
       kind: 'connector-replies-recut'
@@ -240,6 +244,8 @@ export function applyJournalSqlMaintenance(
     case 'connector-replies-sent':
       sentJournalConnectorReplies(db, operation.keys, operation.now)
       return true
+    case 'connector-replies-discard-account':
+      return discardJournalConnectorReplies(db, operation.account) > 0
     case 'connector-replies-cut':
       return cutJournalConnectorReplies(db, operation.rows) > 0
     case 'connector-replies-recut':

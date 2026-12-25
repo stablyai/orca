@@ -28,7 +28,7 @@ export function BotLinearSetupDialog({
     botLinearWorkspaces(bot).some((entry) => entry.workspaceId === workspaceId)
   )
   // An "Open Orca" return lands here instead of sending the owner to Settings.
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('linear', open)
   const setOpen = (next: boolean): void => {
     // Closing stops listening for a trip still in the browser.
     if (!next) {

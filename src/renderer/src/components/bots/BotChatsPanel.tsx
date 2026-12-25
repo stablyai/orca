@@ -16,8 +16,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatListView,
   botChatMoreMatchesNote,
-  botChatTreeStepIsPartial,
-  orderChatsTab
+  botChatTreeStepIsPartial
 } from '../../../../shared/bots/bot-chat-tree-view'
 import {
   createBotChatSearchHook,
@@ -106,7 +105,7 @@ export function BotChatsTab({
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
-  const chats = useMemo(() => orderChatsTab(tree.chats), [tree.chats])
+  const { chats } = tree
   // Its home's chats and runs, and each listed worker's own workspace.
   const stopWorkspaces = useMemo(
     () => [

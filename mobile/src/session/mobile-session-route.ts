@@ -18,6 +18,7 @@ export type MobileSessionRouteParams = {
   name?: string
   /** The server a `runtime:` workspace runs on; absent for the desktop's own workspaces. */
   executionHost?: ExecutionHostId
+  expectedPeerFingerprint?: string
   /** Opens in place of the host's list, so Back returns to the opener. */
   standalone?: boolean
   /** Opens only to show its bot item or access request; Back from it returns to the opener. */
@@ -38,6 +39,7 @@ export function mobileSessionRouteTarget({
   botItem,
   homeDraft,
   executionHost,
+  expectedPeerFingerprint,
   standalone,
   itemOnly
 }: MobileSessionRouteParams): HostStackRouteTarget {
@@ -52,6 +54,7 @@ export function mobileSessionRouteTarget({
       ...(botItem ? { botItem } : {}),
       ...(homeDraft ? { homeDraft } : {}),
       ...(executionHost ? { executionHost } : {}),
+      ...(expectedPeerFingerprint ? { expectedPeerFingerprint } : {}),
       ...(standalone ? { [STANDALONE_SESSION_PARAM]: '1' } : {}),
       ...(itemOnly ? { [ITEM_ONLY_PARAM]: '1' } : {})
     }

@@ -8,6 +8,7 @@ import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-cal
 import { connectorMessageShown } from '../../connector-asker-prompt'
 import { antigravityAssistantEchoDisplayText } from './messages/antigravity-task-notice-echo-display-text'
 import { antigravityUserDisplayText } from './messages/antigravity-orca-context-prefix'
+import { withoutCodexAutomationCardBlocks } from './messages/codex-automation-cards'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
@@ -29,11 +30,15 @@ function toolResult(
   }
 }
 
-export function itemBlocks(item: AgentJournalRenderItem): {
+export function itemBlocks(source: AgentJournalRenderItem): {
   role: NativeChatMessage['role']
   blocks: NativeChatBlock[]
   drawnMarkdown?: string
 } | null {
+  const item = withoutCodexAutomationCardBlocks(source)
+  if (!item) {
+    return null
+  }
   const body = item.body
   if (body.kind === 'message') {
     const browserTitle = codexBrowserCompletionTitle(item)

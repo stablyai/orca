@@ -4,6 +4,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
 import { scheduleAfterInputQuiet } from '@/lib/window-activity/input-quiet-scheduler'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { ANTIGRAVITY_SIGN_IN_LIMIT_MS } from '../../../../shared/avatar-generation/avatar-generation-contract'
 import type {
   AvatarGenerationApi,
   AvatarGenerationCapability,
@@ -14,6 +16,8 @@ import type {
 /** null until the first check answers. */
 let agents: readonly AvatarImageAgentStatus[] | null = null
 let checking: Promise<void> | null = null
+/** Runs ended per agent: a check that began before one is older than its outcome. */
+let runsEnded: Partial<Record<AvatarImageAgent, number>> = {}
 const listeners = new Set<() => void>()
 
 export function avatarGenerationApi(): AvatarGenerationApi | null {
@@ -49,12 +53,19 @@ export function refreshAvatarCapability(): void {
   if (!api || checking) {
     return
   }
+  const before = runsEnded
   checking = api
     .capability()
     .then(
       (found: AvatarGenerationCapability | undefined) => {
         // A bridge without this namespace (web fallbacks) answers undefined: no Generate.
-        publish(Array.isArray(found?.agents) ? found.agents : [])
+        publish(
+          (Array.isArray(found?.agents) ? found.agents : []).map((entry) =>
+            entry.status === 'checking' || runsEnded[entry.agent] !== before[entry.agent]
+              ? (agents?.find((known) => known.agent === entry.agent) ?? entry)
+              : entry
+          )
+        )
       },
       () => {}
     )
@@ -68,6 +79,11 @@ export function setAvatarAgentStatus(
   agent: AvatarImageAgent,
   status: AvatarImageAgentStatus['status']
 ): void {
+  runsEnded = { ...runsEnded, [agent]: (runsEnded[agent] ?? 0) + 1 }
+  showAgentStatus(agent, status)
+}
+
+function showAgentStatus(agent: AvatarImageAgent, status: AvatarImageAgentStatus['status']): void {
   if (agents?.some((entry) => entry.agent === agent && entry.status !== status)) {
     publish(agents.map((entry) => (entry.agent === agent ? { agent, status } : entry)))
   }
@@ -84,6 +100,26 @@ function subscribe(listener: () => void): () => void {
 
 export function useAvatarCapability(): readonly AvatarImageAgentStatus[] | null {
   return useSyncExternalStore(subscribe, readAvatarCapability)
+}
+
+/** For an open picker: asks whether Antigravity is signed in, on each open. No answer in time shows it
+ *  ready, as the next Generate checks for itself. */
+export function useAntigravitySignInCheck(): void {
+  const installed = useAvatarCapability()?.some((entry) => entry.agent === 'antigravity') ?? false
+  useEffect(() => {
+    const api = avatarGenerationApi()
+    if (!installed || !api) {
+      return
+    }
+    const before = runsEnded.antigravity
+    void withTimeout(api.antigravitySignIn(), ANTIGRAVITY_SIGN_IN_LIMIT_MS, 'ready').then(
+      (status) => {
+        if (runsEnded.antigravity === before) {
+          showAgentStatus('antigravity', status)
+        }
+      }
+    )
+  }, [installed])
 }
 
 function detectedAgentsKey(ids: readonly string[] | null): string | null {

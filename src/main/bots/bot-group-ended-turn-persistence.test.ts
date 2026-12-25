@@ -404,6 +404,41 @@ describe('ended group turn persistence and bounded room reads', () => {
     })
   })
 
+  it('saves the answer Orca carried on after a cut, and keeps it when the cut is read late', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    groups.store.append({
+      id: 'ask',
+      groupId: 'room-1',
+      author: { kind: 'owner' },
+      text: 'When does the ferry leave?',
+      createdAt: 10,
+      turns: [{ ...TURN, operationId: 'ask' }]
+    })
+    const cut = turnSnapshot('ask', { outcome: 'failure', durationMs: 9_000 })
+    const carriedOn = turnSnapshot(
+      'orca-continue',
+      { outcome: 'success', durationMs: 2_000 },
+      say('At noon.')
+    )
+    const snapshot = {
+      items: [
+        ...cut.items,
+        ...carriedOn.items.map((item) => ({ ...item, sequence: item.sequence + 10 }))
+      ],
+      submissions: [
+        ...cut.submissions,
+        ...carriedOn.submissions.map((send) => ({ ...send, origin: 'host' as const }))
+      ]
+    }
+    const answered = { reply: 'At noon.', outcome: 'success', durationMs: 2_000 }
+    journal.mockResolvedValue({ snapshot })
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'orca-continue')
+    expect(groups.store.message('ask')?.turns[0]).toMatchObject(answered)
+    await noteBotGroupMemberReply(groups.runtime, SESSION, 'ask')
+    expect(groups.store.message('ask')?.turns[0]).toMatchObject(answered)
+  })
+
   it('serves bots.groups.turnRows with room/thread access checks, frozenItems shortcut, and abort support', async () => {
     const { groups } = openRuntime()
     seedGroup(groups, 'room-1')

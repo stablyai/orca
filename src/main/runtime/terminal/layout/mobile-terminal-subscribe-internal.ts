@@ -31,7 +31,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (softLeaver && softLeaver.clientId === clientId) {
       clearTimeout(softLeaver.timer)
       this.pendingSoftLeavers.delete(ptyId)
-      softLeaverRecord = softLeaver.record
+      softLeaverRecord = { ...softLeaver.record, reportFocusLost: softLeaver.reportFocusLost }
     }
 
     let inner = this.mobileSubscribers.get(ptyId)
@@ -45,7 +45,9 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     const prior = inner.get(clientId) ?? softLeaverRecord
     const someoneAlreadyFitted = [...inner.values()].some((s) => s.wasResizedToPhone)
     const currentSize = this.getTerminalSize(ptyId)
-    const rendererSize = this.lastRendererSizes.get(ptyId)
+    // A saved grid supplies Restore dimensions, never permission for a passive viewer to drive.
+    const rendererSize =
+      this.lastRendererSizes.get(ptyId) ?? this.savedPhoneFitBaseline(ptyId, currentSize)
     const freshDesktopCols = someoneAlreadyFitted
       ? null
       : (rendererSize?.cols ?? currentSize?.cols ?? null)
@@ -65,13 +67,15 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (!viewport) {
       // Unmeasured mobile views retain the subscriber and desktop baseline until a later viewport update.
       inner.set(clientId, {
+        presenceOwner: options?.presenceOwner ?? prior?.presenceOwner,
         clientId,
         viewport: null,
         wasResizedToPhone: softLeaverRecord?.wasResizedToPhone ?? false,
         previousCols,
         previousRows,
         subscribedAt,
-        lastActedAt: now
+        lastActedAt: now,
+        reportFocusLost: prior?.reportFocusLost
       })
       return false
     }
@@ -84,43 +88,32 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (mode === 'desktop') {
       // Desktop-mode subscribe is passive (including iOS resume inside soft-leave grace); capture no baseline or floor (#28487).
       inner.set(clientId, {
+        presenceOwner: options?.presenceOwner ?? prior?.presenceOwner,
         clientId,
         viewport,
         wasResizedToPhone: false,
         previousCols: null,
         previousRows: null,
         subscribedAt,
-        lastActedAt: now
+        lastActedAt: now,
+        reportFocusLost: prior?.reportFocusLost
       })
       return false
     }
 
     inner.set(clientId, {
+      presenceOwner: options?.presenceOwner ?? prior?.presenceOwner,
       clientId,
       viewport,
-      wasResizedToPhone: true,
+      wasResizedToPhone: prior?.wasResizedToPhone ?? false,
       previousCols,
       previousRows,
       subscribedAt,
-      lastActedAt: now
+      lastActedAt: now,
+      reportFocusLost: prior?.reportFocusLost
     })
 
     // Subscribe-fresh in auto mode takes the floor. Headless hosts start in desktop mode, so a lone viewer arrives here only after input or a phone-mode request.
-    this.setDriver(ptyId, { kind: 'mobile', clientId })
-
-    // The first transition has no layout entry yet; admit it through the fresh-subscribe guard.
-    this.freshSubscribeGuard.add(ptyId)
-    try {
-      await this.enqueueLayout(ptyId, {
-        kind: 'phone',
-        cols: clampedCols,
-        rows: clampedRows,
-        ownerClientId: clientId
-      })
-    } finally {
-      this.freshSubscribeGuard.delete(ptyId)
-    }
-
-    return true
+    return this.fitSubscribedPhone(ptyId, clientId, { cols: clampedCols, rows: clampedRows })
   }
 }

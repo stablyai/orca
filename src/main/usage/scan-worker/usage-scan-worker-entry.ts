@@ -22,7 +22,7 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
-  canKeepCodexUsageCache,
+  canKeepUsageSourceCache,
   loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
@@ -104,7 +104,10 @@ async function runScan(
       }
     }
     case 'codex': {
-      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache)
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
       const result = await scanCodexUsageFiles(
         request.worktrees,
         previous.sources,
@@ -112,7 +115,7 @@ async function runScan(
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
       if (
-        !(await canKeepCodexUsageCache(request.sourceCache.path, previous, result.processedFiles))
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
       ) {
         await persistSourceCache(request.sourceCache, result.processedFiles)
       }
@@ -141,14 +144,20 @@ async function runScan(
       }
     }
     case 'muse': {
+      const previous = await loadUsageSourceCache<MuseUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
       const result = await scanMuseUsageFiles(
         request.worktrees,
-        normalizeMuseUsagePersistedFiles(
-          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache)
-        ),
+        normalizeMuseUsagePersistedFiles(previous.sources),
         onFilesScanned
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'muse',

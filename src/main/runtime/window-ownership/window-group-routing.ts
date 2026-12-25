@@ -77,6 +77,9 @@ export async function executeSplitWorkspaceCommand(
   visibility: LayoutClientVisibility | undefined,
   crossesOwners: boolean
 ): Promise<LayoutApplyReply> {
+  if (crossesOwners && command.type === 'movePaneToTab') {
+    return { ok: false, code: 'window_not_owned' }
+  }
   const { state, ports } = ctx
   if (state.isTransferring(ws)) {
     return BUSY

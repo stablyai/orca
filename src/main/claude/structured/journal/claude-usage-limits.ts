@@ -14,24 +14,13 @@ import {
 import {
   usageLimitFromBlockers,
   usageLimitResetsAt,
-  type AgentSessionUsageLimit,
-  type AgentSessionUsageLimitBlocker
+  type AgentSessionUsageLimit
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { claudeLimitLine } from './claude-limit-line'
-
-type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
-const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
-  ['five_hour', '5h'],
-  ['seven_day', '7d'],
-  ['seven_day_opus', 'ordinaryWeekly'],
-  ['seven_day_sonnet', 'ordinaryWeekly'],
-  ['seven_day_overage_included', 'fableWeekly'],
-  ['overage', 'credits']
-])
+import { CLAUDE_LIMIT_SCOPES, claudeLimitLine, claudeLimitLineMeter } from './claude-limit-line'
 
 const UNTRACKED_REJECTION = Symbol('untracked Claude rejection')
 const MAX_TRACKED_REJECTIONS = 16
@@ -197,7 +186,9 @@ export class ClaudeUsageLimits {
     const limit =
       decision === 'other' || !refused
         ? null
-        : (general ?? this.limit(rejections, at, line) ?? (decision === 'quota' ? {} : null))
+        : (general ??
+          this.limit(rejections, at, line && claudeLimitLineMeter(text), line?.resetsAt) ??
+          (decision === 'quota' ? {} : null))
     const row = limit ? this.row(text, limit) : null
     if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
       turn.usageLimitEvidence = {
@@ -229,7 +220,15 @@ export class ClaudeUsageLimits {
     if (general) {
       return this.row(resultText, general)
     }
-    const limit = line && !line.blockers ? line : this.limit(this.rejections(attempt), at, line)
+    const limit =
+      line && !line.blockers
+        ? line
+        : this.limit(
+            this.rejections(attempt),
+            at,
+            line && claudeLimitLineMeter(resultText),
+            line?.resetsAt
+          )
     const reason = claudeText(message.terminal_reason)
     const ambiguous = answered && (reason === null || LIMIT_TERMINAL_REASONS.includes(reason))
     const limited =
@@ -279,17 +278,19 @@ export class ClaudeUsageLimits {
     }
   }
 
-  private limit(rejections: Rejections, at: number, line: AgentSessionUsageLimit | null) {
+  private limit(
+    rejections: Rejections,
+    at: number,
+    lineMeter: string | null | undefined,
+    lineResetsAt: number | undefined
+  ) {
     for (const [key, reset] of rejections) {
       if (reset !== undefined && reset <= at) {
         rejections.delete(key)
       }
     }
-    const scope = line?.blockers?.[0]?.scope
-    if (scope === '5h' || scope === '7d' || scope === 'fableWeekly') {
-      const key =
-        scope === '5h' ? 'five_hour' : scope === '7d' ? 'seven_day' : 'seven_day_overage_included'
-      rejections.set(key, rejections.get(key) ?? line?.resetsAt)
+    if (lineMeter) {
+      rejections.set(lineMeter, rejections.get(lineMeter) ?? lineResetsAt)
     }
     if (rejections.size === 0) {
       return null

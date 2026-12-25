@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import type { MobileNativeChatTurnDisclosureInput } from './mobile-native-chat-turn-disclosure-types'
@@ -60,7 +61,8 @@ afterEach(() => {
 
 function disclose(
   messages: NativeChatMessage[],
-  input: Partial<MobileNativeChatTurnDisclosureInput> = {}
+  input: Partial<MobileNativeChatTurnDisclosureInput> = {},
+  then?: (latest: Disclosure) => void
 ): Disclosure {
   let latest: Disclosure | null = null
   function Probe(): null {
@@ -78,6 +80,7 @@ function disclose(
   act(() => {
     tree = create(createElement(Probe))
   })
+  act(() => then?.(latest!))
   return latest!
 }
 
@@ -209,4 +212,182 @@ it("gives copy and ⋯ only to a settled turn's last words", () => {
 
   expect(meta(disclose(rows, { isWorking: false }))).toEqual([true, false])
   expect(meta(disclose(rows))).toEqual([true, true])
+})
+
+describe('where the turn line draws', () => {
+  // Each drawn row in order, with the turn line where it sits among them.
+  const drawn = (turns: Disclosure) =>
+    turns.listMessages.flatMap((message, index) => {
+      const row = turns.resolveRow(index, message)
+      const content = row.foldedAway || row.joinsWorkRun ? [] : [message.id]
+      return !row.turnStatus
+        ? content
+        : row.turnStatusWithin
+          ? [`${message.id} words`, 'line', `${message.id} steps`]
+          : row.turnStatusAbove
+            ? ['line', ...content]
+            : [...content, 'line']
+    })
+  const settled = (verdict: 'success' | 'cancellation') => ({
+    isWorking: false,
+    settledTurns: new Map([[ask.id, { startedAt: 1_000, workedSeconds: 8, verdict }]])
+  })
+
+  it('draws a plain answer with no line, so nothing above it goes when the turn ends', () => {
+    expect(drawn(disclose([ask]))).toEqual([ask.id, 'line'])
+    expect(drawn(disclose([ask, reply]))).toEqual([ask.id, reply.id])
+    expect(drawn(disclose([ask, reply], settled('success')))).toEqual([ask.id, reply.id])
+  })
+
+  it('draws the line at the first step, never above words already read', () => {
+    expect(drawn(disclose([ask, commands]))).toEqual([ask.id, 'line', commands.id])
+    expect(drawn(disclose([ask, reply, commands]))).toEqual([ask.id, reply.id, 'line', commands.id])
+    expect(drawn(disclose([ask, reply, commands, answer]))).toEqual([
+      ask.id,
+      reply.id,
+      'line',
+      commands.id,
+      answer.id
+    ])
+    expect(drawn(disclose([ask, reply, commands, answer], settled('success')))).toEqual([
+      ask.id,
+      'line',
+      answer.id
+    ])
+  })
+
+  it('draws the line between words and steps sent as one row, and keeps it there', () => {
+    const both = { ...commands, blocks: [...reply.blocks, ...commands.blocks] }
+    const line = [`${both.id} words`, 'line', `${both.id} steps`]
+    expect(drawn(disclose([ask, both]))).toEqual([ask.id, ...line])
+    expect(drawn(disclose([ask, both, answer]))).toEqual([ask.id, ...line, answer.id])
+  })
+
+  it('draws a stopped plain answer’s line under it', () => {
+    expect(drawn(disclose([ask, reply], settled('cancellation')))).toEqual([
+      ask.id,
+      reply.id,
+      'line'
+    ])
+  })
+
+  it('draws the line over a first step that has not folded yet, or that no turn owns', () => {
+    const task: NativeChatMessage = {
+      ...commands,
+      id: 'task',
+      blocks: [
+        { type: 'background-task', taskId: 't1', kind: 'command', label: 'Build', state: 'working' }
+      ]
+    }
+    const start: NativeChatMessage = {
+      ...commands,
+      id: 'start',
+      role: 'system',
+      agentStart: true,
+      blocks: [{ type: 'text', text: 'Started a worker' }]
+    }
+    expect(drawn(disclose([ask, task, reply]))).toEqual([ask.id, 'line', task.id, reply.id])
+    // Orca writes the start row itself, so the journal gives it no turn.
+    const item = (
+      itemId: string,
+      body: AgentJournalRenderItem['body'],
+      turnScope: AgentJournalRenderItem['turnScope']
+    ): AgentJournalRenderItem => ({
+      itemId,
+      body,
+      turnScope,
+      revision: 1,
+      sequence: 1,
+      observedAt: 1_000
+    })
+    const inTurn = { kind: 'turn', turnItemId: 'turn-1' } as const
+    const says = (role: 'user' | 'assistant'): AgentJournalRenderItem['body'] => ({
+      kind: 'message',
+      role,
+      blocks: []
+    })
+    const turnJournal = {
+      items: [
+        item(ask.id, says('user'), inTurn),
+        item(
+          'turn-1',
+          {
+            kind: 'turn',
+            turnId: 'turn-1',
+            state: 'running',
+            userItemId: ask.id,
+            startedAt: 1_000
+          },
+          inTurn
+        ),
+        item(start.id, { kind: 'status', text: 'Started a worker' }, { kind: 'thread' }),
+        item(reply.id, says('assistant'), inTurn)
+      ],
+      submissions: [],
+      working: true
+    }
+    expect(drawn(disclose([ask, start, reply], { turnJournal }))).toEqual([
+      ask.id,
+      'line',
+      start.id,
+      reply.id
+    ])
+    // After words, the line goes under them: the start row can't draw it.
+    expect(drawn(disclose([ask, reply, start], { turnJournal }))).toEqual([
+      ask.id,
+      reply.id,
+      'line',
+      start.id
+    ])
+  })
+
+  it('keeps the line over a background step that failed, which stays out of the fold', () => {
+    const failed: NativeChatMessage = {
+      ...commands,
+      id: 'failed-task',
+      blocks: [
+        {
+          type: 'background-task',
+          taskId: 't2',
+          kind: 'command',
+          label: 'Build',
+          state: 'blocked'
+        }
+      ]
+    }
+    const rows = [ask, failed, answer]
+    const line = [ask.id, 'line', failed.id, answer.id]
+    expect(drawn(disclose(rows))).toEqual(line)
+    expect(drawn(disclose(rows, settled('success')))).toEqual(line)
+  })
+
+  it('keeps a stopped turn’s line off a card that cannot draw it', () => {
+    const saved: NativeChatMessage = {
+      ...commands,
+      id: 'saved',
+      role: 'system',
+      blocks: [],
+      orcaNotice: 'bot-created'
+    }
+    expect(drawn(disclose([ask, reply, saved], settled('cancellation')))).toEqual([
+      ask.id,
+      reply.id,
+      'line',
+      saved.id
+    ])
+  })
+
+  it('draws the line where steps folded after words that stay, open or closed', () => {
+    const interrupted: NativeChatMessage = {
+      ...reply,
+      id: 'interrupted',
+      role: 'system',
+      blocks: [{ type: 'text', text: '[Request interrupted by user]' }]
+    }
+    const rows = [ask, reply, interrupted]
+    expect(drawn(disclose(rows, settled('cancellation')))).toEqual([ask.id, reply.id, 'line'])
+
+    const turns = disclose(rows, settled('cancellation'), (latest) => latest.onToggleTurn(ask.id))
+    expect(drawn(turns)).toEqual([ask.id, reply.id, 'line', interrupted.id])
+  })
 })

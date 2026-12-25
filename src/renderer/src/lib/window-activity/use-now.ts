@@ -77,6 +77,11 @@ export function useNow(intervalMs: number, enabled = true): number {
   return useNowSnapshot(intervalMs, readNow, enabled)
 }
 
+/** Read the same timestamp as a subscriber when another store changes between ticks. */
+export function readSharedNow(intervalMs: number): number {
+  return getSharedNowClock(intervalMs).getSnapshot()
+}
+
 const readNow = (now: number): number => now
 
 export function useNowSnapshot<T>(

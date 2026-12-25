@@ -67,6 +67,7 @@ export async function artPng(size = 512): Promise<File> {
 
 const NO_IMAGE_AGENTS: AvatarGenerationApi = {
   capability: async () => ({ agents: [] }),
+  antigravitySignIn: async () => 'ready',
   generate: async () => ({ ok: false, error: 'unavailable' }),
   cancel: async () => {}
 }
@@ -178,7 +179,10 @@ export function stubGeneration(
     | 'signed-out'
     | 'late-failure'
     | 'late-image',
-  options?: { remembered?: AvatarImageAgent }
+  options?: {
+    remembered?: AvatarImageAgent
+    antigravitySignIn?: AvatarGenerationApi['antigravitySignIn']
+  }
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
@@ -190,6 +194,7 @@ export function stubGeneration(
     }))
     const api: AvatarGenerationApi = {
       capability: async () => capability,
+      antigravitySignIn: options?.antigravitySignIn ?? (async () => 'ready'),
       generate: async ({ agent }) => {
         if (result === 'running') {
           return new Promise(() => {})
@@ -216,13 +221,12 @@ export function stubGeneration(
   }
 }
 
-export function carousel(): HTMLElement {
-  return document.querySelector<HTMLElement>('[aria-roledescription="carousel"]')!
-}
-
-export async function step(key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
-  carousel().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-  await settle(80)
+/** Uses the generated picture that waits. */
+export async function pressUse(): Promise<void> {
+  ;[...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find((button) => button.textContent === 'Use')
+    ?.click()
+  await settle()
 }
 
 /** The description field, once Generate is pressed and the field has folded open. */

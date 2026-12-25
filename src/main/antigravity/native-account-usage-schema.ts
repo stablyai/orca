@@ -21,13 +21,19 @@ export type StoredAntigravityUsage = {
   source?: StoredAntigravityUsageSource
 }
 
+/** Digest of any login's grant, which agy's token refreshes keep; never the token itself. */
+export function antigravityLoginGrant(credential: AntigravityNativeCredential): string | undefined {
+  return credential.refreshToken
+    ? createHash('sha256')
+        .update(`${credential.authMethod}\n${credential.refreshToken}`)
+        .digest('hex')
+    : undefined
+}
+
 export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
-  if (!['consumer', 'oauth-personal'].includes(credential.authMethod) || !credential.refreshToken) {
-    return undefined
-  }
-  return createHash('sha256')
-    .update(`${credential.authMethod}\n${credential.refreshToken}`)
-    .digest('hex')
+  return ['consumer', 'oauth-personal'].includes(credential.authMethod)
+    ? antigravityLoginGrant(credential)
+    : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

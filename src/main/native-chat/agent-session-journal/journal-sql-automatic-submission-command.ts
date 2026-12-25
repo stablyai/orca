@@ -53,7 +53,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   }
   const selected = selectJournalAutomaticSubmission(scope, selection, selectionNow, {
     reopenFloor: facts.reopenFloor ?? null,
-    mail: facts.mail
+    mail: facts.mail,
+    releasedMailTurn: facts.releasedMailTurn
   })
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })

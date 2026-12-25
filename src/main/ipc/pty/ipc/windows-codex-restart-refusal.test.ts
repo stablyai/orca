@@ -70,6 +70,9 @@ it.each(['original writer is unproven', 'destination lock folder is a file'])(
 it('restarts the old session in its original home when the post-stop lock wait fails', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-post-stop-wait-'))
   vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
+  // Preparing the old home installs its hooks, whose scripts live in ~/.orca.
+  vi.stubEnv('HOME', dataDir)
+  vi.stubEnv('USERPROFILE', dataDir)
   const probe = vi
     .spyOn(writerLocks, 'startCodexThreadLockProbe')
     .mockResolvedValueOnce({ answer: 'held' })

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryModule
@@ -49,7 +50,7 @@ export function parseClaudeSideloadPolicyObject(value: unknown): boolean {
 
 function parseClaudeSideloadPolicyJson(raw: string): boolean | undefined {
   try {
-    return parseClaudeSideloadPolicyValue(JSON.parse(raw))
+    return parseClaudeSideloadPolicyValue(parseJsonWithoutByteOrderMark(raw))
   } catch {
     return undefined
   }

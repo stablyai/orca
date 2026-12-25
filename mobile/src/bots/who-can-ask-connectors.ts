@@ -12,6 +12,8 @@ import {
   type BotMember
 } from '../../../src/shared/bot-types'
 import { BOT_CONNECTOR_NAMES } from '../../../src/shared/bots/bot-templates'
+import type { BotPeopleFound } from '../../../src/shared/bots/bot-people-found'
+import { chatAppConnectors, searchError, type ChatAppReads } from './who-can-ask-chat-apps'
 import type { BotAccessConnector } from '../../../src/shared/bots/bot-access-reach'
 import {
   gitHubLinkedAccounts,
@@ -22,6 +24,7 @@ import {
   slackTeamState,
   type BotSlackResult
 } from '../../../src/shared/connector-bot-slack-contract'
+import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../src/shared/connectors/connector-cloud-contract'
 import type { Translate } from '../i18n/mobile-i18n'
 import { hostReadClient } from '../query/host-read-client'
@@ -31,17 +34,10 @@ import {
   linearMembersRead,
   slackMembersRead
 } from './connectors/bot-connector-people-operations'
-import { HOST_OFFLINE, slackCall } from './connectors/bot-slack-operations'
+import { slackCall } from './connectors/bot-slack-operations'
 import { slackErrorMessage } from './connectors/mobile-slack-copy'
 import type { PhoneSlackView } from './connectors/use-phone-bot-slack'
 import type { PhoneBot } from './host-bots-operations'
-
-/** People a search found; complete is false when the service has too many to read whole. */
-export type WhoCanAskFound = {
-  /** `app`: another Slack app's bot user, offered beside people. */
-  members: { id: string; name: string; handle?: string; avatarUrl?: string; app?: true }[]
-  complete: boolean
-}
 
 /** One connector's list, as the desktop's BotWhoCanAskService describes it. */
 export type WhoCanAskConnector = {
@@ -49,6 +45,8 @@ export type WhoCanAskConnector = {
   kind: BotAccessConnector
   /** "Slack · Stably", over its list and the picker. */
   title: string
+  /** Its name there when the kind covers two: Feishu or Lark. */
+  service?: string
   /** For the access confirm: e.g. "Slack" and its workspace. */
   workspace: string | null
   listed: BotMember[]
@@ -56,7 +54,7 @@ export type WhoCanAskConnector = {
   /** How many people this connector takes, within the agent's BOT_MAX_MEMBERS overall. */
   max: number
   /** Null until the agent is reachable there; `notYet` says why, once `checking` is done. */
-  search: ((query: string) => Promise<BotSlackResult<WhoCanAskFound>>) | null
+  search: ((query: string) => Promise<BotSlackResult<BotPeopleFound>>) | null
   checking: boolean
   notYet: string
   errorMessage: (code: string) => string
@@ -65,25 +63,15 @@ export type WhoCanAskConnector = {
   noMatch: (query: string) => { title: string; detail: string }
   /** Shown instead of people while the search is empty, for a service that can't list them. */
   idleHint?: { title: string; detail: string }
+  /** Headings for the roles or groups the picker offers above people. */
+  rolesHeading?: string
+  groupsHeading?: string
+  /** Nobody found with an empty search: what makes them show up. */
+  emptyHint?: { title: string; detail: string }
+  /** The bot's computer is too old to find people here: no Add, and one line says so. */
+  needsUpdate?: true
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
-}
-
-function searchError(code: string, service: string, hostName: string, t: Translate): string {
-  switch (code) {
-    case HOST_OFFLINE:
-      return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
-    case 'signed_out':
-      return t(
-        'bots.host.errors.signedOut',
-        'Sign {{host}} in to Orca Cloud to connect {{service}}.',
-        { host: hostName, service }
-      )
-    case 'rate_limited':
-      return t('bots.slack.errors.rateLimited', 'Too many tries. Wait a minute, then try again.')
-    default:
-      return t('bots.errors.generic', 'Something went wrong. Try again.')
-  }
 }
 
 type LinkRead<T> = { value: T | null; checking: boolean }
@@ -96,7 +84,8 @@ export function whoCanAskConnectors({
   t,
   slack,
   linear: linearRead,
-  github: githubRead
+  github: githubRead,
+  chatApps
 }: {
   client: RpcClient | null
   bot: PhoneBot
@@ -105,6 +94,7 @@ export function whoCanAskConnectors({
   slack: { view: PhoneSlackView }
   linear: LinkRead<ConnectorLinearState>
   github: LinkRead<ConnectorGitHubState>
+  chatApps: ChatAppReads
 }): WhoCanAskConnector[] {
   const slackApps = botSlackApps(bot)
   const linearLinks = botLinearWorkspaces(bot)
@@ -124,7 +114,13 @@ export function whoCanAskConnectors({
       query,
       workspace: place
     })
-  const connectors: WhoCanAskConnector[] = []
+  // A new connector fails the type check here until it has a list.
+  const lists: Record<BotAccessConnector, WhoCanAskConnector[]> = {
+    slack: [],
+    linear: [],
+    ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
+    github: []
+  }
 
   const slackNotYet = t(
     'bots.whoCanAsk.needsSlack',
@@ -136,7 +132,7 @@ export function whoCanAskConnectors({
     const installed = team?.state === 'installed' ? team : null
     const workspace = installed ? (installed.teamName ?? installed.teamId) : null
     const place = workspace ?? BOT_CONNECTOR_NAMES.slack
-    connectors.push({
+    lists.slack.push({
       key: `slack:${app.teamId}`,
       kind: 'slack',
       title: titled(BOT_CONNECTOR_NAMES.slack, workspace),
@@ -175,7 +171,7 @@ export function whoCanAskConnectors({
   // People added in Slack stay listed after its app is removed, so they can be removed too.
   const slackLeft = botMembersFrom(bot.members, 'slack')
   if (slackApps.length === 0 && slackLeft.length > 0) {
-    connectors.push(unreachable('slack', BOT_CONNECTOR_NAMES.slack, slackLeft, slackNotYet))
+    lists.slack.push(unreachable('slack', BOT_CONNECTOR_NAMES.slack, slackLeft, slackNotYet))
   }
 
   for (const link of linearLinks) {
@@ -185,7 +181,7 @@ export function whoCanAskConnectors({
       : link.workspaceName
     const place = link.workspaceName || workspace
     const { workspaceId } = link
-    connectors.push({
+    lists.linear.push({
       key: `linear:${workspaceId}`,
       kind: 'linear',
       title: titled(BOT_CONNECTOR_NAMES.linear, link.workspaceName || null),
@@ -237,7 +233,7 @@ export function whoCanAskConnectors({
     )
     const ownerIds = github ? gitHubLinkedAccounts(github).map((entry) => entry.userId) : []
     for (const org of orgs) {
-      connectors.push({
+      lists.github.push({
         key: `github:${org.installationId}`,
         kind: 'github',
         title: titled(BOT_CONNECTOR_NAMES.github, org.accountLogin),
@@ -270,19 +266,21 @@ export function whoCanAskConnectors({
     }
     const people = botMembersFrom(bot.members, 'github')
     if (orgs.length === 0) {
-      connectors.push({
+      lists.github.push({
         ...unreachable('github', BOT_CONNECTOR_NAMES.github, people, notYet),
         checking: githubRead.checking
       })
     }
   }
+  const connectors = Object.values(lists).flat()
   // Someone no list shows (their workspace or org left outside Orca) can still be removed.
   const shown = new Set(connectors.flatMap((connector) => connector.listed))
-  for (const kind of ['slack', 'linear', 'github'] as const) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `lists` is a Record of exactly these keys.
+  for (const kind of Object.keys(lists) as BotAccessConnector[]) {
     const left = botMembersFrom(bot.members, kind).filter((member) => !shown.has(member))
     if (left.length > 0) {
-      const title = BOT_CONNECTOR_NAMES[kind]
-      connectors.push({ ...unreachable(kind, title, left, ''), key: `${kind}:other` })
+      const row = unreachable(kind, CONNECTOR_SOURCE_NAMES[kind], left, '')
+      connectors.push({ ...row, key: `${kind}:other` })
     }
   }
   return connectors

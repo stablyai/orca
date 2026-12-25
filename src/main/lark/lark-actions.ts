@@ -59,7 +59,7 @@ async function findLarkCandidates(
   let incomplete = false
   for (const app of targetApps) {
     const suffix = multi ? ` (${appDisplayName(app)})` : ''
-    const dir = await listLarkCandidatePeople(host, app.appId, query)
+    const dir = await listLarkCandidatePeople(host, app.appId, apps, query)
     if (!dir.complete) {
       incomplete = true
     }
@@ -74,6 +74,15 @@ async function findLarkCandidates(
       }
     }
     for (const person of dir.people) {
+      if (person.app) {
+        // Lark lets no bot DM another, so it is only ever tagged.
+        matches.push({
+          ref: formatLarkUserRef(app.appId, person.openId),
+          label: `${person.name}${suffix} · another app's bot; tag it with <@${person.openId}>`,
+          exact: false
+        })
+        continue
+      }
       const exact = person.name.toLowerCase() === needle || person.openId.toLowerCase() === needle
       matches.push({
         ref: formatLarkUserRef(app.appId, person.openId),

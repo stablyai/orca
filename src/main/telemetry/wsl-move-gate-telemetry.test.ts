@@ -55,6 +55,32 @@ describe('wsl_move initiator', () => {
   })
 })
 
+describe('wsl_move chats paused without proof', () => {
+  it('counts each chat once on the final row', async () => {
+    const sleepWorkspaces = vi.fn(async () => ({
+      failedWorktreeIds: [],
+      unprovenChatIds: ['chat-a']
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tracker reads only these.
+    const deps = {
+      now: () => new Date(NOW),
+      progress: () => {},
+      quiesce: { sleepWorkspaces }
+    } as unknown as WslMoveDriverDeps
+    await runTrackedWslMove(deps, 'user', async (tracked) => {
+      await tracked.quiesce.sleepWorkspaces(['w1'], ['w2'])
+      await tracked.quiesce.sleepWorkspaces([], [])
+      return { outcome: 'moved', migrationId: 'm1', phase: 'retained', reloadRequired: true }
+    })
+    expect(sleepWorkspaces).toHaveBeenNthCalledWith(1, ['w1'], ['w2'])
+    const [started, finished] = rows('wsl_move')
+    expect(started).not.toHaveProperty('unproven_chats_bucket')
+    expect(finished).toMatchObject({ outcome: 'finished', unproven_chats_bucket: '1' })
+    expect(wslMoveSchema.parse(finished)).toEqual(finished)
+    expect(JSON.stringify(finished)).not.toContain('chat-a')
+  })
+})
+
 describe('wsl_move_host_health', () => {
   it("reports a moved host's first connect and failure within a week, once each per move", () => {
     const statuses: { distro: string; state: 'ready' | 'failed' | 'connecting' }[] = []

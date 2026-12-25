@@ -3,7 +3,7 @@ import {
   matchesGitHubWorkItemTarget,
   resolveGitHubWorkItemTarget
 } from '../../../../shared/github/work-items/work-item-target'
-import { mapIssueWorkItem } from './work-item'
+import { mapIssueWorkItem, mapPullRequestWorkItem } from './work-item'
 
 const issue = {
   number: 5,
@@ -11,6 +11,15 @@ const issue = {
   state: 'open',
   html_url: 'https://github.example.com/o/r/issues/5'
 }
+
+describe('mapPullRequestWorkItem', () => {
+  it('treats a head owner differing only in case as the same repository', () => {
+    const pr = { number: 7, headRepositoryOwner: { login: 'ACME' } }
+    expect(mapPullRequestWorkItem(pr, { owner: 'Acme', repo: 'tools' }).isCrossRepository).toBe(
+      false
+    )
+  })
+})
 
 describe('mapIssueWorkItem', () => {
   it('addresses a GHES issue through the API host that read it', () => {

@@ -143,6 +143,10 @@ const FILES_REPAIR_SQL =
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
   ) +
+  sessionFilesRepairSql(
+    'codex_environment_context_files_version',
+    `sessions.agent = 'codex' AND sessions.title GLOB '<environment_context> <cwd>*'`
+  ) +
   // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
   sessionFilesRepairSql(
     'claude_harness_title_files_version',
@@ -167,6 +171,14 @@ const FILES_REPAIR_SQL =
     `sessions.agent = 'antigravity' AND sessions.id IN (
     SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
     WHERE messages_fts MATCH 'assistant_text: "USER_REQUEST_WAIT_END"'
+  )`
+  ) +
+  // Antigravity subagent transcripts indexed as top-level sessions, which have no user turn; the
+  // reread drops them.
+  sessionFilesRepairSql(
+    'antigravity_subagent_files_version',
+    `sessions.agent = 'antigravity' AND NOT EXISTS (
+    SELECT 1 FROM messages WHERE messages.session_row_id = sessions.id AND messages.role = 'user'
   )`
   ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the

@@ -13,6 +13,7 @@ import {
   shouldKeepClaudePermissionVisible,
   withHeldChildWaitMainAgent
 } from './server-claude-status-rules'
+import { programBlockKeptByHook } from './program-status/hook-precedence'
 import { AgentHookServerStatusApplication } from './server-status-application'
 
 export abstract class AgentHookServerStatusRowMutation extends AgentHookServerStatusApplication {
@@ -71,6 +72,25 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       this.emitEnrichedStatus(held)
     }
     return held
+  }
+
+  /** A kept block stays the program's, so its next report settles it; an unnamed event opens no turn. */
+  protected keepProgramBlock(
+    previous: EnrichedAgentHookEventPayload | undefined,
+    event: AgentHookEventPayload,
+    origin: AgentStatusObservationOrigin
+  ): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
+    const payload =
+      origin === 'hook' && previous && this.sameTerminalOwner(previous, event)
+        ? programBlockKeptByHook(
+            previous,
+            event.payload,
+            this.programStatusFacets.get(event.paneKey)
+          )
+        : undefined
+    return payload
+      ? { effectivePayload: { ...event, hookEventName: undefined, payload }, rowOrigin: 'osc' }
+      : { effectivePayload: event, rowOrigin: origin }
   }
 
   protected preserveAcceptedTurn(

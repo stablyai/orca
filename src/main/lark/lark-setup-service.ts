@@ -248,6 +248,9 @@ export async function saveAndConnectLarkApp(
     botOpenId: probe.botOpenId,
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus,
+    ...(sameInstallation && existing?.installationId
+      ? { installationId: existing.installationId }
+      : {}),
     ...(probe.appEnabled !== undefined && { appEnabled: probe.appEnabled }),
     ...(probe.canSendReplies !== undefined && { canSendReplies: probe.canSendReplies })
   }

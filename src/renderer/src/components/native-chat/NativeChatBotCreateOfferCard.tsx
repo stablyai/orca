@@ -370,9 +370,7 @@ function OfferCard({
             onOpenChange={setEditing}
             proposal={proposal}
             offerAcceptance={card.dialog}
-            initialSetup={
-              proposal.agent ? { agent: proposal.agent, launch: proposal.launch } : undefined
-            }
+            initialSetup={agent ? { agent: agent.agent, launch: proposal.launch } : undefined}
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
               botTemplateText(text, t)

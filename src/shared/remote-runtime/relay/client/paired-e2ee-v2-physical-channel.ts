@@ -12,23 +12,7 @@ import {
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
 
-function utf8ByteLengthFast(value: string): number {
-  let bytes = 0
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index)
-    if (code < 0x80) {
-      bytes += 1
-    } else if (code < 0x800) {
-      bytes += 2
-    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-      bytes += 4
-      index += 1
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
-}
+const UTF8_ENCODER = new TextEncoder()
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
@@ -99,8 +83,9 @@ export class PairedE2EEV2PhysicalChannel {
             : channel.sealBinary(item.plaintext)
         )
       },
+      // Encode natively: Hermes interprets a per-unit loop, which held the phone's thread for each attachment chunk.
       byteLengthOf: (item) =>
-        (item.kind === 'text' ? utf8ByteLengthFast(item.plaintext) : item.plaintext.length) + 82,
+        (item.kind === 'text' ? UTF8_ENCODER.encode(item.plaintext) : item.plaintext).length + 82,
       getBufferedAmount: () => args.socket.bufferedAmount,
       isWritable: () => args.socket.readyState === args.socket.OPEN,
       onOverflow: () => args.onError(new Error('E2EE v2 outbound buffer overflow'))
@@ -130,6 +115,10 @@ export class PairedE2EEV2PhysicalChannel {
 
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
+  }
+
+  queuedBytes(): number {
+    return this.outboundQueue.queuedBytes()
   }
 
   getTranscriptHashB64(): string | null {

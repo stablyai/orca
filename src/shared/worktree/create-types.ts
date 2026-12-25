@@ -118,6 +118,8 @@ export type CreateWorktreeArgs = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
   approvedSetupHashes?: string[]
+  /** Desktop IPC only. An anchor approval never covers a linked checkout. */
+  companionSetupApprovals?: { repoId: string; sourcePath: string; hashes: string[] | 'all' }[]
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest

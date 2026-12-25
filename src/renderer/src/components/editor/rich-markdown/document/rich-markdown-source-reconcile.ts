@@ -3,7 +3,7 @@ import {
   detectDominantEol,
   restoreEol,
   toLf
-} from '../../markdown/source-scanning/markdown-line-endings'
+} from '../../../../../../shared/editor/saving/editor-line-endings'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.

@@ -67,6 +67,8 @@ export function MobileBotSettingsTab(props: {
   onOpenFile?: (path: string) => void
   /** The page Settings opens on, read as it mounts; absent opens the list. */
   initialPage?: BotSettingsTarget
+  /** Opened from a chat for this one page: leaving the page leaves Settings, back to the chat. */
+  pageOnly?: boolean
 }) {
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -74,13 +76,15 @@ export function MobileBotSettingsTab(props: {
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
-  const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
+  const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
   const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
-  const closePage = () => setPage(null)
+  const closePage = () => (props.pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
+  // Every page's own Back closes it, so none can miss the way back to the chat.
+  const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
   useBackClaim(
     page && !OWN_BACK.includes(page)
       ? () => {
@@ -92,7 +96,9 @@ export function MobileBotSettingsTab(props: {
   const access = props.accessRequests
   const sharing = useMobileBotSharingSettings(props, offlineBanner)
   const backToSettings = {
-    label: t('bots.lookAround.back', 'Back to Settings'),
+    label: props.pageOnly
+      ? t('bots.settings.backToChat', 'Back to chat')
+      : t('bots.lookAround.back', 'Back to Settings'),
     onPress: closePage
   }
 
@@ -122,15 +128,18 @@ export function MobileBotSettingsTab(props: {
   }
   const connectors = useMobileBotConnectorSettings(props, offlineBanner, {
     accessBot,
+    locked,
     save,
+    setSaving,
     initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
   })
-  const knows = useBotSoulMemorySkills(props, offlineBanner, page, setPage, save)
+  const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, backToSettings, save)
   const schedule = useBotScheduleSettings(props, {
     banner: offlineBanner,
     locked,
     page,
-    setPage,
+    setPage: showPage,
+    back: backToSettings,
     save
   })
   const whoCanAsk: SettingsFeature = {

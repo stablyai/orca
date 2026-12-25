@@ -48,7 +48,7 @@ function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): 
 
 export function createCodexAutomaticTerminalAdapter(
   rt: CodexAutomaticTerminalRuntime,
-  hasRecoveredAfter?: (key: string, since: number) => boolean
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   const codexPaneOf = (pty: RuntimePtyWorktreeRecord): AutomaticSwitchTerminalPane | null => {
     const paneKey = rt.paneOfPty(pty).paneKey

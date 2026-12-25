@@ -31,14 +31,12 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
         piRpcLaunchPart({
           logger: deps.logger,
           dataDirectory: deps.stateDirectory,
-          managedExtensionsEnabled: deps.piManagedExtensionsEnabled
+          extensionPolicy: deps.piExtensionPolicy
         })
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
-    ...(deps.piManagedExtensionsEnabled
-      ? { managedExtensionsEnabled: deps.piManagedExtensionsEnabled }
-      : {}),
+    managedExtensionsEnabled: () => deps.piExtensionPolicy?.().managed === true,
     ...(deps.nativeChatBackgroundCompaction
       ? {
           backgroundCompaction: deps.nativeChatBackgroundCompaction,

@@ -67,14 +67,15 @@ export function useMobileAgentMessageBotAvatar(
         return noopSubscribe()
       }
       let stopBots: (() => void) | undefined
+      let watchedHost: string | undefined
       const syncBotsSubscription = () => {
-        const needs = botTarget(source, sender, dispatchId)
-        if (needs && !stopBots) {
-          stopBots = subscribeHostBots(notify)
-        } else if (!needs && stopBots) {
-          stopBots()
-          stopBots = undefined
+        const host = botTarget(source, sender, dispatchId)?.host
+        if (host === watchedHost) {
+          return
         }
+        stopBots?.()
+        watchedHost = host
+        stopBots = host ? subscribeHostBots(notify, host) : undefined
       }
       syncBotsSubscription()
       const stopSender = source.subscribeFor(sender, dispatchId, () => {

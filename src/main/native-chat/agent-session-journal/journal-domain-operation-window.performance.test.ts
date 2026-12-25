@@ -20,7 +20,7 @@ import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/r
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
-import { botGroupLatestOperation } from '../../../shared/bots/bot-group-journal'
+import { botGroupLatestOperation } from '../../../shared/bots/bot-group-turn-operations'
 
 // #47529: opening one ended turn of a bot group room reads it through the operation window. Guards
 // the bounded read: the rows and sends it returns stay fixed however many turns the chat ran after

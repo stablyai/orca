@@ -10,6 +10,7 @@ import {
 } from './selection-boundary-overshoot'
 import {
   boundedRangeInRoot,
+  clampRangeTo,
   selectedTextEdges,
   selectionContentBelongsToRoot
 } from './selection-edge-walker'
@@ -216,16 +217,35 @@ export function readNativeChatQuotableSelection(
     return null
   }
   const range = selection.getRangeAt(0)
-  if (!root.contains(range.commonAncestorContainer)) {
+  if (!root.contains(range.startContainer)) {
     return null
   }
   const edges = selectedTextEdges(range)
   const source = edges?.first.parentElement?.closest(QUOTE_SOURCE_SELECTOR)
-  if (!edges || !source || !source.contains(edges.last)) {
+  if (!edges || !source || !root.contains(source)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root).trim()
-  return text === '' ? null : { text, range }
+  if (!source.contains(edges.last)) {
+    if (reachesAnotherReply(source, edges.last)) {
+      return null
+    }
+  } else if (root.contains(range.commonAncestorContainer)) {
+    const text = nativeChatSelectionText(selection, root).trim()
+    return text === '' ? null : { text, range }
+  }
+  const clamped = clampRangeTo(range, source)
+  const text = serializeVisibleRangeText(clamped, source).trim()
+  return text === '' ? null : { text, range: clamped }
+}
+
+/** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */
+function reachesAnotherReply(source: Element, lastSelected: Text): boolean {
+  const replies = [...source.ownerDocument.querySelectorAll(QUOTE_SOURCE_SELECTOR)]
+  const next = replies[replies.indexOf(source) + 1]
+  return (
+    next !== undefined &&
+    (next.compareDocumentPosition(lastSelected) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  )
 }
 
 export function formatNativeChatQuote(text: string): string {

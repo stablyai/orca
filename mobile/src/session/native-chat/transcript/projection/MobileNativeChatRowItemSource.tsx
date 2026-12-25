@@ -124,7 +124,8 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
               foldedIntoRequest={folded}
               beforeActions={
                 diffBeforeActions ? (
-                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.inTurn }}>
+                  // A card under the reply's words, a card's gap from them; copy and ⋯ keep their own.
+                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.card }}>
                     <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
                   </View>
                 ) : undefined
@@ -139,7 +140,13 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
             paddingTop: mobileNativeChatTurnDiffGap({
               message,
               hidden: (props.foldedAway === true && !props.receipt) || props.joinsWorkRun === true,
-              bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
+              bar: !props.turnStatus
+                ? undefined
+                : props.turnStatusAbove
+                  ? 'above'
+                  : props.turnStatusWithin
+                    ? 'within'
+                    : 'below',
               receipt: props.receipt !== undefined,
               workRun: props.workRun,
               actions: message.role === 'assistant' && !props.withoutMeta,

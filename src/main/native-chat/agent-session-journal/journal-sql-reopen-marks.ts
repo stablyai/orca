@@ -4,28 +4,32 @@ import type {
   JournalReopenFloor
 } from './queued-messages/queued-message-pause-marks'
 
-type Slot = 'restart' | 'held'
+const SLOTS = ['restart', 'held', 'lost'] as const
+type Slot = (typeof SLOTS)[number]
 
 /**
  * This handle's fallback reopen boundaries, held only until their queue-reopen marks commit. It
  * is not the physical opening cursor: that one never changes, while these floors are usually
- * null. A restart floor and a close floor stand apart, so neither write retires the other; both
- * always belong to one epoch, the newest one a floor was set for.
+ * null. A restart, a close and a lost conversation each keep their own floor, so no write retires
+ * another's; all always belong to one epoch, the newest one a floor was set for.
  */
 export class SqlJournalReopenMarks {
   private restart: AgentJournalCursor | null = null
   private held: AgentJournalCursor | null = null
+  private lost: AgentJournalCursor | null = null
 
-  /** Both floors as one boundary; `held` is the close part, which a restart release never lifts. */
+  /** The floors together; `held` is the part a restart release never lifts. */
   floor = (): JournalReopenFloor | null => {
-    const { held, restart } = this
-    if (!held) {
-      return restart && { ...restart }
+    const { restart, held, lost } = this
+    const standing = restart ?? held ?? lost
+    if (!standing) {
+      return null
     }
     return {
-      epoch: held.epoch,
-      sequence: Math.max(held.sequence, restart?.sequence ?? 0),
-      held: held.sequence
+      epoch: standing.epoch,
+      sequence: Math.max(restart?.sequence ?? 0, held?.sequence ?? 0),
+      ...(held ? { held: held.sequence } : {}),
+      ...(lost ? { lost: lost.sequence } : {})
     }
   }
 
@@ -42,11 +46,10 @@ export class SqlJournalReopenMarks {
    * floors could hold. A context replacement keeps the epoch and its cards, so their floors stand.
    */
   keepEpoch(epoch: string): void {
-    if (this.restart?.epoch !== epoch) {
-      this.restart = null
-    }
-    if (this.held?.epoch !== epoch) {
-      this.held = null
+    for (const slot of SLOTS) {
+      if (this[slot]?.epoch !== epoch) {
+        this[slot] = null
+      }
     }
   }
 
@@ -64,7 +67,7 @@ export class SqlJournalReopenMarks {
     if (!answer.awaits) {
       return
     }
-    const slot = cause === 'restart' ? 'restart' : 'held'
+    const slot = cause === 'restart' ? 'restart' : cause === 'lost-conversation' ? 'lost' : 'held'
     const standing = this[slot]
     const sequence = since ?? answer.since
     // A later, smaller mark must not narrow a floor whose own mark has not committed.
@@ -79,12 +82,9 @@ export class SqlJournalReopenMarks {
     }
   }
 
-  /** A floor for another epoch replaces the other slot too: that epoch's cards are gone. */
+  /** A floor for another epoch replaces the other slots too: that epoch's cards are gone. */
   private set(slot: Slot, floor: AgentJournalCursor): void {
-    const other = slot === 'restart' ? 'held' : 'restart'
-    if (this[other] && this[other].epoch !== floor.epoch) {
-      this[other] = null
-    }
+    this.keepEpoch(floor.epoch)
     this[slot] = floor
   }
 }

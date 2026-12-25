@@ -8,7 +8,9 @@ import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
+import type { BotPeopleFound } from '../../../../shared/bots/bot-people-found'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
+import { botSharedApproves } from '../../../../shared/bots/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
@@ -22,22 +24,6 @@ import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
-/** complete is false when the service's people are too many to read whole. */
-export type BotWhoCanAskFound = {
-  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color; `group`: a Feishu/Lark group. */
-  members: {
-    id: string
-    name: string
-    handle?: string
-    avatarUrl?: string
-    app?: true
-    role?: true
-    group?: true
-    color?: number
-  }[]
-  complete: boolean
-}
-
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
 export type BotWhoCanAskService = {
   /** The people this connector lets ask the bot; new ones are saved with `stamp`. */
@@ -45,7 +31,7 @@ export type BotWhoCanAskService = {
   stamp: Pick<BotMember, 'source' | 'workspaceId'>
   /** How many people this connector takes, within the bot's BOT_MAX_MEMBERS overall. */
   max: number
-  search: (query: string) => Promise<BotSlackResult<BotWhoCanAskFound>>
+  search: (query: string) => Promise<BotSlackResult<BotPeopleFound>>
   errorMessage: (code: string) => string
   searchPlaceholder: string
   /** The picker's heading over found people, e.g. "People in Globex". */
@@ -183,9 +169,14 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
-  const hasScoped = listed.some((member) => member.kind === 'group' || member.kind === 'role')
-  const hasDirect = listed.some((member) => member.kind !== 'group' && member.kind !== 'role')
-  const approvers: BotAccessApprovers = !hasScoped ? 'asker' : hasDirect ? 'people-only' : 'owner'
+  // An app can't press the button, and a group or role invites nobody by name.
+  const people = listed.filter((member) => member.kind === undefined).length
+  const approvers: BotAccessApprovers =
+    people === listed.length
+      ? 'asker'
+      : people > 0 || botSharedApproves(bot, service.kind)
+        ? 'people-only'
+        : 'owner'
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
   const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
   const requestOnlyMe = (): void => {
@@ -289,6 +280,7 @@ export function BotWhoCanAskList({
             bot={bot}
             others={others}
             brief
+            outsiders={service.outsiders}
             className="mb-2 text-xs leading-5 text-muted-foreground"
           />
         )}
@@ -376,9 +368,9 @@ export function BotWhoCanAskList({
               approvers={approvers}
             />
           ) : null}
-          <p className="mt-2.5 text-xs text-muted-foreground">
-            {service.outsiders ?? service.notYet}
-          </p>
+          {service.outsiders === null ? (
+            <p className="mt-2.5 text-xs text-muted-foreground">{service.notYet}</p>
+          ) : null}
         </>
       )}
     </>

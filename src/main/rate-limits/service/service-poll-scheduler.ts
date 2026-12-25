@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
@@ -112,13 +113,7 @@ function isEligibleScheduledFailureRetry(
   if (isRetryAfterActive(limits) || shouldSkipAutomatedFetch(provider, limits)) {
     return false
   }
-  const kind = limits.usageMetadata?.failureKind
-  return (
-    kind !== 'missing-scope' &&
-    kind !== 'no-subscription' &&
-    kind !== 'usage-unavailable' &&
-    !(provider === 'kimi' && kind === 'delegated-refresh-required')
-  )
+  return !isNonRetryableScheduledFailure(provider, limits)
 }
 
 export function dueScheduledFailureRetryProviders(args: {

@@ -148,12 +148,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
-    // A Refresh, or opening or searching one repo's list, may start a stopped WSL distro (E9).
-    // Keyed on repo identity only: a resolved source context rewrites selectedReposKey, not the user's choice.
-    const intent = JSON.stringify([
-      query,
-      eligibleRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo), repo.path])
-    ])
+    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro (E9).
+    // Keyed on the user's picks: a repo added, removed or rewritten elsewhere is no act here.
+    const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
     // A list restored at launch or flipped in by a stale preflight shows as it stands.
     if (settledIntentRef.current === null && !entered) {
       settledIntentRef.current = intent

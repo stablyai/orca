@@ -7,6 +7,7 @@ import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-vi
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../src/shared/worktree/lineage-types'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
+import { forgetHostBots } from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
 import type { ListedHostBots } from './host-bot-listing'
 
@@ -106,6 +107,7 @@ export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void
   generations.set(pairedHostId, keptBotsGeneration(pairedHostId) + 1)
   if (revoked) {
     revokedHosts.add(pairedHostId)
+    forgetHostBots(pairedHostId)
   } else {
     revokedHosts.delete(pairedHostId)
   }
@@ -116,6 +118,7 @@ export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void
 export function forgetKeptBots(pairedHostId: string): void {
   generations.set(pairedHostId, keptBotsGeneration(pairedHostId) + 1)
   revokedHosts.delete(pairedHostId)
+  forgetHostBots(pairedHostId)
   dropHost(pairedHostId)
 }
 

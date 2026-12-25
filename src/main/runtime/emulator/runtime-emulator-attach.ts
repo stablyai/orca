@@ -179,7 +179,8 @@ export class RuntimeEmulatorAttach {
             configured:
               !params.backend && getEmulatorOpeningMode(settings) === 'specific'
                 ? (settings.mobileEmulatorDefaultDeviceUdid ?? undefined)
-                : undefined
+                : undefined,
+            isOccupied: (candidate) => bridge.isDeviceOccupiedByOther(worktreeId, candidate)
           }
         )
       }

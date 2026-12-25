@@ -1,7 +1,6 @@
 import { stopAgentSessionProviderRoot } from '../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { randomUUID } from 'node:crypto'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as provider from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import * as acquisition from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import type {
@@ -21,6 +20,7 @@ import * as piStart from './rpc-startup-open'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
+import { createPiAtRestHistory } from './history/rpc-at-rest-history'
 import * as piHistory from './history/rpc-history-capture'
 import * as piRelay from './relay/pi-relay-launch'
 import { piSessionKeptOutgrown, piSessionRelayOpenWork } from './relay/pi-relay-reattach'
@@ -35,6 +35,9 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
+  private readonly atRestHistory = createPiAtRestHistory()
+  reconcileAtRestHistory = this.atRestHistory.reconcile
+  forgetAtRestHistory = this.atRestHistory.forget
   private readonly sessions = new Map<string, PiRpcSession>()
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
@@ -58,12 +61,13 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     if (this.acquiring.has(id)) {
       throw new provider.AgentSessionPreSpawnError(new Error('Pi session already owns a child'))
     }
+    this.atRestHistory.forget(id)
     this.acquiring.add(id)
     const attempt = this.starts.begin(input.signal)
     let session: PiRpcSession | undefined
     let relayed: piRelay.PiRelayedProcess | null = null
     let releaseAdmission: (() => void) | undefined
-    let resolved: PiRpcResolvedLaunch | undefined
+    let resolved: Awaited<ReturnType<typeof piStart.resolvePiStartLaunch>> | undefined
     try {
       if (attempt.signal.aborted) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
@@ -77,12 +81,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       if (this.sessions.has(id)) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi session already owns a child'))
       }
-      const { launch, spec, fresh } = await piStart.resolvePiStartLaunch(
-        this.deps,
-        input,
-        attempt.signal
-      )
-      resolved = launch
+      resolved = await piStart.resolvePiStartLaunch(this.deps, input, attempt.signal)
+      const { launch, spec, fresh } = resolved
       if (attempt.signal.aborted) {
         throw new provider.AgentSessionPreSpawnError(new Error('Pi closed while starting'))
       }
@@ -133,7 +133,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       }
     } catch (error) {
       // A start that failed holds nothing for a Pi to read.
-      await resolved?.release?.().catch(() => {})
+      await resolved?.launch.release?.().catch(() => {})
       if (!session) {
         await piRelay.releaseUnusedPiRelay(relayed)
         throw error instanceof provider.AgentSessionPreSpawnError ||
@@ -283,6 +283,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     piHistory.trackPiRetiredHistoryDrain(this.retiringHistory, retirement, session.history)
   }
   async closeAll(): Promise<void> {
+    this.atRestHistory.clear()
     this.endings.clear()
     this.ended.clear()
     await Promise.all([

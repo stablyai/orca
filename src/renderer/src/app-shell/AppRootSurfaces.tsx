@@ -23,6 +23,7 @@ import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
+import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
@@ -36,7 +37,7 @@ import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notificat
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
-import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
 import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
@@ -154,9 +155,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-          <Suspense fallback={<WorkspaceDialogLoading modal="new-workspace-composer" />}>
-            <NewWorkspaceComposerModal />
-          </Suspense>
+          <NewWorkspaceComposerSurface />
         </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
@@ -201,6 +200,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
         <AgentCliUpdateFailedDialogHost />
+        <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
         {activeModal === 'diagram-viewer' ? (
           <ModalBoundary boundaryId="modal.diagram-viewer" resetKey>

@@ -22,7 +22,7 @@ export function isPathSpecificMissingFileError(error: unknown, filePath: string)
   )
 }
 
-/** On proven file absence after a prior load, retain content and mark deleted; path-specific read errors support hosts without existence probes. */
+/** On proven file absence after a prior load or under a draft, retain content and mark deleted; path-specific read errors support hosts without existence probes. */
 export function applyEditorFileLoadFailure(args: {
   error: unknown
   fileId: string
@@ -32,11 +32,12 @@ export function applyEditorFileLoadFailure(args: {
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
 }): void {
   const tab = args.tabs.find((file) => file.id === args.fileId)
+  const hasDraft =
+    tab?.isDirty === true && useAppStore.getState().editorDrafts[args.fileId] !== undefined
   if (
     !tab ||
     tab.mode !== 'edit' ||
-    tab.isDirty ||
-    !tab.lastKnownDiskSignature ||
+    (!hasDraft && (tab.isDirty || !tab.lastKnownDiskSignature)) ||
     !isPathSpecificMissingFileError(args.error, args.filePath)
   ) {
     args.setFileContents((prev) => ({ ...prev, [args.fileId]: args.failure }))
@@ -48,9 +49,13 @@ export function applyEditorFileLoadFailure(args: {
   args.setFileContents((prev) => {
     const existing = prev[args.fileId]
     if (!existing || existing.loadError !== undefined) {
-      return { ...prev, [args.fileId]: args.failure }
+      // Why stale: the tab shows its draft, and the disk is read again once the file may be back.
+      const draftOnly: FileContent = { content: '', isBinary: false, isStale: true }
+      return { ...prev, [args.fileId]: hasDraft ? draftOnly : args.failure }
     }
-    return existing.isStale ? { ...prev, [args.fileId]: { ...existing, isStale: false } } : prev
+    return existing.isStale && !hasDraft
+      ? { ...prev, [args.fileId]: { ...existing, isStale: false } }
+      : prev
   })
 }
 

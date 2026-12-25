@@ -1,3 +1,4 @@
+import { pairedPeerFingerprint } from '../../transport/encryption/paired-peer-fingerprint'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHosts } from '../../host-catalog/host-store'
 import type { BridgeInitHost } from '../bridge/protocol/bridge-envelope'
@@ -73,6 +74,7 @@ export function usePageHostSnapshot(
             ? {
                 host: {
                   id: found.id,
+                  pairedPeerFingerprint: pairedPeerFingerprint(found.publicKeyB64),
                   name: found.name,
                   ...(found.personalName !== undefined ? { personalName: found.personalName } : {}),
                   ...(found.lastKnownMachineName !== undefined

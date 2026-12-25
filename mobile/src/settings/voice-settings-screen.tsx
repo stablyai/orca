@@ -16,6 +16,7 @@ import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller
 import {
   DictationHostUpdateError,
   dictationModelLabel,
+  dictationSetupErrorMessage,
   isModelInFlight,
   type MobileSpeechModel,
   type MobileSpeechSetup
@@ -45,7 +46,7 @@ function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | nul
     return null
   }
   if (typeof error === 'object') {
-    return error.message
+    return dictationSetupErrorMessage(error.message, t)
   }
   switch (error) {
     case 'loadFailed':

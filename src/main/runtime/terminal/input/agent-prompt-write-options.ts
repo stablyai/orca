@@ -28,6 +28,7 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   expectedBinding?: AgentPromptExpectedBinding
   /** Leave the paste unsent when a dialog shows after it, rather than answer the dialog with Enter. */
   withholdSubmitOnDialog?: boolean
+  manualContinuation?: () => void
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
   /** Receives the held-prompt retry an OpenCode or OMP send leaves running after it resolves; keep

@@ -79,7 +79,7 @@ async function setupFleet() {
   )
   vi.spyOn(sidecarLaunch, 'launchElectronSidecarRuntime').mockResolvedValue({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub avoids spawning Electron.
-    child: { pid: process.pid, exitCode: null, signalCode: null } as never,
+    child: { pid: process.pid, exitCode: null, signalCode: null, once: () => {} } as never,
     metadata: {
       runtimeId: 'sidecar-perf-rt',
       pid: process.pid,

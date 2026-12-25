@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -236,6 +245,45 @@ describe('BotController', () => {
       expect(
         (await bots.setAvatarImage(id, generated, fresh.revision, fresh.epoch)).avatarRevision
       ).toBe(3)
+    })
+
+    it('refuses every picture edit once the home is gone, writing neither the folder nor the record', async () => {
+      const { id } = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+      const folder = join(botsRoot(), 'reviewer')
+      rmSync(folder, { recursive: true })
+      const saved = structuredClone(bots.list())
+      const missing = `This bot's folder was moved or deleted. Restore it to ${folder} to make changes.`
+
+      await expect(
+        bots.update(id, { name: 'Renamed', avatar: mascotAvatar('B1') })
+      ).rejects.toThrow(missing)
+      await expect(bots.update(id, { avatarColor: 'blue' })).rejects.toThrow(missing)
+      await expect(bots.update(id, { avatarOutfit: null })).rejects.toThrow(missing)
+      await expect(bots.setAvatarImage(id, squarePng(512))).rejects.toThrow(missing)
+      await expect(bots.setAvatarImage(id, squarePng(512), 0)).rejects.toThrow(missing)
+      await expect(bots.generationRevision(id, 0)).rejects.toThrow(missing)
+      expect(existsSync(folder)).toBe(false)
+      expect(bots.list()).toEqual(saved)
+
+      expect((await bots.update(id, { name: 'Renamed' })).name).toBe('Renamed')
+      expect(existsSync(folder)).toBe(false)
+      await bots.delete({ botId: id, deleteFolder: true })
+      expect(bots.list()).toEqual([])
+    })
+
+    it('still takes a picture in an empty home and through a linked one', async () => {
+      const { id } = await bots.create({ name: 'Reviewer' })
+      const folder = join(botsRoot(), 'reviewer')
+      rmSync(folder, { recursive: true })
+      mkdirSync(folder)
+      await bots.update(id, { avatar: mascotAvatar('B1') })
+      expect(existsSync(join(folder, 'bot.json'))).toBe(true)
+
+      const moved = join(osHome.dir, 'moved-home')
+      renameSync(folder, moved)
+      symlinkSync(moved, folder, 'junction')
+      await bots.setAvatarImage(id, squarePng(512))
+      expect(existsSync(join(moved, BOT_AVATAR_FILE))).toBe(true)
     })
 
     it('restores a mascot under a look picked at its revision only while the automatic replacement is current', async () => {

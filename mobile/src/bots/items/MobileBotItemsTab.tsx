@@ -41,6 +41,7 @@ import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'
+import { createWorkerApprovalScope } from './worker-approval-stream-store'
 import { HeldWorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -126,9 +127,11 @@ export function MobileBotItemsTab({
   )
   const filtered = filter.needsYou
   const below = filtered ? null : after
-  const heldStreams = <HeldWorkerApprovalStreams client={client} disabled={!online} />
+  const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
+  const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online} />
   const asksOnly = (
     <MobileBotNeedsYouGroup
+      workerApprovals={workerApprovals}
       botName={botName}
       asks={asks}
       items={[]}
@@ -238,6 +241,7 @@ export function MobileBotItemsTab({
     const list = BOT_ITEM_GROUP_IDS.map((id) =>
       id === 'needs_you' ? (
         <MobileBotNeedsYouGroup
+          workerApprovals={workerApprovals}
           key={id}
           botName={botName}
           asks={asks}

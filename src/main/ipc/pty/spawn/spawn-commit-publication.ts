@@ -116,7 +116,11 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     recordAgentStartTelemetry(args.telemetry)
   }
   // Publish reverse pane lookup for hook titles and provider cleanup.
-  const rememberedPaneKey = rememberPaneKeyForPty(result.id, input.paneKey)
+  const rememberedPaneKey = rememberPaneKeyForPty(
+    result.id,
+    input.paneKey,
+    result.isReattach || result.agentSessionEnsure?.disposition === 'adopted'
+  )
   if (
     rememberedPaneKey &&
     !result.isReattach &&

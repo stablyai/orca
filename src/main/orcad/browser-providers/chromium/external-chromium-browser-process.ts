@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
+import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
 import { BrowserError } from '../../../browser/browser-error'
 import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-upload-files'
 import {
@@ -41,15 +42,13 @@ export class ExternalChromiumBrowserProcess {
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
-    this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath)
+    const onLaunch = (relaunched: boolean): void => this.tabs.resetOffline(relaunched)
+    this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
-      (agentPageId) => {
-        this.childFrameScopedPages.delete(agentPageId)
-      },
-      () => {
-        this.childFrameScopedPages.clear()
-      }
+      (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
+      () => this.childFrameScopedPages.clear(),
+      notifyRuntimeBrowserEngineTabsChanged
     )
   }
 
@@ -74,6 +73,10 @@ export class ExternalChromiumBrowserProcess {
   }
   isAvailable(): boolean {
     return this.available
+  }
+
+  getWorktreeIdForTab(browserPageId: string): string | undefined {
+    return this.tabs.getWorktreeIdForTab(browserPageId)
   }
 
   async stop(): Promise<void> {
@@ -157,7 +160,7 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    const { switched, tab: selectedTab } = await this.session.selectPage(page.agentPageId)
+    const { switched, tab: selectedTab } = await this.tabs.selectPage(page.agentPageId)
     if (switched) {
       this.childFrameScopedPages.clear()
     }
@@ -287,7 +290,13 @@ export class ExternalChromiumBrowserProcess {
       const files: unknown[] = Array.isArray(params.files) ? params.files : []
       await assertUploadFilesExist(files.map(String))
     }
-    const command = externalChromiumCommandArguments(method, params)
+    const toggled = method === 'browserSetOffline' && params.state == null
+    if (toggled && verifyExpectedUrl) {
+      // The URL check can relaunch Chromium. Choose the direction only after that check.
+      await verifyExpectedUrl()
+      session = this.session
+    }
+    const command = externalChromiumCommandArguments(method, params, this.tabs.offlineMode(page))
     if (!command) {
       throw new BrowserError(
         'browser_command_unavailable',
@@ -300,7 +309,8 @@ export class ExternalChromiumBrowserProcess {
       this.heldButtons,
       page.agentPageId,
       method,
-      command
+      command,
+      (offline) => this.tabs.recordOfflineChange(page, offline, toggled)
     )
     return normalizeExternalChromiumCommandResult(method, params, result)
   }

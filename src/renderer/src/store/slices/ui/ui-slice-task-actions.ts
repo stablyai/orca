@@ -72,6 +72,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       set({ consumedTaskOpenActNonce: taskOpenAct.nonce })
       return entered
     },
+    taskRepoPickNonce: 0,
+    recordTaskRepoPick: () => set((state) => ({ taskRepoPickNonce: state.taskRepoPickNonce + 1 })),
     githubTaskDrawerWorkItem: null,
     consumedGitHubOpenAct: 0,
     consumeGitHubOpenAct: (act) => {

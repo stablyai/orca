@@ -10,12 +10,16 @@ import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
-export function readDevinHooksConfig(configPath: string): HooksConfig | null {
-  return readDevinHooksSource(configPath)?.config ?? null
+export function readDevinHooksConfig(
+  configPath: string,
+  errors?: ParseError[]
+): HooksConfig | null {
+  return readDevinHooksSource(configPath, errors)?.config ?? null
 }
 
 export function readDevinHooksSource(
-  configPath: string
+  configPath: string,
+  errors?: ParseError[]
 ): { text: string | null; config: HooksConfig } | null {
   if (!existsSync(configPath)) {
     return { text: null, config: {} }
@@ -30,7 +34,7 @@ export function readDevinHooksSource(
   return (
     readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
       parseDevinHooksConfigText(backupText, 'Devin config.json.bak')
-    ) ?? toHookConfigSource(text, parseDevinHooksConfigText(text, 'Devin config.json'))
+    ) ?? toHookConfigSource(text, parseDevinHooksConfigText(text, 'Devin config.json', errors))
   )
 }
 
@@ -62,9 +66,9 @@ export function serializeDevinHooksConfig(
 
 export function parseDevinHooksConfigText(
   text: string,
-  diagnosticName: string
+  diagnosticName: string,
+  errors: ParseError[] = []
 ): HooksConfig | null {
-  const errors: ParseError[] = []
   // Devin loads a config.json saved with a BOM; jsonc-parser reports it as a syntax error.
   const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {

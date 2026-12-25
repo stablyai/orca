@@ -223,19 +223,19 @@ function scoreQuickOpenTerms(
   for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
     if (termScore === null && withoutSeparators !== undefined) {
-      const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
-      const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
-      const fallback =
-        fuzzyMatchIndexedFile(term, file, withoutSeparators) ??
-        fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
-        fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
-        (fuzzyMatchIndexedFile(withoutSeparators, file) === null
-          ? null
-          : matchQuickOpenSeparatorAlternatives(
-              term,
-              file.lowerPath,
-              identifierBoundaries.get(file)
-            ))
+      let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
+      // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
+      const boundaries = fallback === null ? identifierBoundaries.get(file) : undefined
+      if (boundaries) {
+        const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
+        const parentStart = file.lowerPath.lastIndexOf('/', filenameStart - 2) + 1
+        fallback =
+          fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart) ??
+          fuzzyMatchIndexedFile(term, file, withoutSeparators, parentStart) ??
+          (fuzzyMatchIndexedFile(withoutSeparators, file) === null
+            ? null
+            : matchQuickOpenSeparatorAlternatives(term, file.lowerPath, boundaries))
+      }
       termScore = fallback === null ? null : fallback + 10
     }
     if (termScore === null) {

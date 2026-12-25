@@ -23,11 +23,15 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import {
+  switchedChatPermissionMode,
+  type ConfiguredChatPermission
+} from '../../../../shared/agent-launch/permissions/agent-chat-switch-permission'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
-  chatAsksNoApprovals,
+  savableChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -128,7 +132,7 @@ export function resolveCompatiblePermissionMode(
   explicitMode: string | undefined,
   currentMode: string | undefined
 ): string | undefined {
-  const supported = agentChatPermissionModes(provider)
+  const supported = savableChatPermissionModes(provider)
   if (!supported) {
     return undefined
   }
@@ -143,9 +147,6 @@ export function resolveCompatiblePermissionMode(
     ? savedChatPermissionMode(supported, currentMode)
     : undefined
 }
-
-// 'own' defers to the agent's own configuration, which can be unrestricted.
-const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
 
 /** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
  *  chat asks for. Undefined when it can. */
@@ -165,22 +166,19 @@ export function queuedPickApprovalRefusal(
   return `${name(agent)} can't ask before it acts, so this chat stays on ${name(current.provider)} while it asks for approval.`
 }
 
+export type ConfiguredPermissionModeReader = (
+  agent: StructuredAgentId,
+  record: AgentSessionRecord
+) => ConfiguredChatPermission
+
 /** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
 export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
   current: AgentSessionRecord,
-  configuredMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
+  configuredMode?: ConfiguredPermissionModeReader
 ): string | undefined {
-  // An agent that asks no approvals has no mode to carry, so `agent` gets its configured default.
-  const currentMode = chatAsksNoApprovals(current.provider)
-    ? (configuredMode?.(agent, current) ?? undefined)
-    : current.permissionMode
-  const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
-  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
-  return breadth(picked) > Math.max(breadth(currentMode), 0)
-    ? resolveCompatiblePermissionMode(agent, undefined, currentMode)
-    : picked
+  return switchedChatPermissionMode(agent, pickedMode, current, configuredMode?.(agent, current))
 }
 
 export async function resolveSwitchModelDisplayLabel(

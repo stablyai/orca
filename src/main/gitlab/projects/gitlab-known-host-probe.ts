@@ -153,6 +153,14 @@ export function rememberGlabHostSubfolders(
   hostSubfoldersByExecutionContext.set(key, subfolders)
 }
 
+// A completed push must not wait for another glab auth probe.
+export function isCachedGlabHost(host: string, localGitOptions: LocalGitExecOptions): boolean {
+  const key = knownHostsExecutionKey(undefined, localGitOptions)
+  const hosts =
+    knownHostsCacheByExecutionContext.get(key) ?? knownHostsFailureBackoff.get(key)?.hosts
+  return hosts?.includes(normalizeGitLabHost(host)) ?? false
+}
+
 export function getGlabPartialHosts(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}

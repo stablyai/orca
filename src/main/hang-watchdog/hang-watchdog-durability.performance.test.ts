@@ -174,6 +174,8 @@ describe('hang watchdog disk-write and spawn scale contract', () => {
       expect(spawnsBeforeMarkerSettled).toBe(0)
     } finally {
       send({ type: 'shutdown' })
+      // Shutdown records the open stall; cleanup must not race that write.
+      await stores[0]?.waitSettled(5_000)
     }
   })
 

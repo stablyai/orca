@@ -15,6 +15,7 @@ import {
   type AppImageExtractionOptions
 } from './appimage-extracted-root'
 import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
+import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 
 export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
@@ -53,6 +54,7 @@ export async function prepareAppImageCopyForServe(
       return { status: 'unavailable', reason: 'the AppImage file is not readable', deadlineAt }
     }
     if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     }
     const cacheRootPath = resolveAppImageCacheRootPath(boundOptions)
@@ -93,6 +95,7 @@ export async function prepareAppImageCopyForServe(
         return { status: 'unavailable', reason, deadlineAt }
       }
       log(`[serve] AppImage copy ready after ${formatSeconds(Date.now() - startedAt)}`)
+      void rememberRunningAppImageCopy(root.rootPath)
       return { status: 'ready', deadlineAt }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

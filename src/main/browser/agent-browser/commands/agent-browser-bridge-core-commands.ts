@@ -74,7 +74,10 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
           profile: this.resolveAuthNoticeProfile(liveTarget.browserPageId),
           skipDomProbe:
             this.isSessionScopedToChildFrame(sessionName) ||
-            isPageTextWithheld({ browserPageId: liveTarget.browserPageId, url: currentUrl }),
+            (await isPageTextWithheld({
+              browserPageId: liveTarget.browserPageId,
+              url: currentUrl
+            })),
           run: (isCurrentDoc) =>
             enrichSnapshotWithDomInteractiveFallback(liveWc, result.snapshot, options, {
               skip:

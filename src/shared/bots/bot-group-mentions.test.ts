@@ -3,6 +3,7 @@ import { formatNativeChatFileReference } from '../native-chat/input/composer/age
 import {
   botGroupAudience,
   botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { BotFailureError } from './bot-failure-copy'
@@ -89,6 +90,25 @@ describe('file references beside quoted prose', () => {
   })
 })
 
+it('keeps a header reply addressed to the shorter name without losing extra mentions', () => {
+  const roster = [
+    { id: 'bot-alice', name: 'Code' },
+    { id: 'bot-bob', name: 'Code Review' }
+  ]
+  const reply = botGroupReplyDraft('bot-alice', 'review this patch', group, roster)
+  expect(botGroupAudience(reply, group, roster)).toEqual(['bot-alice'])
+  expect(reply).toBe('@Code, review this patch')
+  const typedLater = `${botGroupReplyDraft('bot-alice', '', group, roster)}review this patch`
+  expect(botGroupAudience(typedLater, group, roster)).toEqual(['bot-alice'])
+  const remoteMembers = [{ environmentId: 'host', botId: 'other', name: 'Code,' }]
+  const room = { ...group, remoteMembers }
+  const collision = botGroupReplyDraft('bot-alice', 'review this patch', room, roster)
+  expect(botGroupAudience(collision, room, roster)).toEqual(['bot-alice'])
+  const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
+  expect(extra).toBe('@Code, ask @Code Review')
+  expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
@@ -106,16 +126,17 @@ describe('botGroupQuotedReplyDraft', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots.slice(1))).toBe('why?')
   })
 
-  it('refuses a draft whose start would turn the name into another member', () => {
+  it('addresses the quoted member past a longer name, and refuses a name two members share', () => {
     const roomBots = [...bots, { id: 'bot-alice-bot', name: 'Alice Bot' }]
     const room = {
       ...group,
       members: [...group.members, { botId: 'bot-alice-bot', sessionId: 'session-alice-bot' }]
     }
-    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(null)
-    expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
-      '@Alice are you there?'
-    )
+    const reply = '@Alice, Bot, are you there?'
+    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(reply)
+    expect(botGroupAudience(reply, room, roomBots)).toEqual(['bot-alice'])
+    const sharedName = [...bots, { id: 'bot-alice-bot', name: 'Alice' }]
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', room, sharedName)).toBe(null)
   })
 })
 

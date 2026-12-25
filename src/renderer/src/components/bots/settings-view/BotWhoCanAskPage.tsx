@@ -14,6 +14,7 @@ import { ACCOUNT_CONNECTORS } from '../bot-connectors'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useDiscordCard } from '../discord/BotDiscordCard'
 import { useGitHubCard } from '../github/BotGitHubCard'
+import { LarkHearAppsNote } from '../lark/LarkHearAppsNote'
 import { useLarkWhoCanAsk } from '../lark/use-lark-who-can-ask'
 import { useLinearCard } from '../linear/BotLinearCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
@@ -27,11 +28,13 @@ type PeopleEntry = Extract<
 function ConnectorPeople({
   bot,
   entry,
-  people
+  people,
+  note
 }: {
   bot: Bot
   entry: PeopleEntry
   people: BotWhoCanAskService
+  note?: React.ReactNode
 }): React.JSX.Element {
   const connector = ACCOUNT_CONNECTORS.find((candidate) => candidate.id === entry.kind)
   return (
@@ -42,6 +45,7 @@ function ConnectorPeople({
       </h3>
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <BotWhoCanAskList bot={bot} service={people} />
+        {note}
       </div>
     </section>
   )
@@ -96,7 +100,14 @@ function LarkPeople({
   entry: PeopleEntry
   app: BotLarkApp
 }): React.JSX.Element {
-  return <ConnectorPeople bot={bot} entry={entry} people={useLarkWhoCanAsk(bot, app)} />
+  return (
+    <ConnectorPeople
+      bot={bot}
+      entry={entry}
+      people={useLarkWhoCanAsk(bot, app)}
+      note={<LarkHearAppsNote bot={bot} app={app} className="mt-2 text-xs text-muted-foreground" />}
+    />
+  )
 }
 
 function GitHubPeople({

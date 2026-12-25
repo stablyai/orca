@@ -198,9 +198,13 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   )
 
   const comments = screenState.kind === 'ready' ? screenState.comments : NO_COMMENTS
+  const noteContent =
+    diffState.kind === 'too-large' && currentItem?.scope === 'unstaged'
+      ? 'too-large'
+      : readUnstagedDiffContentId
   const { commentsByLine, staleCommentIds } = useMemo(
-    () => mobileDiffReviewNotesForItem(comments, currentItem, readUnstagedDiffContentId),
-    [comments, currentItem, readUnstagedDiffContentId]
+    () => mobileDiffReviewNotesForItem(comments, currentItem, noteContent),
+    [comments, currentItem, noteContent]
   )
 
   const interactions = useMobileDiffReviewInteractions({

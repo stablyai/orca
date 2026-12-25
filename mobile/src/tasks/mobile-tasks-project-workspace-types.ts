@@ -12,6 +12,7 @@ import type { ComposerHostedBase } from '../new-workspace/source-selection/compo
 import type { SparsePreset } from '../../../src/shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
 import type { JiraIssue } from '../../../src/shared/jira/jira-types'
+import type { TaskSection } from './task-list/task-streams'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
 export type TaskItem =
@@ -162,5 +163,5 @@ export type ProjectRepoNotInOrcaPrompt = {
 }
 
 export type TaskListEntry =
-  | { type: 'section'; key: string; label: string; color: string }
-  | { type: 'item'; key: string; item: TaskItem }
+  | { type: 'section'; key: string; label: string; count?: number }
+  | { type: 'item'; key: string; item: TaskItem; section?: TaskSection }

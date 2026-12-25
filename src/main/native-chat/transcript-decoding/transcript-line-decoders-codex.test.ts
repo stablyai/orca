@@ -197,3 +197,40 @@ describe('Codex standalone generated images', () => {
     }
   })
 })
+
+it('keeps the first indent of saved Codex text and reasoning blocks while dropping edge blank lines', () => {
+  const lines = [
+    JSON.stringify({
+      type: 'event_msg',
+      payload: { type: 'user_message', message: '\n\n  const x = 1\n' }
+    }),
+    JSON.stringify({
+      type: 'event_msg',
+      payload: { type: 'agent_message', message: '\r\r    return x\r' }
+    }),
+    responseItem({
+      type: 'reasoning',
+      summary: [{ type: 'summary_text', text: '\n  checked\n' }]
+    }),
+    JSON.stringify({
+      type: 'event_msg',
+      payload: {
+        type: 'item_completed',
+        item: {
+          type: 'AgentMessage',
+          id: 'm1',
+          content: [{ type: 'output_text', text: '\n    indented()\n' }]
+        }
+      }
+    })
+  ]
+
+  expect(
+    lines.map((line, index) => decodeCodexTranscriptLine(line, `line-${index}`))
+  ).toMatchObject([
+    { role: 'user', blocks: [{ type: 'text', text: '  const x = 1' }] },
+    { role: 'assistant', blocks: [{ type: 'text', text: '    return x' }] },
+    { role: 'reasoning', blocks: [{ type: 'text', text: '  checked' }] },
+    { role: 'assistant', blocks: [{ type: 'text', text: '    indented()' }] }
+  ])
+})

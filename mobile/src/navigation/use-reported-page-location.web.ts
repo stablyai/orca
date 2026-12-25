@@ -3,17 +3,22 @@ import { useGlobalSearchParams, useSegments } from 'expo-router'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
 import { workspaceRouteHref } from './workspace-execution-host'
+import { workspacePeerHref } from './workspace-peer-route'
+import { stringifyRouteHref } from './route-href'
 import { STANDALONE_SESSION_PARAM } from './host-stack-navigation'
+import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support.web'
 
 // Tell the shell which session this document shows, so it can treat a notification for it as already seen.
 export function useReportedPageLocation(): void {
   const client = usePageBridgeClient()
+  const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   const segments = useSegments()
   const params = useGlobalSearchParams<{
     hostId?: string | string[]
     worktreeId?: string | string[]
     executionHost?: string | string[]
     standalone?: string | string[]
+    expectedPeerFingerprint?: string | string[]
   }>()
   const host = `/h/${encodeURIComponent(firstParam(params.hostId))}`
   const worktreeId = firstParam(params.worktreeId)
@@ -26,7 +31,16 @@ export function useReportedPageLocation(): void {
           readWorkspaceRouteExecutionHost(params.executionHost)
         )
       : host
+  const pinned = stringifyRouteHref(
+    workspacePeerHref(href, {
+      hostId: firstParam(params.hostId),
+      executionHost: readWorkspaceRouteExecutionHost(params.executionHost),
+      expectedPeerFingerprint: firstParam(params.expectedPeerFingerprint)
+    })
+  )
   useEffect(() => {
-    client.notifyPageLocation(href)
-  }, [client, href])
+    client.notifyPageLocation(
+      !supportsPeerRoutes && firstParam(params.expectedPeerFingerprint) ? host : pinned
+    )
+  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host])
 }

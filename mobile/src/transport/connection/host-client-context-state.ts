@@ -80,6 +80,7 @@ export function createHostClientSelectors(
   }
   return {
     getKnownState,
+    getExistingClient: (hostId: string): RpcClient | null => entries.get(hostId)?.client ?? null,
     getState: (hostId: string): ConnectionState => getKnownState(hostId) ?? 'disconnected',
     getClientId: (hostId: string): string | null => entries.get(hostId)?.clientId ?? null,
     getReconnectAttempt: (hostId: string): number =>

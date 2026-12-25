@@ -28,7 +28,8 @@ const mocks = vi.hoisted(() => {
     error: vi.fn(),
     revealHome: vi.fn(),
     openSharedBotChat: vi.fn(),
-    openBotWorkspacePromises
+    openBotWorkspacePromises,
+    dialHeldNow: vi.fn(async () => {})
   }
 })
 
@@ -180,7 +181,8 @@ describe('connecting shared bot placeholder hand-off', () => {
         onChanged: (listener: typeof publishHosts) => {
           publishHosts = listener
           return () => {}
-        }
+        },
+        dialHeldNow: mocks.dialHeldNow
       },
       runtimeEnvironments: {
         call: async ({ method }: { method: string }) => {
@@ -297,6 +299,14 @@ describe('connecting shared bot placeholder hand-off', () => {
       return {}
     })
   }
+
+  it('asks its computer for a dial now when the opened agent is still connecting', () => {
+    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    mocks.dialHeldNow.mockClear()
+    expect(openBotFromSidebar(readHostBots(SHARED_HOST)[0], vi.fn())).toBe(true)
+    expect(readSharedBotPendingOpen()).not.toBeNull()
+    expect(mocks.dialHeldNow.mock.calls).toEqual([[{ environmentId: SHARED_ENV_ID }]])
+  })
 
   it('opens the shared bot Home chat when its folder is already in the catalog with 0 tabs', async () => {
     mockSharedBotRpc()

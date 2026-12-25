@@ -1,7 +1,7 @@
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 
 const TOP_LEVEL_URL_NAV_COMMANDS = new Set(['open', 'goto', 'navigate'])
-const BATCH_OPTIONS = new Set(['--bail', '--json', '--omit-command'])
+export const BATCH_OPTIONS: ReadonlySet<string> = new Set(['--bail', '--json', '--omit-command'])
 const META_EXIT_FLAGS = new Set(['--help', '-h', '--version', '-V'])
 
 function hasMetaExitFlag(args: readonly string[]): boolean {

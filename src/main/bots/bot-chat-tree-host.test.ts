@@ -101,6 +101,7 @@ it("drops a deleted chat's worker from its parent chat, keeping its workspace th
   expect(workers.map((worker) => worker.title)).toEqual([KEPT])
   expect(tree.chats.reduce((total, chat) => total + chat.finishedTotal, 0)).toBe(1)
   expect(tree.workspaceChats).toEqual({ 'wt-kept': '', 'wt-deleted': '' })
+  expect(tree.workspaceTasks).toEqual({ 'local\0wt-kept': { title: KEPT } })
 })
 
 it('tells the bot a deleted worker chat in its own workspace worked for', () => {

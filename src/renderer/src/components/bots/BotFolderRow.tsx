@@ -1,14 +1,5 @@
 import { useContext, type PointerEventHandler } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  Ellipsis,
-  Palette,
-  Pencil,
-  Plus,
-  Trash2
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, Ellipsis, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -30,6 +21,7 @@ import { saveFolders } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
 import { FolderMenuContext, FolderGlyph, folderTint } from './BotFolderMenu'
+import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
@@ -155,7 +147,8 @@ export function BotFolderRow({
             // Wider than a bot row on the left; the padding keeps its icon on the bots' edge.
             className={cn(
               BOT_SIDEBAR_ROW_CLASS_NAME,
-              'group/folder ml-0 pl-2.25 hover:bg-worktree-sidebar-accent'
+              BOT_ROW_END_CLASS_NAME.card,
+              'ml-0 pl-2.25 hover:bg-worktree-sidebar-accent'
             )}
             data-bot-folder-header=""
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
@@ -188,56 +181,56 @@ export function BotFolderRow({
                 }
               />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col justify-center">
+            <BotRowText
+              fold={{ open: !folder.folded }}
+              secondLine={
+                <div className="flex min-w-0 text-xs leading-4 text-muted-foreground">
+                  {folder.folded ? (
+                    <FoldedLine members={members} permissions={permissions} onReview={onReview} />
+                  ) : (
+                    <FolderSize members={members} />
+                  )}
+                </div>
+              }
+              menu={
+                // Menu clicks bubble here through the portal; they must not fold the folder.
+                <div
+                  onClick={(event) => event.stopPropagation()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost-muted"
+                        size="icon-xs"
+                        aria-label={t('bots.folders.options', 'Options for {{name}}', {
+                          name: folder.name
+                        })}
+                      >
+                        <Ellipsis />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <FolderActions row={row} />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              }
+            >
               <button
                 type="button"
                 className={cn(
                   // Pointer events fall to the row, so a drag can start on the name.
-                  'pointer-events-none truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  unread ? 'font-semibold' : 'font-medium'
+                  'pointer-events-none min-w-0 truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                  // A read bot's grey, and an unread one's weight.
+                  unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
                 )}
                 aria-expanded={!folder.folded}
               >
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
-              <div className="flex min-w-0 text-xs leading-4 text-muted-foreground">
-                {folder.folded ? (
-                  <FoldedLine members={members} permissions={permissions} onReview={onReview} />
-                ) : (
-                  <FolderSize members={members} />
-                )}
-              </div>
-            </div>
-            {/* Menu clicks bubble here through the portal; they must not fold the folder. */}
-            <div
-              className="shrink-0 overflow-hidden can-hover:w-0 can-hover:group-hover/folder:w-auto can-hover:focus-within:w-auto can-hover:focus-within:overflow-visible can-hover:has-[[data-state=open]]:w-auto"
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    aria-label={t('bots.folders.options', 'Options for {{name}}', {
-                      name: folder.name
-                    })}
-                  >
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <FolderActions row={row} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-              <ChevronDown
-                aria-hidden
-                className={cn('size-3.5 transition-transform', folder.folded && '-rotate-90')}
-              />
-            </span>
+            </BotRowText>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>

@@ -114,6 +114,8 @@ function createFakeJournal() {
 
   const journal = {
     isClosed: false,
+    identity: { sessionId: 'chat-1' },
+    commitsInFlight: 0,
     cursor: () => ({ epoch: 'epoch-1', sequence }),
     physicalCursor: () => ({ epoch: 'epoch-1', sequence }),
     openingCursor: () => ({ epoch: 'epoch-1', sequence: 0 }),
@@ -431,5 +433,59 @@ describe('status observer and work read coalescing', () => {
     stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+  })
+
+  it('stops publishing a status whose journal position was lost, and logs it once', async () => {
+    const fake = createFakeJournal()
+    // Saved one row past the handle: its acknowledgement is pending for three reads, then lost.
+    fake.journal.commitsInFlight = 1
+    const observer = vi.fn(async (input: JournalObserverRead) => {
+      if (observer.mock.calls.length === 4) {
+        fake.journal.commitsInFlight = 0
+      }
+      // Ends the endless retry this guards against.
+      if (observer.mock.calls.length > 4) {
+        fake.setSequence(2)
+      }
+      return makeObserverResult(2, input.authority)
+    })
+    fake.journal.reads.observer = observer
+    const warn = vi.fn()
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions: new Map<string, StatusFeedSession>([
+        [
+          'chat-1',
+          {
+            journal: fake.journal,
+            params: {
+              provider: 'claude',
+              location: {
+                executionHostId: 'local',
+                wslDistro: null,
+                workspaceId: 'ws-1',
+                workspaceKind: 'git-worktree'
+              }
+            }
+          }
+        ]
+      ]),
+      getConversation: () => null,
+      now: () => 10_000,
+      logger: { warn, error: vi.fn() }
+    })
+
+    await feed.publish('chat-1', fake.journal)
+
+    expect(observer).toHaveBeenCalledTimes(4)
+    expect(warn.mock.calls).toEqual([
+      [
+        'reading chat status failed',
+        {
+          scope: 'status-read',
+          sessionId: 'chat-1',
+          error: expect.objectContaining({ code: 'journal_position_lost' })
+        }
+      ]
+    ])
   })
 })

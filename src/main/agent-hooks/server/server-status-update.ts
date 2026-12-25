@@ -240,7 +240,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       this.commitStatusRowMutation(rowBefore, previous)
       return previous
     }
-    const effectivePayload = latch.event
+    const { effectivePayload, rowOrigin } = this.keepProgramBlock(previous, latch.event, origin)
     const held =
       !settlesClaudePermission && previous
         ? this.holdClaudePermissionRow(
@@ -278,7 +278,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     const enriched = deriveCliWriterTopology(
       {
         ...this.attachStatusTiming(pairedPayload, now, observedAt, replacesEndedAgent),
-        observation: this.stampObservation(pairedPayload, origin, observedAt ?? now)
+        observation: this.stampObservation(pairedPayload, rowOrigin, observedAt ?? now, origin)
       },
       rowBefore,
       this.cliWriterExecutionMatches,

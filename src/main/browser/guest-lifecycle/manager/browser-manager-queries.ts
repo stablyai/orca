@@ -198,6 +198,14 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       : (this.loadErrorsByGuestId.get(webContentsId) ?? null)
   }
 
+  holdPaintForScreenshot(id: number): () => void {
+    // The load failure overlay hides the webview. Chromium never completes those captures.
+    if (this.loadErrorsByGuestId.has(id) && webContents.fromId(id)?.getType() === 'webview') {
+      throw new Error('Cannot take a screenshot because the page failed to load.')
+    }
+    return this.holdPaintForCapture(id)
+  }
+
   getBrowserPageHttpStatus(browserPageId: string): number | null {
     const webContentsId = this.pageWebContentsId(browserPageId)
     const entry =

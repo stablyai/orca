@@ -13,8 +13,11 @@ export type ZCodeConfigSource = {
   config: ZCodeConfig
 }
 
-export function parseZCodeConfigText(text: string, diagnosticName: string): ZCodeConfig | null {
-  const errors: ParseError[] = []
+export function parseZCodeConfigText(
+  text: string,
+  diagnosticName: string,
+  errors: ParseError[] = []
+): ZCodeConfig | null {
   const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
@@ -32,16 +35,20 @@ export function parseZCodeConfigText(text: string, diagnosticName: string): ZCod
 /** Null text means the file is absent. */
 export function toZCodeConfigSource(
   text: string | null,
-  diagnosticName: string
+  diagnosticName: string,
+  errors?: ParseError[]
 ): ZCodeConfigSource | null {
   if (text === null) {
     return { text: null, config: {} }
   }
-  const config = parseZCodeConfigText(text, diagnosticName)
+  const config = parseZCodeConfigText(text, diagnosticName, errors)
   return config === null ? null : { text, config }
 }
 
-export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | null {
+export function readZCodeConfigSource(
+  configPath: string,
+  errors?: ParseError[]
+): ZCodeConfigSource | null {
   let text: string
   try {
     text = readFileSync(configPath, 'utf-8')
@@ -53,7 +60,7 @@ export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | n
   return (
     readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
       parseZCodeConfigText(backupText, `${diagnosticName}.bak`)
-    ) ?? toZCodeConfigSource(text, diagnosticName)
+    ) ?? toZCodeConfigSource(text, diagnosticName, errors)
   )
 }
 

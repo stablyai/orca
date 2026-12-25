@@ -76,9 +76,12 @@ export function useBotSidebarRename(
     const getRow = () => findBotsRevealElement(list, { entryKey: pendingRenameKey }, 1)
     return watchPendingSidebarRename(getRow, () => setPendingRenameKey(null))
   }, [pendingRenameKey, listedRename, reveal.request, cancelRename, listRef])
-  const renameProps = (id: string) => ({
-    beginRename: pendingRenameKey === id,
-    onBeginRenameConsumed: () => setPendingRenameKey((c) => (c === id ? null : c))
-  })
+  const renameProps = (id: string) =>
+    pendingRenameKey === id
+      ? {
+          beginRename: true,
+          onBeginRenameConsumed: () => setPendingRenameKey((c) => (c === id ? null : c))
+        }
+      : {}
   return { reveal, revealId, handleRenameEntry, renameProps }
 }

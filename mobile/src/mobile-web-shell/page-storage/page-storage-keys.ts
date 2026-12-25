@@ -79,7 +79,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
-  'orca:nativeChat:recentMentions'
+  'orca:nativeChat:recentMentions',
+  /** Task sources turned off in the Tasks filter. */
+  'orca:hiddenTaskSources'
 ] as const
 
 /**
@@ -100,6 +102,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
+  'orca:hiddenTaskSources',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

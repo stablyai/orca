@@ -29,7 +29,7 @@ function emitOptionsReported(
     ...(session.options.dialect.steerCommand
       ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
       : {}),
-    catalogListing: { models: session.options.read().models }
+    catalogListing: session.options.modelListing.update()
   })
 }
 

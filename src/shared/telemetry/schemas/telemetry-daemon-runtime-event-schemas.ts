@@ -131,14 +131,7 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .object({
       mode: z.enum(['shared', 'dedicated', 'fallback']),
       reason: z
-        .enum([
-          'custom_command',
-          'windows',
-          'tool_front',
-          'app_bound',
-          'own_run_kept',
-          'uncontained'
-        ])
+        .enum(['custom_command', 'tool_front', 'app_bound', 'own_run_kept', 'uncontained'])
         .optional()
     })
     .strict()

@@ -2,7 +2,7 @@
 // and the shipped phone protocol parsers against the edge Worker. Local keys only.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SignJWT, exportJWK, generateKeyPair } from 'jose'
@@ -12,6 +12,7 @@ import type { Socket } from 'node:net'
 import { RelayPhoneHelloSchema } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import { GRACE_MS, GUARD, GUARD_BYTES, ORIGIN, PING_MS, PORT, SILENCE_MS, b64url, makeControl, openPhone, record, results, sleep, waitFor, workerdRssMb, type Ctx } from './run-all-harness'
 import { runLifecycleChecks } from './run-all-lifecycle'
+import { writeDevVars } from '../test/dev-server'
 
 async function main(): Promise<void> {
   // ---- local keys and stub credential ----
@@ -19,20 +20,17 @@ async function main(): Promise<void> {
   const jwk = { ...(await exportJWK(publicKey)), kid: 'spike', alg: 'ES256', use: 'sig' }
   const phoneToken = b64url(randomBytes(32))
   const phoneTokenHash = createHash('sha256').update(phoneToken).digest('base64url')
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      `RELAY_JWKS='${JSON.stringify({ keys: [jwk] })}'`,
-      `PING_INTERVAL_MS=${PING_MS}`,
-      `SILENCE_TIMEOUT_MS=${SILENCE_MS}`,
-      `ORPHAN_GRACE_MS=${GRACE_MS}`,
-      `SPIKE_RESUME_TOKEN_HASHES=resume:dev-spike:${phoneTokenHash}`,
-      `SPIKE_ADMIN=1`,
-      `SPLICE_SILENT_BYTES_MAX=${GUARD ? GUARD_BYTES : 0}`,
-      `SPLICE_SILENT_WINDOW_MS=10000`,
-      `EDGE_BACKEND=spike`
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    `RELAY_JWKS='${JSON.stringify({ keys: [jwk] })}'`,
+    `PING_INTERVAL_MS=${PING_MS}`,
+    `SILENCE_TIMEOUT_MS=${SILENCE_MS}`,
+    `ORPHAN_GRACE_MS=${GRACE_MS}`,
+    `SPIKE_RESUME_TOKEN_HASHES=resume:dev-spike:${phoneTokenHash}`,
+    `SPIKE_ADMIN=1`,
+    `SPLICE_SILENT_BYTES_MAX=${GUARD ? GUARD_BYTES : 0}`,
+    `SPLICE_SILENT_WINDOW_MS=10000`,
+    `EDGE_BACKEND=spike`
+  ])
   const host = nacl.box.keyPair()
   const relayHostId = createHash('sha256').update(host.publicKey).digest('base64url').slice(0, 16)
   const keypair = {
@@ -69,6 +67,7 @@ async function main(): Promise<void> {
     }
     await runTests({ jwt, keypair, identity, relayHostId, phoneToken })
   } finally {
+    restoreDevVars()
     dev.kill('SIGINT')
     await sleep(500)
     rmSync(state, { recursive: true, force: true })

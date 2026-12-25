@@ -56,8 +56,7 @@ export function createTerminalPaneManagerOptions(
     panePtyBindingsRef,
     isVisibleRef,
     requestOpenLinksInAppPreference,
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop
+    beginExternalPaneDrag
   } = deps
   return {
     onPaneCreated: createTerminalPaneCreatedHandler(context),
@@ -108,13 +107,14 @@ export function createTerminalPaneManagerOptions(
       }
     },
     restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
+    onHostPaneReorder: context.syncPaneLayoutRevision,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()
       context.syncCanExpandState()
       context.syncPaneCount()
       context.syncPaneLayoutRevision()
-      context.queueResizeAll(false)
+      context.queueResizeAll()
       if (context.shouldPersistLayout()) {
         context.deps.persistLayoutSnapshot()
       }
@@ -128,8 +128,7 @@ export function createTerminalPaneManagerOptions(
       context.releaseWebviewDragPassthrough.current?.()
       context.releaseWebviewDragPassthrough.current = null
     },
-    resolveExternalPaneDropTarget,
-    onExternalPaneDrop,
+    beginExternalPaneDrag,
     ...layoutOwnerPaneGestures({
       worktreeId,
       tabId,

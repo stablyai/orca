@@ -24,6 +24,7 @@ import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
@@ -368,6 +369,11 @@ export function BotLarkCard(p: {
             </div>
           </BotConnectorSection>
           <BotWhoCanAskInsetList bot={bot} service={people} />
+          <LarkHearAppsNote
+            bot={bot}
+            app={app}
+            className="mt-2 text-xs leading-5 text-muted-foreground"
+          />
         </>
       }
     >

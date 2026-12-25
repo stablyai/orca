@@ -16,9 +16,11 @@ export type FeedPreviewLayout = {
   botsTotal?: number
   computerCount?: number
   active?: FeedActiveLayout
+  /** Needs you and Working together, as tall as they last settled. */
+  agentsHeight?: number
 }
 type Field = keyof FeedPreviewLayout
-const FIELDS: readonly Field[] = ['botsTotal', 'computerCount', 'active']
+const FIELDS: readonly Field[] = ['botsTotal', 'computerCount', 'active', 'agentsHeight']
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -60,10 +62,12 @@ export function decodeFeedPreviewLayout(raw: string | null): FeedPreviewLayout {
   const botsTotal: unknown = Reflect.get(parsed, 'botsTotal')
   const computerCount: unknown = Reflect.get(parsed, 'computerCount')
   const active = decodeActive(Reflect.get(parsed, 'active'))
+  const agentsHeight: unknown = Reflect.get(parsed, 'agentsHeight')
   return {
     ...(isCount(botsTotal) ? { botsTotal } : {}),
     ...(isCount(computerCount) ? { computerCount } : {}),
-    ...(active ? { active } : {})
+    ...(active ? { active } : {}),
+    ...(isPositive(agentsHeight) ? { agentsHeight } : {})
   }
 }
 
@@ -196,6 +200,19 @@ export function useLatch(value: boolean): boolean {
     setLatched(true)
   }
   return latched || value
+}
+
+/** True once `started` has held for `ms`, for the rest of the mount. */
+export function useWaitOver(started: boolean, ms: number): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!started || over) {
+      return undefined
+    }
+    const timer = setTimeout(() => setOver(true), ms)
+    return () => clearTimeout(timer)
+  }, [started, over, ms])
+  return over
 }
 
 /** Placeholders keep their room invisibly at first, so a fast or cached load never flashes them. */

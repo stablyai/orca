@@ -50,6 +50,33 @@ const CASES: Case[] = [
     'copilotCreditsNotReadYet',
     'Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.'
   ],
+  [
+    COPILOT,
+    'copilotCachedGhSignedOut',
+    "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh."
+  ],
+  [
+    COPILOT,
+    'copilotCachedGhMissing',
+    "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh."
+  ],
+  [
+    COPILOT,
+    'copilotCachedGhMismatch',
+    "Showing Copilot CLI's cached usage for @work-user. GitHub CLI is signed in as @personal-user.",
+    "Showing Copilot CLI's cached usage for @${expectedLogin}. GitHub CLI is signed in as @${ghResult.login}."
+  ],
+  [
+    COPILOT,
+    'copilotCachedRefreshFailed',
+    "GitHub CLI could not refresh Copilot CLI's cached usage."
+  ],
+  [
+    'copilot/copilot-wsl-usage.ts',
+    'copilotCachedWslGhSetup',
+    "Showing Copilot CLI's cached usage from WSL (Ubuntu-24.04). Sign in the Windows GitHub CLI as @work-user to refresh.",
+    "Showing Copilot CLI's cached usage from ${where}. Sign in the Windows GitHub CLI as @${login} to refresh."
+  ],
   [GROK, 'grokRefreshCancelled', 'Grok usage refresh was cancelled.'],
   [GROK, 'grokCapabilityCheckFailed', 'Grok CLI capability check failed'],
   [GROK, 'grokUsageTimedOut', 'Grok usage request timed out'],
@@ -201,6 +228,8 @@ const CASES: Case[] = [
 /** Values the host put into a templated sentence; each must survive translation. */
 const PARAMS = [
   'Ubuntu-24.04',
+  '@work-user',
+  '@personal-user',
   '502',
   'TypeError',
   'spawn agy ENOENT',

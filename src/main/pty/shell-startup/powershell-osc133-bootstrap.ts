@@ -69,14 +69,14 @@ ${getPowerShellAgentWrappers()}
         $result
     }
 
-    # Local ConPTY delivers real Alt+Left/Right (#29177); mirror Alt+B/F so Emacs-mode word motion survives.
+    # Local ConPTY delivers real Alt+Left/Right (#29177) and maps Shift+Enter's ESC+CR to Alt+Enter; mirror missing chords.
     if ($Global:__OrcaOsc133State.HasPSReadLine) {
         & {
             $bound = Get-PSReadLineKeyHandler -Bound -ErrorAction SilentlyContinue
-            foreach ($pair in ('LeftArrow', 'b'), ('RightArrow', 'f')) {
-                $source = $bound | Where-Object Key -ceq "Alt+$($pair[1])" | Select-Object -First 1
-                if ($source -and -not ($bound | Where-Object Key -eq "Alt+$($pair[0])")) {
-                    try { Set-PSReadLineKeyHandler -Chord "Alt+$($pair[0])" -Function $source.Function } catch {}
+            foreach ($pair in ('Alt+LeftArrow', 'Alt+b'), ('Alt+RightArrow', 'Alt+f'), ('Alt+Enter', 'Shift+Enter')) {
+                $source = $bound | Where-Object Key -ceq $pair[1] | Select-Object -First 1
+                if ($source -and -not ($bound | Where-Object Key -eq $pair[0])) {
+                    try { Set-PSReadLineKeyHandler -Chord $pair[0] -Function $source.Function } catch {}
                 }
             }
         }

@@ -14,7 +14,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 export function MobileBotGroupPost({
   message,
@@ -84,8 +85,8 @@ export function MobileBotGroupPost({
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}
           fontScale={fontScale}
-          onStop={() => onStop(turn.botId)}
-          onReply={() => onReply(turn.botId)}
+          onStop={onStop}
+          onReply={onReply}
         />
       ))}
       {message.remoteAsks?.map((ask) => (

@@ -452,6 +452,8 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   it('leaves no question link or take stamp when db.insertMessage throws', async () => {
     const worker = setupRunningWorker(SESSION_Y)
     const untakenQuestionId = admitQuestion('failed-insert-untaken', false)
+    // The setup's own edges arrive first: the runtime listens too.
+    await Promise.resolve()
     const edges: QuestionEdge[] = []
     const unlisten = listenForQuestionEdges((edge) => edges.push(edge))
     try {

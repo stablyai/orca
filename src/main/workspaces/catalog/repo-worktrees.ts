@@ -60,9 +60,12 @@ export async function listRepoWorktrees(
 // A failed scan must reject: an authoritative empty list would prune live worktrees.
 export async function listRepoWorktreesForDetectedScan(
   repo: Repo,
-  options?: LocalRepoWorktreeListOptions
+  options?: LocalRepoWorktreeListOptions,
+  fresh = false
 ): Promise<GitWorktreeInfo[]> {
-  return listRoutedRepoWorktrees(repo, options, listRegisteredWorktreeCatalog)
+  return listRoutedRepoWorktrees(repo, options, (path, opts) =>
+    listRegisteredWorktreeCatalog(path, opts, fresh)
+  )
 }
 
 function assertLocalGitRoute(repo: Repo): void {

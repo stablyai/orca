@@ -68,8 +68,16 @@ This harness installs, overwrites, and can uninstall a real app. These guards
 protect a developer's machine; a clean CI/VM is unaffected by them:
 
 - **Pre-existing app process → hard refusal.** If an Orca _app_ process (not a
-  daemon) is already running, the run aborts and prints the offending PIDs. The
-  harness never kills a process it did not start.
+  daemon) is already running from any folder, the run aborts and prints the
+  offending PIDs, in isolated mode too. The uninstaller force-kills every `Orca.exe`
+  and `orca-terminal-daemon.exe` of the current user by name, not by folder
+  (`customUnInstall` in `config/nsis/orca-installer-hooks.nsh`).
+- **Pre-existing terminal daemon → hard refusal when teardown will uninstall.** A
+  daemon running as one of those two names would be killed with its terminals. With
+  `--keep-install` or `--allow-existing-install` over an existing install (default
+  mode only), teardown does not uninstall, so this is only a warning.
+- **These checks run once, at the start.** Do not start another Orca on the same
+  account during a run: teardown would kill it.
 - **Pre-existing install → refusal unless `--allow-existing-install`.** If an
   Orca install already exists under `%LOCALAPPDATA%\Programs`, the run refuses,
   because installing N then N+1 would silently overwrite that build and leave
@@ -107,7 +115,8 @@ override for the install _directory_ (`node_modules/app-builder-lib/templates/ns
 `/D` is special: it must be the **last** argument and **cannot be quoted**, so the
 path must be absolute and **spaces-free** (validated by `validateInstallDir`). The
 installer's kill-sweep only matches processes under its own `$INSTDIR`, but the
-uninstall of the registered install described above still reaches that install.
+uninstall of the registered install described above still reaches that install, and
+the teardown uninstall kills Orca processes by name (see [Safety](#safety)).
 
 **Why registry/shortcut backup-restore exists.** `/D` relocates _files only_.
 Regardless of `/D`, the installer writes `InstallLocation` + the uninstall entry to
@@ -158,9 +167,10 @@ node tests/tools/win-update-e2e/registry-shortcut-backup.mjs
 
 1. **Preflight** — assert win32; warn if elevated; **refuse** to run if a
    pre-existing Orca _app_ process (not a daemon) is running that the harness
-   did not start (it is printed and the run aborts — the harness never kills a
-   user's processes); with `--install-dir`, **refuse** if a per-user install is
-   registered outside it; snapshot the baseline set of visible top-level windows.
+   did not start (it is printed and the run aborts), or a pre-existing daemon that
+   the teardown uninstall would kill; with `--install-dir`, **refuse** if a per-user
+   install is registered outside it; snapshot the baseline set of visible top-level
+   windows.
 2. **Install N** silently (`<setup.exe> /S`) and locate `Orca.exe`.
 3. **Launch** the installed app (Playwright `_electron`, isolated userData),
    create ≥2 terminals, start a **marker** in one: a `powershell` loop that sets
@@ -201,7 +211,7 @@ powershell -File tests/tools/win-update-e2e/window-enum.ps1
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | `run.mjs`                      | Orchestrator + CLI entry                                                      |
 | `cli-args.mjs`                 | Argument parsing / validation                                                 |
-| `preflight.mjs`                | win32/elevation checks, pre-existing-app refusal, baseline snapshot           |
+| `preflight.mjs`                | win32/elevation checks, running-Orca refusal, baseline snapshot               |
 | `installer-steps.mjs`          | Silent install/update/uninstall, exe discovery, gh download                   |
 | `registry-shortcut-backup.mjs` | Isolated mode: snapshot/restore the shared HKCU keys + Orca shortcuts         |
 | `app-driver.mjs`               | Playwright Electron launch + terminal driving (production-safe DOM selectors) |

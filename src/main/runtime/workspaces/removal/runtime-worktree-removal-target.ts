@@ -143,7 +143,10 @@ export async function captureCheckoutGuardForRemovalTarget(
   }
   // The guard reads the checkout's marker; an offline workspace's files are never read (E9).
   assertWorktreeRemovalOnline(repo, target.path)
-  return captureAcceptedCheckoutGuard(target.path, getLocalProjectWorktreeGitOptions(store, repo))
+  return captureAcceptedCheckoutGuard(target.path, {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    recognizeAnnexLink: Boolean(target.registered)
+  })
 }
 
 export async function resolveRuntimeWorktreeRemovalTarget(

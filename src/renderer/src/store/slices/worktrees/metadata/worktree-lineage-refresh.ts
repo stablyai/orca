@@ -20,12 +20,8 @@ import {
   type HostLineageList
 } from './cross-store-lineage-state'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { replaceWorktreeInRepoLists } from '../listing/worktree-owner-settings'
-import {
-  withRepoHostOwnership,
-  worktreeHostMatchOptions,
-  worktreeMatchesHost
-} from '../listing/worktree-host-ownership'
+import { mergeRemoteWorktreeLineage } from '../listing/worktree-owner-settings'
+import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 import { mergeLineageForHost, mergeWorkspaceLineageForHost } from './worktree-lineage-host-merge'
 import {
   projectWorktreeLineageToWorkspaceLineage,
@@ -182,11 +178,7 @@ export function applyWorktreeLineageUpdate(
       result.target.kind === 'local'
         ? projectLocalWorktreeLineageUpdate(s, result.hostId, worktreeId, result.lineage)
         : result.updatedRemoteWorktree
-          ? replaceWorktreeInRepoLists(
-              s,
-              withRepoHostOwnership(result.updatedRemoteWorktree, result.hostId),
-              result.hostId
-            )
+          ? mergeRemoteWorktreeLineage(s, result.updatedRemoteWorktree, result.hostId)
           : s.worktreesByRepo
     return {
       // The host clears a child's cross-store parent on every same-store set or remove.

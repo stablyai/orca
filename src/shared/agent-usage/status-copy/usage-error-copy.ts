@@ -28,6 +28,7 @@ export type UsageStatusCopySource = {
   usageMetadata?: Pick<UsageRateLimitMetadata, 'ownerNotSetUp' | 'unverifiableOwner'> & {
     failureKind?: string
     credentialSource?: string
+    refreshNeedsGhSetup?: boolean
   }
 }
 
@@ -76,10 +77,7 @@ const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
 ])
 
 /** Kimi's expired-session copy, which names where to run kimi (this computer or a WSL distro); null for other errors. */
-export function formatKimiSessionExpired(
-  p: UsageStatusCopySource,
-  t: UsageCopyTranslate
-): string | null {
+function formatKimiSessionExpired(p: UsageStatusCopySource, t: UsageCopyTranslate): string | null {
   if (p.provider !== 'kimi') {
     return null
   }
@@ -101,6 +99,9 @@ export function getProviderUsageStatusLabel(
   // Why: no refresh fixes an unverifiable owner or a login with no usage to read, so never say "Refresh failed".
   if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
+  }
+  if (p.usageMetadata?.refreshNeedsGhSetup) {
+    return t('auto.components.status.bar.tooltip.copilot.cached.label', 'Cached usage')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
   if (delegatedCliProvider) {
@@ -205,6 +206,9 @@ export function getProviderUsageErrorMessage(
   if (p.usageMetadata?.unverifiableOwner) {
     return p.error
   }
+  if (p.usageMetadata?.refreshNeedsGhSetup) {
+    return formatRateLimitUserFacingError(p.error, t)
+  }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
   if (delegatedCliProvider === 'grok') {
     return t(
@@ -287,7 +291,8 @@ export function getProviderUsageErrorMessage(
   if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
-  if (isUsageRateLimitError(p)) {
+  // The entitlement verdict names the account state; generic auth copy would bury it.
+  if (isUsageRateLimitError(p) || p.usageMetadata?.failureKind === 'no-subscription') {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
@@ -306,10 +311,6 @@ export function getProviderUsageErrorMessage(
           'auto.components.status.bar.tooltip.minimax.expired.cookie',
           'MiniMax session cookie expired. Replace it in Settings.'
         )
-  }
-  // The entitlement verdict names the account state; generic auth copy would bury it.
-  if (p.usageMetadata?.failureKind === 'no-subscription') {
-    return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)
