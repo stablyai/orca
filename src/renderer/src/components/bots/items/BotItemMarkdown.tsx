@@ -25,6 +25,7 @@ export const BotItemMarkdown = memo(function BotItemMarkdown({
       variant="document"
       renderCodeBlock={NativeChatDeferredCodeBlock}
       linkifyFilePaths
+      mermaidFrame={null}
       className={cn(ITEM_DENSITY, className)}
     />
   )

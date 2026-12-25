@@ -75,6 +75,7 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
         <NativeChatMarkdown
           content={quiet.words}
           variant="document"
+          mermaidFrame={null}
           className="text-sm text-chat-foreground"
         />
       ) : null}
