@@ -3,7 +3,7 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
+import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { orchestrationCallerIdentity } from '../runs/run-scope'

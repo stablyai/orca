@@ -10,7 +10,7 @@ import {
 } from '../../shared/bot-memory-lines'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from './bot-home'
-import { withLimit } from './bot-background-run'
+import { withLimit } from './automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { checkTidyUpOps, TIDY_UP_KEEP_SKIP } from './bot-memory-ops'
 import type { BotSalvageStore } from './bot-memory-salvage-store'

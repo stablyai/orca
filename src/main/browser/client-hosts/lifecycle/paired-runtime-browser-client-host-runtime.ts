@@ -3,9 +3,7 @@ import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-se
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
 import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
-import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { app } from 'electron'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
@@ -33,10 +31,12 @@ import { deriveBrowserRoutePartitionStorageScope } from '../../routing/partition
 import { BrowserClientDownloadRelay } from '../file-transfers/browser-client-download-relay'
 import { BrowserClientFileChannelTransport } from '../file-transfers/browser-client-file-channel-transport'
 import { registerBrowserClientHostEnvironmentRoutes } from './browser-client-host-environment-routes'
+import { BrowserClientPageMetadataLeaseSource } from '../../client-pages/renderer/browser-client-page-metadata-source'
 import { BrowserClientPageCommandExecutor } from '../../client-pages/execution/browser-client-page-command-executor'
 import { createBrowserClientPageGuestBinding } from '../../client-pages/lifecycle/browser-client-page-guest-binding'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { browserClientFileStagingRoot } from '../file-transfers/browser-client-file-staging-root'
 import { BrowserClientUploadStaging } from '../file-transfers/browser-client-upload-staging'
 import {
   executeBrowserClientPageAutomation,
@@ -106,9 +106,9 @@ const browserClientHosts =
       const routes = registerBrowserClientHostEnvironmentRoutes(
         input.environmentId,
         downloadRelay,
-        (browserPageId) => executor?.pageCookieJar(browserPageId) ?? null,
-        (params) => executor?.recordPublishedPageUrl(params)
+        (browserPageId) => executor?.pageCookieJar(browserPageId) ?? null
       )
+      const pageMetadata = new BrowserClientPageMetadataLeaseSource()
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
@@ -135,8 +135,9 @@ const browserClientHosts =
             retireAutomation: retireBrowserClientPageAutomation,
             fileChannel,
             uploadStaging,
+            pageMetadata,
             claimRelayedDownload: (guestWebContentsId) =>
-              browserManager.claimNextDownload(guestWebContentsId, null),
+              browserManager.downloadClaims.claimNext(guestWebContentsId, null),
             // A window reload loses every guest before its new renderer attaches; recreating them earlier fails for good.
             onPageUnavailable: (browserPageId, generation) =>
               whenBrowserClientPageRendererAvailable(() =>
@@ -171,11 +172,14 @@ const browserClientHosts =
             fileChannelProtocolVersion: 1,
             onAuthority,
             onTransportLost,
-            onReconnected,
+            onReconnected: (authority) => {
+              onReconnected(authority)
+              executor?.pageMetadata.sendUnsent()
+            },
             onError
           })
           fileChannel.bind(host)
-          routes.pageMetadata.bind(host)
+          pageMetadata.bind(host)
           return host
         },
         onError: (error) => retireFailedEnvironmentHost(input.environmentId, error),
@@ -291,11 +295,6 @@ function createNetworkRoutes(
         onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error)
       })
   })
-}
-
-function browserClientFileStagingRoot(environmentId: string): string {
-  const scope = createHash('sha256').update(environmentId).digest('hex').slice(0, 16)
-  return path.join(app.getPath('temp'), 'orca-browser-file-channel', scope)
 }
 
 function reportBrowserClientHostError(error: Error): void {

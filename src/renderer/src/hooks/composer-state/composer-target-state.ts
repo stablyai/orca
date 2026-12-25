@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import type { ComposerTargetState } from './composer-target-state-contract'
 
 import {
@@ -16,6 +18,7 @@ import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-h
 import { resolveComposerAgentRows } from './card-projection/composer-agent-rows-target'
 
 export function useComposerTargetState(options: ComposerStateInput): ComposerTargetState {
+  useEffect(refreshGitBashBeforeCreate, [])
   const composerTargetStore = useComposerTargetStore(options)
   const initialTargetSeedState = useComposerInitialTargetState({
     actionableHostIds: composerTargetStore.actionableHostIds,

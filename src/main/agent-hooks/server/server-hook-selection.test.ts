@@ -15,17 +15,20 @@ import {
 } from './testing/server.test-fixtures'
 import { lookupOpenCodeSessionPane } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
+import { paneKeyPtyId } from '../../pty/pane/key-state'
 import {
   applyHookSettings,
   hookServerSettings,
   localAgentHookFilter
 } from '../installation/agent-hook-host-settings'
-import type { OpenCodeBinderLoopDeps } from './server-opencode-binder'
+import type { OpenCodeBinderLoopDeps } from './opencode-session-binding-loop'
 
 class FixtureServer extends AgentHookServer {
   constructor() {
     super()
+    const loop = this.openCodeSessionBinding
+    const runRound = loop.runRound.bind(loop)
+    loop.runRound = () => (this.round = runRound())
     this.binder({
       dbPath: () => ':memory:',
       listSessions: async () => [],
@@ -34,7 +37,7 @@ class FixtureServer extends AgentHookServer {
     })
   }
   binder(deps: Partial<OpenCodeBinderLoopDeps>) {
-    this._setOpenCodeBinderDepsForTests(deps)
+    this.openCodeSessionBinding.setDepsForTests(deps)
   }
   replay(record: SpoolRecord) {
     return this.ingestSpoolRecord(record)
@@ -46,10 +49,6 @@ class FixtureServer extends AgentHookServer {
     return this.canonicalStatusStore.getParent(subject)?.status
   }
   round?: Promise<number>
-  protected override runOpenCodeBinderRoundOnce() {
-    this.round = super.runOpenCodeBinderRoundOnce()
-    return this.round
-  }
 }
 
 const settings = (...selectedHookIds: AgentHookWriteTarget[]) => ({

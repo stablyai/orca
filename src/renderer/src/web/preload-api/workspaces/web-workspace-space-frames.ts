@@ -55,6 +55,7 @@ function isWorkspaceSpaceWorktree(value: unknown): value is WorkspaceSpaceWorktr
     typeof value.path === 'string' &&
     typeof value.branch === 'string' &&
     typeof value.isMainWorktree === 'boolean' &&
+    (value.isFolder === undefined || typeof value.isFolder === 'boolean') &&
     typeof value.isRemote === 'boolean' &&
     typeof value.isSparse === 'boolean' &&
     typeof value.canDelete === 'boolean' &&

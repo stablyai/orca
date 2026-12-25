@@ -29,10 +29,6 @@ import {
 import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
 
 export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
-  protected abstract recordOsc7MetadataForPty(
-    ptyId: string,
-    data: string
-  ): { cwd: string | null; cwdChanged: boolean }
   protected abstract processAgentStatusOscForPty(
     ptyId: string,
     data: string
@@ -94,7 +90,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
   /** Scan on arrival for the settled tracker and the shared in-flight capture tracker. */
   protected scanProviderModeTrackers(ptyId: string, data: string): void {
     this.providerModeTrackersByPtyId.get(ptyId)?.scan(data)
-    this.providerModeSnapshotScansByPtyId.get(ptyId)?.tracker.scan(data)
+    this.providerBuffers.scanLiveModes(ptyId, data)
   }
 
   onPtyData(
@@ -107,7 +103,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + sequenceChars
     this.ptyOutputSequenceById.set(ptyId, outputSequence)
     this.scanProviderModeTrackers(ptyId, data)
-    const osc7Metadata = this.recordOsc7MetadataForPty(ptyId, data)
+    const osc7Metadata = this.terminalCwds.recordOutput(ptyId, data)
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
     const agentStatusChunk = this.processAgentStatusOscForPty(ptyId, data)
