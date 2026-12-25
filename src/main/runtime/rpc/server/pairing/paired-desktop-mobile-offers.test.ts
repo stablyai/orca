@@ -25,11 +25,12 @@ import type { DeviceEntry } from './device-entry'
 
 class TestRpcServer extends OrcaRuntimeRpcServer {
   inspectPairedDesktopGate(device: DeviceEntry) {
-    return this.pairedDesktopMobileOffers(device, undefined)
+    return this.parts.pairedDeviceContexts.contextFor(device, undefined, undefined)
+      .pairedDesktopMobileOffers
   }
 
   dispatchWithScope(request: RpcRequest, options: RpcDispatchStreamingOptions) {
-    return this.dispatcher.dispatch(request, options)
+    return this.parts.dispatcher.dispatch(request, options)
   }
 }
 

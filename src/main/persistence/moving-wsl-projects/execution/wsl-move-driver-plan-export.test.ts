@@ -71,15 +71,19 @@ function setup(
         getSettings: () => state.settings,
         getFolderWorkspaces: () => state.folderWorkspaces,
         getProjectGroups: () => state.projectGroups,
-        inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
-          collectOrcadMigrationSourceDormantState(
-            state,
-            source,
-            catalog,
-            storage,
-            environmentId,
-            scrollback
-          )
+        parts: {
+          orcadSourceExport: {
+            inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
+              collectOrcadMigrationSourceDormantState(
+                state,
+                source,
+                catalog,
+                storage,
+                environmentId,
+                scrollback
+              )
+          }
+        }
       },
       request
     )
@@ -311,6 +315,40 @@ describe('a planned move whose saved state can not all be exported', () => {
       plan: {
         repoIds: ['a'],
         refused: [{ id: 'b', details: [expect.stringContaining('Remove its parent')] }]
+      }
+    })
+  })
+
+  it('says which folder on the host a left-out project is, mapped drives too', async () => {
+    const { state, run } = setup(['a', 'b'], ['notes'])
+    state.repos[1].path = 'W:\\home\\dev\\b'
+    state.folderWorkspaces[0].name = ''
+    state.automations = [automation('nightly', 'b', false)]
+    const mappedDrives = [{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }]
+    expect(await run({ mappedDrives })).toMatchObject({
+      plan: {
+        repoIds: ['a'],
+        refused: [
+          { id: 'b', hostPath: '/home/dev/b' },
+          { id: 'notes', hostPath: '/home/dev/notes' }
+        ]
+      }
+    })
+  })
+
+  it('says so when a project keeps too many names of removed workspaces', async () => {
+    const { exportManifest, run } = setup(['a', 'b'])
+    const real = exportManifest.getMockImplementation()!
+    exportManifest.mockImplementation((request) => {
+      if (request.repoIds.includes('b')) {
+        throw new Error('orcad_migration_dormant_retired_names_over_limit')
+      }
+      return real(request)
+    })
+    expect(await run()).toMatchObject({
+      plan: {
+        repoIds: ['a'],
+        refused: [{ id: 'b', details: [expect.stringContaining('more than the 2,048')] }]
       }
     })
   })

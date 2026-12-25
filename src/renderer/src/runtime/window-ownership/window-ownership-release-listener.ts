@@ -8,6 +8,7 @@ import {
   nativeChatComposerDraftWritesSettled
 } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
+import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { useAppStore } from '@/store/index'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -223,7 +224,10 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, deps.flushPendingSessionWrite)
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
+      void flushPureClientDesktopOverlays()
+      return deps.flushPendingSessionWrite()
+    })
 
     let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {

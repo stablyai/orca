@@ -138,17 +138,17 @@ beforeEach(async () => {
   await rig.store.setSessionTabVisibility(HOST_TEST_SESSION, true)
   runtime = new Runtime()
   runtime.setOrchestrationDb(db)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Coordinate an idle chat',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: testOrcaSessionId(HOST_TEST_SESSION)
   })
   const coordinator = testOrcaSessionId(HOST_TEST_SESSION)
-  const lead = db.createTask({ spec: 'Coordinate the worker', runId: run.id })
+  const lead = db.tasks.createTask({ spec: 'Coordinate the worker', runId: run.id })
   const creator = createRootDispatch(db, lead.id, formatOrcaSessionAddress(coordinator))
-  const task = db.createTask({ spec: 'Check worker exit', runId: run.id })
-  dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ spec: 'Check worker exit', runId: run.id })
+  dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: WORKER_ADDRESS,
     creator: { kind: 'session', orcaSessionId: coordinator },
@@ -174,11 +174,11 @@ async function expectOneWake(): Promise<void> {
     },
     { timeout: 6_000 }
   )
-  const [escalation] = db.getAllMessages(mailbox)
+  const [escalation] = db.inbox.getAllMessages(mailbox)
   expect(escalation?.delivered_at).toBeTruthy()
   await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
   expect(rig.dispatch.mock.calls).toHaveLength(1)
-  expect(db.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
+  expect(db.inbox.getAllMessages(mailbox).map(({ type }) => type)).toEqual(['escalation'])
   const notice = orchestrationMailNotice(rig.dispatch.mock.calls[0]?.[0].body.from)
   expect(notice?.messages.map(({ messageId }) => messageId)).toEqual([escalation?.id])
   await runtime.redeliver(mailbox)
@@ -190,7 +190,7 @@ it.each([
   ['unattached', AGENT_SESSION_NOT_ATTACHED]
 ] as const)('retries an idle chat’s %s admission exactly once', async (_label, refusal) => {
   const send = vi.spyOn(rig.host, 'send').mockImplementationOnce(async () => {
-    expect(db.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
+    expect(db.inbox.getAllMessages(mailbox)[0]?.delivered_at).toBeNull()
     return { ok: false, refusal }
   })
   runtime.report(db, dispatch)
@@ -227,14 +227,14 @@ it('offers a failed escalation to the replacement coordinator on takeover after 
   mailbox = `run:${dispatch.run_id}`
   runtime.report(db, { ...dispatch, creator_dispatch_id: null })
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-  db.unbindOtherRunsForCoordinator(
+  db.runs.unbindOtherRunsForCoordinator(
     { orcaSessionId: testOrcaSessionId(HOST_TEST_SESSION), terminalHandle: null, paneKey: null },
     ''
   )
   await vi.waitFor(() => expect(runtime.pendingRetries()).toBe(0), { timeout: 3_000 })
   expect(rig.dispatch.mock.calls).toHaveLength(0)
 
-  db.bindRun({
+  db.runBindings.bindRun({
     runId: dispatch.run_id,
     coordinatorHandle: null,
     coordinatorPaneKey: null,

@@ -1,8 +1,8 @@
 // `bots.takeOver`: the owner handed a bot a workspace (Hand to bot…), which Orca already moved under
 // the bot's home. Orca tells the bot in its Home when the bot was just made for it, else in a new chat.
 // A turn the chat refuses is an error, so the owner's client puts the workspace back and can retry.
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
-import { botTakeOverKickoff, type BotTakeOver } from '../../../../shared/bots/bot-take-over'
+import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
+import { botTakeOverKickoff, type BotTakeOver } from '../../../../shared/bots/work/bot-take-over'
 import { tookOverLabel, type TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
 import { BOT_HANDED_PAIRED_WORKSPACES_MAX, type Bot } from '../../../../shared/bot-types'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
@@ -14,8 +14,8 @@ import {
   runtimeBotChats,
   startBotSession
 } from '../../../bots/bot-chat-session'
-import { chatThatTookIt } from '../../../bots/bot-automation-sessions'
-import { forgetPairedReads } from '../../../bots/bot-paired-handed-agents'
+import { chatThatTookIt } from '../../../bots/runs/bot-automation-sessions'
+import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { ownerOnly } from './bots-caller-gates'
 import { defineMethod, InvalidArgumentError } from '../core'
