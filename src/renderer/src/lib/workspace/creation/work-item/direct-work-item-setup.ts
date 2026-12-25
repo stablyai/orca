@@ -8,6 +8,7 @@ import { inspectRequiredWorkspaceSetup as resolveDirectSetupDecision } from '../
 import type { WorkspaceSetupInspection as DirectSetupInspection } from '../setup/workspace-setup-preparation'
 import { confirmWorkspaceSetupDecision } from '../setup/workspace-setup-trust'
 import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
+import { resolveClientHookSettingsSupported } from '../setup/folder-setup-support'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
@@ -76,8 +77,16 @@ export async function prepareDirectWorkItemSetup(
   signal?: AbortSignal,
   onSetupRequired?: () => void
 ): Promise<SetupDecision | 'cancelled' | 'review-request'> {
-  const setupRepo = withClientSetupSettings(repo, useAppStore.getState().repos) ?? repo
-  const inspection = await resolveDirectSetupDecision(repo.id, setupRepo, ownerHostId)
+  const inspectSetup = async (): Promise<DirectSetupInspection> => {
+    const clientHookSettingsSupported = await resolveClientHookSettingsSupported(repo).catch(
+      () => false
+    )
+    const setupRepo = clientHookSettingsSupported
+      ? (withClientSetupSettings(repo, useAppStore.getState().repos) ?? repo)
+      : repo
+    return resolveDirectSetupDecision(repo.id, setupRepo, ownerHostId)
+  }
+  const inspection = await inspectSetup()
   if (signal?.aborted) {
     return 'cancelled'
   }
@@ -88,12 +97,7 @@ export async function prepareDirectWorkItemSetup(
   const decision =
     inspection.kind === 'decided'
       ? inspection.decision
-      : await requestDirectWorkItemSetup(
-          repo.displayName,
-          inspection,
-          () => resolveDirectSetupDecision(repo.id, setupRepo, ownerHostId),
-          signal
-        )
+      : await requestDirectWorkItemSetup(repo.displayName, inspection, inspectSetup, signal)
   if (decision === 'cancelled' || signal?.aborted) {
     return 'cancelled'
   }

@@ -62,6 +62,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       const owned = await callRuntimeResultWithOwner<{ worktree: Worktree }>(
         'worktree.create',
         buildWebWorktreeCreateParams(args),
+        undefined,
         WEB_WORKTREE_CREATE_TIMEOUT_MS
       )
       return {

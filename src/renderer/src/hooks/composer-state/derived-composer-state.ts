@@ -1,5 +1,8 @@
 import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
-import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
+import {
+  useClientHookSettingsSupport,
+  useFolderSetupSupport
+} from '@/lib/workspace/creation/setup/folder-setup-support'
 import type { ComposerGroups } from './composer-groups'
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -137,11 +140,15 @@ export function useDerivedComposerState(
 
   const setupSupport = useFolderSetupSupport(selectedRepo)
   const setupSupported = setupSupport === 'supported'
+  const clientHookSettingsSupport = useClientHookSettingsSupport(selectedRepo)
   const allRepos = useAppStoreKey('repos')
   // Why: a runtime create ships this desktop's setup script, so the prompt must see it too.
   const setupRepo = useMemo(
-    () => withClientSetupSettings(selectedRepo, allRepos),
-    [selectedRepo, allRepos]
+    () =>
+      clientHookSettingsSupport === 'supported'
+        ? withClientSetupSettings(selectedRepo, allRepos)
+        : selectedRepo,
+    [clientHookSettingsSupport, selectedRepo, allRepos]
   )
   const setupConfig = useMemo(
     () => (setupRepo && setupSupported ? getSetupConfig(setupRepo, currentYamlHooks) : null),
@@ -149,6 +156,7 @@ export function useDerivedComposerState(
   )
   const isSetupCheckPending =
     setupSupport === 'pending' ||
+    clientHookSettingsSupport === 'pending' ||
     (setupSupported &&
       Boolean(selectedRepo) &&
       Boolean(selectedRepoHookContextKey) &&
@@ -205,6 +213,7 @@ export function useDerivedComposerState(
     effectiveLinkedPR,
     setupConfig,
     setupSupport,
+    clientHookSettingsSupport,
     setupPolicy,
     requiresExplicitSetupChoice,
     resolvedSetupDecision,
