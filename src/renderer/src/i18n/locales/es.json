@@ -6043,7 +6043,8 @@
             "6c190f295a": "¿Cerrar pestaña fijada?",
             "0b38ee2f86": "Cancelar",
             "c337c9d75c": "Cerrar",
-            "unsent_notes_title": "¿Descartar las notas sin enviar?"
+            "unsent_notes_title": "¿Descartar las notas sin enviar?",
+            "unsent_notes_discard": "Descartar"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Error de autenticación en {{value0}}. Vuelve a conectar para continuar esta sesión de terminal.",

@@ -7094,7 +7094,8 @@
             "6c190f295a": "Angehefteten Tab schließen?",
             "0b38ee2f86": "Abbrechen",
             "c337c9d75c": "Schließen",
-            "unsent_notes_title": "Nicht gesendete Notizen verwerfen?"
+            "unsent_notes_title": "Nicht gesendete Notizen verwerfen?",
+            "unsent_notes_discard": "Verwerfen"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentifizierung für {{value0}} fehlgeschlagen. Erneut verbinden, um diese Terminal-Sitzung fortzusetzen.",

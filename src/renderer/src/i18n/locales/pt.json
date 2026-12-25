@@ -20525,7 +20525,8 @@
             "6c190f295a": "Fechar aba fixada?",
             "0b38ee2f86": "Cancelar",
             "c337c9d75c": "Fechar",
-            "unsent_notes_title": "Descartar notas não enviadas?"
+            "unsent_notes_title": "Descartar notas não enviadas?",
+            "unsent_notes_discard": "Descartar"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
             "disconnectedTitle": "Runtime remoto desconectado",

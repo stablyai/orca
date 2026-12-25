@@ -94,7 +94,10 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
           </DialogCancel>
           <Button type="button" variant="destructive" size="sm" autoFocus onClick={handleConfirm}>
             {unsentNotes
-              ? t('components.native-chat.notes.discard', 'Discard')
+              ? t(
+                  'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_discard',
+                  'Discard'
+                )
               : t('auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c', 'Close')}
           </Button>
         </DialogFooter>

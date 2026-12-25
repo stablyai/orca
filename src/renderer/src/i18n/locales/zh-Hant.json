@@ -7100,7 +7100,8 @@
             "6c190f295a": "關閉固定的分頁？",
             "0b38ee2f86": "取消",
             "c337c9d75c": "關閉",
-            "unsent_notes_title": "要捨棄未傳送的備註嗎？"
+            "unsent_notes_title": "要捨棄未傳送的備註嗎？",
+            "unsent_notes_discard": "捨棄"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 身分驗證失敗。請重新連線以繼續此終端機工作階段。",

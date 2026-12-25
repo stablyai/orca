@@ -5946,7 +5946,8 @@
             "6c190f295a": "고정된 탭을 닫으시겠습니까?",
             "0b38ee2f86": "취소",
             "c337c9d75c": "닫기",
-            "unsent_notes_title": "보내지 않은 메모를 버릴까요?"
+            "unsent_notes_title": "보내지 않은 메모를 버릴까요?",
+            "unsent_notes_discard": "버리기"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 인증에 실패했습니다. 이 터미널 세션을 계속하려면 다시 연결하세요.",

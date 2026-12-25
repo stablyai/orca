@@ -5936,7 +5936,8 @@
             "6c190f295a": "ピン留めしたタブを閉じますか？",
             "0b38ee2f86": "キャンセル",
             "c337c9d75c": "閉じる",
-            "unsent_notes_title": "未送信のノートを破棄しますか？"
+            "unsent_notes_title": "未送信のノートを破棄しますか？",
+            "unsent_notes_discard": "破棄"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} の認証に失敗しました。このターミナルセッションを続行するには再接続してください。",

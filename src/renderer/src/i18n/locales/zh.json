@@ -5946,7 +5946,8 @@
             "6c190f295a": "关闭固定的标签页？",
             "0b38ee2f86": "取消",
             "c337c9d75c": "关闭",
-            "unsent_notes_title": "放弃未发送的注释？"
+            "unsent_notes_title": "放弃未发送的注释？",
+            "unsent_notes_discard": "放弃"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 身份验证失败，请重新连接以继续此终端会话",

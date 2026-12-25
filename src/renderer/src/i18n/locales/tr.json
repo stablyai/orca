@@ -7032,7 +7032,8 @@
             "6c190f295a": "Sabitlenmiş sekme kapatılsın mı?",
             "0b38ee2f86": "İptal",
             "c337c9d75c": "Kapat",
-            "unsent_notes_title": "Gönderilmemiş notlar silinsin mi?"
+            "unsent_notes_title": "Gönderilmemiş notlar silinsin mi?",
+            "unsent_notes_discard": "Sil"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} için kimlik doğrulama başarısız oldu. Bu terminal oturumuna devam etmek için tekrar bağlanın.",

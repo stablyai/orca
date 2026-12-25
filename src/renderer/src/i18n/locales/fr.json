@@ -6728,7 +6728,8 @@
             "6c190f295a": "Fermer l'onglet épinglé ?",
             "0b38ee2f86": "Annuler",
             "c337c9d75c": "Fermer",
-            "unsent_notes_title": "Abandonner les notes non envoyées ?"
+            "unsent_notes_title": "Abandonner les notes non envoyées ?",
+            "unsent_notes_discard": "Abandonner"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Échec de l'authentification pour {{value0}}. Reconnectez-vous pour poursuivre cette session de terminal.",
