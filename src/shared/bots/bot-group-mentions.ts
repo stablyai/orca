@@ -5,9 +5,9 @@ import { createMarkdownIndentedCodeCursor } from '../markdown/markdown-indented-
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
-import { botGroupCompactCommand } from './bot-group-compact-command'
-import { mentionStarts } from './bot-group-mention-starts'
-import { addressBotReply } from './bot-group-reply-address'
+import { botGroupCompactCommand } from './groups/bot-group-compact-command'
+import { mentionStarts } from './groups/bot-group-mention-starts'
+import { addressBotReply } from './groups/bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {

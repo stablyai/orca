@@ -137,7 +137,9 @@ function moveOpenRequests(
     return {
       ids: idsOf(rows),
       reachedOld: idsOf(rows.filter((row) => row.read !== 0 || row.held === 1)),
-      heldIn: held ? mailboxes.filter((old) => db.hasStructuredMailSend(old)) : []
+      heldIn: held
+        ? mailboxes.filter((old) => db.structuredMailSends.hasStructuredMailSend(old))
+        : []
     }
   })
 }

@@ -2,7 +2,11 @@
 
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { PureClientDesktopBrowserTabMeta } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type {
+  PureClientDesktopBrowserTabMeta,
+  PureClientDraft
+} from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
 import type {
   PersistedBrowserPage,
   PersistedOpenFile
@@ -13,6 +17,17 @@ export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'
 // "_" sorts before every window key: builds that merge by key order let a window's own draft win.
 export const STAGED_KEY_PREFIX = '__moving__:'
+export const MOVED_KEY_PREFIX = '__moved__:'
+
+const isMoveKey = (key: string): boolean =>
+  key.startsWith(STAGED_KEY_PREFIX) || key.startsWith(MOVED_KEY_PREFIX)
+/** Migrated state first, so a window's own copy is the newer one. */
+export const orderedWindowKeys = (byWindow: PersistedServerOverlay['byWindow']): string[] =>
+  Object.keys(byWindow)
+    .filter((key) => !isMoveKey(key))
+    .sort((a, b) =>
+      a === MIGRATED_WINDOW_KEY ? -1 : b === MIGRATED_WINDOW_KEY ? 1 : a.localeCompare(b)
+    )
 
 /** Staged edits belong to a move that may still be undone: no window reads or clears them. */
 export const isStagedDraftsKey = (windowKey: string): boolean =>
@@ -21,7 +36,7 @@ export const isStagedDraftsKey = (windowKey: string): boolean =>
 export type WindowOverlayBucket = {
   browserPages: Record<string, readonly BrowserPage[]>
   browserTabMeta: Record<string, PureClientDesktopBrowserTabMeta>
-  drafts: Record<string, PersistedOpenFile>
+  drafts: Record<string, PureClientDraft>
 }
 
 export type PersistedServerOverlay = {
@@ -95,6 +110,31 @@ function parseBucket(raw: unknown): WindowOverlayBucket | null {
   return isOverlayBucketEmpty(bucket) ? null : bucket
 }
 
+/**
+ * No window of this run has read these buckets yet, so none may keep one as its own: a window restored
+ * under its old key would hold back a text that another one recovers and then saves or discards.
+ */
+function withoutWindowOwners(byWindow: PersistedServerOverlay['byWindow']): typeof byWindow {
+  const shared = emptyOverlayBucket()
+  const out: typeof byWindow = {}
+  for (const key of orderedWindowKeys(byWindow)) {
+    const { browserPages, browserTabMeta, drafts } = byWindow[key]!
+    Object.assign(shared.browserPages, browserPages)
+    Object.assign(shared.browserTabMeta, browserTabMeta)
+    for (const [tabKey, { startedHere: _startedHere, ...file }] of Object.entries(drafts)) {
+      const older = shared.drafts[tabKey]
+      shared.drafts[tabKey] = older ? foldRepeatedEditorFile(file, older) : file
+    }
+  }
+  if (!isOverlayBucketEmpty(shared)) {
+    out[MIGRATED_WINDOW_KEY] = shared
+  }
+  for (const key of Object.keys(byWindow).filter(isMoveKey)) {
+    out[key] = byWindow[key]!
+  }
+  return out
+}
+
 export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedServerOverlay> {
   const out = new Map<string, PersistedServerOverlay>()
   if (!isPlainRecord(raw) || raw.version !== OVERLAY_VERSION || !isPlainRecord(raw.servers)) {
@@ -120,7 +160,7 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
       : []
     const entry: PersistedServerOverlay = {
       draftsInitialized,
-      byWindow,
+      byWindow: withoutWindowOwners(byWindow),
       ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
     }
     if (!isOverlayEntryEmpty(entry)) {
@@ -130,10 +170,11 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
   return out
 }
 
-export function sameOverlayDraft(a: PersistedOpenFile | undefined, b: PersistedOpenFile): boolean {
+export function sameOverlayDraft(a: PureClientDraft | undefined, b: PureClientDraft): boolean {
   return (
     a !== undefined &&
     a.dirtyDraftContent === b.dirtyDraftContent &&
+    a.startedHere === b.startedHere &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&
     a.worktreeId === b.worktreeId &&
