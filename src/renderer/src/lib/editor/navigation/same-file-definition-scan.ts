@@ -26,7 +26,7 @@ export type SameFileDefinitions = {
   ownDeclTargets: SymbolDefinitionTarget[]
   /** Definitions local to a function that does not contain the cursor. */
   outOfScopeTargets: SymbolDefinitionTarget[]
-  /** Real import / `export ... from` / macro statements that mention the symbol, joined in document order.
+  /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
 }
@@ -120,8 +120,9 @@ export async function scanSameFileDefinitions(
       }
       const importStatementsText = importNodes
         .filter((node) => !moduleScopeOnly || !isInsidePythonLocalScope(node))
+        // A Rust `mod net;` proves that `use net::Conn;` is local, so it stays for every symbol.
+        .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
-        .filter((statement) => statement.includes(symbolName))
         .join('\n')
       return { sites, importStatementsText }
     },

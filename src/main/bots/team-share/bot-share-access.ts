@@ -15,7 +15,7 @@ import type {
 } from '../../../shared/bots/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import type { BotShareOfferMint } from '../bot-team-share-deliveries'
+import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
 import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import type {
@@ -49,6 +49,8 @@ export type BotShareDevices = {
   discardPendingMobilePairingDevice: (deviceId: string) => void
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
   isOwnerDevice: (deviceId: string) => boolean
+  /** No pairing or share here has this device any more; false while the saved ones can't be read whole. */
+  isPairingGone: (deviceId: string) => boolean
   /** The share a teammate's device (their desktop or its phone) calls as, by the scope admission
    *  stamps on it; null for anyone else's. */
   teammateOfDevice: (deviceId: string) => { botId: string; accountId: string } | null

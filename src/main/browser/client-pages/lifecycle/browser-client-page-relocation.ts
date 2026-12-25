@@ -193,7 +193,6 @@ export function resolveWakePlan(
       ),
       createEvent: live.createEvent,
       restoreUrl,
-      metadataRevision: live.metadataRevision,
       rendererWebContentsId: targetId,
       retiring: host.cleanupPage(live)
     }

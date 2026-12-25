@@ -1029,11 +1029,6 @@
       "switchAccount": "Changer de compte",
       "accounts": "Comptes",
       "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent.",
-      "title": "Limite d’utilisation",
-      "titleSession": "Limite de la session",
-      "titleWeekly": "Limite hebdomadaire",
-      "titleWeeklyModel": "Limite hebdomadaire du modèle",
-      "titleCredits": "Limite d’utilisation supplémentaire",
       "metaReset": "Limite réinitialisée",
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -1097,8 +1092,8 @@
       "chip": "Objectif",
       "exitMode": "Quitter le mode objectif",
       "placeholder": "Décrivez votre objectif, définissez des résultats mesurables pour de meilleurs résultats",
-      "pursuing": "Objectif en cours",
-      "set": "Objectif défini",
+      "pursuing": "Objectif",
+      "set": "Objectif",
       "paused": "Objectif suspendu",
       "blocked": "Objectif bloqué",
       "limited": "Objectif limité",
@@ -1222,8 +1217,6 @@
         "template": "Modèle",
         "dismiss": "Ignorer",
         "notSent": "Impossible d’envoyer cela au bot. Réessayez.",
-        "notNow": "Pas maintenant",
-        "heading": "Nouveau bot",
         "runsOn": "S’exécute avec {{agent}}",
         "runsOnLike": "S’exécute avec {{agent}}, comme {{bot}}",
         "asksFor": "Demande {{agent}}",
@@ -1253,7 +1246,6 @@
         "noCalls": "Aucun appel pour l’instant",
         "lastCall": "Dernier appel {{ago}}",
         "copied": "Copié",
-        "copyUrl": "Copier l’URL",
         "copyFailed": "Réessayer la copie"
       },
       "memory": {
@@ -1264,15 +1256,15 @@
         "openMemory": "Ouvrir la mémoire"
       },
       "google": {
-        "receipt": {
-          "change": "Modifier"
-        },
         "path": {
           "title": "Comment effectuer la configuration ?",
           "doIt": "Le faire pour moi",
           "guideHere": "Me guider ici",
           "guideBrowser": "Me guider dans mon navigateur",
-          "doItNote": "{{bot}} fait les clics à votre place"
+          "doItNote": "{{bot}} fait les clics à votre place",
+          "guideBrowserHow": "Vous cliquez, guidé étape par étape ici",
+          "guideHereHow": "Vous cliquez, dans Orca",
+          "stays": "Votre connexion reste sur votre ordinateur."
         },
         "progress": {
           "heading": "Configuration de Google",
@@ -1280,7 +1272,12 @@
         },
         "continue": "Continuer",
         "connect": {
-          "signIn": "Se connecter à Google"
+          "signIn": "Se connecter à Google",
+          "finish": "Connectez-vous pour terminer",
+          "inOrca": "Dans Orca sur votre ordinateur",
+          "orOnComputer": "Pour utiliser {{email}}, connectez-vous sur votre ordinateur.",
+          "signedInAs": "Vous êtes connecté en tant que {{email}}.",
+          "whichAccount": "Quel compte {{bot}} doit-il utiliser ?"
         },
         "connected": {
           "heading": "Google connecté"
@@ -1298,7 +1295,8 @@
           "copyForAdmin": "Copier pour votre administrateur",
           "checkAgain": "Revérifier",
           "continue": "Continuer",
-          "startOver": "Recommencer"
+          "startOver": "Recommencer",
+          "orOnComputer": "{{action}} dans Orca sur votre ordinateur"
         },
         "otherAccount": "Changer de compte",
         "letMe": "Je m’occupe de cette étape",
@@ -1340,6 +1338,15 @@
             "type": "Type d’application : <b>Application de bureau</b>, puis <b>Créer</b>.",
             "agent": "Si vous voyez <b>Utiliser ce client pour un agent basé sur l’IA</b>, cochez-le.",
             "download": "Cliquez sur <b>Télécharger le fichier JSON</b>. Orca enregistre la clé."
+          },
+          "branding": {
+            "accept": "Cochez <b>J’accepte</b>, puis <b>Créer</b>",
+            "app": "Nom de l’application <b>Orca</b>",
+            "begin": "Cliquez sur <b>Commencer</b>",
+            "emails": "Votre propre e-mail pour <b>l’assistance</b> et le <b>contact</b>",
+            "isEither": "Audience <b>Externe</b> pour Gmail, <b>Interne</b> pour un compte professionnel",
+            "isExternal": "Audience <b>Externe</b>",
+            "isInternal": "Audience <b>Interne</b>"
           }
         },
         "blocker": {
@@ -1354,31 +1361,38 @@
           "needsPermission": "Presque terminé : autorisez {{services}}. Google affiche une case pour chacun ; cochez-les toutes.",
           "apiOff": "Désactivé dans Google Cloud : {{services}}.",
           "adminBlocked": "L’administrateur Google de votre entreprise a bloqué {{services}}.",
-          "checkFailed": "Orca n’a pas pu vérifier {{services}}."
+          "checkFailed": "Orca n’a pas pu vérifier {{services}}.",
+          "pausedHere": "En pause ici. Tout ce qui a été fait est enregistré."
         },
-        "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}"
+        "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}",
+        "account": {
+          "which": "Quel compte Google ?"
+        },
+        "capsule": {
+          "stopped": "Configuration Google arrêtée"
+        },
+        "changeAccount": "Utiliser un autre compte Google",
+        "changeServices": "Modifier ce que {{bot}} peut utiliser",
+        "connectHow": "{{bot}} le configure pour vous dans Google Cloud.",
+        "connectTitle": "Connecter Google",
+        "dontSetUp": "Ne pas configurer Google",
+        "endedCapsule": "Configuration Google terminée",
+        "fallbackTitle": "Configuration Google",
+        "keepChatting": "Vous pouvez continuer à discuter.",
+        "letBot": "Laisser {{bot}} s’en charger",
+        "paused": "La configuration Google est en pause",
+        "savedSoFar": "Tout ce qui a été fait est enregistré.",
+        "services": {
+          "canUse": "Que peut utiliser {{bot}} ?",
+          "changesToo": "Il peut lire et modifier ce que vous choisissez.",
+          "findsNames": "Il recherche aussi des noms dans vos contacts."
+        },
+        "stopSetup": "Arrêter la configuration"
       },
       "importDone": {
-        "heading": "Import terminé",
         "title": "{{name}} a été importé depuis {{app}}",
-        "open": "Ouvrir",
-        "stayed": "Toujours dans {{app}} : {{things}}. Rien n’a été modifié dans {{app}}.",
         "unchanged": "Rien n’a été modifié dans {{app}}.",
-        "paused": "Les automatisations sont en pause pour que rien ne s’exécute deux fois. Activez-les une fois l’ancien bot désactivé dans {{app}}.",
         "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur."
-      },
-      "importPlan": {
-        "comes": "À importer",
-        "changed": "À importer avec des modifications",
-        "already": "Déjà présent",
-        "stays": "Reste dans {{app}}",
-        "fromAgain": "Depuis {{app}}, à nouveau",
-        "from": "Depuis {{app}}",
-        "selected": "{{chosen}} sur {{total}} sélectionnés · les clés et identifiants de connexion ne sont jamais copiés",
-        "importOne": "Importer 1 élément",
-        "importMany": "Importer {{count}} éléments",
-        "askedOne": "Import de 1 élément demandé",
-        "askedMany": "Import de {{count}} éléments demandé"
       },
       "composio": {
         "setUpTitle": "{{app}} nécessite une configuration unique dans Composio",
@@ -1406,23 +1420,17 @@
         "goneDetail": "Reconfigurez-la depuis les Outils du bot.",
         "readyAs": "En tant que {{label}}. Vos connexions aux apps sont conservées par Composio.",
         "custody": "Vos connexions aux apps sont conservées par Composio.",
+        "browseOnComputer": "Parcourez d’autres apps depuis les Outils du bot dans Orca sur votre ordinateur.",
         "browse": "Parcourir d’autres apps"
       },
       "webhookSetup": {
-        "heading": "Configurer un webhook",
-        "on": "Activé",
-        "hint": "Faites pointer votre service vers cette URL",
-        "gettingUrl": "Récupération de l’URL…",
-        "keyAndSecret": "Clé et secret de signature",
         "headerKey": "Clé d’en-tête",
         "copy": "Copier",
         "signingSecret": "Secret de signature",
-        "noSecret": "Aucun",
         "sampleCall": "Appel d’exemple",
-        "sampleNote": "Lance une vraie exécution",
-        "send": "Envoyer",
-        "copiedReceipt": "✓ URL copiée"
-      }
+        "send": "Envoyer"
+      },
+      "finishOnComputer": "Terminez dans Orca sur votre ordinateur"
     },
     "eventRow": {
       "running": "En cours",
@@ -1548,7 +1556,8 @@
         "task": "Tâche envoyée par",
         "update": "Mise à jour envoyée par",
         "message": "Message envoyé par",
-        "notSentYet": "pas encore envoyé"
+        "notSentYet": "pas encore envoyé",
+        "workerWaiting": "En attente"
       },
       "kind": {
         "started": "Démarré",
@@ -1715,7 +1724,28 @@
       "taskCount_many": "{{count}} tâches",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers",
-      "workerCount_many": "{{count}} workers"
+      "workerCount_many": "{{count}} workers",
+      "workflow": "Workflow",
+      "doneCount": "Terminés : {{count}}",
+      "endedTitle": "Terminé",
+      "workflowsSection": "Workflows",
+      "workflowFailed": "Échec",
+      "workflowRunning": "En cours",
+      "workflowQueued": "En file d’attente",
+      "workflowStopped": "Arrêté",
+      "workflowUnknown": "État inconnu",
+      "workflowNotRun": "Non exécuté",
+      "workflowDone": "Terminé",
+      "workflowAgents": "Agents",
+      "workflowMore": "+{{count}} de plus",
+      "workflowRunFailed": "L’exécution a échoué",
+      "workflowProgress": "{{done}} agents terminés sur {{total}} affectés",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows",
+      "workflowPhaseNumber": "Phase {{number}}",
+      "workflowNotListed": "{{count}} de plus non listés",
+      "workflowPhasePosition": "Phase {{position}}/{{phases}}",
+      "workflowCount_many": "{{count}} workflows"
     },
     "liveLine": {
       "waitingOnCommands_one": "En attente de la fin de {{count}} commande",
@@ -2373,7 +2403,8 @@
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
         "permissionAutoDescription": "Examine les demandes d’approbation pour vous",
         "permissionFullAccessCodexDescription": "Ne demande jamais ; peut modifier n’importe quel fichier et utiliser le réseau",
-        "permissionFullAccessDescription": "Ne demande jamais avant les modifications ou les commandes",
+        "permissionFullAccessDescription": "Ne demande jamais ; dans les chats, pas même pour vos règles ask et vos hooks",
+        "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "permissionAgentSettings": "Paramètres de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
         "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
@@ -3796,8 +3827,7 @@
       "stateClosed": "Fermée",
       "stateDraft": "Brouillon",
       "stateMerged": "Fusionnée",
-      "stateOpen": "Ouverte",
-      "unavailable": "Checks indisponibles"
+      "stateOpen": "Ouverte"
     },
     "tab": {
       "updated": "mis à jour {{time}}",
@@ -4112,22 +4142,6 @@
     "backgroundTask": {
       "agent": "Agent d'arrière-plan",
       "command": "Commande d'arrière-plan",
-      "countAgents_many": "{{count}} agents",
-      "countAgents_one": "{{count}} agent",
-      "countAgents_other": "{{count}} agents",
-      "countMonitors_many": "{{count}} moniteurs",
-      "countMonitors_one": "{{count}} moniteur",
-      "countMonitors_other": "{{count}} moniteurs",
-      "countShellCommandOne": "1 commande shell",
-      "countShell_many": "{{count}} shells",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countTasks_many": "{{count}} tâches",
-      "countTasks_one": "{{count}} tâche",
-      "countTasks_other": "{{count}} tâches",
-      "countWorkflows_many": "{{count}} flux de travail",
-      "countWorkflows_one": "{{count}} flux de travail",
-      "countWorkflows_other": "{{count}} flux de travail",
       "detailsUnavailable": "Les détails des tâches ne sont pas disponibles pour cette session.",
       "outputFile": "Sortie : {{value0}}",
       "groupAgents": "Agents",
@@ -4135,43 +4149,17 @@
       "groupShell": "Shell",
       "groupTasks": "Tâches",
       "groupWorkflows": "Flux de travail",
-      "headerTotalCount_many": "{{count}} tâches en arrière-plan",
-      "headerTotalCount_one": "{{count}} tâche en arrière-plan",
-      "headerTotalCount_other": "{{count}} tâches en arrière-plan",
       "monitor": "Moniteur d'arrière-plan",
-      "monitoring": "Surveillance des tâches en arrière-plan",
       "reasonBlocked": "échec",
       "reasonWaiting": "approbation requise",
       "stateBlocked": "bloqué",
-      "stateBlockedCount_many": "{{value0}} à l'état bloqué",
-      "stateBlockedCount_one": "{{value0}} à l'état bloqué",
-      "stateBlockedCount_other": "{{value0}} à l'état bloqué",
       "stateDone": "terminé",
-      "stateDoneCount_many": "{{value0}} à l'état terminé",
-      "stateDoneCount_one": "{{value0}} à l'état terminé",
-      "stateDoneCount_other": "{{value0}} à l'état terminé",
       "stateIdle": "arrêté",
-      "stateIdleCount_many": "{{value0}} à l'état arrêté",
-      "stateIdleCount_one": "{{value0}} à l'état arrêté",
-      "stateIdleCount_other": "{{value0}} à l'état arrêté",
       "stateMonitoring": "surveillance",
-      "stateMonitoringCount_many": "{{value0}} en surveillance",
-      "stateMonitoringCount_one": "{{value0}} en surveillance",
-      "stateMonitoringCount_other": "{{value0}} en surveillance",
       "stateUnverifiable": "statut indisponible",
-      "stateUnverifiableCount_many": "{{value0}} au statut indisponible",
-      "stateUnverifiableCount_one": "{{value0}} au statut indisponible",
-      "stateUnverifiableCount_other": "{{value0}} au statut indisponible",
       "stateWaiting": "en attente",
-      "stateWaitingCount_many": "{{value0}} en attente",
-      "stateWaitingCount_one": "{{value0}} en attente",
-      "stateWaitingCount_other": "{{value0}} en attente",
       "stateWorking": "en cours",
-      "stateWorkingCount_many": "{{value0}} en cours",
-      "stateWorkingCount_one": "{{value0}} en cours",
-      "stateWorkingCount_other": "{{value0}} en cours",
       "stop": "Arrêter",
-      "stopAll": "Arrêter les tâches en arrière-plan",
       "stopTask": "Arrêter {{value0}}",
       "task": "Tâche en arrière-plan",
       "workflow": "Flux de travail en arrière-plan"
@@ -4452,7 +4440,7 @@
       "workspaceFile": "Fichier d'espace de travail"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuer dans le terminal"
+      "continueInTerminal": "Ouvrir une copie dans le terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Faire défiler jusqu'au dernier message"
@@ -5064,7 +5052,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Un autre chat ou terminal est en cours d'ouverture. Patientez, puis réessayez.",
-      "continueInChat": "Continuer dans le chat",
+      "continueInChat": "Reprendre dans un nouveau chat",
       "failed": "Impossible de continuer dans le chat. {{detail}}",
       "failedAfterClose": "Impossible de continuer dans le chat. {{detail}} La conversation se trouve dans l'historique des agents.",
       "otherJob": "{{process}} est en cours d'exécution dans ce terminal. Quittez-le, puis continuez dans le chat.",
@@ -5074,11 +5062,6 @@
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
       "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer.",
       "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texte du chat",
-      "size": "Taille",
-      "moreChat": "Plus de réglages de texte"
     },
     "terminalToolbar": {
       "directionPad": "Pavé directionnel",
@@ -5368,6 +5351,7 @@
         "keptMany": "{{count}} lignes écrasées par d'autres chats ont été conservées",
         "keptOne": "Une ligne écrasée par un autre chat a été conservée",
         "owner": "Vous, dans les paramètres",
+        "cli": "Depuis la CLI d’Orca",
         "secret": "{{author}} · Annulation impossible : une ligne contenait un secret",
         "tidied_one": "{{count}} ligne rangée",
         "tidied_other": "{{count}} lignes rangées",
@@ -5479,7 +5463,8 @@
     },
     "commitRunners": {
       "actionFailed": "Échec de l'action de contrôle de code source",
-      "commitFailed": "Échec du commit"
+      "commitFailed": "Échec du commit",
+      "unconfirmed": "Non confirmé. Vérifiez les commits avant d'en refaire un."
     },
     "conflictAbort": {
       "abortMerge": "Abandonner le merge",
@@ -5655,6 +5640,7 @@
       "discardButton": "Abandonner",
       "discardConfirmMessage": "Abandonner les modifications de « {{path}} » ? Cette action est irréversible.",
       "discardTitle": "Abandonner la modification",
+      "loadBranchesFailed": "Impossible de charger les branches",
       "openPrMessage": "L'ouvrir dans votre navigateur ?",
       "openPrWithWarning": "L'ouvrir dans votre navigateur ?\n\n{{warning}}",
       "prCreatedTitle": "Pull request créée",
@@ -6476,7 +6462,6 @@
       "connect": "Se connecter",
       "createWorkspaceIn": "Créer un espace de travail dans",
       "description": "Description",
-      "keySecurityHint": "Votre clé est chiffrée via le trousseau du système d'exploitation de l'hôte et stockée localement.",
       "linearSettingsLink": "Ouvrir les paramètres Linear",
       "linearTeam": "Équipe Linear",
       "origin": "Origine",
@@ -6565,7 +6550,6 @@
       "siteUrl": "votre-equipe.atlassian.net",
       "email": "E-mail Atlassian",
       "apiToken": "Jeton d’API",
-      "storageHint": "Votre jeton est stocké sur cet hôte, chiffré si son système le permet.",
       "createToken": "Créer un jeton d’API",
       "failed": "Échec de la connexion",
       "serverNeedsUpdate": "Ce serveur doit d’abord être mis à jour vers une version récente d’Orca. Connectez plutôt Jira depuis Orca sur ordinateur.",
@@ -6590,6 +6574,7 @@
     "listErrors": {
       "connectJiraFailed": "Échec de la connexion à Jira",
       "connectLinearFailed": "Échec de la connexion à Linear",
+      "createIssueUnconfirmed": "Non confirmé. Vérifiez les tickets avant de le recréer.",
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",
@@ -7246,6 +7231,11 @@
                 "message": "L'utilisation de Codex se met à jour la prochaine fois que Codex s'exécute."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Pas encore d'utilisation dans cette fenêtre"
+              }
+            },
             "1804cd8c3f": "Actualisation de la connexion",
             "bf2e739f18": "Connexion indisponible",
             "f8f0f9d8cc": "Problème de réseau",
@@ -7292,6 +7282,9 @@
           },
           "StatusBar": {
             "c676918adc": "Valeur par défaut du système"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Relevé antérieur du {{time}}"
           }
         }
       }
@@ -7392,6 +7385,7 @@
           "museApiKeySignIn": "L’utilisation de Muse est indisponible. Muse est connecté avec une clé API, et non avec un abonnement.",
           "museNoAllowance": "L’utilisation de Muse est indisponible. Ce compte ne dispose d’aucun quota d’abonnement Muse.",
           "museAllowanceNotReported": "L’utilisation de Muse est indisponible. Muse n’a signalé aucun quota d’abonnement.",
+          "museUsageNotReported": "Muse n'a pas encore signalé d'utilisation dans cette fenêtre. Elle s'affichera après votre prochaine utilisation de Muse.",
           "opencodeGoFailedStatus": "Échec de la demande d’utilisation OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Échec de la demande d’utilisation OpenCode Go (erreur réseau)",
           "opencodeGoFailedErrorName": "Échec de la demande d’utilisation OpenCode Go ({{errorName}})",
@@ -7416,6 +7410,7 @@
           "antigravityNoQuotaReported": "L’utilisation d’Antigravity est indisponible. Antigravity CLI n’a signalé aucun quota.",
           "antigravityNoQuotaReportedExit": "L’utilisation d’Antigravity est indisponible. Antigravity CLI n’a signalé aucun quota (code {{code}}).",
           "antigravitySignedOut": "L’utilisation d’Antigravity est indisponible. Connectez-vous avec `agy` pour signaler le quota de ce compte.",
+          "antigravityAccountUnconfirmed": "L’utilisation d’Antigravity est indisponible. Orca n’a pas pu confirmer à quel compte elle appartient. Actualisez l’utilisation pour réessayer.",
           "antigravityRefreshCancelled": "L’actualisation de l’utilisation d’Antigravity a été annulée.",
           "antigravityCliTooOld": "L’utilisation d’Antigravity nécessite agy {{minVersion}} ou une version ultérieure (version détectée : {{detectedVersion}}). Mettez à jour agy CLI pour afficher le quota dans la barre d’état.",
           "antigravityCliVersionUnreadable": "L’utilisation d’Antigravity n’est pas disponible, car la version d’agy CLI n’a pas pu être lue. Mettez à jour agy vers la version {{minVersion}} ou ultérieure.",
@@ -7674,16 +7669,7 @@
       "footer": "Lecture seule. Chaque tour d’horizon utilise le forfait de votre agent."
     },
     "connectorOffer": {
-      "connected": "Connecté",
       "paused": "En pause jusqu’à ce que {{host}} se connecte à Orca.",
-      "onComputer": "Connectez-le dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "addGitHubAccess": "Ajoutez des dépôts ou des organisations dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "addWorkspace": "Ajoutez un autre espace de travail dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "slack": "Discutez avec le bot depuis des canaux et messages privés Slack.",
-      "google": "Laissez le bot travailler dans votre Gmail, Agenda et Drive, et lancez des automatisations à la réception d’e-mails.",
-      "linear": "Confiez des issues au bot en le @mentionnant ou en les lui assignant, et lancez des automatisations sur des événements Linear.",
-      "github": "Confiez du travail au bot en le @mentionnant, et lancez des automatisations sur des événements GitHub.",
-      "heading": "Connecter un service",
       "connect": "Connecter {{service}}"
     },
     "groups": {
@@ -9813,6 +9799,13 @@
         "continue": "Continuer dans Slack",
         "adding": "Ajout de {{name}} à Slack…",
         "ownApproval": "Slack demande une approbation séparée pour {{name}}."
+      },
+      "admin": {
+        "ask": "Demander à l’administrateur",
+        "asked": "Votre administrateur Slack a été prévenu.",
+        "check": "Revérifier",
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
+        "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
       }
     },
     "cloudSignIn": {
