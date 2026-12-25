@@ -45,6 +45,7 @@ export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   pathsExist: (filePaths: string[]) => Promise<boolean[]>
+  probePathsExist?: (filePaths: string[]) => Promise<(boolean | null)[]>
   listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (
     grammarId: TreeSitterGrammarId,
@@ -76,6 +77,7 @@ export type ResolveDefinitionRequest = {
   passive?: boolean
   /** When true (hover), return empty immediately if cursor is already on the symbol's own declaration. */
   stopIfCursorOnOwnDefinition?: boolean
+  onIncomplete?: () => void
   signal?: AbortSignal
 }
 
@@ -126,6 +128,17 @@ export async function resolveSymbolDefinitions(
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
+  let incomplete = false
+  const markIncomplete = () => {
+    incomplete = true
+    request.onIncomplete?.()
+  }
+  const cacheResult = (targets: SymbolDefinitionTarget[]): SymbolDefinitionTarget[] => {
+    if (!incomplete) {
+      resolutionCache.set(cacheKey, targets)
+    }
+    return targets
+  }
 
   // 1. Direct click on a relative or tsconfig-alias import/include specifier string.
   const importAtCursor = hasWorktree
@@ -141,17 +154,20 @@ export async function resolveSymbolDefinitions(
       grammar.family,
       host.pathsExist,
       host.readFile,
-      request.signal,
-      cacheScopeKey,
-      importAtCursor.packageMode
+      {
+        signal: request.signal,
+        cacheScopeKey,
+        packageMode: importAtCursor.packageMode,
+        passive: request.passive,
+        probePathsExist: host.probePathsExist,
+        onIncomplete: markIncomplete
+      }
     )
     if (request.signal?.aborted) {
       return []
     }
     if (resolvedImport) {
-      const results = [toModuleStartTarget(resolvedImport)]
-      resolutionCache.set(cacheKey, results)
-      return results
+      return cacheResult([toModuleStartTarget(resolvedImport)])
     }
   }
 
@@ -197,8 +213,7 @@ export async function resolveSymbolDefinitions(
   }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
-    resolutionCache.set(cacheKey, sameFileResult)
-    return sameFileResult
+    return cacheResult(sameFileResult)
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
@@ -214,6 +229,7 @@ export async function resolveSymbolDefinitions(
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
+      onIncomplete: markIncomplete,
       host,
       findDefs
     })
@@ -221,8 +237,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (directHits.length > 0) {
-      resolutionCache.set(cacheKey, directHits)
-      return directHits
+      return cacheResult(directHits)
     }
   }
 
@@ -233,20 +248,17 @@ export async function resolveSymbolDefinitions(
     }
     const importLineResult = pickSameFileResult(sameFile)
     if (importLineResult) {
-      resolutionCache.set(cacheKey, importLineResult)
-      return importLineResult
+      return cacheResult(importLineResult)
     }
   }
 
   // Function-local definitions out of the cursor's scope stay reachable when nothing else binds the name.
   if (sameFile.outOfScopeTargets.length > 0) {
-    resolutionCache.set(cacheKey, sameFile.outOfScopeTargets)
-    return sameFile.outOfScopeTargets
+    return cacheResult(sameFile.outOfScopeTargets)
   }
 
   if (!hasWorktree || request.disableWorkspaceSearch) {
-    resolutionCache.set(cacheKey, [])
-    return []
+    return cacheResult([])
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
@@ -317,7 +329,7 @@ export async function resolveSymbolDefinitions(
     return []
   }
   const results = perCandidateResults.flat()
-  if (results.length > 0 || !hadReadFailure) {
+  if (!incomplete && (results.length > 0 || !hadReadFailure)) {
     resolutionCache.set(cacheKey, results)
   }
   return results

@@ -36,6 +36,7 @@ export type ResolveDirectImportParams = {
   reexportAtCursor: LocalSymbolImport | null
   cacheScopeKey: string
   signal?: AbortSignal
+  onIncomplete?: () => void
   host: DefinitionSearchHost
   findDefs: (
     grammarId: TreeSitterGrammarId,
@@ -77,10 +78,13 @@ export async function resolveDirectImportDefinitions(
       family,
       host.pathsExist,
       host.readFile,
-      signal,
-      cacheScopeKey,
-      undefined,
-      params.passive
+      {
+        signal,
+        cacheScopeKey,
+        passive: params.passive,
+        probePathsExist: host.probePathsExist,
+        onIncomplete: params.onIncomplete
+      }
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
@@ -218,11 +222,9 @@ export async function resolveDirectImportDefinitions(
     }
   }
 
-  if (!params.passive && langImport?.isWildcard) {
-    return resolveLanguageImportCandidates(langImport, params)
-  }
-
-  return []
+  return !params.passive && langImport?.isWildcard
+    ? resolveLanguageImportCandidates(langImport, params)
+    : []
 }
 
 async function resolveLanguageImportCandidates(
@@ -312,8 +314,5 @@ async function resolveLanguageImportCandidates(
     return []
   }
   const sites = await params.findDefs(grammarId, fileData.content, importedName)
-  if (sites.length > 0) {
-    return sites.map((site) => ({ ...resolved, ...site }))
-  }
-  return []
+  return sites.map((site) => ({ ...resolved, ...site }))
 }

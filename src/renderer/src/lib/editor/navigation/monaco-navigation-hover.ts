@@ -41,6 +41,7 @@ export function registerNavigationHover(
       const controller = new AbortController()
       const cancelSub = token.onCancellationRequested(() => controller.abort())
       try {
+        let incomplete = false
         const preview = await resolveSymbolHoverPreview(
           {
             worktreePath: ctx?.worktreePath ?? '',
@@ -56,6 +57,9 @@ export function registerNavigationHover(
             symbolName: word.word,
             modelInstanceId: getNavigationModelInstanceId(model),
             contentVersion: model.getVersionId(),
+            onIncomplete: () => {
+              incomplete = true
+            },
             signal: controller.signal
           },
           ctx?.host ?? standalone,
@@ -67,7 +71,9 @@ export function registerNavigationHover(
         }
 
         if (!preview) {
-          cache.set(key, null)
+          if (!incomplete) {
+            cache.set(key, null)
+          }
           return null
         }
         const contents: Monaco.IMarkdownString[] = formatHoverMarkdownBlocks(preview).map(
@@ -83,7 +89,9 @@ export function registerNavigationHover(
           },
           contents
         }
-        cache.set(key, hover)
+        if (!incomplete) {
+          cache.set(key, hover)
+        }
         return hover
       } finally {
         cancelSub.dispose()
