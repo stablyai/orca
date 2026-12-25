@@ -11,11 +11,15 @@ import {
   useMobileNativeChatDraft
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { useNotificationReplyChatDraft } from '../notifications/reply/use-notification-reply-chat-draft'
 import { loadMobileNativeChatDrafts } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 
 // A group's rooms keep their drafts as chat tabs (mobileNativeChatScopeKey's shape) of a workspace named
 // for the group, which no worktree id takes; one row per group, so a page deleting one rewrites no other's.
-function groupDrafts(groupId: string, executionHost?: ExecutionHostId): string {
+export function mobileBotGroupDraftWorkspaceId(
+  groupId: string,
+  executionHost?: ExecutionHostId
+): string {
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
     ? `bot-groups:${executionHost}:${groupId}`
     : `bot-groups:${groupId}`
@@ -29,7 +33,7 @@ export function mobileBotGroupDraftKey(
   roomId: string,
   executionHost?: ExecutionHostId
 ): string {
-  return `${hostId}\0${groupDrafts(groupId, executionHost)}\0${roomId}`
+  return `${hostId}\0${mobileBotGroupDraftWorkspaceId(groupId, executionHost)}\0${roomId}`
 }
 
 /** A group room's composer text and photos, kept and saved with chat's drafts, so they outlive the
@@ -41,9 +45,11 @@ export function useMobileBotGroupDraft(
   executionHost?: ExecutionHostId
 ) {
   const key = mobileBotGroupDraftKey(hostId, groupId, roomId, executionHost)
+  const workspaceId = mobileBotGroupDraftWorkspaceId(groupId, executionHost)
+  useNotificationReplyChatDraft(hostId, workspaceId, key)
   useEffect(() => {
-    void loadMobileNativeChatDrafts(hostId, groupDrafts(groupId, executionHost))
-  }, [hostId, groupId, executionHost])
+    void loadMobileNativeChatDrafts(hostId, workspaceId)
+  }, [hostId, workspaceId])
   const text = useMobileNativeChatDraft(key)
   const editGenerationRef = useRef(0)
   const edit = useCallback(

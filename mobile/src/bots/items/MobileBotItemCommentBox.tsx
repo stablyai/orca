@@ -1,3 +1,4 @@
+import { useBotItemCommentDraftKey } from './use-bot-item-comment-notification-draft'
 // The item page's comment box, docked at the bottom: it sends with the chat composer's arrow, and a sent
 // comment shows in Activity at once while it goes (one that fails stays there with Retry). Closing the
 // panel keeps each item's draft, photos too, for the session. Offline, Comment waits. While the agent's
@@ -66,7 +67,6 @@ import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotIt
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
-  botItemCommentDraftKey,
   botItemCommentDrafts as drafts,
   writeBotItemCommentDraft,
   shownBotItemCommentDrafts as shownDrafts
@@ -134,7 +134,7 @@ export function MobileBotItemCommentBox({
   const inputStyles = useThemedStyles(inputStylesSheet)
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
-  const key = botItemCommentDraftKey(hostId, item.uid)
+  const key = useBotItemCommentDraftKey(hostId, item.uid)
   const [text, setTextState] = useState(() => drafts.get(key) ?? '')
   const quote = question && !replyMark.hidden ? question : null
   const [error, setError] = useState<string | null>(null)
