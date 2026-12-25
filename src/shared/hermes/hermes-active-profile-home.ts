@@ -1,9 +1,6 @@
 // Shared so Orca's CLI finds a chat's published files where its host wrote them.
-import { readFileSync, statSync } from 'node:fs'
 import { lstat, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-
-const MAX_ACTIVE_PROFILE_BYTES = 4_096
 
 /**
  * The profile folder Hermes runs from `home`. Hermes trusts a `HERMES_HOME` inside `profiles/`;
@@ -22,30 +19,6 @@ export async function resolveHermesActiveProfileHome(home: string): Promise<stri
   }
   const profile = join(home, 'profiles', name)
   return (await isFolder(profile)) ? profile : home
-}
-
-/** Synchronous counterpart of {@link resolveHermesActiveProfileHome} for sync root builders. */
-export function resolveHermesActiveProfileHomeSync(home: string): string {
-  if (basename(dirname(home)) === 'profiles') {
-    return home
-  }
-  const marker = join(home, 'active_profile')
-  const markerStat = statSync(marker, { throwIfNoEntry: false })
-  if (!markerStat?.isFile() || markerStat.size > MAX_ACTIVE_PROFILE_BYTES) {
-    return home
-  }
-  let raw: string
-  try {
-    raw = readFileSync(marker, 'utf-8')
-  } catch {
-    return home
-  }
-  const name = hermesActiveProfileName(raw)
-  if (!name) {
-    return home
-  }
-  const profile = join(home, 'profiles', name)
-  return statSync(profile, { throwIfNoEntry: false })?.isDirectory() === true ? profile : home
 }
 
 const isFolder = (path: string): Promise<boolean> =>

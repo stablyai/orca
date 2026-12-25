@@ -1,109 +1,83 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, posix } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isNativeChatSkillForAgent } from '../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { buildSkillDiscoverySources } from './skill-discovery-sources'
-import { clearSkillDiscoveryCaches, discoverSkillsOnTarget } from './skill-discovery-target'
+import { buildSkillDeleteRootSet } from '../skill-delete/skill-delete-roots'
+import { discoverSkills } from './skill-native-discovery'
 
 describe('Hermes skill discovery', () => {
-  afterEach(() => {
+  let directory: string
+  let homeDir: string
+  let hermesRoot: string
+
+  async function writeSkill(hermesHome: string, name: string): Promise<void> {
+    const folder = join(hermesHome, 'skills', name)
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: ${name}\n---\n`)
+  }
+
+  async function hermesChatSkills(): Promise<string[]> {
+    const result = await discoverSkills({ homeDir, cwd: join(directory, 'repo'), refresh: true })
+    return result.skills
+      .filter((skill) => isNativeChatSkillForAgent('hermes', skill, result))
+      .map((skill) => skill.name)
+  }
+
+  beforeEach(async () => {
+    vi.stubEnv('LOCALAPPDATA', '')
+    vi.stubEnv('HERMES_HOME', '')
+    directory = await mkdtemp(join(tmpdir(), 'orca-hermes-skills-'))
+    homeDir = join(directory, 'home')
+    hermesRoot = join(homeDir, '.hermes')
+    await writeSkill(hermesRoot, 'root-skill')
+    await writeSkill(join(hermesRoot, 'profiles', 'work'), 'work-skill')
+  })
+
+  afterEach(async () => {
     vi.unstubAllEnvs()
-    clearSkillDiscoveryCaches()
+    await rm(directory, { recursive: true, force: true })
   })
 
-  it('follows HERMES_HOME and sticky active_profile on this host', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-hermes-skill-roots-'))
-    try {
-      const home = join(dir, 'home')
-      const defaultRoot = join(home, '.hermes')
-      const defaultWorkProfile = join(defaultRoot, 'profiles', 'work')
-      const customRoot = join(dir, 'custom-hermes')
-      const customCoderProfile = join(customRoot, 'profiles', 'coder')
-      const customPinnedProfile = join(customRoot, 'profiles', 'pinned')
-      await mkdir(defaultWorkProfile, { recursive: true })
-      await mkdir(customCoderProfile, { recursive: true })
-      await mkdir(customPinnedProfile, { recursive: true })
+  it('lists and deletes from the active profile instead of the root', async () => {
+    await writeFile(join(hermesRoot, 'active_profile'), 'Work\n')
 
-      const hermesRootPath = (args: Parameters<typeof buildSkillDiscoverySources>[0]) =>
-        buildSkillDiscoverySources(args).find((source) => source.id === 'home-hermes')?.path
+    expect(await hermesChatSkills()).toEqual(['work-skill'])
+    const { roots } = await buildSkillDeleteRootSet({
+      target: { kind: 'native-host', cwd: undefined },
+      repos: [],
+      homeDir
+    })
+    expect(roots.find((root) => root.owner === 'hermes')?.path).toBe(
+      join(hermesRoot, 'profiles', 'work', 'skills')
+    )
+  })
 
-      vi.stubEnv('LOCALAPPDATA', '')
-      vi.stubEnv('HERMES_HOME', '')
-      expect(hermesRootPath({ homeDir: home, includeCwd: false })).toBe(join(defaultRoot, 'skills'))
+  it('keeps a HERMES_HOME that already names a profile', async () => {
+    await writeFile(join(hermesRoot, 'active_profile'), 'work\n')
+    const pinned = join(hermesRoot, 'profiles', 'pinned')
+    await writeSkill(pinned, 'pinned-skill')
+    vi.stubEnv('HERMES_HOME', pinned)
 
-      await writeFile(join(defaultRoot, 'active_profile'), 'Work\n', 'utf8')
-      expect(hermesRootPath({ homeDir: home, includeCwd: false })).toBe(
-        join(defaultWorkProfile, 'skills')
-      )
-      expect(hermesRootPath({ homeDir: '/home/u', includeCwd: false, pathApi: posix })).toBe(
-        '/home/u/.hermes/skills'
-      )
+    expect(await hermesChatSkills()).toEqual(['pinned-skill'])
+  })
 
-      // Relative HERMES_HOME is ignored and falls back to the default home (and its active profile).
-      vi.stubEnv('HERMES_HOME', 'relative/hermes')
-      expect(hermesRootPath({ homeDir: home, includeCwd: false })).toBe(
-        join(defaultWorkProfile, 'skills')
-      )
+  it.each(['default\n', '../work\n', 'missing-profile\n'])(
+    'keeps the root for the marker %j',
+    async (marker) => {
+      await writeFile(join(hermesRoot, 'active_profile'), marker)
 
-      // Custom HERMES_HOME root follows its own active_profile.
-      await writeFile(join(customRoot, 'active_profile'), 'coder\n', 'utf8')
-      vi.stubEnv('HERMES_HOME', customRoot)
-      expect(hermesRootPath({ homeDir: home, includeCwd: false })).toBe(
-        join(customCoderProfile, 'skills')
-      )
-
-      // HERMES_HOME already inside profiles/ stays pinned to that profile.
-      vi.stubEnv('HERMES_HOME', customPinnedProfile)
-      expect(hermesRootPath({ homeDir: home, includeCwd: false })).toBe(
-        join(customPinnedProfile, 'skills')
-      )
-
-      // Invalid, default, or missing active_profile values fall back to the root home.
-      vi.stubEnv('HERMES_HOME', customRoot)
-      for (const marker of ['default\n', '../escape\n', 'missing-profile\n']) {
-        await writeFile(join(customRoot, 'active_profile'), marker, 'utf8')
-        expect(hermesRootPath({ homeDir: home, includeCwd: false })).toBe(
-          join(customRoot, 'skills')
-        )
-      }
-    } finally {
-      await rm(dir, { recursive: true, force: true })
+      expect(await hermesChatSkills()).toEqual(['root-skill'])
     }
-  })
+  )
 
-  it('exposes active Hermes profile skills to Hermes chat', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-hermes-skills-'))
-    const home = join(dir, 'home')
-    const repo = join(dir, 'repo')
-    const hermesRoot = join(home, '.hermes')
-    const profileSkillDir = join(hermesRoot, 'profiles', 'work', 'skills', 'hermes-profile-skill')
-    const rootSkillDir = join(hermesRoot, 'skills', 'hermes-root-skill')
-    try {
-      await mkdir(repo, { recursive: true })
-      await mkdir(profileSkillDir, { recursive: true })
-      await mkdir(rootSkillDir, { recursive: true })
-      await writeFile(join(hermesRoot, 'active_profile'), 'work\n', 'utf8')
-      await writeFile(
-        join(profileSkillDir, 'SKILL.md'),
-        '---\nname: hermes-profile-skill\ndescription: Active profile skill\n---\nBody\n',
-        'utf8'
-      )
-      await writeFile(
-        join(rootSkillDir, 'SKILL.md'),
-        '---\nname: hermes-root-skill\ndescription: Root skill\n---\nBody\n',
-        'utf8'
-      )
+  // Creating a symlink needs extra rights on Windows.
+  it.skipIf(process.platform === 'win32')(
+    'keeps the root when the marker is unreadable',
+    async () => {
+      await symlink('active_profile', join(hermesRoot, 'active_profile'))
 
-      vi.stubEnv('LOCALAPPDATA', '')
-      vi.stubEnv('HERMES_HOME', '')
-      const result = await discoverSkillsOnTarget({ kind: 'local', homeDir: home, cwd: repo }, [])
-      const profileSkill = result.skills.find((skill) => skill.name === 'hermes-profile-skill')
-      expect(profileSkill).toBeDefined()
-      expect(isNativeChatSkillForAgent(profileSkill!, 'hermes')).toBe(true)
-      expect(result.skills.some((skill) => skill.name === 'hermes-root-skill')).toBe(false)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
+      expect(await hermesChatSkills()).toEqual(['root-skill'])
     }
-  })
+  )
 })

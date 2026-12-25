@@ -6,7 +6,6 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 import { buildWslCapturedLoginShellCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import { resolveHermesActiveProfileHomeSync } from '../../../shared/hermes/hermes-active-profile-home'
 import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
@@ -170,17 +169,6 @@ export function resolveHomeSkillFolderRoot(
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
   return join(resolveDefaultHermesHome(input), 'skills')
-}
-
-/** Resolve Hermes's home skill root, following HERMES_HOME and any sticky active_profile. */
-export function resolveHermesSkillsRoot(
-  input: DefaultHermesHomeInput = {},
-  env: NodeJS.ProcessEnv = input.env ?? process.env
-): string {
-  const platform = input.platform ?? process.platform
-  const explicitHome = normalizedRoot(readEnvironmentVariable(env, 'HERMES_HOME', platform))
-  const baseHome = explicitHome ?? resolveDefaultHermesHome({ ...input, env, platform })
-  return join(resolveHermesActiveProfileHomeSync(baseHome), 'skills')
 }
 
 export function resolveQwenCodeSkillsRoot(

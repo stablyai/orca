@@ -21,8 +21,9 @@ import { stablePathId } from './skill-discovery-classification'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
+  resolveDefaultHermesSkillsRoot,
+  resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots,
-  resolveHermesSkillsRoot,
   resolveHomeSkillFolderRoot,
   resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
@@ -154,7 +155,8 @@ export function buildSkillDiscoverySources(
   // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
-    : resolveHermesSkillsRoot({ homeDir: home })
+    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
+      resolveDefaultHermesSkillsRoot({ homeDir: home }))
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
