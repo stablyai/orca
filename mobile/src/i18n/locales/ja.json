@@ -410,6 +410,14 @@
       "bothUpdated": "ソウルとメモリーを更新しました",
       "memoryUpdated": "メモリーを更新しました"
     },
+    "sessionDivider": {
+      "newAgentSession": "新規 {{agent}} セッション",
+      "newSession": "新規 Agent セッション",
+      "historyNotCarried": "以前のメッセージは引き継がれませんでした",
+      "earlierMessages": "以前のメッセージ",
+      "notCarriedOver": "引き継がれていません",
+      "carriedOver": "引き継ぎ済み"
+    },
     "tidyUp": {
       "tidiedMemory": "メモリーを整理しました",
       "changes_one": "{{count}} 件の変更",
@@ -610,6 +618,7 @@
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
       "forkedFrom": "分岐元",
+      "forkedFromSchedules": "スケジュールされたタスクは元のチャットに残っています。",
       "notSignedIn": "{{agent}} にサインインしていません。",
       "signInAccountHint": "このチャットを実行しているコンピューターでこのアカウントに再度サインインします",
       "signedInSendAgain": "サインインしました。もう一度送信してください。",
@@ -1096,6 +1105,22 @@
       "checks_other": "チェック {{count}} 回",
       "last-check": "前回の目標チェック"
     },
+    "piGoal": {
+      "label": "目標",
+      "statusLabel": "状態",
+      "objectiveLabel": "目標",
+      "usageLabel": "使用量",
+      "tokenUsage": "{{used}} / {{budget}} トークン",
+      "status": {
+        "active": "アクティブ",
+        "continuation": "継続中",
+        "paused": "一時停止中",
+        "resumed": "再開",
+        "cleared": "削除済み",
+        "budgetLimited": "予算に到達",
+        "complete": "達成"
+      }
+    },
     "rewind": {
       "title": "ここに巻き戻しますか?",
       "confirmation": "このメッセージとそれ以降をすべて破棄しますか? メッセージは入力欄に戻り、編集して再送信できます。ディスク上のファイルの変更は保持されます。",
@@ -1468,7 +1493,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
-      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}"
+      "turnedOff_other": "整理をオフにしました: 直近 {{count}} 回の整理が失敗しました。{{error}}",
+      "title": "整理はオフです",
+      "meta_one": "直近の整理に失敗しました",
+      "meta_other": "直近 {{count}} 回の整理に失敗しました"
     },
     "mcp": {
       "status": {
@@ -1530,7 +1558,10 @@
     },
     "lookAroundOff": {
       "turnedOff_one": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
-      "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。"
+      "turnedOff_other": "定期確認がオフになりました：直近 {{count}} 回の確認に失敗しました。設定から再度オンにしてください。",
+      "title": "見回りはオフです",
+      "meta_one": "直近の確認に失敗しました",
+      "meta_other": "直近 {{count}} 回の確認に失敗しました"
     },
     "sharedHeld": {
       "waiting": "{{owner}} さんのコンピューターを待機中",
@@ -1697,6 +1728,9 @@
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
     },
+    "botNotice": {
+      "settings": "設定"
+    },
     "question": {
       "fromChat": "「{{chat}}」から",
       "saved": "質問を「アイテム」に保存しました",
@@ -1831,12 +1865,12 @@
       "labelPlaceholder": "例：ビルド"
     },
     "dictationSetupSheet": {
-      "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータでディクテーションを有効にできます。",
+      "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータで音声入力を有効にできます。",
       "download": "ダウンロード",
-      "hostUpdateFeature": "音声ディクテーションを使用するには新しいバージョンが必要です。",
+      "hostUpdateFeature": "音声入力を使用するには新しいバージョンが必要です。",
       "downloadFailed": "ダウンロードに失敗しました",
       "downloadModel": "{{model}} をダウンロード",
-      "enabled": "ディクテーションを有効にする",
+      "enabled": "音声入力を有効にする",
       "inUse": "使用中",
       "loadFailed": "読み込みに失敗しました",
       "modelExtracting": "{{details}} · 展開中…",
@@ -1844,7 +1878,7 @@
       "modelSize": "{{size}} MB",
       "recommended": "推奨",
       "selectFailed": "モデルを選択できませんでした",
-      "title": "音声ディクテーションを設定",
+      "title": "音声入力を設定",
       "updateFailed": "更新できませんでした",
       "use": "使用",
       "useModel": "{{model}} を使用"
@@ -2270,7 +2304,6 @@
         "ranTimes": "{{count}} 回実行",
         "didNotFinish": "未完了 {{count}} 件",
         "messages": "メッセージ {{count}} 件",
-        "since": "{{time}} 以降",
         "count": "{{count}} 件の更新",
         "memoryUpdated": "メモリを更新しました",
         "toolAdded": "ツールを追加しました",
@@ -2759,26 +2792,26 @@
   },
   "dictation": {
     "setup": {
-      "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
+      "alreadyActive": "コンピュータまたは別のスマートフォンで、すでに音声入力を使用中です。複数のデバイスから同時に音声入力するには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
       "openAiCompatibleLabel": "OpenAI 互換",
-      "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
+      "inUseNeedsUpdate": "別のデバイスで、すでに音声入力を使用中です。両方のデバイスで音声入力するには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
-      "loadFailed": "ディクテーションモデルの読み込みに失敗しました。",
-      "modelBusy": "別のデバイスが異なる音声モデルでディクテーション中です。終わってから、もう一度お試しください。",
-      "repairRequired": "ディクテーションを使用するには、このスマートフォンをコンピュータと再度ペアリングしてください。",
-      "serverUpdateRequired": "音声ディクテーションを使用するには、このサーバーの Orca を更新してください。",
-      "sessionLimit": "このコンピュータでディクテーション中のデバイスが多すぎます。いずれかが終わってから、もう一度お試しください。",
-      "sessionLost": "ディクテーション中にコンピュータとの接続が切れました。再試行してください。",
-      "updateFailed": "ディクテーション設定の更新に失敗しました。",
-      "connectionTooSlow": "音声ディクテーションには接続速度が遅すぎます。接続が改善してから再試行してください。",
+      "loadFailed": "音声モデルの読み込みに失敗しました。",
+      "modelBusy": "別のデバイスが異なる音声モデルで音声入力中です。終わってから、もう一度お試しください。",
+      "repairRequired": "音声入力を使用するには、このスマートフォンをコンピュータと再度ペアリングしてください。",
+      "serverUpdateRequired": "音声入力を使用するには、このサーバーの Orca を更新してください。",
+      "sessionLimit": "このコンピュータで音声入力中のデバイスが多すぎます。いずれかが終わってから、もう一度お試しください。",
+      "sessionLost": "音声入力中にコンピュータとの接続が切れました。再試行してください。",
+      "updateFailed": "音声入力設定の更新に失敗しました。",
+      "connectionTooSlow": "接続が遅すぎるため、音声入力を利用できません。接続が改善してから再試行してください。",
       "modelInUse": "この音声モデルは現在処理中です。しばらく待ってからもう一度お試しください。",
       "modelNotDownloadable": "この音声モデルはダウンロードできません。",
       "modelUnknown": "この音声モデルは利用できなくなりました。",
       "modelNotDeletable": "この音声モデルは削除できません。",
-      "dictationUnavailable": "現在、音声ディクテーションを利用できません。"
+      "dictationUnavailable": "現在、音声入力を利用できません。"
     },
     "controls": {
       "start": "音声入力",
@@ -3212,9 +3245,9 @@
       "recordingFailed": "マイクでの録音を開始できませんでした"
     },
     "useMobileDictation": {
-      "inputClosed": "このセッションが入力を受け付けなくなったため、音声ディクテーションを停止しました。再試行してください。",
+      "inputClosed": "このセッションが入力を受け付けなくなったため、音声入力を停止しました。再試行してください。",
       "microphoneInitFailed": "マイクの初期化に失敗しました",
-      "microphoneInterrupted": "マイクの使用が中断されたため、音声ディクテーションを停止しました。再試行してください。",
+      "microphoneInterrupted": "マイクの使用が中断されたため、音声入力を停止しました。再試行してください。",
       "microphonePermissionDenied": "マイクの使用が許可されていません",
       "noSpeech": "音声が検出されませんでした。",
       "phoneUnavailable": "この端末での音声入力は準備ができていません。音声設定でダウンロードするか、「自動」を選んでください。",
@@ -4613,10 +4646,10 @@
       "saved": "保存済み"
     },
     "useNativeChatDictation": {
-      "insertFailed": "ディクテーションの結果を挿入できませんでした。",
-      "insertFailedCopied": "ディクテーションの結果を挿入できず、クリップボードにコピーしました。",
-      "inserted": "ディクテーションの結果を挿入しました。",
-      "stoppedAtCloudLimit": "クラウドの10分の上限に達したため、ディクテーションが停止しました。",
+      "insertFailed": "音声入力の結果を挿入できませんでした。",
+      "insertFailedCopied": "音声入力の結果を挿入できず、クリップボードにコピーしました。",
+      "inserted": "音声入力の結果を挿入しました。",
+      "stoppedAtCloudLimit": "クラウドの10分の上限に達したため、音声入力が停止しました。",
       "stoppedAfterSilenceSeconds": "{{seconds}} 秒間無音だったため停止しました"
     },
     "useNativeChatStop": {
@@ -7217,6 +7250,11 @@
           "copilotNoWslSignIn": "WSL（{{distro}}）に GitHub Copilot CLI のサインインが見つかりません — そこで `copilot login` を実行してください。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 使用量 API から予期しない応答が返されました。",
           "copilotCreditsNotReadYet": "Copilot CLI のログインは見つかりましたが、AI クレジットをまだ読み取れませんでした。Copilot CLI コマンドを実行するか、`gh auth login` で同じアカウントにサインインしてください。",
+          "copilotCachedGhSignedOut": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには `gh auth login` でサインインしてください。",
+          "copilotCachedGhMissing": "Copilot CLI のキャッシュされた使用量を表示しています。更新するには GitHub CLI をインストールしてサインインしてください。",
+          "copilotCachedGhMismatch": "@{{copilotLogin}} の Copilot CLI のキャッシュされた使用量を表示しています。GitHub CLI は @{{ghLogin}} としてサインインしています。",
+          "copilotCachedRefreshFailed": "GitHub CLI で Copilot CLI のキャッシュされた使用量を更新できませんでした。",
+          "copilotCachedWslGhSetup": "WSL ({{distro}}) の Copilot CLI のキャッシュされた使用量を表示しています。更新するには、Windows の GitHub CLI に @{{login}} としてサインインしてください。",
           "grokRefreshCancelled": "Grok 使用量の更新がキャンセルされました。",
           "grokCapabilityCheckFailed": "Grok CLI の機能確認に失敗しました",
           "grokUsageTimedOut": "Grok 使用量リクエストがタイムアウトしました",
@@ -7454,7 +7492,8 @@
       "useChatDefaults": "チャットのデフォルトを使用",
       "memoryFiles_one": "{{count}} 個のファイル",
       "tidyEveryDayLine": "毎日 {{time}} 以降",
-      "tidyEveryWeekLine": "7 日ごと {{time}} 以降"
+      "tidyEveryWeekLine": "7 日ごと {{time}} 以降",
+      "backToChat": "チャットに戻る"
     },
     "newHomeChat": {
       "action": "新規ホームチャット",
@@ -7501,7 +7540,19 @@
     },
     "connectorOffer": {
       "paused": "{{host}} で Orca にサインインするまで一時停止中です。",
-      "connect": "{{service}} に接続"
+      "connect": "{{service}} に接続",
+      "slackWhy": "Slack から {{bot}} にメッセージを送れます。",
+      "googleWhy": "{{bot}} がメール、カレンダー、ファイルを使えるようになります。",
+      "linearWhy": "Linear の Issue を {{bot}} に渡せます。",
+      "githubWhy": "Issue や PR で {{bot}} をメンションできます。",
+      "ghSignedOut": "{{host}} で GitHub からサインアウトしています",
+      "ghRunLogin": "そのコンピューターで gh auth login を実行してください。",
+      "copyCommand": "コマンドをコピー",
+      "addAccess": "アクセスを追加",
+      "addMore": "{{bot}} に {{service}} へのアクセスを追加",
+      "moreGitHub": "その他のリポジトリまたは組織",
+      "moreWorkspaces": "別のワークスペース",
+      "connectedCapsule": "{{service}} 接続済み"
     },
     "groups": {
       "manageMembers": "メンバーを管理",
@@ -10429,5 +10480,17 @@
       "app": "アプリをクラッシュさせる"
     },
     "dontSend": "送信しない"
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "{{author}} のコメントは不正利用としてマークされました",
+      "duplicate": "{{author}} のコメントは重複としてマークされました",
+      "lowQuality": "{{author}} のコメントは低品質としてマークされました",
+      "offTopic": "{{author}} のコメントはトピック外としてマークされました",
+      "outdated": "{{author}} のコメントは古い内容としてマークされました",
+      "resolved": "{{author}} のコメントは解決済みとしてマークされました",
+      "spam": "{{author}} のコメントはスパムとしてマークされました",
+      "hidden": "{{author}} の非表示コメント"
+    }
   }
 }

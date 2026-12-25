@@ -124,4 +124,17 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
       `${'x'.repeat(4095)}\nx`
     )
   })
+
+  // İ lowercases to two code units; tag offsets must still index the source text.
+  it.each(['I', 'İ'])('keeps tags after %s in place', (letter) => {
+    expect(normalizeMobileMarkdownPreviewHtml(`<p>${letter}stanbul</p>next`)).toBe(
+      `${letter}stanbul\nnext`
+    )
+    expect(
+      normalizeMobileMarkdownPreviewHtml(`${letter} <a href="https://x.dev">guide</a> now`)
+    ).toBe(`${letter} [guide](https://x.dev) now`)
+    expect(normalizeMobileMarkdownPreviewHtml(`${letter} <b>bold</b> end`)).toBe(
+      `${letter} **bold** end`
+    )
+  })
 })
