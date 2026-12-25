@@ -28,6 +28,8 @@ export type CheckpointGitTarget = {
   signal?: AbortSignal
   timeoutMs?: number
   admissionTier?: GitAdmissionTier
+  /** Set while capturing; a restore writes the working tree and must not set it. */
+  privateIndexOnly?: boolean
 }
 
 export type CheckpointGitResult = {
@@ -76,6 +78,7 @@ export async function runCheckpointGit(
       ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
       env: options.env ?? buildCheckpointEnv(),
       wslCheckpointIdentity: args[0] === 'commit-tree',
+      ...(target.privateIndexOnly ? { privateIndexOnly: true } : {}),
       ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
       ...(options.maxBuffer !== undefined ? { maxBuffer: options.maxBuffer } : {}),
       ...(options.terminationBarrier

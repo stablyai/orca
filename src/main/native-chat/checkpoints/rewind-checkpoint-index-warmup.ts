@@ -6,6 +6,8 @@ import { combineCheckpointSignals, type CheckpointTimeoutTracker } from './rewin
 /** Stays below the scratch sweep age, so a running warm-up never loses its files. */
 const INDEX_WARMUP_BUDGET_MS = 5 * 60_000
 const MAX_REMEMBERED_WORKSPACES = 128
+/** Two, so files added after the first pass still get theirs. Each pass can copy large files into `.git`. */
+const MAX_PASSES_WITHOUT_CAPTURE = 2
 
 type WarmUpTarget = {
   sessionId: string
@@ -21,22 +23,22 @@ type WarmUpRun = WarmUpTarget & { abort: AbortController; captured: boolean; don
 export class RewindCheckpointIndexWarmer {
   /** One at a time: a pass keeps a Git slot, a CPU core and the disk busy for minutes. */
   private running: WarmUpRun | null = null
-  /** How the last pass of a workspace ended, until a capture succeeds there. */
-  private readonly outcomes = new Map<string, 'warmed' | 'failed'>()
+  /** Passes a workspace has left until a capture succeeds there; absent before its first. */
+  private readonly passesLeft = new Map<string, number>()
 
   constructor(
     private readonly timeouts: CheckpointTimeoutTracker,
     private readonly logger: StructuredAgentSessionLogger
   ) {}
 
-  start(target: WarmUpTarget): void {
+  /** Resolves when the pass it started ends, or at once when it starts none. */
+  start(target: WarmUpTarget): Promise<void> {
     // WSL captures keep no index, so there is nothing to warm.
     if (this.running || checkpointWslDistro(target.cwd, target.wslDistro)) {
-      return
+      return Promise.resolve()
     }
-    // Until a capture succeeds, so a hopeless workspace is not hashed over and over.
-    if (this.outcomes.get(target.lockKey) === 'failed') {
-      return
+    if (this.passesLeft.get(target.lockKey) === 0) {
+      return Promise.resolve()
     }
     const run: WarmUpRun = {
       ...target,
@@ -46,10 +48,11 @@ export class RewindCheckpointIndexWarmer {
     }
     this.running = run
     run.done = this.warm(run)
+    return run.done
   }
 
   noteCaptured(lockKey: string): void {
-    this.outcomes.delete(lockKey)
+    this.passesLeft.delete(lockKey)
     if (this.running?.lockKey === lockKey) {
       this.running.captured = true
     }
@@ -77,16 +80,17 @@ export class RewindCheckpointIndexWarmer {
         },
         checkpointRef
       )
+      const passesLeft = this.passesLeft.get(lockKey)
       // Lift the pause only once, or a workspace too slow even when warmed would hold back every message.
-      if (this.outcomes.get(lockKey) !== 'warmed') {
+      if (passesLeft === undefined) {
         this.timeouts.clear(lockKey)
       }
-      this.noteOutcome(run, 'warmed')
+      this.notePassesLeft(run, (passesLeft ?? MAX_PASSES_WITHOUT_CAPTURE) - 1)
     } catch (error) {
       if (run.abort.signal.aborted) {
         return
       }
-      this.noteOutcome(run, 'failed')
+      this.notePassesLeft(run, 0)
       this.logger.warn('warming the rewind checkpoint index failed', {
         scope: 'rewind-checkpoint-index-warmup',
         sessionId,
@@ -100,18 +104,18 @@ export class RewindCheckpointIndexWarmer {
     }
   }
 
-  private noteOutcome(run: WarmUpRun, outcome: 'warmed' | 'failed'): void {
+  private notePassesLeft(run: WarmUpRun, passesLeft: number): void {
     // A capture that succeeded meanwhile starts the workspace afresh.
     if (run.captured) {
       return
     }
-    this.outcomes.delete(run.lockKey)
-    if (this.outcomes.size >= MAX_REMEMBERED_WORKSPACES) {
-      const oldest = this.outcomes.keys().next().value
+    this.passesLeft.delete(run.lockKey)
+    if (this.passesLeft.size >= MAX_REMEMBERED_WORKSPACES) {
+      const oldest = this.passesLeft.keys().next().value
       if (oldest !== undefined) {
-        this.outcomes.delete(oldest)
+        this.passesLeft.delete(oldest)
       }
     }
-    this.outcomes.set(run.lockKey, outcome)
+    this.passesLeft.set(run.lockKey, passesLeft)
   }
 }

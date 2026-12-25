@@ -217,12 +217,11 @@ async function captureOnce(
       throw new StaleCaptureIndexError()
     }
     const keptIndex =
-      captureIndex === undefined
-        ? false
-        : await link(tempIndexPath, keptIndexPath).then(
-            () => true,
-            () => false
-          )
+      captureIndex !== undefined &&
+      (await link(tempIndexPath, keptIndexPath).then(
+        () => true,
+        () => false
+      ))
     const commitOid = options.indexOnly
       ? null
       : await commitCheckpointTree({
@@ -264,10 +263,11 @@ async function captureOnce(
 
 /** Null when `indexOnly` published no checkpoint. */
 async function captureWorkingTree(
-  target: CheckpointGitTarget,
+  captureTarget: CheckpointGitTarget,
   checkpointRef: string,
   options: CaptureOptions
 ): Promise<CaptureGitCheckpointResult | null> {
+  const target = { ...captureTarget, privateIndexOnly: true }
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   if (wslDistro) {
     const captured = await captureWslCheckpoint(target, checkpointRef, wslDistro)

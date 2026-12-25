@@ -204,6 +204,7 @@ export async function executeRewindCheckpointCapture(input: {
     ))
   ) {
     timeouts.clear(lockKey)
+    input.indexWarmer.noteCaptured(lockKey)
     await saveRow(
       {
         ...baseRow,
@@ -222,7 +223,7 @@ export async function executeRewindCheckpointCapture(input: {
       error instanceof GitCommandTimeoutError ||
       input.signal.reason instanceof GitCommandTimeoutError
     ) {
-      input.indexWarmer.start({ sessionId, cwd, wslDistro, checkpointRef, lockKey })
+      void input.indexWarmer.start({ sessionId, cwd, wslDistro, checkpointRef, lockKey })
     }
     throw error
   }

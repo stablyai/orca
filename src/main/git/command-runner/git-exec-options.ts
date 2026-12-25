@@ -29,6 +29,8 @@ export type GitExecOptions = {
   beforeStart?: () => Promise<boolean>
   wslDistro?: string
   wslCheckpointIdentity?: boolean
+  /** Writes only a private index and objects, so it must not hold up other actions in the checkout. */
+  privateIndexOnly?: boolean
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
   preferWslDirectGit?: boolean

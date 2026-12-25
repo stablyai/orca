@@ -43,7 +43,9 @@ export class RewindCheckpointService {
   constructor(
     private readonly storage: RewindCheckpointStorage,
     private readonly logger: StructuredAgentSessionLogger,
-    private readonly now: () => number = () => Date.now()
+    private readonly now: () => number = () => Date.now(),
+    private readonly startCaptureBudget = (signal?: AbortSignal) =>
+      combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
   ) {
     this.cleaner = new RewindCheckpointCleaner(storage, this.workspaceLocks, logger, now)
     this.indexWarmer = new RewindCheckpointIndexWarmer(this.timeouts, logger)
@@ -80,7 +82,7 @@ export class RewindCheckpointService {
     if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
       return
     }
-    const budget = combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
+    const budget = this.startCaptureBudget(signal)
     const checkpointRef = turnCheckpointRef(sessionId, itemId)
     const lockKey = workspaceLockKey(cwd, wslDistro)
     const now = this.now()

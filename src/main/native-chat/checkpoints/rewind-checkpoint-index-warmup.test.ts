@@ -1,20 +1,26 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it, vi } from 'vitest'
+import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { isGitWorktreeMutationInFlight } from '../../git/command-runner/git-worktree-mutation-state'
 import Database from '../../sqlite/sync-database'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
 import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
+import { checkpointScopeRefPrefix, CheckpointTimeoutTracker } from './rewind-checkpoint-budget'
+import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 
 installRealWorkerThreadChildProcesses()
 
 const execFileAsync = promisify(execFile)
+const logger = { info: () => {}, warn: () => {}, error: () => {} }
 const cleanups: (() => unknown)[] = []
 
 afterEach(async () => {
@@ -59,24 +65,76 @@ async function setUp() {
   await git(repo, ['init', '-b', 'main'])
   await git(repo, ['config', 'user.name', 'Test'])
   await git(repo, ['config', 'user.email', 'test@example.com'])
-  // Hashing one of these files takes longer than the capture budget, like gigabytes of new files do.
-  await git(repo, ['config', 'filter.slow.clean', 'echo %f >> .git/hashed && sleep 7 && cat'])
+  // While `.git/hold` exists, hashing a .slow file does not end, like gigabytes of new files on a slow disk.
+  await git(repo, [
+    'config',
+    'filter.slow.clean',
+    'echo %f >> .git/hashed; while [ -e .git/hold ]; do sleep 0.1; done; cat'
+  ])
   await writeFile(path.join(repo, '.gitattributes'), '*.slow filter=slow\n')
   await git(repo, ['add', '.'])
   await git(repo, ['commit', '-m', 'initial'])
   await writeFile(path.join(repo, 'big.slow'), 'large\n')
+  // Git hashes a file again when it changed in the same second as the index was written.
+  await utimes(path.join(repo, 'big.slow'), 1_700_000_000, 1_700_000_000)
   await writeFile(path.join(repo, 'notes.txt'), 'before\n')
 
-  const logger = { info: () => {}, warn: () => {}, error: () => {} }
-  const service = new RewindCheckpointService(createStorage(), logger)
+  // Budgets end when a test says so, which keeps the tests independent of machine speed.
+  let expireBudget = () => {}
+  const service = new RewindCheckpointService(createStorage(), logger, undefined, () => {
+    const budget = new AbortController()
+    expireBudget = () => budget.abort(new GitCommandTimeoutError(5_000))
+    return { signal: budget.signal, timedOut: () => budget.signal.aborted, cleanup: () => {} }
+  })
+  const indexes = path.join(repo, '.git', 'orca-checkpoint-indexes')
+  const hashed = async () =>
+    (await readFile(path.join(repo, '.git', 'hashed'), 'utf8').catch(() => ''))
+      .split('\n')
+      .filter(Boolean)
+  const capture = (itemId: string, sessionId = 'chat') =>
+    service.captureTurnBaseline({ sessionId, itemId, cwd: repo, wslDistro: null })
+  const hashedMoreThan = (count: number) =>
+    vi.waitFor(async () => expect((await hashed()).length).toBeGreaterThan(count), {
+      timeout: 20_000
+    })
   return {
     repo,
     service,
-    indexes: path.join(repo, '.git', 'orca-checkpoint-indexes'),
-    capture: (itemId: string, sessionId = 'chat') =>
-      service.captureTurnBaseline({ sessionId, itemId, cwd: repo, wslDistro: null }),
-    hashed: async () =>
-      (await readFile(path.join(repo, '.git', 'hashed'), 'utf8')).trim().split('\n'),
+    indexes,
+    capture,
+    hashed,
+    hashedMoreThan,
+    hold: () => writeFile(path.join(repo, '.git', 'hold'), ''),
+    release: () => rm(path.join(repo, '.git', 'hold')),
+    expireBudget: () => expireBudget(),
+    /** Needs `hold`; resolves once the background pass is hashing too. */
+    captureUntilTimeout: async (itemId: string, sessionId = 'chat') => {
+      const before = (await hashed()).length
+      const capturing = capture(itemId, sessionId)
+      await hashedMoreThan(before)
+      expireBudget()
+      await capturing
+      await hashedMoreThan(before + 1)
+    },
+    keptIndex: () =>
+      vi.waitFor(
+        async () => {
+          const [kept] = await readdir(indexes)
+          const meta: { scope: string; tree: string } = JSON.parse(
+            await readFile(path.join(indexes, kept!, 'meta.json'), 'utf8')
+          )
+          const files = await git(repo, ['ls-tree', '--name-only', meta.tree])
+          const entries = [
+            ...(await readdir(path.join(repo, '.git'))),
+            ...(await readdir(path.join(repo, '.git', 'objects')))
+          ]
+          expect(
+            entries.filter((entry) => /^(?:orca-checkpoint-index-|tmp_objdir-)/.test(entry))
+          ).toEqual([])
+          return { scope: meta.scope, files: files.split('\n') }
+        },
+        { timeout: 20_000 }
+      ),
     canRestore: async (itemId: string) =>
       (
         await service.checkRewindCheckpoint({
@@ -84,71 +142,103 @@ async function setUp() {
           itemId,
           isWorkspaceBusy: async () => false
         })
-      ).canRestoreFiles,
-    scratch: async () =>
-      [
-        ...(await readdir(path.join(repo, '.git'))),
-        ...(await readdir(path.join(repo, '.git', 'objects')))
-      ].filter((entry) => /^(?:orca-checkpoint-index-|tmp_objdir-)/.test(entry))
+      ).canRestoreFiles
   }
 }
 
-// Three captures use up their 5 s budget and two passes hash a 7 s file.
 it('recovers file rewind each time new files made a capture run out of time', async () => {
-  const { repo, service, indexes, capture, canRestore, hashed, scratch } = await setUp()
-  const warmedWith = (file: string) =>
-    vi.waitFor(
-      async () => {
-        const [kept] = await readdir(indexes)
-        const meta: { tree: string } = JSON.parse(
-          await readFile(path.join(indexes, kept!, 'meta.json'), 'utf8')
-        )
-        expect(await git(repo, ['ls-tree', '--name-only', meta.tree])).toContain(file)
-        expect(await scratch()).toEqual([])
-      },
-      { timeout: 30_000, interval: 100 }
-    )
+  const t = await setUp()
 
-  // Two timeouts in a row also start the pause that skips further captures.
-  await capture('turn-1')
-  await capture('turn-2')
-  expect(await canRestore('turn-2')).toBe(false)
-  await warmedWith('big.slow')
-  expect(await git(repo, ['for-each-ref', 'refs/orca/checkpoints'])).toBe('')
+  await t.hold()
+  await t.captureUntilTimeout('turn-1')
+  // A second timeout in a row also starts the pause that skips further captures.
+  const hashedBeforeTurn2 = (await t.hashed()).length
+  const turn2 = t.capture('turn-2')
+  await t.hashedMoreThan(hashedBeforeTurn2)
+  t.expireBudget()
+  await turn2
+  expect(await t.canRestore('turn-2')).toBe(false)
+  await t.release()
+  expect((await t.keptIndex()).files).toContain('big.slow')
+  expect(await git(t.repo, ['for-each-ref', 'refs/orca/checkpoints'])).toBe('')
 
-  await writeFile(path.join(repo, 'more.slow'), 'more\n')
-  const hashedBefore = await hashed()
-  await capture('turn-3')
-  expect(await canRestore('turn-3')).toBe(false)
-  await warmedWith('more.slow')
-  expect((await hashed()).slice(hashedBefore.length)).not.toContain('big.slow')
+  await t.hold()
+  await writeFile(path.join(t.repo, 'more.slow'), 'more\n')
+  const hashedBefore = (await t.hashed()).length
+  await t.captureUntilTimeout('turn-3')
+  expect(await t.canRestore('turn-3')).toBe(false)
+  await t.release()
+  await vi.waitFor(async () => expect((await t.keptIndex()).files).toContain('more.slow'), {
+    timeout: 20_000
+  })
+  expect((await t.hashed()).slice(hashedBefore)).not.toContain('big.slow')
 
-  await capture('turn-4')
-  expect(await canRestore('turn-4')).toBe(true)
-  await writeFile(path.join(repo, 'notes.txt'), 'after\n')
-  await rm(path.join(repo, 'big.slow'))
+  await t.capture('turn-4')
+  expect(await t.canRestore('turn-4')).toBe(true)
+  await writeFile(path.join(t.repo, 'notes.txt'), 'after\n')
+  await rm(path.join(t.repo, 'big.slow'))
   expect(
-    await service.restoreForRewind({
+    await t.service.restoreForRewind({
       sessionId: 'chat',
       itemId: 'turn-4',
       operationId: 'rewind',
       isWorkspaceBusy: async () => false
     })
   ).toEqual({ ok: true })
-  expect(await readFile(path.join(repo, 'notes.txt'), 'utf8')).toBe('before\n')
-  expect(await readFile(path.join(repo, 'big.slow'), 'utf8')).toBe('large\n')
-}, 90_000)
+  expect(await readFile(path.join(t.repo, 'notes.txt'), 'utf8')).toBe('before\n')
+  expect(await readFile(path.join(t.repo, 'big.slow'), 'utf8')).toBe('large\n')
+})
 
-// Two captures use up their 5 s budget.
 it('stops hashing for a chat that is deleted during a slow capture', async () => {
-  const { service, indexes, capture, hashed } = await setUp()
-  const capturing = capture('turn-1')
-  await vi.waitFor(async () => expect(await hashed()).toHaveLength(1), { timeout: 5_000 })
+  const t = await setUp()
+  await t.hold()
+  const capturing = t.capture('turn-1')
+  await t.hashedMoreThan(0)
+  const deleting = t.service.deleteSessionCheckpoints('chat')
+  t.expireBudget()
+  await Promise.all([capturing, deleting])
+  expect(await readdir(t.indexes).catch(() => [])).toEqual([])
 
-  await service.deleteSessionCheckpoints('chat')
-  await capturing
-  expect(await readdir(indexes).catch(() => [])).toEqual([])
-  // Lasts as long as the capture budget, so a pass left over from the deleted chat hashes meanwhile.
-  await capture('turn-1', 'other-chat')
-  expect(await hashed()).toHaveLength(2)
-}, 60_000)
+  // Only one pass runs at a time, so one left over from the deleted chat would keep this one from starting.
+  await t.captureUntilTimeout('turn-1', 'other-chat')
+  await t.release()
+  expect((await t.keptIndex()).scope).toBe(checkpointScopeRefPrefix('other-chat'))
+  expect(await readdir(t.indexes)).toHaveLength(1)
+})
+
+it('stops hashing a workspace over and over when no capture ever succeeds', async () => {
+  const { repo, hashed } = await setUp()
+  const warmer = new RewindCheckpointIndexWarmer(new CheckpointTimeoutTracker(), logger)
+  const ranAfterChange = async (content: string) => {
+    await writeFile(path.join(repo, 'big.slow'), content)
+    const before = (await hashed()).length
+    await warmer.start({
+      sessionId: 'chat',
+      cwd: repo,
+      wslDistro: null,
+      checkpointRef: `${checkpointScopeRefPrefix('chat')}turn`,
+      lockKey: 'repo'
+    })
+    return (await hashed()).length > before
+  }
+  expect(await ranAfterChange('1')).toBe(true)
+  expect(await ranAfterChange('22')).toBe(true)
+  expect(await ranAfterChange('333')).toBe(false)
+  expect(await ranAfterChange('4444')).toBe(false)
+  warmer.noteCaptured('repo')
+  expect(await ranAfterChange('55555')).toBe(true)
+})
+
+it('leaves the checkout free for other Git actions while a capture hashes', async () => {
+  const t = await setUp()
+  await t.hold()
+  const capturing = t.capture('turn-1')
+  await t.hashedMoreThan(0)
+  expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(false)
+
+  const adding = gitExecFileAsync(['add', 'big.slow'], { cwd: t.repo })
+  await t.hashedMoreThan(1)
+  expect(await isGitWorktreeMutationInFlight(t.repo, {})).toBe(true)
+  await t.release()
+  await Promise.all([capturing, adding])
+})
