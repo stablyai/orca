@@ -44,11 +44,6 @@ export type PersistedServerOverlay = {
   movesWithEditsHandled?: string[]
 }
 
-export const newOverlayEntry = (): PersistedServerOverlay => ({
-  draftsInitialized: false,
-  byWindow: {}
-})
-
 export function emptyOverlayBucket(): WindowOverlayBucket {
   return { browserPages: {}, browserTabMeta: {}, drafts: {} }
 }
@@ -60,6 +55,11 @@ export function isOverlayBucketEmpty(bucket: WindowOverlayBucket): boolean {
     Object.keys(bucket.drafts).length === 0
   )
 }
+
+export const newOverlayEntry = (): PersistedServerOverlay => ({
+  draftsInitialized: false,
+  byWindow: {}
+})
 
 export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
   return (

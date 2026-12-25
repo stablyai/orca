@@ -32,6 +32,7 @@ import {
 } from '../listing/runtime-worktree-rpc-errors'
 import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-prune'
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
+import { forgetRemovedWorktreeContent } from './removed-workspace-kept-content'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
 import {
@@ -216,6 +217,8 @@ export function createCompleteWorktreeRemoval(
     setOut({ phase: 'local_cleanup' })
 
     if (samePairing()) {
+      const nested = options?.approvedNestedWorktrees
+      forgetRemovedWorktreeContent(runtimeEnvironmentId, worktreeId, nested)
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }

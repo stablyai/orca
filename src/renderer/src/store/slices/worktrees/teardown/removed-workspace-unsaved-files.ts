@@ -1,3 +1,4 @@
+import { basename } from '@/lib/path'
 import type { AppState } from '../../../types'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
 import {
@@ -21,6 +22,8 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { movedDraft } from '../../editor/hydration/moved-project-edits'
+import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { EditorBufferKeepRequest } from '../../editor/buffers/editor-buffer-kept'
 
 /** Text retained only until the removal notice is dismissed or recovered. */
@@ -30,6 +33,8 @@ export type ClosedUnsavedFile = {
   content: string
   /** Where it reopens; the active workspace when absent. */
   workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+  /** A paired server's: main may keep the text for when its workspace returns. */
+  draft?: PersistedOpenFile
 }
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */
@@ -94,7 +99,7 @@ function workspaceLabel(s: AppState, worktreeId: string): string {
     scope?.type === 'folder'
       ? findFolderWorkspaceRecord(selectFolderWorkspaces(s) ?? [], scope.folderWorkspaceId)
       : undefined
-  return worktree?.displayName ?? folder?.name ?? worktreeId
+  return worktree?.displayName ?? folder?.name ?? basename(worktreeId)
 }
 
 /** Retain unsaved text/models until notice recovery/dismissal; microtask merges committed purge notices. Drop only text exactly confirmed for discard in this batch; return keep token for closing writes. */
@@ -125,7 +130,12 @@ export function noticeRemovedUnsavedFiles(
       }
       if (!notice.files.has(file.id)) {
         notice.files.set(file.id, {
-          file: { fileId: file.id, filePath: file.filePath, content },
+          file: {
+            fileId: file.id,
+            filePath: file.filePath,
+            content,
+            ...(file.runtimeEnvironmentId ? { draft: movedDraft(file, content) } : {})
+          },
           workspace: workspaceLabel(s, file.worktreeId)
         })
       }

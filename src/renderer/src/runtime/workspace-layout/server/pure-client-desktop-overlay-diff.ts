@@ -10,9 +10,14 @@ import {
   type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  drawsServerWorkspaceFrames,
+  frameDrawnServerWorkspaceIds
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { heldDraftEntries, type DraftState } from './held-draft-entries'
 import { areDesktopPages } from './desktop-own-browser-tab'
@@ -50,6 +55,25 @@ function sameTabMeta(
     a !== undefined &&
     a.sessionProfileId === b.sessionProfileId &&
     a.sessionPartition === b.sessionPartition
+  )
+}
+
+/** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
+export function goneWorkspaces(
+  state: Pick<AppState, 'groupsByWorktree'>,
+  environmentId: string,
+  sentDrafts: ReadonlyMap<string, TrackedDraft>,
+  sentPages: ReadonlyMap<string, TrackedPages>
+): string[] {
+  const sent = new Set([
+    ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
+    ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? [])
+  ])
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  return [...sent].filter(
+    (key) =>
+      !drawsServerWorkspaceFrames(state.groupsByWorktree, environmentId, key) &&
+      isWorkspaceOwnedByThisWindow(key, hostId)
   )
 }
 

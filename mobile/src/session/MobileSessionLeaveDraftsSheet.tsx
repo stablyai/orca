@@ -1,22 +1,16 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useRef, useState } from 'react'
 import { Save, Trash2 } from 'lucide-react-native'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { DirtyMarkdownDraft } from '../files/session-documents/session-document-state'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import type { MobileSessionController } from './use-mobile-session-controller'
 
 type MarkdownTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
 export type MobileSessionLeaveDraftsSheetController = Pick<
-  MobileSessionController,
-  | 'leaveDrafts'
-  | 'setLeaveDrafts'
-  | 'leaveSession'
-  | 'leaveSessionDroppingDrafts'
-  | 'saveMarkdownTab'
-  | 'sessionTabs'
-  | 'showToast'
+  MobileSessionGroups,
+  'tabState' | 'documents' | 'feedback' | 'markdownActions'
 >
 
 /** Leaving with unsaved notes: Save, Don't save or Cancel, and nothing is lost unless you say so. */
@@ -26,15 +20,10 @@ export function MobileSessionLeaveDraftsSheet({
   controller: MobileSessionLeaveDraftsSheetController
 }) {
   const t = useMobileTranslation()
-  const {
-    leaveDrafts,
-    setLeaveDrafts,
-    leaveSession,
-    leaveSessionDroppingDrafts,
-    saveMarkdownTab,
-    sessionTabs,
-    showToast
-  } = controller
+  const { leaveDrafts, setLeaveDrafts } = controller.documents
+  const { leaveSession, leaveSessionDroppingDrafts, saveMarkdownTab } = controller.markdownActions
+  const { sessionTabs } = controller.tabState
+  const { showToast } = controller.feedback
   const [saving, setSaving] = useState(false)
   // Bumped on every close, so a save that settles after Cancel neither leaves nor reopens anything.
   const attemptRef = useRef(0)

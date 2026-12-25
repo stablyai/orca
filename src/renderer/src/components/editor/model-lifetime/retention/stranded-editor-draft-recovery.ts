@@ -1,8 +1,8 @@
 import { useAppStore } from '@/store/index'
+import { buildValidWorktreeIdsForSessionHydration } from '#shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { AppState } from '@/store/types'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { recoveredDraftPatches } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-diff'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -10,6 +10,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { reportReopenedTexts } from './reopened-text-report'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
@@ -83,32 +84,42 @@ export function recoverStrandedEditorDrafts(): void {
   }
 }
 
-function draftWorkspaces(state: AppState): string {
-  return JSON.stringify(
-    Object.entries(state.strandedEditorDrafts).flatMap(([ownerKey, drafts]) =>
-      drafts.map((draft) => strandedDraftWorkspace(state, ownerKey, draft))
-    )
-  )
-}
+type DraftsToReopen = Map<ClosedUnsavedFile, PersistedOpenFile>
 
-/** Opens each text as a dirty untitled tab; the ones not returned failed or still wait for their workspace. */
-export async function reopenDraftsInTheirWorkspaces(
-  drafts: readonly { worktreeId: string; draft: PersistedOpenFile }[]
-): Promise<PersistedOpenFile[]> {
-  const state = useAppStore.getState()
-  const drafted = new Map<ClosedUnsavedFile, PersistedOpenFile>()
-  for (const { worktreeId, draft } of drafts) {
-    const workspace = strandedDraftWorkspace(state, worktreeId, draft)
-    if (draft.dirtyDraftContent !== undefined && workspace !== 'wait') {
+/** The same destinations must drive the retry check and the actual file opens. */
+function draftWorkspaces(state: AppState, toReopen?: DraftsToReopen): string {
+  const workspaces: ReturnType<typeof strandedDraftWorkspace>[] = []
+  let valid: Set<string> | undefined
+  const validWorktrees = () => {
+    valid ??= buildValidWorktreeIdsForSessionHydration(
+      state,
+      Object.keys(state.strandedEditorDrafts)
+    )
+    return valid
+  }
+  for (const [worktreeId, drafts] of Object.entries(state.strandedEditorDrafts)) {
+    for (const draft of drafts) {
+      const workspace = strandedDraftWorkspace(state, worktreeId, draft, validWorktrees)
+      workspaces.push(workspace)
+      if (!toReopen || draft.dirtyDraftContent === undefined || workspace === 'wait') {
+        continue
+      }
       const file: ClosedUnsavedFile = {
         fileId: `${worktreeId}:${draft.filePath}`,
         filePath: draft.filePath,
         content: draft.dirtyDraftContent,
         ...(workspace === 'active' ? {} : { workspace })
       }
-      drafted.set(file, draft)
+      toReopen.set(file, draft)
     }
   }
+  return JSON.stringify(workspaces)
+}
+
+/** Only texts that made it into a tab can be removed from recovery. */
+async function reopenDraftsInTheirWorkspaces(
+  drafted: DraftsToReopen
+): Promise<PersistedOpenFile[]> {
   const failed = new Set(
     await reopenClosedUnsavedFiles([...drafted.keys()], { asDirtyDrafts: true })
   )
@@ -126,19 +137,14 @@ async function moveStrandedDrafts(): Promise<void> {
   }
   moving = true
   rerunRequested = false
-  lastWorkspaces = draftWorkspaces(state)
   try {
-    const recovered = await reopenDraftsInTheirWorkspaces(
-      Object.entries(state.strandedEditorDrafts).flatMap(([worktreeId, drafts]) =>
-        drafts.map((draft) => ({ worktreeId, draft }))
-      )
-    )
+    const drafted: DraftsToReopen = new Map()
+    lastWorkspaces = draftWorkspaces(state, drafted)
+    const recovered = await reopenDraftsInTheirWorkspaces(drafted)
     // Why only after the tab holds it: the live draft now persists, so the stranded copy may go.
     useAppStore.getState().settleRecoveredStrandedEditorDrafts(new Set(recovered))
     // Why here too: the server's own sync may start later and would not know what it no longer holds.
-    for (const [environmentId, patch] of recoveredDraftPatches(useAppStore.getState(), recovered)) {
-      await window.api.session.savePureClientDesktopOverlay?.(environmentId, patch).catch(() => {})
-    }
+    await reportReopenedTexts(recovered)
   } finally {
     moving = false
   }

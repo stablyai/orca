@@ -226,9 +226,9 @@
 1 src/main/cli/appimage/appimage-generation-stable-launcher.ts
 4 src/main/cli/appimage/appimage-serve-preparation.ts # one-shot AppImage serve preparation opens O_NOFOLLOW descriptor before extracting (#17321)
 22 src/main/cli/appimage/appimage-stable-launcher.ts
-5 src/main/cli/cli-installer.ts
-1 src/main/cli/installation/cli-command-installation.ts
-4 src/main/cli/installation/cli-install-location.ts
+8 src/main/cli/appimage/cli-appimage.ts
+2 src/main/cli/cli-installer.ts
+2 src/main/cli/launchers/cli-launcher-path.ts
 4 src/main/cli/launchers/linux-bare-orca-dispatcher.ts
 14 src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
 1 src/main/cli/launchers/orca-cli-child-path.ts
@@ -240,6 +240,7 @@
 2 src/main/codex-accounts/account-management/codex-account-registration.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 5 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
+2 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-look.ts # once per distro and launch: runWslProcess, and a pane registry already warmed off the event loop
 4 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain.ts
 7 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
@@ -247,18 +248,22 @@
 4 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
+3 src/main/codex-accounts/runtime-home/credentials/shared-mirror-upkeep.ts
 3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts
 1 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
 4 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 19 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
-9 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
-8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts
-8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
-1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
+2 src/main/codex-accounts/runtime-home/routing/host-account-selection.ts
+1 src/main/codex-accounts/runtime-home/routing/host-home-lookup.ts
+1 src/main/codex-accounts/runtime-home/routing/host-launch-home-lookup.ts
+3 src/main/codex-accounts/runtime-home/routing/launch-home-preparation.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
+2 src/main/codex-accounts/runtime-home/routing/managed-home-launch.ts
+5 src/main/codex-accounts/runtime-home/routing/read-only-probe-homes.ts
+7 src/main/codex-accounts/runtime-home/routing/system-default-session-migration.ts
 1 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
-1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
+1 src/main/codex-accounts/runtime-home/wsl/legacy-wsl-auth-drains.ts
 1 src/main/codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader.ts
 1 src/main/codex-accounts/service.ts
 9 src/main/codex-cli/command.ts
@@ -634,6 +639,7 @@
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 8 src/main/ipc/wsl/wsl-host-handlers.ts
+1 src/main/ipc/wsl/wsl-legacy-auth-look-wiring.ts # calls the look above once per distro and launch, 30 s after its host connects
 6 src/main/ipc/wsl/wsl-move-driver-wiring.ts
 1 src/main/ipc/wsl/wsl-move-new-host-folders.ts # per user Move to a replaced distro's host: one wsl.exe transport as the host's account; its only sync step is the cached wsl.exe existsSync
 2 src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
@@ -1535,9 +1541,8 @@
 2 src/main/ssh/config/ssh-config-parser.ts
 2 src/main/ssh/connection/channels/ssh-connection-session-channels.ts
 2 src/main/ssh/connection/ssh-connect-config.ts
-2 src/main/ssh/connection/ssh-connection-attempt.ts
-2 src/main/ssh/connection/ssh-connection-base.ts
-2 src/main/ssh/connection/ssh-connection-system-transport.ts
+2 src/main/ssh/connection/ssh-dial.ts
+4 src/main/ssh/connection/system-ssh-session.ts
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
 1 src/main/ssh/host-server/managed-server-update-deps.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts

@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   runtimeEnvironment,
@@ -18,7 +19,7 @@ import {
   withHostCatalogIdentity
 } from '@/store/host-catalog/host-catalog-fence'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
-import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
+import { reopenClosedUnsavedFiles, showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -324,6 +325,30 @@ it('counts a file whose tab was refused as not reopened', async () => {
   expect(await failed).toEqual([file])
 })
 
+it('tells main which text the notice of a missing workspace reopened', async () => {
+  const save = vi.fn(async () => {})
+  Object.assign(window.api.session, { savePureClientDesktopOverlay: save })
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue('notice')
+  const dismiss = vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
+  const file = { fileId: 'gone', filePath: '/old/a.ts', content: 'text' }
+  showClosedUnsavedFilesToast([{ ...file, draft: draft('text', 'server') }], 'gone', 0)
+  const action = warning.mock.calls[0]?.[1]?.action
+  if (!action || typeof action !== 'object' || !('onClick' in action)) {
+    throw new Error('The notice has no Reopen')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the action only calls preventDefault
+  action.onClick({ preventDefault: () => {} } as Parameters<typeof action.onClick>[0])
+  await vi.waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      'server',
+      expect.objectContaining({ draftsRecovered: { 'unused\0/old/a.ts': ['text'] } })
+    )
+  )
+  await vi.waitFor(() => expect(dismiss).toHaveBeenCalled())
+  warning.mockRestore()
+  dismiss.mockRestore()
+})
+
 it('leaves a refused try its file once something else wrote to it', async () => {
   const refusals: (() => void)[] = []
   main.refusals = refusals
@@ -371,4 +396,14 @@ it('leaves the text to the window that took the workspace, and once it is back o
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   expect(recovered()).toMatchObject({ 'still saved': ws })
   expect(created).toEqual(['/srv'])
+})
+
+it('opens a text once when its list is read again while it opens', async () => {
+  const text = draft('typed')
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [text] } })
+  recoverStrandedEditorDrafts()
+  useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [{ ...text }] } })
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  await vi.dynamicImportSettled()
+  expect(created).toEqual(['/other'])
 })

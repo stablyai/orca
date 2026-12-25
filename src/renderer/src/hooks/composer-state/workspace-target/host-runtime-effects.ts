@@ -1,30 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type HostRuntimeEffectsInput = Pick<
-  ComposerModel,
-  | 'commitHookCheckIfCurrent'
-  | 'connectionId'
-  | 'disabledTuiAgents'
-  | 'ensureDetectedAgents'
-  | 'ensureRemoteDetectedAgents'
-  | 'ensureRuntimeDetectedAgents'
-  | 'fallbackDefaultAgent'
-  | 'folderTargetConnectionId'
-  | 'isRemote'
-  | 'loadHookCheckForRepo'
-  | 'newWorkspaceDraft'
-  | 'repoId'
-  | 'repoIdRef'
-  | 'runtimeEnvironmentId'
-  | 'selectedRepoConnectionIdRef'
-  | 'selectedRepoExecutionHostId'
-  | 'selectedRepoHookContextKey'
-  | 'selectedRepoSshStatus'
-  | 'setTuiAgent'
-  | 'settings'
-  | 'tuiAgent'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useCallback } from 'react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import {
@@ -47,30 +21,39 @@ import {
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
-export function useHostRuntimeEffects(input: HostRuntimeEffectsInput) {
+export function useHostRuntimeEffects(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'providerRuntimeSync'
+  >
+) {
+  const { newWorkspaceDraft, settings } = groups.composerTargetStore
   const {
-    commitHookCheckIfCurrent,
+    folderTargetConnectionId,
+    repoId,
+    repoIdRef,
+    selectedRepoExecutionHostId,
+    selectedRepoHookContextKey,
+    selectedRepoSshStatus
+  } = groups.runtimeTargetSelection
+  const {
     connectionId,
     disabledTuiAgents,
     ensureDetectedAgents,
     ensureRemoteDetectedAgents,
     ensureRuntimeDetectedAgents,
     fallbackDefaultAgent,
-    folderTargetConnectionId,
     isRemote,
-    loadHookCheckForRepo,
-    newWorkspaceDraft,
-    repoId,
-    repoIdRef,
     runtimeEnvironmentId,
-    selectedRepoConnectionIdRef,
-    selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
-    selectedRepoSshStatus,
     setTuiAgent,
-    settings,
     tuiAgent
-  } = input
+  } = groups.workspaceIdentityState
+  const { selectedRepoConnectionIdRef } = groups.asyncComposerState
+  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
 
   // Detect agents on the selected repo’s host when it changes; local inventory is store-deduplicated.
   useEffect(() => {
