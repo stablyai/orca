@@ -21,6 +21,10 @@ export type DiscordInstallBaseline = {
   capture: (guilds: readonly ConnectorDiscordGuild[]) => void
   startWatch: (expiresAt: number) => void
   reset: () => void
+  /** Held here with the baseline: a remounted flow must not save a server whose save is running or just failed. */
+  attachingRef: MutableRefObject<boolean>
+  attachFailed: boolean
+  setAttachFailed: (failed: boolean) => void
 }
 
 /** The servers known when this setup opened, so one that connects while it is open reads as its install. */
@@ -30,6 +34,8 @@ export function useDiscordInstallBaseline(
 ): DiscordInstallBaseline {
   const baselineRef = useRef<{ account: string | null; known: ReadonlySet<string> } | null>(null)
   const [offeredGuildIds, setOfferedGuildIds] = useState(NO_GUILDS)
+  const attachingRef = useRef(false)
+  const [attachFailed, setAttachFailed] = useState(false)
   // Expiry of an invite handed out before the baseline existed, recorded once it does.
   const earlyInviteExpiryRef = useRef<number | null>(null)
 
@@ -75,5 +81,14 @@ export function useDiscordInstallBaseline(
     setOfferedGuildIds(NO_GUILDS)
   }, [])
 
-  return { read, offeredGuildIds, capture, startWatch, reset }
+  return {
+    read,
+    offeredGuildIds,
+    capture,
+    startWatch,
+    reset,
+    attachingRef,
+    attachFailed,
+    setAttachFailed
+  }
 }

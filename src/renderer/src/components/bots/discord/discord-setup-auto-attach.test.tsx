@@ -46,6 +46,9 @@ const GUILD_LEGACY = '410000000000000001'
 const GUILD_HARBOR = '410000000000000002'
 const GUILD_PINE = '410000000000000003'
 const GUILD_RIVER = '410000000000000004'
+const RIVER_ON_CEDAR = [
+  { botId: 'bot-cedar', discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }] }
+]
 
 function makeBot(id: string, name: string, overrides: Partial<Bot> = {}): Bot {
   return {
@@ -87,6 +90,8 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
   const stateGateQueue: Promise<void>[] = []
   let clipboardGate: Promise<void> | null = null
   let failNextUpdate = false
+  let updateGate: Promise<void> | null = null
+  let updateAttempts = 0
   const copied: string[] = []
   const updated: { botId: string; discordServers: BotDiscordServer[] }[] = []
   let joinCalls = 0
@@ -159,6 +164,10 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
             return { ok: true, result: { ok: false, error: 'github_off' } }
           }
           if (method === 'bots.update') {
+            updateAttempts += 1
+            if (updateGate) {
+              await updateGate
+            }
             if (failNextUpdate) {
               failNextUpdate = false
               return { ok: false, error: { code: 'runtime_error', message: 'save_failed' } }
@@ -210,8 +219,12 @@ function setupRuntime(initialGuilds: ConnectorDiscordGuild[], bots: Bot[]) {
     setFailNextUpdate: (fail: boolean) => {
       failNextUpdate = fail
     },
+    setUpdateGate: (gate: Promise<void> | null) => {
+      updateGate = gate
+    },
     copied,
     updated,
+    getUpdateAttempts: () => updateAttempts,
     getJoinCalls: () => joinCalls,
     getStateCalls: () => stateCalls,
     getInstallCalls: () => installCalls
@@ -266,6 +279,31 @@ async function flush(rounds = 6) {
       await vi.advanceTimersByTimeAsync(0)
     })
   }
+}
+
+async function stepAsideToOrcaBrowser() {
+  const cedar = makeBot('bot-cedar', 'Cedar')
+  publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+  useAppStore.setState({
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: cedar.folderWorkspaceId,
+        folderPath: `/work/${cedar.folder}`,
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+    ]
+  })
+  const runtime = setupRuntime([], [cedar])
+  render(<SettingsHost bots={[cedar]} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+  await flush()
+  const openInTrigger = screen.getByRole('button', { name: 'Open in…' })
+  fireEvent.pointerDown(openInTrigger)
+  fireEvent.click(openInTrigger)
+  await flush()
+  fireEvent.click(screen.getByRole('menuitem', { name: /Orca browser on this computer/ }))
+  await flush(12)
+  return runtime
 }
 
 let savedApi: unknown
@@ -472,52 +510,55 @@ describe('Discord setup auto-attach paths', () => {
     addNewServer('River Guild')
     await flush()
 
-    expect(runtime.updated).toEqual([
-      {
-        botId: cedar.id,
-        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
-      }
-    ])
+    expect(runtime.updated).toEqual(RIVER_ON_CEDAR)
     expect(runtime.getJoinCalls()).toBe(0)
     expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
     expect(readPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID, cedar.id)).toBeNull()
   })
 
   it('attaches a server approved while the open setup was stepped aside for the Orca browser', async () => {
-    const cedar = makeBot('bot-cedar', 'Cedar')
-    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
-    useAppStore.setState({
-      folderWorkspaces: [
-        makeFolderWorkspace({
-          id: cedar.folderWorkspaceId,
-          folderPath: `/work/${cedar.folder}`,
-          executionHostId: LOCAL_EXECUTION_HOST_ID
-        })
-      ]
-    })
-    const runtime = setupRuntime([], [cedar])
-    render(<SettingsHost bots={[cedar]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
-    await flush()
-    const openInTrigger = screen.getByRole('button', { name: 'Open in…' })
-    fireEvent.pointerDown(openInTrigger)
-    fireEvent.click(openInTrigger)
-    await flush()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Orca browser on this computer/ }))
-    await flush(12)
+    const runtime = await stepAsideToOrcaBrowser()
 
     // Expanding remounts the steps, whose fresh read is the first to see the server.
     runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 400)])
     fireEvent.click(screen.getByRole('button', { name: 'Expand' }))
     await flush()
 
-    expect(runtime.updated).toEqual([
-      {
-        botId: 'bot-cedar',
-        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
-      }
-    ])
+    expect(runtime.updated).toEqual(RIVER_ON_CEDAR)
   })
+
+  it.each([{ saveFails: false }, { saveFails: true }])(
+    'saves an Orca browser approval once when setup comes back mid-save, with Add if it fails: $saveFails',
+    async ({ saveFails }) => {
+      const runtime = await stepAsideToOrcaBrowser()
+      const read = Promise.withResolvers<void>()
+      const save = Promise.withResolvers<void>()
+      // The poll's read lands; the remounted steps' own read and the save stay in flight.
+      runtime.enqueueStateGate(Promise.resolve())
+      runtime.setStateGate(read.promise)
+      runtime.setUpdateGate(save.promise)
+      runtime.setFailNextUpdate(saveFails)
+      runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 400)])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_100)
+      })
+      await flush()
+      expect(screen.queryByText('Adding Cedar to Discord')).toBeNull()
+      save.resolve()
+      await flush()
+      read.resolve()
+      await flush()
+      expect(runtime.getUpdateAttempts()).toBe(1)
+
+      if (saveFails) {
+        expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+        await flush()
+      }
+      expect(runtime.updated).toEqual(RIVER_ON_CEDAR)
+      expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
+    }
+  )
 
   it("does not attach another Orca account's servers when the account changes while setup is open", async () => {
     const cedar = makeBot('bot-cedar', 'Cedar')
@@ -638,12 +679,7 @@ describe('Discord setup auto-attach paths', () => {
     // Clicking Add on the existing server row recovers and completes setup.
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await flush()
-    expect(runtime.updated).toEqual([
-      {
-        botId: cedar.id,
-        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
-      }
-    ])
+    expect(runtime.updated).toEqual(RIVER_ON_CEDAR)
     expect(screen.getByText('Cedar is in Discord')).toBeTruthy()
   })
 

@@ -88,7 +88,6 @@ export function BotDiscordSetupFlow({
   const gh = useBotGitHub(bot.hostId)
   const discordAwait = useDiscordAwait(bot.hostId)
   const confirmSignOut = useConfirmConnectorSignOut()
-  const [attachFailed, setAttachFailed] = useState(false)
   const [ui, setUi] = useState<DiscordInstallUiState>(INITIAL_DISCORD_INSTALL_UI)
   const patch = useCallback(
     (next: Partial<DiscordInstallUiState>) => setUi((p) => ({ ...p, ...next })),
@@ -99,11 +98,13 @@ export function BotDiscordSetupFlow({
     offeredGuildIds,
     capture: captureBaseline,
     startWatch,
-    reset: resetBaseline
+    reset: resetBaseline,
+    attachingRef,
+    attachFailed,
+    setAttachFailed
   } = installBaseline
   const resumedWatchRef = useRef(false)
   const fetchedGuildsRef = useRef(false)
-  const attachingRef = useRef(false)
 
   const signIn = useResumeAfterConnect(bot.hostId, 'discord', {
     owner: `discord-setup:${bot.hostId}:${bot.id}`,
@@ -233,7 +234,7 @@ export function BotDiscordSetupFlow({
         toast.error(botErrorMessage(error))
       }
     },
-    [bot, aside, patch, stopWait, onDone]
+    [bot, aside, patch, stopWait, onDone, attachingRef, setAttachFailed]
   )
 
   useEffect(() => {
