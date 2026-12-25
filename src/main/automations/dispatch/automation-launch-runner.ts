@@ -23,7 +23,6 @@ import {
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
@@ -235,11 +234,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           })
       )
       .finally(untrack)
-      .catch((error) => {
-        if (!(error instanceof AutomationRunNotFoundError)) {
-          console.error('[automations] Failed to persist run completion:', error)
-        }
-      })
+      .catch((error) => console.error('[automations] Failed to persist run completion:', error))
   }
   return updated.run
 }

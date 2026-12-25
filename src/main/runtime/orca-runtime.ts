@@ -202,7 +202,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     announceCodexHistorySizeChanges(() => this.workspaceChanges.notifyCodexHistorySizeChanged())
-    BotHosts.wiresAutomationDeletes(this.automation, this)
+    this.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(this)
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)
       this.botChatTreeIndex = bots.runtimeBotChatTreeIndex(this)
