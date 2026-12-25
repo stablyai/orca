@@ -7,15 +7,18 @@ import {
   listReadySharedControlSockets,
   type ReadySharedControlSocket
 } from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+import { getSystemPowerState } from '../power/system-power-lifecycle'
 
 const SAMPLE_INTERVAL_MS = 5_000
+// Wayland reports zero idle for five seconds. Leave two sampling intervals after that.
+const RECOVERY_WINDOW_MS = 3 * SAMPLE_INTERVAL_MS
 const REPORT_TIMEOUT_MS = 10_000
 const PERMANENT_REFUSAL_CODES = new Set(['method_not_found', 'forbidden', 'unauthorized'])
 
 type Sent = { socket: string; away: boolean; at: number }
 
 export type DesktopPresenceReporterDeps = {
-  readAway: () => boolean | undefined
+  readAway: (recentInputSeconds?: number) => boolean | undefined
   readIdleSeconds?: () => number | undefined
   listTargets: (capability: string) => ReadySharedControlSocket[]
   now?: () => number
@@ -54,6 +57,8 @@ export function createDesktopPresenceReporter(
   deps: DesktopPresenceReporterDeps
 ): DesktopPresenceReporter {
   const now = deps.now ?? Date.now
+  // Keepalives count time asleep. Clock corrections must not shorten the recovery hold.
+  const recoveryNow = deps.now ?? (() => performance.now())
   const platform = deps.platform ?? process.platform
   const sent = new Map<string, Sent>()
   let suspended = false
@@ -72,25 +77,47 @@ export function createDesktopPresenceReporter(
       return
     }
     const at = now()
+    const recoveryAt = recoveryNow()
+    const lockElapsedMs = lockedAt === null ? 0 : recoveryAt - lockedAt
+    const lockGraceMs =
+      platform === 'darwin' || platform === 'win32' ? SAMPLE_INTERVAL_MS : RECOVERY_WINDOW_MS
+    // Only fresh input on an awake desktop can stand in for a missed unlock.
+    const recentInputSeconds =
+      lockedAt !== null && lockElapsedMs >= lockGraceMs ? RECOVERY_WINDOW_MS / 1000 : undefined
     // Sample before checking latches so a wedged lock-screen can self-heal once the OS reports active.
-    const sampledAway = deps.readAway()
-    if (lockedAt !== null && sampledAway === false && at - lockedAt >= SAMPLE_INTERVAL_MS) {
-      if (platform === 'darwin' || platform === 'win32') {
-        clearLock()
-      } else {
-        const idle = deps.readIdleSeconds?.()
-        if (idle !== undefined && lockedIdleSeconds !== undefined && idle < lockedIdleSeconds) {
-          clearLock()
-        } else if (
-          idle !== undefined &&
-          (lockedIdleSeconds === undefined || idle > lockedIdleSeconds)
-        ) {
-          lockedIdleSeconds = idle
+    const sampledAway = deps.readAway(recentInputSeconds)
+    if (lockedAt !== null) {
+      if (lockElapsedMs < 0) {
+        lockedAt = recoveryAt
+      } else if (sampledAway === false) {
+        if (platform === 'darwin' || platform === 'win32') {
+          if (lockElapsedMs >= lockGraceMs) {
+            clearLock()
+          }
+        } else {
+          const idle = deps.readIdleSeconds?.()
+          if (
+            lockElapsedMs >= lockGraceMs &&
+            idle !== undefined &&
+            lockedIdleSeconds !== undefined &&
+            idle < lockedIdleSeconds
+          ) {
+            clearLock()
+          } else if (
+            idle !== undefined &&
+            (lockedIdleSeconds === undefined || idle > lockedIdleSeconds)
+          ) {
+            lockedIdleSeconds = idle
+          }
         }
       }
     }
     // Unknown presence must not silence a phone.
-    const away = suspended || lockedAt !== null || sampledAway !== false
+    const away =
+      suspended ||
+      getSystemPowerState() === 'suspended' ||
+      lockedAt !== null ||
+      sampledAway !== false
     const live = new Set(targets.map((target) => target.environmentId))
     for (const environmentId of sent.keys()) {
       if (!live.has(environmentId)) {
@@ -103,6 +130,7 @@ export function createDesktopPresenceReporter(
         last &&
         last.socket === target.socket &&
         last.away === away &&
+        at >= last.at &&
         at - last.at < DESKTOP_PRESENCE_REPORT_INTERVAL_MS
       ) {
         continue
@@ -132,7 +160,7 @@ export function createDesktopPresenceReporter(
     },
     setLocked: (locked) => {
       if (locked) {
-        lockedAt = now()
+        lockedAt = recoveryNow()
         lockedIdleSeconds = deps.readIdleSeconds?.()
       } else {
         clearLock()

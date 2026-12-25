@@ -25,7 +25,7 @@ import {
   noteAiVaultScanWorkChanged,
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import { isMissingTranscriptPathError } from './session-path-absence'
+import { isAbsentForUserError, isMissingTranscriptPathError } from './session-path-absence'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
@@ -294,10 +294,8 @@ export async function forEachSessionFile(
   } catch (error) {
     options.signal?.throwIfAborted()
     // Propagate gate refusal so stalled distros are not reported as empty trees.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (options.strictErrors && !isMissingTranscriptPathError(error))
-    ) {
+    const ignorable = depth > 0 ? isAbsentForUserError(error) : isMissingTranscriptPathError(error)
+    if (error instanceof WslTranscriptFsError || (options.strictErrors && !ignorable)) {
       throw error
     }
     return

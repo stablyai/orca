@@ -4,7 +4,7 @@ import { testOrcaSessionId } from '../../../../../../shared/agent-session/identi
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 import { mailTakerKey, sessionMailTaker } from '../../../../orchestration/db/messages/mail-taker'
 import { reconcileQuestions } from '../../../../orchestration/mailbox/questions/question-reconcile'
-import { botRequestAnswerRef } from '../../../../../bots/bot-request-view'
+import { botRequestAnswerRef } from '../../../../../bots/requests/bot-request-view'
 import { botQuestionNotices } from './bot-question-notices'
 import { botChat, receiveBotHomeMail } from '../federation/sending-bot-turn.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
