@@ -24761,8 +24761,8 @@
         "tooltip": "從此回覆建立分支。新聊天將包含此回合結束前的完整回覆。",
         "unconfirmed": "{{agent}} 無法確認是否已建立分支",
         "unconfirmedDetail": "它可能已經開啟。請先檢查工作階段歷史記錄，再建立分支。",
-        "sourceRuns": "Worker 仍會回報到原始聊天",
-        "sourceRunsDetail": "{{runs}} 的 worker 提問與回報會留在原始聊天。若要改由分支協調，請要求它執行 {{command}}。分支接著會放開它正在協調的其他 Run。",
+        "sourceRuns": "工作者仍會回報到原始聊天",
+        "sourceRunsDetail": "{{runs}} 的工作者提問與回報會留在原始聊天。若要改由分支協調，請要求它執行 {{command}}。分支接著會放開它正在協調的其他 Run。",
         "failed": "{{agent}} 無法從此聊天建立分支",
         "hostUnsupported": "此主機執行的是舊版 Orca。請更新主機上的 Orca 後再試一次。",
         "failedDetail": "聊天未變更。請再試一次。",
@@ -35329,11 +35329,11 @@
       "keepNew": "保留新預設方式"
     },
     "pins": {
-      "saveFailed": "無法在這台裝置上儲存釘選項目。",
-      "added": "已釘選 {{name}}",
-      "removed": "已取消釘選 {{name}}",
+      "saveFailed": "無法在這台裝置上儲存固定項目。",
+      "added": "已固定 {{name}}",
+      "removed": "已取消固定 {{name}}",
       "position": "{{name}}，第 {{at}} 個，共 {{count}} 個",
-      "also": "其他釘選項目：",
+      "also": "其他固定項目：",
       "last": "最後一個待決定項目"
     },
     "folders": {
