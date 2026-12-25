@@ -23,8 +23,8 @@ import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../.
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { terminalTabOwnHostId } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { terminalTabOwnHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
 import type { TerminalCreationExecutionFacts } from '@/store/terminals/terminal-contracts'
 
 export type AgentLaunchExecutionContext = {

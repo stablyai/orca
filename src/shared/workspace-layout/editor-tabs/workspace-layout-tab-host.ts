@@ -25,6 +25,10 @@ export function terminalTabOwnHostId(
     : undefined
 }
 
+/** Loading drops a host a workspace's tabs cannot name, so a tab created with one would change host on restart. */
+export const namesUnkeptTabHost = (worktreeId: string, hostId: ExecutionHostId | undefined) =>
+  Boolean(hostId) && !terminalTabOwnHostId(worktreeId, hostId)
+
 /** Editor tabs follow file ownership, a terminal tab its own host when it names one; all others follow their partition. */
 export function tabExecutionHostId(
   tab: { kind: TabContentType; entityId: string; terminal?: { executionHostId?: ExecutionHostId } },

@@ -11,7 +11,7 @@ import {
   WORKSPACE_LAYOUT_PROFILES
 } from './persistence/workspace-layout-profile.test-fixture'
 import { leaf } from './persistence/workspace-layout-session.test-fixture'
-import { asLoaded, build, testContext } from './commands/workspace-layout-command.test-fixture'
+import { asLoaded, build, testContext, WS } from './commands/workspace-layout-command.test-fixture'
 import { publishWorkspaceLayout } from './published-layout/workspace-layout-published'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
@@ -92,6 +92,12 @@ describe('workspace layout Loader and Serializer', () => {
     expect(framedHosts(model)).toEqual(['runtime:env-1', 'local'])
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, saveWorkspaceLayout(asLoaded(model)))
     expect(framedHosts(loaded.layout)).toEqual(['runtime:env-1', 'local'])
+    // Loading keeps a tab's own host in the floating workspace only, so main refuses it anywhere else.
+    expect(() =>
+      build(testContext(), [
+        { type: 'createTerminalTab', workspace: WS, creation: { executionHostId: 'runtime:env-1' } }
+      ])
+    ).toThrow('invalid_params')
   })
 
   it('keeps one record per tab and per-view state out of the model', () => {

@@ -11,7 +11,7 @@ import {
   registerPendingCreatedTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalTabOwnHostId } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
+import { terminalTabOwnHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '../../../types'

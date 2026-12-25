@@ -23,18 +23,15 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { AppState } from '@/store/types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { orderAgentLaunchPickerAgents } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
-import type { ExecutionHostRegistryEntry } from '../../../../shared/execution-host/execution-host-registry-entry'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
-import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeTerminalSummaryWithoutPreview } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { hostTerminalTabIdTaken } from './workspace/floating-workspace-host-terminal'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { orderAgentLaunchPickerAgents } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import type { RuntimeTerminalSummaryWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 type FloatingWorkspaceHostMenuActions = {
   onNewTerminal: (hostId: ExecutionHostId) => void
@@ -76,15 +73,16 @@ function useHostFloatingTerminals(
       current = false
     }
   }, [environmentId])
-  const shownPtyIds = useAppStoreFields(['tabsByWorktree', 'ptyIdsByTabId'], (state) =>
-    (state.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? [])
-      .flatMap((tab) => state.ptyIdsByTabId[tab.id] ?? [])
-      .join('\n')
+  const openable = useAppStoreFields(
+    ['tabsByWorktree', 'closedTerminalTabTombstonesByTabId'],
+    (state) =>
+      terminals
+        .filter((terminal) => !hostTerminalTabIdTaken(state, terminal.tabId))
+        .map((terminal) => terminal.handle)
+        .join('\n')
   )
-  const shown = new Set(shownPtyIds.split('\n'))
-  return terminals.filter(
-    (terminal) => !shown.has(toRemoteRuntimePtyId(terminal.handle, environmentId))
-  )
+  const handles = new Set(openable.split('\n'))
+  return terminals.filter((terminal) => handles.has(terminal.handle))
 }
 
 /**

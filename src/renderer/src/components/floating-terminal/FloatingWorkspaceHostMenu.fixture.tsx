@@ -1,6 +1,6 @@
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { defineFixture } from '../../component-fixtures/component-fixture'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import {
   DropdownMenu,
   DropdownMenuContent,

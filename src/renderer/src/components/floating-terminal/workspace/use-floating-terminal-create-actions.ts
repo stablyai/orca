@@ -6,19 +6,17 @@ import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/t
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
-import { floatingWorkspaceHostExecutionFacts } from './floating-workspace-host-terminal'
+import {
+  floatingWorkspaceHostExecutionFacts,
+  hostTerminalTabIdTaken
+} from './floating-workspace-host-terminal'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import type { RuntimeTerminalSummaryWithoutPreview } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeTerminalSummaryWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 const focusedFloatingGroupId = (): string | undefined =>
   useAppStore.getState().activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
@@ -50,16 +48,13 @@ export const floatingTerminalCreateActions = {
   ): void => {
     const host = parseExecutionHostId(hostId)
     const executionFacts = floatingWorkspaceHostExecutionFacts(readRuntimeStatuses(), hostId)
-    if (host?.kind !== 'runtime' || !executionFacts) {
+    if (
+      host?.kind !== 'runtime' ||
+      !executionFacts ||
+      hostTerminalTabIdTaken(useAppStore.getState(), terminal.tabId)
+    ) {
       return
     }
-    const state = useAppStore.getState()
-    // Why: the server finds a pane again by its own tab id; one this window holds or closed cannot be taken.
-    const tabIdTaken =
-      hasClosedTerminalTabRecord(state.closedTerminalTabTombstonesByTabId, terminal.tabId) ||
-      ownWorkspaceValues(state.tabsByWorktree).some((tabs) =>
-        tabs.some((tab) => tab.id === terminal.tabId)
-      )
     void openNewTerminalTabInWorkspace(
       useAppStore.getState,
       FLOATING_TERMINAL_WORKTREE_ID,
@@ -69,7 +64,7 @@ export const floatingTerminalCreateActions = {
         live: {
           initialPtyId: toRemoteRuntimePtyId(terminal.handle, host.environmentId),
           initialLeafId: terminal.leafId,
-          ...(tabIdTaken ? {} : { id: terminal.tabId })
+          id: terminal.tabId
         }
       }
     )
