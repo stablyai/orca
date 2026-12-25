@@ -98,7 +98,7 @@ export function ConversationCommentCard({
               : ''}
           </span>
         )}
-        {comment.isResolved && (
+        {comment.isResolved && !comment.hiddenReason && (
           <span className="rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {t('auto.components.PullRequestPage.76b2a0ac5b', 'resolved')}
           </span>
@@ -168,6 +168,7 @@ export function ConversationCommentCard({
         <CommentReactions reactions={comment.reactions} />
         {resolvedReplyingTo === comment.id && (
           <CommentReplyForm
+            commentId={comment.id}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: repoPath ?? '',
               repoId,

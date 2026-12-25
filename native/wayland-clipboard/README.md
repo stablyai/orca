@@ -7,6 +7,11 @@ After the helper acknowledges publication, the main process discards that source
 and cache. Ordinary UI copies and terminal copies share a bounded queue, preserving
 request order even when validation yields.
 
+Under WSLg the main process discards the source before running the helper instead.
+Destroying it while WSLg's compositor is still converting the helper's Xwayland
+selection can abort the compositor and close every WSLg app
+([WSLg #1540](https://github.com/microsoft/wslg/issues/1540)).
+
 The helper prefers `ext_data_control_v1`, then `zwlr_data_control_v1`. These
 protocols publish without an input serial. It loads the host's
 `libwayland-client.so.0` dynamically. GNOME/Mutter does not expose these protocols;
@@ -36,7 +41,8 @@ affected runtime returns its own rejected text from the cache.
 
 Neither path requests window focus or displays a window. If neither data control
 nor the Xwayland/GTK path is available, the copy rejects without retrying through
-Electron or changing the existing clipboard. X11, macOS and Windows use their
+Electron. Elsewhere the existing clipboard is unchanged; under WSLg Chromium's
+own cached source has already been discarded. X11, macOS and Windows use their
 existing backend, including explicit `--ozone-platform=x11` launches in a Wayland
 session. PRIMARY, images, browser-native copy commands and file copies keep their
 existing paths; this helper accepts text for the regular clipboard only.

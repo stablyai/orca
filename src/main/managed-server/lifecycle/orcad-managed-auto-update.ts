@@ -12,9 +12,11 @@ import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-s
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
 import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
+import { installedFormOfOrcad } from './orcad-bun-deploy'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -58,7 +60,11 @@ export async function autoUpdateManagedOrcadEnvironment(
       return { outcome: 'skipped', reason: 'migrating' }
     }
     const context = await resolveLinkedOrcadContext(managed.environment, managed.deployment)
-    const candidateVersion = await bundledManagedOrcadVersion(context.serverTarget)
+    const candidateVersion = await installedFormOfOrcad(
+      context,
+      context.activationRecord,
+      await bundledManagedOrcadVersion(context.serverTarget)
+    )
     const plan = planManagedOrcadAutoUpdate({
       record: context.activationRecord,
       candidateVersion,
@@ -101,7 +107,7 @@ export async function autoUpdateManagedOrcadEnvironment(
       if (error instanceof OrcadCrashLoopError) {
         return { outcome: 'skipped', reason: 'current' }
       }
-      return { outcome: 'failed', reason: error instanceof Error ? error.message : String(error) }
+      return { outcome: 'failed', reason: errorMessage(error) }
     }
   })
 }
