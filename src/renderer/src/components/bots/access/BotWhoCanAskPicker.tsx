@@ -12,8 +12,11 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
-import { foundAsMember, type BotPeopleFound } from '../../../../../shared/bots/bot-people-found'
-import { memberSearchText } from '../../../../../shared/bots/bot-member-search-text'
+import {
+  foundAsMember,
+  type BotPeopleFound
+} from '../../../../../shared/bots/access/bot-people-found'
+import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from '../connectors/bot-connector-people'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 

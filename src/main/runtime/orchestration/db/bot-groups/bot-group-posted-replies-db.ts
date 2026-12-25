@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import type { BotGroupReplyRange } from '../../../../../shared/bots/bot-group-command-schemas'
+import type { BotGroupReplyRange } from '../../../../../shared/bots/groups/bot-group-command-schemas'
 import {
   BotGroupTurnSchema,
   type BotGroupMessage,
