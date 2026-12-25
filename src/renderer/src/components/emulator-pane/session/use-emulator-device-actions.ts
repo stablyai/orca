@@ -6,6 +6,7 @@ import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-contro
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import type { EmulatorRotateDirection } from './emulator-rotation'
 import { saveEmulatorScreenshot } from './save-emulator-screenshot'
 
 type EmulatorDeviceActionsArgs = {
@@ -13,13 +14,17 @@ type EmulatorDeviceActionsArgs = {
   /** Named in every call, so a device switched from the CLI meanwhile is not the one acted on. */
   deviceId: string | undefined
   deviceName: string
+  sendButton: (name: string) => Promise<void>
+  sendRotate: (direction?: EmulatorRotateDirection) => Promise<unknown>
 }
 
-/** The More actions menu's work on the connected device. */
+/** The toolbar's work on the connected device; a failure is shown as a toast. */
 export function useEmulatorDeviceActions({
   worktreeId,
   deviceId,
-  deviceName
+  deviceName,
+  sendButton,
+  sendRotate
 }: EmulatorDeviceActionsArgs) {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
@@ -46,9 +51,23 @@ export function useEmulatorDeviceActions({
       })
       .finally(() => setBusy(false))
   }
+  const send = (work: Promise<unknown>): void => {
+    void work.catch((error: unknown) =>
+      toast.error(
+        emulatorErrorText(
+          error,
+          t('emulator.actions.failed', "The device didn't respond. Try again.")
+        ),
+        // Repeated presses replace the message instead of stacking it.
+        { id: 'emulator-control-failed' }
+      )
+    )
+  }
 
   return {
     busy,
+    pressButton: (name: string) => send(sendButton(name)),
+    rotate: (direction?: EmulatorRotateDirection) => send(sendRotate(direction)),
     shake: () =>
       runWhileBusy(
         callDevice('emulator.button', { name: 'shake' }, 30_000),

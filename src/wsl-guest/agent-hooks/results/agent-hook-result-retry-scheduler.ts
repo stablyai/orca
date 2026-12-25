@@ -23,6 +23,7 @@ import {
   transcriptPollUpdate
 } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { RelayStatusExpiryTimers } from './agent-hook-expiry-timers'
 import { AgentHookStopTranscriptReads } from './agent-hook-stop-transcript-reads'
 
@@ -258,7 +259,7 @@ export class AgentHookResultRetryScheduler {
           })
           .catch((err) => {
             process.stderr.write(
-              `[relay-hook-server] Grok result discovery failed: ${err instanceof Error ? err.message : String(err)}\n`
+              `[relay-hook-server] Grok result discovery failed: ${errorMessage(err)}\n`
             )
           })
         return
@@ -278,7 +279,7 @@ export class AgentHookResultRetryScheduler {
         )
       } catch (err) {
         process.stderr.write(
-          `[relay-hook-server] assistant message retry failed: ${err instanceof Error ? err.message : String(err)}\n`
+          `[relay-hook-server] assistant message retry failed: ${errorMessage(err)}\n`
         )
       }
     }, ASSISTANT_MESSAGE_RETRY_MS)

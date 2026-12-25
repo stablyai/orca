@@ -68,7 +68,11 @@ export class AgentBrowserMouseClickCommands {
         try {
           armViewerClipboardCapture(wc, clip)
           await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
-          await this.executor.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
+          await this.executor.browserManager.control.showAgentPointer(wc, {
+            type: 'mouseMoved',
+            x,
+            y
+          })
           // Only a phone's tap (it sends a radius) can focus its target while hit testing.
           if (radius !== undefined) {
             releaseFocusGuard = await focusPageForPress(
@@ -94,7 +98,7 @@ export class AgentBrowserMouseClickCommands {
           }
           // A DOM-activated tap fires no guest input event, so credit it before it can open a link.
           const creditClick = (): void => {
-            this.executor.browserManager.creditPageInput(target.webContentsId)
+            this.executor.browserManager.control.creditPageInput(target.webContentsId)
             forgetBrowserGuestInputGestures(wc)
           }
           if (radius !== undefined) {
@@ -109,7 +113,7 @@ export class AgentBrowserMouseClickCommands {
           const pressPointer = { type: 'mousePressed', x: point.x, y: point.y }
           if (point.handled) {
             // Mobile-emulated guests can ignore CDP clicks, so hit testing already activated the control.
-            await this.executor.browserManager.showAgentPointer(wc, pressPointer)
+            await this.executor.browserManager.control.showAgentPointer(wc, pressPointer)
           } else {
             // Keep preparatory mouseMoved outside clipboard capture so hover handlers cannot hijack clicks.
             clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
@@ -139,7 +143,9 @@ export class AgentBrowserMouseClickCommands {
               creditClick()
             }
             // Not awaited: its viewport read would reopen the gap between the guard and the press.
-            void this.executor.browserManager.showAgentPointer(wc, pressPointer).catch(() => {})
+            void this.executor.browserManager.control
+              .showAgentPointer(wc, pressPointer)
+              .catch(() => {})
             assertExpectedPageUrlForStep()
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')

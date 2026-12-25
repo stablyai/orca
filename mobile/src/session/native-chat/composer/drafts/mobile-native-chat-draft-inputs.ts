@@ -5,7 +5,10 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
-import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
+import type {
+  MobileNativeChatSavedTargetSelection,
+  MobileNativeChatUnconfirmedPost
+} from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 export { MobileNativeChatDraftDestination }
 import type {
@@ -21,6 +24,7 @@ export type MobileNativeChatDraftInputs = {
   pending?: number
   targetSelection?: MobileNativeChatSavedTargetSelection
   targetSelectionTouched?: true
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()

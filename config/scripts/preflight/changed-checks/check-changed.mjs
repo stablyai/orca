@@ -20,6 +20,7 @@ import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.m
 import { planChangedChecks } from './check-changed-selection.mjs'
 import {
   BUN_PREFERRED_RATCHETS,
+  MAIN_BLOCKING_RATCHET_ENV,
   MAIN_BLOCKING_RATCHETS
 } from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
@@ -353,9 +354,12 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
     tasks.push({
       name: 'main-blocking ratchets (sync-fs, api, helper)',
       steps: [
-        step(bun(), [
-          'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
-        ])
+        {
+          ...step(bun(), [
+            'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
+          ]),
+          extraEnv: MAIN_BLOCKING_RATCHET_ENV
+        }
       ]
     })
   }
@@ -369,7 +373,12 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       steps: [
         check.oxlint
           ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
-          : step(useBun ? bun() : node, check.args)
+          : {
+              ...step(useBun ? bun() : node, check.args),
+              extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
+                ? MAIN_BLOCKING_RATCHET_ENV
+                : undefined
+            }
       ]
     })
   }
@@ -379,15 +388,20 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
 export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
   const failures = []
+  const warnings = []
   const timeoutMs = stepTimeoutMs || null
   for (const steps of task.groups ?? [task.steps]) {
-    for (const { program, args, label = args?.[0], independent, run } of steps) {
+    for (const { program, args, extraEnv, label = args?.[0], independent, run } of steps) {
       let output
       try {
         const result = await (run
           ? run({ root, env, runProcess, timeoutMs })
-          : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
+          : runProcess(
+              { program, args, cwd: root, env: { ...env, ...extraEnv }, timeoutMs },
+              'tail'
+            ))
         if (result.code === 0 && !result.timedOut) {
+          warnings.push(...(result.stderr?.match(/^warning: .*/gm) ?? []))
           continue
         }
         output = result.stdout + result.stderr
@@ -407,7 +421,7 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   return {
     task,
     ok: failures.length === 0,
-    output: failures.join('\n'),
+    output: (failures.length > 0 ? failures : warnings).join('\n'),
     elapsed: seconds(startedAt)
   }
 }
@@ -508,7 +522,7 @@ export async function main(root, argv) {
     })
     running.delete(task.name)
     if (result.ok) {
-      console.log(`✓ ${task.name} (${result.elapsed})`)
+      console.log([`✓ ${task.name} (${result.elapsed})`, result.output].filter(Boolean).join('\n'))
     } else {
       console.error(`\n✗ ${task.name} (${result.elapsed})\n${result.output}`)
     }

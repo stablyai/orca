@@ -43,8 +43,8 @@ import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
 import {
   botGroupLimitTurn,
   isBotGroupLimitRow
-} from '../../../src/shared/bots/bot-group-limit-line'
-import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+} from '../../../src/shared/bots/groups/bot-group-limit-line'
+import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'

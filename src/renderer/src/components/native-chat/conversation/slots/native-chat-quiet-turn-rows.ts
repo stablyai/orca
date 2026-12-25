@@ -1,6 +1,6 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatQuietTurns as quietTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
-import { foldBotItemNotes } from '../../../../../../shared/bots/bot-item-note-runs'
+import { foldBotItemNotes } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import {
   nativeChatGeneratedImageAnswers,
   type NativeChatMarkdownImageSources
