@@ -1,5 +1,6 @@
 // `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
 // (`bots.createOffer`); creating from its card records the new bot against that card.
+import { listedCodexBotLaunchModel, reconcileCodexBotLaunch } from '#shared/bots/chats/bot-launch'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/create/bot-import'
@@ -27,6 +28,22 @@ export const BOT_CREATE_METHOD = defineMethod({
       context,
       'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
     )
+    if (params.agent === 'codex' && params.launch?.model && params.launch.options?.effort) {
+      const model = params.launch.model
+      const service = await runtime.structuredAgentModelCatalog()
+      const catalog = await service?.read({
+        agent: 'codex',
+        selectedModel: model,
+        waitForListing: true,
+        progress: false
+      })
+      if (!catalog || !listedCodexBotLaunchModel(catalog, model)) {
+        throw new InvalidArgumentError(
+          'Could not verify this model’s reasoning effort on the bot’s computer. Try again or reset the effort to its default.'
+        )
+      }
+      params.launch = reconcileCodexBotLaunch(params.launch, catalog)
+    }
     let bot: Bot
     if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })

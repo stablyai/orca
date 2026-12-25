@@ -9,7 +9,12 @@ import {
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { turnInputFor } from './codex-structured-message-options'
+import {
+  codexKickoffEffort,
+  readCodexKickoffModels,
+  turnInputFor,
+  withCodexEffort
+} from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
@@ -52,8 +57,11 @@ export async function startCodexTurn(
     host.dispatchEchoes.disarm(input.clientMessageId)
     refuseLiveInput()
   }
+  const kickoffModels =
+    input.body.origin === 'bot-created' ? await readCodexKickoffModels(host, input) : undefined
   let runningTurnId: string | null
   try {
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
   } catch (error) {
     host.dispatchEchoes.disarm(input.clientMessageId)
@@ -75,6 +83,7 @@ export async function startCodexTurn(
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
   let requestControls: Record<string, string> = {}
+  let resetEffort = false
   let enqueued = false
   let discardSettingsAttempt: (() => void) | undefined
   const enqueue = (
@@ -111,23 +120,20 @@ export async function startCodexTurn(
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }
+    const model = requested.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const savedEffort = requested.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort
+    const effort = codexKickoffEffort(kickoffModels, model, savedEffort)
+    resetEffort = effort !== savedEffort
+    if (resetEffort) {
+      requested = withCodexEffort(requested, effort)
+      inputChoices = withCodexEffort(inputChoices, effort)
+    }
     const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {
       mode: interactionMode,
-      settings: {
-        model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
-        reasoning_effort:
-          nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort ?? null,
-        developer_instructions: null
-      }
+      settings: { model, reasoning_effort: effort ?? null, developer_instructions: null }
     }
-    requestControls = {
-      ...requested,
-      ...(collaborationMode.settings.model ? { model: collaborationMode.settings.model } : {}),
-      ...(collaborationMode.settings.reasoning_effort
-        ? { effort: collaborationMode.settings.reasoning_effort }
-        : {})
-    }
+    requestControls = { ...requested, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
     const known = { ...previousApplied }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
@@ -220,6 +226,11 @@ export async function startCodexTurn(
       }
     }
     throw error
+  }
+  if (resetEffort) {
+    previousApplied = withCodexEffort(previousApplied ?? {}, undefined)
+    previousInput = withCodexEffort(previousInput ?? {}, undefined)
+    host.options.delete('effort')
   }
   host.appliedTurnOptions = { ...previousApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(

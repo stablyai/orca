@@ -54,6 +54,7 @@ export function BotRunsOnPicker({
   showSubmitFeedback = false,
   chatDefault,
   agentAsked,
+  effortPending = false,
   disabled = false
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
@@ -76,6 +77,7 @@ export function BotRunsOnPicker({
   /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
    *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
   agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
+  effortPending?: boolean
   disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -203,6 +205,11 @@ export function BotRunsOnPicker({
         {findingAgents ? (
           <p role="status" className="text-2xs text-muted-foreground">
             {t('bots.new.validation.findingAgents', 'Finding agents…')}
+          </p>
+        ) : null}
+        {effortPending && !findingAgents ? (
+          <p role="status" className="text-2xs text-muted-foreground">
+            {t('agentPicker.catalogLoading', 'Loading models…')}
           </p>
         ) : null}
         {agentAsked && !agentInvalid && !findingAgents ? (

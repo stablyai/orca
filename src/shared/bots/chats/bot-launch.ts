@@ -12,6 +12,7 @@ import {
 import { isAntigravityLeveledModel } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import { confirmsListedEffortAtSend } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentSessionModelCatalogResult } from '../../agent-session/agent-session-wire'
 
 const ChoiceValue = lazyZodSchema(() =>
   z
@@ -46,6 +47,31 @@ export const BotLaunchSchema = lazyZodSchema(() =>
 )
 
 export type BotLaunch = z.infer<typeof BotLaunchSchema>
+
+export function listedCodexBotLaunchModel(catalog: AgentSessionModelCatalogResult, model: string) {
+  if (
+    catalog.origin !== 'unknown' &&
+    !catalog.listingInProgress &&
+    !catalog.waitExpired &&
+    !catalog.unavailable
+  ) {
+    return catalog.models.find(
+      (row) => row.id === model && !row.runningOnly && row.effortsKnown !== false
+    )
+  }
+  return undefined
+}
+
+export function reconcileCodexBotLaunch(
+  launch: BotLaunch,
+  catalog: AgentSessionModelCatalogResult
+): BotLaunch {
+  const { effort, ...options } = launch.options ?? {}
+  const row = launch.model && listedCodexBotLaunchModel(catalog, launch.model)
+  return effort && row && !row.efforts.some((choice) => choice.value === effort)
+    ? { ...launch, options: Object.keys(options).length ? options : undefined }
+    : launch
+}
 
 /** The bot's launch as a new chat's seed options, or undefined when nothing seedable is picked.
  *  Values are the picker's encoded strings (fast mode is "true"), as a saved seed's are. */

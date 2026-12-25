@@ -278,3 +278,74 @@ describe('a turn/start written while a turn runs', () => {
     expect(codexEchoVia(echoes, 's', identity('turn-1'))).toBe('steer')
   })
 })
+
+// A kickoff retry can carry the original launch again even after the model’s list has changed.
+it.each([
+  { effort: 'minimal', supportsMinimal: false, delayed: true, expected: 'medium' },
+  { effort: 'minimal', supportsMinimal: true, delayed: false, expected: 'minimal' },
+  { effort: 'low', supportsMinimal: false, delayed: true, expected: 'low' },
+  { effort: 'minimal', supportsMinimal: false, delayed: false, expected: 'medium' }
+])(
+  'sends $expected on the first kickoff and retry for a saved $effort',
+  async ({ effort, supportsMinimal, delayed, expected }) => {
+    running.turnId = null
+    const writes: Record<string, unknown>[] = []
+    const models = {
+      data: [
+        {
+          model: 'test-model',
+          isDefault: true,
+          defaultReasoningEffort: 'medium',
+          supportedReasoningEfforts: ['low', 'medium', ...(supportsMinimal ? ['minimal'] : [])].map(
+            (reasoningEffort) => ({ reasoningEffort })
+          )
+        }
+      ]
+    }
+    let catalog = Promise.resolve(models)
+    let catalogRequested = Promise.withResolvers<void>()
+    const host = {
+      threadId: 'thread',
+      options: new Map<string, string>(),
+      dispatchEchoes: createCodexDispatchEchoes(),
+      turnOpenWaits: { wait: async () => undefined },
+      connection: {
+        request: async (method: string, params: Record<string, unknown> = {}) => {
+          if (method === 'model/list') {
+            catalogRequested.resolve()
+            return catalog
+          }
+          writes.push(params)
+          return { turn: { id: 'turn' } }
+        }
+      }
+    }
+    for (const id of ['first', 'retry']) {
+      const writesBefore = writes.length
+      const deferred = Promise.withResolvers<typeof models>()
+      catalogRequested = Promise.withResolvers<void>()
+      catalog = delayed ? deferred.promise : Promise.resolve(models)
+      const options = { model: 'test-model', effort }
+      const send = startCodexTurn(host, {
+        body: { ...body, origin: 'bot-created' },
+        clientMessageId: id,
+        executionOptions: options,
+        turnOptions: options
+      })
+      if (delayed) {
+        await Promise.race([catalogRequested.promise, send])
+        expect(writes).toHaveLength(writesBefore)
+        deferred.resolve(models)
+      }
+      await send
+    }
+    expect(writes).toMatchObject(
+      ['first', 'retry'].map((id) => ({
+        clientUserMessageId: id,
+        model: 'test-model',
+        effort: expected,
+        collaborationMode: { settings: { model: 'test-model', reasoning_effort: expected } }
+      }))
+    )
+  }
+)

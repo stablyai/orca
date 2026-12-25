@@ -29,7 +29,7 @@ import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bo
 import { useNewBotAgentMenu } from '../settings-view/use-bot-agent-choices'
 import { useBotOfferHostChoice } from '../requests/use-bot-offer-host-choice'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
+import { useBotAgentSetup, useNewBotEffort } from '../settings-view/use-bot-agent-setup'
 import { botAgentChoices } from '../../../../../shared/bots/settings/bot-agent-choices'
 import { proposalCreateParams } from '../../../../../shared/bots/create/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -114,6 +114,7 @@ export function NewBotDialogBody({
       ? botAgentChoices(menu.model, undefined, true)
       : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
+  const { setup, effortPending } = useNewBotEffort(agentSetup.setup, menu.model, open)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -194,7 +195,7 @@ export function NewBotDialogBody({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
-    if (createInFlight.current || hostChoice.busy) {
+    if (createInFlight.current || hostChoice.busy || effortPending) {
       return
     }
     if (!trimmedName || purposeTooLong || blocked || !menu.choices.length || intake.reading) {
@@ -206,42 +207,38 @@ export function NewBotDialogBody({
     setCreating(true)
     const follow = followedByPicture(face, { hostId, name: trimmedName })
     const made = fromShare ? null : editedProposal(proposal, draft, trimmedName, t)
+    const { projectId } = projectField
+    const { intent } = agentSetup
     let bot: Bot | null
     try {
-      if (fromShare) {
-        const { setup, intent } = agentSetup
-        bot = await follow(
-          createNewBotFromShare(
-            fromShare,
-            hostId,
-            { name: trimmedName, setup, intent, projectId: projectField.projectId },
-            picture
-          )
-        )
-      } else {
-        bot = await follow(
-          create(hostId, {
-            ...(made
-              ? proposalCreateParams(
-                  offer.here ? made : { ...made, worktrees: undefined },
-                  agentSetup.setup.agent,
-                  {
-                    templatePackages,
-                    skills: [...kept],
-                    templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined
-                  }
-                )
-              : { name: trimmedName }),
-            ...agentSetup.setup,
-            launch: agentSetup.setup.launch,
-            avatar: picture.avatar,
-            avatarColor: picture.avatarColor,
-            avatarOutfit: picture.avatarOutfit,
-            ...(projectField.projectId ? { projectId: projectField.projectId } : {}),
-            ...(takingOver ? { takingOver } : {})
-          }).then((created) => created && picture.saveUpload(created))
-        )
-      }
+      bot = await follow(
+        fromShare
+          ? createNewBotFromShare(
+              fromShare,
+              hostId,
+              { name: trimmedName, setup, intent, projectId },
+              picture
+            )
+          : create(hostId, {
+              ...(made
+                ? proposalCreateParams(
+                    offer.here ? made : { ...made, worktrees: undefined },
+                    setup.agent,
+                    {
+                      templatePackages,
+                      skills: [...kept],
+                      templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined
+                    }
+                  )
+                : { name: trimmedName }),
+              ...setup,
+              avatar: picture.avatar,
+              avatarColor: picture.avatarColor,
+              avatarOutfit: picture.avatarOutfit,
+              ...(projectId ? { projectId } : {}),
+              ...(takingOver ? { takingOver } : {})
+            }).then((created) => created && picture.saveUpload(created))
+      )
     } catch (error) {
       createInFlight.current = false
       setCreating(false)
@@ -334,7 +331,8 @@ export function NewBotDialogBody({
           </div>
           <BotRunsOnPicker
             hostChoice={hostChoice}
-            setup={agentSetup.setup}
+            setup={setup}
+            effortPending={effortPending}
             model={menu.model}
             choices={menu.choices}
             onSetupChange={agentSetup.setSetup}
@@ -384,7 +382,7 @@ export function NewBotDialogBody({
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
           creating={creating}
-          hostBusy={hostChoice.busy}
+          hostBusy={hostChoice.busy || effortPending}
         />
       </form>
     </>

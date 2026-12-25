@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
+import { reconcileCodexBotLaunch } from '#shared/bots/chats/bot-launch'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotAgentChatDefault, BotAgentSetup } from '../chats/BotAgentLaunchPicker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -144,5 +146,26 @@ export function useBotAgentSetup(
       setIntent(keptPermission)
       setPicked(null)
     }
+  }
+}
+
+export function useNewBotEffort(setup: BotAgentSetup, model: BotAgentMenu['model'], open: boolean) {
+  const launch =
+    setup.agent === 'codex' && setup.launch?.model && setup.launch.options?.effort
+      ? setup.launch
+      : undefined
+  const inventory = useAgentLaunchPickerInventory(
+    undefined,
+    model,
+    open && Boolean(launch),
+    'codex'
+  )
+  const entry = inventory.find((row) => row.agent === 'codex')
+  return {
+    setup: {
+      ...setup,
+      launch: launch && entry ? reconcileCodexBotLaunch(launch, entry.catalog) : setup.launch
+    },
+    effortPending: Boolean(launch && (!entry?.catalogRead || entry.catalogRead === 'pending'))
   }
 }

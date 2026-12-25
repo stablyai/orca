@@ -1,7 +1,7 @@
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -20,6 +20,47 @@ import {
   compileCodexMessageOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
+
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
+
+export async function readCodexKickoffModels(host: CodexTurnHost, input: CodexTurnInput) {
+  const deadline = Date.now() + 3_000
+  const listing = listCodexModelPages((params) => {
+    input.signal?.throwIfAborted()
+    const timeoutMs = deadline - Date.now()
+    if (timeoutMs <= 0) {
+      throw new Error('Codex model listing deadline exceeded')
+    }
+    return host.connection.request('model/list', params, { timeoutMs })
+  })
+  return (
+    (await waitForPromiseWithSignal(listing, input.signal).catch(() => undefined))?.models ?? []
+  )
+}
+
+export function codexKickoffEffort(
+  models: readonly AgentSessionModelOption[] | undefined,
+  model: string | undefined,
+  effort: string | undefined
+): string | undefined {
+  if (!models || effort === undefined) {
+    return effort
+  }
+  const row = models.find((entry) => (model === undefined ? entry.isDefault : entry.id === model))
+  const offered = row?.effortsKnown === false ? [] : row?.efforts
+  if (offered?.some((choice) => choice.value === effort)) {
+    return effort
+  }
+  return offered?.find((choice) => choice.value === row?.defaultEffort)?.value
+}
+
+export function withCodexEffort<T extends string | undefined>(
+  { effort: _saved, ...options }: Readonly<Record<string, T>>,
+  effort: string | undefined
+): Record<string, T | string> {
+  return effort === undefined ? options : { ...options, effort }
+}
 
 /** Captured fields are overrides; omitted fields inherit the native thread's state. */
 export async function resolvedCodexMessageOptions(
