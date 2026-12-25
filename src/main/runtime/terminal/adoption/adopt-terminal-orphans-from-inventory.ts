@@ -6,6 +6,7 @@ import { inSearchScope, terminalSearchScopes } from '../wait/active-worktree-con
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
+import { automationCoordinatorPaneKey } from '../../../../shared/orchestration/automation-coordinator'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type {
   RuntimeLeafRecord,
@@ -262,6 +263,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   // Dispatch uses remint-stable pane keys; unresolved handles return null so best-effort dispatch can proceed.
   getTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null {
     return (
+      automationCoordinatorPaneKey(handle) ??
       resolveStructuredWorkerAuthority(
         handle,
         this.getOrchestrationDbIfAvailable?.() ?? null,
@@ -274,13 +276,13 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
   }
 
   getLiveTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null {
-    const structured = resolveStructuredWorkerAuthority(
-      handle,
-      this.getOrchestrationDbIfAvailable?.() ?? null
-    )
-    if (structured) {
-      // Runtime-owned structured workers accept direct mail even at rest; sending starts their agent.
-      return structured.identity.paneKey
+    // A headless coordinator's Run inbox is always readable; runtime-owned structured workers accept mail at rest.
+    const direct =
+      automationCoordinatorPaneKey(handle) ??
+      resolveStructuredWorkerAuthority(handle, this.getOrchestrationDbIfAvailable?.() ?? null)
+        ?.identity.paneKey
+    if (direct) {
+      return direct
     }
     // An Agent-slept terminal keeps its pane mailbox: delivery wakes it in place.
     const slept = this.sleptAgents.paneForHandle(handle)

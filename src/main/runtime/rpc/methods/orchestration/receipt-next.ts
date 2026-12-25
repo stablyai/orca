@@ -7,7 +7,7 @@ import { orchestrationReader } from '../../../orchestration/db/reader-worker/orc
 import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
-const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
+export const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
 const CODE_WORK_TIP =
   'Tell your owner once: another agent does this in the background, and they can ask you to make code changes yourself.'
 const FINISH_MAILBOX = 'Finish the rest of your mail.'
@@ -100,9 +100,17 @@ export async function withCodeWorkTipNext(
   return { ...ready.data, next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP }
 }
 
+/** A headless automation coordinator has no pane for Orca to wake, so it waits on its Run inbox. */
+/** Names the Run, since an implicit check reads the address's newest bound Run. */
+export function automationAwaitReports(address: string, runId?: string): string {
+  const run = runId ? ` --run ${runId}` : ''
+  return `Orca cannot wake ${address}; wait for worker reports with \`orchestration check --terminal ${address}${run} --wait\`.`
+}
+
 export async function withRunCheckNext(
   runtime: OrcaRuntimeService,
-  result: unknown
+  result: unknown,
+  automationCaller?: string
 ): Promise<unknown> {
   // A batch is capped, so a take that leaves unread mail behind is the one case that needs another check.
   const taken = TakenRunCheck.safeParse(result)
@@ -111,7 +119,12 @@ export async function withRunCheckNext(
   }
   const empty = EmptyRunCheck.safeParse(result)
   return empty.success && (await awaitsWorkerReports(runtime, empty.data.runId))
-    ? { ...empty.data, next: AWAIT_WORKER_REPORTS }
+    ? {
+        ...empty.data,
+        next: automationCaller
+          ? automationAwaitReports(automationCaller, empty.data.runId)
+          : AWAIT_WORKER_REPORTS
+      }
     : result
 }
 
