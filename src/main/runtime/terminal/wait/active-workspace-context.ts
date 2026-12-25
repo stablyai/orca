@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import {
@@ -24,6 +25,11 @@ export class ActiveWorkspaceContextResolver {
   /** Paired servers' workspace rows the desktop holds; set while relay hosts are attached. */
   setPairedSource(source: PairedWorkspaceContextSource | null): void {
     this.pairedContexts = source
+  }
+
+  /** 按配对主机和实例解析工作树，缺少当前配对记录时拒绝推断。 */
+  async pairedWorktreeIdResolved(hostId: ExecutionHostId, instanceId: string) {
+    return (await this.pairedContexts?.pairedWorktreeIdResolved?.(hostId, instanceId)) ?? null
   }
 
   /** The workspace the stored session focuses; null on the start screen, never another tab's. */

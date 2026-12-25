@@ -30,6 +30,7 @@ import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
+import { gitRepoRootFor } from '../../../runtime/integrations/git/runtime-git-repo-path'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -243,6 +244,8 @@ export function registerFilesystemGitStatusHandlers(
       _event,
       args: {
         worktreePath: string
+        /** A repository inside the worktree, as a root-relative path; absent reads the worktree. */
+        repoPath?: string
         filePath: string
         staged: boolean
         compareAgainstHead?: boolean
@@ -259,8 +262,9 @@ export function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions, repo) =>
-          readFolderAwareDiff(
+        async (workspacePath, gitOptions, repo) => {
+          const worktreePath = await gitRepoRootFor(workspacePath, args.repoPath, gitOptions)
+          return readFolderAwareDiff(
             store,
             repo,
             {
@@ -282,7 +286,8 @@ export function registerFilesystemGitStatusHandlers(
                 ),
                 ...(paths.oldPath ? { oldPath: paths.oldPath } : {})
               })
-          ),
+          )
+        },
         args.taskFolderWorktreeId
       )
     }

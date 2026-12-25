@@ -311,7 +311,8 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       const stored = await this.fetch(hosts, entry)
       // A failed fetch with another queued leaves its joiners waiting on that one.
       if (stored || !entry.refreshAgain) {
-        publishRefresh(entry, stored)
+        // A paired Git call may only answer from rows this fetch confirmed under the current pairing.
+        publishRefresh(entry, stored, stored && entry.confirmed ? await hosts.list() : undefined)
       }
     } while (entry.refreshAgain && this.servers.get(entry.environmentId) === entry)
   }
