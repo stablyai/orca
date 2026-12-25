@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { useNativeChatPinnedPromptSend } from './use-native-chat-pinned-prompt-send'
 
-function chat(overrides: Partial<NativeChatStructuredComposerTransport> = {}) {
+function chat(
+  overrides: Partial<NativeChatStructuredComposerTransport> = {},
+  agent: AgentType = 'claude'
+) {
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
     optionsSurface: {
@@ -22,7 +26,7 @@ function chat(overrides: Partial<NativeChatStructuredComposerTransport> = {}) {
     runtime: 'local',
     ...overrides
   }
-  const { result } = renderHook(() => useNativeChatPinnedPromptSend('claude', transport))
+  const { result } = renderHook(() => useNativeChatPinnedPromptSend(agent, transport))
   return { transport, press: result.current }
 }
 
@@ -97,4 +101,48 @@ describe('useNativeChatPinnedPromptSend', () => {
     await press('/board-log')
     expect(transport.send).not.toHaveBeenCalled()
   })
+
+  it.each(['/default Review this', '/default'])(
+    'gives a picked agent the whole prompt, not this chat its command: %s',
+    async (prompt) => {
+      const targetSelection = { agent: 'claude' }
+      const { transport, press } = chat(
+        {
+          // Codex reads /default as its own mode command. To Claude it is a skill's name.
+          dispatchCommand: vi.fn(async (text) => ({
+            handled: text === '/default',
+            accepted: true,
+            error: null
+          })),
+          optionSnapshot: [
+            {
+              id: 'interactionMode',
+              label: 'Mode',
+              category: 'mode',
+              kind: { type: 'select', currentValue: 'plan', choices: [] },
+              valueSource: 'default',
+              transport: 'agent-session',
+              settable: true
+            }
+          ],
+          harnessSwitch: {
+            activeAgent: 'codex',
+            pendingSwitch: { agent: 'claude' },
+            selectedAgent: 'claude',
+            switching: false,
+            switchTo: async () => true,
+            targetSelection
+          }
+        },
+        'codex'
+      )
+      await press(prompt)
+      expect(transport.dispatchCommand).not.toHaveBeenCalled()
+      expect(transport.send).toHaveBeenCalledExactlyOnceWith(
+        prompt,
+        [],
+        expect.objectContaining({ targetSelection })
+      )
+    }
+  )
 })

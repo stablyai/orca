@@ -9,6 +9,12 @@ import {
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { completeNativeChatStructuredUserAction } from '../submit/native-chat-structured-user-action'
 
+const notACommand: NativeChatStructuredComposerTransport['dispatchCommand'] = async () => ({
+  handled: false,
+  accepted: false,
+  error: null
+})
+
 /** Sends a pinned prompt as if it were typed alone: commands and skills run, a busy agent queues it,
  *  and whatever is in the message box stays there. Never rejects: the chat says what went wrong. */
 async function sendPinnedPrompt(
@@ -16,20 +22,19 @@ async function sendPinnedPrompt(
   transport: NativeChatStructuredComposerTransport,
   prompt: string
 ): Promise<void> {
-  const { hostCommand, interactionPrefix } = classifyNativeChatStructuredSubmission(
-    agent,
-    prompt,
-    false,
-    transport
-  )
-  const reveal = transport.captureAdmittedReveal?.() ?? transport.onSubmitted
   const targetSelection = transport.harnessSwitch?.targetSelection
+  // The prompt was saved for the picked agent, so this chat must not read its own commands in it.
+  const forPickedAgent = targetSelection !== undefined && targetSelection.agent !== agent
+  const { hostCommand, interactionPrefix } = forPickedAgent
+    ? { hostCommand: false, interactionPrefix: null }
+    : classifyNativeChatStructuredSubmission(agent, prompt, false, transport)
+  const reveal = transport.captureAdmittedReveal?.() ?? transport.onSubmitted
   const followUp = transport.sendFollowUp
   let returned = false
   try {
     const { accepted, error, refusedWhile, revealsTranscript } =
       await dispatchNativeChatStructuredComposerText(
-        transport,
+        forPickedAgent ? { ...transport, dispatchCommand: notACommand } : transport,
         interactionPrefix?.prompt ?? prompt,
         [],
         [],
