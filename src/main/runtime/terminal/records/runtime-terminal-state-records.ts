@@ -1,3 +1,4 @@
+import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
@@ -250,6 +251,7 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  placeholderImages: KittyPlaceholderImages
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror

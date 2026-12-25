@@ -27,7 +27,7 @@ function glibcFloorProfile(label, glibc, glibcxx, cxxabi) {
 /** The packaged desktop app's floor; the default for every check here. */
 const DESKTOP_GLIBC_FLOOR = Object.freeze({ label: FLOOR_LABEL, families: VERSION_FLOORS })
 
-// Server slots target pinned Node’s glibc 2.28 hosts, including RHEL8/Debian10 GCC8; desktop’s 2.31 floor would leave older hosts without terminals (D6).
+// Server slots target pinned Node’s glibc 2.28 hosts, including RHEL8/Debian10 GCC8; desktop’s 2.31 floor would leave older hosts without terminals.
 const SERVER_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   'glibc 2.28 (RHEL 8 / Debian 10, libstdc++ GLIBCXX_3.4.25)',
   [2, 28],
@@ -35,7 +35,7 @@ const SERVER_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   [1, 3, 11]
 )
 
-// The linux-x64-glibc217 compat slot beside the unofficial glibc-217 Node (design D6 rung B).
+// The linux-x64-glibc217 compat slot beside the unofficial glibc-217 Node.
 const COMPAT_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   'glibc 2.17 (CentOS 7, libstdc++ GLIBCXX_3.4.19)',
   [2, 17],

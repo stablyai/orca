@@ -32,6 +32,7 @@ export function installSavedResumeStartupCancellation(session: ConnectPanePtySes
       session.startupInjectTimer = null
     }
     if (session.deferredSpawn?.startupOverride?.resumeSource === source) {
+      session.deferredSpawn.request?.release()
       session.deferredSpawn = null
     }
     const ownsPaneStartup = session.paneStartup?.resumeSource === source
