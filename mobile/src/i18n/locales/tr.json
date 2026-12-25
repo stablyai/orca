@@ -981,11 +981,6 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "title": "Kullanım sınırı",
-      "titleSession": "Oturum sınırı",
-      "titleWeekly": "Haftalık sınır",
-      "titleWeeklyModel": "Haftalık model sınırı",
-      "titleCredits": "Ek kullanım sınırı",
       "metaReset": "Sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3717,8 +3712,7 @@
       "stateClosed": "Kapalı",
       "stateDraft": "Taslak",
       "stateMerged": "Merge edildi",
-      "stateOpen": "Açık",
-      "unavailable": "Kontroller kullanılamıyor"
+      "stateOpen": "Açık"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} branch'i açık bir PR'a bağlı değil.",
@@ -4018,17 +4012,6 @@
     "backgroundTask": {
       "agent": "Arka plan ajanı",
       "command": "Arka plan komutu",
-      "countAgents_one": "{{count}} ajan",
-      "countAgents_other": "{{count}} ajan",
-      "countMonitors_one": "{{count}} izleyici",
-      "countMonitors_other": "{{count}} izleyici",
-      "countShellCommandOne": "1 kabuk komutu",
-      "countShell_one": "{{count}} kabuk",
-      "countShell_other": "{{count}} kabuk",
-      "countTasks_one": "{{count}} görev",
-      "countTasks_other": "{{count}} görev",
-      "countWorkflows_one": "{{count}} iş akışı",
-      "countWorkflows_other": "{{count}} iş akışı",
       "detailsUnavailable": "Bu oturum için görev ayrıntıları kullanılamıyor.",
       "outputFile": "Çıktı: {{value0}}",
       "groupAgents": "Ajanlar",
@@ -4036,35 +4019,17 @@
       "groupShell": "Kabuk",
       "groupTasks": "Görevler",
       "groupWorkflows": "İş akışları",
-      "headerTotalCount_one": "{{count}} arka plan görevi",
-      "headerTotalCount_other": "{{count}} arka plan görevi",
       "monitor": "Arka plan izleyicisi",
-      "monitoring": "Arka plan görevleri izleniyor",
       "reasonBlocked": "başarısız",
       "reasonWaiting": "onay gerekiyor",
       "stateBlocked": "engellendi",
-      "stateBlockedCount_one": "{{value0}} engellendi",
-      "stateBlockedCount_other": "{{value0}} engellendi",
       "stateDone": "tamamlandı",
-      "stateDoneCount_one": "{{value0}} tamamlandı",
-      "stateDoneCount_other": "{{value0}} tamamlandı",
       "stateIdle": "durduruldu",
-      "stateIdleCount_one": "{{value0}} durduruldu",
-      "stateIdleCount_other": "{{value0}} durduruldu",
       "stateMonitoring": "izliyor",
-      "stateMonitoringCount_one": "{{value0}} izliyor",
-      "stateMonitoringCount_other": "{{value0}} izliyor",
       "stateUnverifiable": "durum bilgisi alınamıyor",
-      "stateUnverifiableCount_one": "Durum bilgisi alınamıyor: {{value0}}",
-      "stateUnverifiableCount_other": "Durum bilgisi alınamıyor: {{value0}}",
       "stateWaiting": "bekliyor",
-      "stateWaitingCount_one": "{{value0}} bekliyor",
-      "stateWaitingCount_other": "{{value0}} bekliyor",
       "stateWorking": "çalışıyor",
-      "stateWorkingCount_one": "{{value0}} çalışıyor",
-      "stateWorkingCount_other": "{{value0}} çalışıyor",
       "stop": "Durdur",
-      "stopAll": "Arka plan görevlerini durdur",
       "stopTask": "Durdur: {{value0}}",
       "task": "Arka plan görevi",
       "workflow": "Arka plan iş akışı"
@@ -4334,7 +4299,7 @@
       "goal": "Hedef belirle"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Terminalde devam et"
+      "continueInTerminal": "Terminalde bir kopya aç"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "En sona kaydır"
@@ -4947,7 +4912,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Başka bir sohbet veya terminal açılıyor. Bekleyin, sonra tekrar deneyin.",
-      "continueInChat": "Sohbette devam et",
+      "continueInChat": "Yeni sohbette sürdür",
       "failed": "Sohbette devam edilemedi. {{detail}}",
       "failedAfterClose": "Sohbette devam edilemedi. {{detail}} Konuşma Ajan Geçmişi'nde.",
       "otherJob": "Bu terminalde {{process}} çalışıyor. Kapatın, ardından sohbette devam edin.",
@@ -4957,11 +4922,6 @@
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
       "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin.",
       "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Sohbet metni",
-      "size": "Boyut",
-      "moreChat": "Daha fazla metin ayarı"
     },
     "terminalToolbar": {
       "directionPad": "Yön tuşları",
@@ -5356,7 +5316,8 @@
     },
     "commitRunners": {
       "actionFailed": "Kaynak kontrolü işlemi gerçekleştirilemedi",
-      "commitFailed": "Commit'lenemedi"
+      "commitFailed": "Commit'lenemedi",
+      "unconfirmed": "Doğrulanamadı. Tekrar commit yapmadan önce commit'leri kontrol edin."
     },
     "conflictAbort": {
       "abortMerge": "Merge'i iptal et",
@@ -5520,6 +5481,7 @@
       "discardButton": "At",
       "discardConfirmMessage": "“{{path}}” dosyasındaki değişiklikler atılsın mı? Bu işlem geri alınamaz.",
       "discardTitle": "Değişikliği At",
+      "loadBranchesFailed": "Branch’ler yüklenemedi",
       "openPrMessage": "Tarayıcınızda açılsın mı?",
       "openPrWithWarning": "Tarayıcınızda açılsın mı?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Oluşturuldu",
@@ -6439,6 +6401,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira’ya bağlanılamadı",
       "connectLinearFailed": "Linear’a bağlanılamadı",
+      "createIssueUnconfirmed": "Doğrulanamadı. Tekrar oluşturmadan önce sorunları kontrol edin.",
       "createLinearIssueFailed": "Linear sorunu oluşturulamadı",
       "createProviderIssueFailed": "{{provider}} sorunu oluşturulamadı",
       "createTaskFailed": "Görev oluşturulamadı",
@@ -7577,7 +7540,8 @@
         "ask": "Yöneticinize sorun",
         "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
+        "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       }
     },
     "cloudSignIn": {

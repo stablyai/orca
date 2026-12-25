@@ -1,7 +1,7 @@
 // The record this host wrote beside a bot request when it admitted it.
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
-import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
+import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
+import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'

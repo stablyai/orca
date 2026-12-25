@@ -88,14 +88,18 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   /** Starts and live pane moves must agree on whether a terminal is still running. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
     if (command.type === 'sleep') {
-      return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) =>
-        this.markPtyStopRequested(id)
-      )
+      return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) => {
+        // An exit already spent its mark; a new one would make startPane drop the session it restores.
+        if (this.ptysById.get(id)?.connected) {
+          this.markPtyStopRequested(id)
+        }
+      })
     }
     const movesPane = command.type === 'movePaneToTab'
     if (command.type === 'renameTabs' || (!movesPane && !startsPanes(command))) {
       return undefined
     }
+    const { workspace: worktreeId } = command
     return {
       live: {
         // Why unverifiable counts as live: lost contact is never evidence the terminal ended; stop-requested PTYs are already ending (#73893).
@@ -104,12 +108,11 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           !this.paneStartStatuses.peek(paneKey) &&
           (this.ptysById.get(ptyId)?.connected === true ||
             this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable'),
+        holdsPaneStart: (workspace, tabId) => this.isRemovingTabWorkspace(workspace, tabId),
+        hasLiveStart: (key) => this.paneStarter().hasLiveOrPendingStart(worktreeId, key),
         isStartConsumed: (paneKey: string, ptyId: string | undefined) => {
           const pane = parsePaneKey(paneKey)
-          return (
-            pane !== null &&
-            this.paneStarter().isSpent({ worktreeId: command.workspace, ...pane }, ptyId)
-          )
+          return pane !== null && this.paneStarter().isSpent({ worktreeId, ...pane }, ptyId)
         },
         // Why local only: a remote or SSH terminal may hold output this host never saw.
         retiresBinding: (paneKey: string, ptyId: string) => {
@@ -204,7 +207,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     }
   })
 
-  // Not async: with the switch off this adds no await to every create.
+  // Not async, so a plain create gains no extra await.
   override createTerminal(
     worktreeSelector?: string,
     opts: TerminalCreateOptions = {},
@@ -224,7 +227,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     return super.createTerminal(worktreeSelector, opts, ...evidence)
   }
 
-  /** Start the window's saved first pane under its ids; host_not_owned preserves window starts when the switch is off or main does not own the tab. */
+  /** Start the window's saved first pane under its ids; host_not_owned leaves the start to the window when main does not own the tab. */
   startWindowTabTerminal(
     // The launch lifecycle runs as main's agent launches do, against the whole service.
     this: OrcaRuntimeService,
@@ -282,7 +285,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     )
   }
 
-  /** Layout-owner build: what a view's attach finds once any start of the pane settled. */
+  /** What a view's attach finds once any start of the pane settled. */
   async settledPaneForAttach(pane: { worktreeId: string; tabId: string; leafId: string }): Promise<{
     ptyId: string | null | undefined
     consumed: boolean
@@ -300,7 +303,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     }
   }
 
-  /** Layout-owner build: whether an attached view's terminal still runs (it may exit while registering). */
+  /** Whether an attached view's terminal still runs (it may exit while registering). */
   isAttachedTerminalLive(ptyId: string): boolean {
     return this.ptysById.get(ptyId)?.connected === true
   }

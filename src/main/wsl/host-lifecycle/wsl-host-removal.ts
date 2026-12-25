@@ -1,4 +1,4 @@
-/** Removing a WSL host (E11): a proven stop drops it, else it stays pending; a repeat Remove of an unreachable server drops it anyway (#49180). */
+/** Removing a WSL host: a proven stop drops it, else it stays pending; a repeat Remove of an unreachable server drops it anyway (#49180). */
 import { errorMessage } from '../../../shared/errors/error-message'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
@@ -92,7 +92,7 @@ function mayForgetOnRetry(serverStop: Extract<WslHostServerStop, { stopped: fals
   return serverStop.verdict !== 'live' && serverStop.reasonCode !== 'removalUnrecorded'
 }
 
-/** R39: undo of a move onto this host must not read a server kept for another Orca as stopped. */
+/** Undo of a move onto this host must not read a server kept for another Orca as stopped. */
 function noteServerKeptForPeers(
   userDataPath: string,
   environmentId: string,

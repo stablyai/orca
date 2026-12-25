@@ -20,6 +20,8 @@ import type { PreloadApi } from '../../api-types'
 
 export const browserGuestRegistrationAndDownloadsApi = {
   ...browserGuestDiscardApi,
+  onClientPageGuestDestroyed: (callback: (webContentsId: number) => void): (() => void) =>
+    subscribeToIpc('browser:clientPageGuestDestroyed', (_event, id: number) => callback(id)),
   onClientPageRendererRequest: browserClientPageRendererRequests.subscribe,
   readClientHostId: (): string | null => readBrowserClientHostIdArgument(process.argv),
   getGuestMetadata: (args: {

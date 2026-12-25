@@ -114,16 +114,6 @@ export function decodeJournalOutcome(row: SqliteRow): JournalOutcome {
   return admitJournalOutcome(row).value
 }
 
-/** A projection pointer uses the same admission as the restore fold, including future formats. */
-export function decodeJournalOutcomeItem(row: SqliteRow): AgentJournalRenderItem {
-  const { value, admitted } = admitJournalOutcome(row)
-  if (value.field !== 'items' || value.deleted) {
-    throw new JournalOutcomeDecodeError('invalid journal item pointer')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: items admission checked the stored item schema and its key without transforming it.
-  return admitted.kept as AgentJournalRenderItem
-}
-
 function admitJournalOutcome(row: SqliteRow): { value: JournalOutcome; admitted: AdmittedOutcome } {
   return decodingOutcome(() => {
     if (

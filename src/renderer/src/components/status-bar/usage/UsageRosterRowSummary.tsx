@@ -19,6 +19,7 @@ import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-l
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
+import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
 function ScopedUsageFlag({
@@ -109,11 +110,13 @@ export function UsageRosterRowSummary({
   // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
   const blocker = getBlockedUsageWindows(p).get(headline.window)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
+  // Why the period: "now" beside an assumed 0% would read as a reset still to come.
+  const period = headline.window.windowMinutes
   const resetLabel =
     resetsAt === null
       ? null
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-        t('auto.components.status.bar.InlineUsageBars.now', 'now'))
+        (period > 0 ? formatWindowLabel(period) : null))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
       {scoped ? (
