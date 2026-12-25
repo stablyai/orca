@@ -18,7 +18,7 @@ import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { getStartupTerminalIngressIntent } from '../host-env/terminal-startup-color-query-replies'
 import { promoteAgentTeamsShimPath } from '../host-env/path'
-import { resolveConfiguredTerminalShellArgs } from '../host-env/configured-terminal-shell-args'
+import { applyConfiguredLocalTerminalShell } from '../host-env/configured-terminal-shell-args'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
@@ -235,15 +235,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       env
     })
     await keepClaudePluginUpdates(input, spawnOptions, projectEnv)
-    // Daemon spawns must honor saved Windows shell preference too.
-    if (effectiveShellOverride !== undefined) {
-      spawnOptions.shellOverride = effectiveShellOverride
-    }
-    spawnOptions.terminalShellArgs = resolveConfiguredTerminalShellArgs({
-      connectionId,
+    applyConfiguredLocalTerminalShell(spawnOptions, {
       requestedShellOverride: args.shellOverride,
+      hostShellOverride: effectiveShellOverride,
       launchCommand,
-      settings: input.getSettings?.()
+      isInteractive: !input.preAdoptedStablePane && !args.command && !launchAgent,
+      usesWsl: Boolean(input.expectedWslDistro) || input.codexRuntime === 'wsl',
+      settings
     })
     if (process.platform === 'win32') {
       // Preserve the PowerShell implementation choice across both provider paths.
