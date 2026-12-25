@@ -63,3 +63,49 @@ export function filesDrawnWithoutText(
     })
   )
 }
+
+type BroughtTexts = Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
+
+/**
+ * Main can still store a text this window discarded while disconnected as the one of its file. A
+ * further text of that file, which this window never had, then takes its place.
+ */
+export function withUnknownTextsFirst<T extends BroughtTexts>(
+  { openFiles }: Pick<AppState, 'openFiles'>,
+  brought: T
+): T {
+  let next = brought
+  for (const { id, isDirty, runtimeEnvironmentId, worktreeId, filePath } of openFiles) {
+    const environmentId = runtimeEnvironmentId ?? ''
+    const text = brought.editorDrafts[id]
+    if (isDirty || text === undefined || !closedConnections.has(environmentId)) {
+      continue
+    }
+    const isEnded = (stored: string | undefined): boolean =>
+      stored === undefined ||
+      hadText(environmentId, pureClientDraftTabKey(worktreeId, filePath), stored)
+    const waiting = next.strandedEditorDrafts[worktreeId] ?? []
+    const unknown = waiting.find(
+      (draft) => draft.filePath === filePath && !isEnded(draft.dirtyDraftContent)
+    )
+    if (!isEnded(text) || unknown?.dirtyDraftContent === undefined) {
+      continue
+    }
+    const { dirtyDraftContent, lastKnownDiskSignature } = unknown
+    next = {
+      ...next,
+      editorDrafts: { ...next.editorDrafts, [id]: dirtyDraftContent },
+      openFiles: next.openFiles.map((file) =>
+        file.id === id ? { ...file, lastKnownDiskSignature } : file
+      ),
+      strandedEditorDrafts: {
+        ...next.strandedEditorDrafts,
+        [worktreeId]: waiting.filter(
+          (draft) =>
+            draft !== unknown && (draft.filePath !== filePath || !isEnded(draft.dirtyDraftContent))
+        )
+      }
+    }
+  }
+  return next
+}

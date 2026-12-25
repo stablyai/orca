@@ -235,7 +235,10 @@ export class RemoteServerDesktopOverlayStore {
     if (entry) {
       this.moved.releaseStaged(environmentId, entry)
     }
-    return this.mergedCache.read(environmentId, entry, selection)
+    // Until the first settle the saved session has the window's own text of a file, which keeps its tab.
+    return entry && !entry.draftsInitialized
+      ? mergeOverlayEntry(entry, selection, this.readSaved(environmentId) ?? undefined)
+      : this.mergedCache.read(environmentId, entry, selection)
   }
 
   /** Before a window settled on the server: windows still save their edits to its `saved` session. */
