@@ -208,16 +208,23 @@ export function findLastVisitedLiveWorkspaceId(
   return null
 }
 
-export function findPrevLiveWorktreeHistoryIndex(
-  state: AppState,
-  snap?: OwnershipSnap
-): number | null {
-  for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
+// Why: skipping a removed entry between two visits of the same workspace must not land on the current one.
+function findLiveDistinctIndex(state: AppState, step: -1 | 1, snap?: OwnershipSnap): number | null {
+  const { worktreeNavHistory: history, worktreeNavHistoryIndex: at } = state
+  const key = history[at] === undefined ? null : getHistoryEntryKey(history[at])
+  for (let i = at + step; history[i] !== undefined; i += step) {
+    if (isLiveEntry(history[i], state, snap) && getHistoryEntryKey(history[i]) !== key) {
       return i
     }
   }
   return null
+}
+
+export function findPrevLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
+  return findLiveDistinctIndex(state, -1, snap)
 }
 
 export function findPrevLiveNonTaskStackHistoryIndex(
@@ -237,12 +244,7 @@ export function findNextLiveWorktreeHistoryIndex(
   state: AppState,
   snap?: OwnershipSnap
 ): number | null {
-  for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
-      return i
-    }
-  }
-  return null
+  return findLiveDistinctIndex(state, 1, snap)
 }
 
 /** Index to park on after closing `view`'s page: the nearest live prior entry, or the current index when there is none. */
