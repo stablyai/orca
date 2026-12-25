@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
 import {
-  liveRailOnlyEndedWorkflows,
+  liveRailOnlyFinished,
   liveRailPills,
   type LiveRailWork,
   type LiveRailWorkflow
@@ -16,15 +16,24 @@ function workflow(state: 'unknown' | 'failed', ended: boolean): LiveRailWorkflow
     startedAt: 1,
     waiting: false,
     task: null,
-    ended
+    ended,
+    done: 0,
+    failures: state === 'failed' ? 1 : 0
   }
 }
 
 it('calls work finished only once it ended, not when contact with it is lost', () => {
   const read = (workflows: LiveRailWorkflow[], plan: NativeChatTaskList | null = null) => {
-    const work: LiveRailWork = { tasks: [], workflows, unlisted: false, workers: [], plan }
+    const work: LiveRailWork = {
+      tasks: [],
+      finished: [],
+      workflows,
+      unlisted: false,
+      workers: [],
+      plan
+    }
     const pill = liveRailPills(work).find((each) => each.kind === 'workflows')!
-    return [pill.count, pill.failures, liveRailOnlyEndedWorkflows(work)]
+    return [pill.count, pill.failures, liveRailOnlyFinished(work)]
   }
   const lost = workflow('unknown', false)
   const failed = workflow('failed', true)
