@@ -216,7 +216,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const groupMove = useProjectHeaderGroupMove(canReorderProjectGroupHeaders, {
     renderRows,
     sidebarRepoHeaderIdsByBucket,
-    projectGroupOwnerHostIdByGroupId,
     onCommitRootProjectOrder: commitRootProjectOrder,
     onScrollIntent
   })
