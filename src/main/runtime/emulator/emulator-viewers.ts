@@ -130,6 +130,10 @@ export class EmulatorViewers {
     return { closedTabs }
   }
 
+  attachedWorktrees(): string[] {
+    return this.host.getEmulatorBridge()?.attachedWorktrees() ?? []
+  }
+
   /** Takes an id, not a selector: a deleted or archived workspace no longer resolves. */
   async releaseRemovedWorkspace(worktreeId: string): Promise<void> {
     this.byWorktree.delete(worktreeId)
