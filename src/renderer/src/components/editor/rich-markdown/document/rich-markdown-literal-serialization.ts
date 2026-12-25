@@ -24,6 +24,14 @@ function withoutOptionalEscapes(markdown: string): string {
   )
 }
 
+const OPTIONAL_UNESCAPES = [
+  withoutOptionalEscapes,
+  ...['~', '`', '*'].map(
+    (character) => (source: string) =>
+      source.replace(/\\([\\_~`*])/g, (escaped, value) => (value === character ? value : escaped))
+  )
+]
+
 export function preserveLiteralMarkdownSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
@@ -52,8 +60,10 @@ export function preserveLiteralMarkdownSource(
     if (candidate === markdown) {
       return markdown
     }
-    const escaped = reopen(markdown)
-    const literal = reopen(candidate)
+    // A table is written between newlines, and the last one would add an empty paragraph.
+    const [escaped, literal] = [markdown, candidate].map((source) =>
+      reopen(source.replace(/^\n|\n$/g, ''))
+    )
     return escaped &&
       literal &&
       contentWithoutUrlEscapes(escaped) === contentWithoutUrlEscapes(literal)
@@ -78,24 +88,14 @@ export function preserveLiteralMarkdownSource(
       return cached.result
     }
     let result = withLiteralUrls(markdown)
-    const optionalUnescapes = [
-      withoutOptionalEscapes,
-      ...['~', '`', '*'].map(
-        (character) => (source: string) =>
-          source.replace(/\\([\\_~`*])/g, (escaped, value) =>
-            value === character ? value : escaped
-          )
-      )
-    ]
     // Other blocks keep optional escapes; only inside a bare url an escape changes what is read.
-    for (const unescape of LITERAL_BLOCK_TYPES.has(node.type!) ? optionalUnescapes : []) {
-      const candidate = unescape(result)
-      if (candidate === result) {
-        continue
-      }
-      // Every mark, attribute and text position must survive reopening this block.
-      if (reopen(candidate)?.eq(block)) {
-        result = candidate
+    if (LITERAL_BLOCK_TYPES.has(node.type!)) {
+      for (const unescape of OPTIONAL_UNESCAPES) {
+        const candidate = unescape(result)
+        // Every mark, attribute and text position must survive reopening this block.
+        if (candidate !== result && reopen(candidate)?.eq(block)) {
+          result = candidate
+        }
       }
     }
     cache.set(block, { markdown, result })

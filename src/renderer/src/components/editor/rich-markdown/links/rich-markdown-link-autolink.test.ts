@@ -52,6 +52,7 @@ describe('rich markdown typed urls left unlinked', () => {
     ['http://my_app:80/a_b/_c_/d', 'http://my_app:80/a_b/\\_c\\_/d'],
     ['See "www.example.com/_a_/b", ok', 'See "www.example.com/\\_a\\_/b", ok'],
     ['Www.example.com/_a_/b, ok', 'Www.example.com/\\_a\\_/b, ok'],
+    ['https://example.com/[a][b]/_c_/d', 'https://example.com/\\[a\\]\\[b\\]/\\_c\\_/d'],
     ['https://example.com/a(_b_', 'https://example.com/a(\\_b\\_'],
     ['https://example.com/a_b。_c_', 'https://example.com/a_b。\\_c\\_'],
     ['https://example.com/a\\*b', 'https://example.com/a\\\\\\*b'],
@@ -63,21 +64,27 @@ describe('rich markdown typed urls left unlinked', () => {
     expect(typed(text)).toBe(saved)
   })
 
-  it('leaves backslashes in code beside a typed url', () => {
-    const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
-    const code = {
-      type: 'codeBlock',
-      content: [{ type: 'text', text: 'https://example.com/c\\_d, x' }]
-    }
-    const listItem = { type: 'listItem', content: [paragraph('https://example.com/a_b, x'), code] }
-    expect(
-      saved((editor) =>
-        editor.commands.setContent({
-          type: 'doc',
-          content: [{ type: 'bulletList', content: [listItem] }]
-        })
-      )
-    ).not.toContain('c_d')
+  it('reaches a url in a table, and leaves backslashes in code beside a typed url', () => {
+    const block = (type: string, text: string) => ({ type, content: [{ type: 'text', text }] })
+    const cell = (type: string, text: string) => ({ type, content: [block('paragraph', text)] })
+    const url = 'https://example.com/a_b, x'
+    const code = block('codeBlock', 'https://example.com/c\\_d, x')
+    const content = [
+      {
+        type: 'table',
+        content: [
+          { type: 'tableRow', content: [cell('tableHeader', 'url')] },
+          { type: 'tableRow', content: [cell('tableCell', url)] }
+        ]
+      },
+      {
+        type: 'bulletList',
+        content: [{ type: 'listItem', content: [block('paragraph', url), code] }]
+      }
+    ]
+    const markdown = saved((editor) => editor.commands.setContent({ type: 'doc', content }))
+    expect(markdown).toContain(`| ${url}`)
+    expect(markdown).toContain('https://example.com/c\\_d, x')
   })
 
   it('still escapes markdown characters around the url', () => {
