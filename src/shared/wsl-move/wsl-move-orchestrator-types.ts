@@ -169,8 +169,8 @@ export type WslMoveOrchestratorRecord = {
 export type WslMoveOrchestratorNotice =
   /**
    * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
-   * `skipped`: repos it left on this computer because their folder is already a project on the
-   * host or another moved project's (ids and reasons only, at most WSL_MOVE_NOTICE_SKIPPED_MAX);
+   * `skipped`: projects it left on this computer (ids and reasons only, at most
+   * WSL_MOVE_NOTICE_SKIPPED_MAX);
    * `skippedMore` counts any past that.
    */
   | {
@@ -183,18 +183,29 @@ export type WslMoveOrchestratorNotice =
   /** It stopped for good and needs the user. */
   | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
   /**
-   * It found nothing it could move: every project left is a repo whose folder is already a project
-   * on the host, or another's of this distro. Same shape as a moved notice's `skipped`.
+   * It found nothing it could move: every project left has a reason to stay. Same shape as a
+   * moved notice's `skipped`.
    */
   | { kind: 'left-behind'; skipped: WslMoveNoticeSkipped[]; skippedMore?: number }
 
 /** The most skipped repos a moved notice keeps; the rest are only counted. */
 export const WSL_MOVE_NOTICE_SKIPPED_MAX = 20
 
-/** A repo an automatic move left on this computer, and why (see wsl-move-host-path-conflicts). */
+/** Why a project stays that the user hears of once: a path conflict, or saved state that can't move. */
+export const WSL_MOVE_NOTICE_SKIPPED_REASONS = [
+  'host-path-conflict',
+  'move-path-duplicate',
+  'saved-state-blocked',
+  'shared-automation-blocked',
+  'saved-state-clash'
+] as const
+
+/** A project an automatic move left on this computer, and why. */
 export type WslMoveNoticeSkipped = {
   id: string
-  reason: 'host-path-conflict' | 'move-path-duplicate'
+  /** Absent for a repo, as older builds wrote it. */
+  kind?: 'folder'
+  reason: (typeof WSL_MOVE_NOTICE_SKIPPED_REASONS)[number]
 }
 
 /** One moved project a replaced distro's host could not re-take. */
