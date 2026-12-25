@@ -164,7 +164,7 @@ describe('orca repo rm', () => {
   it('refuses before calling repo.rm when invoked from a terminal or agent session in the target repo', async () => {
     const runRefusalCase = async (
       env: Record<string, string>,
-      responder: (method: string) => unknown,
+      responder: (method: string, params: unknown) => unknown,
       expectedCode: string
     ) => {
       clearCallerEnv()
@@ -260,11 +260,36 @@ describe('orca repo rm', () => {
 
     await runRefusalCase(
       { ORCA_TERMINAL_HANDLE: 'term-local-runtime-repo' },
+      (method, params) => {
+        if (method === 'terminal.show') {
+          return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
+        }
+        if (method === 'repo.show') {
+          if (RepoWithHost.parse(params).repoHostId === 'local') {
+            throw new RuntimeClientError('repo_not_found', 'repo_not_found')
+          }
+          return {
+            repo: {
+              id: 'repo-1',
+              path: '/srv/repo',
+              connectionId: null,
+              executionHostId: 'runtime:env-1'
+            }
+          }
+        }
+        throw new Error(`unexpected ${method}`)
+      },
+      'caller_terminal_in_target_repo'
+    )
+
+    await runRefusalCase(
+      { ORCA_TERMINAL_HANDLE: 'term-local-runtime-repo-legacy-show' },
       (method) => {
         if (method === 'terminal.show') {
           return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
         }
         if (method === 'repo.show') {
+          // Simulates an older runtime ignoring repoHostId and returning the runtime row again.
           return {
             repo: {
               id: 'repo-1',
@@ -281,11 +306,14 @@ describe('orca repo rm', () => {
 
     await runRefusalCase(
       { ORCA_AGENT_SESSION_ID: 'sess-local-runtime-repo' },
-      (method) => {
+      (method, params) => {
         if (method === 'orchestration.partyLocation') {
           return { location: { kind: 'chat', worktreeId: 'repo-1::/srv/repo' } }
         }
         if (method === 'repo.show') {
+          if (RepoWithHost.parse(params).repoHostId === 'local') {
+            throw new RuntimeClientError('repo_not_found', 'repo_not_found')
+          }
           return {
             repo: {
               id: 'repo-1',
@@ -302,11 +330,14 @@ describe('orca repo rm', () => {
 
     await runRefusalCase(
       { ORCA_TERMINAL_HANDLE: 'term-nested-ssh-self' },
-      (method) => {
+      (method, params) => {
         if (method === 'terminal.show') {
           return { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'ssh:box' } }
         }
         if (method === 'repo.show') {
+          if (RepoWithHost.parse(params).repoHostId === 'ssh:box') {
+            throw new RuntimeClientError('repo_not_found', 'repo_not_found')
+          }
           return {
             repo: {
               id: 'repo-1',
@@ -362,6 +393,141 @@ describe('orca repo rm', () => {
       repo: 'id:repo-1',
       repoHostId: 'ssh:box'
     })
+  })
+
+  it('allows removing a runtime row when a surviving sibling protects the caller fence', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const cases: {
+      env: Record<string, string>
+      selector: string
+      targetRepo: {
+        id: string
+        path: string
+        connectionId: string | null
+        executionHostId: string
+      }
+      siblingRepo: {
+        id: string
+        path: string
+        connectionId: string | null
+        executionHostId: string
+      }
+      callerLocation:
+        | {
+            method: 'terminal.show'
+            result: { terminal: { worktreeId: string; executionHostId: string } }
+          }
+        | {
+            method: 'orchestration.partyLocation'
+            result: { location: { kind: 'chat'; worktreeId: string } }
+          }
+      expectedSiblingHostId: string
+    }[] = [
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-local-protected' },
+        selector: 'name:remote-copy',
+        targetRepo: {
+          id: 'repo-1',
+          path: '/srv/repo',
+          connectionId: null,
+          executionHostId: 'runtime:env-1'
+        },
+        siblingRepo: {
+          id: 'repo-1',
+          path: '/srv/repo',
+          connectionId: null,
+          executionHostId: 'local'
+        },
+        callerLocation: {
+          method: 'terminal.show',
+          result: { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'local' } }
+        },
+        expectedSiblingHostId: 'local'
+      },
+      {
+        env: { ORCA_AGENT_SESSION_ID: 'sess-local-protected' },
+        selector: 'name:remote-copy',
+        targetRepo: {
+          id: 'repo-1',
+          path: '/srv/repo',
+          connectionId: null,
+          executionHostId: 'runtime:env-1'
+        },
+        siblingRepo: {
+          id: 'repo-1',
+          path: '/srv/repo',
+          connectionId: null,
+          executionHostId: 'local'
+        },
+        callerLocation: {
+          method: 'orchestration.partyLocation',
+          result: { location: { kind: 'chat', worktreeId: 'repo-1::/srv/repo' } }
+        },
+        expectedSiblingHostId: 'local'
+      },
+      {
+        env: { ORCA_TERMINAL_HANDLE: 'term-nested-ssh-protected' },
+        selector: 'name:remote-ssh-copy',
+        targetRepo: {
+          id: 'repo-1',
+          path: '/srv/repo',
+          connectionId: 'box',
+          executionHostId: 'runtime:env-1'
+        },
+        siblingRepo: {
+          id: 'repo-1',
+          path: '/srv/repo',
+          connectionId: 'box',
+          executionHostId: 'ssh:box'
+        },
+        callerLocation: {
+          method: 'terminal.show',
+          result: { terminal: { worktreeId: 'repo-1::/srv/repo', executionHostId: 'ssh:box' } }
+        },
+        expectedSiblingHostId: 'ssh:box'
+      }
+    ]
+
+    for (const testCase of cases) {
+      clearCallerEnv()
+      for (const [key, value] of Object.entries(testCase.env)) {
+        vi.stubEnv(key, value)
+      }
+      const { client, call } = createClient({
+        responder: (method, params) => {
+          if (method === testCase.callerLocation.method) {
+            return testCase.callerLocation.result
+          }
+          if (method === 'repo.show') {
+            const parsed = RepoWithHost.parse(params)
+            if (parsed.repoHostId === testCase.expectedSiblingHostId) {
+              expect(parsed.repo).toBe('id:repo-1')
+              return { repo: testCase.siblingRepo }
+            }
+            expect(parsed).toEqual({ repo: testCase.selector })
+            return { repo: testCase.targetRepo }
+          }
+          if (method === 'repo.rm') {
+            return { removed: true }
+          }
+          throw new Error(`unexpected ${method}`)
+        }
+      })
+
+      await dispatch(['repo', 'rm'], {
+        flags: new Map<string, string | boolean>([['repo', testCase.selector]]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+
+      const rmCall = call.mock.calls.find(([method]) => method === 'repo.rm')
+      expect(rmCall).toBeDefined()
+      expect(RepoWithHost.parse(rmCall?.[1])).toEqual({
+        repo: 'id:repo-1',
+        repoHostId: 'runtime:env-1'
+      })
+    }
   })
 
   it('allows repo.rm for callers outside the target repo, in standalone folders, on other hosts, or via remote CLI', async () => {
