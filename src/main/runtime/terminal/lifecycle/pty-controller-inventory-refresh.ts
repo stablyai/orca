@@ -50,7 +50,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
     return inventory ? new Set(inventory.livePtyIds) : null
   }
 
-  protected async refreshPtyWorktreeRecordsWithControllerInventory(
+  protected async readControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId: string | null = null,
     deadline?: number,
