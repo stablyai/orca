@@ -16,7 +16,7 @@ function taskReviewSnapshot(didHitLimit = false) {
     operationTarget: { worktreeId: 'wt', worktreePath: '/repo', target: { kind: 'local' } },
     memberProof: { token: 'reviewed', refresh: async () => 'new' },
     runIsCurrent: () => true,
-    setIsExecutingBulk: () => {},
+    bulkOperation: { begin: () => null, finish: () => {}, clearSelection: () => {} },
     token: {
       repoId: 'repo',
       worktreeId: 'wt',

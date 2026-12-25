@@ -22,7 +22,7 @@ describe('hasUncommittedChanges with shared links', () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'orca-review-dirty-links-'))
     worktree = join(root, 'worktree')
-    const target = join(root, 'target')
+    const target = join(root, 'docs-local')
     mkdirSync(worktree)
     mkdirSync(target)
     symlinkSync(target, join(worktree, 'docs-local'), 'junction')
@@ -46,7 +46,9 @@ describe('hasUncommittedChanges with shared links', () => {
   ])('$name', async ({ rows, dirty }) => {
     statusOutput.rows = rows
     await expect(
-      hasUncommittedChanges(worktree, LOCAL_EXECUTION_HOST_ID, { sharedLinkPaths: ['docs-local'] })
+      hasUncommittedChanges(worktree, LOCAL_EXECUTION_HOST_ID, {
+        sharedLinks: { repoPath: root, paths: ['docs-local'] }
+      })
     ).resolves.toBe(dirty)
   })
 })

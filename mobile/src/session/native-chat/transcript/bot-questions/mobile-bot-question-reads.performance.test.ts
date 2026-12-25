@@ -8,7 +8,7 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
-import { hostBotsKey } from '../../../../bots/host-bots-read'
+import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import {
   createFakeRpcClient,
   rpcSuccess,

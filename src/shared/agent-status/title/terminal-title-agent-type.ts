@@ -15,6 +15,7 @@ import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
 export { isGeminiTerminalTitle } from './agent-title-core'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
+import { getLeadingPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
   PI_IDLE_COMPACTION_TITLE_RE,
   getPiCompatibleSyntheticAgentLabel,
@@ -29,16 +30,6 @@ import type { TerminalAgent } from '../identity/terminal-agent'
 export const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Code idle prefix)
 const CLAUDE_MANAGEMENT_TITLE_RE =
   /^\s*(?:"(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?"|'(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?'|(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?)\s+agents\s*$/i
-
-export function containsBrailleSpinner(title: string): boolean {
-  for (const char of title) {
-    const codePoint = char.codePointAt(0)
-    if (codePoint !== undefined && codePoint >= 0x2800 && codePoint <= 0x28ff) {
-      return true
-    }
-  }
-  return false
-}
 
 export function isPiAgentTitle(title: string): boolean {
   return isLegacyPiCompatibleTitle(title)
@@ -56,10 +47,6 @@ function computeIsClaudeAgent(title: string): boolean {
   if (!title || isClaudeManagementTitle(title) || isOpenCodeNativeTitle(title)) {
     return false
   }
-  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
-  if (isDshTerminalTitle(title)) {
-    return false
-  }
   const lower = title.toLowerCase()
 
   // Claude-specific status prefixes outrank agent names mentioned in task text.
@@ -69,6 +56,10 @@ function computeIsClaudeAgent(title: string): boolean {
   // Claude owns . / * status prefixes even when its task mentions another agent.
   if (title.startsWith('. ') || title.startsWith('* ')) {
     return true
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
+    return false
   }
   // Why: a working DeepSeek Build title uses Claude's braille frame.
   if (isDeepSeekBuildTerminalTitle(title)) {
@@ -119,7 +110,7 @@ function computeAgentLabel(title: string): string | null {
     return 'Claude Code'
   }
   // The π/Pi/OMP brand owns identity; its session label may name other agents.
-  const piBrand = getPiCompatibleTitleBrand(title)
+  const piBrand = getLeadingPiStateTitleBrand(title) ?? getPiCompatibleTitleBrand(title)
   if (piBrand) {
     return piBrand
   }
