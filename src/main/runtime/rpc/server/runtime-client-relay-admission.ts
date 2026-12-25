@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
+import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { denyRpcMethodForCaller, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import type { RpcMethodPermission } from '../callers/rpc-method-permission'
 import type { RpcRequest } from '../core'

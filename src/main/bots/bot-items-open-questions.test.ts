@@ -7,12 +7,12 @@ import {
   BOT_ITEM_EVENT_KINDS,
   botItemEventId,
   type BotItemEvent
-} from '../../shared/bots/bot-items'
-import { botItemActivity } from '../../shared/bots/bot-item-activity'
+} from '../../shared/bots/items/bot-items'
+import { botItemActivity } from '../../shared/bots/items/bot-item-activity'
 import {
   botItemQuestionPairing,
   botItemWaitingLine
-} from '../../shared/bots/bot-item-question-answers'
+} from '../../shared/bots/items/bot-item-question-answers'
 import { botItemChangeMail } from './bot-items-mail-text'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
