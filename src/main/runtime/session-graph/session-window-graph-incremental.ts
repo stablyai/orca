@@ -1,5 +1,9 @@
 // Incremental window-graph install and shared post-install finalization for OrcaRuntimeWithSyncWindowGraph.
 
+import type {
+  SessionTitleAuthority,
+  ScopedSessionTitleAuthority
+} from '../session-tabs/publication/session-title-publisher'
 import { OrcaRuntimeWithSleptLeafHandles } from './slept-leaf-handles'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
@@ -52,8 +56,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
   protected finishInstalledWindowGraph(
     args: FinishInstalledWindowGraphArgs<
       ReturnType<OrcaRuntimeWithIncrementalWindowGraph['admitWindowPublisher']>,
-      ReturnType<OrcaRuntimeWithIncrementalWindowGraph['beginScopedSessionTitleAuthority']>,
-      ReturnType<OrcaRuntimeWithIncrementalWindowGraph['captureSessionTitleAuthority']> | null
+      ScopedSessionTitleAuthority | null,
+      SessionTitleAuthority | null
     >
   ): void {
     this.markGraphReady(args.windowId)
@@ -86,10 +90,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     if (args.scopedTitleAuthority) {
       args.scopedTitleAuthority.republish(args.changedMobileWorktrees)
     } else if (args.previousTitleAuthority) {
-      this.republishSessionTitleAuthorityChanges(
-        args.previousTitleAuthority,
-        args.changedMobileWorktrees
-      )
+      this.sessionTitles.republishChanges(args.previousTitleAuthority, args.changedMobileWorktrees)
     }
     if (args.absorbedMobileAliases.size > 0) {
       this.emitAbsorbedMobileSessionAliases(args.absorbedMobileAliases, args.changedMobileWorktrees)
@@ -125,12 +126,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     graphDelta: ComposedGraphDelta | null
     trackedMainOwned: ReadonlySet<string> | null
     rendererGeneration: ReturnType<OrcaRuntimeWithIncrementalWindowGraph['admitWindowPublisher']>
-    scopedTitleAuthority: ReturnType<
-      OrcaRuntimeWithIncrementalWindowGraph['beginScopedSessionTitleAuthority']
-    >
-    previousTitleAuthority: ReturnType<
-      OrcaRuntimeWithIncrementalWindowGraph['captureSessionTitleAuthority']
-    > | null
+    scopedTitleAuthority: ScopedSessionTitleAuthority | null
+    previousTitleAuthority: SessionTitleAuthority | null
   }): Set<string> | null {
     const { windowId, graph, rendererGraph, graphDelta, rendererGeneration } = args
     const { scopedTitleAuthority, previousTitleAuthority } = args

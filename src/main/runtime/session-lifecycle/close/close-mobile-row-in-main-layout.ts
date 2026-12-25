@@ -1,4 +1,5 @@
 // In main-owned layouts, phone row closes use main's pane/tab close with or without a window.
+import type { ExplicitClosePtyStops } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { OrcaRuntimeWithRunningPaneMoves } from '../projection/running-pane-moves'
 import {
@@ -25,7 +26,6 @@ import {
   closeInMainLayout,
   type MainLayoutClose
 } from '../../session-tabs/layout/main-layout-close-command'
-import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 import {
   closeMobileEditorSessionTab,
   type MobileEditorSessionTab
@@ -49,10 +49,7 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
     return this.unattributedTabClose.refuse(tabId, caller)
   }
 
-  protected abstract stopExplicitlyClosedTabPtys(
-    ptyIds: readonly string[],
-    addressedPtyId: string
-  ): Promise<ExplicitCloseStop>
+  protected abstract readonly explicitCloseStops: ExplicitClosePtyStops
 
   /** Close parent::leaf as a pane or parent as a tab; null falls back for workspaces/rows main does not own. */
   protected async closeMobileRowInMainLayout(
@@ -73,7 +70,7 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
       {
         panesOfTab: (id) => surfaces.panesOfTab(id),
         applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        stop: (ptyIds, addressed) => this.explicitCloseStops.stop(ptyIds, addressed),
         remoteSessionIdOf: (id) =>
           this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[id]
       },

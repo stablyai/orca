@@ -1,12 +1,12 @@
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as TransitionGraphReloadToTerminalStateMethods } from './session-graph-authority'
-import { OrcaRuntimeWithSessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
+import { OrcaRuntimeWithStopTerminalsForProject } from '../terminal/stop/project-terminal-stop'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AttachedWindowPublisher } from './attached-window-publishers'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { windowStatusReplicaPool } from './window-status-replica-pool'
 
-export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntimeWithSessionTitleAuthority {
+export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntimeWithStopTerminalsForProject {
   /** Phone frames held for an unseeded renderer's snapshot are owed once it loses authority. */
   protected releaseUnseededPhoneFrames(): void {
     for (const worktreeId of windowStatusReplicaPool(this).unseededWorktrees()) {
@@ -110,7 +110,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   protected beginGraphReload(windowId: number): number {
-    const titleAuthority = this.captureSessionTitleAuthority()
+    const titleAuthority = this.sessionTitles.capture()
     // Compare incarnations against the rebuilt graph before staling proven process identities.
     this.terminalIdentity.advanceRendererEpoch()
     this.graphStatus = 'reloading'
@@ -128,7 +128,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.terminalIdentity.clearLeafBindings()
     // Preserve CLI handles and incarnation waiters across reload; graph adoption may rejoin the same PTY.
     this.refreshWritableFlags()
-    this.republishSessionTitleAuthorityChanges(titleAuthority)
+    this.sessionTitles.republishChanges(titleAuthority)
     return revision
   }
 
@@ -149,7 +149,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       return false
     }
     if (fence.recovery === 'renderer') {
-      const titleAuthority = this.captureSessionTitleAuthority()
+      const titleAuthority = this.sessionTitles.capture()
       const restoresPublishedInventory = this.sessionTabsInventoryPublication.wasPublishedAt(
         this.rendererGraphEpoch - 1
       )
@@ -164,7 +164,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
       if (restoresPublishedInventory) {
         this.sessionTabsInventoryPublication.markPublished()
       }
-      this.republishSessionTitleAuthorityChanges(titleAuthority)
+      this.sessionTitles.republishChanges(titleAuthority)
       return true
     }
     this.graphReloadLifecycle.begin(windowId)
@@ -229,7 +229,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   markGraphUnavailable(windowId: number): void {
-    const titleAuthority = this.captureSessionTitleAuthority()
+    const titleAuthority = this.sessionTitles.capture()
     if (this.hasHeadlessAuthority && windowId === this.pendingHeadlessPromotionWindowId) {
       this.pendingHeadlessPromotionWindowId = null
       return
@@ -241,7 +241,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     const remaining = this.windowPublishers.pickRemainingDesktop()
     if (remaining) {
       this.dropSecondaryOrPromote(windowId, remaining)
-      this.republishSessionTitleAuthorityChanges(titleAuthority)
+      this.sessionTitles.republishChanges(titleAuthority)
       return
     }
     this.windowPublishers.dropWindowFacts(windowId)
@@ -260,7 +260,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     if (this.shouldRestoreHeadlessGraph(windowId)) {
       this.pendingHeadlessPromotionWindowId = null
       this.restoreHeadlessGraphAuthority()
-      this.republishSessionTitleAuthorityChanges(titleAuthority, this.republishBrowserSessionTabs())
+      this.sessionTitles.republishChanges(titleAuthority, this.republishBrowserSessionTabs())
       return
     }
     // Without an authoritative graph, live-terminal operations must fail closed.
@@ -287,7 +287,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     this.onSleptLeafGraphSynced()
     this.releaseUnseededPhoneFrames()
     windowStatusReplicaPool(this).dropWindow(windowId)
-    this.republishSessionTitleAuthorityChanges(titleAuthority, this.republishBrowserSessionTabs())
+    this.sessionTitles.republishChanges(titleAuthority, this.republishBrowserSessionTabs())
     this.releaseAgentSenderHistoryIfUnobserved()
   }
 

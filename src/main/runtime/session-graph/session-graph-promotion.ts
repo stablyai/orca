@@ -15,10 +15,7 @@ import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/sessi
 import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import type {
-  ScopedSessionTitleAuthority,
-  SessionTitleAuthority
-} from '../session-tabs/publication/session-title-publisher'
+import type { SessionTitlePublishers } from '../session-tabs/publication/session-title-publisher'
 import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-server-status'
 
 export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
@@ -27,15 +24,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     getRendererGraphEpoch: () => this.rendererGraphEpoch
   })
 
-  protected abstract captureSessionTitleAuthority(): SessionTitleAuthority
-  protected abstract beginScopedSessionTitleAuthority(
-    windowId: number,
-    rendererGeneration: string | null | undefined
-  ): ScopedSessionTitleAuthority | null
-  protected abstract republishSessionTitleAuthorityChanges(
-    before: SessionTitleAuthority,
-    alreadyChanged?: ReadonlySet<string>
-  ): void
+  protected abstract readonly sessionTitles: SessionTitlePublishers
 
   protected abstract agentSenderGraphReply(
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['agentSenderGraphReply']>

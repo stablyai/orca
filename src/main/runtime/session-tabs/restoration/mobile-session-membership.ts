@@ -1,3 +1,5 @@
+import { SessionTitlePublishers } from '../publication/session-title-publisher'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../../terminal/query/pty-terminal-summary'
 import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../../terminal/identity/terminal-handle-bindings'
 import { tabListOfPty, toWireTabList } from '../person/person-workspace-target'
@@ -45,6 +47,20 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
     notifyTabsChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId)
+  })
+
+  protected readonly sessionTitles = new SessionTitlePublishers({
+    getGraphStatus: () => this.graphStatus,
+    getWindowId: () => this.authoritativeWindowId,
+    getRendererGeneration: () => this.rendererGeneration,
+    hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+    isCurrentPublisher: (...publisher) => this.windowPublishers.isCurrentPublisher(...publisher),
+    getRows: () => this.mobileSessionTabsByWorktree,
+    getAcceptedWindowRows: () => this.acceptedRendererMobileSnapshotByWorktree,
+    mainWritesRows: (worktreeId) => this.mainWritesSessionRows(worktreeId),
+    captureMainOwnership: () => this.captureMainOwnership(),
+    mainHasStarted: () => startedMainTerminalSurfaces(this) !== null,
+    touchTabList: (list) => this.touchSessionTabList(list)
   })
 
   protected readonly terminalSurfaceRetirements = new TerminalSurfaceRetirements({

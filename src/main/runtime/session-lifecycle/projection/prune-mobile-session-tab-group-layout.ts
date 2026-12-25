@@ -190,7 +190,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       ptysById: this.ptysById,
       getPtyAvailability: (ptyId) => this.ptyController?.getPtyAvailability?.(ptyId) ?? null,
       isSessionTitlePublisher: (worktreeId, surfaceId) =>
-        this.isSessionTitlePublisher(worktreeId, surfaceId, mainWrites(worktreeId)),
+        this.sessionTitles.resolvesTitleOf(worktreeId, surfaceId, mainWrites(worktreeId)),
       getLiveBrowserTabs: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId, engineTabs),
       isRendererOwnedMobileBrowserTab: (...args) => this.mobileBrowserTabs.isRendererOwned(...args),
       getProviderSessionRows: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey),

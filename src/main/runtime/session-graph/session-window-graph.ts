@@ -55,8 +55,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
     const rendererGeneration = this.admitWindowPublisher(windowId, graph)
-    const scopedTitleAuthority = this.beginScopedSessionTitleAuthority(windowId, rendererGeneration)
-    const previousTitleAuthority = scopedTitleAuthority ? null : this.captureSessionTitleAuthority()
+    const scopedTitleAuthority = this.sessionTitles.beginScoped(windowId, rendererGeneration)
+    const previousTitleAuthority = scopedTitleAuthority ? null : this.sessionTitles.capture()
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
       this.headlessGraphFallbackAvailable = true
