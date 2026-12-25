@@ -14,6 +14,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useAppStore } from '@/store/index'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { SupersededClipboardWriteError } from '../../../../../shared/clipboard/clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
@@ -50,6 +51,10 @@ export async function copyNotesText(text: string): Promise<void> {
   try {
     await window.api.ui.writeClipboardText(text)
   } catch (error) {
+    // A newer copy took the clipboard, so this write was abandoned rather than lost.
+    if (error instanceof SupersededClipboardWriteError) {
+      return
+    }
     toast.error(
       translate(
         'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',

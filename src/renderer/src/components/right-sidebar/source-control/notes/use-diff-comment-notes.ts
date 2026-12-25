@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
 import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { SupersededClipboardWriteError } from '../../../../../../shared/clipboard/clipboard-text'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import {
   countPendingDiffCommentsClear,
@@ -68,6 +69,10 @@ export function useSourceControlDiffCommentNotes({
       await window.api.ui.writeClipboardText(diffCommentsPrompt)
       showDiffCommentsCopied(true)
     } catch (error) {
+      // A newer copy took the clipboard, so this write was abandoned rather than lost.
+      if (error instanceof SupersededClipboardWriteError) {
+        return
+      }
       // Report rejected writes (sender/size guards) so failed copies cannot look successful until paste.
       toast.error(
         translate(
