@@ -3,17 +3,9 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { executeTerminalPastePlan } from '@/components/terminal-pane/input/paste/terminal-paste-executor'
 import { planTerminalPasteWithYield } from '@/components/terminal-pane/input/paste/terminal-paste-coordinator'
 import { resolveTerminalPasteRuntime } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
-import {
-  beginTerminalPaste,
-  writePasteAheadOfHeldTyping,
-  type TerminalPasteTurn
-} from '@/components/terminal-pane/input/paste/terminal-typing-behind-paste'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/input/paste/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
-import {
-  isTerminalPanePasteFocusCurrent,
-  pasteFocusAfterRead
-} from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
+import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/input/paste/terminal-paste-target-state'
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 
@@ -30,37 +22,27 @@ export function createPreviewClipboardPaster(deps: {
   getTerminalInput: () => DashboardCardTerminalInput | null
   isDisposed: () => boolean
 }): (activeElementAtDispatch: Element | null, source: PreviewTerminalPasteSource) => Promise<void> {
-  const pasteInTurn = async (
-    activeElementAtDispatch: Element | null,
-    source: PreviewTerminalPasteSource,
-    turn: TerminalPasteTurn
-  ): Promise<void> => {
+  return async (activeElementAtDispatch, source) => {
     let text: string
     try {
-      text = await window.api.ui.readClipboardText({
-        maxBytes: TERMINAL_PASTE_MAX_BYTES,
-        settleFirst: true
-      })
+      text = await window.api.ui.readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
     } catch {
-      turn.drop()
       return
     }
     const pasteTerminal = deps.getTerminal()
-    if (!(await turn.ready()) || !pasteTerminal || !text) {
+    if (!pasteTerminal || !text) {
       return
     }
-    const pasteFocus = pasteFocusAfterRead(activeElementAtDispatch, deps.container)
     const targetIsCurrent = (): boolean =>
       !deps.isDisposed() &&
       deps.getTerminal() === pasteTerminal &&
       activeElementAtDispatch !== null &&
       isTerminalPanePasteFocusCurrent({
         requireSameFocusedElement: true,
-        activeElementAtDispatch: pasteFocus,
+        activeElementAtDispatch,
         paneContainer: deps.container
       })
     if (!targetIsCurrent()) {
-      turn.drop()
       return
     }
     const terminalInput = deps.getTerminalInput()
@@ -79,11 +61,8 @@ export function createPreviewClipboardPaster(deps: {
       windowsInputRecordNewline: terminalInput?.windowsInputRecordPasteNewline,
       terminalBracketedPasteMode: pasteTerminal.modes.bracketedPasteMode
     })
-    const result = await executeTerminalPastePlan(plan, {
-      pasteText: (text, options) =>
-        writePasteAheadOfHeldTyping(pasteTerminal, () =>
-          pasteTerminalText(pasteTerminal, text, options)
-        ),
+    await executeTerminalPastePlan(plan, {
+      pasteText: (text, options) => pasteTerminalText(pasteTerminal, text, options),
       writePty: (data) => {
         // Chunked pastes skip xterm's onData; they still hold atlas rebuilds like typing.
         noteTerminalWebglAtlasTyping()
@@ -93,20 +72,5 @@ export function createPreviewClipboardPaster(deps: {
       // Why: if focus changes mid-bracketed paste, the closing marker must still reach the live PTY.
       canContinue: () => true
     })
-    if (result.status !== 'pasted') {
-      turn.drop()
-    }
-  }
-  return async (activeElementAtDispatch, source) => {
-    const terminal = deps.getTerminal()
-    if (!terminal) {
-      return
-    }
-    const turn = beginTerminalPaste(terminal)
-    try {
-      await pasteInTurn(activeElementAtDispatch, source, turn)
-    } finally {
-      turn.end()
-    }
   }
 }

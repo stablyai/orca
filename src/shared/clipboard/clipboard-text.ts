@@ -16,23 +16,8 @@ export class SupersededClipboardWriteError extends Error {
   override name = 'AbortError'
 }
 
-const CLIPBOARD_UNRESPONSIVE_ERROR = 'The clipboard did not respond.'
-
-export class ClipboardUnresponsiveError extends Error {
-  constructor() {
-    super(CLIPBOARD_UNRESPONSIVE_ERROR)
-  }
-}
-
-/** Matches by message: IPC keeps only that. */
-export function isClipboardUnresponsiveError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes(CLIPBOARD_UNRESPONSIVE_ERROR)
-}
-
 export type ReadClipboardTextOptions = {
   maxBytes?: number
-  /** macOS: wait for a slow clipboard owner in a helper process. The caller must hold typing meanwhile. */
-  settleFirst?: boolean
 }
 
 export type WriteClipboardTextOptions = {

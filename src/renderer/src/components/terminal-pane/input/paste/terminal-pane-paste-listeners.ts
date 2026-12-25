@@ -33,7 +33,6 @@ import {
 import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
 import type { TerminalPanePasteExecution } from './terminal-pane-paste-execution'
 import { formatClipboardImagePasteError } from './terminal-paste-errors'
-import { pasteFocusAfterRead } from './terminal-paste-target-state'
 
 export function registerTerminalPanePasteListeners({
   container,
@@ -196,15 +195,8 @@ export function registerTerminalPanePasteListeners({
       worktreeId,
       paneTransportsRef.current.get(pane.id)
     )
-    let pasteFocus: Element | null = activeElementAtDispatch
     void pasteTerminalClipboard({
-      terminal: pane.terminal,
-      getPtyId: () => paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null,
-      readClipboardContent: async (options) => {
-        const content = await window.api.ui.readClipboardPasteContent(options)
-        pasteFocus = pasteFocusAfterRead(pasteFocus, pane.container)
-        return content
-      },
+      readClipboardContent: window.api.ui.readClipboardPasteContent,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
@@ -212,7 +204,7 @@ export function registerTerminalPanePasteListeners({
       onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       protectedMultilineTextPasteOptions: resolvePaneProtectedMultilinePasteOptions(pane),
       pasteText: (text, options) =>
-        executePanePasteText(pane, 'app-menu', pasteFocus, text, options),
+        executePanePasteText(pane, 'app-menu', activeElementAtDispatch, text, options),
       onTextPasteError: () =>
         setTerminalError('Paste failed: clipboard text is too large for a safe terminal paste.'),
       onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))

@@ -3,7 +3,7 @@ import {
   writeClipboardBuffer,
   writeClipboardPng
 } from './clipboard-formats'
-import { settleMacClipboard } from './clipboard-mac-settle'
+import { awaitSlowClipboardSource, clipboardSourceIsSlow } from './clipboard-slow-source'
 import { app, clipboard, ipcMain, nativeImage } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
@@ -147,9 +147,6 @@ export function registerClipboardHandlers(
 
   ipc.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
-    if (options?.settleFirst) {
-      await settleMacClipboard('text')
-    }
     return assertClipboardTextWithinLimitWithYield(
       await readClipboardPlainText({
         ...clipboardFormatSnapshot(),
@@ -162,7 +159,11 @@ export function registerClipboardHandlers(
     'clipboard:readPasteContent',
     async (event, options?: ReadClipboardPasteContentOptions): Promise<ClipboardPasteContent> => {
       assertTrustedClipboardTextSender(event)
-      return readClipboardPasteContent(options, !isTrustedClipboardSender(event))
+      const textOnly = !isTrustedClipboardSender(event)
+      const waited =
+        options?.viaHelper && !textOnly ? await awaitSlowClipboardSource(options) : null
+      const content = waited ?? (await readClipboardPasteContent(options, textOnly))
+      return clipboardSourceIsSlow() ? { ...content, sourceIsSlow: true } : content
     }
   )
   ipc.handle('clipboard:readSelectionText', async (event, options?: ReadClipboardTextOptions) => {

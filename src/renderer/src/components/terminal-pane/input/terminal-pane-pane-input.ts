@@ -36,6 +36,7 @@ import {
   type XtermBypassEvent
 } from './keyboard/xterm-bypass-policy'
 import { useAppStore } from '@/store'
+import { isWritingSlowSourcePaste } from './paste/terminal-slow-source-paste'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { markTerminalPinnedViewport } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
@@ -101,7 +102,14 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
           sendInput: (data) => pane.terminal.input(data),
           getKittyKeyboardFlags,
           // macOS only: Linux IBus commits every composed syllable as insertText, and none of it is rebuilt.
-          subscribeToTerminalData: isMac ? (listener) => pane.terminal.onData(listener) : undefined
+          subscribeToTerminalData: isMac
+            ? (listener) =>
+                pane.terminal.onData((data) => {
+                  if (!isWritingSlowSourcePaste(pane.terminal)) {
+                    listener(data)
+                  }
+                })
+            : undefined
         })
       : { claimKeyEvent: () => false, dispose: () => undefined }
   imeNativeTextForwarderDisposablesRef.current.set(pane.id, imeNativeTextForwarder)

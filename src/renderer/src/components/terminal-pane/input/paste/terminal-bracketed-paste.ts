@@ -2,6 +2,7 @@ import type { Terminal } from '@xterm/xterm'
 import type { WindowsInputRecordNewline } from './terminal-paste-model'
 import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
 import {
+  normalizeTerminalPasteLineEndings,
   sanitizeBracketedPasteText,
   wrapTerminalBracketedPasteText
 } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
@@ -116,10 +117,19 @@ export function observeTerminalBracketedPasteModeOutput(
   }
 }
 
+/** terminal.paste() without its side effect: it clears the field an input method may be composing in. */
+export function typeTerminalPaste(terminal: PasteTerminal, text: string): void {
+  const normalized = normalizeTerminalPasteLineEndings(text)
+  const framed =
+    terminal.modes.bracketedPasteMode && terminal.options.ignoreBracketedPasteMode !== true
+  terminal.input(framed ? wrapTerminalBracketedPasteText(text) : normalized)
+}
+
 export function pasteTerminalText(
   terminal: PasteTerminal,
   text: string,
-  options?: PasteTerminalTextOptions
+  options?: PasteTerminalTextOptions,
+  paste: (text: string) => void = (pasted) => terminal.paste(pasted)
 ): void {
   if (options?.windowsInputRecordNewline) {
     // Input-record TUIs treat brackets as keys; modified Enter preserves newlines without submitting.
@@ -132,17 +142,17 @@ export function pasteTerminalText(
     return
   }
   if (!interruptedBracketedPasteTerminals.has(terminal)) {
-    terminal.paste(text)
+    paste(text)
     return
   }
   if (!terminal.modes.bracketedPasteMode) {
     interruptedBracketedPasteTerminals.delete(terminal)
     bracketedPasteModeOutputTail.delete(terminal)
-    terminal.paste(text)
+    paste(text)
     return
   }
   if (LINE_BREAK_RE.test(text)) {
-    terminal.paste(text)
+    paste(text)
     return
   }
 
@@ -150,7 +160,7 @@ export function pasteTerminalText(
   // Ctrl+C can leave paste mode stale after process exit; omit unnecessary single-line wrappers to avoid leaks.
   terminal.options.ignoreBracketedPasteMode = true
   try {
-    terminal.paste(sanitizeBracketedPasteText(text))
+    paste(sanitizeBracketedPasteText(text))
   } finally {
     terminal.options.ignoreBracketedPasteMode = previousIgnoreBracketedPasteMode
   }

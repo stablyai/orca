@@ -18,7 +18,7 @@ import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
-import { sendTypingBehindPaste } from '../../input/paste/terminal-typing-behind-paste'
+import { holdInputBehindPaste } from '../../input/paste/terminal-slow-source-paste'
 import { isCodexPaneStale } from './codex-pane-stale'
 import {
   installTerminalSelectionFitGuard,
@@ -223,25 +223,23 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       // Rescale before deferral so the report uses the geometry xterm measured the click on.
       const data = rescalePixelMouseReport(session.pane.terminal, rawData)
       const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
-      const deliver = (): void => {
-        if (session.deps.deferPtyInput) {
-          session.deps.deferPtyInput(session.pane.id, data, forward)
+      if (wasUserInput) {
+        const typedForPtyId = session.transport.getPtyId()
+        const sendLater = (): void => {
+          const samePty = typedForPtyId === null || session.transport.getPtyId() === typedForPtyId
+          if (samePty && !session.disposed) {
+            forward(data)
+          }
+        }
+        if (holdInputBehindPaste(session.pane.terminal, data, sendLater)) {
           return
         }
-        forward(data)
       }
-      if (!wasUserInput) {
-        deliver()
+      if (session.deps.deferPtyInput) {
+        session.deps.deferPtyInput(session.pane.id, data, forward)
         return
       }
-      const typedForPtyId = session.transport.getPtyId()
-      sendTypingBehindPaste(session.pane.terminal, data, () => {
-        // A shell that replaced this one must not receive half a line.
-        const samePty = typedForPtyId === null || session.transport.getPtyId() === typedForPtyId
-        if (samePty && !session.disposed) {
-          deliver()
-        }
-      })
+      forward(data)
     }
   )
   session.imeCompositionRouteDisposable = installTerminalImeCompositionRoute({

@@ -26,7 +26,7 @@ import {
   requestCapturedTerminalReconfirmation,
   type TerminalCapturedInputBinding
 } from '../paste/terminal-captured-input-dispatch'
-import { sendTypingBehindPaste } from '../paste/terminal-typing-behind-paste'
+import { holdInputBehindPaste } from '../paste/terminal-slow-source-paste'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -257,7 +257,7 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     const capturedBinding = panePtyBindingsRef.current.get(pane.id) as
       | (IDisposable & TerminalCapturedInputBinding)
       | undefined
-    const send = (overrideData: string): void => {
+    const send = (overrideData = data): void => {
       const sent = sendCapturedTerminalInput({
         targetPaneMounted: isCapturedPaneMounted(managerRef.current, pane),
         currentTransport: paneTransportsRef.current.get(pane.id),
@@ -280,8 +280,8 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
         }
       }
     }
-    return (overrideData = data) =>
-      sendTypingBehindPaste(pane.terminal, overrideData, () => send(overrideData))
+    return (input = data) =>
+      holdInputBehindPaste(pane.terminal, input, () => send(input)) || send(input)
   }
   return {
     optionKeyLocations,

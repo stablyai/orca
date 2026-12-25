@@ -4,6 +4,7 @@ import {
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { holdInputBehindPaste } from '../input/paste/terminal-slow-source-paste'
 import { recordTerminalUserInputForLeaf } from '../input/terminal-input-activity'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -34,10 +35,13 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
-  const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command)),
-    'driving'
-  )
+  const input = buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command))
+  if (
+    holdInputBehindPaste(pane.terminal, input, () => void transport.sendInput(input, 'driving'))
+  ) {
+    return true
+  }
+  const sent = transport.sendInput(input, 'driving')
   if (sent) {
     recordTerminalUserInputForLeaf(tabId, pane.leafId)
     pane.terminal.focus()

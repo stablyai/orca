@@ -1,20 +1,12 @@
-import {
-  isClipboardTextTooLargeError,
-  isClipboardUnresponsiveError
-} from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextTooLargeError } from '../../../../../shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../../../shared/clipboard/clipboard-paste-content'
 import { textOnlyLabelsCopiedFiles } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { TERMINAL_PASTE_MAX_BYTES } from '../input/paste/terminal-paste-limits'
+import { noteClipboardSource } from '../input/paste/terminal-slow-source-paste'
 import type { TerminalPasteTextOptions } from '../input/paste/terminal-paste-model'
-import {
-  beginTerminalPaste,
-  type TerminalPasteTurn
-} from '../input/paste/terminal-typing-behind-paste'
-
-const LOCAL_FILE_TYPING_HOLD_MS = 1_000
 
 type SaveClipboardImageAsTempFile = (args?: {
   connectionId?: string | null
@@ -31,8 +23,6 @@ export type TerminalClipboardCopiedFiles = {
 }
 
 type PasteTerminalClipboardDeps = {
-  terminal: object
-  getPtyId?: () => string | null
   readClipboardContent: (
     options: ReadClipboardPasteContentOptions
   ) => Promise<ClipboardPasteContent>
@@ -54,7 +44,6 @@ export type TerminalClipboardPasteResult =
   | {
       status: 'skipped'
       reason:
-        | 'cancelled'
         | 'empty'
         | 'image-paste-failed'
         | 'image-paste-rejected'
@@ -63,33 +52,19 @@ export type TerminalClipboardPasteResult =
         | 'text-too-large'
     }
 
-export async function pasteTerminalClipboard(
-  deps: PasteTerminalClipboardDeps
-): Promise<TerminalClipboardPasteResult> {
-  const turn = beginTerminalPaste(deps.terminal, deps.getPtyId)
-  try {
-    return await pasteClipboardInTurn(deps, turn)
-  } finally {
-    turn.end()
-  }
-}
-
-async function pasteClipboardInTurn(
-  {
-    readClipboardContent,
-    saveClipboardImageAsTempFile,
-    copiedFiles,
-    eventCopiedFilePaths = [],
-    pasteText,
-    connectionId,
-    runtimeEnvironmentId,
-    protectedMultilineTextPasteOptions,
-    onTextPasteError,
-    onImagePasteError,
-    onLocalImagePasted
-  }: PasteTerminalClipboardDeps,
-  turn: TerminalPasteTurn
-): Promise<TerminalClipboardPasteResult> {
+export async function pasteTerminalClipboard({
+  readClipboardContent,
+  saveClipboardImageAsTempFile,
+  copiedFiles,
+  eventCopiedFilePaths = [],
+  pasteText,
+  connectionId,
+  runtimeEnvironmentId,
+  protectedMultilineTextPasteOptions,
+  onTextPasteError,
+  onImagePasteError,
+  onLocalImagePasted
+}: PasteTerminalClipboardDeps): Promise<TerminalClipboardPasteResult> {
   // File-manager copies carry the file names as text; one read returns the file list beside it.
   let content: ClipboardPasteContent = {
     text: '',
@@ -100,37 +75,16 @@ async function pasteClipboardInTurn(
   try {
     content = await readClipboardContent({
       maxBytes: TERMINAL_PASTE_MAX_BYTES,
-      imageProbe: 'files-without-text',
-      settleFirst: true
+      imageProbe: 'files-without-text'
     })
   } catch (error) {
-    if (!(await turn.ready())) {
-      turn.drop()
-      return { status: 'skipped', reason: 'cancelled' }
-    }
     if (isClipboardTextTooLargeError(error)) {
-      turn.drop()
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-too-large' }
     }
-    if (isClipboardUnresponsiveError(error)) {
-      turn.drop()
-      throw error
-    }
     // Image-only clipboards can reject text reads; still try the screenshot path.
   }
-  if (!(await turn.ready())) {
-    turn.drop()
-    return { status: 'skipped', reason: 'cancelled' }
-  }
-  // A path is typed once its file is ready: at once locally, but an upload must not hold the keyboard.
-  const releaseTypingBeforeLongDelivery = (): void => {
-    if (connectionId || runtimeEnvironmentId) {
-      turn.end()
-    } else {
-      setTimeout(turn.end, LOCAL_FILE_TYPING_HOLD_MS)
-    }
-  }
+  noteClipboardSource(content)
   const { text } = content
   const copiedFilePaths = content.filePaths.length > 0 ? content.filePaths : eventCopiedFilePaths
   // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
@@ -141,13 +95,7 @@ async function pasteClipboardInTurn(
       ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
       : !(content.hasImage ?? (await copiedFiles.hasImage().catch(() => false))))
   ) {
-    releaseTypingBeforeLongDelivery()
-    try {
-      await copiedFiles.paste(copiedFilePaths)
-    } catch (error) {
-      turn.drop()
-      throw error
-    }
+    await copiedFiles.paste(copiedFilePaths)
     return { status: 'pasted', kind: 'file-paths' }
   }
   if (text) {
@@ -156,18 +104,18 @@ async function pasteClipboardInTurn(
         ? pasteText(text, protectedMultilineTextPasteOptions)
         : pasteText(text))
       if (result !== true) {
-        turn.drop()
         return { status: 'skipped', reason: 'text-paste-rejected' }
       }
       return { status: 'pasted', kind: 'text' }
     } catch (error) {
-      turn.drop()
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-paste-failed' }
     }
   }
 
-  releaseTypingBeforeLongDelivery()
+  if (content.nothingElseToPaste) {
+    return { status: 'skipped', reason: 'empty' }
+  }
   try {
     const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
     if (!filePath) {
@@ -180,7 +128,6 @@ async function pasteClipboardInTurn(
       forceBracketedPaste: true
     })
     if (result !== true) {
-      turn.drop()
       return { status: 'skipped', reason: 'image-paste-rejected' }
     }
     if (isLocal) {
@@ -188,7 +135,6 @@ async function pasteClipboardInTurn(
     }
     return { status: 'pasted', kind: 'image-path' }
   } catch (error) {
-    turn.drop()
     onImagePasteError?.(error)
     return { status: 'skipped', reason: 'image-paste-failed' }
   }
