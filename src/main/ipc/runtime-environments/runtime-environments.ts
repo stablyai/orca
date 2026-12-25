@@ -33,8 +33,7 @@ import {
 import { resetSharedControlSupport } from './connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
-import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { forgetRemovedRuntimeEnvironments } from './catalog/runtime-environment-removal-hooks'
+import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -46,10 +45,7 @@ import {
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
 import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
-import {
-  forgetPortForwardsOfRemovedEnvironments,
-  registerRuntimeEnvironmentPortForwardHandlers
-} from './port-forwarding/runtime-environment-port-forward-handlers'
+import { registerRuntimeEnvironmentPortForwardHandlers } from './port-forwarding/runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
 import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
@@ -157,19 +153,6 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
     return
   }
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
-}
-
-/** The known hosts prove which are gone; their sessions and port forwards go with them. */
-async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readKnownRuntimeHostIds(getUserDataPath())
-  // First, so a connection retired later has no unsaved texts to hand back to a dropped session.
-  await forgetRemovedRuntimeEnvironments(known)
-  try {
-    reconcileOrphanedRuntimeSessions(store, known)
-  } catch (error) {
-    console.warn('[runtime-environments] orphaned session reconcile failed:', error)
-  }
-  await forgetPortForwardsOfRemovedEnvironments(known)
 }
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
