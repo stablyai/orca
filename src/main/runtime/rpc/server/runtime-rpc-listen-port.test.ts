@@ -1,6 +1,6 @@
 import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo, type Server } from 'node:net'
+import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,8 +24,11 @@ async function occupy(port: number, host = '127.0.0.1'): Promise<{ port: number;
     server.listen(port, host, resolve)
   })
   cleanups.push(() => new Promise((resolve) => server.close(() => resolve())))
-  // SAFETY: a listening TCP server always has an AddressInfo.
-  return { port: (server.address() as AddressInfo).port, server }
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('expected a TCP address')
+  }
+  return { port: address.port, server }
 }
 
 async function freePort(): Promise<number> {

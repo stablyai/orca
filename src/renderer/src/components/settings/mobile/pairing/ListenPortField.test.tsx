@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ListenPortStatus } from '../../../../../../shared/remote-runtime/pairing/listen-port'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store'
 import { ListenPortField } from './ListenPortField'
@@ -12,8 +13,7 @@ let status: ListenPortStatus
 let devicesChanged: () => void
 
 function settingsWith(listenPort: number | null): GlobalSettings {
-  // SAFETY: the field reads only listenPort.
-  return { listenPort } as GlobalSettings
+  return { ...getDefaultSettings('/home/example'), listenPort }
 }
 
 beforeEach(() => {
@@ -77,11 +77,11 @@ it('keeps the edit and says so when it could not be saved', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   setSettings.mockRejectedValue(new Error('disk full'))
   render(<ListenPortField />)
-  const input = await screen.findByLabelText('Listening port')
+  const input = await screen.findByLabelText<HTMLInputElement>('Listening port')
 
   fireEvent.change(input, { target: { value: '17768' } })
   await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
 
   expect(screen.getByRole('alert').textContent).toBe('Could not save. Try again.')
-  expect((input as HTMLInputElement).value).toBe('17768')
+  expect(input.value).toBe('17768')
 })
