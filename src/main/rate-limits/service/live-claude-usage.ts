@@ -1,43 +1,77 @@
-import { liveSince } from './service-live-merge'
-import { RateLimitServiceFetchTargets } from './service-fetch-targets'
-import { withoutResetWindows } from './service-result-policy'
-import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import {
+  liveUsageHomeKey,
+  type LiveUsageAccountResolver
+} from '../../providers/accounts/provider-live-usage-accounts'
+import {
+  ClaudeLiveUsageSessionReports,
+  type ClaudeLiveUsageWindowKind
+} from '../providers/claude/claude-live-usage-session-reports'
 import {
   isSameClaudeUsageReset,
   isSameClaudeUsageWindow,
   isStaleClaudeUsageWindow,
   mapClaudeUsageWindow
 } from '../providers/claude/claude-usage-window'
-import {
-  ClaudeLiveUsageSessionReports,
-  type ClaudeLiveUsageWindowKind
-} from '../providers/claude/claude-live-usage-session-reports'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import {
-  liveUsageHomeKey,
-  type LiveUsageAccountResolver,
-  type LiveUsageProvider
-} from '../../providers/accounts/provider-live-usage-accounts'
+import type { ActiveReadings } from './active-readings'
+import type { ClaudeUsageAccount } from './claude-usage-account'
+import type { FailureBackoff } from './failure-backoff'
+import type { InactiveClaudeUsage } from './inactive-claude-usage'
+import type { ProviderUsageGate } from './provider-usage-gate'
+import { liveSince } from './service-live-merge'
+import { withoutResetWindows } from './service-result-policy'
+import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
+import type { UsageReadingHistory } from './usage-reading-history'
+import type { UsageStatePublisher } from './usage-state-publisher'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
-export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
+/** Usage that running Claude terminals report in their status line. */
+export class LiveClaudeUsage {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
-  protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
+  resolveAccount: LiveUsageAccountResolver = () => undefined
 
-  ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
-    this.acceptLiveClaudeRateLimits(event)
+  constructor(
+    private readonly deps: {
+      gate: ProviderUsageGate
+      readings: ActiveReadings
+      backoff: FailureBackoff
+      history: UsageReadingHistory
+      publisher: UsageStatePublisher
+      claude: ClaudeUsageAccount
+      inactiveClaude: InactiveClaudeUsage
+      isStopped: () => boolean
+    }
+  ) {}
+
+  bind(home: string, accountId: string): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
+    const { gate, publisher, isStopped } = this.deps
+    const launched = this.resolveAccount('claude', home)
+    if (!launched?.account.accountId) {
+      return undefined
+    }
+    return (event) => {
+      if (!publisher.deltasEnabled() || isStopped() || !gate.isEnabled('claude')) {
+        return
+      }
+      const current = this.resolveAccount('claude', home)
+      if (
+        current?.account.accountId === launched.account.accountId &&
+        current.credentialRevision === launched.credentialRevision &&
+        current.account.accountId === accountId
+      ) {
+        this.ingest(event, current)
+      }
+    }
   }
 
-  protected acceptLiveClaudeRateLimits(
-    event: ClaudeStatusLineRateLimits,
-    slot?: LiveUsageAccount
-  ): void {
+  ingest(event: ClaudeStatusLineRateLimits, slot?: LiveUsageAccount): void {
+    const { claude, isStopped, gate, inactiveClaude, readings } = this.deps
     const configDir = normalizeClaudeConfigDir(event.configDir)
     const snapshot = slot
       ? {
@@ -46,19 +80,19 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           provenance: `profile:${slot.account.accountId}`,
           readingAccount: slot.account
         }
-      : this.lastClaudeAuthSnapshot
+      : claude.login
     // Raw status-line receipts carry no launch revision and stay scoped to the selected home.
     if (
       !snapshot ||
-      this.publicationStopped ||
+      isStopped() ||
       configDir !== snapshot.configDir ||
-      !this.providerUsageGate.isEnabled('claude', this.usageViewers > 0) ||
-      (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host')
+      !gate.isEnabled('claude') ||
+      (slot?.selectedOnHost && claude.target.runtime !== 'host')
     ) {
       return
     }
     const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
-    const cached = cacheId ? this.inactiveClaudeCache.get(cacheId) : this.state.claude
+    const cached = cacheId ? inactiveClaude.cache.get(cacheId) : readings.current.claude
     const previous =
       !slot ||
       isSameUsageSlot(
@@ -79,7 +113,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         : event.sessionId
       : null
     const sessionReports = this.claudeSessionReports
-    const checkedAt = slot ? undefined : this.lastClaudeAuthSnapshot?.checkedAt
+    const checkedAt = slot ? undefined : claude.login?.checkedAt
     const startedAt = !slot && event.durationMs !== undefined ? now - event.durationMs : undefined
     const newSession = startedAt !== undefined && previous && startedAt > previous.updatedAt
     const oldSession = checkedAt !== undefined && startedAt !== undefined && startedAt < checkedAt
@@ -158,10 +192,10 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       snapshot.readingAccount ?? (sameLogin ? inherited.usageMetadata?.readingAccount : undefined)
     if (cacheId === null) {
       const priorLive =
-        this.liveClaudeUsage?.usageMetadata?.authProvenance === snapshot.provenance
-          ? withoutResetWindows(this.liveClaudeUsage, now)
+        claude.liveUsage?.usageMetadata?.authProvenance === snapshot.provenance
+          ? withoutResetWindows(claude.liveUsage, now)
           : null
-      this.liveClaudeUsage = {
+      claude.liveUsage = {
         provider: 'claude',
         session: freshSession ?? priorLive?.session ?? null,
         weekly: freshWeekly ?? priorLive?.weekly ?? null,
@@ -175,12 +209,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           ...(snapshot.readingAccount ? { readingAccount: snapshot.readingAccount } : {})
         }
       }
-      this.rememberUsageReadingAccount(
-        'claude',
-        this.claudeFetchTarget,
-        snapshot.home,
-        snapshot.provenance
-      )
+      claude.rememberReadingSource(claude.target, snapshot.home, snapshot.provenance)
     }
     if (
       previous?.status === 'ok' &&
@@ -231,7 +260,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
             ...(clearedExhausted ? { atLimit: false } : {})
           }
         : undefined
-    this.applyLiveUsage(
+    this.apply(
       {
         provider: 'claude',
         session,
@@ -256,30 +285,29 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           ...(readingAccount ? { readingAccount } : {})
         }
       },
-      'claude',
       cacheId,
       !slot
     )
   }
 
-  private applyLiveUsage(
+  private apply(
     rateLimits: ProviderRateLimits,
-    provider: LiveUsageProvider,
     accountId: string | null,
-    includeLegacyStream = false
+    includeLegacyStream: boolean
   ): void {
+    const { inactiveClaude, readings, backoff, history, publisher } = this.deps
     let isFetching = false
     if (accountId !== null) {
-      const cache = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
-      const fetching =
-        provider === 'claude' ? this.inactiveClaudeFetching : this.inactiveCodexFetching
-      cache.set(accountId, rateLimits)
-      isFetching = fetching.has(accountId)
+      inactiveClaude.cache.set(accountId, rateLimits)
+      isFetching = inactiveClaude.fetching.has(accountId)
     } else {
-      this.activeFailureStreakByProvider[provider] = 0
-      this.state = { ...this.state, [provider]: rateLimits }
+      backoff.streaks.claude = 0
+      readings.replace('claude', rateLimits)
     }
-    this.recordUsageReading(rateLimits, accountId)
-    this.publishAccountUsage({ provider, accountId, rateLimits, isFetching }, includeLegacyStream)
+    history.record(rateLimits, accountId)
+    publisher.publishAccountUsage(
+      { provider: 'claude', accountId, rateLimits, isFetching },
+      includeLegacyStream
+    )
   }
 }
