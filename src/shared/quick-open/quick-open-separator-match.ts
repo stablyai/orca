@@ -126,7 +126,8 @@ export function filenamePrefixBonus(
 /** Ranks `default.ini` above `default.ini.example`, which tie on every other rule. */
 export function pathEndBonus(query: string, lowerPath: string): number {
   const start = lowerPath.length - query.length
-  return lowerPath.endsWith(query) && (start === 0 || lowerPath[start - 1] === '/') ? 50 : 0
+  const startsSegment = start === 0 || lowerPath.charCodeAt(start - 1) === 47
+  return startsSegment && lowerPath.endsWith(query) ? 50 : 0
 }
 
 const isSeparator = (code: number): boolean => code === 45 || code === 95 || code === 32
