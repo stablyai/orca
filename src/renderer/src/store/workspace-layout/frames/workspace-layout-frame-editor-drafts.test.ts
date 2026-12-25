@@ -242,6 +242,24 @@ describe('layout-frame editor draft hydration across window moves', () => {
     expect(openFiles.map((open) => holdsMovedEdit(open, editorDrafts))).toEqual([true])
   })
 
+  it('keeps that knowledge when the window had the file open clean', () => {
+    const win = createWindow('tab-window')
+    const file = { filePath: FILE_A, relativePath: 'server.ts' }
+    deliverOwnerTransfer(null, win, buildMainSession([file]))
+    win.store.setState({ unifiedTabsByWorktree: {} })
+    const moved = buildMainSession([{ ...file, dirtyDraftContent: 'moved', fromProjectMove: true }])
+    win.store.setState(
+      workspaceLayoutFrameBuildPatch(
+        win.store.getState(),
+        { [WS_KEY]: publishFromMainSession(moved) },
+        [WS_KEY],
+        { ...NO_HOLDS, draftsOnArrivalOnly: true }
+      )
+    )
+    const { openFiles, editorDrafts } = win.store.getState()
+    expect(openFiles.map((open) => holdsMovedEdit(open, editorDrafts))).toEqual([true])
+  })
+
   it("a paired server's later frame without the text leaves the text its tab arrived with", () => {
     const win = createWindow('tab-window')
     const file = { filePath: FILE_A, relativePath: 'server.ts' }

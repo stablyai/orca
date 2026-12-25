@@ -156,7 +156,8 @@ export function diffDraftOverlayEntries(
       draftsRemove.push(tabKey)
     }
   }
-  for (const tabKey of forgetsCleanFiles ? cleanKeys : []) {
+  // One that ended before it was sent may still be the text main handed this window.
+  for (const tabKey of [...ended, ...(forgetsCleanFiles ? cleanKeys : [])]) {
     if (!drafts.has(tabKey) && !draftsRemove.includes(tabKey)) {
       draftsRemove.push(tabKey)
     }

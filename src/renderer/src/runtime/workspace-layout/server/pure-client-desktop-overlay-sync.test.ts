@@ -147,12 +147,15 @@ describe('createPureClientDesktopOverlaySync', () => {
       const atOnce = patches[1]
       overlaySync.flush(changes.at(-1)!)
       overlaySync.dispose()
-      return { atOnce, last: patches.at(-1) }
+      return { atOnce, last: patches.at(-1), sent: patches.length }
     }
-    expect(sentAfter(base)).toEqual({ atOnce: undefined, last: { draftsRemove: [KEY] } })
+    expect(sentAfter(base)).toMatchObject({ atOnce: undefined, last: { draftsRemove: [KEY] } })
     // The window may close with the tab, so it cannot wait.
     const ended = { draftsRemove: [KEY], draftsEnded: [KEY] }
-    expect(sentAfter(clean, base)).toEqual({ atOnce: ended, last: ended })
+    expect(sentAfter(clean, base)).toMatchObject({ atOnce: ended, last: ended })
+    // Main may have handed this window a text that ended before the first send of it.
+    const cleanAgain = { ...clean, openFiles: [...clean.openFiles] }
+    expect(sentAfter(clean, unsaved, cleanAgain)).toMatchObject({ last: ended, sent: 3 })
   })
 
   it('lets only the main window forget the stored texts of files it starts with clean', () => {

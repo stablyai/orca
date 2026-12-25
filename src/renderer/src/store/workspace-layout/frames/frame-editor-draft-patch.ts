@@ -199,6 +199,8 @@ export function buildLayoutFrameEditorDraftPatch(params: {
           isDirty: nextBaseline !== null,
           lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature
         }
+        const tabPatch: Partial<OpenFile> =
+          nextBaseline && builtFile.fromProjectMove ? { fromProjectMove: true } : {}
         if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
           const updated = writeEditorBuffer(
             {
@@ -208,13 +210,14 @@ export function buildLayoutFrameEditorDraftPatch(params: {
               editorBufferViews: state.editorBufferViews
             },
             file.id,
-            bufferPatch
+            bufferPatch,
+            tabPatch
           )
           openFiles = updated.openFiles
           editorBuffers = updated.editorBuffers
         } else {
           openFiles = openFiles.map((candidate) =>
-            candidate.id === file.id ? { ...candidate, ...bufferPatch } : candidate
+            candidate.id === file.id ? { ...candidate, ...bufferPatch, ...tabPatch } : candidate
           )
         }
         setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
