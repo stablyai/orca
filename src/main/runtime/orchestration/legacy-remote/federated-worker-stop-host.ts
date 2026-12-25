@@ -3,7 +3,10 @@ import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
-import { hermesWorkerTurn } from '../workers/lifecycle/hermes-worker-turn'
+import {
+  withHermesWorkerTurn,
+  type HermesWorkerTurn
+} from '../workers/lifecycle/hermes-worker-turn'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   inspectRemoteAttachment,
@@ -52,8 +55,21 @@ export async function stopRemoteAttachment(
       lastError: attachment.last_error
     }
   }
-  const turn = hermesWorkerTurn(runtime, observation.terminal)
-  const turnEnded = !turn || turn.ended() || (await turn.interrupt())
+  const { handle } = observation.terminal
+  return withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
+    closeAttachedWorkerTerminal(runtime, params, handle, begun.created_at, turn)
+  )
+}
+
+async function closeAttachedWorkerTerminal(
+  runtime: OrcaRuntimeService,
+  params: { dispatchId: string },
+  terminalHandle: string,
+  attachedAt: string,
+  turn: HermesWorkerTurn | null
+): Promise<WorkerStopReceipt> {
+  const db = runtime.getOrchestrationDb()
+  const turnEnded = !turn || (await turn.stop())
   // The user may have kept the pane open during that wait.
   if (isUserKeptWorkerTerminalOwner(db, params.dispatchId)) {
     const attachment = db.markRemoteAttachmentStopUnknown(
@@ -72,11 +88,11 @@ export async function stopRemoteAttachment(
     runtime,
     db,
     dispatchId: params.dispatchId,
-    terminalHandle: observation.terminal.handle,
-    attachedAt: begun.created_at
+    terminalHandle,
+    attachedAt
   })
   try {
-    const close = await runtime.closeTerminal(observation.terminal.handle)
+    const close = await runtime.closeTerminal(terminalHandle)
     if (!close.ptyKilled || !turnEnded) {
       // The tab is retired but the process or its turn was never confirmed stopped, so
       // the coordinator must not be told this dispatch reached 'stopped'.

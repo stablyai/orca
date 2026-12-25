@@ -11,7 +11,10 @@ import type { WorkerStopReceipt } from '../../../../../../../shared/orchestratio
 import { RemoteCapabilities, RemoteStopReceipt, remoteHelpers } from './worker-stop-remote-receipt'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../../../core'
-import { hermesWorkerTurn } from '../../../../../orchestration/workers/lifecycle/hermes-worker-turn'
+import {
+  withHermesWorkerTurn,
+  type HermesWorkerTurn
+} from '../../../../../orchestration/workers/lifecycle/hermes-worker-turn'
 import { setWorkerStopTurnProven } from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import {
   ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY,
@@ -199,10 +202,22 @@ export async function stopSingleWorker(
   if (unclosable) {
     return unclosable
   }
-  const turn = hermesWorkerTurn(runtime, observation.terminal)
-  if (turn && !turn.ended()) {
+  return withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
+    closeWorkerTerminal(runtime, dispatchId, liveHandle, begun.worker.created_at, turn)
+  )
+}
+
+async function closeWorkerTerminal(
+  runtime: OrcaRuntimeService,
+  dispatchId: string,
+  terminalHandle: string,
+  attachedAt: string,
+  turn: HermesWorkerTurn | null
+): Promise<WorkerStopReceipt> {
+  const db = runtime.getOrchestrationDb()
+  if (turn) {
     setWorkerStopTurnProven(db, dispatchId, false)
-    if (await turn.interrupt()) {
+    if (await turn.stop()) {
       setWorkerStopTurnProven(db, dispatchId, true)
     }
     // The wait is long enough for the user to keep the pane open, or for it to exit.
@@ -215,15 +230,15 @@ export async function stopSingleWorker(
     runtime,
     db,
     dispatchId,
-    terminalHandle: liveHandle,
-    attachedAt: begun.worker.created_at
+    terminalHandle,
+    attachedAt
   })
   const structured = resolveStructuredWorkerForDispatch(db, dispatchId)
   if (structured) {
     return stopStructuredDispatch(runtime, db, dispatchId, structured)
   }
   const closed = await runtime
-    .closeTerminal(liveHandle)
+    .closeTerminal(terminalHandle)
     .then((close) => ({ close }) as const)
     .catch((error: unknown) => ({ error: errorMessage(error) }) as const)
   const unproven = settleStopAfterClose(db, dispatchId, closed)

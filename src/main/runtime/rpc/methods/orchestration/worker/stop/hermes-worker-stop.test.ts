@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { getFollowUpDispatch } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { bindWorkerTerminal } from '../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
+import { stopRemoteAttachment } from '../../../../../orchestration/legacy-remote/federated-worker-stop-host'
+import { settledWriteStub } from '../../../../../../providers/testing/settled-pty-write-stub'
 import { observeTerminalWorkerExit } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
 import { continueAllUnreadWorkerMail } from '../../messaging/settled-worker-follow-through'
 import {
@@ -16,7 +18,10 @@ let fixture: WorkerReleaseFixture
 let dispatchId: string
 let taskId: string
 let rows: AgentStatusIpcPayload[]
-let rowChanged: (paneKey: string) => void
+let rowListeners: Set<(paneKey: string) => void>
+let turnStartedAt: number
+const ptyId = 'pty-worker'
+const [tabId = '', leafId = ''] = workerPaneKey.split(':')
 
 const report = (state: 'working' | 'waiting' | 'done', extra = {}) => {
   rows = [
@@ -26,17 +31,20 @@ const report = (state: 'working' | 'waiting' | 'done', extra = {}) => {
       agentType: 'hermes',
       state,
       prompt: '',
-      receivedAt: 1,
-      stateStartedAt: 1,
+      receivedAt: Date.now(),
+      stateStartedAt: Date.now(),
+      turnStartedAt,
       ...extra
     }
   ]
-  rowChanged(workerPaneKey)
+  for (const listener of rowListeners) {
+    listener(workerPaneKey)
+  }
 }
 
 beforeEach(async () => {
   vi.useFakeTimers()
-  rowChanged = () => {}
+  rowListeners = new Set()
   fixture = createWorkerReleaseFixture()
   const { runtime } = fixture
   ;({ dispatchId, taskId } = await fixture.startWorker())
@@ -46,14 +54,24 @@ beforeEach(async () => {
   )
   vi.spyOn(runtime, 'readAgentStatusOfPanes').mockImplementation(() => rows)
   vi.spyOn(runtime, 'subscribeAgentStatusRowChanges').mockImplementation((listener) => {
-    rowChanged = listener
-    return () => {}
+    rowListeners.add(listener)
+    return () => rowListeners.delete(listener)
   })
-  vi.spyOn(runtime, 'sendTerminal').mockResolvedValue({
-    handle: 'term_worker',
-    accepted: true,
-    bytesWritten: 1
+  vi.spyOn(runtime, 'sendTerminal').mockImplementation(async (handle) => {
+    runtime.terminalRunFacts.recordInput(ptyId, 'orchestration', '\x03')
+    return { handle, accepted: true, bytesWritten: 1 }
   })
+  runtime.registerPty(ptyId, 'repo::worktree', null, {
+    tabId,
+    leafId,
+    incarnationId: workerIncarnation,
+    freshSpawn: true,
+    launchedAgent: 'hermes'
+  })
+  runtime.registerPreAllocatedHandleForPty(ptyId, 'term_worker')
+  runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId, incarnationId: workerIncarnation })
+  type('brief\r')
+  turnStartedAt = Date.now()
   report('working')
 })
 
@@ -63,6 +81,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const type = (data: string) => {
+  fixture.runtime.terminalRunFacts.recordInput(ptyId, 'driving', data)
+  vi.advanceTimersByTime(2_000)
+}
 const stop = () => fixture.call('orchestration.workerStop', { dispatch: dispatchId })
 const workerState = () => fixture.db.getWorkerDispatch(dispatchId)?.state
 const agentExits = (processExited: boolean) =>
@@ -158,9 +180,137 @@ it.each(['working', 'waiting', null] as const)(
     })
     expect(fixture.runtime.sendTerminal).toHaveBeenCalledTimes(state === 'working' ? 1 : 0)
     expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
-
-    fixture.db.reconcileMissingWorkerTerminal(dispatchId, 'The worker terminal is gone.')
     expect(workerState()).toBe('abandoned')
+  }
+)
+
+it('still knows a worker was stopped when its pane is missing after a restart', async () => {
+  await stopWithoutKillingPane()
+  fixture.db.reconcileMissingWorkerTerminal(dispatchId, 'The worker terminal is gone.')
+  expect(fixture.db.getWorkerDispatch(dispatchId)).toMatchObject({
+    state: 'abandoned',
+    stage: 'agent_turn_unproven'
+  })
+  expect(fixture.db.isWorkerStopRequested(dispatchId)).toBe(true)
+})
+
+it.each([
+  { when: 'typed during the turn', input: 'next task\r', state: 'stop_unknown' },
+  { when: 'only clicked the pane', input: '\x1b[<0;10;10M', state: 'stopped' }
+])('reports $state when the user $when', async ({ input, state }) => {
+  type(input)
+  const stopping = stop()
+  await vi.advanceTimersByTimeAsync(0)
+  report('done')
+  await expect(stopping).resolves.toMatchObject({ state })
+  expect(fixture.runtime.closeTerminal).toHaveBeenCalledOnce()
+  expect(workerState()).toBe(state === 'stopped' ? 'stopped' : 'abandoned')
+})
+
+it('confirms the stop of an idle worker whose earlier turn had an approval answered', async () => {
+  type('y')
+  report('done')
+  await expect(stop()).resolves.toMatchObject({ state: 'stopped' })
+  expect(fixture.runtime.sendTerminal).not.toHaveBeenCalled()
+})
+
+it('does not confirm the stop of a worker in a process Orca attached to', async () => {
+  fixture.runtime.terminalRunFacts.recordSpawnCommit({
+    id: ptyId,
+    incarnationId: 'reattached',
+    isReattach: true
+  })
+  report('done')
+  await expect(stop()).resolves.toMatchObject({ state: 'stop_unknown' })
+})
+
+it.each([true, false])(
+  'types no mail into the worker while its stop waits (pane kept open: %s)',
+  async (keptOpen) => {
+    const { db, runtime } = fixture
+    const write = vi.fn((_ptyId: string, _data: string) => true)
+    runtime.setPtyController({
+      write,
+      writeWithSettlement: settledWriteStub(write),
+      kill: () => true,
+      getForegroundProcess: async () => 'hermes'
+    })
+    const pointers = () =>
+      write.mock.calls.filter(([, data]) => data.includes(' orchestration check'))
+    runtime.attachWindow(1)
+    await runtime.syncWindowGraph(1, {
+      tabs: [
+        { tabId, worktreeId: 'repo::worktree', title: 'Hermes', activeLeafId: leafId, layout: null }
+      ],
+      leaves: [{ tabId, worktreeId: 'repo::worktree', leafId, paneRuntimeId: 1, ptyId }],
+      mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
+    })
+    runtime.onPtyData(ptyId, '\x1b]0;Hermes working\x07', 1)
+    const stopping = stop()
+    await vi.advanceTimersByTimeAsync(0)
+    leaveUnreadMail()
+    runtime.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
+    if (keptOpen) {
+      db.keepWorkerTerminalOpen(workerPaneKey)
+    }
+    // The turn Ctrl+C ended, then the next one the gateway took from its queue.
+    runtime.onPtyData(ptyId, '\x1b]0;Hermes ready\x07', 2)
+    runtime.onPtyData(ptyId, '\x1b]0;Hermes working\x07', 3)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(pointers()).toHaveLength(0)
+
+    report('done')
+    await expect(stopping).resolves.toMatchObject({ state: keptOpen ? 'stop_unknown' : 'stopped' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(pointers()).toHaveLength(keptOpen ? 1 : 0)
+    expect(bouncedMail()).toHaveLength(keptOpen ? 0 : 1)
+  }
+)
+
+it.each([
+  { ending: 'done', state: 'stopped' },
+  { ending: 'working', state: 'stop_unknown' }
+] as const)(
+  'reports a remote worker whose turn is last seen $ending as $state',
+  async ({ ending, state }) => {
+    const { db, runtime } = fixture
+    const remoteId = 'ctx_remote000001'
+    db.createRemoteDispatchAttachment({
+      dispatchId: remoteId,
+      runId: 'run_remote',
+      taskId: 'task_remote',
+      homePeerFingerprint: 'home_peer',
+      protocolVersion: 3,
+      runtimeEpoch: runtime.getRuntimeId(),
+      mutationReceipt: {
+        callerFingerprint: 'home_peer',
+        requestId: 'attach_1',
+        method: 'orchestration.federationAttach',
+        payloadHash: 'hash'
+      }
+    })
+    db.prepareRemoteAttachmentAuthority({
+      dispatchId: remoteId,
+      paneKey: workerPaneKey,
+      processIncarnation: workerIncarnation,
+      worktreeId: 'repo::worktree',
+      terminalHandle: 'term_worker',
+      setupState: 'not_applicable',
+      effects: [],
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      terminalOwnership: 'external'
+    })
+    db.markRemoteAttachmentReady(remoteId)
+
+    const stopping = stopRemoteAttachment(runtime, { dispatchId: remoteId })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(runtime.sendTerminal).toHaveBeenCalledOnce()
+    report(ending)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await expect(stopping).resolves.toMatchObject({
+      state,
+      processAction: 'closed_agent_terminal'
+    })
   }
 )
 

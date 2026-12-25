@@ -5,73 +5,96 @@ import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 const TURN_END_WAIT_MS = 10_000
 
-export type HermesTurnRuntime = Pick<
+type HermesTurnRuntime = Pick<
   OrcaRuntimeService,
   | 'getTerminalPaneKey'
+  | 'hasNoInputQueuedSince'
+  | 'holdMailForWorkerStop'
   | 'readAgentStatusOfPanes'
   | 'sendTerminal'
   | 'subscribeAgentStatusRowChanges'
 >
 
 export type HermesWorkerTurn = {
-  ended: () => boolean
-  /** Presses the agent's Ctrl+C; true once its turn-end hook reports the turn over. */
-  interrupt: () => Promise<boolean>
+  /** Presses Ctrl+C in a running turn; true once it is reported over with no input queued behind it. */
+  stop: () => Promise<boolean>
 }
 
-/** Hermes runs turns in a gateway that outlives the pane, so only its turn-end hook proves one ended.
- *  Null for every other agent, whose turn ends with its process. */
-export function hermesWorkerTurn(
+/** Runs a worker's stop, with its turn when Hermes runs it (null for an agent whose turn ends with its
+ *  process), and types no mail into that Hermes until the stop settles. */
+export async function withHermesWorkerTurn<T>(
   runtime: HermesTurnRuntime,
-  terminal: { handle: string; agentIdentity?: TerminalAgent } | null
-): HermesWorkerTurn | null {
+  terminal: { handle: string; agentIdentity?: TerminalAgent } | null,
+  stopWorker: (turn: HermesWorkerTurn | null) => Promise<T>
+): Promise<T> {
   if (terminal?.agentIdentity !== 'hermes') {
-    return null
+    return stopWorker(null)
   }
   const { handle } = terminal
+  const resumeMail = runtime.holdMailForWorkerStop(handle)
+  try {
+    return await stopWorker({ stop: () => stopHermesTurn(runtime, handle) })
+  } finally {
+    resumeMail()
+  }
+}
+
+/** Hermes runs turns in a gateway that outlives the pane and queues input sent during one. Its turn-end
+ *  hook proves that one turn ended, not that the gateway is idle. */
+async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promise<boolean> {
   const paneKey = runtime.getTerminalPaneKey(handle)
+  if (!paneKey) {
+    return false
+  }
   const readRow = () =>
-    paneKey
-      ? selectLatestAgentStatusRow({
-          handles: new Set([handle]),
-          paneKey,
-          hookRows: runtime.readAgentStatusOfPanes([paneKey])
-        })
-      : null
+    selectLatestAgentStatusRow({
+      handles: new Set([handle]),
+      paneKey,
+      hookRows: runtime.readAgentStatusOfPanes([paneKey])
+    })
+  const row = readRow()
+  // Read before Ctrl+C, which counts as input. An ended turn took its own input, such as an approval answer.
+  const nothingQueued = runtime.hasNoInputQueuedSince(
+    handle,
+    row?.state === 'done' ? row.receivedAt : row?.turnStartedAt
+  )
   // An `interrupted` row counts: after a user's Ctrl+C it holds back Hermes' own turn end.
   const ended = () => readRow()?.state === 'done'
-  return {
-    ended,
-    interrupt: async () => {
-      // At a prompt Ctrl+C only answers it.
-      if (!paneKey || readRow()?.state !== 'working') {
-        return ended()
-      }
-      const { promise, resolve } = Promise.withResolvers<boolean>()
-      const settle = () => resolve(ended())
-      const unsubscribe = runtime.subscribeAgentStatusRowChanges((changed) => {
-        if (isEquivalentPaneKey(changed, paneKey) && ended()) {
-          resolve(true)
-        }
-      })
-      const timer = setTimeout(settle, TURN_END_WAIT_MS)
-      runtime
-        .sendTerminal(
-          handle,
-          { interrupt: true },
-          { inputKind: 'orchestration', bypassPluginHooks: true }
-        )
-        .then((sent) => {
-          if (!sent.accepted) {
-            settle()
-          }
-        }, settle)
-      try {
-        return await promise
-      } finally {
-        clearTimeout(timer)
-        unsubscribe()
-      }
+  // At a prompt Ctrl+C only answers it.
+  const turnEnded =
+    row?.state === 'working' ? await interruptTurn(runtime, handle, paneKey, ended) : ended()
+  return turnEnded && nothingQueued
+}
+
+async function interruptTurn(
+  runtime: HermesTurnRuntime,
+  handle: string,
+  paneKey: string,
+  ended: () => boolean
+): Promise<boolean> {
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const settle = () => resolve(ended())
+  const unsubscribe = runtime.subscribeAgentStatusRowChanges((changed) => {
+    if (isEquivalentPaneKey(changed, paneKey) && ended()) {
+      resolve(true)
     }
+  })
+  const timer = setTimeout(settle, TURN_END_WAIT_MS)
+  runtime
+    .sendTerminal(
+      handle,
+      { interrupt: true },
+      { inputKind: 'orchestration', bypassPluginHooks: true }
+    )
+    .then((sent) => {
+      if (!sent.accepted) {
+        settle()
+      }
+    }, settle)
+  try {
+    return await promise
+  } finally {
+    clearTimeout(timer)
+    unsubscribe()
   }
 }

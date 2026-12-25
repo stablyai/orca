@@ -1,7 +1,5 @@
-import {
-  OrcaRuntimeWithResolveExitWaiters,
-  type DeliveryRefusal
-} from '../wait/terminal-wait-settlements'
+import { OrcaRuntimeWithWorkerStopQueue } from './worker-stop-input-queue'
+import type { DeliveryRefusal } from '../wait/terminal-wait-settlements'
 import {
   TerminalTurnStops,
   type TerminalTurnStopLease,
@@ -33,7 +31,7 @@ type ArmedTurnStop = {
   lease: TerminalTurnStopLease
 }
 
-export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithResolveExitWaiters {
+export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithWorkerStopQueue {
   protected readonly terminalTurnStops = new TerminalTurnStops({
     observeTurn: (target) => this.observeTerminalTurn(target),
     redeliver: (target) => this.redeliverAfterTurnStop(target),
@@ -140,6 +138,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
   protected retireTerminalTurnStop(ptyId: string): void {
+    this.terminalInputHolds.endWorkerStop(ptyId)
     this.terminalTurnStops.retire(ptyId)
   }
 
@@ -279,15 +278,16 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     const startedAt = hookOnlyAgy
       ? target.hookStartedAt
       : (pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
-    const lastInputAt = this.terminalRunFacts.readLastInputAt(target.ptyId)
     return (
       !!pty &&
       (hookOnlyAgy || !pty.lastAgentStatusEndedTurn) &&
       agentTurnStopWrite(this.getPaneTerminalAgent(target.ptyId)) !== null &&
       startedAt !== null &&
-      (lastInputAt === null || lastInputAt < startedAt) &&
-      !this.orchestrationMailboxPointerDelivery.hasFlight(target.ptyId) &&
-      this._orchestrationDb?.hasPendingMailboxPointerForPty(target.ptyId) === false &&
+      this.isInputQueueEmpty(
+        target.ptyId,
+        startedAt,
+        this.terminalRunFacts.readLastInputAt(target.ptyId)
+      ) &&
       !this.refusesTurnStop(target.ptyId, requireCaughtUpScreen)
     )
   }
