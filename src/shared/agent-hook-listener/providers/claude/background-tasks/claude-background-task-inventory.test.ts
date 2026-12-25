@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { createHookListenerState } from '../../../listener-state'
 import { normalizeClaudeEvent } from '../claude-events'
 import { buildClaudeCachedLeadStatusPayload } from '../lifecycle/claude-lifecycle-events'
+import { readClaudeBackgroundAgentTasks } from './claude-background-task-inventory'
 import { retireEndedClaudeShells } from './claude-ended-shell-notices'
 
 it.each([
@@ -71,4 +72,22 @@ it('names only the shells still running after one ends without a hook', () => {
   const settled = retire('nap')
   expect(settled?.state).toBe('done')
   expect(settled?.passiveWaitReason).toBeUndefined()
+})
+
+it.each<[string, 'timer' | undefined]>([
+  ['sleep 5', 'timer'],
+  ['sleep .5', 'timer'],
+  ['sleep 5.', 'timer'],
+  ['/bin/sleep 1m 30s', 'timer'],
+  ['sleep', undefined],
+  ['sleep .', undefined],
+  ['sleep 5 make', undefined],
+  ['sleep 1m --version', undefined],
+  ['sleep 5 && make', undefined]
+])('reads `%s` as a wait for %s', (command, waitReason) => {
+  const { runningNonAgentTasks } = readClaudeBackgroundAgentTasks({
+    background_tasks: [{ id: 's', type: 'shell', status: 'running', command }]
+  })
+  expect(runningNonAgentTasks).toHaveLength(1)
+  expect(runningNonAgentTasks[0].waitReason).toBe(waitReason)
 })

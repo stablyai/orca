@@ -72,7 +72,8 @@ function commandWaitReason(command: unknown): ClaudeRunningNonAgentTask['waitRea
   ) {
     return undefined
   }
-  const [binary, group, action, ...args] = tokenizeCommandLine(command)
+  const [binary, ...operands] = tokenizeCommandLine(command)
+  const [group, action, ...args] = operands
   const name = binary ? getCommandTokenPathBasename(binary).replace(/\.(?:cmd|exe)$/i, '') : ''
   if (args.includes('--help') || args.includes('-h')) {
     return undefined
@@ -87,7 +88,9 @@ function commandWaitReason(command: unknown): ClaudeRunningNonAgentTask['waitRea
   ) {
     return 'ci'
   }
-  return name === 'sleep' && !action && group && /^\d+(?:\.\d+)?[smhd]?$/.test(group)
+  return name === 'sleep' &&
+    operands.length > 0 &&
+    operands.every((operand) => /^(?:\d+\.?\d*|\.\d+)[smhd]?$/.test(operand))
     ? 'timer'
     : undefined
 }
