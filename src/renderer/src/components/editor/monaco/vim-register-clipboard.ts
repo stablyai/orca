@@ -34,11 +34,12 @@ function copiesToClipboard(registerName: string | null | undefined, operator: st
     return true
   }
   const scope = useAppStore.getState().settings?.vimClipboard ?? 'yank'
+  const isUnnamed = !registerName || registerName === '"'
   if (operator === 'yank') {
     // `:yank` names register 0 explicitly.
-    return scope !== 'off' && (!registerName || registerName === '0')
+    return scope !== 'off' && (isUnnamed || registerName === '0')
   }
-  return scope === 'yank-and-delete' && !registerName
+  return scope === 'yank-and-delete' && isUnnamed
 }
 
 // Registers are shared by every editor, so one hook at module load covers them all.
