@@ -16,7 +16,7 @@ import type {
   JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from '../output/journal-stored-output-oversized'
-import type { BotMemorySources } from '../../../../shared/bots/bot-memory-source'
+import type { BotMemorySources, BotMemoryAfter } from '../../../../shared/bots/bot-memory-source'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -77,7 +77,7 @@ export type JournalSqlDatabaseRead =
     }
   | {
       kind: 'bot-memory-sources-batch'
-      sessions: readonly { sessionId: string; after: number | null }[]
+      sessions: readonly { sessionId: string; after: BotMemoryAfter }[]
     }
 
 export type JournalSqlDatabaseReadResult =
