@@ -5,7 +5,6 @@ import { structuralValuesEqualIgnoringUndefined } from '../../../shared/collecti
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type {
   AgentHookStatusRowIdentity,
-  AgentHookStatusRowMutation,
   EnrichedAgentHookEventPayload,
   StatusRowMutationListener
 } from './server-types'
@@ -139,10 +138,7 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
   }
 
   subscribeStatusRowMutations(listener: StatusRowMutationListener): () => void {
-    this.statusRowMutationListeners.add(listener)
-    return () => {
-      this.statusRowMutationListeners.delete(listener)
-    }
+    return this.subscribers.rowMutations.subscribe(listener)
   }
 
   protected getStatusPaneKeyForTerminalHandle(terminalHandle: string): string | undefined {
@@ -160,8 +156,8 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     paneKey: string,
     incoming: Pick<AgentHookEventPayload, 'connectionId' | 'worktreeId'>
   ): string | undefined {
-    const fence = this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)
-    const authority = this.persistedAuthorityCommitmentsByPaneKey.get(paneKey)
+    const fence = this.paneGate.restartTokens.get(paneKey)
+    const authority = this.launchAuthority.commitments.get(paneKey)
     return fence?.allowRetainedOwner &&
       authority?.worktreeId &&
       incoming.worktreeId &&
@@ -192,7 +188,7 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     if (!emit || semanticRowsEqual(before, after)) {
       return false
     }
-    this.notifyStatusRowMutationListeners({
+    this.subscribers.rowMutations.emit({
       before: toMutationIdentity(before),
       after: toMutationIdentity(after)
     })
@@ -218,7 +214,7 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     ) {
       return
     }
-    this.emitStatusFreshnessObservation({
+    this.subscribers.freshness.emit({
       paneKey: row.paneKey,
       state: row.payload.state,
       receivedAt: row.receivedAt,
@@ -237,9 +233,12 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     if (!row || row.providerSessionOnly === true) {
       return
     }
-    this.onAgentStatus?.({ ...this.programStatusFacets.stitch(row), programStatusOnly: true })
+    this.subscribers.agentStatus?.({
+      ...this.programStatusFacets.stitch(row),
+      programStatusOnly: true
+    })
     const identity = toMutationIdentity(row)
-    this.notifyStatusRowMutationListeners({ before: identity, after: identity })
+    this.subscribers.rowMutations.emit({ before: identity, after: identity })
   }
 
   protected publishAgentIdentityProjection(row: EnrichedAgentHookEventPayload): void {
@@ -251,22 +250,12 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
       authorityRestartId: _authorityRestartId,
       ...projection
     } = row
-    this.onAgentStatus?.({
+    this.subscribers.agentStatus?.({
       ...this.programStatusFacets.stitch(projection),
       isReplay: true,
       identityOnly: true
     })
     const identity = toMutationIdentity(row)
-    this.notifyStatusRowMutationListeners({ before: identity, after: identity })
-  }
-
-  private notifyStatusRowMutationListeners(mutation: AgentHookStatusRowMutation): void {
-    for (const listener of this.statusRowMutationListeners) {
-      try {
-        listener(mutation)
-      } catch (error) {
-        console.error('[agent-hooks] status-row mutation listener threw', error)
-      }
-    }
+    this.subscribers.rowMutations.emit({ before: identity, after: identity })
   }
 }

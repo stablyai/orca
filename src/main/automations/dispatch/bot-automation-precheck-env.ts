@@ -2,7 +2,7 @@ import type { AutomationBotTarget } from '../../../shared/automations/automation
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { Bot } from '../../../shared/bot-types'
 import { botHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** Whose Home a precheck may act from; null when that person is not on record. */

@@ -1,5 +1,5 @@
-import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
-import type { BotRowLineChat } from '../../../../src/shared/bots/bot-row-line'
+import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotRowLineChat } from '../../../../src/shared/bots/sidebar/bot-row-line'
 import {
   botChangeConcerns,
   readBotChangeScope,

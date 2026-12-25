@@ -2,7 +2,7 @@
 // only typing under it. The setup reopens once the sign-in ends.
 import type { ComponentProps } from 'react'
 import { View } from 'react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { MobileBrowserTabBody } from '../../browser/MobileBrowserTabBody'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
