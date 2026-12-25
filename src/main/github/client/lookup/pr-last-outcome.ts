@@ -157,16 +157,15 @@ function invalidateOwnerSuccesses(ownerKey: string, sequence: number): void {
 
 export function recordPRLastOutcome(key: string, entry: PRLastOutcome): void {
   const previous = entry.requestKey ? exactOutcomes.get(entry.requestKey) : undefined
-  if (entry.outcome) {
-    if (
-      !previous ||
+  if (
+    entry.outcome &&
+    (!previous ||
       previous.ownerKey !== key ||
       previous.latestSequence !== entry.start.sequence ||
       (entry.outcome.kind !== 'upstream-error' &&
-        entry.start.sequence < previous.invalidatedBeforeSequence)
-    ) {
-      return
-    }
+        entry.start.sequence < previous.invalidatedBeforeSequence))
+  ) {
+    return
   }
   if (!entry.outcome || entry.outcome.kind === 'upstream-error') {
     invalidateOwnerSuccesses(key, entry.start.sequence)

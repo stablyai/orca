@@ -13,8 +13,10 @@ export class LocalWebhookSettlement {
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
-    private readonly routes: () => Pick<WebhookCloudCalls, 'settled'>,
-    private readonly ledger: () => Pick<WebhookHostLedger, 'calls'>,
+    private readonly host: () => {
+      routes: Pick<WebhookCloudCalls, 'settled'>
+      ledger: Pick<WebhookHostLedger, 'calls'>
+    },
     private readonly retryMs = RETRY_MS
   ) {}
 
@@ -24,7 +26,7 @@ export class LocalWebhookSettlement {
 
   /** Sends every outcome the ledger keeps; a call it changes nothing for costs no write. */
   async reconcile(): Promise<void> {
-    for (const call of this.ledger().calls()) {
+    for (const call of this.host().ledger.calls()) {
       if (!(await this.send(call.callId, call))) {
         return
       }
@@ -40,7 +42,7 @@ export class LocalWebhookSettlement {
 
   private async send(callId: string, outcome: LocalSettledOutcome): Promise<boolean> {
     try {
-      await this.routes().settled?.(callId, outcome)
+      await this.host().routes.settled?.(callId, outcome)
       return true
     } catch {
       this.timer ??= setTimeout(() => {

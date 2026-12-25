@@ -140,7 +140,7 @@ export function localWebhookCalls(deps: LocalWebhookRoutesDeps): LocalWebhookCal
 /** The local routes while local webhooks are on, else the cloud's; picked on every call. */
 export function switchedWebhookCalls(
   cloud: WebhookCloudCalls,
-  local: () => LocalWebhookCalls | null
+  local: () => LocalWebhookCalls | null = () => null
 ): LocalWebhookCalls {
   const pick = () => local() ?? cloud
   return {

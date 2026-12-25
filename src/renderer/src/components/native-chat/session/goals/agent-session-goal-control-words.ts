@@ -19,6 +19,11 @@ const WORDS = new Map<string, () => string>([
     COPY.stopUnconfirmed,
     () => translate('components.native-chat.goalControl.stopUnconfirmed', COPY.stopUnconfirmed)
   ],
+  [
+    COPY.workloadUnconfirmed,
+    () =>
+      translate('components.native-chat.goalControl.workloadUnconfirmed', COPY.workloadUnconfirmed)
+  ],
   [COPY.noGoal, () => translate('components.native-chat.goalControl.noGoal', COPY.noGoal)]
 ])
 

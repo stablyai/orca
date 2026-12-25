@@ -22,6 +22,7 @@ import type {
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { checkWebhookCalls, webhookCallText } from './webhook-call-inspection'
+import { WebhookCallEnds, type WebhookEndReporter } from './webhook-call-ends'
 import { WebhookRecoverySweep } from './webhook-recovery-sweep'
 import { WebhookCallRuns, type WebhookCallRunsDeps } from './webhook-call-runs'
 import {
@@ -33,7 +34,7 @@ import {
 import { WebhookHooks } from './webhook-hooks'
 import { webhookNoticeText } from './webhook-notice-text'
 import { WebhookHostLedger } from './webhook-host-ledger'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 import { switchedWebhookCalls, type LocalWebhookCalls } from './local/local-webhook-routes'
 import { LocalWebhookSettlement } from './local/local-webhook-settlement'
 
@@ -68,7 +69,7 @@ export type WebhookHostServiceDeps = {
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
   notifyOwner: (
     bot: Bot,
-    automation: Pick<Automation, 'name'>,
+    automation: Pick<Automation, 'name' | 'bot'>,
     notice: { title: string; body: string }
   ) => void
   runForEvent: (
@@ -83,12 +84,10 @@ export type WebhookHostServiceDeps = {
 }
 
 export class WebhookHostService {
-  private readonly ledger: WebhookHostLedger
-  private readonly routes: WebhookCloudCalls
-  private readonly settlement = new LocalWebhookSettlement(
-    () => this.routes,
-    () => this.ledger
-  )
+  readonly ledger: WebhookHostLedger
+  private readonly ends: WebhookCallEnds
+  readonly routes: WebhookCloudCalls
+  private readonly settlement = new LocalWebhookSettlement(() => this)
   private readonly hooks: WebhookHooks
   private readonly runs: WebhookCallRuns
   private readonly sweep: WebhookRecoverySweep
@@ -102,8 +101,8 @@ export class WebhookHostService {
       deps.newerAgentBotIds,
       (callId, change) => this.settlement.settle(callId, change)
     )
-    const cloud = deps.routes ?? webhookCloudCalls(deps.cloud)
-    this.routes = deps.local ? switchedWebhookCalls(cloud, deps.local) : cloud
+    this.ends = new WebhookCallEnds(this.ledger)
+    this.routes = switchedWebhookCalls(deps.routes ?? webhookCloudCalls(deps.cloud), deps.local)
     this.hooks = new WebhookHooks({
       ledger: this.ledger,
       cloud: this.routes,
@@ -168,9 +167,10 @@ export class WebhookHostService {
     return (this.deps.local?.() ?? null) !== null
   }
 
-  /** A hello was answered: drop hooks deleted while this host was away. */
-  helloAnswered(answer: { webhookTombstones?: string[] }): void {
+  /** A hello was answered: drop hooks deleted while this host was away, and say which calls are over. */
+  helloAnswered(answer: { webhookTombstones?: string[] }, endsTo: WebhookEndReporter): void {
     this.hooks.dropTombstoned(answer.webhookTombstones ?? [])
+    this.ends.reportTo(endsTo)
     if (this.advertised()) {
       void this.hooks.retryNow()
     }

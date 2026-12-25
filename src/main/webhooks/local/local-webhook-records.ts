@@ -13,7 +13,7 @@ import {
   WEBHOOK_HOOK_ID_PATTERN,
   type WebhookCallState
 } from '../../../shared/connector-webhook-contract'
-import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export const LocalHook = lazyZodSchema(() =>
   z.object({
@@ -257,7 +257,7 @@ export async function loadLocalWebhooks(path: string): Promise<StoredLocalWebhoo
   try {
     text = await readFile(path, 'utf8')
   } catch (error) {
-    if (isMissingFileError(error)) {
+    if (isFileMissing(error)) {
       return { hooks: [], calls: [], counters: [], deliveries: [] }
     }
     throw error

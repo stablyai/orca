@@ -13,15 +13,7 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES
 } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import {
-  imageReferenceInsertion,
-  withoutImageReference
-} from '../../attachments/native-chat-image-reference'
-import {
-  imageReferencesToPromptMarkers,
-  promptMarkersToImageReferences,
-  stripSentImagePromptMarkers
-} from '../../transcript/images/native-chat-sent-image-prompt-markers'
+import { sentImagePromptMarkers } from '../../transcript/images/native-chat-sent-image-prompt-markers'
 
 export type QueuedMessageImageBlock = Extract<
   AgentJournalMessageItem['blocks'][number],
@@ -72,14 +64,6 @@ function sameImages(
   )
 }
 
-/** An edit in progress: the typed text, the card's own image blocks still kept (verbatim), and
- *  the images added in this edit, whose `path` is empty while the upload is pending. */
-export type QueuedMessageEditDraft = {
-  text: string
-  kept: readonly { id: string; block: QueuedMessageImageBlock }[]
-  added: readonly { id: string; path: string; pending?: boolean }[]
-}
-
 /** The card's image blocks an edit starts from, each with a chip id that survives removals. */
 export function queuedEditKeptImages(
   body: AgentJournalMessageItem
@@ -89,104 +73,53 @@ export function queuedEditKeptImages(
   )
 }
 
+/** Each reference in `text` to an image of `from`, with what it reads as once only `to` is left. */
+function keptImageMarkers(
+  text: string,
+  from: readonly string[],
+  to: readonly string[]
+): { start: number; end: number; written: string }[] {
+  return sentImagePromptMarkers(text).flatMap(({ number, start, end }) => {
+    if (number < 1 || number > from.length) {
+      return []
+    }
+    const at = to.indexOf(from[number - 1])
+    return at === -1
+      ? // A removed reference takes the space after it along.
+        [{ start, end: text[end] === ' ' ? end + 1 : end, written: '' }]
+      : [{ start, end, written: `[Image #${at + 1}]` }]
+  })
+}
+
 /** Markers follow the complete image order; references to removed images go with their chips. */
 export function queuedEditTextForKeptImages(
   text: string,
   from: readonly string[],
   to: readonly string[]
 ): string {
-  let chips = promptMarkersToImageReferences(text, from)
-  const staying = new Set(to)
-  for (const id of from.filter((entry) => !staying.has(entry))) {
-    chips = withoutImageReference(chips, id)
+  let out = ''
+  let last = 0
+  for (const { start, end, written } of keptImageMarkers(text, from, to)) {
+    out += text.slice(last, start) + written
+    last = end
   }
-  return imageReferencesToPromptMarkers(chips, to)
+  return out + text.slice(last)
 }
 
-/** Added references are derived at Save, so attachment changes never rewrite the field. */
-export function queuedEditTextWithAddedImages(draft: QueuedMessageEditDraft): string {
-  const addedIds = draft.added.filter((image) => !image.pending).map(({ id }) => id)
-  const suffix = imageReferenceInsertion(draft.text, '', addedIds)
-  return (
-    draft.text +
-    imageReferencesToPromptMarkers(suffix, [...draft.kept.map(({ id }) => id), ...addedIds])
-  )
-}
-
-/** The text an edit's typing is measured against: the card's own, its markers following the
- *  images removed so far, so a removal alone is not typing. */
-export function queuedEditBaseText(
-  body: AgentJournalMessageItem,
-  kept: readonly { id: string }[]
-): string | null {
-  const text = queuedMessageEditableText(body)
-  return text === null
-    ? null
-    : queuedEditTextForKeptImages(
-        text,
-        queuedEditKeptImages(body).map(({ id }) => id),
-        kept.map(({ id }) => id)
-      )
-}
-
-/** The typing an edit hands to the chat box: none when only images changed, and without the
- *  markers of the card's own images, which the chat box does not carry. */
-export function queuedEditHandOffTyping(
-  body: AgentJournalMessageItem,
-  draft: Pick<QueuedMessageEditDraft, 'text' | 'kept'>
-): string {
-  return draft.text === queuedEditBaseText(body, draft.kept)
-    ? ''
-    : stripSentImagePromptMarkers(draft.text, draft.kept.length)
-}
-
-function queuedEditImagesChanged(
-  body: AgentJournalMessageItem,
-  draft: QueuedMessageEditDraft
-): boolean {
-  const kept = draft.kept.map(({ block }) => block)
-  return draft.added.length > 0 || !sameImages(kept, imageBlocks(body))
-}
-
-/** Save waits: an added image is still uploading, or the image set changed while the host no
- *  longer reads as taking images (a failed re-check), where text alone would keep the old images
- *  under renumbered markers. Derived, so it clears once the host answers again. */
-export function queuedEditSaveHeld(
-  body: AgentJournalMessageItem,
-  draft: QueuedMessageEditDraft,
-  imagesCapable: boolean
-): boolean {
-  return queuedEditImagesPending(draft) || (!imagesCapable && queuedEditImagesChanged(body, draft))
-}
-
-export function queuedEditDirty(
-  body: AgentJournalMessageItem,
-  draft: QueuedMessageEditDraft
-): boolean {
-  return draft.text !== queuedMessageEditableText(body) || queuedEditImagesChanged(body, draft)
-}
-
-export function queuedEditImagesPending(draft: QueuedMessageEditDraft): boolean {
-  return draft.added.some((image) => image.pending)
-}
-
-/** What Save writes; the image set only when it changed and the host takes it, so a text-only
- *  Save stays what every host accepts. */
-export function queuedEditInput(
-  body: AgentJournalMessageItem,
-  draft: QueuedMessageEditDraft,
-  imagesCapable: boolean
-): QueuedMessageEdit {
-  if (!imagesCapable || !queuedEditImagesChanged(body, draft)) {
-    return { text: draft.text }
+/** Where `offset` in `text` lands in `queuedEditTextForKeptImages`'s result. */
+export function queuedEditOffsetForKeptImages(
+  text: string,
+  offset: number,
+  from: readonly string[],
+  to: readonly string[]
+): number {
+  let moved = offset
+  for (const { start, end, written } of keptImageMarkers(text, from, to)) {
+    if (start < offset) {
+      moved += Math.min(written.length, offset - start) - (Math.min(end, offset) - start)
+    }
   }
-  const added = draft.added.flatMap((image) =>
-    image.pending ? [] : [{ type: 'image-ref' as const, path: image.path }]
-  )
-  return {
-    text: queuedEditTextWithAddedImages(draft),
-    images: [...draft.kept.map(({ block }) => block), ...added]
-  }
+  return moved
 }
 
 /** The edited body; sender, kind and send mode stay. Without `images` the text replaces the
@@ -227,6 +160,7 @@ export function queuedMessageWithEdit(
     leaveEligible: _leaveEligible,
     memorySource: _run,
     triggeredBy: _trigger,
+    quoted: _quoted,
     ...withoutSkills
   } = body
   const plainBody = { ...withoutSkills, ...(skills?.length ? { skills } : {}) }

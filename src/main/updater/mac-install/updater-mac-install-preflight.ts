@@ -3,6 +3,7 @@ import { getMacUpdateRunningInstances } from './macos-update-running-instances'
 import { setMacInstallPreflightInProgress } from './updater-mac-install'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
+import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   recoverMacBrowserSidecars,
   describeMacUpdateBlockers
@@ -11,9 +12,9 @@ import {
   parkServeSupervisorsForInstall,
   serveInstallRefusalMessage
 } from '../lifecycle/serve-supervisor-install-park'
-import { UpdaterPackageRecovery } from '../linux-package/updater-package-recovery'
+import { UpdaterInstallSupport } from '../lifecycle/updater-install-support'
 
-export abstract class UpdaterMacInstallPreflight extends UpdaterPackageRecovery {
+export abstract class UpdaterMacInstallPreflight extends UpdaterInstallSupport {
   protected async preflightMacInstall(pendingVersion: string): Promise<boolean> {
     if (process.platform !== 'darwin') {
       return true
@@ -30,8 +31,7 @@ export abstract class UpdaterMacInstallPreflight extends UpdaterPackageRecovery 
         state: 'error',
         version: pendingVersion,
         retryAction: 'install',
-        message:
-          'Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.'
+        ...updaterCodedMessage('runningInstancesCheckFailed')
       })
       recordUpdaterLifecycle('macos_running_instances_check_failed')
       return false

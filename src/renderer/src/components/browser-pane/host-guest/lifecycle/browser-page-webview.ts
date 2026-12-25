@@ -1,8 +1,8 @@
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { ORCA_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { registerPersistentWebview, webviewRegistry } from '../webview-registry'
 import { replacePersistentWebview } from '../browser-webview-disposal'
+import { enableBrowserPinchZoom } from '../viewport/browser-pinch-zoom'
 import { handleGuestWindowCloseMessage } from './browser-page-window-close'
 
 export function setBrowserPageWebviewInputLock(
@@ -75,6 +75,7 @@ export function ensureBrowserPageWebview({
   guest.addEventListener('ipc-message', (event) => {
     handleGuestWindowCloseMessage(browserTabId, guest, event)
   })
+  enableBrowserPinchZoom(webview)
   registerPersistentWebview(browserTabId, webview)
   activeContainer.appendChild(webview)
   created = true
