@@ -50,8 +50,8 @@ export function NativeChatDockDetachedCardSlot({
 }): React.JSX.Element | null {
   return card === null ? null : (
     <div className={cn('shrink-0 bg-chat-pane', className)}>
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
-        <div className="[&_[data-native-chat-joined-card]]:rounded-lg [&_[data-native-chat-joined-card]]:border-b">
+      <div className="w-full px-3 pt-2 sm:px-4">
+        <div className="mx-auto w-full max-w-(--chat-content-max-width) [&_[data-native-chat-joined-card]]:rounded-lg [&_[data-native-chat-joined-card]]:border-b">
           {card}
         </div>
       </div>
