@@ -144,7 +144,9 @@ export const ptyStreamAndSerializationApi = {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
-    killOne: (args: { sessionId: string }) => ipcRenderer.invoke('pty:management:killOne', args),
+    killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
+    killOlderHostSessions: (args) =>
+      ipcRenderer.invoke('pty:management:killOlderHostSessions', args),
     restart: (confirmedNonce) => ipcRenderer.invoke('pty:management:restart', confirmedNonce),
     macTccAttribution: () => ipcRenderer.invoke('pty:management:macTccAttribution'),
     resetFolderAccess: () => ipcRenderer.invoke('pty:management:resetFolderAccess'),

@@ -75,6 +75,8 @@ export type ActivityBotItemsOptions = {
   /** Cap on uncleared bots whose item lists are read; bots matching `alwaysRead` still read too. */
   maxItemBots?: number
   alwaysRead?: (bot: ActivityBotRow) => boolean
+  /** Observer-level `staleTime` override; Activity passes `0` to revalidate same-count replacements on open. */
+  staleTime?: number
 }
 
 /** The asking bots and each one's Needs you items. Only a bot whose computer counts an item is read,
@@ -96,6 +98,7 @@ export function useActivityBotItems(
   )
   const maxItemBots = options?.maxItemBots
   const alwaysRead = options?.alwaysRead
+  const staleTime = options?.staleTime
   const itemBots = useMemo(() => {
     const withItems = askingBots.filter((bot) => (bot.itemsNeedingYou ?? 0) > 0)
     if (maxItemBots === undefined) {
@@ -115,16 +118,17 @@ export function useActivityBotItems(
   }, [askingBots, maxItemBots, alwaysRead])
   const queries = useMemo(() => {
     const byHost = new Map(clients.map((entry) => [entry.hostId, entry.client]))
-    return itemBots.map((bot) =>
-      hostObserverOptions(
+    return itemBots.map((bot) => {
+      const observer = hostObserverOptions(
         activityBotItemsQuery,
         byHost.get(bot.pairedHostId) ?? null,
         bot.pairedHostId,
         itemsTarget(bot),
         itemsInput(bot)
       )
-    )
-  }, [itemBots, clients])
+      return staleTime === undefined ? observer : { ...observer, staleTime }
+    })
+  }, [itemBots, clients, staleTime])
   const {
     data: results,
     pending,

@@ -24,7 +24,7 @@ export type MarkdownInlineContext = {
   onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
-  /** Host-confirmed paths are already links in the tree; draw no others. */
+  /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
   tone: MarkdownTone
   styles: MarkdownStyles

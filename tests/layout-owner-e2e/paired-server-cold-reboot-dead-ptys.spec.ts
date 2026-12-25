@@ -1,4 +1,4 @@
-// M1 regression E2E: after a cold server reboot where PTYs did not survive (daemon killed),
+// Regression E2E: after a cold server reboot where PTYs did not survive (daemon killed),
 // persisted terminal panes must not remain stuck in `status: 'starting'` on either old
 // (released) or new (current) desktops. Every pane must become startable — clicking/typing
 // starts a fresh terminal on the server and renders output with no endless spinner.

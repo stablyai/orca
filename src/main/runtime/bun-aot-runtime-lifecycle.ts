@@ -1,4 +1,3 @@
-import { access } from 'node:fs/promises'
 import process from 'node:process'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -17,6 +16,7 @@ import {
   bunAotRuntimeInstallPath,
   downloadAndVerifyBunAotBinary,
   isUsableBundledBunAotBinary,
+  isUsableBunAotBinary,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget,
   revokeAllBunAotCliMarkers,
@@ -29,6 +29,8 @@ import {
   FALLBACK_CIRCUIT_BREAKER_THRESHOLD
 } from './bun-aot-circuit-breaker'
 import { BUN_AOT_STALL_TIMEOUT_MS, type BunAotRuntimeManager } from './bun-aot-runtime-manager'
+import { daemonJitSelection } from './bun-aot-staged-rollout'
+import { prestageDaemonJitRuntime } from './daemon-jit-delivery'
 import { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes } from './bun-aot-runtime-prune'
 
 export {
@@ -40,12 +42,6 @@ export {
 const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
 const BOOT_SELF_HEAL_JITTER_MS = 45_000
 
-const pathExists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false
-  )
-
 type PrestageHandler = (nextVersion: string) => Promise<void>
 let activePrestageHandler: PrestageHandler | null = null
 
@@ -53,9 +49,9 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
   activePrestageHandler = handler
 }
 
-/** Called from electron-updater's `update-downloaded` hook so the next boot starts on Bun AOT. */
+/** Called when an app update starts downloading and again once downloaded, so the next boot starts on Bun AOT. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
-  await activePrestageHandler?.(nextVersion)
+  await Promise.all([activePrestageHandler?.(nextVersion), prestageDaemonJitRuntime(nextVersion)])
 }
 
 export function createBunAotRuntimeLifecycleController(options: {
@@ -210,7 +206,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       ) {
         return
       }
-      if (await pathExists(installPath)) {
+      if (await isUsableBunAotBinary(installPath)) {
         await authorizeNextVersionCli()
         return
       }
@@ -222,6 +218,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
+        platform: target.platform,
         signal: controller.signal,
         onProgress: () => armStall(),
         onVerifying: () => armStall()
@@ -260,10 +257,11 @@ export function createBunAotRuntimeLifecycleController(options: {
     const pruneChannel = options.isExplicitOptOut?.()
       ? undefined
       : (releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
+    const keepsPrestaged = rolloutEnabled && (!options.bundled || daemonJitSelection() === 'on')
     const pruneRun = pruneBunAotRuntimes({
       userDataPath: options.userDataPath,
       keepVersions,
-      keepNewerThanVersion: rolloutEnabled && !options.bundled ? normalizedAppVersion : undefined,
+      keepNewerThanVersion: keepsPrestaged ? normalizedAppVersion : undefined,
       pruneTempFiles: !downloadActive,
       pruneChannel
     }).catch(() => {})

@@ -14,9 +14,8 @@ import { useHostQuery } from '../../query/host-query'
 import { relaysToServers } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { ServerWorkspaces } from '../../worktree/execution-hosts/server-workspaces'
 import type { WorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { ProviderViewProjectionModel } from '../project-board/use-mobile-tasks-provider-view-projection'
-import { linkedTaskWorkspaces, workspaceForTask, type TaskWorkspace } from './task-workspaces'
+import { indexTaskWorkspaces, linkedTaskWorkspaces, type TaskWorkspace } from './task-workspaces'
 
 const NO_WORKSPACES: TaskWorkspace[] = []
 
@@ -56,10 +55,7 @@ export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
   const workspacesRead =
     (own.data !== undefined || own.isFetched) &&
     (!relays || servers.data !== undefined || servers.isFetched)
-  const workspaceFor = useCallback(
-    (item: TaskItem) => workspaceForTask(item, workspaces),
-    [workspaces]
-  )
+  const workspaceFor = useMemo(() => indexTaskWorkspaces(workspaces), [workspaces])
   const openTaskWorkspace = useCallback(
     ({ worktreeId, name, executionHost }: TaskWorkspace) => {
       const params = new URLSearchParams({ name })

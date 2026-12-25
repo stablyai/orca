@@ -148,7 +148,10 @@ export function MobileNativeChatNoticeRow({
     t
   })
   const muted = resolved || signedIn
-  const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
+  const reviewed =
+    look.kind === 'settled-permission' ||
+    look.kind === 'codex-notice' ||
+    look.kind === 'auto-review-denied'
   const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload
   const payloadText = payload
@@ -167,7 +170,9 @@ export function MobileNativeChatNoticeRow({
         style={[
           toolStyles.codeText,
           scaledType(MONO_SIZE, fontScale),
-          look.kind === 'settled-permission' && { color: toneColor(colors, look.tone) },
+          (look.kind === 'settled-permission' || look.kind === 'codex-notice') && {
+            color: toneColor(colors, look.tone)
+          },
           look.kind === 'auto-review-denied' && { color: toneColor(colors, 'warning') }
         ]}
       >
@@ -177,6 +182,7 @@ export function MobileNativeChatNoticeRow({
   )
   switch (look.kind) {
     case 'auto-review-denied':
+    case 'codex-notice':
     case 'settled-permission': {
       const summary = nativeChatReviewNoticeSummary(look, names.agentName ?? look.agent, t)
       return (
@@ -205,7 +211,6 @@ export function MobileNativeChatNoticeRow({
       return (
         // No label on the row: it would replace the text and hide the source link from screen readers.
         <View style={mobileNativeChatDividerStyles.divider}>
-          <View style={mobileNativeChatDividerStyles.rule} />
           <Text style={[mobileNativeChatDividerStyles.dividerLabel, dividerType(fontScale)]}>
             {copy.forkedFrom}{' '}
             {openForkSource ? (
@@ -220,7 +225,6 @@ export function MobileNativeChatNoticeRow({
               sourceName
             )}
           </Text>
-          <View style={mobileNativeChatDividerStyles.rule} />
         </View>
       )
     }

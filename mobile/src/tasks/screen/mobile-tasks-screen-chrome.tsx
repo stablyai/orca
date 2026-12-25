@@ -3,6 +3,8 @@ import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { useHostProfile } from '../../host-catalog/use-host-profile'
+import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRefreshHint } from '../../query/refresh-hint'
 import { spacing } from '../../theme/mobile-theme'
@@ -47,6 +49,7 @@ function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
 function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
   const {
     githubProjectLoading,
+    hostId,
     isGithubProjectSearch,
     loading,
     refreshGitHubProject,
@@ -58,6 +61,8 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
   } = model
   const t = useMobileTranslation()
   const showRefreshLine = useRefreshHint(revalidating)
+  const host = useHostProfile(hostId)
+  const hostTitle = useHostDisplay(host).title
   return (
     <NavBar
       grouped
@@ -69,6 +74,8 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
         />
       }
       title={t('tasks.screenChrome.title', 'Tasks')}
+      // The host's name alone, as Automations and MCP show it; blank until it loads, never "Host".
+      subtitle={host ? hostTitle : ''}
       trailing={
         // The page's lists can't be pulled to refresh in the WebView, so this is the way to re-read.
         <NavBarButton

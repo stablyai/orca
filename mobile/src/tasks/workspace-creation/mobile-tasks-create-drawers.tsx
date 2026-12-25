@@ -16,11 +16,13 @@ import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-prese
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import type { RepoSummary, LinearTeam } from '../mobile-tasks-provider-detail-types'
 import {
+  gitHubOriginSource,
   hasGitHubIssueSourceChoice,
   issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCreateRepoGitHubSources } from './create-repo-github-sources'
 
 export function renderMobileTasksCreateDrawer(model: ConnectionPresentationModel) {
   return <MobileTasksCreateDrawer model={model} />
@@ -31,18 +33,24 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const {
+    client,
     createBody,
+    createNotice,
     createTask,
     createTitle,
     createSource,
     createSources,
     creatingTask,
+    githubRepoSources,
+    loadTasks,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
     selectedCreateRepo,
     selectedCreateTarget,
     selectedCreateTargetLabel,
+    selectedHostedRepos,
     setCreateBody,
+    setCreateNotice,
     setCreateSource,
     setCreateTitle,
     setGitHubIssueSourcePreference,
@@ -56,23 +64,42 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const [pickingSource, setPickingSource] = useState(false)
   const bodyRef = useRef<TextInputInstance>(null)
   const repoProvider = createSource === 'github' || createSource === 'gitlab'
+  const visible = taskUiReady && showCreateTask
+  const effectiveCreateGitHubSources = useCreateRepoGitHubSources({
+    visible,
+    client,
+    createSource,
+    selectedCreateRepo,
+    selectedCreateGitHubSources,
+    selectedHostedRepos,
+    githubRepoSources
+  })
   const sources =
     createSource === 'github' &&
     selectedCreateRepo &&
-    hasGitHubIssueSourceChoice(selectedCreateGitHubSources)
-      ? selectedCreateGitHubSources
+    hasGitHubIssueSourceChoice(effectiveCreateGitHubSources)
+      ? effectiveCreateGitHubSources
       : null
   const fileInSlug = (preference: 'upstream' | 'origin') =>
-    issueSourceSlug(t, preference === 'origin' ? sources?.prs : sources?.upstreamCandidate)
+    issueSourceSlug(
+      t,
+      preference === 'origin' ? gitHubOriginSource(sources) : sources?.upstreamCandidate
+    )
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
+    // The issue may have been created since the list was read.
+    if (createNotice?.unconfirmed) {
+      void loadTasks({ silent: true, keepPages: true })
+    }
+    setCreateNotice(null)
   }
-  const visible = taskUiReady && showCreateTask
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
   if (!visible && (pickingFileIn || pickingSource)) {
     setPickingFileIn(false)
     setPickingSource(false)
+  } else if (sources === null && pickingFileIn) {
+    setPickingFileIn(false)
   }
   return (
     <>
@@ -91,6 +118,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             busy: creatingTask
           }}
         />
+        {createNotice ? <SettingsNote error>{createNotice.text}</SettingsNote> : null}
         <ListGroup style={groupFieldStyles.underHeader}>
           <MessageBox
             key="title"
@@ -299,8 +327,8 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
       ) : (
         <SettingsNote>
           {t(
-            'tasks.tasksCreateDrawers.keySecurityHint',
-            'Your key is encrypted via the host OS keychain and stored locally.'
+            'tasks.tasksCreateDrawers.tasksComputerKeyHint',
+            'Your key is stored on the computer Orca uses for Tasks.'
           )}
         </SettingsNote>
       )}

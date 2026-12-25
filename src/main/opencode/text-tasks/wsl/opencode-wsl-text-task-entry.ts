@@ -29,7 +29,8 @@ const request = lazyZodSchema(() =>
         'jira-issue-summary',
         'conversation-name',
         'prompt-rewrite',
-        'dictation-cleanup'
+        'dictation-cleanup',
+        'prompt-suggestion'
       ])
       .optional(),
     timeoutMs: z.number().int().positive()

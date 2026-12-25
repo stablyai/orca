@@ -12,13 +12,13 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeBotsQuery } from './bots/home-bots-query'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
-const HOME_REFRESH_FAMILIES = [
+const AGENT_REFRESH_FAMILIES = [
   hostRepoCatalogQuery.family,
   homeWslHostsQuery.family,
-  homeWslHostRowsQuery.family,
-  homeBotsQuery.family,
-  activityBotItemsQuery.family
+  homeWslHostRowsQuery.family
 ] as const
+
+const FEED_BOT_REFRESH_FAMILIES = [homeBotsQuery.family, activityBotItemsQuery.family] as const
 
 /**
  * Re-reads one desktop's agents, or a host's it relays. A write's read is fresh, not one already out: that one
@@ -64,31 +64,53 @@ export function useHomeAgentRefetch(
         : refetchHostAgents(hostId),
     [refetch, refetchHostAgents]
   )
-  const refreshAgents = useCallback(async (): Promise<void> => {
-    // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
-    for (const entry of clientsRef.current) {
-      const state = entry.client.getState()
-      if (state === 'disconnected' || state === 'reconnecting') {
-        entry.client.notifyForeground('app-resume')
-      }
-    }
-    await Promise.all(
-      clientsRef.current.map(async (entry) => {
-        if (entry.client.getState() !== 'connected') {
-          return
+  const refresh = useCallback(
+    async (options?: { hostId?: string | null; includeBots?: boolean }): Promise<void> => {
+      const hostId = options?.hostId ?? null
+      const targets =
+        hostId === null
+          ? clientsRef.current
+          : clientsRef.current.filter((entry) => entry.hostId === hostId)
+      const families = options?.includeBots
+        ? [...AGENT_REFRESH_FAMILIES, ...FEED_BOT_REFRESH_FAMILIES]
+        : AGENT_REFRESH_FAMILIES
+      // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
+      for (const entry of targets) {
+        const state = entry.client.getState()
+        if (state === 'disconnected' || state === 'reconnecting') {
+          entry.client.notifyForeground('app-resume')
         }
-        // Recover missed notifications and failed reads only for lists on screen.
-        await Promise.all([
-          refetchHostAgents(entry.hostId, false),
-          ...HOME_REFRESH_FAMILIES.map((family) =>
-            queryClient.refetchQueries(
-              { queryKey: [...hostScopeKey(entry.hostId), family], type: 'active' },
-              { cancelRefetch: false, throwOnError: false }
+      }
+      await Promise.all(
+        targets.map(async (entry) => {
+          if (entry.client.getState() !== 'connected') {
+            return
+          }
+          // Recover missed notifications and failed reads only for lists on screen.
+          await Promise.all([
+            refetchHostAgents(entry.hostId, false),
+            ...families.map((family) =>
+              queryClient.refetchQueries(
+                { queryKey: [...hostScopeKey(entry.hostId), family], type: 'active' },
+                { cancelRefetch: false, throwOnError: false }
+              )
             )
-          )
-        ])
-      })
-    )
-  }, [clientsRef, queryClient, refetchHostAgents])
-  return { refreshAgents, refetchWrittenAgents }
+          ])
+        })
+      )
+    },
+    [clientsRef, queryClient, refetchHostAgents]
+  )
+  const refreshAgents = useCallback((hostId?: string | null) => refresh({ hostId }), [refresh])
+  const refreshFeed = useCallback(async (): Promise<void> => {
+    // Mark unobserved past-cap bot-item entries stale; refresh refetches active ones.
+    await queryClient.invalidateQueries({
+      queryKey: ['orca'],
+      predicate: ({ queryKey }) => queryKey[2] === activityBotItemsQuery.family,
+      type: 'inactive',
+      refetchType: 'none'
+    })
+    await refresh({ includeBots: true })
+  }, [queryClient, refresh])
+  return { refreshAgents, refreshFeed, refetchWrittenAgents }
 }

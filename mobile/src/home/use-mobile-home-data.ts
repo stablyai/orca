@@ -205,18 +205,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
   const now = useNow(30_000, homeFocused)
-  const { refreshAgents: refreshHomeAgents, refetchWrittenAgents } =
-    useHomeAgentRefetch(allClientsRef)
-  const refreshAgents = useCallback(async (): Promise<void> => {
-    // Mark unobserved past-cap bot-item entries stale; refreshHomeAgents refetches active ones.
-    await queryClient.invalidateQueries({
-      queryKey: ['orca'],
-      predicate: ({ queryKey }) => queryKey[2] === activityBotItemsQuery.family,
-      type: 'inactive',
-      refetchType: 'none'
-    })
-    await refreshHomeAgents()
-  }, [queryClient, refreshHomeAgents])
+  const { refreshAgents, refreshFeed, refetchWrittenAgents } = useHomeAgentRefetch(allClientsRef)
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(
@@ -250,7 +239,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
-  const { activeAgents, activePending } = useHomeActiveAgents(
+  const { activeAgents, activePending, activeKnown } = useHomeActiveAgents(
     agentList,
     autoConnectHostIds,
     hostAttempts,
@@ -275,6 +264,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     now,
     ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
   })
+  // Omit unfetchedItemsByBot; needsYou.unfetchedAsks already counts every bot's unread items.
   const botAsks = useMemo(
     () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
@@ -293,6 +283,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     applyAgentActivity: agentActivity.apply,
     activeAgents,
     activePending,
+    activeKnown,
     bots,
     agentList,
     agentsNeedingYou,
@@ -305,6 +296,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     hostsConnecting,
     needsYouByHost,
     refreshAgents,
+    refreshFeed,
     router,
     setHostCatalog: setLoadedHostCatalog,
     sortedHostCatalog,

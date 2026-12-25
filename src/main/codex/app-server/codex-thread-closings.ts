@@ -11,6 +11,7 @@ const THREAD_CLOSE_TIMEOUT_MS = 10_000
 const pendingByThread = new Map<string, Set<Promise<boolean>>>()
 const releasesByThread = new Map<string, Set<Promise<void>>>()
 const unconfirmedByThread = new Map<string, Set<CodexThreadClosings>>()
+const stuckByThread = new Map<string, Set<CodexThreadClosings>>()
 const groupsByThread = new Map<string, Set<Set<string>>>()
 type ThreadGroup = { owners: Set<string>; pending: Set<string>; forgets: (() => void)[] }
 const hasAll = (sup: Set<string>, sub: Iterable<string>) => [...sub].every((id) => sup.has(id))
@@ -40,6 +41,8 @@ export class CodexThreadClosings {
   private readonly finishByThread = new Map<string, (confirmed?: boolean) => void>()
   private readonly promiseByThread = new Map<string, Promise<boolean>>()
   private readonly unconfirmed = new Map<string, () => void>()
+  private readonly stuck = new Map<string, () => void>()
+  private readonly closedThreads = new Set<string>()
   private readonly groups = new Set<ThreadGroup>()
   private disposed = false
 
@@ -104,6 +107,24 @@ export class CodexThreadClosings {
       }
     }
     this.finishByThread.get(threadId)?.(true)
+    if (!this.disposed) {
+      this.closedThreads.add(threadId)
+    }
+    if (this.stuck.size > 0) {
+      this.markStuck(threadId)
+    }
+  }
+
+  /** Codex kept a closed thread's file, so any thread this server closed may be held until it exits. */
+  markStuck(threadId: string): void {
+    if (this.disposed) {
+      return
+    }
+    for (const id of [threadId, ...this.closedThreads]) {
+      if (!this.stuck.has(id)) {
+        this.stuck.set(id, trackPending(stuckByThread, id, this))
+      }
+    }
   }
 
   dispose(): void {
@@ -113,6 +134,9 @@ export class CodexThreadClosings {
     }
     this.unconfirmed.forEach((forget) => forget())
     this.unconfirmed.clear()
+    this.stuck.forEach((forget) => forget())
+    this.stuck.clear()
+    this.closedThreads.clear()
     this.groups.forEach((entry) => this.dropGroup(entry))
   }
 
@@ -151,6 +175,11 @@ export class CodexThreadClosings {
     this.promiseByThread.set(threadId, promise)
     return finish
   }
+}
+
+/** Whether a stuck shared server Orca still runs closed the thread, so may hold its file. */
+export function codexThreadStuckOnOrcaServer(threadId: string): boolean {
+  return stuckByThread.has(threadId)
 }
 
 export async function waitForCodexThreadClosings(

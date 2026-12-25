@@ -1,8 +1,8 @@
-import { Bot as BotIcon } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { ACCOUNT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
   BOTS_SETTINGS_SECTION_ID,
   botSettingsSectionId
@@ -31,7 +31,7 @@ export function buildBotsPageSettingsSections({
         'settings.bots.description',
         'Your AI teammate with a name, memory and automations.'
       ),
-      icon: BotIcon,
+      icon: BotFaceIcon,
       searchKeywords: botsSearchKeywords(),
       searchEntries: [
         {
@@ -66,7 +66,7 @@ export function buildBotSettingsSections({
     id: botSettingsSectionId(bot.id),
     title: bot.name,
     description: botAgentLabel(bot.agent),
-    icon: BotIcon,
+    icon: BotFaceIcon,
     searchEntries: [
       {
         title: bot.name,

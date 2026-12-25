@@ -75,7 +75,8 @@ async function main() {
   const { warnings, existingInstall } = preflight({
     baselinePath,
     allowExistingInstall: opts.allowExistingInstall,
-    installDir
+    installDir,
+    keepInstall: opts.keepInstall
   })
   const hadPreexistingInstall = Boolean(existingInstall)
   for (const w of warnings) {

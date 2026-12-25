@@ -199,7 +199,9 @@ export function MobileHomeAgentsTab(props: {
   const pullToRefresh = () => {
     setRefreshing(true)
     setRefreshes((count) => count + 1)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data
+      .refreshAgents(segment === 'sessions' ? hostFilter : null)
+      .finally(() => setRefreshing(false))
   }
   const setView = (next: typeof view) => {
     stored.setValue(next)

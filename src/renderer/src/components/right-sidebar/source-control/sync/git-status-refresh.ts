@@ -6,7 +6,7 @@ import {
   getCachedAutomaticPushTargetUpstreamStatus,
   invalidateAutomaticPushTargetUpstreamStatusCache,
   storeCachedAutomaticPushTargetUpstreamStatus
-} from './push-target-upstream-refresh-cache'
+} from '@/store/slices/editor/git/push-target-upstream-refresh-cache'
 import type {
   GitStatusResult,
   GitUpstreamStatus
@@ -24,7 +24,7 @@ import {
   finishAutomaticUpstreamRefresh,
   shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
-} from './git-status-refresh-ordering'
+} from '@/store/slices/editor/git/git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
   setGitStatus: (worktreeId: string, status: GitStatusResult) => void

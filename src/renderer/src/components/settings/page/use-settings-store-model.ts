@@ -48,7 +48,7 @@ import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
-  blockRemovalForUnsavedFiles,
+  blockRemovalForUnsavedFilesInAnyWindow,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
 import { appStoreActions } from '@/store/actions'
@@ -112,7 +112,7 @@ export function useSettingsStoreModel() {
         setups.map((setup) => ({ repoId: setup.repoId, hostId: setup.hostId }))
       )
       const name = setups[0]?.displayName ?? ''
-      if (!blockRemovalForUnsavedFiles(useAppStore.getState, targets, name)) {
+      if (!(await blockRemovalForUnsavedFilesInAnyWindow(useAppStore.getState, targets, name))) {
         await removeSettingsProjectFromAllHosts(setups, removeProject)
       }
     },
@@ -163,7 +163,10 @@ export function useSettingsStoreModel() {
     () => fontSuggestions.filter((font) => font !== DEFAULT_APP_FONT_FAMILY),
     [fontSuggestions]
   )
-  const [activeSectionId, setActiveSectionId] = useState('general')
+  // A pending target must not start on its own section, or a toggle link would close Settings as it opens.
+  const [activeSectionId, setActiveSectionId] = useState(() =>
+    settingsNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
+  )
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
   const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)

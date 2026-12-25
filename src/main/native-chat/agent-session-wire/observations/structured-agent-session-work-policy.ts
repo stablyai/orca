@@ -1,4 +1,4 @@
-import type { JournalStatusState } from '../../agent-session-journal/journal-status-state'
+import type { JournalStatusState } from '../../agent-session-journal/status/journal-status-state'
 import type {
   StructuredAgentSessionWorkEvidence,
   StructuredAgentSessionSeenEnd,

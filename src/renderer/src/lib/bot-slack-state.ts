@@ -7,6 +7,8 @@ import {
   type ConnectorBotSlackStateResponse
 } from '../../../shared/connector-bot-slack-contract'
 import { botSlackApps } from '../../../shared/bot-types'
+import { slackOrcaWorkspace } from '../../../shared/bots/slack-orca-setup'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { followProviderReturn } from './browser-return-watch'
 import {
@@ -54,7 +56,7 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
   if (missing) {
     return 'unfinished'
   }
-  return teams.every(({ state }) => state === 'not_created')
+  return teams.every(({ state }) => state === 'not_created') && !slackOrcaWorkspace(view.slack)
     ? 'none'
     : teams.every((team) => team.state === 'installed' && !team.updateNeeded && !team.postAsPending)
       ? 'done'
@@ -74,7 +76,7 @@ const latestRequest = new Map<string, number>()
 const lastAsked = new Map<string, number>()
 /** What the last answer said, and when it was asked for. */
 const answers = new Map<string, ConnectionAnswer>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 /** Per bot and account, so one account's answer never shows as another's. */
 const readKey = (bot: BotRef): string => `${hostConnectorAccount(bot.hostId)} ${botRefKey(bot)}`
@@ -149,19 +151,14 @@ async function askBotSlack(
     answers.set(key, { ...stamp, setup: setupOf(view, bot) })
     if (!keepsLast) {
       views.set(key, view)
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
   }
   return readBotSlack(bot)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 // One sequential poll per bot however many surfaces follow it, so slow answers are never all superseded.
-const polls = new Map<string, { followers: number; stop: () => void }>()
+const polls = new Map<string, { followers: number; until: number; stop: () => void }>()
 
 /** `returnUrl`: where Slack's page sends the browser back, so a landing there or focus reads at once. */
 function follow(bot: BotRef, returnUrl: string | null): () => void {
@@ -171,13 +168,13 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const started = {
       followers: 0,
+      until: 0,
       stop: () => {
         clearTimeout(timer)
         returns.stop()
       }
     }
     polls.set(key, started)
-    const until = Date.now() + INSTALL_POLL_FOR_MS
     let reading = false
     let again = false
     const check = (): void => {
@@ -186,7 +183,7 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
         return
       }
       // Ended, so a later wait (a surface shown, Set up clicked again) starts a fresh one.
-      if (Date.now() >= until) {
+      if (Date.now() >= started.until) {
         polls.delete(key)
         started.stop()
         return
@@ -216,6 +213,7 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
     poll = started
   }
   poll.followers += 1
+  poll.until = Date.now() + INSTALL_POLL_FOR_MS
   const followed = poll
   return () => {
     followed.followers -= 1
@@ -249,7 +247,7 @@ export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
 
 function useShownBotSlack(ref: BotRef | null): BotSlackView {
   const account = useHostConnectorAccount(ref?.hostId)
-  const view = useSyncExternalStore(subscribe, () => (ref ? readBotSlack(ref) : LOADING))
+  const view = useSyncExternalStore(listeners.subscribe, () => (ref ? readBotSlack(ref) : LOADING))
   useEffect(() => {
     if (!ref) {
       return
@@ -277,16 +275,19 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
 export function useBotSlack(
   bot: BotRef | null,
   awaitInstall: boolean | ((view: BotSlackView) => boolean) = false,
-  returnUrl: string | null = null
+  returnUrl: string | null = null,
+  /** Another one follows for the whole time again. */
+  attempt: object | null = null
 ): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
   const view = useShownBotSlack(ref)
   const following =
     (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
-    (view.status === 'ready' && everyTeam(view.slack).some(awaitsInstall))
+    (view.status === 'ready' &&
+      (everyTeam(view.slack).some(awaitsInstall) || slackOrcaWorkspace(view.slack) !== null))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
-    [ref, following, returnUrl]
+    [ref, following, returnUrl, attempt]
   )
   return view
 }

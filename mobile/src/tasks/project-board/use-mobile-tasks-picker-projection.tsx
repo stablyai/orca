@@ -3,25 +3,26 @@ import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
 import { useMemo } from 'react'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { orderGitHubTasks } from '../task-list/github-task-order'
+import { orderGitHubTasks, orderGitHubTasksByRepo } from '../task-list/github-task-order'
 import {
   forYouSections,
-  groupByProject,
   itemEntries,
   mergeWithGitHub,
+  newestFirst,
   otherSourceItems,
   projectEntries,
   sectionEntries
 } from '../task-list/task-entries'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { PROJECT_VIEW_DEFAULT_SORT, sortOptions } from '../task-list/mobile-tasks-options'
-import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
+import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import {
   getRepoBadgeColor,
   getTaskRepoDetail,
   taskProject
 } from '../repositories/mobile-tasks-repository-presentation'
 import {
+  gitHubOriginSource,
   hasGitHubIssueSourceChoice,
   issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
@@ -30,7 +31,7 @@ import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { getTaskRepoProjectKey } from '../../../../src/shared/work-items/task-repo-selection'
+import { findMatchingTwinGitHubSources } from '../workspace-creation/create-repo-github-sources'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 function sourceCountLabel(count: number, t: Translate): string {
@@ -58,6 +59,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubProjectSummaryFields,
     githubProjectTable,
     githubProjectViews,
+    githubRepoSlugCache,
     githubRepoSources,
     hostedRepos,
     items,
@@ -125,16 +127,15 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     ],
     [jiraConnection.sites, t]
   )
-  // The list read one twin per project; another host's twin of it has the same remotes.
-  const createRepoReadTwin =
-    selectedCreateRepo &&
-    selectedHostedRepos.find(
-      (repo) => getTaskRepoProjectKey(repo) === getTaskRepoProjectKey(selectedCreateRepo)
-    )
   const selectedCreateGitHubSources =
     createSource === 'github' && selectedCreateRepo
       ? (githubRepoSources[selectedCreateRepo.id] ??
-        (createRepoReadTwin ? githubRepoSources[createRepoReadTwin.id] : undefined))
+        findMatchingTwinGitHubSources(
+          selectedCreateRepo,
+          selectedHostedRepos,
+          githubRepoSources,
+          githubRepoSlugCache
+        ))
       : undefined
   const selectedCreateIssuePreference =
     selectedCreateRepo?.issueSourcePreference === 'origin' ||
@@ -155,7 +156,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       ? issueSourceSlug(
           t,
           githubIssueSourceRows[0]!.repo.issueSourcePreference === 'origin'
-            ? githubIssueSourceRows[0]!.sources.prs
+            ? gitHubOriginSource(githubIssueSourceRows[0]!.sources)
             : githubIssueSourceRows[0]!.sources.upstreamCandidate
         )
       : sourceCountLabel(githubIssueSourceRows.length, t)
@@ -202,27 +203,18 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
         )
       ]
     }
-    const byRepository = taskSort === 'repository'
-    const project = (item: TaskItem) => taskProject(item, reposById)
-    const compareProjects = (a: TaskItem, b: TaskItem) =>
-      project(a).label.localeCompare(project(b).label, undefined, { sensitivity: 'base' })
-    const github = orderGitHubTasks(
-      items.filter((item) => item.provider === 'github'),
-      {
-        lastPage: githubPages.at(-1) ?? [],
-        perRepoLimit: githubPerRepoLimit,
-        more: githubHasMorePages,
-        compareRepos: byRepository ? compareProjects : null
-      }
-    )
+    const githubItems = items.filter((item) => item.provider === 'github')
     const others = otherSourceItems(streamRows, tasksView, taskState)
-    return byRepository
-      ? projectEntries(
-          // Other sources' groups follow GitHub's, once those are all in.
-          githubHasMorePages ? github : [...github, ...groupByProject(others, compareProjects)],
-          project
-        )
-      : itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
+    if (taskSort === 'repository') {
+      const ordered = [...orderGitHubTasksByRepo(githubItems).flat(), ...newestFirst(others)]
+      return projectEntries(ordered, (item) => taskProject(item, reposById))
+    }
+    const github = orderGitHubTasks(githubItems, {
+      lastPage: githubPages.at(-1) ?? [],
+      perRepoLimit: githubPerRepoLimit,
+      more: githubHasMorePages
+    })
+    return itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
   }, [
     githubHasMorePages,
     githubPages,

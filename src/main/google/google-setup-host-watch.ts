@@ -4,7 +4,7 @@
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
-import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
+import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
 import { setClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { resolveGoogleConnect } from './google-connect-slot'
@@ -109,13 +109,17 @@ export function installGoogleSetupHostWatch(
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
-  const pageRuns = () => googleSetupRuns().list('with-pending')
+  const pageRuns = (scope: 'all' | 'active') =>
+    scope === 'active'
+      ? googleSetupRuns().listActive('with-pending')
+      : googleSetupRuns().list('with-pending')
   const isRemoteHostedPage =
     browser && 'isRemoteHostedPage' in browser ? browser.isRemoteHostedPage : undefined
   const withheldOptions = {
     botWorkspace: deps.botWorkspace,
     workspaceOfPage: workspaceOfPage ?? undefined,
     isLoaded: () => googleSetupRuns().isLoaded(),
+    load: () => googleSetupRuns().tryLoad(),
     isRemoteHostedPage
   }
   setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, withheldOptions))

@@ -77,8 +77,12 @@ export function taskProject(
     case 'gitlabTodo':
       return { key: item.source.projectPath, label: item.source.projectPath }
     case 'jira': {
-      const { project } = item.source
-      return { key: project.id, label: project.name || project.key }
+      const { project, siteId } = item.source
+      // Site-qualify Jira project ids because separate Jira sites reuse numeric ids (e.g. 10000).
+      return {
+        key: siteId ? `${siteId}:${project.id}` : project.id,
+        label: project.name || project.key
+      }
     }
     case 'linear':
       return { key: item.source.team.id, label: item.source.team.name }
