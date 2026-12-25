@@ -25,10 +25,7 @@ import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import { windowViewPatchForMain } from '../window-save-view'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
-import {
-  dropTextlessMissingFilesAtLoad,
-  withoutRecoveredTexts
-} from './missing-workspace-unsaved-texts'
+import { withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
 
 const AWAY = 'repo::/srv/away'
 const row = {
@@ -54,7 +51,11 @@ const ownershipGone = vi.fn()
 let profileDir: string
 let store: Store
 
-function openStore(hostId: ExecutionHostId, file: PersistedOpenFile = row): void {
+function openStore(
+  hostId: ExecutionHostId,
+  file: PersistedOpenFile = row,
+  skipLayoutOwnerLoadRepairs = true
+): void {
   const state = getDefaultPersistedState(profileDir)
   state.repos = [
     {
@@ -78,7 +79,7 @@ function openStore(hostId: ExecutionHostId, file: PersistedOpenFile = row): void
     dataFile: join(profileDir, 'orca-state.json'),
     profileStateAuthority: authority,
     initialAuthorityState: { authority, takeParsedState: () => state },
-    skipLayoutOwnerLoadRepairs: true
+    skipLayoutOwnerLoadRepairs
   })
   store.setWorktreeMeta(hostWorktreeTarget({ id: AWAY, hostId }), { displayName: 'away' })
 }
@@ -234,13 +235,9 @@ it.each([['typed'], [undefined]])(
     }
     scanLeavesOut()
     expect(savedTexts(hostId)).toEqual([dirtyDraftContent])
-    const nextStart = dropTextlessMissingFilesAtLoad({
-      ...getDefaultPersistedState(profileDir),
-      workspaceSessionsByHostId: { [hostId]: store.getWorkspaceSession(hostId) }
-    }).workspaceSessionsByHostId?.[hostId]?.openFilesByWorktree
-    expect(nextStart?.[AWAY]?.map((file) => file.dirtyDraftContent)).toEqual(
-      dirtyDraftContent && [dirtyDraftContent]
-    )
+    const [saved] = store.getWorkspaceSession(hostId).openFilesByWorktree![AWAY]!
+    openStore(hostId, saved, false)
+    expect(savedTexts(hostId)).toEqual(dirtyDraftContent && [dirtyDraftContent])
   }
 )
 

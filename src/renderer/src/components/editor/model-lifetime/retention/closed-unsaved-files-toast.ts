@@ -193,13 +193,33 @@ function settleKeptTexts(reopened: readonly PersistedOpenFile[]): void {
   )
 }
 
+/** A workspace can go in several steps, each closing the file; one notice offers its text. */
+function isOfferedAlready({ draft }: ClosedUnsavedFile): boolean {
+  return (
+    draft !== undefined &&
+    [...shownNotices.values()].some(({ files }) =>
+      files?.some(
+        (file) =>
+          file.draft !== undefined &&
+          file.draft.runtimeEnvironmentId === draft.runtimeEnvironmentId &&
+          isSameUnsavedText(file.draft, draft)
+      )
+    )
+  )
+}
+
 /** Toast callbacks retain a clearable holder; dismissal releases kept records and recovered text. */
 export function showClosedUnsavedFilesToast(
-  closed: readonly ClosedUnsavedFile[],
+  files: readonly ClosedUnsavedFile[],
   workspaceLabel: string,
   notice: number,
   tooLargeToKeep = 0
 ): void {
+  const closed = files.filter((file) => !isOfferedAlready(file))
+  if (closed.length === 0) {
+    useAppStore.getState().releaseKeptEditorBuffers(notice)
+    return
+  }
   const holder: ClosedFilesHolder = { files: closed }
   let reopening = false
   const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {

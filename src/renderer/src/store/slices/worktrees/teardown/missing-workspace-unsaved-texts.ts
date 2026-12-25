@@ -13,6 +13,7 @@ import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { AppState } from '../../../types'
+import type { OpenFile } from '../../editor/types/open-file'
 import { movedDraft } from '../../editor/hydration/moved-project-edits'
 import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
 import { noteTextTooLargeToKeep } from './removed-workspace-unsaved-files'
@@ -63,10 +64,13 @@ function isKeptWhenMissing(s: AppState, workspaceId: string): boolean {
 /** A scan left these workspaces out, which proves no removal: saves carry their unsaved texts until recovered. */
 export function strandMissingWorkspaceTexts(
   s: AppState,
-  workspaceIds: readonly string[]
+  workspaceIds: readonly string[],
+  closes: (file: OpenFile) => boolean = () => true
 ): Partial<Pick<AppState, 'strandedEditorDrafts'>> {
   const missing = new Set(workspaceIds.filter((id) => isKeptWhenMissing(s, id)))
-  const closing = s.openFiles.filter((file) => missing.has(file.worktreeId)).map(({ id }) => id)
+  const closing = s.openFiles
+    .filter((file) => missing.has(file.worktreeId) && closes(file))
+    .map(({ id }) => id)
   if (closing.length === 0) {
     return {}
   }

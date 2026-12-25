@@ -11,6 +11,7 @@ import {
   getDefaultWorkspaceSession
 } from '../../../../src/shared/orca-profiles/constants'
 import type { DetectedWorktreeListResult } from '../../../../src/shared/worktree/types'
+import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
 import { windowViewRecordOf } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { dropWorkspacesTheListingInvalidates } from '../../../../src/main/persistence/restoring-sessions/invalid-workspace-layout-purge'
@@ -107,6 +108,31 @@ const shownTexts = () => {
   return openFiles.flatMap(({ id }) => editorDrafts[id] ?? [])
 }
 
+function tabOf(filePath: string, relativePath: string): Partial<WorkspaceSessionState> {
+  return {
+    unifiedTabs: {
+      [AWAY]: [
+        {
+          id: 'tab',
+          entityId: filePath,
+          groupId: 'group',
+          worktreeId: AWAY,
+          contentType: 'editor',
+          label: relativePath,
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    tabGroups: {
+      [AWAY]: [{ id: 'group', worktreeId: AWAY, activeTabId: 'tab', tabOrder: ['tab'] }]
+    },
+    tabGroupLayouts: { [AWAY]: { type: 'leaf', groupId: 'group' } }
+  }
+}
+
 /** The window shows the file with `saved` as main has it, then the user types. */
 async function typeAfterSave(saved: string | undefined): Promise<void> {
   const state = getDefaultPersistedState(profileDir)
@@ -124,26 +150,7 @@ async function typeAfterSave(saved: string | undefined): Promise<void> {
         }
       ]
     },
-    unifiedTabs: {
-      [AWAY]: [
-        {
-          id: 'tab',
-          entityId: FILE,
-          groupId: 'group',
-          worktreeId: AWAY,
-          contentType: 'editor',
-          label: 'a.txt',
-          customLabel: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 1
-        }
-      ]
-    },
-    tabGroups: {
-      [AWAY]: [{ id: 'group', worktreeId: AWAY, activeTabId: 'tab', tabOrder: ['tab'] }]
-    },
-    tabGroupLayouts: { [AWAY]: { type: 'leaf', groupId: 'group' } }
+    ...tabOf(FILE, 'a.txt')
   }
   const authority = { readSerializedState: () => undefined, writeSerializedState: () => {} }
   store = new Store({
@@ -184,6 +191,23 @@ async function typeAfterSave(saved: string | undefined): Promise<void> {
   useAppStore.getState().markFileDirty(FILE, true)
 }
 
+/** Main's answer to the window's open. */
+function addTabInMain(filePath: string): void {
+  const relativePath = filePath.slice('/away/'.length)
+  const session = store.getWorkspaceSession()
+  store.parts.sessionSnapshots.setWorkspaceSession({
+    ...session,
+    openFilesByWorktree: {
+      ...session.openFilesByWorktree,
+      [AWAY]: [
+        ...(session.openFilesByWorktree?.[AWAY] ?? []),
+        { filePath, relativePath, worktreeId: AWAY, language: 'markdown' }
+      ]
+    },
+    ...tabOf(filePath, relativePath)
+  })
+}
+
 beforeEach(() => {
   created.length = 0
   registerSessionWriteFlush(async () => void savedTexts())
@@ -199,6 +223,9 @@ beforeEach(() => {
   vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
 })
 afterEach(async () => {
+  vi.mocked(toast.warning).mock.calls.forEach(([, options]) =>
+    options?.onDismiss?.({ id: 'notice' })
+  )
   await store.freezeWritesAsync()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.restoreAllMocks()
@@ -261,3 +288,28 @@ it.each(['before', 'after'])(
     expect(savedTexts()).toEqual(['typed later'])
   }
 )
+
+it('keeps the recovered file open when main shows its tab before the waiting copy is gone', async () => {
+  let save = (): void => {}
+  const saved = new Promise<void>((resolve) => (save = resolve))
+  registerSessionWriteFlush(async () => {
+    await saved
+    savedTexts()
+  })
+  await typeAfterSave('typed')
+  savedTexts()
+  await mainScans(HERE)
+  await windowLists(HERE)
+  await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledOnce())
+  await mainScans(HERE, AWAY)
+  await windowLists(HERE, AWAY)
+  await vi.waitFor(() => expect(created).toEqual([AWAY]))
+  addTabInMain('/away/recovered-1.md')
+  await framesArrive()
+  save()
+  await windowLists(HERE, AWAY)
+  expect(shownTexts()).toEqual(['typed later'])
+  expect(toast.warning).toHaveBeenCalledOnce()
+  expect(created).toEqual([AWAY])
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+})

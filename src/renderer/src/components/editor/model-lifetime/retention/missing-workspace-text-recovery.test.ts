@@ -10,6 +10,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { persistedOpenFileSchema } from '../../../../../../shared/workspace-session/workspace-session-editor-schema'
 import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import { showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
 import { recoverStrandedEditorDrafts } from './stranded-editor-draft-recovery'
 
 const created = vi.hoisted((): string[] => [])
@@ -144,6 +145,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  notice?.onDismiss?.({ id: 'notice' })
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -184,6 +186,14 @@ it.each([
     expect(savedTexts()).toEqual(['typed'])
   }
 )
+
+it('offers a text in one notice when its file closes twice', () => {
+  const draft = { ...savedRow, dirtyDraftContent: 'typed' }
+  const file = { fileId: draft.filePath, filePath: draft.filePath, content: 'typed', draft }
+  showClosedUnsavedFilesToast([file], 'away', 1)
+  showClosedUnsavedFilesToast([{ ...file, draft: { ...draft } }], 'away', 2)
+  expect(toast.warning).toHaveBeenCalledOnce()
+})
 
 it('keeps no copy of a text that the notice reopened', async () => {
   open('typed')
