@@ -4,11 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { projectHostCountLabel } from '../../host-picker/project-host-count-label'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { TaskProjectPickerGroup } from '../../../../../shared/work-items/task-repo-selection'
 import {
@@ -19,14 +17,17 @@ import {
   selectedTaskProjectGroups
 } from './task-project-source-combobox-model'
 
-type TaskProjectSourceStatus = {
-  label: string
-  title?: string
-  disabled?: boolean
-}
+import {
+  filterTaskProjectPickerGroups,
+  getTaskProjectDetail,
+  getTaskSourceDetail,
+  TaskProjectSourceIneligibleFolders,
+  type TaskProjectSourceStatus
+} from './task-project-source-ineligible-folders'
 
 type TaskProjectSourceComboboxProps = {
   groups: TaskProjectPickerGroup[]
+  ineligibleFolderGroups?: TaskProjectPickerGroup[]
   selected: ReadonlySet<string>
   onChange: (next: ReadonlySet<string>) => void
   onSelectAll: () => void
@@ -34,6 +35,8 @@ type TaskProjectSourceComboboxProps = {
   getRepoSourceStatus?: (repo: Repo) => TaskProjectSourceStatus | null | undefined
   triggerClassName?: string
 }
+
+const EMPTY_GROUPS: TaskProjectPickerGroup[] = []
 
 function renderTriggerLabel(
   groups: readonly TaskProjectPickerGroup[],
@@ -71,28 +74,9 @@ function renderTriggerLabel(
   )
 }
 
-function getProjectDetail(
-  group: TaskProjectPickerGroup,
-  selected: ReadonlySet<string>,
-  showHostLabels: boolean,
-  getRepoHostLabel?: (repo: Repo) => string | null | undefined,
-  t?: Translate
-): string {
-  const selectedSource = getSelectedTaskProjectSource(group, selected)
-  const hostLabel = showHostLabels ? getRepoHostLabel?.(selectedSource)?.trim() : ''
-  if (hasMultipleTaskProjectHostsInGroup(group)) {
-    const hostCount = projectHostCountLabel(group.sources.length, t)
-    return hostLabel ? `${hostLabel} · ${hostCount}` : hostCount
-  }
-  return hostLabel ? `${hostLabel} · ${selectedSource.path}` : selectedSource.path
-}
-
-function getSourceDetail(repo: Repo, status?: TaskProjectSourceStatus | null): string {
-  return status?.label ? `${repo.path} · ${status.label}` : repo.path
-}
-
 export default function TaskProjectSourceCombobox({
   groups,
+  ineligibleFolderGroups = EMPTY_GROUPS,
   selected,
   onChange,
   onSelectAll,
@@ -117,16 +101,14 @@ export default function TaskProjectSourceCombobox({
     content: boolean
   }>({ projectKey: null, row: false, content: false })
 
-  const filteredGroups = useMemo(() => {
-    if (isRepoSearchQueryTooLarge(query)) {
-      return []
-    }
-    const trimmed = query.trim()
-    if (!trimmed) {
-      return groups
-    }
-    return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
-  }, [groups, query])
+  const filteredGroups = useMemo(
+    () => filterTaskProjectPickerGroups(groups, query),
+    [groups, query]
+  )
+  const filteredIneligibleFolderGroups = useMemo(
+    () => filterTaskProjectPickerGroups(ineligibleFolderGroups, query),
+    [ineligibleFolderGroups, query]
+  )
   const showHostLabels = useMemo(() => hasMultipleTaskProjectHosts(groups), [groups])
   const allSelected =
     groups.length > 0 && selectedTaskProjectGroups(groups, selected).length === groups.length
@@ -271,7 +253,7 @@ export default function TaskProjectSourceCombobox({
             </button>
           </div>
           <CommandList>
-            {filteredGroups.length === 0 ? (
+            {filteredGroups.length === 0 && filteredIneligibleFolderGroups.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                 {t(
                   'auto.components.task.project.source.combobox.noMatches',
@@ -282,7 +264,13 @@ export default function TaskProjectSourceCombobox({
             {filteredGroups.map((group) => {
               const selectedProject = isTaskProjectGroupSelected(group, selected)
               const selectedSource = getSelectedTaskProjectSource(group, selected)
-              const detail = getProjectDetail(group, selected, showHostLabels, getRepoHostLabel, t)
+              const detail = getTaskProjectDetail(
+                group,
+                selected,
+                showHostLabels,
+                getRepoHostLabel,
+                t
+              )
               const hasSourceMenu = group.sources.length > 1
               const showSourceHostLabels = hasMultipleTaskProjectHostsInGroup(group)
               return (
@@ -364,7 +352,7 @@ export default function TaskProjectSourceCombobox({
                           {group.sources.map((source) => {
                             const status = getRepoSourceStatus?.(source)
                             const sourceSelected = source.id === selectedSource.id
-                            const sourceDetail = getSourceDetail(source, status)
+                            const sourceDetail = getTaskSourceDetail(source, status)
                             return (
                               <button
                                 key={source.id}
@@ -404,6 +392,10 @@ export default function TaskProjectSourceCombobox({
                 </div>
               )
             })}
+            <TaskProjectSourceIneligibleFolders
+              groups={filteredIneligibleFolderGroups}
+              hasEligibleGroups={filteredGroups.length > 0}
+            />
           </CommandList>
         </Command>
       </PopoverContent>

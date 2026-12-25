@@ -11,12 +11,16 @@ import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-sou
 import { getRepoBackedProviderAvailability } from '@/components/task-page/source-selection/task-source-provider-availability'
 import { getTaskSourceAvailabilityNotice } from './source-selection/task-source-context-summary'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
+import { useTranslate } from '@/i18n/use-translate'
 export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPreludeModel) {
+  const t = useTranslate()
   const {
     preflightStatus,
     preflightStatusChecked,
     preflightStatusCurrent,
     preflightDescribesDesktop,
+    eligibleRepos,
+    ineligibleFolderGroups,
     selectedRepos,
     sourceOptions,
     taskSource,
@@ -134,11 +138,15 @@ export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPrelud
   ])
   const githubEmptyState = useMemo(
     () =>
-      getRepoBackedTaskEmptyState({
-        provider: 'github',
-        selectedRepoCount: selectedRepos.length
-      }),
-    [selectedRepos.length]
+      getRepoBackedTaskEmptyState(
+        {
+          provider: 'github',
+          selectedRepoCount: selectedRepos.length,
+          folderOnlyProjectCount: eligibleRepos.length === 0 ? ineligibleFolderGroups.length : 0
+        },
+        t
+      ),
+    [eligibleRepos.length, ineligibleFolderGroups.length, selectedRepos.length, t]
   )
   const nextModel = model as typeof model & {
     taskSourceAvailabilityNoticeByProvider: typeof taskSourceAvailabilityNoticeByProvider

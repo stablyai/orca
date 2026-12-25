@@ -16,6 +16,7 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
   const {
     updateSettings,
     eligibleRepos,
+    ineligibleFolderGroups,
     repoSelection,
     setRepoSelection,
     taskPickerGroups,
@@ -38,6 +39,7 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
       <div className="min-w-0 max-w-[220px] shrink" title={taskSourceContextSummary.title}>
         <TaskProjectSourceCombobox
           groups={taskPickerGroups}
+          ineligibleFolderGroups={ineligibleFolderGroups}
           selected={repoSelection}
           getRepoHostLabel={getTaskPickerRepoHostLabel}
           onChange={(next) => {

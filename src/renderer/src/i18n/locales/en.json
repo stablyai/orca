@@ -22193,7 +22193,8 @@
               "chooseSource": "Choose task source",
               "hostCount_other": "{{count}} hosts",
               "hostCount_one": "{{count}} host",
-              "hostCount": "{{value0}} hosts"
+              "hostCount": "{{value0}} hosts",
+              "folderProjectNoTaskSource": "Folder project — no task source. Add nested repos or convert to a Multi-Repo Project."
             }
           }
         },
@@ -22225,7 +22226,9 @@
         "noGitLabMrsTitle": "No GitLab merge requests",
         "noGitLabMrsDescription": "No GitLab MRs match this filter.",
         "noGitLabWorkTitle": "No GitLab work",
-        "noGitLabWorkDescription": "No GitLab work matches this filter."
+        "noGitLabWorkDescription": "No GitLab work matches this filter.",
+        "folderProjectsNoTaskSourceTitle": "Folder projects have no task source",
+        "folderProjectsNoTaskSourceDescription": "Add nested Git repositories as projects or convert the folder to a Multi-Repo Project to see their tasks here."
       },
       "taskSourceContextSummary": {
         "sourceUnavailable": "{{value0}} source unavailable: {{value1}}",

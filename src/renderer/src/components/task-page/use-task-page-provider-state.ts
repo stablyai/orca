@@ -11,12 +11,16 @@ import type {
   GitLabTodo
 } from '../../../../shared/gitlab/gitlab-types'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
+import { useTranslate } from '@/i18n/use-translate'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
 export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel) {
+  const t = useTranslate()
   const {
     settings,
     pageData,
+    eligibleRepos,
+    ineligibleFolderGroups,
     selectedRepos,
     visibleTaskProviders,
     preferredTaskSource,
@@ -91,12 +95,16 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabTodosError, setGitlabTodosError] = useState<string | null>(null)
   const gitlabEmptyState = useMemo(
     () =>
-      getRepoBackedTaskEmptyState({
-        provider: 'gitlab',
-        selectedRepoCount: selectedRepos.length,
-        gitlabView
-      }),
-    [gitlabView, selectedRepos.length]
+      getRepoBackedTaskEmptyState(
+        {
+          provider: 'gitlab',
+          selectedRepoCount: selectedRepos.length,
+          folderOnlyProjectCount: eligibleRepos.length === 0 ? ineligibleFolderGroups.length : 0,
+          gitlabView
+        },
+        t
+      ),
+    [eligibleRepos.length, gitlabView, ineligibleFolderGroups.length, selectedRepos.length, t]
   )
   const gitlabFilterIsValid =
     gitlabView === 'issues'
