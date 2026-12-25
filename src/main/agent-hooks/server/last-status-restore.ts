@@ -1,16 +1,17 @@
 import {
   admitLegacyAgentStatus,
-  clearLegacyAgentStatuses
-} from '../../../shared/agent-hook-listener/listener-state'
+  clearLegacyAgentStatuses,
+  type HookListenerState
+} from '#shared/agent-hook-listener/listener-state'
 import {
   seedClaudeLeadTurnFromPersistedStatus,
   seedClaudeSubagentRosterFromSnapshots
-} from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
-import { seedCodexStateFromSnapshot } from '../../../shared/agent-hook-listener/providers/codex/codex-state'
-import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
-import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import { seedCodexStateFromSnapshot } from '#shared/agent-hook-listener/providers/codex/codex-state'
+import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '#shared/agent-status/transport/agent-status-legacy-adapter'
+import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import { LAST_STATUS_FILE_VERSION, STATUS_FLUSH_BUSY_TIMEOUT_MS } from './server-constants'
-import type { SavedStatus } from './last-status-store'
+import type { LastStatusStore, SavedStatus } from './last-status-store'
 import type { EnrichedAgentHookEventPayload, LastStatusFile } from './server-types'
 import {
   authorityCommitmentsMatch,
@@ -19,32 +20,53 @@ import {
   sanitizeHydratedEntry,
   sanitizePersistedAuthorityCommitment
 } from './server-persistence-validation'
-import { AgentHookServerMarkedExitProof } from './server-marked-exit-proof'
-import { readPersistedAgentExits, recordAgentExit } from './agent-exit-evidence'
+import { launchAuthorityEvidence, type LaunchAuthority } from './launch-authority'
+import type { PaneKeyAliases } from './pane-key-aliases'
+import {
+  readPersistedAgentExits,
+  recordAgentExit,
+  type AgentExitEvidence
+} from './agent-exit-evidence'
 
-export abstract class AgentHookServerHydration extends AgentHookServerMarkedExitProof {
+/** Restores the rows, launch authority and exits an earlier runtime saved. */
+export class LastStatusRestore {
   /** The saved status could not be read, so a missing row proves nothing about a pane. */
-  protected statusHydrationFailed = false
+  failed = false
   // Hydration can republish a copy of the row. Only that same observation keeps its boot.
-  protected readonly restoredTurnBoots = new Map<string, { receivedAt: number; bootId: string }>()
+  private readonly turnBoots = new Map<string, { receivedAt: number; bootId: string }>()
 
-  protected restoredTurnBoot(row: EnrichedAgentHookEventPayload): string | undefined {
-    const saved = this.restoredTurnBoots.get(row.paneKey)
+  constructor(
+    private readonly parts: {
+      state: HookListenerState
+      aliases: PaneKeyAliases
+      authority: LaunchAuthority
+      exits: Map<string, AgentExitEvidence>
+      connectionWatermarks: Map<string, number>
+      placementKeepsRow: (row: EnrichedAgentHookEventPayload) => boolean
+    }
+  ) {}
+
+  turnBootOf(row: EnrichedAgentHookEventPayload): string | undefined {
+    const saved = this.turnBoots.get(row.paneKey)
     return saved?.receivedAt === row.receivedAt ? saved.bootId : undefined
   }
 
-  protected hydrateLastStatusFromDisk(): void {
-    this.restoredTurnBoots.clear()
-    this.statusHydrationFailed = false
-    if (!this.lastStatusFilePath) {
-      return
-    }
+  spendTurnBoot(paneKey: string): void {
+    this.turnBoots.delete(paneKey)
+  }
+
+  reset(): void {
+    this.turnBoots.clear()
+    this.failed = false
+  }
+
+  /** Answers whether a saved status was there to restore. The store opens only after the clears,
+   *  so rows from an earlier runtime are not saved as removed. */
+  restore(openStore: () => LastStatusStore | null): boolean {
     // Repeated hydration must not merge state from an earlier runtime.
-    this.providerRowsByTab = null
-    clearLegacyAgentStatuses(this.state)
-    this.hydratedLaunchTokenHashByPaneKey.clear()
-    this.persistedAuthorityCommitmentsByPaneKey.clear()
-    const store = this.getStatusStore()
+    clearLegacyAgentStatuses(this.parts.state)
+    this.parts.authority.clearCommitments()
+    const store = openStore()
     let saved: SavedStatus | undefined
     try {
       saved = store?.read(STATUS_FLUSH_BUSY_TIMEOUT_MS)
@@ -52,14 +74,14 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
       // Status is a restart cache; an unreadable store degrades to empty hydration + one warn.
       // The store then stays read-only for this session, so rows it never read survive.
       console.warn('[agent-hooks] failed to read saved agent status:', err)
-      this.statusHydrationFailed = true
-      return
+      this.failed = true
+      return false
     }
     if (!store || !saved) {
-      return
+      return false
     }
     if (saved.source === 'legacy') {
-      if (this.admitSavedStatus(saved.document)) {
+      if (this.admit(saved.document)) {
         // Only an admitted file is recorded as imported, once rows holding it commit.
         store.confirmLegacyImport()
       } else {
@@ -67,19 +89,17 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
         store.rejectLegacy()
         const rows = store.readRows()
         if (rows) {
-          this.admitSavedStatus(rows.document)
+          this.admit(rows.document)
         }
       }
     } else {
-      this.admitSavedStatus(saved.document)
+      this.admit(saved.document)
     }
-    this.pruneUnplacedPanes()
-    // Repairs and a migrated legacy file are saved now; an unchanged store writes nothing.
-    this.runStatusPersist()
+    return true
   }
 
   /** False when the document is rejected whole; nothing from it is admitted then. */
-  private admitSavedStatus(parsed: unknown): boolean {
+  private admit(parsed: unknown): boolean {
     if (typeof parsed !== 'object' || parsed === null) {
       console.warn('[agent-hooks] last-status file is not an object; ignoring')
       return false
@@ -102,7 +122,7 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
     let dropped = 0
     const ttlCutoff = Date.now() - HYDRATE_MAX_AGE_MS
     for (const [paneKey, rawEntry] of Object.entries(entries)) {
-      const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
+      const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
       const rawResolvedEntry =
         resolvedPaneKey === paneKey || typeof rawEntry !== 'object' || rawEntry === null
           ? rawEntry
@@ -110,7 +130,7 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
       const entry = sanitizeHydratedEntry(resolvedPaneKey, rawResolvedEntry)
       const pastTtl = entry !== null && !entry.paneSleep && entry.receivedAt < ttlCutoff
       // A placed pane's idle agent outlives the TTL; its launch authority expires with it.
-      if (entry && (!pastTtl || this.placementKeepsRow(entry))) {
+      if (entry && (!pastTtl || this.parts.placementKeepsRow(entry))) {
         // A shared host still runs this conversation after the restart.
         if (
           entry.providerSession &&
@@ -123,10 +143,10 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
         }
         const launchTokenHash = pastTtl ? null : readPersistedLaunchTokenHash(rawResolvedEntry)
         if (launchTokenHash) {
-          this.hydratedLaunchTokenHashByPaneKey.set(resolvedPaneKey, launchTokenHash)
-          const evidence = this.toAuthorityEvidence(entry, launchTokenHash)
+          this.parts.authority.tokenHashes.set(resolvedPaneKey, launchTokenHash)
+          const evidence = launchAuthorityEvidence(entry, launchTokenHash)
           if (evidence) {
-            this.persistedAuthorityCommitmentsByPaneKey.set(resolvedPaneKey, evidence)
+            this.parts.authority.commitments.set(resolvedPaneKey, evidence)
           }
         }
         const hydratedPayload = dropHydratedIdleClaudeSubagents(entry.payload)
@@ -143,34 +163,34 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
             'turnBootId' in rawResolvedEntry &&
             typeof rawResolvedEntry.turnBootId === 'string'
           ) {
-            this.restoredTurnBoots.set(entry.paneKey, {
+            this.turnBoots.set(entry.paneKey, {
               receivedAt: entry.receivedAt,
               bootId: rawResolvedEntry.turnBootId
             })
           }
         }
         admitLegacyAgentStatus(
-          this.state,
+          this.parts.state,
           'main-status-hydration',
           entry,
           AGENT_STATUS_PERSISTED_HYDRATION_MODE
         )
         if (entry.connectionId) {
           // Seed ordering from disk even if the wall clock moved backward.
-          const previousWatermark = this.connectionTimestampWatermarkById.get(entry.connectionId)
-          this.connectionTimestampWatermarkById.set(
+          const previousWatermark = this.parts.connectionWatermarks.get(entry.connectionId)
+          this.parts.connectionWatermarks.set(
             entry.connectionId,
             Math.max(previousWatermark ?? -1, entry.receivedAt)
           )
         }
         // Seed child hierarchy now; provider reconciliation removes stale entries.
         if (entry.payload.agentType === 'codex') {
-          seedCodexStateFromSnapshot(this.state, resolvedPaneKey, entry.payload)
+          seedCodexStateFromSnapshot(this.parts.state, resolvedPaneKey, entry.payload)
         } else if (entry.payload.agentType === 'claude') {
-          seedClaudeLeadTurnFromPersistedStatus(this.state, resolvedPaneKey, entry)
+          seedClaudeLeadTurnFromPersistedStatus(this.parts.state, resolvedPaneKey, entry)
           if (entry.payload.subagents) {
             seedClaudeSubagentRosterFromSnapshots(
-              this.state,
+              this.parts.state,
               resolvedPaneKey,
               entry.payload.subagents
             )
@@ -186,28 +206,28 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
       if (
         exit.at >= ttlCutoff ||
         exit.paneKeys.some((key) =>
-          this.state.lastStatusByPaneKey.has(this.resolvePaneKeyAlias(key))
+          this.parts.state.lastStatusByPaneKey.has(this.parts.aliases.resolve(key))
         )
       ) {
-        recordAgentExit(this.agentExitedAtByPaneKey, exit.paneKeys, exit, exit.at)
+        recordAgentExit(this.parts.exits, exit.paneKeys, exit, exit.at)
       }
     }
     for (const [paneKey, rawCommitment] of Object.entries(file.authorityCommitments ?? {})) {
-      const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
+      const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
       const commitment = sanitizePersistedAuthorityCommitment(resolvedPaneKey, rawCommitment)
       if (!commitment || commitment.observedAt < ttlCutoff) {
         dropped += 1
         continue
       }
-      const existing = this.persistedAuthorityCommitmentsByPaneKey.get(resolvedPaneKey)
+      const existing = this.parts.authority.commitments.get(resolvedPaneKey)
       if (existing && !authorityCommitmentsMatch(existing, commitment)) {
-        this.persistedAuthorityCommitmentsByPaneKey.delete(resolvedPaneKey)
-        this.hydratedLaunchTokenHashByPaneKey.delete(resolvedPaneKey)
+        this.parts.authority.commitments.delete(resolvedPaneKey)
+        this.parts.authority.tokenHashes.delete(resolvedPaneKey)
         dropped += 1
         continue
       }
-      this.persistedAuthorityCommitmentsByPaneKey.set(resolvedPaneKey, commitment)
-      this.hydratedLaunchTokenHashByPaneKey.set(resolvedPaneKey, commitment.launchTokenHash)
+      this.parts.authority.commitments.set(resolvedPaneKey, commitment)
+      this.parts.authority.tokenHashes.set(resolvedPaneKey, commitment.launchTokenHash)
     }
     if (dropped > 0) {
       console.warn(
@@ -215,22 +235,5 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
       )
     }
     return true
-  }
-
-  listUnconfirmedRestoredStatuses(): EnrichedAgentHookEventPayload[] {
-    const rows: EnrichedAgentHookEventPayload[] = []
-    for (const [paneKey, row] of this.state.lastStatusByPaneKey) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
-      const enriched = row as EnrichedAgentHookEventPayload
-      // Resume identity alone makes no work claim.
-      if (
-        enriched.restoredUnconfirmed &&
-        !enriched.providerSessionOnly &&
-        !this.runtimeObservedStatusPaneKeys.has(paneKey)
-      ) {
-        rows.push(enriched)
-      }
-    }
-    return rows
   }
 }

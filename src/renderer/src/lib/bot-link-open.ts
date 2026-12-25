@@ -288,7 +288,7 @@ export async function openAccessRequestLink(token: string): Promise<void> {
   const outcome = await redeemOnFirstHost(
     readLiveBotHostIds(),
     (hostId): Promise<BotAccessRedeemOutcome> =>
-      callRuntimeRpc<BotAccessRedeemOutcome>(botHostTarget(hostId), 'bots.access.redeem', {
+      callRuntimeRpc(botHostTarget(hostId), 'bots.access.redeem', {
         token
       }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
   )
