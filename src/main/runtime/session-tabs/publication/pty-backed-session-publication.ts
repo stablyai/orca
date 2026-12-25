@@ -1,10 +1,7 @@
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
-import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../restoration/mobile-session-membership'
-import { OrcaRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding } from '../../session-lifecycle/close/has-live-or-persisted-serve-or-ssh-owned-pty-binding'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { normalizeCompatibleAgentTitleForOwner } from '../../../../shared/agent-status/title/agent-title-owner'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../../terminal/query/pty-terminal-summary'
 import { placeTabBeforeSavedSibling } from '../../terminal/launch/awaited-agent-tab-placement'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -17,28 +14,26 @@ import {
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
-export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal extends OrcaRuntimeWithHasLiveOrPersistedServeOrSshOwnedPtyBinding {
-  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
-  protected abstract markPaneLiveTitlesDirty(ref: string): void
-  protected abstract getPtyManualTitle(
-    ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
-  ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
-  protected abstract isMobileSessionSurfaceMembershipAllowed(
-    ...args: Parameters<
-      TouchMobileSessionTabsForWorktreeMethods['isMobileSessionSurfaceMembershipAllowed']
-    >
-  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['isMobileSessionSurfaceMembershipAllowed']>
+export type PtyBackedSessionPublicationHost = {
+  isSurfaceAllowed(worktreeId: string, tabId: string, leafId: string, ptyId: string): boolean
+  getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
+  getDisplayRecord(pty: RuntimePtyWorktreeRecord): RuntimePtyWorktreeRecord
+  getManualTitle(pty: RuntimePtyWorktreeRecord): string | null | undefined
+  getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
+  storeSnapshot(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+  notifyTabsChanged(worktreeId: string): void
+}
 
-  abstract touchSessionTabList(
-    ...args: Parameters<TouchMobileSessionTabsForWorktreeMethods['touchSessionTabList']>
-  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['touchSessionTabList']>
+export class PtyBackedSessionPublication {
+  constructor(private readonly host: PtyBackedSessionPublicationHost) {}
 
   /**
    * Publishes a PTY-backed terminal tab snapshot to the synced mobile session,
    * normalizing Pi-compatible titles based on launch or foreground ownership.
    */
-  protected publishPtyBackedMobileSessionTerminal(
+  publish(
     worktreeId: string,
     pty: RuntimePtyWorktreeRecord,
     args: {
@@ -53,15 +48,13 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
       notify?: boolean
     }
   ): void {
-    if (
-      !this.isMobileSessionSurfaceMembershipAllowed(worktreeId, args.tabId, args.leafId, pty.ptyId)
-    ) {
+    if (!this.host.isSurfaceAllowed(worktreeId, args.tabId, args.leafId, pty.ptyId)) {
       return
     }
-    const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
+    const existing = this.host.getSnapshot(worktreeId)
     const ownerAgent = pty.launchAgent ?? pty.foregroundAgent
     const title = normalizeCompatibleAgentTitleForOwner(
-      args.title ?? getLatestPtyTitle(this.getPtyDisplayRecord(pty)) ?? 'Terminal',
+      args.title ?? getLatestPtyTitle(this.host.getDisplayRecord(pty)) ?? 'Terminal',
       ownerAgent,
       { ownerIsLaunch: Boolean(pty.launchAgent) }
     )
@@ -108,7 +101,7 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     )?.customTitle
     // A restart has no earlier row, so the name comes from the saved tab.
     const customTitle =
-      rowCustomTitle !== undefined ? rowCustomTitle : this.getPtyManualTitle(pty) || undefined
+      rowCustomTitle !== undefined ? rowCustomTitle : this.host.getManualTitle(pty) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${args.tabId}::${args.leafId}`,
@@ -166,7 +159,7 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
           existing?.tabGroups ?? [],
           tabs,
           activeTab?.type === 'terminal' ? activeTab : null,
-          this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]
+          this.host.getWorkspaceSession(worktreeId)?.tabGroups?.[worktreeId]
         ),
         existing?.tabGroups ?? [],
         tabs
@@ -177,7 +170,7 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     if (!existingTab && !args.split) {
       placeTabBeforeSavedSibling(
         next.tabGroups,
-        this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId],
+        this.host.getWorkspaceSession(worktreeId)?.tabGroups?.[worktreeId],
         args.tabId
       )
     }
@@ -188,26 +181,9 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
         next.activeGroupId = group.id
       }
     }
-    this.storeMobileSessionSnapshot(worktreeId, normalizeMobileSessionTabSelection(next))
+    this.host.storeSnapshot(worktreeId, normalizeMobileSessionTabSelection(next))
     if (args.notify !== false) {
-      this.notifyMobileSessionTabsChanged(worktreeId)
-    }
-  }
-
-  protected touchMobileSessionSnapshotsForPty(
-    ptyId: string,
-    options: { immediate?: boolean } = {}
-  ): void {
-    // All visible title/foreground/bind updates pass here; apply phone pane-title rules consistently.
-    this.markPaneLiveTitlesDirty(ptyId)
-    // Copy: a touch can re-store a snapshot and rewrite this PTY's index entry.
-    for (const worktreeId of Array.from(
-      this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId)
-    )) {
-      this.touchSessionTabList(
-        { workspaceId: worktreeId, holder: undefined },
-        { ...options, terminalOnly: true }
-      )
+      this.host.notifyTabsChanged(worktreeId)
     }
   }
 }
