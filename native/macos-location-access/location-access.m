@@ -51,12 +51,21 @@ static dispatch_queue_t locationServicesRefreshQueue(void) {
   return queue;
 }
 
+static void settleActiveRequest(char *status);
+
 // Offload +[CLLocationManager locationServicesEnabled] on a serial queue to avoid main-thread
 // locationd IPC hitches while preserving sample order.
 static void refreshLocationServicesEnabledAsync(void) {
   dispatch_async(locationServicesRefreshQueue(), ^{
     BOOL enabled = [CLLocationManager locationServicesEnabled];
     atomic_store(&cachedLocationServicesEnabled, enabled);
+    if (!enabled) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (activeTsfn != NULL && !atomic_load(&cachedLocationServicesEnabled)) {
+          settleActiveRequest(kStatusDisabled);
+        }
+      });
+    }
   });
 }
 
@@ -107,8 +116,10 @@ static void callJs(napi_env env, napi_value jsCallback, void *context, void *dat
 
 static void cancelActiveTimer(void) {
   if (activeTimer != nil) {
-    dispatch_source_cancel(activeTimer);
+    dispatch_source_t timer = activeTimer;
     activeTimer = nil;
+    dispatch_source_set_event_handler(timer, nil);
+    dispatch_source_cancel(timer);
   }
 }
 
@@ -244,7 +255,7 @@ static napi_value requestWhenInUseAuthorization(napi_env env, napi_callback_info
   dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, delayNs), DISPATCH_TIME_FOREVER,
                             50 * NSEC_PER_MSEC);
   dispatch_source_set_event_handler(timer, ^{
-    if (generation == requestGeneration && activeTimer == timer && activeTsfn != NULL) {
+    if (generation == requestGeneration && activeTimer != nil && activeTsfn != NULL) {
       settleActiveRequest(currentStatusCString());
     }
   });
@@ -252,6 +263,7 @@ static napi_value requestWhenInUseAuthorization(napi_env env, napi_callback_info
   activeTsfn = tsfn;
   activeTimer = timer;
 
+  refreshLocationServicesEnabledAsync();
   [sharedManager requestWhenInUseAuthorization];
   napi_get_boolean(env, true, &result);
   return result;
