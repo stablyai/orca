@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { latestClientPairing } from '../../db/federation/replaced-client-pairings-store'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -66,6 +66,9 @@ function askedConversation(
              SELECT 1 FROM federation_relay_items i
              WHERE i.dispatch_id = c.conversation_id AND i.direction = 'to_worker'
                AND i.kind = 'client_ask')
+           -- A task reset deletes the relayed ask and keeps this.
+           OR EXISTS (
+             SELECT 1 FROM peer_questions_out q WHERE q.conversation_id = c.conversation_id)
            OR EXISTS (
              SELECT 1 FROM peer_mail_messages p WHERE p.conversation_id = c.conversation_id))
        ORDER BY c.rowid DESC`

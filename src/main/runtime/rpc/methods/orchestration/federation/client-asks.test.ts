@@ -421,13 +421,16 @@ describe('agents here messaging agents on a paired computer', () => {
     expect(repliesQueued()).toBe(0)
     expect(db.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
 
-    await ask({ subject: 'New question' })
+    await ask({ type: 'question', subject: 'New question' })
     restart()
     expect(await reply(answer)).toMatchObject({ ok: true })
     const pulled = await pullCurrent()
     expect(
       Pulled.parse(pulled.ok ? pulled.result : null).items.map((queued) => queued.kind)
     ).toEqual(['client_ask', 'client_reply'])
+
+    db.resetTasks()
+    expect(await reply(answer)).toMatchObject({ ok: true })
   })
 
   it('refuses a reply once the pairing is gone, and keeps one for a computer a copy claimed to replace', async () => {
