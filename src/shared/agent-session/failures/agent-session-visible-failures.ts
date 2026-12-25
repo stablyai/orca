@@ -89,7 +89,10 @@ export function agentSessionUnresolvedFailureRows(
   const rows: string[] = []
   // What the rows after the turn being walked back to show; a failure's words can arrive as a reply.
   let answered = false
-  let failed = false
+  let failedSetup = false
+  let failedTurn = false
+  // An answer proves the setup works even when its turn then ends in an error.
+  let setupResolved = false
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     const { body } = item
@@ -98,17 +101,29 @@ export function agentSessionUnresolvedFailureRows(
       const succeeded =
         agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) ===
         'success'
-      if ((succeeded || (answered && !failed)) && !openedByCommand(items, index, turn.userItemId)) {
-        break
+      if (
+        (succeeded || (answered && !failedSetup)) &&
+        !openedByCommand(items, index, turn.userItemId)
+      ) {
+        if (succeeded || !failedTurn) {
+          break
+        }
+        setupResolved = true
       }
       answered = false
-      failed = false
+      failedSetup = false
+      failedTurn = false
     }
     answered ||= showsModelAnswering(item)
-    const failure = body.kind === 'status' && isAgentSessionResolvableFailureRow(body)
+    const setupFailure =
+      body.kind === 'status' &&
+      isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(body.failure)?.kind)
+    const turnError = body.kind === 'status' && isUnclassifiedTurnErrorRow(body)
+    failedSetup ||= setupFailure
     // A subagent's own turn error does not fail the turn that is answering.
-    failed ||= failure && (isRootAgentJournalItem(item) || !isUnclassifiedTurnErrorRow(body))
-    if (failure || (options.sentMessages && body.kind === 'message' && body.role === 'user')) {
+    failedTurn ||= turnError && isRootAgentJournalItem(item)
+    const sentMessage = options.sentMessages && body.kind === 'message' && body.role === 'user'
+    if (turnError || (!setupResolved && (setupFailure || sentMessage))) {
       rows.push(item.itemId)
     }
   }
