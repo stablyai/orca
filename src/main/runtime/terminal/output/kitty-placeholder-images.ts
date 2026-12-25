@@ -143,6 +143,8 @@ export class KittyPlaceholderImages {
     } else if (this.receiving) {
       this.release(this.receiving)
     }
+    // Only pending needs to hold an incomplete upload between graphics commands.
+    this.receiving = null
     return false
   }
 
@@ -195,15 +197,15 @@ export class KittyPlaceholderImages {
   }
 
   dispose(): void {
-    for (const image of [this.pending, ...this.images.values()]) {
-      if (image) {
-        this.release(image)
-      }
+    this.receiving = null
+    this.release(this.pending)
+    for (const image of this.images.values()) {
+      this.release(image)
     }
   }
 
-  private release(image: RetainedImage): void {
-    if (!oldestFirst.delete(image)) {
+  private release(image: RetainedImage | null): void {
+    if (!image || !oldestFirst.delete(image)) {
       return
     }
     totalChars -= image.payload.length
