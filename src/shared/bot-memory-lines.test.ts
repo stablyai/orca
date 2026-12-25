@@ -111,3 +111,18 @@ describe('bot memory interior spacing', () => {
     )
   })
 })
+
+describe('bot memory full-width colon dates', () => {
+  it('parses a date followed by a full-width colon as a dated fact', () => {
+    const memory = [
+      '- 2026-12-23：Sample fact about the project.',
+      '- 2026-12-24：  Spaced sample fact.',
+      '- 2026-12-25: ASCII colon fact.'
+    ].join('\n')
+    expect(parseBotMemoryFacts(memory)).toEqual([
+      { line: 0, date: '2026-12-23', text: 'Sample fact about the project.', source: null },
+      { line: 1, date: '2026-12-24', text: 'Spaced sample fact.', source: null },
+      { line: 2, date: '2026-12-25', text: 'ASCII colon fact.', source: null }
+    ])
+  })
+})
