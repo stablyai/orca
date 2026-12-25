@@ -6,6 +6,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '#shared/repository/repo-types'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import { getSettingsProjectNameSuffixes } from '../settings/navigation/settings-checkout-list'
 
 /** The machine holding a checkout; `sshEnvironmentId` is set when a paired server reaches it over SSH. */
@@ -41,9 +42,9 @@ export function botProjectRepoLabels(
   repos: readonly Repo[],
   machineLabels: readonly string[]
 ): { key: string; label: string }[] {
-  // Two machines can register the same repo id.
+  // Two machines can register the same repo id, even a server and its nested SSH host.
   const entries = repos.map((repo, index) => ({
-    id: `${getRepoExecutionHostId(repo)}\0${repo.id}`,
+    id: `${getRepoRowIdentity(repo)}\0${repo.id}`,
     title: repo.displayName,
     setup: repo,
     host: machineLabels[index] ?? ''

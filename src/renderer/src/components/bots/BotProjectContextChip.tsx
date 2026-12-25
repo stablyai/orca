@@ -9,6 +9,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../shared/bot-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -88,7 +89,17 @@ export function BotProjectContextChip({
     useShallow((state) =>
       matchedRepos.map((repo) => {
         const { hostId, sshEnvironmentId } = botProjectRepoMachine(repo)
-        return selectExecutionHostDisplayLabel(state, hostId, { sshEnvironmentId, t })
+        const label = selectExecutionHostDisplayLabel(state, hostId, { sshEnvironmentId, t })
+        return sshEnvironmentId
+          ? t(
+              'auto.components.settings.RepositoryPane.nestedHostLabel',
+              '{{value0}} via {{value1}}',
+              {
+                value0: label,
+                value1: selectExecutionHostDisplayLabel(state, getRepoExecutionHostId(repo), { t })
+              }
+            )
+          : label
       })
     )
   )
