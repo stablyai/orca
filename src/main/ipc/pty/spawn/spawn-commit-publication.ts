@@ -163,9 +163,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   seedResumeLaunchIdentityFromSpawn({
     paneKey: input.paneKey,
     launchAgent: args.launchAgent,
-    // A refused resume has dropped its session; an admitted one names the session it launched.
-    resumeProviderSession:
-      args.resumeProviderSession && (state.followedClaudeSession ?? args.resumeProviderSession),
+    resumeProviderSession: args.resumeProviderSession,
     connectionId: args.connectionId,
     worktreeId: args.worktreeId,
     launchedAt: state.codexHomeLaunchStartedAt,

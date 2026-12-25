@@ -39,8 +39,6 @@ export type PtySpawnHostEnv = {
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
-  /** A saved Claude restore's moved-to session, which the launch resumes instead of the saved one. */
-  followedClaudeSession: AgentProviderSessionMetadata | undefined
   validateCodexResumeDispatch?: () => void
 }
 
@@ -48,10 +46,6 @@ export type PtySpawnHostEnvArgs = {
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined
-  /** `saved`: a restore of the pane's saved facts, the only launch that follows a moved Claude session. */
-  resumeOrigin: unknown
-  connectionId: string | null | undefined
-  paneKey: string | null | undefined
   /** The lane's spawn env before Orca's host env. */
   env: Record<string, string> | undefined
   cwd: string | undefined

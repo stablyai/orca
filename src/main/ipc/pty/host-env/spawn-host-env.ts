@@ -31,7 +31,6 @@ import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from './path'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
-import { followSavedClaudeResume } from './claude-saved-resume'
 
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL
@@ -69,22 +68,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
-  const codexBaseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
-  // A WSL pane's transcript lives in its distro; reading it on a passive restore could start it (E9).
-  const claudeResume =
-    args.preAdopted || target.runtime === 'wsl'
-      ? null
-      : followSavedClaudeResume(
-          { ...args, command: codexResumeLaunch.command, env: codexBaseEnv },
-          deps.runtime
-        )
-  const {
-    command: launchCommand,
-    env: baseEnv,
-    followedSession
-  } = claudeResume
-    ? await claudeResume
-    : { command: codexResumeLaunch.command, env: codexBaseEnv, followedSession: undefined }
+  const launchCommand = codexResumeLaunch.command
+  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
@@ -143,7 +128,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     launchCommand,
     baseEnv,
     env: baseEnv,
-    followedClaudeSession: followedSession,
     selectedCodexHomePath,
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)

@@ -79,8 +79,6 @@ export type PtySpawnCommitState = {
   spawnRequestedAt?: number
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   launchCommand: string | undefined
-  /** A saved Claude restore's moved-to session, which the launch resumes instead of the saved one. */
-  followedClaudeSession?: RuntimePtySpawnArgs['resumeProviderSession']
   terminalMcp?: TerminalMcpPaneLaunch | null
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null

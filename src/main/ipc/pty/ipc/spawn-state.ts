@@ -99,8 +99,6 @@ export type PtyIpcSpawnState = {
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
   launchCommand: string | undefined
-  /** A saved Claude restore's moved-to session, which the launch resumes instead of the saved one. */
-  followedClaudeSession?: PtySpawnIpcArgs['resumeProviderSession']
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
   env: Record<string, string> | undefined

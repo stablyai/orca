@@ -16,9 +16,6 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
-    resumeOrigin: args.resumeOrigin,
-    connectionId: args.connectionId,
-    paneKey: ctx.stablePaneKey,
     env: ctx.baseEnv,
     cwd: ctx.cwd,
     shellOverride: ctx.effectiveShellOverride,
@@ -49,7 +46,6 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     }
   }
   ctx.launchCommand = hostEnv.launchCommand
-  ctx.followedClaudeSession = hostEnv.followedClaudeSession
   ctx.baseEnv = hostEnv.baseEnv
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath

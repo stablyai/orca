@@ -156,9 +156,6 @@ export async function prepareRuntimePtySpawn(
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
-    resumeOrigin: args.resumeOrigin,
-    connectionId: args.connectionId,
-    paneKey: ptySpawnPaneFromIds(args)?.paneKey,
     env: ctx.env,
     cwd: ctx.cwd,
     shellOverride: ctx.daemonShellOverride,
@@ -195,7 +192,6 @@ export async function prepareRuntimePtySpawn(
     }
   }
   ctx.launchCommand = hostEnv.launchCommand
-  ctx.followedClaudeSession = hostEnv.followedClaudeSession
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env

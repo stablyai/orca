@@ -10,6 +10,7 @@ import {
   type ResumeSpawnAdmission,
   type ResumeSpawnRefusal
 } from '../host-env/saved-resume-admission'
+import { followMovedClaudeResume } from '../host-env/claude-saved-resume'
 
 /** Capture the acquired pane's source once; only the physical-fresh branch judges its launch. */
 export async function prepareSavedPtyResume(
@@ -36,6 +37,16 @@ export async function prepareSavedPtyResume(
     ctx.spawnOptions.env = { ...ctx.spawnOptions.env }
     ctx.resumeAdmission =
       inherited ??
+      // A claim names the saved session, so its launch may not become another one's.
+      (args.agentSessionEnsure
+        ? null
+        : await followMovedClaudeResume(
+            ctx.deps.runtime,
+            args,
+            ctx.expectedWslDistro,
+            ctx.spawnOptions,
+            facts.savedResumePaneKey ?? null
+          )) ??
       (await chooseSavedResumeFreshLaunch(
         ctx.deps.runtime,
         args,

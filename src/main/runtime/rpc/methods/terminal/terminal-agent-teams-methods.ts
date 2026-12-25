@@ -32,7 +32,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         // The shell can outlive its original admission. Check the same saved session again.
         const session =
           saved?.verdict === 'admitted' && saved.agent === 'claude'
-            ? normalizeAgentProviderSession(saved.providerSession)
+            ? normalizeAgentProviderSession(launch?.resumeProviderSession ?? saved.providerSession)
             : null
         const command = ['claude', ...(argv ?? [])]
         const matches =
