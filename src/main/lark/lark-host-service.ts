@@ -10,7 +10,7 @@ import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
   createLarkPlaceNamer,
-  resolveLarkActorName
+  findLarkPersonName
 } from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
@@ -71,7 +71,7 @@ export class LarkHostService {
       getBotNameForApp: (appId) => localBotName(appId) ?? 'Orca',
       resolveLocalBotName: localBotName,
       resolveActorName: (appId, openId) =>
-        resolveLarkActorName(appId, openId, {
+        findLarkPersonName(appId, openId, {
           app: this.appsCache.get(appId),
           bots: this.deps.getBots(),
           stateStore: this.stateStore

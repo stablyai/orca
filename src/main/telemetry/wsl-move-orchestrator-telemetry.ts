@@ -1,5 +1,5 @@
 /**
- * The move orchestrator's telemetry (D3a): one enum-only row each time a distro's state changes,
+ * The move orchestrator's telemetry: one enum-only row each time a distro's state changes,
  * so the rollout can see how many moves wait on busy terminals, back off or park, and why.
  */
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
@@ -12,7 +12,11 @@ import type {
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-import { wslMovePauseReasonProps, wslMoveResetReason } from './wsl-move-telemetry'
+import {
+  wslMoveLeftOutReasonProps,
+  wslMovePauseReasonProps,
+  wslMoveResetReason
+} from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -100,6 +104,7 @@ export function wslMoveOrchestratorEventProps(
     refusal,
     reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
     ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
+    ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

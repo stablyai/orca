@@ -155,6 +155,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
+  muse: null,
   // ZCode invokes a `/name` mention by running its own Skill tool, so the text passes through.
   zcode: {
     skillPrefix: '/',
@@ -261,16 +262,4 @@ export function getTextDrivenNativeChatCommands(
   return names.size === 0
     ? []
     : getVerifiedNativeChatCommands(agent).filter((command) => names.has(command.name))
-}
-
-/** Claim catalog commands by default so /clear never becomes literal model input; profiles unclaim only commands the agent handles as text. */
-export function getHostClaimedNativeChatCommands(
-  agent: AgentType
-): readonly SlashCommandSuggestion[] {
-  const profile = getNativeChatAgentProfile(agent)
-  if (profile?.expandsSlashCommandsFromText) {
-    return []
-  }
-  const passedThrough = new Set(profile?.textDrivenCommands ?? [])
-  return getVerifiedNativeChatCommands(agent).filter((command) => !passedThrough.has(command.name))
 }

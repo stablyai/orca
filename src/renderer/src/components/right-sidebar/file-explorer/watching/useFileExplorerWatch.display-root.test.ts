@@ -21,13 +21,22 @@ type DirectoryRead = {
 
 const reads = vi.hoisted(() => {
   const started: string[] = []
+  const userActs: string[] = []
   const pending = new Map<string, DirectoryRead>()
-  return { started, pending }
+  return { started, userActs, pending }
 })
 vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
   ...(await importOriginal<typeof DirectoryListingModule>()),
-  readFileExplorerDirectory: (_owner: unknown, _root: unknown, dirPath: string) => {
+  readFileExplorerDirectory: (
+    _owner: unknown,
+    _root: unknown,
+    dirPath: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => {
     reads.started.push(dirPath)
+    if (options?.wakeWslDistro) {
+      reads.userActs.push(dirPath)
+    }
     const { promise, resolve, reject } = Promise.withResolvers<FileExplorerDirectoryListing>()
     reads.pending.set(dirPath, { resolve, reject })
     return promise
@@ -65,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   reads.started.length = 0
+  reads.userActs.length = 0
   reads.pending.clear()
   listeners.length = 0
   vi.useRealTimers()
@@ -517,8 +527,8 @@ it('holds the stale cached child across delete, create and an old file event', a
 })
 
 it('holds the removed stored expansion until explicit re-expansion', async () => {
-  const heldExpansion = new Set([DISPLAY_ROOT])
-  const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [DISPLAY_ROOT], { heldExpansion })
+  const heldExpansion = new Set([ANCESTOR, DISPLAY_ROOT])
+  const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [...heldExpansion], { heldExpansion })
   await answer(takeRead(ROOT), ['p'])
   act(() => {
     void hook.result.current.loadDir(DISPLAY_ROOT, 1)
@@ -544,7 +554,7 @@ it('holds the removed stored expansion until explicit re-expansion', async () =>
   expect(hook.result.current.dirCache[DISPLAY_ROOT]).toBeUndefined()
 
   act(() => {
-    useAppStore.setState({ expandedDirs: { [worktreeId]: new Set([DISPLAY_ROOT]) } })
+    useAppStore.setState({ expandedDirs: { [worktreeId]: new Set([ANCESTOR, DISPLAY_ROOT]) } })
   })
   hook.rerender({})
   act(() => {
@@ -552,8 +562,9 @@ it('holds the removed stored expansion until explicit re-expansion', async () =>
     vi.advanceTimersByTime(0)
   })
   await answer(takeRead(ROOT), ['p'])
+  await answer(takeRead(ANCESTOR), ['c'])
   await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
-  expect(reads.started).toEqual([ROOT, ROOT, ROOT, DISPLAY_ROOT])
+  expect(reads.started).toEqual([ROOT, ROOT, ROOT, ANCESTOR, DISPLAY_ROOT])
 })
 
 it('does not retry an error from the cache snapshot held across a purge', async () => {
@@ -627,4 +638,94 @@ it('preserves a creation after overflow in the same payload without a cache erro
   reads.started.length = 0
   act(() => vi.advanceTimersByTime(0))
   await expectFreshDisplayRoot(hook)
+})
+
+it.each(['listed', 'failed'])(
+  'defers a hidden %s descendant on overflow and revalidates it when its ancestor opens',
+  async (initialRead) => {
+    const { hook, worktreeId } = mountWatchedWorkspace(ROOT, [ANCESTOR, DISPLAY_ROOT], {
+      loadEffects: true
+    })
+    await answer(takeRead(ROOT), ['p'])
+    await answer(takeRead(ANCESTOR), ['c'])
+    const previous = takeRead(DISPLAY_ROOT)
+    await (initialRead === 'failed'
+      ? act(async () => previous.reject(new Error('temporarily unavailable')))
+      : answer(previous, ['old.ts']))
+    act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+    reads.started.length = 0
+    act(() => {
+      deliver([OVERFLOW])
+      vi.advanceTimersByTime(0)
+    })
+    await answer(takeRead(ROOT), ['p'])
+    expect(reads.started).toEqual([ROOT])
+    act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+    await answer(takeRead(ANCESTOR), ['c'])
+    await answer(takeRead(DISPLAY_ROOT), ['fresh.ts'])
+    expect(hook.result.current.dirCache[DISPLAY_ROOT]?.children.map((node) => node.name)).toEqual([
+      'fresh.ts'
+    ])
+  }
+)
+
+it('caps the reads of reopened descendants and treats only the opened parent as a user act', async () => {
+  const names = Array.from({ length: 40 }, (_, index) => `d${index}`)
+  const children = names.map((name) => `${ANCESTOR}/${name}`)
+  const { worktreeId } = mountWatchedWorkspace(ROOT, children, { loadEffects: true })
+  await answer(takeRead(ROOT), ['p'])
+  expect(reads.started).toEqual([ROOT])
+
+  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+  expect(reads.started).toEqual([ROOT, ANCESTOR])
+  await answer(takeRead(ANCESTOR), names)
+  expect(reads.pending.size).toBe(16)
+
+  while (reads.pending.size > 0) {
+    await answer(takeRead([...reads.pending.keys()][0]), ['fresh.ts'])
+    expect(reads.pending.size).toBeLessThanOrEqual(16)
+  }
+  expect(reads.started).toEqual([ROOT, ANCESTOR, ...children])
+  expect(reads.userActs).toEqual([ANCESTOR])
+})
+
+it('re-reads only the reopened parent and its stale child, not the rest of the tree', async () => {
+  const { worktreeId } = mountWatchedWorkspace(ROOT, [ANCESTOR, DISPLAY_ROOT, SIBLING], {
+    loadEffects: true
+  })
+  const answerAll = async (): Promise<void> => {
+    while (reads.pending.size > 0) {
+      const [dirPath] = reads.pending.keys()
+      await answer(
+        takeRead(dirPath),
+        { [ROOT]: ['p', 'e'], [ANCESTOR]: ['c'] }[dirPath] ?? ['a.ts']
+      )
+    }
+  }
+  await answerAll()
+  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  await answerAll()
+  reads.started.length = 0
+  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+  await answerAll()
+  expect(reads.started).toEqual([ANCESTOR, DISPLAY_ROOT])
+})
+
+it('leaves listings inside a closed parent dormant on return to the repository root', async () => {
+  const scope = '/r/p/node_modules'
+  const child = `${scope}/c`
+  const { hook } = mountWatchedWorkspace(ROOT, [child], { displayRootPath: scope })
+  await answer(takeRead(ROOT), ['p'])
+  expect(hook.result.current.effectiveExpanded.has(child)).toBe(true)
+  hook.rerender({})
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  await answer(takeRead(ROOT), ['p'])
+  expect(reads.started).toEqual([ROOT, ROOT])
 })

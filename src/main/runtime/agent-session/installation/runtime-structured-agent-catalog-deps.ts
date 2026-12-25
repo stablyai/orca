@@ -1,7 +1,7 @@
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionBindings as HostBindings } from '../../construction/runtime-construction-dependencies'
-import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
+import type { StructuredAgentAccountHomes } from '../../session-tabs/chat/structured-session-account-home'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
@@ -17,8 +17,6 @@ import type { RuntimeAccountController } from '../environment/runtime-account-co
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
-type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
-
 /** The host surface the catalog dependencies read, as pre-bound callbacks. */
 export type RuntimeStructuredAgentCatalogHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']>
@@ -30,8 +28,8 @@ export type RuntimeStructuredAgentCatalogHost = {
   ): ReturnType<typeof structuredAgentLaunchEnv>
   usageRateLimits(): ReturnType<RuntimeAccountController['usageRateLimits']>
   resolveAgentAccountHome(
-    ...args: Parameters<CreateSupport['resolveStructuredAgentAccountHome']>
-  ): ReturnType<CreateSupport['resolveStructuredAgentAccountHome']>
+    ...args: Parameters<StructuredAgentAccountHomes['resolve']>
+  ): ReturnType<StructuredAgentAccountHomes['resolve']>
   prepareCodexCatalogProbeHomeFn: HostBindings['prepareCodexCatalogProbeHome'] | null
 }
 

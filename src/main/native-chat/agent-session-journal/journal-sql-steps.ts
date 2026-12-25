@@ -1,29 +1,11 @@
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
+import { writeStep } from './journal-sql-write-step'
 import { journalSqlFailure } from './journal-sql-failure'
-import {
-  journalHistoryResolutionBytes,
-  parseJournalHistoryMutations,
-  type JournalStepsResult,
-  type JournalStepOutcome,
-  type JournalWriterStep
-} from './writing/journal-writer-step'
-import { resolveJournalTimelineItem } from './writing/journal-timeline-resolution'
-import { resolveProviderTimelineSettlement } from '../agent-session-timeline/provider-timeline-writer-resolution'
-import { applyJournalDomainItem } from './journal-domain-item'
-import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
-import {
-  applyJournalDomainLifecycle,
-  hasJournalDomainSettlement,
-  journalDomainLifecycleCommit,
-  type JournalDomainLifecycleCommit
-} from './journal-domain-lifecycle'
-import { journalLifecycleMutationItemId } from './writing/journal-lifecycle-mutation'
-import { journalDomainContextHead } from './journal-sql-continuation-context'
-import { applyJournalDomainLifecycleOperation } from './journal-domain-taken-stop'
+import type { JournalStepsResult } from './writing/journal-writer-step'
+import { journalDomainLifecycleCommit, type JournalDomainLifecycleCommit } from './journal-domain-lifecycle'
 
 export type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
 
@@ -85,6 +67,10 @@ export function runJournalSqlSteps(
       }
       result.value.outcomes.push(outcome)
     } catch (error) {
+      // SQLITE_FULL can roll back the whole transaction; without its savepoint the next line would hide why.
+      if (!db.isTransaction) {
+        throw error
+      }
       db.exec('ROLLBACK TO journal_step; RELEASE journal_step')
       restoreRequestEvents()
       result.value.failure = journalSqlFailure(error)
@@ -98,196 +84,6 @@ export function runJournalSqlSteps(
   result.value.cursor = result.cursor
   result.value.items = result.items
   return result
-}
-
-function writeStep(
-  db: Database.Database,
-  command: JournalWriterCommand,
-  step: JournalWriterStep,
-  savedAt: number
-): { commit?: JournalDomainLifecycleCommit; outcome: JournalStepOutcome } {
-  let itemId: string | undefined
-  const { target } = command
-  if (step.kind === 'lifecycle') {
-    if (Buffer.byteLength(JSON.stringify(step.input), 'utf8') + 512 > step.reservedBytes) {
-      throw new Error('structured agent-session transition step exceeded its reserved size')
-    }
-    const commit = applyJournalDomainLifecycleOperation(
-      db,
-      target,
-      { kind: 'lifecycle', input: step.input },
-      savedAt,
-      command.facts?.stopSettle
-    )
-    return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
-  }
-  const view = journalDomainTimelineReads(
-    db,
-    target,
-    command.facts?.stopSettle,
-    step.kind === 'settlement' ? undefined : step.options.fence
-  )
-  if (step.kind === 'settlement') {
-    if (hasJournalDomainSettlement(db, target, step.settlementId)) {
-      return { outcome: { kind: 'committed', wrote: false } }
-    }
-    const resolution = step.resolution
-    let mutations
-    if (resolution.kind === 'history-catch-up') {
-      const cursor = journalDomainContextHead(db, target)
-      if (
-        Atomics.load(resolution.permit, 0) !== 1 ||
-        Date.now() >= resolution.deadline ||
-        target.epoch !== resolution.expectedCursor.epoch ||
-        cursor.sequence !== resolution.expectedCursor.sequence
-      ) {
-        return { outcome: { kind: 'dropped' } }
-      }
-      const bytes =
-        journalHistoryResolutionBytes(
-          step.settlementId,
-          resolution.serializedMutations,
-          resolution.expectedItems
-        ) + 512
-      if (bytes > step.reservedBytes) {
-        throw new Error('structured agent-session transition step exceeded its reserved size')
-      }
-      const verified = new Set<string>()
-      for (const expected of resolution.expectedItems) {
-        const current = view.item(expected.key)
-        const canonical = canonicalItemId(db, target, expected.key)
-        if (
-          verified.has(expected.key) ||
-          canonical !== expected.canonicalItemId ||
-          current?.revision !== expected.revision
-        ) {
-          return { outcome: { kind: 'dropped' } }
-        }
-        verified.add(expected.key)
-      }
-      const historyMutations = parseJournalHistoryMutations(resolution.serializedMutations)
-      const seen = new Set<string>()
-      for (const mutation of historyMutations) {
-        const key = agentJournalItemKey(mutation.identity)
-        const canonical = canonicalItemId(db, target, key)
-        if (seen.has(canonical) || (!verified.has(key) && view.item(canonical))) {
-          return { outcome: { kind: 'dropped' } }
-        }
-        seen.add(canonical)
-      }
-      mutations = historyMutations
-    } else {
-      mutations = resolveProviderTimelineSettlement(view, resolution)
-      const seen = new Set<string>()
-      for (const mutation of mutations) {
-        const canonical = canonicalItemId(db, target, journalLifecycleMutationItemId(mutation))
-        if (seen.has(canonical)) {
-          throw new Error('journal_resolved_lifecycle_batch_names_item_twice')
-        }
-        seen.add(canonical)
-      }
-    }
-    const commit = applyJournalDomainLifecycle(
-      db,
-      target,
-      {
-        settlementId: step.settlementId,
-        fence: step.fence,
-        ownerFence: step.ownerFence,
-        recovered: step.recovered,
-        mutations
-      },
-      savedAt,
-      command.facts?.stopSettle
-    )
-    return {
-      commit,
-      outcome: { kind: 'committed', wrote: commit.coordinates.length > 0, itemId }
-    }
-  }
-  let identity
-  let body
-  let options = step.options
-  let stopped: true | undefined
-  if (step.kind === 'creation-fact') {
-    const key = agentJournalItemKey(step.identity)
-    if (
-      step.epoch !== target.epoch ||
-      view.item(key) ||
-      db
-        .prepare(
-          `SELECT 1 FROM journal_item_tombstones WHERE session_id=? AND epoch=? AND item_id=?`
-        )
-        .get(target.sessionId, target.epoch, key)
-    ) {
-      return { outcome: { kind: 'dropped' } }
-    }
-    identity = step.identity
-    body = step.body
-  } else if (step.kind === 'resolved-item') {
-    const resolved = resolveJournalTimelineItem(
-      view,
-      step.resolution,
-      step.options.turnScope,
-      step.reservedBytes
-    )
-    if (resolved.kind === 'dropped') {
-      return { outcome: resolved }
-    }
-    identity = resolved.item.identity
-    body = resolved.item.body
-    itemId = agentJournalItemKey(identity)
-    options = { ...options, turnScope: resolved.item.turnScope ?? options.turnScope }
-    stopped = resolved.stopped
-  } else {
-    identity = step.identity
-    body = step.body
-  }
-  if (Buffer.byteLength(JSON.stringify({ identity, body }), 'utf8') + 512 > step.reservedBytes) {
-    throw new Error('structured agent-session transition step exceeded its reserved size')
-  }
-  const written = applyJournalDomainItem(
-    db,
-    target,
-    { kind: 'item', identity, body, options },
-    savedAt,
-    command.facts?.stopSettle
-  )
-  const snapshot = step.kind === 'resolved-item' && step.resolution.kind === 'text-snapshot'
-  const commit: JournalDomainLifecycleCommit = {
-    ...written,
-    ...(snapshot ? { invalidatedItemIds: [] } : {}),
-    removedItemIds: [],
-    coordinates:
-      written.outcome.kind === 'committed' && written.outcome.wrote
-        ? [{ kind: 'item', epoch: target.epoch, seq: written.cursor.sequence }]
-        : []
-  }
-  // The producer may answer a pending request by the saved row's id: hand back the canonical
-  // key of what actually landed (aliases resolve to the row's original writer).
-  const canonical =
-    itemId && step.kind === 'resolved-item' ? canonicalItemId(db, target, itemId) : itemId
-  return {
-    commit,
-    outcome: {
-      ...written.outcome,
-      ...(canonical ? { itemId: canonical } : {}),
-      ...(stopped ? { stopped } : {})
-    }
-  }
-}
-
-function canonicalItemId(
-  db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  key: string
-): string {
-  const alias = db
-    .prepare(
-      `SELECT item_id FROM journal_item_aliases WHERE session_id=? AND epoch=? AND provider_item_id=?`
-    )
-    .get(target.sessionId, target.epoch, key)
-  return alias ? String(alias.item_id) : key
 }
 
 export function journalSqlTextSteps(

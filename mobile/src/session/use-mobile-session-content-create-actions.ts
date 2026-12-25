@@ -17,11 +17,12 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTerminalCreateActionsModel } from '../terminal/session/creation/use-mobile-session-terminal-create-actions'
+import type { MobileSessionContentCreateActionsScope } from './mobile-session-content-create-actions-scope'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
 export function useMobileSessionContentCreateActions(
-  scope: MobileSessionTerminalCreateActionsModel
+  scope: MobileSessionContentCreateActionsScope
 ) {
   const {
     worktreeId,
@@ -43,6 +44,7 @@ export function useMobileSessionContentCreateActions(
   } = scope
   const mountedRef = useRef(true)
   const creatingPageIdRef = useRef<string | null>(null)
+  const waitingForBrowser = useRef<((canRetry: boolean) => void)[]>([])
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -240,12 +242,26 @@ export function useMobileSessionContentCreateActions(
       return false
     } finally {
       creatingPageIdRef.current = null
+      // A transport failure can precede the disconnected render. Leave the sheet open for another choice.
+      for (const release of waitingForBrowser.current) {
+        release(responseReceived)
+      }
+      waitingForBrowser.current.length = 0
       if (mountedRef.current) {
         setCreatingBrowser(null)
       }
     }
   }
-  handleCreateBrowserRef.current = handleCreateBrowser
+  handleCreateBrowserRef.current = (url, onBusy) => {
+    if (creatingPageIdRef.current && onBusy) {
+      onBusy(
+        new Promise((release) => {
+          waitingForBrowser.current.push(release)
+        })
+      )
+    }
+    return handleCreateBrowser(url)
+  }
 
   async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
     if (!client || !tab.browserPageId || tab.browserPageId === creatingPageIdRef.current) {

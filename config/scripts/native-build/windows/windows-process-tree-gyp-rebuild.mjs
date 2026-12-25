@@ -46,7 +46,7 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
-  ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
+  ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX, pipe_security)'],
   ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`],
   ['lib/index.js', `exports.${SPAWN_WITH_JOB_LIST_EXPORT}`],
   ['lib/index.js', '["CreationTime"] = 4'],
@@ -133,6 +133,9 @@ const RELAY_LAUNCHER_EXPORT = 'spawnOutsideJob'
  */
 const WALK_COMPLETION_ERROR = 'windows process walk stopped before the end of the list'
 
+/** Launch-failure step only an addon with private child stdio pipes can report. */
+const CHILD_PIPE_SECURITY_STEP = 'pipe-security'
+
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
 /** Only an addon built with the release patch registers this (Windows chat relays need it). */
@@ -178,6 +181,9 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   }
   if (!binary.includes(WALK_COMPLETION_ERROR)) {
     return 'it can return a partial process list, so it predates the walk-completion patch'
+  }
+  if (!binary.includes(CHILD_PIPE_SECURITY_STEP)) {
+    return "it lets other local accounts open a child's stdio pipes, so it predates the pipe access patch"
   }
   if (!binary.includes(SNAPSHOT_CREATION_TIME_MARKER)) {
     return "it misses other accounts' creation times, so it predates the snapshot creation-time patch"
