@@ -57,8 +57,9 @@ async function launchHeadlessBrowser() {
   ]
   const failures = []
   for (const attempt of attempts) {
+    // Cancellation is not a missing-browser failure; stop() owns teardown and exit code 0.
     if (stopping) {
-      break
+      return null
     }
     try {
       // Why a browser server: process() is a handle whose exit can be confirmed on every platform.
@@ -71,17 +72,31 @@ async function launchHeadlessBrowser() {
         ...attempt.options
       })
       const server = await browserLaunch
+      if (stopping) {
+        await server.close().catch(() => {})
+        return null
+      }
       const browser = await chromium
         .connect(server.wsEndpoint(), { timeout: CONNECT_TIMEOUT_MS })
         .catch(async (error) => {
           await server.kill()
           throw error
         })
+      if (stopping) {
+        await server.close().catch(() => {})
+        return null
+      }
       console.log(`[fixtures] browser: ${attempt.label}`)
       return { server, browser }
     } catch (error) {
+      if (stopping) {
+        return null
+      }
       failures.push(`${attempt.label}: ${String(error?.message ?? error).split('\n')[0]}`)
     }
+  }
+  if (stopping) {
+    return null
   }
   throw new Error(
     `No headless Chromium found. Set ORCA_FIXTURES_BROWSER or run \`pnpm exec playwright install chromium-headless-shell\`.\n${failures.join('\n')}`
@@ -288,11 +303,12 @@ async function main() {
   })
   const vite = await vitePromise
   await vite.listen()
-  const { browser } = await browserPromise
+  const launched = await browserPromise
   // Never publish a server that is stopping or whose browser is already gone.
-  if (stopping) {
+  if (stopping || !launched) {
     return
   }
+  const { browser } = launched
   if (!browser.isConnected()) {
     throw new Error('Fixture browser disconnected during startup.')
   }
@@ -316,7 +332,10 @@ async function main() {
 }
 
 main().catch(async (error) => {
+  // A stop owns shutdown; let it close Vite and exit 0 instead of reporting a startup failure.
+  if (stopping) {
+    return
+  }
   console.error(`[fixtures] server failed: ${error?.stack ?? error}`)
-  // Why 0 when stopping: clients retry after exit 0 but report exit 1 as a failed start.
-  await exitAfterBrowser(stopping ? 0 : 1)
+  await exitAfterBrowser(1)
 })
