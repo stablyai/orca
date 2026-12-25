@@ -48,6 +48,29 @@ function flattenTablesIfCollapsing(root: HTMLElement): boolean | null {
   return false
 }
 
+const STATE_MARK = 'data-bot-item-clamped'
+
+// The cut shortens scrollHeight, so a collapsed body is measured as it lays out uncut. The cut is
+// restored in the same task, so nothing paints in between and Show more never drops out.
+function collapsesUncut(node: HTMLElement): boolean {
+  const cut = node.className
+  const state = node.getAttribute(STATE_MARK)
+  node.removeAttribute('class')
+  node.setAttribute(STATE_MARK, 'idle')
+  try {
+    return flattenTablesIfCollapsing(node) ?? collapses(node)
+  } finally {
+    if (cut) {
+      node.className = cut
+    }
+    if (state === null) {
+      node.removeAttribute(STATE_MARK)
+    } else {
+      node.setAttribute(STATE_MARK, state)
+    }
+  }
+}
+
 function unflattenTables(root: HTMLElement): void {
   for (const wrapper of root.querySelectorAll(`[${TABLE_MARK}]`)) {
     wrapper.removeAttribute(TABLE_MARK)
@@ -84,11 +107,11 @@ export function BotItemClampedText({
     let width = -1
     const layout = (): void => {
       width = node.clientWidth
-      collapsed = flattenTablesIfCollapsing(node) ?? collapses(node)
+      collapsed = collapsesUncut(node)
       setClamped(collapsed)
     }
     layout()
-    // line-clamp shortens scrollHeight, so a collapsed body is remeasured only when its width changes.
+    // The cut fixes a collapsed body's height, so it is remeasured only when its width changes.
     const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
     const stopObserving = observeElementsResize(targets, () => {
       if (!collapsed || node.clientWidth !== width) {
