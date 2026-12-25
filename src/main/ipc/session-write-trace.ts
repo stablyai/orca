@@ -271,6 +271,8 @@ export function registerSessionReadAndFlushHandlers(
     )
   })
   ipc.handle('session:read-terminal-scrollback', (_event, args: { ref?: unknown } | undefined) =>
-    typeof args?.ref === 'string' ? store.readTerminalScrollbackSnapshotAsync(args.ref) : null
+    typeof args?.ref === 'string'
+      ? store.parts.sessions.readTerminalScrollbackSnapshotAsync(args.ref)
+      : null
   )
 }

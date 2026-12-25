@@ -274,7 +274,7 @@ export class BotGroupDb {
       return false
     }
     const rows = this.mail.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
-    orchestration.markAsRead(
+    orchestration.inbox.markAsRead(
       rows.map((row) => row.id),
       { kind: 'orca' }
     )

@@ -32,6 +32,9 @@ export function codexHistoryBody(
     previous.codexHelperTurnId === turnId
   ) {
     result = { ...result, output: previous.output }
+    if (previous.incompletePrEvidence) {
+      result.incompletePrEvidence = true
+    }
     if (previous.codexHelperPreview) {
       result.codexHelperPreview = true
     }

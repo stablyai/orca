@@ -45,7 +45,7 @@ export async function readRemoteWorkspace(
   cache?: Map<string, Promise<BotWorkWorkspace | null>>
 ): Promise<BotWorkWorkspace | null> {
   const federated = worker.worktreeId
-    ? runtime.getOrchestrationDb().getFederatedDispatch(worker.dispatchId)
+    ? runtime.getOrchestrationDb().federatedDispatches.getFederatedDispatch(worker.dispatchId)
     : undefined
   if (!federated || !worker.worktreeId) {
     return null
