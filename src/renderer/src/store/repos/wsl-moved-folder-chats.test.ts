@@ -15,12 +15,15 @@ type Mocks = {
   server: ReturnType<typeof createFakeServerMain> | null
   calls: [target: string, tabId?: string][]
   closedInSavedLayout: string[]
+  /** This computer's main has no chat host, and its tab list is from before the close. */
+  noChatHost: boolean
 }
 const mocks = vi.hoisted((): Mocks => ({
   streams: null,
   server: null,
   calls: [],
-  closedInSavedLayout: []
+  closedInSavedLayout: [],
+  noChatHost: false
 }))
 vi.mock('../../runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
@@ -42,6 +45,17 @@ vi.mock('../../runtime/rpc/calls/runtime-rpc-call', async (original) => ({
     }
     if (method === 'session.tabs.close' || method === 'agentSession.close') {
       mocks.calls.push([target.kind, params.tabId])
+    }
+    if (mocks.noChatHost && method !== 'layout.apply') {
+      if (method !== 'session.tabs.list') {
+        throw new Error('structured_agent_session_unsupported')
+      }
+      return {
+        worktree: 'folder:notes',
+        publicationEpoch: 'before-the-close',
+        snapshotVersion: 1,
+        tabs: [{ type: 'agent-session', sessionId: 'kept', agent: 'claude', title: 'Claude Chat' }]
+      }
     }
     return { closed: true }
   }
@@ -247,11 +261,13 @@ beforeEach(() => {
   mocks.server = createFakeServerMain(mocks.streams, { [KEY]: hostLayout('host-1', 'host-2') })
   mocks.calls = []
   mocks.closedInSavedLayout = []
+  mocks.noChatHost = false
 })
 
 afterEach(() => {
   uninstall()
   uninstall = () => {}
+  ownedBy('main')
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
@@ -324,6 +340,13 @@ describe('a moved folder workspace', () => {
     await connect()
     expect(texts()).toEqual([[NOTE, 'typed']])
     expect(chatsHere()).toEqual([['tab-host-1', 'tab-note', 'tab-kept']])
+
+    // Another window has the folder now, and its text: this one must not recover a second copy.
+    ownedBy('window-2')
+    mocks.server.change(KEY, layout)
+    await settle()
+    expect(texts()).toEqual([])
+    expect(useAppStore.getState().strandedEditorDrafts).toEqual({})
   })
 
   it('saves the kept chat in no host partition, on quit or as tabs change', async () => {
@@ -393,6 +416,17 @@ describe('a moved folder workspace', () => {
     expect(mocks.server!.sent).toEqual([])
     expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
     expect(mocks.closedInSavedLayout).toEqual(['tab-kept'])
+  })
+
+  it('keeps a chat that never started closed when this computer still lists it', async () => {
+    mocks.noChatHost = true
+    await hydrate()
+    await connect()
+    useAppStore.getState().closeUnifiedTab('tab-kept')
+    // The reopen loads its module first.
+    await import('../../lib/agent-session/launch/structured-agent-session-launch-surface')
+    await settle()
+    expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2']])
   })
 
   // Close others and close all send one close per tab, as the tab bar does.
