@@ -288,7 +288,7 @@ function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost:
         nativeChatAuthoredUrl: authoredNativeChatLinkUrl(node) ?? node.url
       }
       // Resolve URL syntax once before wrapping literal location text.
-      node.url = createNativeChatFileHref(formatFileLinkLocation(route))
+      node.url = createNativeChatFileHref(formatFileLinkLocation(route), 'location', route.fragment)
     }
     return
   }

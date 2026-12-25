@@ -26,6 +26,8 @@ export const FRAME_EVENTS = {
   editorKeydown: 'editor.keydown',
   /** host → frame: the document, on ready and whenever it changes outside the frame. */
   editorDocument: 'editor.document',
+  /** host → frame: jump to an editor-defined target inside the open custom editor. */
+  editorNavigate: 'editor.navigate',
   /** frame → host, once: the editor asked for its document, so `plugin shot` knows it is wired. */
   editorSubscribed: 'editor.subscribed',
   /** frame → host, once: its document session merges outside changes into unsaved work. */

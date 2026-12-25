@@ -48,6 +48,8 @@ export type CustomEditorHost = {
   flush: () => Promise<boolean>
   /** The newest text either side holds: the frame's last edit or the buffer last sent. */
   currentText: () => string
+  /** Delivers an editor-defined locator via `editor.navigate`, queuing until the frame is ready. */
+  navigate: (locator: string, onDelivered?: () => void) => void
   /** A new document mounted in the frame; it must announce ready again. */
   reset: () => void
   /** Sends a disk change to a frame whose session merges it into the unsaved edits, and resolves

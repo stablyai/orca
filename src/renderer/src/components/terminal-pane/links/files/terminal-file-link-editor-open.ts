@@ -1,6 +1,7 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { useAppStore } from '@/store/index'
+import { requestPluginEditorNavigation } from '@/store/plugins/file-editors/plugin-editor-navigation'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
@@ -41,7 +42,7 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null },
+  position: { line: number | null; column: number | null; locator?: string },
   isCurrentRequest: () => boolean
 ) {
   const language = detectLanguage(file.filePath)
@@ -58,7 +59,13 @@ export function openLinkedFileInEditor(
     ) {
       flashRevealedEditorView(shown.viewStateId)
     }
-    if (position.line === null || !isCurrentRequest()) {
+    if (!isCurrentRequest()) {
+      return
+    }
+    if (position.locator) {
+      requestPluginEditorNavigation(shown.fileId, position.locator, shown.viewStateId)
+    }
+    if (position.line === null) {
       return
     }
     if (lineRevealNeedsSourceView(file.filePath, language)) {

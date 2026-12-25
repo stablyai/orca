@@ -29,7 +29,11 @@ import {
   structuredCloneMessageBytes
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 
-import { handleCustomEditorFrameEvent } from './plugin-custom-editor-frame-events'
+import {
+  createPendingEditorNavigation,
+  handleCustomEditorFrameEvent,
+  postCustomEditorBinaryDocument
+} from './plugin-custom-editor-frame-events'
 import { createPendingOutsideMerge } from './plugin-custom-editor-outside-merge'
 import type {
   CustomEditorBinaryDocument,
@@ -94,24 +98,18 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     post(pluginEvent(FRAME_EVENTS.editorDocument, document), transfer)
     options.onFrameProgress?.('delivered')
   }
+  const navigation = createPendingEditorNavigation(
+    post,
+    () => ready && Boolean(options.getFrameWindow())
+  )
 
   const pushBinaryDocument = (force: boolean, binary: CustomEditorBinaryDocument | null): void => {
     if (!binary || (!force && binary === frameBinary)) {
       return
     }
     frameBinary = binary
-    // Why a copy: transferring detaches the buffer, and a remounted frame needs the bytes again.
-    const bytes = binary.bytes.slice().buffer
     version += 1
-    postDocument(
-      {
-        version,
-        readOnly: options.getDocument().readOnly,
-        fileType: binary.fileType,
-        content: { kind: 'bytes', bytes }
-      },
-      [bytes]
-    )
+    postCustomEditorBinaryDocument(postDocument, version, options.getDocument().readOnly, binary)
   }
 
   const pushDocument = (force: boolean): void => {
@@ -251,6 +249,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       onReady() {
         ready = true
         pushDocument(true)
+        navigation.flush()
       },
       onEvent(event, context) {
         // Every event is handled; announcing merge support only adds the capability.
@@ -304,6 +303,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     currentText() {
       return frameText ?? options.getDocument().text
     },
+    navigate: navigation.queue,
     reset() {
       // Why apply, not drop: a view switch unmounts the frame, and a held edit is the newest content.
       if (heldEdit !== null) {
@@ -311,6 +311,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       }
       ready = false
       mergesOutside = false
+      navigation.clear()
       outsideMerge.cancel()
       frameText = null
       frameReadOnly = null

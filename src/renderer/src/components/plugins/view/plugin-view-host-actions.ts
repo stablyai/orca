@@ -8,6 +8,7 @@ import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { requestPluginEditorNavigation } from '@/store/plugins/file-editors/plugin-editor-navigation'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -65,7 +66,7 @@ export async function pluginEditorOpened(worktreeId: string, fileId: string): Pr
 export async function openWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'open-file' }>
 ): Promise<PluginViewReply> {
-  const { requestId, worktreeId, relativePath } = request
+  const { requestId, worktreeId, relativePath, locator } = request
   const workspace = resolveWorkspace(worktreeId)
   if (!workspace) {
     return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
@@ -81,9 +82,13 @@ export async function openWorkspaceFile(
     },
     { preview: false }
   )
-  return fileId && (await pluginEditorOpened(workspace.id, fileId))
-    ? { requestId, ok: true }
-    : fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  if (!fileId || !(await pluginEditorOpened(workspace.id, fileId))) {
+    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  }
+  if (locator) {
+    requestPluginEditorNavigation(fileId, locator)
+  }
+  return { requestId, ok: true }
 }
 
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */

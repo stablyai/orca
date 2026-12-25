@@ -36,6 +36,8 @@ declare module 'orca/frame' {
     theme: FrameTheme
     /** Custom editors: a new document; `orca.document.onDidChange` is the usual way to listen. */
     'editor.document': EditorDocument
+    /** Custom editors: jump to an editor-defined locator passed by `editor.open` or a chat file link. */
+    'editor.navigate': { readonly locator: string }
     /** Custom editors: post pending edits before a save; Orca waits for a returned promise. */
     'editor.flush': undefined
   }
@@ -49,6 +51,8 @@ declare module 'orca/frame' {
     get(): Promise<EditorDocument>
     /** Replays the current document, then each one Orca sends when the file changes outside. */
     onDidChange(handler: (document: EditorDocument) => void): Disposable
+    /** Delivers locator jumps from `editor.open` or chat file links; replays one queued before load. */
+    onNavigate(handler: (payload: { readonly locator: string }) => void): Disposable
     /** Rejects with `conflict`, `too_large` or `not_permitted` (read-only). */
     applyEdit(edit: EditorEdit): Promise<null>
     /** Document sync in one call; resolves once theme, locale and the first document are in. */

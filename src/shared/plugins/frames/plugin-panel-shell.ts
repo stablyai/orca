@@ -73,6 +73,8 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
   var api = Object.freeze(C.api)
   var methods = C.methods.slice()
   var latest = null
+  var pendingNavigate = null
+  var navigateSeq = 0
   var waiting = []
   var helloSeen = false
   var starting = []
@@ -183,6 +185,17 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
       waiting.splice(0).forEach(function (resolve) { resolve(latest) })
       start()
       emit(E.editorDocument, latest)
+    } else if (m.kind === 'evt' && m.event === E.editorNavigate && C.surface === 'editor') {
+      var nav = Object.freeze({ locator: String(m.payload && m.payload.locator || '') })
+      if (nav.locator) {
+        var navSet = listeners.get(E.editorNavigate)
+        if (navSet && navSet.size > 0) {
+          navigateSeq += 1
+          emit(E.editorNavigate, nav)
+        } else {
+          pendingNavigate = nav
+        }
+      }
     } else if (m.kind === 'evt') {
       emit(m.event, m.payload)
     } else if (m.kind === 'req') {

@@ -42,6 +42,8 @@ export type TerminalFileOpenDeps = {
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null
+  /** Optional fragment locator forwarded to plugin custom editors via `editor.navigate`. */
+  editorLocator?: string
   /** "Open in new tab": pins the source tab's group at activation, or refuses. */
   openInSourceGroup?: boolean
   /** Opt-in menu request; the legacy flag remains editor-only. */
@@ -63,6 +65,7 @@ type OwnerWindowFileOpen = {
   filePath: string
   line: number | null
   column: number | null
+  locator?: string
   destination?: ExplicitFileOpenDestination
 }
 
@@ -81,10 +84,12 @@ export function routeFileOpenToOwnerWindow(
   }
   const destination =
     deps.explicitDestination ?? (open.pageDestination === 'orca' ? 'orca-browser' : undefined)
+  const locator = open.locator ?? deps.editorLocator
   return deps.openInOwnerWindow({
     filePath: open.filePath,
     line: open.line,
     column: open.column,
+    ...(locator ? { locator } : {}),
     ...(destination ? { destination } : {})
   })
 }

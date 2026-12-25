@@ -3,7 +3,14 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { pluginEditorLocatorSchema } from './plugin-host-api-1-11'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+
+export {
+  isPluginEditorLocator,
+  PLUGIN_EDITOR_LOCATOR_MAX_LENGTH,
+  pluginEditorLocatorSchema
+} from './plugin-host-api-1-11'
 
 /**
  * Orca state and actions a full-access worker cannot reach from Node: its workspaces, terminals
@@ -243,7 +250,9 @@ const editorOpenParams = lazyZodSchema(() =>
       .string()
       .min(1)
       .max(ID_MAX)
-      .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace')
+      .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace'),
+    /** Optional editor-defined target delivered to a custom editor via `editor.navigate` (host API 1.11). */
+    locator: pluginEditorLocatorSchema.optional()
   })
 )
 const editorOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
@@ -334,8 +343,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'editor.open': spec({
     summary:
-      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
+      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace. `locator` (host API 1.11) is delivered to a custom editor via `editor.navigate` without reloading an already-open document.",
     since: 3,
+    paramsSince: { locator: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,

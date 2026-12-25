@@ -11,6 +11,18 @@ export type PendingEditorReveal = {
   onApplied?: () => void
 }
 
+export function matchesPendingEditorReveal(
+  reveal: PendingEditorReveal | null,
+  file: { id: string; filePath: string },
+  viewStateId: string
+): reveal is PendingEditorReveal {
+  return (
+    reveal !== null &&
+    (!reveal.viewStateId || reveal.viewStateId === viewStateId) &&
+    (reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath)
+  )
+}
+
 /** A heading a `file.md#heading` link asked the opened markdown view to reveal. */
 export type PendingMarkdownAnchor = { fileId: string; anchor: string }
 

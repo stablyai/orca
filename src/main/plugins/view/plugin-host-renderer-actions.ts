@@ -9,7 +9,7 @@ import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
-  openFile(worktreeId: string, relativePath: string): Promise<void>
+  openFile(worktreeId: string, relativePath: string, locator?: string): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
 }
@@ -44,8 +44,13 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
 export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
-        openFile: (worktreeId, relativePath) =>
-          ask({ kind: 'open-file', worktreeId, relativePath }),
+        openFile: (worktreeId, relativePath, locator) =>
+          ask({
+            kind: 'open-file',
+            worktreeId,
+            relativePath,
+            ...(locator !== undefined ? { locator } : {})
+          }),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId })
