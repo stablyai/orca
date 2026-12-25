@@ -123,14 +123,20 @@ async function settleMutation(
 export function fetchMergeGitLabMR(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { iid: number; method?: GitHubPRMergeMethod; projectRef?: GitLabProjectRef | null }
+  args: {
+    iid: number
+    method?: GitHubPRMergeMethod
+    projectRef?: GitLabProjectRef | null
+    expectedHeadSha?: string | null
+  }
 ): Promise<GitHubPrMutationOutcome> {
   return settleMutation(gitlabMergeMrWrite.operation.method, gitlabMergeMrWrite.interpret, () =>
     gitlabMergeMrWrite.request(client, {
       repo: mobileRepoSelectorFromWorktreeId(worktreeId),
       iid: args.iid,
       ...(args.method ? { method: args.method } : {}),
-      ...(args.projectRef ? { projectRef: args.projectRef } : {})
+      ...(args.projectRef ? { projectRef: args.projectRef } : {}),
+      ...(args.expectedHeadSha ? { expectedHeadSha: args.expectedHeadSha } : {})
     })
   )
 }

@@ -317,7 +317,7 @@ function senderCaller(
   db: OrchestrationDb,
   message: { from_handle: string; run_id: string }
 ): OrchestrationEntryCaller | undefined {
-  const peerRun = db.getPeerRun(message.run_id)
+  const peerRun = db.peerRuns.getPeerRun(message.run_id)
   if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
     return peerCoordinatorCaller(peerRun)
   }

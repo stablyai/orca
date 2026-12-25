@@ -70,7 +70,7 @@ export function hasDeliverableFollowUpMail(
     if (ids.length === 0) {
       continue
     }
-    if (ids.some((id) => db.getBotRequest(id) !== undefined)) {
+    if (ids.some((id) => db.botRequests.getBotRequest(id) !== undefined)) {
       return false
     }
     hasFollowUp = true
@@ -207,7 +207,7 @@ function passedOnWorking(
   facts: QuestionPartyFacts,
   messageId: string
 ): boolean {
-  const takerBotId = db.getBotRequest(messageId)?.to_bot_id
+  const takerBotId = db.botRequests.getBotRequest(messageId)?.to_bot_id
   if (takerBotId && facts.botDeleted(takerBotId)) {
     return false
   }
