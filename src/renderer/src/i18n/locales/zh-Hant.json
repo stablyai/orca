@@ -2189,8 +2189,6 @@
         "undoTip": "將 MEMORY.md 還原成這次整理之前的樣子。主題檔案與封存中的副本會保留。",
         "undoAction": "復原",
         "showAll": "顯示全部（{{count}} 項）",
-        "everyDayAfterLine": "每天 {{time}} 之後",
-        "everySevenDaysAfterLine": "每 7 天 {{time}} 之後",
         "everyDay": "每天",
         "everySevenDays": "每 7 天",
         "subtitle": "有新聊天時整理記憶。",

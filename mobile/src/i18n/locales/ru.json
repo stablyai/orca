@@ -6922,8 +6922,6 @@
     "hostedReview": {
       "priorityUrgent": "Срочный",
       "noReviewers": "Нет ревьюеров",
-      "unknownHead": "неизвестная ветка head",
-      "base": "базовая",
       "closePullRequestTitle": "Закрыть пул-реквест",
       "closePrConfirm": "Закрыть PR #{{number}}?",
       "closePrLabel": "Закрыть PR",

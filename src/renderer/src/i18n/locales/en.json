@@ -2473,8 +2473,6 @@
         "undoTip": "Puts MEMORY.md back as it was before this tidy-up. Copies in topic files and the archive stay.",
         "undoAction": "Undo",
         "showAll": "Show all ({{count}})",
-        "everyDayAfterLine": "Every day after {{time}}",
-        "everySevenDaysAfterLine": "Every 7 days after {{time}}",
         "everyDay": "Every day",
         "everySevenDays": "Every 7 days",
         "subtitle": "Tidies memory when there are new chats.",

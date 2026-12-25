@@ -6598,8 +6598,6 @@
     "hostedReview": {
       "priorityUrgent": "紧急",
       "noReviewers": "无审查者",
-      "unknownHead": "未知分支",
-      "base": "基准",
       "closePullRequestTitle": "关闭拉取请求",
       "closePrConfirm": "确定关闭 PR #{{number}}？",
       "closePrLabel": "关闭 PR",

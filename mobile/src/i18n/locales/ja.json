@@ -6495,8 +6495,6 @@
     "hostedReview": {
       "priorityUrgent": "緊急",
       "noReviewers": "レビュアーなし",
-      "unknownHead": "不明な head",
-      "base": "ベース",
       "closePullRequestTitle": "PR を閉じる",
       "closePrConfirm": "PR #{{number}} を閉じますか？",
       "closePrLabel": "PR を閉じる",

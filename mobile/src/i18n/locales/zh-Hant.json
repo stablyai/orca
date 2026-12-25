@@ -6593,8 +6593,6 @@
     "hostedReview": {
       "priorityUrgent": "緊急",
       "noReviewers": "無審查人",
-      "unknownHead": "未知來源分支",
-      "base": "基底分支",
       "closePullRequestTitle": "關閉 PR",
       "closePrConfirm": "要關閉 PR #{{number}} 嗎？",
       "closePrLabel": "關閉 PR",

@@ -1278,8 +1278,6 @@
         "undoTip": "Devuelve MEMORY.md a como estaba antes de esta limpieza. Las copias en los archivos temáticos y en el archivo histórico se conservan.",
         "undoAction": "Deshacer",
         "showAll": "Mostrar todo ({{count}})",
-        "everyDayAfterLine": "Todos los días después de las {{time}}",
-        "everySevenDaysAfterLine": "Cada 7 días después de las {{time}}",
         "everyDay": "Todos los días",
         "everySevenDays": "Cada 7 días",
         "subtitle": "Ordena la memoria cuando hay chats nuevos.",

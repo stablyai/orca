@@ -1206,8 +1206,6 @@
         "undoTip": "MEMORY.md를 이 정리 전 상태로 되돌립니다. 주제 파일과 보관 파일의 사본은 그대로 남습니다.",
         "undoAction": "실행 취소",
         "showAll": "모두 표시 ({{count}})",
-        "everyDayAfterLine": "매일 {{time}} 이후",
-        "everySevenDaysAfterLine": "7일마다 {{time}} 이후",
         "everyDay": "매일",
         "everySevenDays": "7일마다",
         "subtitle": "새 채팅이 있을 때 메모리를 정리합니다.",

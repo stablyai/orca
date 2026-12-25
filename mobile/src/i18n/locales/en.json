@@ -6731,8 +6731,6 @@
     "hostedReview": {
       "priorityUrgent": "Urgent",
       "noReviewers": "No reviewers",
-      "unknownHead": "unknown head",
-      "base": "base",
       "closePullRequestTitle": "Close Pull Request",
       "closePrConfirm": "Close PR #{{number}}?",
       "closePrLabel": "Close PR",

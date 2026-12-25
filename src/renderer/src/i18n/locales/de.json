@@ -2548,8 +2548,6 @@
         "undoTip": "Setzt MEMORY.md auf den Stand vor diesem Aufräumen zurück. Kopien in Themendateien und im Archiv bleiben erhalten.",
         "undoAction": "Rückgängig",
         "showAll": "Alle anzeigen ({{count}})",
-        "everyDayAfterLine": "Jeden Tag nach {{time}}",
-        "everySevenDaysAfterLine": "Alle 7 Tage nach {{time}}",
         "everyDay": "Jeden Tag",
         "everySevenDays": "Alle 7 Tage",
         "subtitle": "Räumt das Gedächtnis auf, wenn es neue Chats gibt.",

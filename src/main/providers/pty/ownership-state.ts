@@ -1,6 +1,5 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 
@@ -29,8 +28,4 @@ export function getPtyIdsForHost(hostId: ExecutionHostId): string[] {
     }
   }
   return ids
-}
-
-export function getPtyIdsForConnection(connectionId: string): string[] {
-  return getPtyIdsForHost(toSshExecutionHostId(connectionId))
 }
