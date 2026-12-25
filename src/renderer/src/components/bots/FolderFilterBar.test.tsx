@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CollapseAllFoldersButton, FolderFilterBar } from './FolderFilterBar'
+
+afterEach(cleanup)
+
+function renderBar(props: Partial<React.ComponentProps<typeof FolderFilterBar>> = {}) {
+  const onClearGlobal = vi.fn()
+  const onClearFolder = vi.fn()
+  const onClearAll = vi.fn()
+  render(
+    <FolderFilterBar
+      global={false}
+      folders={[]}
+      empty={false}
+      onClearGlobal={onClearGlobal}
+      onClearFolder={onClearFolder}
+      onClearAll={onClearAll}
+      {...props}
+    />
+  )
+  return { onClearGlobal, onClearFolder, onClearAll }
+}
+
+const scope = (id: string) => document.querySelector<HTMLElement>(`[data-bot-filter-scope="${id}"]`)
+const emptyNote = () => document.querySelector('[data-bot-filter-empty]')
+const clearAll = () => document.querySelector<HTMLButtonElement>('[data-bot-clear-filters]')!
+
+describe('FolderFilterBar', () => {
+  it('shows a global line with its own clear button only when global is on', () => {
+    const { onClearGlobal, onClearAll } = renderBar({ global: true })
+    expect(scope('global')?.textContent).toBe('Only "Running" (all folders)')
+    const rowButton = screen.getByRole('button', { name: 'Clear global filter' })
+    fireEvent.click(rowButton)
+    expect(onClearGlobal).toHaveBeenCalledTimes(1)
+    fireEvent.click(clearAll())
+    expect(onClearAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows one line per folder with its name and a scoped clear button', () => {
+    const { onClearFolder, onClearAll } = renderBar({
+      folders: [
+        { id: 'f-a', name: 'Ops' },
+        { id: 'f-b', name: 'Design' }
+      ]
+    })
+    expect(scope('f-a')?.textContent).toBe('Only "Running" · Ops')
+    expect(scope('f-b')?.textContent).toBe('Only "Running" · Design')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear folder filter · Ops' }))
+    expect(onClearFolder).toHaveBeenCalledTimes(1)
+    expect(onClearFolder).toHaveBeenCalledWith('f-a')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear folder filter · Design' }))
+    expect(onClearFolder).toHaveBeenLastCalledWith('f-b')
+    fireEvent.click(clearAll())
+    expect(onClearAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('always has the total Clear filters button, even with no source listed', () => {
+    const { onClearAll } = renderBar({ global: false, folders: [], empty: true })
+    expect(clearAll().textContent).toBe('Clear filters')
+    fireEvent.click(clearAll())
+    expect(onClearAll).toHaveBeenCalledTimes(1)
+    // empty: the no-match note is on the bar together with the clear button.
+    expect(emptyNote()?.textContent).toBe('No bots match these filters.')
+    cleanup()
+    renderBar({ empty: false })
+    expect(emptyNote()).toBeNull()
+  })
+
+  it('when empty with filters on, the note and the filter lines and total button are all present', () => {
+    renderBar({ global: true, folders: [{ id: 'f-a', name: 'Ops' }], empty: true })
+    expect(emptyNote()?.textContent).toBe('No bots match these filters.')
+    expect(scope('global')).toBeTruthy()
+    expect(scope('f-a')).toBeTruthy()
+    expect(clearAll()).toBeTruthy()
+  })
+})
+
+describe('CollapseAllFoldersButton', () => {
+  it('is an icon button named by label/title, calls onCollapse, and is not a toggle', () => {
+    const onCollapse = vi.fn()
+    render(<CollapseAllFoldersButton onCollapse={onCollapse} label="Collapse all folders" />)
+    const button = screen.getByRole('button', { name: 'Collapse all folders' })
+    expect(button.getAttribute('title')).toBe('Collapse all folders')
+    expect(button.getAttribute('aria-pressed')).toBeNull()
+    expect(button.getAttribute('aria-expanded')).toBeNull()
+    fireEvent.click(button)
+    expect(onCollapse).toHaveBeenCalledTimes(1)
+  })
+})
