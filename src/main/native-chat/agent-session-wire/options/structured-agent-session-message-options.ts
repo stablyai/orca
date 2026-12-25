@@ -70,6 +70,34 @@ export async function codexSteerNeedsNewTurn(
   return ((await readWork())?.activeTurnId() ?? null) !== null
 }
 
+/** How a steer lands: queued when it chose other settings than the running turn's. One whose sender
+ *  chose none joins on the running turn's own. */
+export async function codexSteerDelivery(
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
+  options: AgentSessionExecutionOptions | undefined,
+  child: StructuredAgentSessionProviderChild | null | undefined,
+  readWork: Parameters<typeof codexSteerNeedsNewTurn>[3],
+  adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>,
+  withRunningTurnOptions: boolean | undefined
+): Promise<{
+  deliveryMode: 'queue' | 'steer'
+  runningTurnOptions?: AgentSessionExecutionOptions
+}> {
+  if (!child || !(await codexSteerNeedsNewTurn(record, options, child, readWork, adapter))) {
+    return { deliveryMode: 'steer' }
+  }
+  const input = withRunningTurnOptions
+    ? adapter.captureMessageSteeringInputs?.({
+        sessionId: record.sessionId,
+        fence: child.fence,
+        acquisitionGeneration: child.generation
+      })
+    : undefined
+  return input?.kind === 'codex'
+    ? { deliveryMode: 'steer', runningTurnOptions: input.compiler.activeInput }
+    : { deliveryMode: 'queue' }
+}
+
 /** Whether a card's Codex choices differ from any send still opening a turn, which it would join
  *  as a steer. Identical choices resolve alike, so only those may hand over before it opens. */
 export function codexChoicesDifferFromOpeningSends(

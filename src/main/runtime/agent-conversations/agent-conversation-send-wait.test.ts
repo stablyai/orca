@@ -17,6 +17,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -48,11 +49,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function start(agent: 'codex' | 'claude' = 'codex') {
+async function start(agent: 'codex' | 'claude' = 'codex', reportsEffort?: string) {
   directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
   const current = await createQueuedMessageTestRig({
     sessionId: CHAT,
-    ...(agent === 'claude' ? { agent } : {})
+    ...(agent === 'claude' ? { agent } : {}),
+    ...(reportsEffort ? { reportsEffort } : {})
   })
   rig = current
   setStructuredAgentSessionHost(current.host)
@@ -268,6 +270,32 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
     outcome: 'success'
   })
   expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+})
+
+it('--now joins the running Codex turn after the chat was set to another effort for its next one', async () => {
+  const { send, rig: current } = await start('codex', 'xhigh')
+  await liveTurn(current, 'turn-running')
+  const record = current.store.getRecord(CHAT)!
+  await current.store.replaceSessionOptions({
+    sessionId: CHAT,
+    fence: record.lease.runtimeFence,
+    options: { ...record.options, effort: 'high' },
+    now: HOST_TEST_NOW
+  })
+
+  const now = receiptOf(await send(REQUEST_A, 'steer me in', { now: true }))
+  const behind = receiptOf(await send(REQUEST_B, 'run me next'))
+
+  // Handed over while the turn still runs, on that turn's effort; the other keeps the chat's.
+  await handoffOf(current, now.chat.operationId)
+  expect(await current.handoff(now.chat.operationId)).toMatchObject({
+    options: { effort: 'xhigh' }
+  })
+  expect(await current.journal().queuedMessages.get(behind.chat.operationId)).toMatchObject({
+    state: 'waiting',
+    options: { effort: 'high' }
+  })
+  expect(current.store.getRecord(CHAT)?.options).toMatchObject({ effort: 'high' })
 })
 
 it('a send the agent refused before any turn is refused, never done', async () => {
