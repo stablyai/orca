@@ -19,6 +19,7 @@ import {
   isOverlayEntryEmpty,
   OVERLAY_VERSION,
   parsePersistedOverlayFile,
+  STAGED_KEY_PREFIX,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import {
@@ -239,6 +240,15 @@ export class RemoteServerDesktopOverlayStore {
     }
   }
 
+  /** Whether a move's edits reached the windows of its host, or will at their next read. */
+  isMoveHandedOver(environmentId: string, migrationId: string): boolean {
+    const entry = this.entries.get(environmentId)
+    return Boolean(
+      entry?.movesWithEditsHandled?.includes(migrationId) ||
+      entry?.byWindow[`${STAGED_KEY_PREFIX}${migrationId}`]
+    )
+  }
+
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
     const entry = this.entries.get(environmentId)
     const selection = this.tabSelection.get(environmentId)
@@ -305,14 +315,14 @@ export class RemoteServerDesktopOverlayStore {
     if (!entry?.draftsInitialized) {
       return null
     }
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
-    const shown = splitRetiredTexts(entry, (key) => live.includes(key))
     this.file.markMutated(environmentId)
-    if (isOverlayEntryEmpty(entry)) {
-      this.entries.delete(environmentId)
-    }
     this.file.scheduleSave()
-    return shown
+    return splitRetiredTexts(entry, this.hooks.getLiveWindowKeys?.() ?? [])
+  }
+
+  /** Unsaved texts are on disk when this returns; throws when that failed. */
+  flushOrThrow(): void {
+    this.file.flushOrThrow()
   }
 
   remove(environmentId: string): void {

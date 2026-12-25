@@ -14,10 +14,10 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { botItemCommentMail } from '../../../bots/bot-item-comment-mail'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
-import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
+import { botItemCommentMail } from '../../../bots/items/bot-item-comment-mail'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { readOwnerStatusCloseInputs } from '../../../bots/items/bot-item-passive-wake'
+import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   mergeBotItemActivityMarks

@@ -42,13 +42,13 @@ const addDraft = (
  */
 export function splitRetiredTexts(
   entry: PersistedServerOverlay,
-  isWindowLive: (windowKey: string) => boolean
+  liveWindowKeys: readonly string[]
 ): Drafts {
   const shown: Record<string, PersistedOpenFile> = {}
   const kept = emptyOverlayBucket()
   for (const windowKey of orderedWindowKeys(entry.byWindow).toReversed()) {
     for (const [tabKey, draft] of Object.entries(entry.byWindow[windowKey]!.drafts)) {
-      const isShown = isWindowLive(windowKey) && !draft.waiting
+      const isShown = liveWindowKeys.includes(windowKey) && !draft.waiting
       addDraft(isShown ? shown : kept.drafts, tabKey, readableDraft(draft, undefined))
     }
     delete entry.byWindow[windowKey]

@@ -4393,6 +4393,10 @@
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",
       "hostRowOffer_other": "{{count}} projects open this distro's files from Windows."
     },
+    "keptEdits": {
+      "title_one": "Found {{count}} unsaved edit",
+      "title_other": "Found {{count}} unsaved edits"
+    },
     "leftOut": {
       "openChats_one": "{{count}} open chat in this project will be closed.",
       "openChats_other": "{{count}} open chats in this project will be closed.",
