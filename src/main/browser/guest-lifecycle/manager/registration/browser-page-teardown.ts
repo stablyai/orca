@@ -80,7 +80,7 @@ export class BrowserPageTeardown {
     const closedTabId =
       reason === 'page-closed' ? this.deps.guests.workspaceIdByPageId.get(browserTabId) : undefined
     const listenerDisposers = this.deps.inputListeners.currentDisposers(browserTabId)
-    const downloads = this.deps.downloads.unfinishedIds(browserTabId)
+    const downloads = this.deps.downloads.unfinishedIds(browserTabId, reason === 'page-closed')
     try {
       runBrowserGuestCleanupStep('grab', () => {
         this.deps.grab.cancelGrabOp(browserTabId, 'evicted')

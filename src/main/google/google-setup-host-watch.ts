@@ -1,6 +1,7 @@
 // What a Google setup run needs from the host that runs its agent, desktop or server: the key taken
 // as its download lands and client-page text withheld, wherever the page's browser runs. Each host
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
+import { googleSetupAwaitsKey, type GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
@@ -9,6 +10,7 @@ import { setClientDownloadClaimant } from '../runtime/browser/downloads/client-d
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { resolveGoogleConnect } from './google-connect-slot'
 import {
+  couldBeGoogleSetupKey,
   googleSetupClientDownloadClaimant,
   googleSetupKeyDownloadClaim,
   googleSetupWithholdsPageText,
@@ -50,13 +52,13 @@ export function installGoogleSetupHostWatch(
     runs: (view) => googleSetupRuns().list(view),
     saved: (id) => googleSetupRuns().withSavedKeyRun(id, (run) => run),
     botWorkspace,
-    importKey: async (text, live, run) => {
+    importKey: async (text, beginImport, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
       return googleSetupRuns().withSavedKeyRun(run.botId, async (saved) => {
-        if (!saved || !live()) {
+        if (!saved || !beginImport()) {
           return false
         }
         await connect.importClient(text)
@@ -106,7 +108,34 @@ export function installGoogleSetupHostWatch(
         .catch((error) => console.warn('[bots] could not preload Google setup', error))
     }
   }
-  setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
+  setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps), (start) => {
+    const runs = googleSetupRuns()
+    if (runs.isLoaded() || !couldBeGoogleSetupKey(start)) {
+      return undefined
+    }
+    // Capture the persisted owners before a queued Start over can claim the same tab.
+    const owner = (run: GoogleSetupRun) =>
+      run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run)
+    const initial = new Set<string>()
+    const dispose = runs.onChange((run) => {
+      if (owner(run)) {
+        initial.add(run.id)
+      }
+    }, 'load-only')
+    return {
+      load: runs.tryLoad,
+      current: () => {
+        const now = new Set(
+          runs
+            .list('with-pending')
+            .filter(owner)
+            .map((run) => run.id)
+        )
+        return now.size === initial.size && [...now].every((id) => initial.has(id))
+      },
+      dispose
+    }
+  })
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
   const pageRuns = (scope: 'all' | 'active') =>

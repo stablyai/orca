@@ -15,7 +15,7 @@ import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-work
 import { errorMessage } from '../../shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
-import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
+import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-handoff'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
@@ -24,14 +24,16 @@ export type GoogleSetupKeyDownloadDeps = {
   saved: (botId: string) => Promise<GoogleSetupRun | null>
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
-  /** Saves the key as this host's Google app; throws why it isn't one. */
-  importKey: (text: string, live: () => boolean, run: GoogleSetupRun) => Promise<boolean>
+  /** Call beginImport once, just before saving this host's Google app. */
+  importKey: (text: string, beginImport: () => boolean, run: GoogleSetupRun) => Promise<boolean>
   keyArrived: (run: GoogleSetupRun) => Promise<unknown>
   keyRefused: (run: GoogleSetupRun, reason: string) => Promise<unknown>
 }
 
 /** Where the person is told a claimed key download went, on every kind of page. */
 const GOOGLE_SETUP_DOWNLOAD_LABEL = 'Google setup in Orca'
+const DOWNLOAD_REFUSED =
+  'Google setup could not accept this download. Try again from the setup tab.'
 
 /** The bot's line when a download from its setup page isn't a key Orca can use. */
 export function googleSetupKeyRefusedLine(reason: string): string {
@@ -118,14 +120,21 @@ export type GoogleSetupKeyDownloadStart = {
   documentUrl: string
 }
 
-type ClaimingRun = { first: GoogleSetupRun; ids: string[] }
+type ClaimingRun = {
+  first: GoogleSetupRun
+  saved: () => Promise<GoogleSetupRun | null>
+}
+
+export function couldBeGoogleSetupKey(start: GoogleSetupKeyDownloadStart): boolean {
+  return GOOGLE_KEY_FILE_NAME.test(start.filename) && isGoogleClientsPage(start.documentUrl)
+}
 
 // Capture the candidates now. A later restart in the same tab must not inherit this download.
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
   start: GoogleSetupKeyDownloadStart
 ): ClaimingRun | null {
-  if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
+  if (!couldBeGoogleSetupKey(start)) {
     return null
   }
   const onPage = deps
@@ -135,9 +144,21 @@ function claimingRun(
     return null
   }
   const [run] = onPage
-  return start.workspaceId !== null && deps.botWorkspace(run.botId) === start.workspaceId
-    ? { first: run, ids: onPage.map(({ id }) => id) }
-    : null
+  if (start.workspaceId === null || deps.botWorkspace(run.botId) !== start.workspaceId) {
+    return null
+  }
+  const ids = onPage.map(({ id }) => id)
+  // Wait for the decision that owns this download, even if it settles after the transfer.
+  const saved = (): Promise<GoogleSetupRun | null> => {
+    return deps
+      .saved(run.botId)
+      .then((candidate) =>
+        candidate && candidate.browserPageId === run.browserPageId && ids.includes(candidate.id)
+          ? candidate
+          : null
+      )
+  }
+  return { first: run, saved }
 }
 
 /** The downloaded key's bytes in staging: read once, then always removed. */
@@ -145,6 +166,8 @@ type KeyFile = {
   /** The text, or null when it is larger than `maxBytes`. */
   read: (maxBytes: number) => Promise<string | null>
   remove: () => Promise<void>
+  beginCommit?: () => void
+  canceled?: string
 }
 
 /** This host's own browser: Chromium saves the key into Orca's private `stagingDir`. */
@@ -173,14 +196,19 @@ export function googleSetupKeyDownloadClaim(
     return {
       savePath,
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
-      finish: (event) =>
-        void takeKey(
-          deps,
-          run,
-          event.status === 'completed'
-            ? file
-            : { reason: event.error ?? `the download was ${event.status}.`, file }
-        )
+      confirm: (beginCommit) => {
+        file.beginCommit = beginCommit
+        return takeKey(deps, run, file)
+      },
+      finish: (event) => {
+        if (event.status === 'completed') {
+          return
+        }
+        file.canceled = event.error ?? `the download was ${event.status}.`
+        if (!file.beginCommit) {
+          void takeKey(deps, run, { reason: file.canceled, file })
+        }
+      }
     }
   }
 }
@@ -198,12 +226,25 @@ export function googleSetupClientDownloadClaimant(
       maxBytes: GOOGLE_CLIENT_FILE_MAX_BYTES,
       // The desktop shows where it went; the key itself is never saved in the workspace.
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
-      take: (download) => {
+      confirmsTake: true,
+      take: async (download, current, beginCommit, settled) => {
         const file: KeyFile = {
+          beginCommit,
           read: async () => ('bytes' in download ? download.bytes.toString('utf8') : null),
-          remove: async () => {}
+          remove: async () => {},
+          get canceled() {
+            return current?.() === false ? 'the download was canceled.' : undefined
+          }
         }
-        return takeKey(deps, run, 'reason' in download ? { reason: download.reason, file } : file)
+        const refusal = await takeKey(
+          deps,
+          run,
+          'reason' in download ? { reason: download.reason, file } : file,
+          settled
+        )
+        if (refusal && current) {
+          throw new Error(refusal)
+        }
       }
     }
   }
@@ -233,8 +274,9 @@ async function readKey(
 async function takeKey(
   deps: GoogleSetupKeyDownloadDeps,
   claim: ClaimingRun,
-  download: KeyFile | { reason: string; file: KeyFile }
-): Promise<void> {
+  download: KeyFile | { reason: string; file: KeyFile },
+  settled?: Promise<unknown>
+): Promise<string | null> {
   const file = 'file' in download ? download.file : download
   let armed = claim.first
   let projectId = armed.projectId
@@ -248,21 +290,31 @@ async function takeKey(
           (!projectId || !run.projectId || run.projectId === projectId) &&
           googleSetupAwaitsKey(run)
       )
+  const beginImport = (): boolean => {
+    if (file.canceled || !live()) {
+      return false
+    }
+    file.beginCommit?.()
+    return true
+  }
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
-    const saved = await deps.saved(armed.botId)
-    if (!saved || saved.browserPageId !== armed.browserPageId || !claim.ids.includes(saved.id)) {
-      return
+    // Only a canceled handoff can settle before this take returns.
+    const saved = settled
+      ? await Promise.race([claim.saved(), settled.then(() => null)])
+      : await claim.saved()
+    if (!saved) {
+      return DOWNLOAD_REFUSED
     }
     armed = saved
     const key = 'reason' in download ? download : await readKey(armed, file)
     projectId = armed.projectId ?? ('reason' in key ? undefined : key.projectId)
     if (!live()) {
-      return
+      return DOWNLOAD_REFUSED
     }
     if ('reason' in key) {
       outcome = { ok: false, reason: key.reason }
-    } else if (await deps.importKey(key.text, live, armed)) {
+    } else if (!file.canceled && (await deps.importKey(key.text, beginImport, armed))) {
       outcome = { ok: true }
     }
   } catch (error) {
@@ -272,11 +324,14 @@ async function takeKey(
       console.error('[google-setup] could not delete the staged key download', error)
     })
   }
-  if (!outcome || !live()) {
-    return
+  if (!outcome && file.canceled) {
+    outcome = { ok: false, reason: file.canceled }
   }
-  const told = outcome.ok ? deps.keyArrived(armed) : deps.keyRefused(armed, outcome.reason)
-  await told.catch((error: unknown) => {
-    console.warn('[google-setup] could not report the key download', error)
-  })
+  if (outcome && live()) {
+    const told = outcome.ok ? deps.keyArrived(armed) : deps.keyRefused(armed, outcome.reason)
+    void told.catch((error: unknown) => {
+      console.warn('[google-setup] could not report the key download', error)
+    })
+  }
+  return outcome?.ok ? null : DOWNLOAD_REFUSED
 }

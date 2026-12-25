@@ -1,3 +1,4 @@
+import type { ActiveDownload } from './browser-active-download'
 import { BrowserError } from '../../../browser-error'
 import { hasClaimedBrowserDownloadRoute } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
@@ -14,6 +15,8 @@ export type StandingDownloadClaim = {
   savePath: string
   /** Where the person is told it went; savePath, and its file name, stay private. */
   label: string
+  /** beginCommit ends cancellation before the final save. */
+  confirm?: (beginCommit: () => void) => Promise<string | null>
   finish: (event: BrowserDownloadFinishedEvent) => void
 }
 
@@ -119,5 +122,18 @@ export class BrowserDownloadClaims {
 
   private rootGuestId(guestWebContentsId: number): number {
     return this.popupOwnerContext(guestWebContentsId)?.rootGuestWebContentsId ?? guestWebContentsId
+  }
+}
+
+export async function confirmStandingDownload(
+  download: ActiveDownload,
+  confirm: NonNullable<StandingDownloadClaim['confirm']>
+): Promise<string | null> {
+  try {
+    return await confirm(() => {
+      download.claimCommitting = true
+    })
+  } catch {
+    return 'Download failed.'
   }
 }
