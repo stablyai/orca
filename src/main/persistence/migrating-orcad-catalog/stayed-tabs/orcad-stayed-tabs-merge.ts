@@ -65,7 +65,7 @@ export function withStayedTabs(
   }
 }
 
-function hasTabs(session: WorkspaceSessionState, worktreeId: string): boolean {
+export function hasTabs(session: WorkspaceSessionState, worktreeId: string): boolean {
   return [
     session.tabsByWorktree,
     session.unifiedTabs,

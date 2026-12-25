@@ -79,6 +79,40 @@ export function takeStayedTabs(
   }
 }
 
+/** Of `session` only the terminal and browser tabs left out earlier. */
+export function onlyTabsHeldBack(
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  leftOut: readonly OrcadStayedTabNotTaken[]
+): WorkspaceSessionState {
+  const isHeldBack = (kind: string, id: string): boolean =>
+    leftOut.some((tab) => tab.kind === kind && tab.id === id)
+  const terminals = session.tabsByWorktree[worktreeId] ?? []
+  const browsers = session.browserTabsByWorktree?.[worktreeId] ?? []
+  return filterWorkspaceSessionTabs(
+    {
+      ...session,
+      tabsByWorktree: { [worktreeId]: terminals.filter(({ id }) => isHeldBack('terminal', id)) },
+      browserTabsByWorktree: {
+        [worktreeId]: browsers.filter(({ id }) => isHeldBack('browser', id))
+      },
+      openFilesByWorktree: {},
+      markdownFrontmatterVisible: {},
+      activeFileIdByWorktree: {}
+    },
+    (_owner, { contentType, entityId }) => isHeldBack(contentType, entityId)
+  )
+}
+
+/** The names of what is left out after `session` was taken too. */
+export function stillLeftOut(
+  leftOut: readonly OrcadStayedTabNotTaken[],
+  session: WorkspaceSessionState
+): OrcadStayedTabNotTaken[] {
+  const taken = itemsOf(session)
+  return leftOut.filter((tab) => !taken.some(({ kind, id }) => kind === tab.kind && id === tab.id))
+}
+
 /** The workspace's rows that may live on a host, as a move picks them, without anything running or typed. */
 function ownRows(parsed: WorkspaceSessionState, worktreeId: string): WorkspaceSessionState {
   const scope = localProjectScope(getRepoIdFromWorktreeId(worktreeId))

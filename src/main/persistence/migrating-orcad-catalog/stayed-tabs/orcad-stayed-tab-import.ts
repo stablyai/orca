@@ -13,8 +13,8 @@ import type { WriteSchedulingOperations } from '../../loading-store/profile-writ
 import type { MetadataLineageOperations } from '../../loading-store/workspace-lineage/metadata-lineage-operations'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import { applyPreparedOrcadMigrationWorkspaceSession } from '../destination/orcad-destination-workspace-session'
-import { takeStayedTabs } from './orcad-stayed-tabs-intake'
-import { withStayedTabs } from './orcad-stayed-tabs-merge'
+import { onlyTabsHeldBack, stillLeftOut, takeStayedTabs } from './orcad-stayed-tabs-intake'
+import { hasTabs, withStayedTabs } from './orcad-stayed-tabs-merge'
 
 /** Beyond this a repeat gets no list, which the sender reads as unknown. */
 const MAX_KEPT_ANSWER_LENGTH = 32 * 1024
@@ -37,16 +37,21 @@ export class OrcadStayedTabImportPersistence {
   }: OrcadStayedTabsRequest): OrcadStayedTabsImportResult {
     const { state } = this.runtime
     const target = hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID })
-    const imported = this.metadata.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    if (imported?.stayedTabsFromMigration === migrationId) {
-      const notTaken = imported.stayedTabsNotTaken
-      return { state: 'already-imported', ...(notTaken ? { notTaken } : {}) }
+    const receipt = this.metadata.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    const isRepeat = receipt?.stayedTabsFromMigration === migrationId
+    const earlier = isRepeat ? receipt.stayedTabsNotTaken : undefined
+    // A repeat takes only what waited for the workspace's own tabs to be closed.
+    const canTakeRest =
+      earlier?.some(({ reason }) => reason === 'has-own-tabs') === true &&
+      !hasTabs(state.workspaceSession, worktreeId)
+    if (isRepeat && !canTakeRest) {
+      return { state: 'already-imported', ...(earlier ? { notTaken: earlier } : {}) }
     }
     const repoId = splitWorktreeId(worktreeId)?.repoId
     const holdsMigration = [
       ...(state.orcadMigrationImportReceipts ?? []),
       ...(state.orcadMigrationEvictedReceipts ?? [])
-    ].some((receipt) => receipt.migrationId === migrationId)
+    ].some((entry) => entry.migrationId === migrationId)
     const holdsRepo = state.repos.some(
       (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
@@ -54,10 +59,13 @@ export class OrcadStayedTabImportPersistence {
       throw new Error('orcad_migration_stayed_tabs_scope_invalid')
     }
     const intake = takeStayedTabs(session, worktreeId, state.workspaceSession)
-    const { merged, notTaken } = withStayedTabs(state.workspaceSession, intake.session, worktreeId)
-    applyPreparedOrcadMigrationWorkspaceSession({ incoming: intake.session, merged }, state)
+    const incoming = earlier
+      ? onlyTabsHeldBack(intake.session, worktreeId, earlier)
+      : intake.session
+    const { merged, notTaken } = withStayedTabs(state.workspaceSession, incoming, worktreeId)
+    applyPreparedOrcadMigrationWorkspaceSession({ incoming, merged }, state)
     this.scheduling.scheduleSave([WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
-    const leftOut = [...intake.notTaken, ...notTaken]
+    const leftOut = earlier ? stillLeftOut(earlier, incoming) : [...intake.notTaken, ...notTaken]
     const isKept = JSON.stringify(leftOut).length <= MAX_KEPT_ANSWER_LENGTH
     this.metadata.setWorktreeMeta(target, {
       stayedTabsFromMigration: migrationId,
