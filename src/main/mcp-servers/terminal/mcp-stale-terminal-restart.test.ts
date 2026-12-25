@@ -21,6 +21,7 @@ import {
   withBoundPane
 } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
+import { isUnsavedClaudeProfileFolder } from '../../runtime/session-lifecycle/projection/mcp-stale-terminal-pane-state'
 import { terminalMcpPanes } from './terminal-mcp-panes'
 import * as terminalMcpLaunch from './terminal-mcp-launch'
 
@@ -481,6 +482,22 @@ describe('stale MCP terminal counting and restart safety', () => {
       if (process.platform !== 'win32') {
         expect(spawned.get(externalLeaf)).toContain(externalHome)
       }
+      // A WSL row before a host row (exact or different case on Windows) never hides the host row.
+      const wslUpper = {
+        ...savedAcct,
+        id: 'ABC',
+        managedAuthRuntime: 'wsl' as const,
+        wslDistro: 'Ubuntu'
+      }
+      const wslLower = { ...wslUpper, id: 'abc' }
+      const hostLower = { ...savedAcct, id: 'abc', managedAuthRuntime: 'host' as const }
+      expect(
+        isUnsavedClaudeProfileFolder(
+          { key: 'session_id', id: 's' },
+          { session: { id: 's' }, accountId: 'abc' },
+          [wslUpper, wslLower, hostLower]
+        )
+      ).toBe(false)
     } finally {
       cleanup()
     }

@@ -160,36 +160,36 @@ function normalizeWslDistro(wslDistro: string | null | undefined): string | null
   return trimmed ? trimmed : null
 }
 
-const accountIndex = new WeakMap<
-  readonly ClaudeManagedAccount[],
-  Map<string, ClaudeManagedAccount>
->()
+type AccountIndex = { byId: Map<string, ClaudeManagedAccount>; hostIds: Set<string> }
+const accountIndex = new WeakMap<readonly ClaudeManagedAccount[], AccountIndex>()
+const foldHostId = (id: string) => (process.platform === 'win32' ? id.toLowerCase() : id)
 
-export function findClaudeAccount(
-  settings: Pick<GlobalSettings, 'claudeManagedAccounts'>,
-  accountId: string,
-  ignoreCaseOnWin32 = false
-): ClaudeManagedAccount | undefined {
-  const accounts = settings.claudeManagedAccounts
-  if (!accounts?.length) {
-    return undefined
-  }
+function indexAccounts(accounts: readonly ClaudeManagedAccount[]): AccountIndex {
   let index = accountIndex.get(accounts)
   if (!index) {
-    index = new Map()
+    index = { byId: new Map(), hostIds: new Set() }
     for (let i = accounts.length - 1; i >= 0; i--) {
       const account = accounts[i]
-      index.set(account.id, account)
-      if (process.platform === 'win32') {
-        index.set(`\0${account.id.toLowerCase()}`, account)
+      index.byId.set(account.id, account)
+      if (account.managedAuthRuntime !== 'wsl') {
+        index.hostIds.add(foldHostId(account.id))
       }
     }
     accountIndex.set(accounts, index)
   }
-  return index.get(
-    ignoreCaseOnWin32 && process.platform === 'win32' ? `\0${accountId.toLowerCase()}` : accountId
-  )
+  return index
 }
+
+export const findClaudeAccount = (
+  settings: Pick<GlobalSettings, 'claudeManagedAccounts'>,
+  accountId: string
+): ClaudeManagedAccount | undefined =>
+  settings.claudeManagedAccounts?.length
+    ? indexAccounts(settings.claudeManagedAccounts).byId.get(accountId)
+    : undefined
+
+export const hasSavedHostClaudeAccount = (accounts: ClaudeManagedAccount[], id: string): boolean =>
+  Boolean(accounts?.length && indexAccounts(accounts).hostIds.has(foldHostId(id)))
 
 /** The selection for `target` as an accounts state reports it. */
 export function getSelectedClaudeAccountIdInState(

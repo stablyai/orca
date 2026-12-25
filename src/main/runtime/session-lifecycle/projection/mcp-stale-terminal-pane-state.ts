@@ -11,7 +11,7 @@ import { claudeTranscriptConfigDir } from '../../../../shared/agent-accounts/cla
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import {
-  findClaudeAccount,
+  hasSavedHostClaudeAccount,
   normalizeClaudeRuntimeSelection
 } from '../../../claude-accounts/selection/runtime-selection'
 import { claudeOwningResumeFolder } from './claude-host-account-switch'
@@ -91,8 +91,7 @@ export function isUnsavedClaudeProfileFolder(
     restartNote?.session.id === session.id
       ? restartNote.accountId
       : dir && claudeProfileHomeAccountId(getAppEnvironment().getPath('userData'), dir)
-  const account = id ? findClaudeAccount({ claudeManagedAccounts: saved }, id, true) : undefined
-  return Boolean(id && (!account || account.managedAuthRuntime === 'wsl'))
+  return Boolean(id && !hasSavedHostClaudeAccount(saved, id))
 }
 
 /** Whether this host, or the WSL distro the pane runs in, can read the transcript. */
