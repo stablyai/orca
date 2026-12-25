@@ -1,6 +1,8 @@
 // Starts the room's new thread through the app keyboard router: only from inside the room,
 // never a portaled layer or a key an IME owns.
-import { useEffect, type RefObject } from 'react'
+import { useCallback, useEffect, type RefObject } from 'react'
+import { toast } from 'sonner'
+import { startBotGroupThread } from '@/lib/bot-group-catalog'
 import { useAppStore } from '@/store'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -9,6 +11,22 @@ import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-pol
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { botErrorMessage } from './bot-presentation'
+
+export function useBotGroupRoomNewThreadShortcut(
+  root: RefObject<HTMLDivElement | null>,
+  group: BotGroup | null | undefined,
+  active: boolean
+): void {
+  const newThread = useCallback(() => {
+    if (!group) {
+      return
+    }
+    void startBotGroupThread(group).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  }, [group])
+  useBotGroupNewThreadShortcut(root, Boolean(group) && active, newThread)
+}
 
 export function useBotGroupNewThreadShortcut(
   root: RefObject<HTMLDivElement | null>,

@@ -99,7 +99,8 @@ export function createMailboxDeliveryIndexesIfPossible(this: OrchestrationDb): v
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_mail_wake_candidate
       ON messages(to_handle)
       WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
-        AND delivery_contract = 'current_delivery'`)
+        AND delivery_contract = 'current_delivery';
+      DROP INDEX IF EXISTS idx_messages_undelivered_urgent`)
   }
   this.db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_undelivered_direct_run

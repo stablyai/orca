@@ -20,6 +20,16 @@ afterEach(async () => {
 
 const ua = (version: string) => ({ userAgent: `orca_desktop/${version} (Linux; x86_64)` })
 
+function fakeNativeBinary(payload: string): Buffer {
+  const magic =
+    process.platform === 'win32'
+      ? Buffer.from([0x4d, 0x5a, 0x00, 0x00])
+      : process.platform === 'darwin'
+        ? Buffer.from([0xcf, 0xfa, 0xed, 0xfe])
+        : Buffer.from([0x7f, 0x45, 0x4c, 0x46])
+  return Buffer.concat([magic, Buffer.from(payload)])
+}
+
 async function makeWorkspaceFleet(prefix: string) {
   const root = await mkdtemp(join(tmpdir(), prefix))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
@@ -49,9 +59,9 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
       mkdir(extDir, { recursive: true })
     ])
     await Promise.all([
-      writeFile(binA, '#!/bin/sh\n', { mode: 0o755 }),
-      writeFile(binB, '#!/bin/sh\n', { mode: 0o755 }),
-      writeFile(extBin, '#!/bin/sh\n', { mode: 0o755 })
+      writeFile(binA, fakeNativeBinary('managed-a'), { mode: 0o755 }),
+      writeFile(binB, fakeNativeBinary('managed-b'), { mode: 0o755 }),
+      writeFile(extBin, fakeNativeBinary('external-a'), { mode: 0o755 })
     ])
 
     let clock = 10_000
@@ -139,7 +149,7 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
     const exeName = process.platform === 'win32' ? 'codex.exe' : 'codex'
     const extBin = join(root, 'usr-local-bin', exeName)
     await mkdir(join(root, 'usr-local-bin'), { recursive: true })
-    await writeFile(extBin, '#!/bin/sh\necho 0.167.0\n', { mode: 0o755 })
+    await writeFile(extBin, fakeNativeBinary('external-0.167.0'), { mode: 0o755 })
 
     let clock = 20_000
     let versionProbes = 0
@@ -183,7 +193,9 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
     expect(versionProbes).toBe(1)
 
     // In-place binary overwrite: all 20 workspaces detect via stamp with 0 additional --version probes.
-    await writeFile(extBin, '#!/bin/sh\necho 0.177.4 upgraded binary payload\n', { mode: 0o755 })
+    await writeFile(extBin, fakeNativeBinary('external-0.177.4 upgraded binary payload'), {
+      mode: 0o755
+    })
     clock += 1_000
     expect(await Promise.all(sessions.map((s) => tracker.isOutdated(s)))).toEqual(
       Array(WORKSPACES).fill(true)

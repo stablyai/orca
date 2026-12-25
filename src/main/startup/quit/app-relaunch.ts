@@ -11,6 +11,7 @@ import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-d
 import type { Store } from '../../persistence/loading-store/store'
 import { withinProfilePersistenceDeadline } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { quitProcess } from './process-quit-request'
+import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 
 let beforeRelaunchHook: (() => void | Promise<void>) | undefined
 
@@ -85,6 +86,8 @@ export function scheduleAppRelaunchExit(
 ): void {
   setTimeout(async () => {
     await runBeforeRelaunchCleanup(beforeExit)
+    // app.exit skips will-quit, which stops it on a normal quit; before the save, so the save stays last.
+    await stopSpeechBeforeExit()
     // The relay can accept settings writes between the preflight save and the committed fence.
     await runBeforeRelaunchCleanup(() =>
       withinProfilePersistenceDeadline(

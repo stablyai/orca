@@ -15,7 +15,10 @@ import {
   isPassphraseError
 } from './reconnect/ssh-reconnect-error-classification'
 import type { SshExecOptions } from './ssh-exec-options'
-import { isCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
+import {
+  createCancelledConnectAttemptError,
+  isCancelledConnectAttemptError
+} from './reconnect/ssh-connect-attempt-cancellation'
 import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
 import {
   openSshExecChannel,
@@ -98,10 +101,13 @@ export class SshConnection extends SshConnectionAttempt {
   private fileTransferHost(): SshFileTransferHost {
     return {
       target: this.target,
+      connectionKey: this,
       usesSystemSshTransport: () => this.useSystemSshTransport,
+      getConnectGeneration: () => this.getConnectGeneration(),
       systemOperationSignal: () => this.systemOperationAbortController.signal,
       systemSshBuildArgsOptions: () => this.getSystemSshBuildArgsOptions(),
-      sftp: (signal) => this.sftp(signal)
+      sftp: (signal) => this.sftp(signal),
+      exec: (command, options) => this.exec(command, options)
     }
   }
 
@@ -146,6 +152,9 @@ export class SshConnection extends SshConnectionAttempt {
 
         if (attempt < INITIAL_RETRY_ATTEMPTS - 1) {
           await sleep(INITIAL_RETRY_DELAY_MS)
+          if (!this.isCurrentConnectAttempt(connectGeneration)) {
+            throw createCancelledConnectAttemptError()
+          }
         }
       }
     }
@@ -171,6 +180,7 @@ export class SshConnection extends SshConnectionAttempt {
     this.reconnector.cancelTimer()
     this.cachedPassphrase = null
     this.cachedPassword = null
+    this.keyboardInteractivePasswordState.unprovenNewPassword = null
     this.credentialAbortController.abort()
     try {
       this.client?.destroy()

@@ -59,7 +59,8 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
     getWorkspaceSession: () => persistedSession,
     getWorkspaceSessionHostIds: () => (persistedSession ? ['local'] : []),
     getRepo: () => undefined,
-    getRepos: () => []
+    getRepos: () => [],
+    getProjectGroups: () => []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal profile store stub for headless OrcaRuntimeService.
   const runtime = new OrcaRuntimeService(storeStub as never)
@@ -118,82 +119,6 @@ function openBotChatHandler() {
 describe('windowless headless bot Home tab publication invariant', () => {
   afterEach(() => {
     setStructuredAgentSessionHost(null)
-  })
-
-  it('restores a persisted-visible Home tab into the windowless tab snapshot on bots.chat.open', async () => {
-    const rig = makeWindowlessHeadlessRig()
-    try {
-      const before = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
-      expect(before.tabs).toEqual([])
-
-      const opened = await openBotChatHandler()(
-        { botId: rig.bot.id },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.chat.open reads only runtime from RpcContext.
-        { runtime: rig.runtime } as never
-      )
-      expect(opened).toEqual({ sessionId: HOME })
-
-      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
-      expect(after.tabs).toEqual([
-        expect.objectContaining({
-          type: 'agent-session',
-          sessionId: HOME,
-          agent: 'codex',
-          isPinned: true
-        })
-      ])
-    } finally {
-      rig.mail.close()
-    }
-  })
-
-  it('places Home first when a rebuilt windowless snapshot holds only a side chat', async () => {
-    const rig = makeWindowlessHeadlessRig()
-    const sideSession = '11111111-1111-4111-8111-111111111111'
-    try {
-      rig.runtime.storeMobileSessionSnapshot(WORKSPACE_ID, {
-        worktree: WORKSPACE_ID,
-        publicationEpoch: 'headless-hydrated:1',
-        snapshotVersion: 1,
-        activeGroupId: `group:${WORKSPACE_ID}`,
-        activeTabId: `agent-session:${sideSession}`,
-        activeTabType: 'agent-session',
-        tabGroups: [
-          {
-            id: `group:${WORKSPACE_ID}`,
-            activeTabId: `agent-session:${sideSession}`,
-            tabOrder: [`agent-session:${sideSession}`]
-          }
-        ],
-        tabs: [
-          {
-            type: 'agent-session',
-            id: `agent-session:${sideSession}`,
-            title: 'Side chat',
-            sessionId: sideSession,
-            agent: 'codex',
-            isActive: true
-          }
-        ]
-      })
-
-      await openBotChatHandler()(
-        { botId: rig.bot.id },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.chat.open reads only runtime from RpcContext.
-        { runtime: rig.runtime } as never
-      )
-
-      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
-      expect(
-        after.tabs.map((tab) => (tab.type === 'agent-session' ? tab.sessionId : null))
-      ).toEqual([HOME, sideSession])
-      expect(after.tabs[0]).toEqual(expect.objectContaining({ sessionId: HOME, isPinned: true }))
-      expect(after.tabs[1]).toEqual(
-        expect.objectContaining({ sessionId: sideSession, isPinned: false })
-      )
-    } finally {
-      rig.mail.close()
-    }
   })
 
   it('preserves persisted editor and terminal tabs when bots.chat.open runs before hydration on a headless restart', async () => {

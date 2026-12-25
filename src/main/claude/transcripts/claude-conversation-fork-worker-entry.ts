@@ -1,10 +1,10 @@
 import { once } from 'node:events'
+import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { mainChain } from './claude-transcript-tail'
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { parentPort, workerData } from 'node:worker_threads'
 
 import { publishClaudeConversationTranscript } from './claude-conversation-transcript-publication'
@@ -14,7 +14,11 @@ import {
   isClaudeConversationEntry,
   type ClaudeForkCheckpoint
 } from './claude-conversation-fork-boundary'
-import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import {
+  installWorkerSendLedger,
+  signalHostedUtilityWorkerLoaded
+} from '../../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-claude-rewind-transcript')
 
@@ -33,7 +37,7 @@ async function fork(input: ClaudeConversationForkWork) {
   const entries: SessionStoreEntry[] = []
   const stream = createReadStream(input.sourcePath)
   try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+    for await (const line of readTranscriptLines(stream)) {
       try {
         const value = JSON.parse(line)
         if (value && typeof value.type === 'string') {
@@ -97,7 +101,7 @@ async function recover(filePath: string) {
   const rows: Record<string, unknown>[] = []
   const stream = createReadStream(filePath)
   try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+    for await (const line of readTranscriptLines(stream)) {
       try {
         const value = JSON.parse(line)
         if (
@@ -124,11 +128,12 @@ async function recover(filePath: string) {
   return null
 }
 
+signalHostedUtilityWorkerLoaded()
 ;(workerData.kind === 'recover' ? recover(workerData.filePath) : fork(workerData)).then(
   (result) => parentPort?.postMessage({ result }),
   (error) =>
     parentPort?.postMessage({
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       copyError: error instanceof AgentConversationCopyError
     })
 )

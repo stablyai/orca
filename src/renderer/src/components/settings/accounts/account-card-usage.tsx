@@ -3,16 +3,17 @@ import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
+  isSpendWithoutLimit,
   WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AccountUsageNotChecked,
@@ -37,9 +38,12 @@ import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percent
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
-import { validResetAt } from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
-import { useResetCountdownClock } from '../../status-bar/usage/useResetCountdownClock'
+import {
+  useResetCountdownClock,
+  useResetExpiryClock,
+  useUsageAfterReset
+} from '../../status-bar/usage/useResetCountdownClock'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -139,7 +143,7 @@ export function AccountUsageDetails({
 }
 
 export function AccountUsageSummary({
-  limits,
+  limits: reading,
   refreshing = false
 }: {
   limits: ProviderRateLimits | null
@@ -147,10 +151,11 @@ export function AccountUsageSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsageDisplay()
+  const { limits } = useUsageAfterReset(reading)
   const headline = limits && getUsageHeadlineSection(limits, t)
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
-    if (limits && usedSections(limits, t).length > 0) {
-      return <AccountUsageNotChecked />
+    if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (limits && isClaudeAccountNotChecked(limits)) {
       return (
@@ -248,15 +253,8 @@ function AccountLimit({
   const t = useTranslate()
   const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
-  const { usedPercent, resetsAt } = section.window
-  const reset = validResetAt(resetsAt)
-  const elapsed = useNowSnapshot(
-    1_000,
-    (now) => reset !== null && reset <= now,
-    reset !== null && usedPercent > 0
-  )
-  const stale =
-    limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
+  const { usedPercent } = section.window
+  const stale = limits.status === 'error' || !Number.isFinite(usedPercent)
   const tone = getUsageHealthTone(usedPercent)
   const period =
     section.window === limits.weekly
@@ -330,7 +328,10 @@ export function AccountCardUsage({
           (account) => account.accountId === unreadAccountId && account.isFetching
         )
   )
-  const showReset = Boolean(reset && (reset.canRedeem || reset.isRedeeming || reset.failed))
+  const canRedeemReset = reset?.canRedeem === true
+  const resetNow = useResetExpiryClock(canRedeemReset && reading ? usageResetTimes(reading) : [])
+  const offersReset = reading !== null && canOfferReset(reading, { canRedeemReset, now: resetNow })
+  const showReset = Boolean(reset && (offersReset || reset.isRedeeming || reset.failed))
   const showRefresh = Boolean(onRefresh && needsAccountUsageRefresh(reading, now))
   const nextResetAt = onRefresh && !showRefresh ? getNextAccountUsageResetAt(reading, now) : null
 

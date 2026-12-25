@@ -12,6 +12,8 @@ export type AgentCliCachedLookup<T> = {
   (options?: { onDemandTtlMs?: number }): Promise<T | null>
   /** Marks a healthy cached value stale; never shortens failure backoff or drops the last value. */
   invalidate: () => void
+  /** The last value read, without asking. */
+  last: () => T | null
 }
 
 /** Asks at most hourly with one request in flight; transient failures back off exponentially up to an hour while keeping the last value. */
@@ -71,6 +73,7 @@ export function createAgentCliCachedLookup<T>(
   }
   const read = async (options?: { onDemandTtlMs?: number }) => (await withFreshness(options)).value
   read.withFreshness = withFreshness
+  read.last = () => last?.value ?? null
   read.invalidate = () => {
     gen += 1
     if (last && last.failures === 0) {

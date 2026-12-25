@@ -28,6 +28,7 @@ import {
 } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
+import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
@@ -72,6 +73,7 @@ export function NativeChatMessageList({
   railOutline = null,
   isVisible = true,
   isWorking,
+  queueSendsNext,
   expandSignal,
   workingStartedAt,
   settledTurns: journalSettledTurns,
@@ -95,7 +97,8 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [expandedTurnIds, toggleExpandedTurn, expandTurn] =
+    useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -133,9 +136,7 @@ export function NativeChatMessageList({
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
-  const showTurnDiffs = useAppStoreKey('settings', (settings) =>
-    nativeChatShowsTurnDiffSummary(settings)
-  )
+  const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
@@ -162,6 +163,7 @@ export function NativeChatMessageList({
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const {
     slots: allSlots,
+    foldedTurnOf,
     liveLine,
     forkPoint,
     botChat,
@@ -181,6 +183,7 @@ export function NativeChatMessageList({
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
     isWorking: working,
+    queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
     subagentHeads: scope.heads,
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
@@ -229,7 +232,8 @@ export function NativeChatMessageList({
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
     contentRef,
-    itemCount: slots.length,
+    // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
+    itemCount: working && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
     isWorking: working,
     showsTailRow: tailRow !== null,
     isVisible,
@@ -250,7 +254,7 @@ export function NativeChatMessageList({
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
     contentRef,
-    historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
+    historyKey: `${transcriptKey}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
@@ -280,15 +284,23 @@ export function NativeChatMessageList({
     session,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
+    offerManualPaging: olderHistory.offerManualPaging,
     holdHistory: historyRetention.leaveEnd,
     releaseHistory: historyRetention.returnToEnd,
     scrollRef,
     scrollMessageToTop,
     readerLeavesEnd,
     readerAtEnd,
-    scrollToBottom
+    scrollToBottom,
+    expandFoldedItem: (itemId) => {
+      const turnKey = foldedTurnOf(itemId)
+      if (turnKey === undefined) {
+        return false
+      }
+      expandTurn(turnKey)
+      return true
+    }
   })
-  const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
@@ -347,10 +359,7 @@ export function NativeChatMessageList({
                 <NativeChatMessageRail
                   key={session.transcriptIdentity ?? session.sessionId}
                   rail={rail}
-                  railRef={railRef}
-                  scrollRef={scrollRef}
                   onSelect={navigation.selectRailItem}
-                  onReaderScroll={readerInput.railWheel}
                   pendingId={navigation.pendingRailId}
                   listEnabled={isVisible}
                 />

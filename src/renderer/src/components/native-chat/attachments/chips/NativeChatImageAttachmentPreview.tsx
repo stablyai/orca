@@ -295,7 +295,10 @@ function NativeChatImageThumbnail({
 
   return (
     <>
-      <div ref={thumbnailRef} className="relative size-14 shrink-0">
+      <div
+        ref={thumbnailRef}
+        className={isFile ? 'relative h-14 w-40 max-w-full shrink-0' : 'relative size-14 shrink-0'}
+      >
         <button
           type="button"
           aria-label={numberedLabel(
@@ -324,7 +327,12 @@ function NativeChatImageThumbnail({
           }
           className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
-          {thumbnailSrc ? (
+          {isFile ? (
+            <span className="flex w-full min-w-0 items-center gap-2 px-2 text-xs">
+              <KindIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="truncate">{attachment.pendingName}</span>
+            </span>
+          ) : thumbnailSrc ? (
             <img
               src={thumbnailSrc}
               alt={label}

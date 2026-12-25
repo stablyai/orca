@@ -1,3 +1,4 @@
+import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -12,6 +13,7 @@ import {
 import {
   readAntigravityUsageSnapshot,
   recordAntigravityUsageReading,
+  resolvePromptFreeLogin,
   seedAntigravityCachedUsage,
   type AntigravityUsageLoginToken,
   type AntigravityUsageRecordResult,
@@ -31,7 +33,7 @@ import {
 } from '../../../wsl/discovery/wsl-default-distro'
 
 export type AntigravityRecorderSnapshot = AntigravityUsageSnapshot & {
-  readDirect?: () => Promise<{
+  readDirect?: (usageTarget?: RateLimitRuntimeTarget) => Promise<{
     login: AntigravityUsageLoginToken | null
     recorder: AntigravityAccountUsageRecorder
   } | null>
@@ -149,28 +151,49 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         throw vault.error
       }
       const { serviceTarget } = resolved
-      // Without saved accounts, a direct login is read only once usage has found agy on the host.
-      const deferred: AntigravityRecorderSnapshot =
-        serviceTarget.runtime === 'wsl'
-          ? { accounts: [], login: null }
-          : {
-              accounts: [],
-              login: null,
-              async readDirect() {
-                if (signal?.aborted) {
-                  return null
-                }
-                const service = await getAntigravityAccountService(serviceTarget)
-                if (signal?.aborted) {
-                  return null
-                }
-                const recorder = createAntigravityAccountUsageRecorderForService(service)
-                const { login } = await recorder.readSnapshot(serviceTarget, signal)
-                return signal?.aborted ? null : { login, recorder }
-              }
-            }
+      // Without a verified login, sample it only after the CLI and credentials pass preflight.
+      const deferred = (
+        existingService?: AntigravityAccountService,
+        accounts: AntigravityAccountUsage[] = [],
+        skipVaultRead = false
+      ): AntigravityRecorderSnapshot => ({
+        accounts,
+        login: null,
+        async readDirect(usageTarget) {
+          if (
+            signal?.aborted ||
+            (usageTarget &&
+              localAccountRuntimeTargetKey(usageTarget) !==
+                localAccountRuntimeTargetKey(serviceTarget))
+          ) {
+            return null
+          }
+          const service = existingService ?? (await getAntigravityAccountService(serviceTarget))
+          if (signal?.aborted) {
+            return null
+          }
+          const recorder = createAntigravityAccountUsageRecorderForService(service)
+          const direct = skipVaultRead
+            ? await service.runPromptFreeUsageOp(
+                (deps, persistVerified) =>
+                  resolvePromptFreeLogin(
+                    deps,
+                    { accounts: [], selectedAccountId: null },
+                    persistVerified,
+                    signal
+                  ),
+                'parallel',
+                signal
+              )
+            : await recorder.readSnapshot(serviceTarget, signal)
+          const finish = recorder.finish
+          recorder.finish = (_target, before, limits, finishSignal) =>
+            finish(serviceTarget, before, limits, finishSignal)
+          return signal?.aborted ? null : { login: direct?.login ?? null, recorder }
+        }
+      })
       if (vault.status === 'missing') {
-        return deferred
+        return deferred()
       }
       const service = await getAntigravityAccountService(serviceTarget)
       if (signal?.aborted) {
@@ -182,7 +205,13 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         'parallel',
         signal
       )
-      return saved === null ? deferred : (saved ?? { accounts: [], login: null })
+      if (saved === null) {
+        return serviceTarget.runtime === 'wsl' ? deferred(service, [], true) : deferred()
+      }
+      if (saved && serviceTarget.runtime === 'wsl' && saved.login === null) {
+        return deferred(service, saved.accounts)
+      }
+      return saved ?? { accounts: [], login: null }
     },
     async finish(target, before, limits, signal) {
       if (signal?.aborted) {

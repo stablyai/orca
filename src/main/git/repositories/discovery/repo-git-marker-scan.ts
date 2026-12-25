@@ -43,7 +43,7 @@ function scanGitMarkerAncestorsSync(path: string): GitMarkerScanResult {
   return { status: 'absent' }
 }
 
-function ancestorDirectories(path: string): string[] {
+export function ancestorDirectories(path: string): string[] {
   const directories: string[] = []
   let current = path
   while (true) {

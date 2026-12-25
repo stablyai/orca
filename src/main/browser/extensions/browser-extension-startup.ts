@@ -8,12 +8,14 @@ import {
   installBrowserExtensionApiHost,
   getBrowserExtensionProfileIdForSession
 } from './api-runtime/browser-extension-api-host'
+import { setBrowserExtensionActiveTabsReader } from './api-runtime/browser-extension-contexts'
 import {
   clearBrowserExtensionStartupDeferred,
   isBrowserExtensionSupportEnabled,
   setBrowserExtensionSupportEnabled,
   takePendingSavedBrowserTabs
 } from './browser-extension-support'
+import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { notifyBrowserExtensionActionsChanged } from './actions/browser-extension-action-registry'
 import {
@@ -26,7 +28,10 @@ import {
   announceRegisteredBrowserExtensionTab,
   observeBrowserExtensionTabLifecycle
 } from './tabs-and-windows/browser-extension-tab-lifecycle'
-import { recordActiveBrowserPage } from './tabs-and-windows/browser-extension-tab-model'
+import {
+  getActiveBrowserExtensionTabIds,
+  recordActiveBrowserPage
+} from './tabs-and-windows/browser-extension-tab-model'
 import { observeBrowserExtensionWebNavigation } from './api/web-navigation'
 import { observeBrowserExtensionCommands } from './api/commands'
 import { observeBrowserExtensionDnrContents } from './declarative-net-request/session/browser-extension-dnr-contents'
@@ -109,16 +114,40 @@ export function ensureBrowserExtensionSupportLoaded(options?: {
 function attachExtensionsToOpenContents(): void {
   // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
   for (const contents of webContents.getAllWebContents()) {
+    if (contents.isDestroyed()) {
+      continue
+    }
     const profileId =
       browserSessionRegistry.profileIdForSession(contents.session) ??
       linkBrowserExtensionsToRouteSession(contents.session)
     // A hidden helper, such as a cookie save's CDP target, is not a page.
     if (profileId && !isHiddenHelperContents(contents)) {
-      browserSessionRegistry.attachExtensions(profileId)
+      void attachExtensionsToOpenPage(contents, profileId)
     }
     observeExtensionContents(contents)
   }
   scheduleIdleChecksForEmptyExtensionProfiles()
+}
+
+async function attachExtensionsToOpenPage(
+  contents: Electron.WebContents,
+  profileId: string
+): Promise<void> {
+  do {
+    try {
+      await browserSessionRegistry.attachExtensions(profileId)
+      return
+    } catch (error) {
+      if (!(error instanceof CookieClearInProgress)) {
+        return // The registry logs attach failures.
+      }
+      await error.cleared
+    }
+  } while (
+    isBrowserExtensionSupportEnabled() &&
+    !contents.isDestroyed() &&
+    browserSessionRegistry.profileIdForSession(contents.session) === profileId
+  )
 }
 
 /**
@@ -204,6 +233,7 @@ function installBrowserExtensionSupport(): void {
       await import('./register-browser-extension-namespaces')
     registerBrowserExtensionNamespaces()
   })
+  setBrowserExtensionActiveTabsReader(getActiveBrowserExtensionTabIds)
   installBrowserExtensionApiHost()
   installBrowserExtensionSessionServices()
   installBrowserExtensionToolbarNotifications()

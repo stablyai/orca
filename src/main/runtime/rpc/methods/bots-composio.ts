@@ -17,7 +17,7 @@ import {
   ComposioSetupCard,
   ComposioStartSetup
 } from '../../../../shared/rpc-contract/bots-composio-params'
-import { botOfCaller } from '../../../bots/bot-of-caller'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { noteInChat, writeInChat } from '../../../bots/bot-chat-status-line'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { ComposioBots } from '../../../composio/composio-bots'

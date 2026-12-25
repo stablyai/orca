@@ -18,7 +18,7 @@ import {
 } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { appStoreActions } from '@/store/actions'
 
 // Radix forbids empty item values; this one means "follow the Browser setting".
@@ -27,27 +27,20 @@ const INHERIT_VALUE = '__browser_setting__'
 export function getRepositoryBrowserProfileSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('components.RepositoryBrowserProfileSection.title', 'Browser profile'),
     description: t(
       'components.RepositoryBrowserProfileSection.description',
       'New tabs, including agent tabs, use this profile. Use the same profile across projects to share logins.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'components.RepositoryBrowserProfileSection.keywordProfile',
-        'browser profile'
-      ),
-      ...translateSearchKeyword(
-        'components.RepositoryBrowserProfileSection.keywordCookies',
-        'cookies'
-      ),
-      ...translateSearchKeyword(
-        'components.RepositoryBrowserProfileSection.keywordSignIn',
-        'sign in'
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        ['components.RepositoryBrowserProfileSection.keywordProfile', 'browser profile'],
+        ['components.RepositoryBrowserProfileSection.keywordCookies', 'cookies'],
+        ['components.RepositoryBrowserProfileSection.keywordSignIn', 'sign in']
+      ],
+      t
+    )
   }
 }
 

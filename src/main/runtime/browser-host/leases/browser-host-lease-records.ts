@@ -30,6 +30,13 @@ export type BrowserHostLeaseIdentity = Pick<
   'authorityEpoch' | 'browserHostClientId' | 'browserHostGeneration' | 'pairedDeviceId'
 >
 
+/** Leases are scoped per authenticated pairing/grant so one desktop profile can hold several connections. */
+export function browserHostLeaseKey(
+  identity: Pick<BrowserHostLease, 'pairedDeviceId' | 'browserHostClientId'>
+): string {
+  return `${identity.pairedDeviceId}\u0000${identity.browserHostClientId}`
+}
+
 export type BrowserHostCommandResultIdentity = BrowserHostLeaseIdentity &
   Pick<BrowserHostLease, 'connectionId'>
 

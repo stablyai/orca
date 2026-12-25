@@ -1,9 +1,11 @@
 // Google rules ride the host's automation tick beside Look around, on desktop and `orca serve` alike.
+import { access } from 'node:fs/promises'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { GoogleTriggerChecker } from './google-trigger-checker'
+import { googleTriggerStatePath } from './google-trigger-state-path'
 
 const TICK_MS = 60_000
 
@@ -98,7 +100,9 @@ export function bindGoogleTriggersToAutomations(
         reconciledIdleState = true
         // The eager checker pruned saved history on its first no-listener tick ("the next one
         // starts from now"); without this, a later re-enable would replay mail from the gap.
-        void import('./google-trigger-state')
+        // No saved state reads as empty, so there is nothing to prune or load the Google closure for.
+        void access(googleTriggerStatePath())
+          .then(() => import('./google-trigger-state'))
           .then(({ readGoogleTriggerState, writeGoogleTriggerState }) => {
             const state = readGoogleTriggerState()
             if (Object.keys(state.accounts).length > 0 || Object.keys(state.listeners).length > 0) {

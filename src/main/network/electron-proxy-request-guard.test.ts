@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { installElectronProxyRequestGuard } from './electron-proxy-request-guard'
 import { applyProxySettingsToSession, awaitProxySessionApplication } from './proxy-settings'
 
-type RequestGuard = (details: object, answer: (response: Electron.CallbackResponse) => void) => void
+type RequestGuard = (
+  details: { url: string },
+  answer: (response: Electron.CallbackResponse) => void
+) => void
 
 afterEach(() => {
   vi.useRealTimers()
@@ -38,7 +41,7 @@ it.each([
       applyProxySettingsToSession(session, { httpProxyUrl: 'http://proxy.test:8080' })
     )
     const responses: Electron.CallbackResponse[] = []
-    guard({}, (response) => responses.push(response))
+    guard({ url: 'https://example.test/' }, (response) => responses.push(response))
 
     await direct
     await started.promise
@@ -51,3 +54,42 @@ it.each([
     expect(responses).toEqual([expected])
   }
 )
+
+it('lets the app page through while policy is pending and after it fails', async () => {
+  vi.useFakeTimers()
+  let guard!: RequestGuard
+  const session = {
+    resolveProxy: () => new Promise<string>(() => {}),
+    setProxy: vi.fn(async () => {}),
+    webRequest: {
+      onBeforeRequest: (listener: RequestGuard) => {
+        guard = listener
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only uses the proxy and webRequest surfaces above.
+  installElectronProxyRequestGuard(session as unknown as Electron.Session)
+
+  const applying = applyProxySettingsToSession(
+    session,
+    {},
+    { env: { HTTPS_PROXY: 'http://proxy.test:8080' } }
+  )
+  const result = Promise.allSettled([applying])
+
+  const fileResponses: Electron.CallbackResponse[] = []
+  const httpsResponses: Electron.CallbackResponse[] = []
+  guard({ url: 'file:///app/index.html' }, (response) => fileResponses.push(response))
+  guard({ url: 'https://example.test/' }, (response) => httpsResponses.push(response))
+
+  expect(fileResponses).toEqual([{}])
+  expect(httpsResponses).toEqual([])
+
+  await vi.advanceTimersByTimeAsync(10_000)
+  const [outcome] = await result
+  expect(outcome.status).toBe('rejected')
+  expect(httpsResponses).toEqual([{ cancel: true }])
+
+  guard({ url: 'file:///app/index.html' }, (response) => fileResponses.push(response))
+  expect(fileResponses).toEqual([{}, {}])
+})

@@ -69,3 +69,15 @@ export function posixProcessArgsShellFunction(): string {
     'printf "%s\\n" "$orcad_argv"; };'
   )
 }
+
+/** Defines `orcad_reused PID`: 0 when its argv proves it does not run this slot; unreadable argv proves nothing. Needs `orcad_args`. */
+export function posixSlotPidReusedShellFunction(): string {
+  // The probe's own shell, or the shell wrapping it, carries the slot paths in its argv; after a
+  // restart either can hold the old PID. A shell elsewhere may be an older launcher's live parent.
+  // Match standalone server flag `--json` so BUN_BE_BUN child workers (detached daemon/CLI) never mimic server liveness.
+  return (
+    'orcad_reused() { { [ "$1" = "$$" ] || [ "$1" = "$PPID" ]; } && return 0; ' +
+    'args=$(orcad_args "$1") && [ -n "$args" ] && ' +
+    'case "$args" in *"$orcad_launcher"* | *"$orcad_server"* | *"$orcad_standalone --json"*) return 1;; *) return 0;; esac; };'
+  )
+}

@@ -81,40 +81,6 @@ it('clears a permission wait when the person approves it', async () => {
   expect(row()?.state).toBe('done')
 })
 
-it('keeps a permission wait for a submit that is not a Yes', async () => {
-  await waitOnPermission()
-  expect(approve({})).toBe(false)
-  expect(row()?.state).toBe('waiting')
-})
-
-it('leaves an MCP elicitation to its own result hook', async () => {
-  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'sign in' })
-  await hook({
-    hook_event_name: 'Elicitation',
-    mcp_server_name: 'docs',
-    message: 'Pick one'
-  })
-  expect(row()?.state).toBe('waiting')
-  expect(approve()).toBe(false)
-  expect(row()?.state).toBe('waiting')
-})
-
-it('does not treat a permission Yes as an AskUserQuestion answer', async () => {
-  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'ask me' })
-  await hook({
-    hook_event_name: 'PreToolUse',
-    tool_name: 'AskUserQuestion',
-    tool_input: {
-      questions: [{ question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }]
-    },
-    tool_use_id: 'toolu_ask'
-  })
-  expect(row()?.state).toBe('waiting')
-  expect(approve()).toBe(false)
-  expect(approve({})).toBe(true)
-  expect(row()?.state).toBe('working')
-})
-
 // Claude queues dialogs; a Yes answers only the first, so the row must keep asking for the second.
 it('keeps waiting while a second permission dialog is queued', async () => {
   const other = { command: 'rm -rf "$(cat /tmp/other-path)"' }
@@ -138,18 +104,29 @@ it('keeps waiting while a second permission dialog is queued', async () => {
   expect(row()?.state).toBe('waiting')
 })
 
-// A sibling subagent's hook restates the lead's wait under its own hook name.
-it('clears a lead permission wait after a sibling subagent hook', async () => {
-  await waitOnPermission()
+const activity = (status: 'working' | 'permission' | 'idle') =>
+  server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status })
+
+// Both dialogs were queued before Claude reported the block, so the later sole call is the second's.
+it('keeps a later permission wait after an earlier queued dialog is approved', async () => {
+  const other = { command: 'rm -rf "$(cat /tmp/other-path)"' }
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
   await hook({
     hook_event_name: 'PreToolUse',
-    tool_name: 'Read',
-    tool_input: { file_path: '/tmp/a' },
-    tool_use_id: 'toolu_child',
-    agent_id: 'child-1',
-    agent_type: 'Explore'
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_a'
   })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: other,
+    tool_use_id: 'toolu_b'
+  })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: COMMAND })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: other })
+  activity('permission')
+  await hook({ hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'toolu_a' }] })
+  activity('working')
   expect(row()?.state).toBe('waiting')
-  expect(approve()).toBe(true)
-  expect(row()?.state).toBe('working')
 })

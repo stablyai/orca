@@ -31,7 +31,7 @@ export type HostKeyDecisionInput = {
   policy: HostKeyPolicy
   /** Suppressed site config may hide strict policy: refuse new durable-host trust while retaining already-known matches. */
   siteConfigSuppressed: boolean
-  /** Existing unreadable known_hosts may hide a mismatch. Follow ssh by connecting, but never persist trust from incomplete evidence. */
+  /** An unreadable known_hosts or Orca store may hide a mismatch. Follow ssh by connecting, but never persist trust from incomplete evidence. */
   knownHostsUnreadable: boolean
   displayHost: string
   port: number

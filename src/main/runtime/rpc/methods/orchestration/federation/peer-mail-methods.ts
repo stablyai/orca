@@ -13,6 +13,11 @@ import {
   stripPeerMailSenderBotIdentity
 } from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
 import { getPublishedHostDescriptor } from '../../../../hosts/platform-probe/host-descriptor'
+import {
+  peerWorkerReports,
+  settleReadPeerWorkerReports
+} from '../../../../orchestration/db/peer-runs/peer-worker-reports'
+import { forgetReplacedClientPairing } from '../../../../orchestration/db/federation/replaced-client-pairings-store'
 import { waitForPeerMail } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import {
   PeerMailAckParams,
@@ -230,6 +235,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
             : null
         const db = ctx.runtime.getOrchestrationDb()
+        if (clientEnvironment && asks) {
+          forgetReplacedClientPairing(db, asks.installationId, peerFingerprint)
+        }
         const holdBack = new Set(params.holdBack)
         let items = pendingReplies(db, peerFingerprint, holdBack, clientEnvironment)
         const waitMs = Math.min(Math.max(params.waitMs ?? 0, 0), MAX_PULL_WAIT_MS)
@@ -245,6 +253,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           )
         }
         return {
+          ...(params.checkWorkerReports && !ctx.signal?.aborted
+            ? {
+                workerReports: await peerWorkerReports(
+                  ctx.runtime.getOrchestrationDb(),
+                  peerFingerprint
+                )
+              }
+            : {}),
           items: items.map((item) => ({
             conversationId: item.dispatch_id,
             sequence: item.sequence,
@@ -290,6 +306,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           direction: asks ? 'to_worker' : 'to_home',
           throughSequence: ack.throughSequence
         })
+      }
+      if (params.readReports?.length) {
+        try {
+          settleReadPeerWorkerReports(db, peerFingerprint, params.readReports)
+        } catch (error) {
+          // Delivery is committed. A later pull can retry the read receipt independently.
+          console.warn('[orchestration] Could not settle worker reports:', error)
+        }
       }
       return { acknowledged: params.acknowledgments.length }
     }

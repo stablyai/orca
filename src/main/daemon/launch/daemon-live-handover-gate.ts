@@ -1,5 +1,11 @@
+import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import type { DaemonClient } from '../transport/client/daemon-client'
+import { relative } from 'node:path'
+import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { readFile } from 'node:fs/promises'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { orcadCandidateUncommitted } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
 import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
@@ -121,7 +127,7 @@ export function describeHandoverDeclineReason(reason: string | undefined): strin
 
 function safeLowerErrorMessage(error: unknown): string {
   try {
-    return (error instanceof Error ? error.message : String(error)).toLowerCase()
+    return errorMessage(error).toLowerCase()
   } catch {
     return ''
   }
@@ -187,4 +193,52 @@ export function logKeepingRunningDaemon(reason: string): void {
   console.warn(
     `[daemon] Keeping the running terminal daemon: cannot take over in place (${reason})`
   )
+}
+
+export type CrossProtocolHandoverOptions = {
+  onImported?: (launchNonce: string) => void
+  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
+  current: {
+    protocolVersion: number
+    socketPath: string
+    tokenPath: string
+    onInheritedSessions?: () => void
+  }
+}
+
+export function canTransferBetweenProtocols(
+  legacy: CrossProtocolHandoverOptions['legacy'],
+  current: CrossProtocolHandoverOptions['current']
+): boolean {
+  return (
+    Number.isSafeInteger(current.protocolVersion) &&
+    current.protocolVersion > legacy.protocolVersion &&
+    !!relative(current.socketPath, legacy.socketPath) &&
+    !!relative(current.tokenPath, legacy.tokenPath) &&
+    legacy.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION
+  )
+}
+
+export function canHandOverWindowsSource(
+  client: Pick<DaemonClient, 'getDaemonIdentity'>,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
+}
+
+export function sameProtocolIncumbentDeclineReason(
+  client: Pick<DaemonClient, 'getDaemonIdentity'>,
+  expected?: DaemonEndpointIdentity | number
+): string | null {
+  const owner = client.getDaemonIdentity()
+  if (
+    expected &&
+    (!owner ||
+      (typeof expected === 'number'
+        ? owner.pid !== expected
+        : !sameEndpointIdentity(expected, owner)))
+  ) {
+    return 'endpoint is already owned by a replacement daemon'
+  }
+  return canHandOverWindowsSource(client) ? null : 'windows_host_job_unreleasable'
 }
