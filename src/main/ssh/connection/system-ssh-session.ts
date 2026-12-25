@@ -72,7 +72,16 @@ export class SystemSshSession {
   }
 
   hasOrcaControlMaster(): boolean {
-    return getOrcaControlSocketPath(this.host.target, this.controlMasterOptions()) !== null
+    return this.orcaControlSocketPath() !== null
+  }
+
+  /** The control socket of the login that commands reuse, through Orca's ControlMaster or the user's own. */
+  sharedLoginSocketPath(): string | null {
+    const options = this.controlMasterOptions()
+    const userSocketPath = hasPersistentUserConfiguredControlMaster(this.host.target, options)
+      ? options.resolvedConfig?.controlPath
+      : null
+    return this.orcaControlSocketPath() ?? userSocketPath ?? null
   }
 
   /** `attemptConfig` answers for a session that has not kept its own resolved config. */
@@ -81,10 +90,7 @@ export class SystemSshSession {
     if (!resolved?.forwardAgent && !resolved?.forwardAgentSocket) {
       return false
     }
-    return (
-      this.hasOrcaControlMaster() ||
-      hasPersistentUserConfiguredControlMaster(this.host.target, this.controlMasterOptions())
-    )
+    return this.sharedLoginSocketPath() !== null
   }
 
   buildArgsOptions(): SystemSshBuildArgsOptions {
@@ -212,6 +218,10 @@ export class SystemSshSession {
     }
     this.commandChannels.clear()
     this.reset()
+  }
+
+  private orcaControlSocketPath(): string | null {
+    return getOrcaControlSocketPath(this.host.target, this.controlMasterOptions())
   }
 
   private controlMasterOptions(): SystemSshBuildArgsOptions {
