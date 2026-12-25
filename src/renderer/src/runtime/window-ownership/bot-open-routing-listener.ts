@@ -1,4 +1,4 @@
-import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
+import { findBotGroupRoom } from '#shared/bots/bot-group'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
@@ -7,12 +7,12 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import {
   workspaceIdentityOf,
   type WindowWorkspaceRef
-} from '../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import {
@@ -22,22 +22,25 @@ import {
 } from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
-import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import {
+  openRoutedBotItem,
+  openRoutedBotItemNumber
+} from '@/components/bots/items/bot-workspace-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/bot-item-file-open'
-import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
+import { botOfHomeWorkspace, isBotHome } from '#shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
+import { fetchBotHomeFolders } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
@@ -99,7 +102,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   if (target.kind === 'chat') {
     return runFromOwnerRouting(() => openReviewedBotChat(bot, target.sessionId, signal))
   }
-  if (target.kind !== 'needsYou' && target.kind !== 'item') {
+  if (target.kind !== 'needsYou') {
     return false
   }
   const host = bot.hostId
@@ -107,20 +110,20 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
   if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
     await fetchBotHomeFolders(bot).catch(() => {})
   }
-  const reveal =
-    target.kind === 'item'
-      ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
+  const { revealBotHome } = await import('@/components/bots/needs-you/BotHoverNeedsYou')
   if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
     return false
   }
-  runFromOwnerRouting(reveal)
+  runFromOwnerRouting(revealBotHome)
   return true
 }
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
   const { target } = request
+  if (target.kind === 'item') {
+    return openRoutedBotItem(request, target.uid, () => resolveTargetBot(request), order)
+  }
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
   }
@@ -199,7 +202,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
-  if (target.kind === 'home' || target.kind === 'item') {
+  if (target.kind === 'home') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
@@ -234,21 +237,10 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       )
       return
     case 'home':
-    case 'item':
-      if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
-        runFromOwnerRouting(() => openBotItem(bot, target.uid))
-      }
+      runFromOwnerRouting(() => openBotHome(bot))
       return
-    case 'itemNumber': {
-      const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
-        always: bot,
-        fromOwnerRouting: true
-      })
-      if (outcome !== 'opened' && outcome !== 'cancelled') {
-        sayBotItemNotOpened(outcome, bot.hostId)
-      }
-      return
-    }
+    case 'itemNumber':
+      return openRoutedBotItemNumber(bot, target.number)
     case 'settings':
       runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
       return

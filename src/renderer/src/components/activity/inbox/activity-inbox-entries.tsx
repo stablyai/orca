@@ -7,10 +7,10 @@ import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { openBotItemFromActivity } from '@/components/bots/items/bot-workspace-item-open'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
@@ -27,9 +27,9 @@ import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
-import type { Bot } from '../../../../../shared/bot-types'
-import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
-import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
+import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
   activityThreadRowCopy,
   activityThreadStatusId,
@@ -336,11 +336,7 @@ function ItemEntryRow({
       return
     }
     cancelPendingBotChatItemLookup()
-    if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
-      openBotItem(bot, item.uid)
-      return
-    }
-    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
+    openBotItemFromActivity(bot, item)
   }
   return (
     <ActivityInboxBotItemPopover

@@ -10,22 +10,22 @@ import {
   useSharedBotPendingOpen
 } from '@/lib/shared-bot-pending-open'
 import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from '../../bot-presentation'
 import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotActivityAge, BotRowLineView } from '../../BotRowActivityLine'
@@ -236,10 +236,13 @@ export function BotRow({
 // Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
-function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
-  void openBotWorkspace(bot, current ? { current } : undefined)
+function startSidebarBotOpen(bot: Bot, onOpened: () => void, current: () => boolean): void {
+  if (!current()) {
+    return
+  }
+  void openBotWorkspace(bot, { current })
     .then((opened) => {
-      if (opened) {
+      if (opened && current()) {
         onOpened()
       }
     })
@@ -249,9 +252,14 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 }
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
-export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+export function openBotFromSidebar(
+  bot: Bot,
+  onOpened: () => void,
+  current?: () => boolean
+): boolean {
   endSharedBotPendingOpen()
-  rowOpenClick += 1
+  const click = ++rowOpenClick
+  const stillWanted = () => click === rowOpenClick && current?.() !== false
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   if (routeWorkspaceSelectionToOwner(home, bot.hostId)) {
     return false
@@ -259,9 +267,8 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   const active = useAppStore.getState().activeWorktreeId
   // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
   if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
-    const click = rowOpenClick
     endTeammateView(home, 'agent-row', () => {
-      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
+      startSidebarBotOpen(bot, onOpened, stillWanted)
     })
     return true
   }
@@ -271,8 +278,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     onOpened()
     return true
   }
-  const click = rowOpenClick
-  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
+  startSidebarBotOpen(bot, onOpened, stillWanted)
   return true
 }
 
