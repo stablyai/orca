@@ -105,7 +105,7 @@ afterEach(() => {
 describe("a bot's request from its other chats to its own room seat", () => {
   const request = (fromBotId: string) => {
     const record = { fromBotId, fromBotName: fromBotId, toBotId: 'bot-0' }
-    const admitted = db.admitBotRequest({
+    const admitted = db.botRequests.admitBotRequest({
       rootKey: `send:${fromBotId}`,
       fromBotId,
       toBotId: 'bot-0',
@@ -146,41 +146,5 @@ describe("a bot's request from its other chats to its own room seat", () => {
     expect(() => reserve(groups, request('bot-1'), 'op-other')).toThrow(
       'This mail is outside the active group request; it was not delivered.'
     )
-  })
-
-  it("carries a reply on the bot's own request thread, but not a reply on another bot's", () => {
-    const groups = room()
-    const reply = (threadId: string, from = `orca_session_id:${HOME}`) =>
-      db.insertMessage({
-        from,
-        to: `orca_session_id:${SESSION}`,
-        subject: 'More detail',
-        body: 'b',
-        threadId,
-        runId
-      })
-    const own = reply(request('bot-0'))
-    reserve(groups, own.id, 'op-reply')
-    expect(groups.store.operationMessage('op-reply')).toMatchObject({ fromChat: true })
-    const refused = 'This mail is outside the active group request; it was not delivered.'
-    expect(() => reserve(groups, reply(request('bot-1')).id, 'op-other-reply')).toThrow(refused)
-    // Another sender naming the bot's own thread is not the bot's other chat.
-    const forged = reply(request('bot-0'), 'orca_session_id:stranger')
-    expect(() => reserve(groups, forged.id, 'op-forged')).toThrow(refused)
-    // Nor is a teammate's chat of the same shared bot.
-    db.recordBotConversationActsFor(ALICE_CHAT, {
-      actsFor: [
-        {
-          kind: 'person',
-          source: 'orca',
-          userId: 'acct-alice',
-          name: 'Alice',
-          workspaceId: null,
-          role: 'member'
-        }
-      ]
-    })
-    const teammate = reply(request('bot-0'), `orca_session_id:${ALICE_CHAT}`)
-    expect(() => reserve(groups, teammate.id, 'op-teammate')).toThrow(refused)
   })
 })

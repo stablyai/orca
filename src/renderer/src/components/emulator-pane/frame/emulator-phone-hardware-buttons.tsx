@@ -15,6 +15,24 @@ export function PhoneHardwareButtons({ layout }: { layout: DeviceFrameLayout }) 
     width: sideButtonThickness
   }
 
+  if (layout.style === 'android') {
+    // Android phones usually carry power above volume, both on the right.
+    return (
+      <>
+        <div
+          aria-hidden="true"
+          className="absolute rounded-r-sm bg-black/80"
+          style={{ ...rightStyle, top: `${layout.shellHeight * 0.2}px`, height: actionHeight }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute rounded-r-sm bg-black/80"
+          style={{ ...rightStyle, top: `${layout.shellHeight * 0.28}px`, height: powerHeight }}
+        />
+      </>
+    )
+  }
+
   return (
     <>
       <div

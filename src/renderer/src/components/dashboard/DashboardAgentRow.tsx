@@ -35,7 +35,7 @@ import {
   agentVerdictDisplayMark
 } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
-import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'

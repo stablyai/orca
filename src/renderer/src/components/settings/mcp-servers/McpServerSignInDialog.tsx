@@ -165,7 +165,7 @@ function SignInFlow({
         }
         if (view.state === 'failed') {
           flowRef.current = null
-          const line = botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current)
+          const line = botToolSignInFailureWords(view, hostNameRef.current, tRef.current)
           settledOutcome = { ok: false, line }
           fail(line)
           return
@@ -201,7 +201,7 @@ function SignInFlow({
       }
       if (view.state === 'failed') {
         loopback?.cancel()
-        fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
+        fail(botToolSignInFailureWords(view, hostNameRef.current, tRef.current))
         return
       }
       if (view.state !== 'waiting') {

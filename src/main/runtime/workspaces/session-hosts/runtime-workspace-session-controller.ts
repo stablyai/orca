@@ -295,4 +295,17 @@ export class RuntimeWorkspaceSessionController {
     }
     return targets
   }
+
+  async flushOrThrow(): Promise<void> {
+    const store = this.deps.getStore()
+    if (store?.flushPendingOrThrowAsync) {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+      return
+    }
+    if (store?.flushOrThrow) {
+      store.flushOrThrow()
+      return
+    }
+    throw new Error('workspace_session_persistence_unavailable')
+  }
 }

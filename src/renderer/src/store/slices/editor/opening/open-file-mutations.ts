@@ -2,7 +2,7 @@ import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/fr
 import {
   isEditDroppedOnClose,
   unmarkDroppedEdits
-} from '@/components/editor/save/flush/edits-dropped-on-close'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
@@ -186,7 +186,11 @@ export function createOpenFileMutations(
             s,
             fileId,
             { isDirty: dirty },
-            needsPreviewClear ? { isPreview: undefined } : undefined
+            {
+              ...(needsPreviewClear ? { isPreview: undefined } : {}),
+              // Saved or discarded: text typed later never came with the move.
+              ...(!dirty && file.fromProjectMove ? { fromProjectMove: undefined } : {})
+            }
           ),
           // Why every view: views of one record share one draft.
           ...(dropDraft

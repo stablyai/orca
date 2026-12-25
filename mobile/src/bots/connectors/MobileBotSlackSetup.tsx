@@ -10,7 +10,7 @@ import {
   slackConfigTokenKind,
   slackTeamState
 } from '../../../../src/shared/connector-bot-slack-contract'
-import { slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
+import { inAnySlackWorkspace, slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -24,9 +24,9 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import {
@@ -150,7 +150,7 @@ export function MobileBotSlackSetup(props: {
   const header = (
     <SheetHeader
       title={
-        props.inSlack && props.teamId === undefined
+        props.teamId === undefined && inAnySlackWorkspace(props.slack.view, props.inSlack)
           ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
           : t('bots.slack.setup.connect', 'Connect Slack')
       }

@@ -236,6 +236,7 @@ export function renderLinearItemDrawerSheet(
             </div>
 
             <LinearIssueCommentFooter
+              key={displayed.id}
               issueId={displayed.id}
               workspaceId={displayed.workspaceId}
               onCommentAdded={handleCommentAdded}

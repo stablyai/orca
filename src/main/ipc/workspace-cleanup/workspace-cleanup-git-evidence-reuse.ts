@@ -257,7 +257,7 @@ function repoEvidenceReuse(args: {
         return null
       }
       const refs = await parts.readRefs(local)
-      if (keys) {
+      if (keys && !local.incompleteLinkRead) {
         next.set(worktree.id, {
           keys,
           landed: isWorkspaceCleanupHeadLanded(refs.merge),
