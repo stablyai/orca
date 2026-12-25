@@ -103,10 +103,12 @@ function hostReads<T>(
       created.poller = installWindowVisibilityTimeoutPoller({
         run: () => refresh(key, created),
         getDelayMs: () => {
-          if (pollWhile && created.read.status !== 'loading') {
-            if (created.read.status === 'failed' || !pollWhile(created.read.value)) {
-              return null
-            }
+          if (
+            pollWhile &&
+            created.read.status !== 'loading' &&
+            (created.read.status === 'failed' || !pollWhile(created.read.value))
+          ) {
+            return null
           }
           return created.unsupported ? UNSUPPORTED_REFRESH_MS : REFRESH_MS
         },

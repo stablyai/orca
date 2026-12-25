@@ -3,7 +3,7 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
-import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
+import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 
 export type RpcCallerScope =
   | { kind: 'owner' }

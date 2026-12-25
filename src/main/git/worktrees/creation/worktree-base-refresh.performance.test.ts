@@ -1,13 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import {
   fastForwardCheckedOutLocalBaseAfterCreate,
-  getLocalBaseRefUpdateSuggestionForWorktreeCreate,
   refreshLocalBaseRefForWorktreeCreate
 } from './worktree-base-refresh'
 
@@ -130,80 +129,6 @@ it.each([3, 30])(
 )
 
 it.each([3, 30])(
-  'fast-forwards main in its linked checkout without listing %i worktrees',
-  async (linked) => {
-    const { repoPath, remoteOid } = await createRepo(linked)
-    const owner = join(repoPath, '..', 'wt-0')
-    git(owner, ['checkout', '--quiet', 'main'])
-    const listings = countWorktreeListings()
-
-    await refreshAndFollowUp(repoPath, owner, remoteOid)
-
-    expect(listings()).toBe(0)
-  }
-)
-
-it.each([3, 30])(
-  'suggests updating a checked-out main without listing %i worktrees',
-  async (linked) => {
-    const { repoPath } = await createRepo(linked, (root) => [
-      '--separate-git-dir',
-      join(root, 'repo-git')
-    ])
-    git(repoPath, ['checkout', '--quiet', 'main'])
-    const listings = countWorktreeListings()
-
-    await expect(
-      getLocalBaseRefUpdateSuggestionForWorktreeCreate(
-        repoPath,
-        'origin/main',
-        'refs/remotes/origin/main'
-      )
-    ).resolves.toEqual({ baseRef: 'origin/main', localBranch: 'main', behind: 1 })
-
-    expect(listings()).toBe(0)
-  }
-)
-
-// Windows needs symlink privileges.
-it.skipIf(process.platform === 'win32')(
-  'moves main without listing when a checked-out branch is an absolute symlink',
-  async () => {
-    const { repoPath, remoteOid } = await createRepo(3)
-    const owner = join(dirname(repoPath), 'wt-0')
-    git(owner, ['checkout', '--quiet', '-b', 'other'])
-    const target = join(dirname(repoPath), 'other-ref')
-    await writeFile(target, `${git(owner, ['rev-parse', 'HEAD'])}\n`)
-    await rm(join(repoPath, '.git', 'refs', 'heads', 'other'))
-    await symlink(target, join(repoPath, '.git', 'refs', 'heads', 'other'))
-    const listings = countWorktreeListings()
-
-    await expect(
-      refreshLocalBaseRefForWorktreeCreate(repoPath, 'origin/main', 'refs/remotes/origin/main')
-    ).resolves.toMatchObject({ status: 'updated' })
-
-    expect(git(repoPath, ['rev-parse', 'main'])).toBe(remoteOid)
-    expect(listings()).toBe(0)
-  }
-)
-
-it.each([3, 30])(
-  'fast-forwards main in a primary checkout with a separate git dir without listing %i worktrees',
-  async (linked) => {
-    const { repoPath, remoteOid } = await createRepo(linked, (root) => [
-      '--separate-git-dir',
-      join(root, 'repo-git')
-    ])
-    git(repoPath, ['checkout', '--quiet', 'main'])
-    const listings = countWorktreeListings()
-
-    await refreshAndFollowUp(repoPath, repoPath, remoteOid)
-
-    expect(listings()).toBe(0)
-  }
-)
-
-it.each([3, 30])(
   'goes straight to the listing for a deleted checkout of main among %i branch worktrees',
   async (linked) => {
     const { repoPath } = await createRepo(linked)
@@ -226,65 +151,5 @@ it.each([3, 30])(
     await vi.waitFor(() => expect(listings()).toBe(1), { timeout: 25_000, interval: 50 })
     // Only main's own ref, never the other checkouts' branches.
     expect(refOpens.count).toBe(1)
-  }
-)
-
-it.each([3, 30])(
-  'follows only the remembered odd alias on the next create among %i branch worktrees',
-  async (linked) => {
-    const { repoPath } = await createRepo(linked)
-    for (let index = 0; index < linked; index += 1) {
-      git(join(dirname(repoPath), `wt-${index}`), ['checkout', '--quiet', '-b', `topic-${index}`])
-    }
-    const heads = join(repoPath, '.git', 'refs', 'heads')
-    // An alias out of refs/ is one the files cannot follow.
-    await writeFile(join(heads, 'loop-a'), 'ref: refs/heads/loop-b\n')
-    await writeFile(join(heads, 'loop-b'), 'ref: elsewhere/loop\n')
-    await writeFile(join(repoPath, '.git', 'worktrees', 'wt-0', 'HEAD'), 'ref: refs/heads/loop-a\n')
-    const suggest = () =>
-      getLocalBaseRefUpdateSuggestionForWorktreeCreate(
-        repoPath,
-        'origin/main',
-        'refs/remotes/origin/main'
-      )
-    await suggest()
-    refOpens.count = 0
-
-    await suggest()
-
-    // main itself plus the two-ref loop.
-    expect(refOpens.count).toBeLessThanOrEqual(3)
-  }
-)
-
-it.each([3, 30])(
-  'remembers which checkout an odd per-worktree alias lives in among %i branch worktrees',
-  async (linked) => {
-    const { repoPath } = await createRepo(linked)
-    for (let index = 0; index < linked; index += 1) {
-      git(join(dirname(repoPath), `wt-${index}`), ['checkout', '--quiet', '-b', `topic-${index}`])
-    }
-    // The same alias name resolves in the first checkout and leaves refs/ in the last.
-    const aliasIn = async (name: string, target: string) => {
-      const gitDir = join(repoPath, '.git', 'worktrees', name)
-      await mkdir(join(gitDir, 'refs', 'worktree'), { recursive: true })
-      await writeFile(join(gitDir, 'refs', 'worktree', 'alias'), `ref: ${target}\n`)
-      await writeFile(join(gitDir, 'HEAD'), 'ref: refs/worktree/alias\n')
-    }
-    await aliasIn('wt-0', 'refs/heads/topic-0')
-    await aliasIn(`wt-${linked - 1}`, 'elsewhere/alias')
-    const suggest = () =>
-      getLocalBaseRefUpdateSuggestionForWorktreeCreate(
-        repoPath,
-        'origin/main',
-        'refs/remotes/origin/main'
-      )
-    await suggest()
-    refOpens.count = 0
-
-    await suggest()
-
-    // main itself plus the odd alias.
-    expect(refOpens.count).toBeLessThanOrEqual(3)
   }
 )

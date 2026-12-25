@@ -1,5 +1,6 @@
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
-import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
+import { ownerRunReadableIn } from './recipient-owner-run-readable'
+import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-store'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type {
@@ -25,6 +26,7 @@ import {
   refusedRecipient as refused,
   type LegacyAttachmentRefusal
 } from './legacy-attachment-recipient-refusal'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { SendRecipientWarning } from './send-recipient-warning'
 
 const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
@@ -35,7 +37,7 @@ export function assertDispatchMailboxDeliverable(
   db: OrchestrationDb,
   dispatchId: string
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
     return
   }
@@ -71,16 +73,16 @@ export function currentDispatchAssigneeRun(
 ) {
   const key = dispatchAssigneeCoordinatorKey(
     dispatch,
-    () => Boolean(db.getFederatedDispatch(dispatch.id)),
+    () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)),
     (handle) => runtime.getLiveTerminalPaneKey(handle),
     (handle) => runtime.getTerminalProcessIncarnation(handle)
   )
   return !key
     ? undefined
     : key.orcaSessionId !== null
-      ? db.getCurrentRunForCoordinator(key)
+      ? db.runs.getCurrentRunForCoordinator(key)
       : key.paneKey
-        ? db.getCurrentRunForPane(key.paneKey)
+        ? db.runs.getCurrentRunForPane(key.paneKey)
         : undefined
 }
 
@@ -129,7 +131,7 @@ export function resolveRunBoundDispatchRecipient(
   dispatchId: string,
   explicitRunId?: string
 ): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || !ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
     return undefined
   }
@@ -171,7 +173,9 @@ export function resolveReplyRecipient(params: {
   db: OrchestrationDb
   originalFrom: string
   originalRunId: string | undefined
+  senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
+  noSenderToRefuse?: true
 }): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
   const { runtime, db, originalFrom, originalRunId } = params
   const unchanged = { to: originalFrom, runId: originalRunId }
@@ -181,7 +185,7 @@ export function resolveReplyRecipient(params: {
   if (originalFrom.startsWith('dispatch:')) {
     const dispatchId = originalFrom.slice('dispatch:'.length)
     // Federation owns its own recipient and liveness checks.
-    if (db.getFederatedDispatch(dispatchId)) {
+    if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
       return unchanged
     }
     assertDispatchMailboxDeliverable(runtime, db, dispatchId)
@@ -193,7 +197,9 @@ export function resolveReplyRecipient(params: {
     db,
     handle: originalFrom,
     senderRunId: originalRunId,
-    terminalRecipient: params.terminalRecipient
+    senderCoordinates: params.senderCoordinates,
+    terminalRecipient: params.terminalRecipient,
+    noSenderToRefuse: params.noSenderToRefuse
   })
   if (!recipient.ok) {
     throw new OrchestrationError(recipient.code, `${recipient.message} No reply was sent.`, {
@@ -202,7 +208,8 @@ export function resolveReplyRecipient(params: {
   }
   return {
     to: recipient.to,
-    runId: recipient.runId ?? originalRunId,
+    // Unset for a hand-back; the original's Run would route the reply back to its coordinator.
+    runId: recipient.runId,
     ...(recipient.warning ? { warning: recipient.warning } : {})
   }
 }
@@ -239,8 +246,8 @@ export function resolveBareOrchestrationRecipient(params: {
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
-  /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
-  keepLegacyAttachedRouting?: true
+  /** Mail coming home or a notice: refusing it tells nobody, so it still queues in the recipient's Run. */
+  noSenderToRefuse?: true
 }): BareRecipientResolution {
   const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()
@@ -254,20 +261,24 @@ export function resolveBareOrchestrationRecipient(params: {
     party.terminalHandle === null
       ? undefined
       : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
-  const dispatches = () => db.getActiveDispatchMailboxOwners(handle, paneKey)
+  const dispatches = () => db.dispatchLookup.getActiveDispatchMailboxOwners(handle, paneKey)
   const resolution = selectBareRecipientOwner({
     ...params,
     handle,
     boundRuns: () =>
       party.orcaSessionId !== null
-        ? db.runsBoundToCoordinator(party)
+        ? db.runs.runsBoundToCoordinator(party)
         : paneKey
-          ? db.runsBoundToPane(paneKey)
+          ? db.runs.runsBoundToPane(paneKey)
           : [],
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
-    ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
-    chatRecipient: session !== null && party.terminalHandle === null,
+    ownerRunIds: () =>
+      db.runs.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    readsOwnMail: session
+      ? party.terminalHandle === null
+      : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
+    ownerRunReadable: ownerRunReadableIn(db, sessionStore),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)
