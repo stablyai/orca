@@ -1,6 +1,6 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
-import { claudeServerConfigs } from '../../../bots/bot-tools-claude'
-import { botToolsOffInstruction } from '../../../bots/bot-launch-tools'
+import { claudeServerConfigs } from '../../../bots/tools/bot-tools-claude'
+import { botToolsOffInstruction } from '../../../bots/tools/bot-launch-tools'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {

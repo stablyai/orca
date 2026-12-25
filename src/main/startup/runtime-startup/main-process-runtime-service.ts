@@ -33,6 +33,7 @@ import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-envir
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
+import { readStayingHandOver } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-staying-hand-over'
 import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
@@ -172,9 +173,12 @@ export function initializeMainProcessRuntime(
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
     onHandBackToStore: (hostId, session) => {
-      store.handBackDowngradedRuntimeSession(hostId, session)
+      store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
-    readMovedDrafts: (migrationId) => readKeptWslMoveUnsavedEdits(store, userDataPath, migrationId),
+    readMovedDrafts: (id) => {
+      const staying = readStayingHandOver(userDataPath, id)
+      return staying ? staying.release : readKeptWslMoveUnsavedEdits(store, userDataPath, id)
+    },
     isMoveReloadPending: isWslMoveWindowWriteHeld,
     onFreezeChanged: (environmentId, frozen) => {
       for (const entry of fullAppWindows()) {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 
 import { tmpdir } from 'node:os'
 
@@ -11,7 +11,10 @@ import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
-import { exactNameLateCollision } from '../../../workspaces/creation/worktree-create-exact-name'
+import {
+  exactNameLateCollision,
+  isRefusedWorktreeAdd
+} from '../../../workspaces/creation/worktree-create-exact-name'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
 import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
@@ -377,6 +380,34 @@ describe('exact-name create with real Git', () => {
     expect(
       (await git(f.repoPath, 'worktree', 'list', '--porcelain')).match(/^worktree /gm)
     ).toHaveLength(1)
+  })
+})
+
+describe('refused worktree add with real Git', () => {
+  const failedAdd = (repoPath: string, worktreePath: string, branch: string) =>
+    addWorktree(repoPath, worktreePath, branch, 'main').then(
+      () => expect.unreachable('the add should fail'),
+      (error: unknown) => error
+    )
+
+  it('separates an add refused by an existing folder or branch from a failed own checkout', async () => {
+    const f = await fixture()
+    const foreign = join(f.root, 'foreign')
+    await mkdir(foreign)
+    await writeFile(join(foreign, 'notes.txt'), 'theirs')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, foreign, 'fresh'))).toBe(true)
+
+    await git(f.repoPath, 'branch', 'taken')
+    const free = join(f.root, 'free')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, free, 'taken'))).toBe(true)
+
+    const hooks = join(f.root, 'hooks')
+    await mkdir(hooks)
+    await writeFile(join(hooks, 'post-checkout'), '#!/bin/sh\nexit 255\n', { mode: 0o755 })
+    await git(f.repoPath, 'config', 'core.hooksPath', hooks)
+    const own = join(f.root, 'own')
+    expect(isRefusedWorktreeAdd(await failedAdd(f.repoPath, own, 'hooked'))).toBe(false)
+    await expect(runtimePathExists(own)).resolves.toBe(true)
   })
 })
 

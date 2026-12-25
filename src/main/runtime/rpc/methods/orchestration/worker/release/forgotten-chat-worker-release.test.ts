@@ -31,14 +31,14 @@ function settledChatWorkerWithoutRecord() {
   const { db, runtime, activeRunId } = fixture
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const sessionId = createOrcaSessionId(randomUUID)
-  const task = db.createTask({ spec: 'chat worker', runId: activeRunId })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ spec: 'chat worker', runId: activeRunId })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: createOrcaSessionId(randomUUID) },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
     startOptions: {}
   })
-  db.prepareStartingWorkerAuthority({
+  db.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: mintStructuredWorkerHandle(),
     paneKey: mintStructuredWorkerPaneKey(sessionId),
@@ -50,14 +50,14 @@ function settledChatWorkerWithoutRecord() {
     terminalOwnership: 'created'
   })
   expect(
-    db.settleWorkerReport({
+    db.workerReports.settleWorkerReport({
       taskId: task.id,
       dispatchId: dispatch.id,
       outcome: 'succeeded',
       result: 'done'
     }).action
   ).toBe('settled')
-  const resource = db.getWorkerTerminalResourceByOwner(dispatch.id)!
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)!
   expect(resource.release_state).toBe('not_requested')
   // Loads a writable store that no longer holds the chat.
   const loadRecords = ({ olderOrcaChatsUnabsorbed = false } = {}) =>
@@ -100,12 +100,12 @@ describe('releasing a settled chat worker whose chat record is gone', () => {
       processAction: 'none',
       archive: { source: 'transcript', status: 'unavailable' }
     })
-    expect(db.getWorkerTerminalResource(resourceId)).toMatchObject({
+    expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toMatchObject({
       release_state: 'released',
       archive_status: 'unavailable'
     })
     // A record an older build wrote may be absorbed on a later launch; the read then finds it again.
-    const archive = db.getWorkerTerminalArchive(dispatchId)!
+    const archive = db.terminalArchives.getWorkerTerminalArchive(dispatchId)!
     expect(archive.kind).toBe('structured_journal')
     const content = JSON.parse(archive.content)
     expect(content).toMatchObject({
@@ -126,8 +126,10 @@ describe('releasing a settled chat worker whose chat record is gone', () => {
       call('orchestration.workerRelease', { dispatch: dispatchId })
     ).resolves.toMatchObject({ state: 'release_unknown', processAction: 'none' })
     // Nothing is pinned unavailable, so the release after that absorb captures the output.
-    expect(db.getWorkerTerminalResource(resourceId)?.archive_status).not.toBe('unavailable')
-    expect(db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+    expect(db.workerTerminals.getWorkerTerminalResource(resourceId)?.archive_status).not.toBe(
+      'unavailable'
+    )
+    expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
   })
 
   it('stays unresolved while the chat records are not loaded, then settles once they are', async () => {

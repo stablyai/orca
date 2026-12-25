@@ -50,19 +50,19 @@ function createLocalActiveWorker(
   handle: string,
   paneKey = WORKER_PANE
 ) {
-  const run = orchestrationDb.createRun({
+  const run = orchestrationDb.runs.createRun({
     objective: 'test run',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: 'tab-coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   })
-  const task = orchestrationDb.createTask({ spec: 'worker task', runId: run.id })
-  const { dispatch } = orchestrationDb.createStartingWorkerDispatch({
+  const task = orchestrationDb.tasks.createTask({ spec: 'worker task', runId: run.id })
+  const { dispatch } = orchestrationDb.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 5,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'antigravity' }
   })
-  orchestrationDb.prepareStartingWorkerAuthority({
+  orchestrationDb.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle,
     paneKey,
@@ -72,7 +72,7 @@ function createLocalActiveWorker(
     effects: [],
     terminalOwnership: 'created'
   })
-  orchestrationDb.markWorkerDispatchReady(dispatch.id)
+  orchestrationDb.workerDispatches.markWorkerDispatchReady(dispatch.id)
   return dispatch.id
 }
 
@@ -83,7 +83,7 @@ function createRemoteActiveWorker(
   processIncarnation = WORKER_INCARNATION
 ) {
   const dispatchId = 'dispatch-remote-1'
-  orchestrationDb.createRemoteDispatchAttachment({
+  orchestrationDb.remoteAttachments.createRemoteDispatchAttachment({
     dispatchId,
     taskId: 'task-remote-1',
     homePeerFingerprint: 'peer-home',
@@ -96,7 +96,7 @@ function createRemoteActiveWorker(
       payloadHash: 'hash-1'
     }
   })
-  orchestrationDb.prepareRemoteAttachmentAuthority({
+  orchestrationDb.remoteAuthority.prepareRemoteAttachmentAuthority({
     dispatchId,
     paneKey,
     processIncarnation,
@@ -105,7 +105,7 @@ function createRemoteActiveWorker(
     setupState: 'not_applicable',
     effects: []
   })
-  orchestrationDb.markRemoteAttachmentReady(dispatchId)
+  orchestrationDb.remoteAuthority.markRemoteAttachmentReady(dispatchId)
   return dispatchId
 }
 
@@ -163,7 +163,7 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
       runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID)
     )
 
-    orchestrationDb.completeDispatch(dispatchId)
+    orchestrationDb.dispatchCompletion.completeDispatch(dispatchId)
     await expect(
       runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
         WORKER_PANE

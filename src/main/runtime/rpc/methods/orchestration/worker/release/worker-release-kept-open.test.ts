@@ -36,7 +36,8 @@ describe('worker-release of a worker the user kept open', () => {
   const keepOpen = (paneKey: string, keep = true) =>
     fixture.call('orchestration.workerKeepOpen', { paneKey, keep })
   const release = (dispatch: string) => fixture.call('orchestration.workerRelease', { dispatch })
-  const row = (dispatchId: string) => db.getWorkerTerminalResourceByOwner(dispatchId)
+  const row = (dispatchId: string) =>
+    db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
 
   /** The user keeps the worker open; then its terminal goes and its process is provably exited. */
   async function keepThenExit(dispatchId: string): Promise<void> {

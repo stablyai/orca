@@ -3,13 +3,11 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { codexItemBody } from '../../structured/items/codex-structured-item-translation'
-import {
-  codexCommandOutput,
-  codexDynamicToolOutput,
-  mcpToolOutput
-} from '../../structured/items/codex-item-result-readers'
+import { readCodexCappedOutputMeta } from '../../structured/items/codex-item-result-readers'
+import { CODEX_OUTPUT_PREFIX, historyToolOutputText } from './codex-history-source-facts'
 import {
   isCapCut,
+  matchesSavedPrefix,
   isWholeOfCutOutput
 } from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
@@ -56,15 +54,12 @@ export function constrainToolResult(
   ranByHelper: boolean,
   turnId: string | undefined
 ): boolean {
-  const outputText = ranByHelper ? codexCommandOutput(item) : null
   const owner = ranByHelper && body.codexHelperTurnId
   if (owner && turnId && owner !== turnId) {
-    if (body.output && outputText && isWholeOfCutOutput(outputText, body.output)) {
-      item.aggregatedOutput = body.output.head
-    }
     return true
   }
-  const standing = savedToolStanding(item, body, ranByHelper, outputText)
+  const output = historyToolOutputText(item)
+  const standing = savedToolStanding(item, body, ranByHelper, ranByHelper ? output : null)
   if (contradictsSavedState(item, body, standing) || !constrainExitCode(item, body, standing)) {
     return false
   }
@@ -75,7 +70,7 @@ export function constrainToolResult(
   ) {
     item.durationMs = body.durationMs
   }
-  return constrainToolOutput(item, body, standing)
+  return constrainToolOutput(item, body, standing, output)
 }
 
 function contradictsSavedState(
@@ -125,25 +120,47 @@ function constrainExitCode(
 function constrainToolOutput(
   item: CodexThreadItem,
   body: AgentJournalToolCallItem,
-  { ranByHelper, preview }: SavedToolStanding
+  { ranByHelper, preview, addsExitCode }: SavedToolStanding,
+  output: string | null
 ): boolean {
   const saved = body.output
-  const output = reportedToolOutput(item)
-  if (saved?.truncated) {
-    if (output !== null && isWholeOfCutOutput(output, saved)) {
-      // Hold the saved cut copy, not the whole provider output, so catch-up memory stays bounded.
-      holdSavedOutput(item, saved.head)
+  if (!saved) {
+    return true
+  }
+  const extension =
+    (body.codexHelperSnapshot || isCapCut(saved)) &&
+    CODEX_OUTPUT_PREFIX in item &&
+    item[CODEX_OUTPUT_PREFIX] === saved.digest
+  if (saved.truncated) {
+    if (
+      !extension &&
+      (!ranByHelper || (addsExitCode && !preview)) &&
+      isCapCut(saved) &&
+      body.state !== 'running' &&
+      output !== null
+    ) {
+      const capped = readCodexCappedOutputMeta(item, output)
+      if (
+        body.codexHelperSnapshot &&
+        (capped?.byteLength ?? Buffer.byteLength(output)) < saved.byteLength &&
+        matchesSavedPrefix(saved, output)
+      ) {
+        return true
+      }
+      return capped?.digest === saved.digest && capped.byteLength === saved.byteLength
     }
     if (item.type === 'collabAgentToolCall') {
       holdCutHelperMessage(item, saved)
     }
     return true
   }
-  if (!saved) {
-    return true
-  }
   if (output !== null && output !== saved.head) {
-    return body.state === 'running' || preview
+    return (
+      !!extension ||
+      body.state === 'running' ||
+      preview ||
+      (!!body.codexHelperSnapshot && output.startsWith(saved.head))
+    )
   }
   const mayStillReport = output === null && ranByHelper && (preview || body.state === 'running')
   const failedMcpCall = item.type === 'mcpToolCall' && item.error != null
@@ -151,19 +168,6 @@ function constrainToolOutput(
     holdSavedOutput(item, saved.head)
   }
   return true
-}
-
-function reportedToolOutput(item: CodexThreadItem): string | null {
-  switch (item.type) {
-    case 'commandExecution':
-      return codexCommandOutput(item)
-    case 'mcpToolCall':
-      return mcpToolOutput(item)
-    case 'dynamicToolCall':
-      return codexDynamicToolOutput(item)
-    default:
-      return null
-  }
 }
 
 function holdSavedOutput(item: CodexThreadItem, text: string): void {

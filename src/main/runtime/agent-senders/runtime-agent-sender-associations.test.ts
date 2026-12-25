@@ -88,19 +88,19 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     // 3. Open OrchestrationDb and insert worker dispatch + terminal resource + federated dispatch.
     const db = openDb()
     h.setDb(db)
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'sender-test',
       coordinatorHandle: null,
       coordinatorPaneKey: null
     })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'worker-a',
       taskRunId: run.id,
       creator: { kind: 'system' },
       maxDepth: 2,
       startOptions: { agent: 'claude' }
     })
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: HANDLE_A,
       paneKey: PANE_KEY_A,
@@ -267,19 +267,19 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     expect(await h.readCached([WORKTREE_A])).toEqual(initial)
 
     // Second connection commits a worker dispatch + terminal resource; cache must notice.
-    const run = db2.createRun({
+    const run = db2.runs.createRun({
       objective: 'external-writer',
       coordinatorHandle: null,
       coordinatorPaneKey: null
     })
-    const { dispatch } = db2.createStartingWorkerDispatch({
+    const { dispatch } = db2.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'worker-ext',
       taskRunId: run.id,
       creator: { kind: 'system' },
       maxDepth: 2,
       startOptions: { agent: 'claude' }
     })
-    db2.prepareStartingWorkerAuthority({
+    db2.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: HANDLE_A,
       paneKey: PANE_KEY_A,

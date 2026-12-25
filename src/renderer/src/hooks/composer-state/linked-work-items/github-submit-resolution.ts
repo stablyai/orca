@@ -1,36 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type GitHubSubmitResolutionInput = Pick<
-  ComposerModel,
-  | 'branchAutoNameRef'
-  | 'branchNameOverride'
-  | 'folderSourceRepos'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'selectedRepo'
-  | 'selectedRepoGitHubSourceContext'
-  | 'selectedRepoIsGit'
-  | 'setBaseBranch'
-  | 'setBaseBranchNamesWorkspace'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setStartFromResetHint'
-  | 'settings'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useRef } from 'react'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
@@ -63,18 +31,27 @@ import {
   toGitHubPrStartPointResolution
 } from './gitlab-mr-submit-resolution'
 
-export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
+export function useGitHubSubmitResolution(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { folderSourceRepos, isProjectGroupTarget, selectedRepo, selectedRepoIsGit } =
+    groups.runtimeTargetSelection
   const {
-    branchAutoNameRef,
-    branchNameOverride,
-    folderSourceRepos,
-    isProjectGroupTarget,
-    lastAutoNameRef,
     linkedWorkItem,
     name,
-    selectedRepo,
     selectedRepoGitHubSourceContext,
-    selectedRepoIsGit,
+    setLinkedTaskSourceContext,
+    setLinkedWorkItem,
+    setName
+  } = groups.sourceContextState
+  const {
+    branchNameOverride,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -85,13 +62,10 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
   const branchNameOverrideRef = useRef(branchNameOverride)
   branchNameOverrideRef.current = branchNameOverride
 

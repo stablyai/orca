@@ -147,12 +147,12 @@ async function setUp(
     options.foregroundObservation,
     options.hookRows
   )
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Interrupt a terminal worker',
     coordinatorHandle: COORDINATOR,
     coordinatorPaneKey: COORDINATOR_PANE
   })
-  const task = db.createTask({ spec: 'long tool call', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'long tool call', runId: run.id })
   const dispatch = createRootDispatch(
     db,
     task.id,
@@ -218,7 +218,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
 
   it('presses Stop once for a burst of 12 interrupts in one turn, then types one pointer for all', async () => {
     const { db, title, send, typed } = await setUp('codex')
-    const reservationReads = vi.spyOn(db, 'hasPendingMailboxPointerForPty')
+    const reservationReads = vi.spyOn(db.mailboxPointers, 'hasPendingMailboxPointerForPty')
     try {
       for (let i = 0; i < 12; i += 1) {
         await send(true, `Pivot ${i}`)
