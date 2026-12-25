@@ -109,6 +109,7 @@ export function claudeListingRows<
     return (
       runs !== id &&
       !PLAN_MODE_ALIAS.test(id) &&
+      !hasWindowSuffix(id) &&
       labelledModels.has(runs) &&
       customLabel(id, label) &&
       customLabel(runs, label)
@@ -122,8 +123,7 @@ export function claudeListingRows<
     const id = claudeListedRowId(entry.id, entry.resolvedModel)
     if (
       id !== 'default' &&
-      !labelledAliases.includes(entry) &&
-      !(PLAN_MODE_ALIAS.test(entry.id) && aliasedModels.has(id)) &&
+      (entry.id === id || !aliasedModels.has(id)) &&
       !rows.some((row) => row.id === id)
     ) {
       const label = id === entry.id ? entry.label : claudeListedModelLabel(id)
