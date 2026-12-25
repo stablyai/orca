@@ -23,6 +23,7 @@ import {
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
 import type { WslUsageMoveState } from './wsl-usage-move-state'
+import type { UnprovenLegacyAuthDistros } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import type { LegacyWslAuthDrainOutcome } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
@@ -78,6 +79,8 @@ export type WslUsageSnapshotInput = {
   moveState?: WslUsageMoveState
   /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
   codexAuthDrain?: Record<LegacyWslAuthDrainOutcome, number> | null
+  /** User distros not proven free of a retired Codex sign-in; null when the registry is unread. */
+  unprovenCodexAuth?: UnprovenLegacyAuthDistros | null
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -214,6 +217,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
           codex_auth_drain_deferred: bucketWslUsageCount(input.codexAuthDrain.deferred),
           codex_auth_drain_failed: bucketWslUsageCount(input.codexAuthDrain.failed)
         }
+      : {}),
+    ...(input.unprovenCodexAuth
+      ? { codex_auth_drain_unproven: bucketWslUsageCount(input.unprovenCodexAuth.unproven) }
+      : {}),
+    ...(typeof input.unprovenCodexAuth?.left === 'number'
+      ? { codex_auth_drain_unproven_left: bucketWslUsageCount(input.unprovenCodexAuth.left) }
       : {})
   }
 }
