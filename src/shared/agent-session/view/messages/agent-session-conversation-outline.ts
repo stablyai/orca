@@ -101,7 +101,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   if (cached !== undefined) {
     return cached
   }
-  const paragraphs: string[] = []
+  const paragraphs: { text: string; plain: string; wraps: boolean }[] = []
   let inParagraph = false
   let length = 0
   const fences = createMarkdownFenceTracker()
@@ -118,20 +118,29 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
     }
     const unmarked = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
     const text = unmarked.slice(0, REPLY_LINE_SCAN_MAX_CHARS)
-    const plain = plainLine(text)
-    if (!/[\p{L}\p{N}]/u.test(plain)) {
+    if (!/[\p{L}\p{N}]/u.test(text)) {
       continue
     }
-    // Bold can wrap onto the next line, so a paragraph's marks are paired over all its lines.
-    paragraphs.push(continues && unmarked === line ? `${paragraphs.pop()}\n${text}` : text)
+    const plain = plainLine(text)
+    const paragraph = continues && unmarked === line ? paragraphs.at(-1) : undefined
+    if (paragraph) {
+      paragraph.text += `\n${text}`
+      paragraph.wraps = true
+    } else {
+      paragraphs.push({ text, plain, wraps: false })
+    }
     inParagraph = true
     length += plain.length + 1
-    if (length > AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS) {
+    // Past the cap, so bold that wraps across it still finds its closing marks.
+    if (length > 2 * AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS) {
       break
     }
   }
   const prose = truncateOutlinePreview(
-    paragraphs.map(plainLine).join(' '),
+    paragraphs
+      .map(({ text, plain, wraps }) => (wraps ? plainLine(text) : plain))
+      .filter(Boolean)
+      .join(' '),
     AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS
   )
   replies.set(blocks, prose)
