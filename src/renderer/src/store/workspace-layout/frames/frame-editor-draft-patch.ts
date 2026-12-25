@@ -185,9 +185,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         continue
       }
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)
-      const takesArrivingText =
-        nextBaseline !== null && !file.isDirty && editorDrafts[file.id] === undefined
-      if (arrivingFileIds && !(takesArrivingText && arrivingFileIds.has(file.id))) {
+      if (arrivingFileIds && (nextBaseline === null || !arrivingFileIds.has(file.id))) {
         continue
       }
       const prevBaseline = arrivingFileIds ? undefined : baselines?.[file.id]
