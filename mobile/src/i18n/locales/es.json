@@ -1436,6 +1436,15 @@
         "sampleCall": "Llamada de muestra",
         "send": "Enviar"
       },
+      "tool": {
+        "needsSignIn": "{{tool}} necesita iniciar sesión",
+        "signInAgain": "Iniciar sesión en {{tool}} nuevamente",
+        "finishInBrowser": "Termina de iniciar sesión en {{tool}}",
+        "finishing": "Finalizando el inicio de sesión en {{tool}}…",
+        "cantReach": "No se puede conectar con {{tool}}",
+        "unsupported": "{{tool}} aún no es compatible",
+        "updateNeeded": "{{tool}} necesita una versión más reciente de Orca"
+      },
       "finishOnComputer": "Termínalo en Orca en tu equipo",
       "importPlan": {
         "bringAgain": "Volver a traer {{name}} desde {{app}}",

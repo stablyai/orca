@@ -1462,6 +1462,15 @@
         "sampleCall": "Appel d’exemple",
         "send": "Envoyer"
       },
+      "tool": {
+        "needsSignIn": "Connexion à {{tool}} requise",
+        "signInAgain": "Se reconnecter à {{tool}}",
+        "finishInBrowser": "Terminez la connexion à {{tool}}",
+        "finishing": "Finalisation de la connexion à {{tool}}…",
+        "cantReach": "Impossible de joindre {{tool}}",
+        "unsupported": "{{tool}} n’est pas encore pris en charge",
+        "updateNeeded": "{{tool}} nécessite une version plus récente d’Orca"
+      },
       "finishOnComputer": "Terminez dans Orca sur votre ordinateur",
       "importPlan": {
         "bringAgain": "Importer à nouveau {{name}} depuis {{app}}",
