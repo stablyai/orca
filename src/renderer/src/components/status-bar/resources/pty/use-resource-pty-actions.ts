@@ -27,7 +27,7 @@ export function ptyTerminationReason(
     case 'agent_running':
       return t('resourceManager.pty.agentRunning', 'Agent running')
     case 'running_work':
-      return t('resourceManager.pty.workStarted', 'Work started. Use End all again to review.')
+      return t('resourceManager.pty.workStarted', 'Work started, so it was left open.')
     case 'claimed':
       return t(
         'resourceManager.pty.claimed',

@@ -29895,7 +29895,7 @@
       "attached": "A client is now attached to this terminal. Refresh before trying again.",
       "unverifiableEnd": "Unverifiable: the host could not confirm the result. The terminal may still be running.",
       "agentRunning": "Agent running",
-      "workStarted": "Work started. Use End all again to review.",
+      "workStarted": "Work started, so it was left open.",
       "project": "Project",
       "process": "Last seen process",
       "notInTab": "Not in a tab",
