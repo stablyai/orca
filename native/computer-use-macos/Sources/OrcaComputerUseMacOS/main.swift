@@ -4467,6 +4467,7 @@ private final class PermissionWindowController: NSWindowController, NSWindowDele
         )
         window.contentView = PermissionView(
             frame: window.contentView?.bounds ?? .zero,
+            targetPermission: initialPermission,
             copy: copy,
             showDragAssistant: { [weak self] permission in
                 self?.showDragAssistant(for: permission)
@@ -4514,6 +4515,9 @@ private final class PermissionWindowController: NSWindowController, NSWindowDele
         refreshState.mainWindowDidClose()
         if !terminateWhenDragAssistantCloses {
             closeDragAssistant()
+        } else if dragAssistant == nil {
+            syncPermissionRefreshPolling()
+            NSApp.terminate(nil)
         } else {
             syncPermissionRefreshPolling()
         }
@@ -4526,6 +4530,7 @@ private final class PermissionWindowController: NSWindowController, NSWindowDele
     }
 
     private func showDragAssistant(for permission: PermissionKind) {
+        guard initialPermission == nil || initialPermission == permission else { return }
         dragAssistant?.close()
         dragAssistantPermission = permission
         let assistant = PermissionDragAssistantController(
@@ -4581,6 +4586,7 @@ private final class PermissionWindowController: NSWindowController, NSWindowDele
     }
 
     func openPermission(_ permission: PermissionKind) {
+        guard initialPermission == nil || initialPermission == permission else { return }
         permission.requestAndOpenSettings()
         showDragAssistant(for: permission)
     }
@@ -4705,6 +4711,7 @@ private enum PermissionKind: CaseIterable {
 
 private final class PermissionView: NSView {
     private let appURL = Bundle.main.bundleURL
+    private let targetPermission: PermissionKind?
     private let copy: PermissionWindowCopy
     private let showDragAssistant: (PermissionKind) -> Void
     private let close: () -> Void
@@ -4714,10 +4721,12 @@ private final class PermissionView: NSView {
 
     init(
         frame frameRect: NSRect,
+        targetPermission: PermissionKind? = nil,
         copy: PermissionWindowCopy,
         showDragAssistant: @escaping (PermissionKind) -> Void,
         close: @escaping () -> Void
     ) {
+        self.targetPermission = targetPermission
         self.copy = copy
         self.showDragAssistant = showDragAssistant
         self.close = close
@@ -4745,8 +4754,9 @@ private final class PermissionView: NSView {
         addSubview(stack)
         contentStack = stack
 
+        let displayedPermissions = targetPermission.map { [$0] } ?? PermissionKind.allCases
         let missingPermissions = permissionStatus.map { snapshot in
-            PermissionKind.allCases.filter { !$0.isGranted(in: snapshot) }
+            displayedPermissions.filter { !$0.isGranted(in: snapshot) }
         } ?? []
         let checking = permissionStatus == nil
         let ready = !checking && missingPermissions.isEmpty
