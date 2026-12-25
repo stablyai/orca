@@ -150,6 +150,7 @@ function useTaskPageGroups(): TaskPageGroups {
     jiraSearch
   })
   const gitlabList = useTaskPageGitLabLoading({ ...source, gitlabFetch, githubLoad })
+  const giteaList = useTaskPageGiteaList({ ...source, githubLoad })
   const { linearTeamPicker, activeLinearList } = useTaskPageLinearListSelection({
     ...source,
     linearTeamChoice,
@@ -314,6 +315,7 @@ function useTaskPageGroups(): TaskPageGroups {
   })
   const { listChrome, composerActions } = useTaskPageComposerActions({
     ...source,
+    giteaList,
     codeHostDetail,
     jiraDetail,
     linearDetail,
@@ -359,6 +361,7 @@ function useTaskPageGroups(): TaskPageGroups {
     linearTeams,
     jiraProjectList,
     gitlabList,
+    giteaList,
     linearTeamPicker,
     activeLinearList,
     linearFilters,

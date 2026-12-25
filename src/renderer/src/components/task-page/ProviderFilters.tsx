@@ -17,6 +17,8 @@ export function TaskPageProviderFilters({
     <TaskPageJiraFilters groups={groups} />
   ) : taskSource === 'gitlab' ? (
     <TaskPageGitLabFilters groups={groups} />
+  ) : taskSource === 'gitea' ? (
+    <TaskPageGiteaFilters groups={groups} />
   ) : (
     <TaskPageListBands groups={groups} />
   )

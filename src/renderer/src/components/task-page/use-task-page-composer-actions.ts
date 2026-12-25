@@ -29,6 +29,7 @@ export function useTaskPageComposerActions(
     | 'sourceState'
     | 'sourceHosts'
     | 'gitlabPage'
+    | 'giteaList'
     | 'codeHostDetail'
     | 'jiraDetail'
     | 'linearDetail'
@@ -283,7 +284,7 @@ export function useTaskPageComposerActions(
     taskSource,
     hasGitHubDetail: Boolean(dialogWorkItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
-    hasGiteaDetail: Boolean(model.giteaSelection),
+    hasGiteaDetail: Boolean(giteaSelection),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),
     hasLinearProjectContext: Boolean(selectedLinearProject),
     hasLinearViewContext: Boolean(selectedLinearCustomView)

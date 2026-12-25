@@ -67,7 +67,7 @@ type LinkedIssueRequest = {
 }
 
 type LinkedIssueRead = {
-  issue: IssueInfo | GitLabIssueInfo | null | undefined
+  issue: Pick<IssueInfo | GitLabIssueInfo, 'title' | 'description'> | null | undefined
   project?: string
 }
 
@@ -104,6 +104,19 @@ async function readGitHubIssue(
   return undefined
 }
 
+async function readGiteaIssue(
+  { repoPath, connectionId, localGitOptions }: LinkedIssueRequest,
+  number: number
+): Promise<LinkedIssueRead['issue']> {
+  const { getGiteaIssue } = await import('../gitea/issues/gitea-issues')
+  const wslDistro = localGitOptions?.wslDistro
+  const issue = await getGiteaIssue(
+    { repoPath, connectionId, localGitOptions: wslDistro ? { wslDistro } : undefined },
+    number
+  ).catch(() => null)
+  return issue && { title: issue.title, description: issue.body ?? '' }
+}
+
 export async function loadPullRequestLinkedIssue(
   args: LinkedIssueRequest
 ): Promise<PullRequestLinkedIssue | null> {
@@ -128,15 +141,17 @@ export async function loadPullRequestLinkedIssue(
   const read: LinkedIssueRead | undefined =
     provider === 'github'
       ? { issue: await readGitHubIssue(args, number) }
-      : await (
-          await import('../gitlab/issues/linked-gitlab-issue')
-        ).getLinkedGitLabIssue(
-          args.repoPath,
-          number,
-          [args.meta.linkedWorkItem, ...(args.meta.linkedItems ?? [])],
-          args.connectionId,
-          args.localGitOptions
-        )
+      : provider === 'gitea'
+        ? { issue: await readGiteaIssue(args, number) }
+        : await (
+            await import('../gitlab/issues/linked-gitlab-issue')
+          ).getLinkedGitLabIssue(
+            args.repoPath,
+            number,
+            [args.meta.linkedWorkItem, ...(args.meta.linkedItems ?? [])],
+            args.connectionId,
+            args.localGitOptions
+          )
 
   // Others can read the PR, so text of an outside issue, which may be private, stays out of the prompt.
   if (read?.issue === undefined) {

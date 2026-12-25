@@ -1,7 +1,6 @@
 import type { TaskPageGroups } from '../task-page-groups'
 import { useRef } from 'react'
 import { Search, X } from 'lucide-react'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'

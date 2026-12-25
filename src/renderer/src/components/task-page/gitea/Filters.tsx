@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -14,23 +14,19 @@ import { GiteaNewIssueDialog } from './NewIssueDialog'
 import { getGiteaTaskFilters, getGiteaTaskViews } from './gitea-task-options'
 import { giteaTaskRepoScope } from './use-task-page-gitea-list'
 
-export function TaskPageGiteaFilters({
-  model
-}: {
-  model: TaskPageComposerActionsModel
-}): React.JSX.Element {
+export function TaskPageGiteaFilters({ groups }: { groups: TaskPageGroups }): React.JSX.Element {
   const t = useTranslate()
   const createGiteaIssue = appStoreActions.createGiteaIssue
   const [newIssueOpen, setNewIssueOpen] = useState(false)
+  const { primaryRepo } = groups.repoScope
   const {
-    primaryRepo,
     giteaView,
     setGiteaView,
     giteaFilter,
     setGiteaFilter,
     giteaLoading,
     setGiteaRefreshNonce
-  } = model
+  } = groups.giteaList
   const actions = (
     <>
       <RailPageRefreshButton
@@ -70,8 +66,8 @@ export function TaskPageGiteaFilters({
   return (
     <>
       <TaskPageListBands
-        model={model}
-        scope={<TaskPageRepositoryScope model={model} />}
+        groups={groups}
+        scope={<TaskPageRepositoryScope groups={groups} />}
         views={
           <RailPageViews
             label={t('auto.components.TaskPage.giteaSourceLabel', 'Gitea')}
