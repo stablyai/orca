@@ -723,7 +723,7 @@ it('fails the Dispatch and tells the coordinator once when a person closes a run
   await worker.current.host.close(SESSION, 'user-close')
 
   expect(await worker.readReports()).toMatchObject([
-    { dispatchId: worker.dispatch.id, handle: HANDLE, stopReason: 'lost' }
+    { dispatchId: worker.dispatch.id, handle: HANDLE, stopReason: 'lost', closedBy: 'user' }
   ])
   expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('failed')
   expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('failed')

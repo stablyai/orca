@@ -1670,6 +1670,7 @@
       "workerCount_one": "ワーカー {{count}} 件",
       "workerCount_other": "ワーカー {{count}} 件",
       "workflow": "ワークフロー",
+      "doneCount": "{{count}} 件完了",
       "endedTitle": "完了",
       "workflowsSection": "ワークフロー",
       "workflowFailed": "失敗",

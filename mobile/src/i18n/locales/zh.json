@@ -1734,6 +1734,7 @@
       "workerCount_one": "{{count}} 个工作者",
       "workerCount_other": "{{count}} 个工作者",
       "workflow": "工作流",
+      "doneCount": "{{count}} 个已完成",
       "endedTitle": "已结束",
       "workflowsSection": "工作流",
       "workflowFailed": "失败",

@@ -29,6 +29,7 @@ import type {
   WslMoveSessionTabs
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
+import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
 import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -133,6 +134,8 @@ export type WslMoveDriverDeps = {
   ) => readonly WslMoveRestoreHintPane[]
   /** Live bridge panes' shell folders by pane key, read in their distro; absent off Windows. */
   shellCwds?: (panes: readonly WslMoveRestoreHintPane[]) => Promise<ReadonlyMap<string, string>>
+  /** Whether this desktop's saved session holds the file's unsaved text, which the move carries. */
+  holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean
   quiesce: Pick<
     WslMoveQuiesceDeps,
     'sleepWorkspaces' | 'livePtyIds' | 'captureRestoreHints' | 'proveExited' | 'wait'

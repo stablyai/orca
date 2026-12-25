@@ -284,6 +284,7 @@ async function mount() {
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
+  vi.useRealTimers()
 })
 
 it('offers no Undo for a pin that storage already had when the first read failed', async () => {
@@ -348,4 +349,30 @@ it('keeps the choices a closing sheet had', async () => {
   expect(sheet()).toMatchObject({ visible: false, actions: [{ id: 'pin' }] })
   await press(() => pins.onPin.open(A))
   expect(sheet().actions.map((action) => action.id)).toEqual(['unpin'])
+})
+
+it('goes back to the saved fold when saving fails, and says so once any Undo is done', async () => {
+  await start(ABC, true)
+  await mount()
+  vi.useFakeTimers()
+  const pass = (ms: number, run = () => {}) =>
+    act(async () => {
+      run()
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  const failed = { message: 'Couldn’t save pins', action: null }
+  storage.writes = ['fail']
+  await pass(0, () => pins.onFoldPins(false))
+  expect(pins.pinsFolded).toBe(true)
+  expect(toast()).toMatchObject(failed)
+
+  await pass(3_000)
+  storage.writes = ['ok', 'fail']
+  await pass(0, () => pins.onPin.run(C, 'unpin'))
+  await pass(0, () => pins.onFoldPins(false))
+  expect(pins.pinsFolded).toBe(true)
+  expect(toast()).toMatchObject({ message: 'Unpinned c', action: { label: 'Undo' } })
+  await pass(5_000)
+  expect(toast()).toMatchObject(failed)
+  expect(JSON.parse(storage.value!)).toEqual({ keys: [A, B], folded: true })
 })

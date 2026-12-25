@@ -2,7 +2,7 @@
 
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testing-library/react'
+import { getByRole, queryByRole } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -103,13 +103,17 @@ describe('NativeChatQuestionCard', () => {
     expect(container.querySelectorAll('[data-native-chat-question-step]')).toHaveLength(0)
   })
 
-  it('shows the count and step arrows only for multi-step questions', () => {
+  it('shows the count and disabled Back only for multi-step questions, with no header arrows', () => {
     renderCard({
       prompt: { questions: [{ ...question('One'), header: 'Hidden header' }, question('Two')] }
     })
 
+    expect(container.querySelector('[data-native-chat-question-count]')?.textContent).toContain(
+      '1 / 2'
+    )
     expect(container.textContent).toContain('1 of 2')
-    expect(container.querySelectorAll('[data-native-chat-question-step]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-native-chat-question-step]')).toHaveLength(0)
+    expect(getByRole(container, 'button', { name: 'Back' })).toHaveProperty('disabled', true)
     expect(card().getAttribute('aria-label')).toBe('One?, 1 of 2')
   })
 
@@ -258,8 +262,8 @@ describe('NativeChatQuestionCard', () => {
     // With nothing answered, the last step still offers Skip, which dismisses.
     expect(getByRole(container, 'button', { name: 'Skip' })).toBeTruthy()
 
-    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
-    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
+    act(() => getByRole(container, 'button', { name: 'Back' }).click())
+    act(() => getByRole(container, 'button', { name: 'Back' }).click())
     act(() => optionRows()[1]!.click())
     act(() => vi.runAllTimers())
     skip()
@@ -397,32 +401,68 @@ describe('NativeChatQuestionCard', () => {
     expect(onAnswer.mock.calls).toEqual([[[{ indices: [1], other: '' }]]])
   })
 
-  it('steps with the header arrows, marks an answered step and moves back from step 2', () => {
+  it('keeps Back disabled on step 1, moves with Back/Next/arrows, and preserves focus when Back disables', () => {
     vi.useFakeTimers()
-    renderCard({ prompt: { questions: [question('One'), question('Two'), question('Three')] } })
-    // The count and the two arrows are the only step controls; no per-step bar.
-    expect(container.querySelectorAll('[data-native-chat-question-step]')).toHaveLength(2)
-    expect(getByRole(container, 'button', { name: 'Previous question' })).toHaveProperty(
-      'disabled',
-      true
-    )
-    expect(queryByRole(container, 'button', { name: 'Back' })).toBeNull()
+    renderCard({
+      prompt: { questions: [question('One'), question('Two'), question('Three')] },
+      shouldFocus: false
+    })
+    expect(container.querySelectorAll('[data-native-chat-question-step]')).toHaveLength(0)
+    expect(getByRole(container, 'button', { name: 'Back' })).toHaveProperty('disabled', true)
     act(() => optionRows()[0]!.click())
     act(() => vi.runAllTimers())
+    expect(container.textContent).toContain('2 / 3')
     expect(container.textContent).toContain('2 of 3')
-    expect(queryByLabelText(container, 'Answered')).toBeNull()
-    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
-    expect(container.textContent).toContain('1 of 3')
-    expect(getByLabelText(container, 'Answered')).toBeTruthy()
-    act(() => getByRole(container, 'button', { name: 'Next question' }).click())
-    act(() => getByRole(container, 'button', { name: 'Next question' }).click())
-    expect(container.textContent).toContain('3 of 3')
-    expect(getByRole(container, 'button', { name: 'Next question' })).toHaveProperty(
-      'disabled',
-      true
-    )
+    const back = getByRole(container, 'button', { name: 'Back' })
+    expect(back).toHaveProperty('disabled', false)
+    act(() => back.focus())
+    act(() => back.click())
+    expect(container.textContent).toContain('1 / 3')
+    expect(getByRole(container, 'button', { name: 'Back' })).toHaveProperty('disabled', true)
+    // Back became disabled on step 1: focus stays on the card rather than dropping to body.
+    expect(document.activeElement).toBe(card())
+    act(() => getByRole(container, 'button', { name: 'Next' }).click())
+    act(() => getByRole(container, 'button', { name: 'Skip' }).click())
+    expect(container.textContent).toContain('3 / 3')
     act(() => getByRole(container, 'button', { name: 'Back' }).click())
-    expect(container.textContent).toContain('2 of 3')
+    expect(container.textContent).toContain('2 / 3')
+  })
+
+  it('shows radio or checkbox indicators and right-side number hints for options 1 through 9 only', () => {
+    renderCard({
+      prompt: {
+        questions: [
+          {
+            question: 'Pick one',
+            multiSelect: false,
+            options: Array.from({ length: 10 }, (_, i) => ({ label: `Choice ${i + 1}` }))
+          },
+          {
+            question: 'Pick several',
+            multiSelect: true,
+            options: [{ label: 'Alpha' }, { label: 'Beta' }]
+          }
+        ]
+      }
+    })
+    expect(
+      container.querySelectorAll('[data-native-chat-question-indicator="radio"]')
+    ).toHaveLength(10)
+    expect(container.querySelectorAll('[data-native-chat-question-key]')).toHaveLength(9)
+    expect(optionRows()[9]!.querySelector('[data-native-chat-question-key]')).toBeNull()
+    act(() => getByRole(container, 'button', { name: 'Skip' }).click())
+    expect(
+      container.querySelectorAll('[data-native-chat-question-indicator="checkbox"]')
+    ).toHaveLength(2)
+  })
+
+  it('keeps Skip/Submit on a normal bottom row when typed answers are disabled for a single question', () => {
+    renderCard({ prompt: tabsOrSpaces, allowOther: false })
+    expect(container.querySelector('[data-native-chat-answer-field]')).toBeNull()
+    expect(queryByRole(container, 'button', { name: 'Back' })).toBeNull()
+    expect(container.querySelector('[data-native-chat-question-count]')).toBeNull()
+    const footer = container.querySelector<HTMLElement>('.native-chat-question-card-footer')!
+    expect(getByRole(footer, 'button', { name: 'Skip' })).toBeTruthy()
   })
 
   it('shows a trailing (Recommended) as a pill while the option keeps its full name', () => {
@@ -438,9 +478,12 @@ describe('NativeChatQuestionCard', () => {
       }
     })
     const recommended = getByRole(container, 'button', { name: /Spaces \(Recommended\)/ })
-    expect(recommended.querySelector('[aria-hidden="true"]')?.textContent).toBe('Spaces')
+    expect(
+      recommended.querySelector('[data-native-chat-question-recommended]')?.previousElementSibling
+        ?.textContent
+    ).toBe('Spaces')
     expect(recommended.textContent).toContain('Recommended')
-    expect(optionRows()[1]!.textContent).toBe('2Tabs')
+    expect(optionRows()[1]!.textContent).toBe('Tabs2')
   })
 
   it('sends once per press before the caller answers, retries after a refusal, and holds while pending', () => {
@@ -652,17 +695,16 @@ describe('NativeChatQuestionCard in a short dock', () => {
     expect(getComputedStyle(scrollRegion).overflowY).toBe('auto')
   })
 
-  it('guards multi-step header floating by container width and clears block markdown', () => {
-    renderCard({
-      prompt: { questions: [question('One'), question('Two')] }
-    })
-    const header = container.querySelector('[data-native-chat-dock-pinned]')!
-    const title = container.querySelector('[data-testid="native-chat-question-card-title"]')!
-    const actions = container.querySelector('[data-native-chat-question-step]')!.parentElement!
-    expect(header.className).toContain('@container/question-header')
-    expect(actions.className).toContain('@[25rem]/question-header:float-end')
-    expect(actions.className).not.toMatch(/(?:^|\s)float-end(?:\s|$)/)
-    expect(title.className).toContain('[&_pre]:clear-both')
-    expect(title.className).toContain('[&_table]:clear-both')
+  it('pins the inline answer row and Skip/Submit outside the scroll region for a single question', () => {
+    renderCard({ prompt: tabsOrSpaces })
+    const scrollRegion = container.querySelector('.native-chat-question-card-scroll')!
+    const footer = container.querySelector('.native-chat-question-card-footer')!
+    const answerField = container.querySelector('[data-native-chat-answer-field]')!
+    const skip = getByRole(container, 'button', { name: 'Skip' })
+    expect(queryByRole(container, 'button', { name: 'Back' })).toBeNull()
+    expect(container.querySelector('[data-native-chat-question-count]')).toBeNull()
+    expect(scrollRegion.contains(answerField)).toBe(false)
+    expect(footer.contains(answerField)).toBe(true)
+    expect(footer.contains(skip)).toBe(true)
   })
 })

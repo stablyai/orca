@@ -1865,6 +1865,7 @@
       "workerCount_few": "{{count}} исполнителя",
       "workerCount_many": "{{count}} исполнителей",
       "workflow": "Рабочий процесс",
+      "doneCount": "Завершено: {{count}}",
       "endedTitle": "Завершено",
       "workflowsSection": "Рабочие процессы",
       "workflowFailed": "Ошибка",
@@ -11039,7 +11040,7 @@
       "startedTitle": "Удаление началось, но возникла ошибка",
       "startedMessage": "Напишите на help@stably.ai, если нужна помощь.",
       "unsureTitle": "Не удалось подтвердить удаление",
-      "unsureMessage": "Напишите на help@stably.ai перед повторной попыткой.",
+      "unsureMessage": "Проверьте подключение к интернету и попробуйте снова или напишите на help@stably.ai.",
       "failedTitle": "Не удалось удалить аккаунт",
       "failedMessage": "Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai.",
       "failed": "Не удалось удалить аккаунт. Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai."
