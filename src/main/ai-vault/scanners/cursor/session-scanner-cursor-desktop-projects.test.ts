@@ -79,6 +79,7 @@ describe('Cursor Desktop project location recovery', () => {
       // Cursor Desktop on Windows writes percent-encoded lowercase drive letters into workspace.json.
       await writeWorkspaceRecord(storageDir, 'opc-lower', 'file:///c%3A/Dev/simulations/opc')
       await writeWorkspaceRecord(storageDir, 'opc-upper-slash', 'file:///C:/Dev/simulations/opc/')
+      await writeWorkspaceRecord(storageDir, 'drive-root', 'file:///d%3A///')
       await writeWorkspaceRecord(storageDir, 'ambiguous-hyphen', 'file:///c%3A/Dev/my-app')
       await writeWorkspaceRecord(storageDir, 'ambiguous-nested', 'file:///C:/Dev/my/app')
 
@@ -97,6 +98,12 @@ describe('Cursor Desktop project location recovery', () => {
       ).toBe(true)
       // Drive-letter case drift on the projects root still matches the same transcript.
       expect(await resolve(`c${opcTranscript.slice(1)}`)).toBe('C:\\Dev\\simulations\\opc')
+      // Multi-slash drive roots keep their root separator and uppercase drive letter.
+      expect(
+        await resolve(
+          'C:\\Users\\alice\\.cursor\\projects\\d\\agent-transcripts\\44444444-4444-4444-8444-444444444444\\44444444-4444-4444-8444-444444444444.jsonl'
+        )
+      ).toBe('D:\\')
 
       const ambiguousTranscript =
         'C:\\Users\\alice\\.cursor\\projects\\c-Dev-my-app\\agent-transcripts\\33333333-3333-4333-8333-333333333333\\33333333-3333-4333-8333-333333333333.jsonl'
@@ -106,49 +113,52 @@ describe('Cursor Desktop project location recovery', () => {
     }
   })
 
-  it('recovers transcript-only Cursor sessions from the default Linux workspaceStorage in All and Workspace scans', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'orca-cursor-linux-'))
-    try {
-      const xdgConfig = join(home, 'xdg-config')
-      process.env.XDG_CONFIG_HOME = xdgConfig
-      const storageDir = join(xdgConfig, 'Cursor', 'User', 'workspaceStorage')
-      const folder = join(home, 'work-app')
-      await mkdir(folder, { recursive: true })
-      const folderUri = pathToFileURL(folder).toString()
-      await writeWorkspaceRecord(storageDir, 'first', folderUri)
-      // Trailing slash on the same folder does not create a false collision.
-      await writeWorkspaceRecord(storageDir, 'first-slash', `${folderUri}/`)
+  it.skipIf(process.platform === 'win32')(
+    'recovers transcript-only Cursor sessions from the default Linux workspaceStorage in All and Workspace scans',
+    async () => {
+      const home = await mkdtemp(join(tmpdir(), 'orca-cursor-linux-'))
+      try {
+        const xdgConfig = join(home, 'xdg-config')
+        process.env.XDG_CONFIG_HOME = xdgConfig
+        const storageDir = join(xdgConfig, 'Cursor', 'User', 'workspaceStorage')
+        const folder = join(home, 'work-app')
+        await mkdir(folder, { recursive: true })
+        const folderUri = pathToFileURL(folder).toString()
+        await writeWorkspaceRecord(storageDir, 'first', folderUri)
+        // Trailing slash on the same folder does not create a false collision.
+        await writeWorkspaceRecord(storageDir, 'first-slash', `${folderUri}/`)
 
-      const { cursorWorkspaceStorageDir: _omitDefault, ...baseRoots } = isolatedScanRoots(home)
-      const roots = {
-        ...baseRoots,
-        platform: 'linux' as const,
-        cursorProjectsDir: join(home, '.cursor', 'projects')
+        const { cursorWorkspaceStorageDir: _omitDefault, ...baseRoots } = isolatedScanRoots(home)
+        const roots = {
+          ...baseRoots,
+          platform: 'linux' as const,
+          cursorProjectsDir: join(home, '.cursor', 'projects')
+        }
+        const sessionId = '11111111-1111-4111-8111-111111111111'
+        const transcript = join(
+          roots.cursorProjectsDir,
+          cursorWorkspaceSlug(folder),
+          'agent-transcripts',
+          sessionId,
+          `${sessionId}.jsonl`
+        )
+        await writeJsonlFile(transcript, [
+          { role: 'user', message: { content: 'Cursor history test' } }
+        ])
+
+        const allScan = await scanAiVaultSessions(roots)
+        expect(allScan.sessions.map((session) => session.cwd)).toEqual([folder])
+
+        const workspaceScan = await scanAiVaultSessions({
+          ...roots,
+          scopePaths: [folder],
+          scopeOnly: true
+        })
+        expect(workspaceScan.sessions.map((session) => session.cwd)).toEqual([folder])
+        expect(workspaceScan.sessions.map((session) => session.filePath)).toEqual([transcript])
+      } finally {
+        await rm(home, { recursive: true, force: true })
       }
-      const sessionId = '11111111-1111-4111-8111-111111111111'
-      const transcript = join(
-        roots.cursorProjectsDir,
-        cursorWorkspaceSlug(folder),
-        'agent-transcripts',
-        sessionId,
-        `${sessionId}.jsonl`
-      )
-      await writeJsonlFile(transcript, [
-        { role: 'user', message: { content: 'Cursor history test' } }
-      ])
-
-      const allScan = await scanAiVaultSessions(roots)
-      expect(allScan.sessions.map((session) => session.cwd)).toEqual([folder])
-
-      const workspaceScan = await scanAiVaultSessions({
-        ...roots,
-        scopePaths: [folder],
-        scopeOnly: true
-      })
-      expect(workspaceScan.sessions.map((session) => session.cwd)).toEqual([folder])
-      expect(workspaceScan.sessions.map((session) => session.filePath)).toEqual([transcript])
-    } finally {
-      await rm(home, { recursive: true, force: true })
     }
-  })
+  )
 })

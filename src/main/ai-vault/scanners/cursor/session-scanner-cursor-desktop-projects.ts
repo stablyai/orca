@@ -65,10 +65,8 @@ export function defaultCursorWorkspaceStorageDir(
 
 function stripTrailingSeparators(value: string, platform: NodeJS.Platform): string {
   const root = (platform === 'win32' ? win32 : posix).parse(value).root
-  if (value.length <= root.length) {
-    return value
-  }
-  return platform === 'win32' ? value.replace(/[\\/]+$/, '') : value.replace(/\/+$/, '')
+  const stripped = platform === 'win32' ? value.replace(/[\\/]+$/, '') : value.replace(/\/+$/, '')
+  return stripped.length < root.length ? root : stripped
 }
 
 function normalizeWorkspaceFolder(folder: string, platform: NodeJS.Platform): string {
