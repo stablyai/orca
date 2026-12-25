@@ -22,8 +22,8 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function type(input: HTMLInputElement, value: string): void {
-  fireEvent.change(input, { target: { value, selectionStart: value.length } })
+function type(input: HTMLInputElement, value: string, caret = value.length): void {
+  fireEvent.change(input, { target: { value, selectionStart: caret, selectionEnd: caret } })
 }
 
 async function startRename(displayName: string): Promise<{
@@ -71,6 +71,50 @@ it('leaves a shortcode that was already literal text in the name alone', async (
   await vi.waitFor(() => expect(onRename.mock.calls).toEqual([[':wink: old 😉 🚀']]))
 })
 
+it('leaves a literal shortcode alone after a rename that typed the same one is cancelled', async () => {
+  const cancelled = await startRename('Other name')
+  type(cancelled.input, ':wink:')
+  fireEvent.keyDown(cancelled.input, { key: 'Escape' })
+  cancelled.unmount()
+
+  const { input, onRename } = await startRename(':wink: old')
+  type(input, ':wink: older')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await arriveAndSettle()
+  await vi.waitFor(() => expect(onRename.mock.calls).toEqual([[':wink: older']]))
+})
+
+it('leaves a source name alone when it replaces a name that ends in the same shortcode', async () => {
+  const { PendingWorkspaceEmojiShortcodes } =
+    await import('@/lib/workspace/display/pending-workspace-emoji-shortcodes')
+  const pending = new PendingWorkspaceEmojiShortcodes()
+  pending.edit(' fix :wink: ', 11)
+  const prefilled = pending.carryTo('fix :wink:')
+  pending.follow('Handle :wink:')
+  await arriveAndSettle()
+  expect(pending.complete('Handle :wink:')).toBeNull()
+  expect(prefilled.complete('fix :wink:')?.value).toBe('fix 😉')
+})
+
+it('leaves a literal shortcode alone after the same one is typed beside it and deleted', async () => {
+  const { input, onRename } = await startRename('old :wink:')
+  type(input, ':wink: old :wink:', 6)
+  type(input, 'old :wink:', 0)
+  type(input, 'older :wink:', 5)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await arriveAndSettle()
+  await vi.waitFor(() => expect(onRename.mock.calls).toEqual([['older :wink:']]))
+})
+
+it('completes the typed shortcode when the same literal one is later pasted before it', async () => {
+  const { input, onRename } = await startRename('Old name')
+  type(input, ':wink:')
+  type(input, 'keep :wink: text :wink:', 17)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await arriveAndSettle()
+  await vi.waitFor(() => expect(onRename.mock.calls).toEqual([['keep :wink: text 😉']]))
+})
+
 it('keeps the emoji when the renaming row unmounts before the dataset lands', async () => {
   const { input, onRename, unmount } = await startRename('Old name')
   type(input, ':wink:')
@@ -82,12 +126,10 @@ it('keeps the emoji when the renaming row unmounts before the dataset lands', as
 it('creates a workspace named with the emoji when Create lands before the dataset', async () => {
   const { useCreateAfterEmojiShortcodes } =
     await import('@/components/new-workspace/composer/use-create-after-emoji-shortcodes')
-  const { replaceCompletedWorkspaceEmojiShortcode } =
-    await import('@/lib/workspace/display/workspace-emoji-shortcodes')
   const created: string[] = []
   function Composer(): React.JSX.Element {
     const [name, setName] = useState('')
-    const { handleCreate } = useCreateAfterEmojiShortcodes(
+    const { handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
       { name, onNameValueChange: setName },
       false,
       async () => {
@@ -99,7 +141,7 @@ it('creates a workspace named with the emoji when Create lands before the datase
         <input
           value={name}
           onChange={({ target }) => {
-            replaceCompletedWorkspaceEmojiShortcode(target.value, target.value.length)
+            pendingEmojiShortcodes.edit(target.value, target.value.length)
             setName(target.value)
           }}
         />
