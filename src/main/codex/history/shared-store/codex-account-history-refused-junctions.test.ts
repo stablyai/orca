@@ -65,6 +65,14 @@ function fixture() {
   }
 }
 
+// The store's AGENTS.md is itself a link, as when the user keeps it in a dotfiles folder.
+function linkAgentsFile(f: { store: string; account: string }): void {
+  const dotfile = join(f.store, '..', 'dotfiles-AGENTS.md')
+  writeFileSync(dotfile, 'instructions\n')
+  symlinkSync(dotfile, join(f.store, 'AGENTS.md'), 'file')
+  symlinkSync(join(f.store, 'AGENTS.md'), join(f.account, 'AGENTS.md'), 'file')
+}
+
 const links = (home: string): string[] =>
   readdirSync(home)
     .filter((name) => lstatSync(join(home, name)).isSymbolicLink())
@@ -162,6 +170,54 @@ describe('Codex account history where junctions are refused', () => {
 
     junctions.refused = null
     expect(await f.share()).toBe('shared')
+    expect(links(f.account)).toEqual(LINKED)
+  })
+
+  // Windows only grants file-symlink creation to privileged users.
+  it.skipIf(process.platform === 'win32')(
+    'keeps a linked file when a home with only the lock folder linked goes private',
+    async () => {
+      const f = fixture()
+      symlinkSync(
+        join(f.store, 'thread-writer-locks'),
+        join(f.account, 'thread-writer-locks'),
+        'junction'
+      )
+      linkAgentsFile(f)
+      junctions.refused = /./
+
+      expect(await f.share()).toBe('private')
+
+      expect(links(f.account)).toEqual(['AGENTS.md'])
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps a linked file when sharing is turned off for a linked home',
+    async () => {
+      const f = fixture()
+      linkAgentsFile(f)
+      expect(await f.share()).toBe('shared')
+      junctions.refused = /./
+
+      expect(await f.unshare()).toBe(true)
+
+      expect(links(f.account)).toEqual(['AGENTS.md'])
+    }
+  )
+
+  it('leaves a linked home alone when the store keeps its history behind refused links', async () => {
+    const f = fixture()
+    for (const name of ['sessions', 'archived_sessions']) {
+      const elsewhere = join(f.store, '..', `other-drive-${name}`)
+      mkdirSync(elsewhere)
+      symlinkSync(elsewhere, join(f.store, name), 'junction')
+    }
+    expect(await f.share()).toBe('shared')
+    junctions.refused = /./
+
+    await expect(f.share()).rejects.toMatchObject({ code: 'UNKNOWN' })
+
     expect(links(f.account)).toEqual(LINKED)
   })
 })

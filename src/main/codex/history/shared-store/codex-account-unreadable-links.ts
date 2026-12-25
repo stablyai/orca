@@ -1,10 +1,21 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isLinkedDirectory, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
-import { isSharedDirectoryName } from './codex-account-history-fastpath'
+import { isSharedDirectoryName, STORE_DIRECTORIES } from './codex-account-history-fastpath'
 import { readEntries } from './codex-account-history-folder-listing'
 import { namesStoreFolder } from './codex-account-memories-tree'
 import { holdThreadLockFolders, keepsThreadLock, WRITER_LOCKS } from './codex-thread-writer-locks'
+
+// A store file (say the user's AGENTS.md) can be linked too, and must never become a folder.
+async function isKnownStoreFolder(storeHome: string, name: string): Promise<boolean> {
+  if (name === WRITER_LOCKS || STORE_DIRECTORIES.includes(name)) {
+    return true
+  }
+  return stat(join(storeHome, name)).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+}
 
 /** `unreadable`: a link into the store that this process, and so a Codex it starts, can't go through. */
 export async function storeLinkState(
@@ -16,7 +27,10 @@ export async function storeLinkState(
   try {
     return (await isLinkedDirectory(link, join(storeHome, name))) ? 'linked' : null
   } catch {
-    return (await namesStoreFolder(link, storeHome, name)) ? 'unreadable' : null
+    return (await namesStoreFolder(link, storeHome, name)) &&
+      (await isKnownStoreFolder(storeHome, name))
+      ? 'unreadable'
+      : null
   }
 }
 
