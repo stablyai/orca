@@ -19,9 +19,10 @@ import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
-const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
-  '.opus': 'opus',
-  '.mp4': 'mp4',
+// why: mp4/opus file_type mismatches msg_type file; stream is the file-send type.
+const FILE_TYPES: Readonly<Record<string, 'stream' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
+  '.opus': 'stream',
+  '.mp4': 'stream',
   '.pdf': 'pdf',
   '.doc': 'doc',
   '.docx': 'doc',
