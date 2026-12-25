@@ -1,6 +1,6 @@
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { Context } from 'hono'
-import type { RelayAssignment } from '../assignment/assignment-store.js'
+import type { RelayAssignment } from '../assignment/assignment-types.js'
 import { isRelayDatabaseTransientError } from '../database/database.js'
 import { postgresErrorCodeCategory } from '../database/postgres-query-failure.js'
 import {

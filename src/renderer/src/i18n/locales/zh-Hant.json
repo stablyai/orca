@@ -177,6 +177,7 @@
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
+        "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
         "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。"
@@ -11649,7 +11650,7 @@
           "nestedWorkerDepthTitle": "工作者巢狀層數上限",
           "nestedWorkerDepthDescription": "設定工作者可執行的層數。設為 1 時，只有協調者能啟動工作者。",
           "7bc082f4de": "複製安裝命令",
-          "workerAutoReleaseTitle": "自動關閉已完成的工作代理程式",
+          "workerAutoReleaseTitle": "自動關閉已完成的工作者",
           "workerAutoReleaseDescription": "工作者完成 2 分鐘後，關閉它的終端機或聊天，除非你選擇「保持開啟」。若有更多工作，則重新計時。",
           "workerAutoReleaseKeywordClose": "關閉",
           "workerAutoReleaseKeywordRelease": "釋放",
@@ -20934,7 +20935,7 @@
                       "intro": {
                         "title": "帶上你的 Chrome 擴充功能",
                         "everydayTitle": "你常用的瀏覽器工具，盡在 Orca",
-                        "body": "從 Chrome Web Store 安裝擴充功能，並將其釘選在網址列旁。",
+                        "body": "從 Chrome Web Store 安裝擴充功能，並將其固定在網址列旁。",
                         "action": "開啟 Chrome Web Store",
                         "secondaryAction": "知道了"
                       }
@@ -23468,7 +23469,7 @@
         "pendingWork": "請等候待處理的工作和訊息處理完畢，再使用此命令。",
         "pickDropsApprovals": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。",
         "pickUnavailable": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。",
-        "workerTaskOpen": "此對話仍有未完成的工作任務。",
+        "workerTaskOpen": "此對話仍有未完成的工作者任務。",
         "waitForWorkerTask": "請在該任務結束後再試一次。"
       },
       "taskList": {
@@ -25705,7 +25706,7 @@
           "right": "要關閉右側的分頁嗎？",
           "left": "要關閉左側的分頁嗎？",
           "editors": "要關閉所有編輯器分頁嗎？",
-          "description": "所選分頁將會關閉。已釘選的分頁會保持開啟。",
+          "description": "所選分頁將會關閉。已固定的分頁會保持開啟。",
           "confirm": "關閉分頁"
         },
         "chatRename": {
@@ -26684,6 +26685,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "此開關僅適用於這台電腦。Orca 透過 WSL 或 SSH 設定的伺服器本身不會傳送匿名使用資料。執行 Orca 應用程式的其他電腦有自己的開關。",
+        "diagnosticsThisComputer": "此檔案涵蓋這台電腦上的 Orca，不包括 {{host}} 上的 Orca。",
         "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
@@ -34879,6 +34882,7 @@
         "step2Title": "加入 Discord",
         "step2Desc": "將 Orca 應用程式安裝到伺服器，或與伺服器管理員分享一次性邀請連結。",
         "existingServers": "已安裝 Orca 的伺服器",
+        "newServers": "邀請後新增的伺服器",
         "addToServer": "新增",
         "step2InviteHint": "此邀請僅用於安裝 Orca 應用程式，不會連結任何人的 Discord 帳戶。你可以自行核准，或將這個一次性邀請連結傳給伺服器管理員。",
         "preparingLink": "正在準備邀請連結…",
@@ -35354,7 +35358,6 @@
       "add": "加入 bots 或群組聊天",
       "delete": "刪除資料夾",
       "keep": "要刪除「{{name}}」嗎？bots 和群組聊天會移回最上層，所有對話都會保留。",
-      "destination": "移至",
       "moveInto": "將所選項目移至「{{name}}」。",
       "moveCount": "將所選項目移至新資料夾（{{count}}）。",
       "explain": "將相關的 bots 和群組聊天歸在一起，顯示在側邊欄中。",
@@ -35374,7 +35377,6 @@
       "imageError": "無法載入此圖片。請改用其他檔案。",
       "formats": "PNG、JPEG 或 WebP，上限 10 MB",
       "local": "這台電腦",
-      "find": "搜尋 bots 和群組聊天",
       "noMore": "沒有其他可用的 bots 或群組聊天。",
       "move": "移至資料夾",
       "up": "上移",
@@ -36003,7 +36005,7 @@
     "accessRequest": "{{name}} 要求存取權限",
     "accessContext": "存取要求 · {{source}}",
     "caughtUp": "都已處理完畢",
-    "caughtUpDetail": "等待你的代理程式、有待辦任務的 bots 以及已完成的工作會顯示在這裡。執行中的代理程式會留在工作區卡片上。",
+    "caughtUpDetail": "代理程式通知會顯示在這裡。",
     "itemNeedsYou": "需要你",
     "itemNoLongerNeedsYou": "不再需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",

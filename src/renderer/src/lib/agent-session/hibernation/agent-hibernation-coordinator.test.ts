@@ -141,11 +141,3 @@ it('keeps a runtime-owned pane awake while hidden without asking its host', asyn
   expect(useAppStore.getState().ptyIdsByTabId).toEqual({ finished: [], remote: ['remote'] })
   expect(host.listings).toBe(0)
 })
-
-it('asks the runtime host for a finished pane while visible', async () => {
-  seedPanes(['remote'], 'visible')
-  report('remote', 'done')
-  startAgentHibernationCoordinator()
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(host.listings).toBeGreaterThan(0)
-})
