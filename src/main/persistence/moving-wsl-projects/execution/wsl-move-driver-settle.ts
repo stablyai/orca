@@ -5,7 +5,7 @@ import {
   wslMoveJournalKey
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { listWslMoveCutoverChain } from '../cutover-recovery/wsl-move-cutover-journal'
+import { readWslMoveChainSummary } from '../cutover-recovery/wsl-move-cutover-journal'
 import type { WslMoveUnsettledMove } from '../orchestration/wsl-move-orchestrator-ports'
 import {
   claimWslMoveRun,
@@ -22,8 +22,8 @@ export function readUnsettledWslMove(
   userDataPath: string,
   distro: string
 ): WslMoveUnsettledMove | null {
-  const head = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).at(-1)
-  const phase = head ? WSL_MOVE_CUTOVER_PHASES.indexOf(head.phase) : Infinity
+  const { headPhase } = readWslMoveChainSummary(userDataPath, wslMoveJournalKey(distro))
+  const phase = headPhase ? WSL_MOVE_CUTOVER_PHASES.indexOf(headPhase) : Infinity
   return phase < COMMITTED ? 'in-doubt' : phase === COMMITTED ? 'finish-pending' : null
 }
 

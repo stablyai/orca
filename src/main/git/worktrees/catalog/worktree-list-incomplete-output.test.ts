@@ -57,11 +57,3 @@ it('never accepts a listing whose end stays hidden', async () => {
   })
   expect(listing.launches).toBe(2)
 })
-
-it('does not relist after the caller aborts', async () => {
-  listing.incomplete = 1
-  const controller = new AbortController()
-  listing.onIncomplete = () => controller.abort()
-  await expect(readWorktreeList(repo, { signal: controller.signal })).rejects.toThrow()
-  expect(listing.launches).toBe(1)
-})

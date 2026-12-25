@@ -30,6 +30,8 @@ export type QuestionPartyReads = {
     working: boolean
   } | null
   terminalHandingOver(ptyId: string): boolean
+  /** False while the bot list isn't loaded. */
+  botDeleted(botId: string): boolean
 }
 
 function openDispatchMailboxes(db: OrchestrationDb, column: string, ids: string[]): string[] {
@@ -103,7 +105,8 @@ export async function readQuestionPartyFacts(
       const ptyId = ptys.get(party)
       return ptyId ? reads.terminalHandingOver(ptyId) : reads.chatHandingOver(mailbox)
     },
-    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId)
+    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId),
+    botDeleted: (botId) => reads.botDeleted(botId)
   }
 }
 

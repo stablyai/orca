@@ -24,7 +24,7 @@ export type BotChatUnread = (paneKey: string, status?: AgentStatusIpcPayload) =>
 
 /** Snapshot the read source once for all rows. A reloading desktop still owns its marks. */
 export function botChatUnreadForTree(runtime: OrcaRuntimeService): BotChatUnread {
-  const publication = runtime.readAgentListPublication()
+  const publication = runtime.agentList.read()
   if (publication) {
     return (paneKey) => publication.verdicts[paneKey]?.unread === true
   }
