@@ -11,10 +11,7 @@ import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
-import type {
-  MobileImageSource,
-  MobilePickedFileSource
-} from '../../../../platform/media-picking/media-picker-contract'
+import type * as MediaPicker from '../../../../platform/media-picking/media-picker-contract'
 import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-draft-store'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
@@ -97,10 +94,12 @@ export type MobileNativeChatImageAttachments = {
   /** Pending chips for the active scope (tab) only. */
   readonly attachments: PendingNativeChatImage[]
   readonly isAttaching: boolean
-  readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
+  readonly attachImage: (
+    source: MediaPicker.MobileImageSource | MobilePastedImages
+  ) => Promise<void>
   readonly removeAttachment: (id: string) => void
   /** A terminal-backed chat's Files and Videos: each streams to the host and its path joins the draft. */
-  readonly attachFiles?: (from: MobilePickedFileSource) => Promise<void>
+  readonly attachFiles?: (from: MediaPicker.MobilePickedFileSource) => Promise<void>
   /** Ride any pending images along with `text`, then submit; clears the sent
    *  chips (and only those) once the send is accepted. */
   readonly sendNativeChat: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
