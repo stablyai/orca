@@ -141,7 +141,7 @@ export function useGitLabReviewActions(
           toast.error(codeHostErrorText(result))
         }
       } catch (error) {
-        if (ownsResult()) {
+        if (mountedRef.current) {
           showGitLabMutationError(error)
         }
       } finally {
@@ -159,6 +159,7 @@ export function useGitLabReviewActions(
       details,
       handleRefresh,
       item,
+      mountedRef,
       onItemChanged,
       repoSelector,
       setDetails,
