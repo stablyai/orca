@@ -13,10 +13,7 @@ import {
   deliverWorkerDispatchPreamble
 } from './deliver-worker-dispatch-preamble'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
-import {
-  WORKER_AGENT_STARTING_STAGE,
-  WORKER_TASK_HELD_STAGE
-} from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import {
@@ -178,13 +175,13 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     })
     const reason = turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent)
     const submit = deliveredPrompt?.submit
-    // Durable, so a restart still knows a held brief, and that Enter would answer the dialog.
-    const stage = turnStart.held
-      ? WORKER_TASK_HELD_STAGE
-      : submit && 'withheldFor' in submit
-        ? SUBMIT_WITHHELD_STAGE
-        : 'turn_start_unobserved'
-    const worker = db.markWorkerStartUnknown(args.dispatchId, stage, reason, effects)
+    const worker = db.markWorkerStartUnknown(
+      args.dispatchId,
+      // Durable, so a report a restart sends still warns that Enter would answer the dialog.
+      submit && 'withheldFor' in submit ? SUBMIT_WITHHELD_STAGE : 'turn_start_unobserved',
+      reason,
+      effects
+    )
     // The coordinator may end its turn on this receipt; a start that never begins must still reach it.
     void runtime
       .reportUnconfirmedWorkerStart(args.dispatchId, {

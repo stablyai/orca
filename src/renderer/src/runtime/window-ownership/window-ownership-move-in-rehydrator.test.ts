@@ -21,6 +21,7 @@ function makeFakeStore() {
     workspaceSessionReady: true,
     activeWorktreeId: null,
     tabsByWorktree: {},
+    groupsByWorktree: {},
     ptyIdsByTabId: {},
     terminalLayoutsByTabId: {},
     localOnlyScrollbackByTabId: {},

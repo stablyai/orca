@@ -184,6 +184,7 @@ export type RuntimeApi = {
       wake?: boolean
       /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
       personAsked?: boolean
+      directSendQueuedAt?: number
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>

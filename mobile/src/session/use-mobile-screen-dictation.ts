@@ -32,6 +32,7 @@ import type {
   MobileDictationScreenRoute,
   MobileScreenDictationScope
 } from './mobile-screen-dictation-scope'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 // A screen's side of the page's one dictation: start it here, show it in place while this screen is in front, and insert where it started.
 export function useMobileScreenDictation(
@@ -87,7 +88,7 @@ export function useMobileScreenDictation(
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (isDictationSetupRequiredError(message)) {
         setShowDictationSetup(true)
         return
@@ -243,7 +244,7 @@ export function useMobileScreenDictation(
         target?.field === 'chat'
           ? target.scope === null
             ? null
-            : { field: 'chat', scope: target.scope }
+            : { field: 'chat', scope: target.scope, question: target.question }
           : target,
       title: route.title,
       paneKey: route.paneKey,

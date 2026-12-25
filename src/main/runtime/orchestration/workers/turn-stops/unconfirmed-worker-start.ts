@@ -7,10 +7,7 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
-import {
-  isWorkerTaskHeld,
-  WORKER_AGENT_STARTING_STAGE
-} from '../../db/worker-dispatch/worker-awaiting-agent-stage'
+import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
 import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
@@ -66,13 +63,12 @@ export function observeUnconfirmedWorkerStart(
   const attachedChat =
     start.surface === 'chat' &&
     (worker?.stage === 'authority_attached' || worker?.stage === RETAINED_CHAT_BEFORE_BRIEF_STAGE)
-  const held = isWorkerTaskHeld(worker)
   if (
     !dispatch ||
     !from ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'start_unknown' ||
-    !(attachedChat || held || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
+    !(attachedChat || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
     db.getFederatedDispatch(dispatchId)
   ) {
     return
@@ -85,10 +81,6 @@ export function observeUnconfirmedWorkerStart(
     if (seen.presence !== 'gone') {
       confirmUnknownWorkerStart(db, dispatchId)
     }
-    return
-  }
-  // Orca knows where a held Task is, and its receipt said why.
-  if (held) {
     return
   }
   observeWorker(

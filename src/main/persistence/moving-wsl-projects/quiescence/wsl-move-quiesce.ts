@@ -1,8 +1,15 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  wslMoveRewriteDrives,
+  type WslMoveCutover
+} from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { decodeSavedLocalPtyId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { wslMovePauseErrorWindow } from './wsl-move-pause-refusal'
 import type {
   WslMoveRestoreHintCapture,
   WslMoveRestoreHintPane
@@ -38,6 +45,8 @@ export type WslMoveQuiesceDeps = {
   ) => Promise<WslMoveSleepResult>
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
+  /** The name the user knows a terminal by; null for one in no saved tab. */
+  terminalName?: (sessionId: string) => string | null
   captureRestoreHints: (
     panes: WslMoveQuiesceScope['panes'],
     distro: string,
@@ -76,8 +85,23 @@ export async function sleepUntilPaused(
   }
 }
 
-/** The chats that kept a pause from finishing because they started work after the gate passed. */
-export async function chatsBlockingWslMovePause(
+/** Sleeps the workspaces, and names the chats that started work after the gate passed. */
+export async function pauseUnlessChatsWork(
+  deps: Pick<WslMoveQuiesceDeps, 'sleepWorkspaces' | 'wait'>,
+  workspaceIds: readonly string[],
+  gateInputs: () => Promise<WslMoveGateInputs>
+): Promise<{ slept: WslMoveSleepResult; blockers: WslMoveGateBlocker[] }> {
+  const slept = await sleepUntilPaused(deps, workspaceIds)
+  const blockers = await chatsBlockingWslMovePause(slept, gateInputs)
+  if (slept.pauseReason !== 'chat_running' || blockers.length > 0) {
+    return { slept, blockers }
+  }
+  // Its turn may have just ended. Only once more: a process left by an earlier run never ends.
+  const again = await sleepUntilPaused(deps, workspaceIds)
+  return { slept: again, blockers: await chatsBlockingWslMovePause(again, gateInputs) }
+}
+
+async function chatsBlockingWslMovePause(
   slept: WslMoveSleepResult,
   gateInputs: () => Promise<WslMoveGateInputs>
 ): Promise<WslMoveGateBlocker[]> {
@@ -114,6 +138,9 @@ export type WslMoveQuiesceResult =
       failedWorktreeIds?: string[]
       pauseReason?: WslMovePauseReason
       liveSessionIds?: string[]
+      terminalNames?: string[]
+      windowTitle?: string
+      otherDaemon?: WslMoveOtherDaemon
       detail?: string
       /** False if journal removal failed and the fence remains. */
       fenceLifted: boolean
@@ -168,7 +195,7 @@ async function quiesceUnderLock(
     return {
       outcome: 'refused',
       reason: 'fence-failed',
-      detail: describe(error),
+      detail: errorMessage(error),
       fenceLifted: true
     }
   }
@@ -189,33 +216,36 @@ async function quiesceUnderLock(
       return refuse({ reason: 'terminals-blocked', blockers: fencedGate.blockers })
     }
   } catch (error) {
-    return refuse({ reason: 'quiesce-failed', detail: describe(error) })
+    return refuse({ reason: 'quiesce-failed', detail: errorMessage(error) })
   }
 
   try {
-    const slept = await sleepUntilPaused(deps, scope.workspaceIds)
+    const { slept, blockers } = await pauseUnlessChatsWork(
+      deps,
+      scope.workspaceIds,
+      deps.gateInputs
+    )
+    if (blockers.length > 0) {
+      return refuse({ reason: 'terminals-blocked', blockers })
+    }
     if (slept.failedWorktreeIds.length > 0) {
-      const blockers = await chatsBlockingWslMovePause(slept, deps.gateInputs)
-      if (blockers.length > 0) {
-        return refuse({ reason: 'terminals-blocked', blockers })
-      }
       return refuse({ reason: 'sleep-failed', ...slept })
     }
   } catch (error) {
-    const detail = describe(error)
+    const detail = errorMessage(error)
     const reason =
       detail === 'renderer_unavailable'
         ? 'renderer-unavailable'
         : detail === 'worktree_sleep_timeout'
           ? 'sleep-timed-out'
           : 'sleep-failed'
-    return refuse({ reason, detail })
+    return refuse({ reason, detail, windowTitle: wslMovePauseErrorWindow(error) })
   }
 
   try {
     return await proveAndRecord(fenced, scope, deps, refuse)
   } catch (error) {
-    return refuse({ reason: 'quiesce-failed', detail: describe(error) })
+    return refuse({ reason: 'quiesce-failed', detail: errorMessage(error) })
   }
 }
 
@@ -228,11 +258,18 @@ async function proveAndRecord(
   // Sleeping removes pane processes, so use live-session evidence rather than the pane gate.
   const live = deps.livePtyIds(scope.workspaceIds)
   if (live.length > 0) {
-    return refuse({ reason: 'terminals-live', liveSessionIds: [...live] })
+    const terminalNames = [
+      ...new Set(live.flatMap((id) => deps.terminalName?.(decodeSavedLocalPtyId(id)) ?? []))
+    ]
+    return refuse({ reason: 'terminals-live', liveSessionIds: [...live], terminalNames })
   }
   const distro = fenced.manifest.source.distro
   const mappedDrives = fenced.mappedDrives ?? []
-  const restoreHints = await deps.captureRestoreHints(scope.panes, distro, mappedDrives)
+  const restoreHints = await deps.captureRestoreHints(
+    scope.panes,
+    distro,
+    wslMoveRewriteDrives(fenced)
+  )
   const sessionIds = new Set(scope.panes.map((pane) => pane.sessionId))
   // Check exit last to catch sessions revived during hint capture.
   const proof = await deps.proveExited({
@@ -242,10 +279,25 @@ async function proveAndRecord(
     sessionIds
   })
   if (proof.verdict === 'live') {
-    return refuse({ reason: 'terminals-live', liveSessionIds: proof.sessionIds })
+    return refuse({
+      reason: 'terminals-live',
+      liveSessionIds: proof.sessionIds,
+      terminalNames: proof.terminalNames
+    })
   }
   if (proof.verdict === 'unverifiable') {
-    return refuse({ reason: 'exit-unverifiable', detail: proof.reason })
+    return refuse({
+      reason: 'exit-unverifiable',
+      detail: proof.reason,
+      pauseReason: proof.pauseReason,
+      otherDaemon: proof.otherDaemon,
+      terminalNames: proof.terminalNames
+    })
+  }
+  // The fence stops new terminals, not a message that starts a chat's agent again.
+  const blockers = wslMoveChatBlockers((await deps.gateInputs()).chats)
+  if (blockers.length > 0) {
+    return refuse({ reason: 'terminals-blocked', blockers })
   }
   const quiesced: WslMoveCutover = {
     ...fenced,
@@ -257,11 +309,7 @@ async function proveAndRecord(
   try {
     deps.writeCutover(quiesced)
   } catch (error) {
-    return refuse({ reason: 'journal-failed', detail: describe(error) })
+    return refuse({ reason: 'journal-failed', detail: errorMessage(error) })
   }
   return { outcome: 'quiesced', cutover: quiesced, restoreHints }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

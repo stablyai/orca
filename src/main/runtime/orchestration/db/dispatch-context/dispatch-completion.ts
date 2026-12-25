@@ -1,8 +1,8 @@
-import type { DispatchContextRow } from '../orchestration-records'
+import type { TaskStatus, DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from './dispatch-circuit-breaker'
 import type { OrchestrationDb } from '../orchestration-db'
-import { getActiveDispatchForTask, settleTaskAfterLostWorker } from './task-dispatch-reconciliation'
+import { getActiveDispatchForTask } from './task-dispatch-reconciliation'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import { settleWorkerForCompletedDispatch } from '../worker-dispatch/worker-dispatch-settlement'
 import {
@@ -189,14 +189,24 @@ export function failDispatch(
     }
 
     // Retry as ready: pending tasks are promoted only when a dependency completes.
-    const taskStatus = ctx.status === 'circuit_broken' ? 'failed' : 'ready'
-    // A late failure must not reopen a completed or independently retried task. Only the block an
-    // unknown start put on its Task ends with that start.
+    const taskStatus: TaskStatus = ctx.status === 'circuit_broken' ? 'failed' : 'ready'
+    // A late failure must not reopen a completed or independently retried task.
+    const task = this.getTask(ctx.task_id)
     if (
-      this.getTask(ctx.task_id)?.status === 'dispatched' ||
-      workerBefore?.state === 'start_unknown'
+      task?.status === 'dispatched' &&
+      !this.db
+        .prepare(
+          "SELECT 1 FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched')"
+        )
+        .get(ctx.task_id)
     ) {
-      settleTaskAfterLostWorker(this, ctx.task_id, taskStatus)
+      transitionLifecycleWithDb(this.db, {
+        entity: 'task',
+        id: ctx.task_id,
+        from: 'dispatched',
+        to: taskStatus,
+        projection: { completed_at: taskStatus === 'failed' ? new Date().toISOString() : null }
+      })
     }
     this.closeQuestionsForDispatch(ctxId)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every DispatchContextRow column.

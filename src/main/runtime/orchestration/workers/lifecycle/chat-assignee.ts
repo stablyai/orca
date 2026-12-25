@@ -14,7 +14,6 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
-import { isWorkerTaskHeld } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   observeStructuredWorker,
   resolveStructuredWorkerIdentityForSession
@@ -110,13 +109,12 @@ export function closedChatWorkersForSession(
   }
   const worker = resolveStructuredWorkerIdentityForSession(hiddenSessionId, db)
   const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
-  const start = dispatch ? db.getWorkerDispatch(dispatch.id) : undefined
+  const state = dispatch ? db.getWorkerDispatch(dispatch.id)?.state : undefined
   if (
     worker &&
-    // A start still being decided reports its own outcome, and its teardown closes the chat; one whose
-    // Task the chat holds has ended.
-    start?.state !== 'starting' &&
-    (start?.state !== 'start_unknown' || isWorkerTaskHeld(start)) &&
+    // A start still being decided reports its own outcome, and its teardown closes the chat.
+    state !== 'starting' &&
+    state !== 'start_unknown' &&
     lineageLiveSession(store, worker.sessionId)?.sessionId === hiddenSessionId &&
     observeStructuredWorker(worker, {
       resolveSession: (id) => resolveLineageRunningSession(store, id)

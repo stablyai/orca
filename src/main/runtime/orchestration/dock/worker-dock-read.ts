@@ -24,11 +24,7 @@ import {
   readProviderFailureIdentities,
   readProviderFailureRows
 } from './worker-dock-provider-failures'
-import {
-  workerDockCurrentRowsSql,
-  workerDockEligibleSql,
-  workerDockTaskHeldSql
-} from '../db/worker-dock-eligibility'
+import { workerDockCurrentRowsSql, workerDockEligibleSql } from '../db/worker-dock-eligibility'
 import { readWorkerDockActivity, workerDockActivityRevision } from './worker-dock-activity'
 import {
   readWorkerDockElsewhere,
@@ -156,18 +152,10 @@ function readWorkerDockOnce(
       .prepare(`SELECT ${identitySql} AS id, f.dispatch_id AS dispatchId,
       ${stateSql} AS state, f.changed_at AS changedAt, f.settlement, (f.model IS NOT NULL AND length(trim(f.model)) > 0) AS hasModel,
       NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS ownerActionsAvailable,
-      f.state AS lifecycleState, f.dispatch_id IN (${workerDockTaskHeldSql}) AS taskHeld FROM ${candidates}`)
+      f.state AS lifecycleState FROM ${candidates}`)
       .all(
         ...(current
-          ? [
-              source,
-              source,
-              now - WORKER_DOCK_UNKNOWN_MS,
-              source,
-              now - WORKER_DOCK_UNKNOWN_MS,
-              source,
-              now - WORKER_DOCK_FAILURE_MS
-            ]
+          ? [source, source, now - WORKER_DOCK_UNKNOWN_MS, source, now - WORKER_DOCK_FAILURE_MS]
           : [source])
       )
       .flatMap((row) => {
@@ -179,8 +167,7 @@ function readWorkerDockOnce(
           const unverified = ready && workerDockReadyUnverified(activity, live)
           const window = unverified
             ? WORKER_DOCK_UNVERIFIED_READY_MS
-            : (row.lifecycleState === 'start_unknown' && !row.taskHeld) ||
-                row.lifecycleState === 'stop_unknown'
+            : row.lifecycleState === 'start_unknown' || row.lifecycleState === 'stop_unknown'
               ? WORKER_DOCK_UNKNOWN_MS
               : identity.state === 'failed' || identity.state === 'unexpected'
                 ? WORKER_DOCK_FAILURE_MS
@@ -233,6 +220,8 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const paneKey =
+        row.state === 'ready' ? activity?.get(identity.dispatchId)?.paneKey : undefined
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -251,7 +240,8 @@ function readWorkerDockOnce(
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...(paneKey ? { paneKey } : {})
       })
     })
     if (workers.length < selected.length) {

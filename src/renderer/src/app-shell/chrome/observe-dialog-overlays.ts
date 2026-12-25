@@ -1,5 +1,6 @@
-const DIALOG_OVERLAY = '[data-slot="dialog-overlay"]'
-const WINDOW_DIALOG_OVERLAY = `body > ${DIALOG_OVERLAY}`
+import { MODAL_OVERLAY_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
+
+const WINDOW_DIALOG_OVERLAY = `body > ${MODAL_OVERLAY_SELECTOR}`
 
 export function dialogOverlayStylesInPaintOrder(): CSSStyleDeclaration[] {
   const styles = Array.from(document.querySelectorAll(WINDOW_DIALOG_OVERLAY), (overlay) =>
@@ -41,7 +42,7 @@ export function observeDialogOverlays(sync: () => void): () => void {
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       for (const node of [...record.addedNodes, ...record.removedNodes]) {
-        if (node instanceof Element && node.matches(DIALOG_OVERLAY)) {
+        if (node instanceof Element && node.matches(MODAL_OVERLAY_SELECTOR)) {
           sync()
           return
         }

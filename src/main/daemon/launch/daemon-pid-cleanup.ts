@@ -1,7 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import { copyFile, readFile, rename, stat, unlink } from 'node:fs/promises'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonArtifactHoldClaimPath } from './daemon-spawner'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 
 /** Claim before validation so a concurrent replacement keeps its ownership record. */
 export async function claimAndUnlinkDaemonPidFile(
@@ -12,7 +12,7 @@ export async function claimAndUnlinkDaemonPidFile(
   try {
     await rename(pidPath, claimedPath)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
   try {
     if (matches(await readFile(claimedPath, 'utf8'))) {

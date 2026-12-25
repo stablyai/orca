@@ -8,15 +8,15 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { claimAgentSessionAttachmentsInTransaction } from '../agent-session-attachments/agent-session-attachment-claims'
-import type { JournalWriterOperation } from './journal-writer-command'
+import type { JournalWriterOperation } from './writing/journal-writer-command'
 import { AgentSessionJournalError, assertJournalFence } from './writing/journal-write-guards'
-import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-import { selectJournalDomainSubmissionCard } from './journal-domain-submission-consume'
+import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
+import { selectJournalDomainSubmissionCard } from './submissions/journal-domain-submission-consume'
 import type {
   JournalDomainSubmissionCommit,
   JournalDomainSubmissionFacts,
   JournalDomainSubmissionTarget
-} from './journal-domain-submission-records'
+} from './submissions/journal-domain-submission-records'
 import {
   journalDomainAdmittedPersonal,
   journalDomainQueueRow,
@@ -27,16 +27,16 @@ import { retainQueueBatchFallback } from './journal-domain-queue-batch'
 import {
   journalDomainEditLeaseDeadline,
   retireJournalDomainEditHolds
-} from './journal-domain-edit-leases'
-import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import * as pauses from './journal-domain-queue-pauses'
-import { writeJournalDomainReopenFloor } from './journal-domain-queue-reopen-mark'
-import { appendJournalSqlEvent } from './journal-sql-event-tail'
-import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
+} from './queued-messages/journal-domain-edit-leases'
+import { readJournalDomainTurnScope } from './chat-reads/journal-domain-turn-scope'
+import * as pauses from './queued-messages/journal-domain-queue-pauses'
+import { writeJournalDomainReopenFloor } from './queued-messages/journal-domain-queue-reopen-mark'
+import { appendJournalSqlEvent } from './maintenance/journal-sql-event-tail'
+import { advanceJournalDomainSubmissionRevision } from './submissions/journal-domain-submission-revision'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
   journalDomainSubmissionColumns
-} from './journal-domain-submission-columns'
+} from './submissions/journal-domain-submission-columns'
 import {
   claimJournalConnectorReplies,
   recordJournalConnectorReplies,

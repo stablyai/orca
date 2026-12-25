@@ -4,12 +4,7 @@ import { conversationRecordReader } from '../../../orchestration/addressing/sess
 import { createHash } from 'node:crypto'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  queuePauseHolding,
-  type DerivedQueuePause
-} from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { observeChatAssignee } from '../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { exposeUtcTimestamp } from '../../../orchestration/db/utc-timestamp'
@@ -19,9 +14,8 @@ import { structuredPointerCallerKey } from '../../../orchestration/mailbox/struc
 import type { DispatchContextRow } from '../../../orchestration/db/orchestration-records'
 import { preambleDispatchState } from './structured-workers/orchestration-structured-worker-session'
 
-/** Handed over in every case: started, still starting its agent, waiting its turn as a card, or a
- *  card the chat's paused queue holds. */
-export type ChatTaskDelivery = 'accepted' | 'pending' | 'queued' | { heldBy: DerivedQueuePause }
+/** Handed over in every case: started, still starting its agent, or held as a card. */
+export type ChatTaskDelivery = 'accepted' | 'pending' | 'queued'
 
 type ChatTaskDispatch = Pick<DispatchContextRow, 'id' | 'assignee_orca_session_id' | 'created_at'>
 
@@ -82,33 +76,9 @@ export async function sendChatTask(args: {
         'dispatch_preamble_undelivered',
         `The task was refused: ${outcome.refusal.message}`
       )
-    case 'queued': {
-      const heldBy = await pauseHoldingCard(
-        host,
-        observed.session.sessionId,
-        outcome.queued.messageId
-      )
-      return heldBy ? { heldBy } : 'queued'
-    }
+    case 'queued':
+      return 'queued'
     case 'sent':
       return preambleDispatchState(outcome.submission)
-  }
-}
-
-async function pauseHoldingCard(
-  host: Pick<StructuredAgentSessionHost, 'conversation'>,
-  sessionId: string,
-  messageId: string
-): Promise<DerivedQueuePause | undefined> {
-  try {
-    const { queuedMessages } = (await host.conversation(sessionId)).journal
-    const [card, pauses] = await Promise.all([
-      queuedMessages.get(messageId),
-      queuedMessages.pauses()
-    ])
-    return card ? queuePauseHolding(pauses, card) : undefined
-  } catch {
-    // An unreadable journal proves no hold.
-    return undefined
   }
 }

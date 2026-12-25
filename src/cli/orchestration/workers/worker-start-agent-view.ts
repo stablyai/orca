@@ -5,7 +5,7 @@ import {
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
-import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import { createdWorktreeField, formatLinkedItem, type WorkerStartReceipt } from './worker-output'
 
 type LaunchChoice = {
   agent?: string | null
@@ -35,33 +35,12 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   terminals?: string
 }
 
-const TASK_HELD_STAGE = 'task_held'
-
 // A hook-capable agent that has not shown its turn yet is usually slow, not dead; a resend duplicates the task.
 export function isUnobservedTurnStart(value: WorkerStartAgentReceipt): boolean {
   return (
     value.state === 'outcome_unknown' &&
-    (value.turnStart === 'unobserved' ||
-      value.stage === 'turn_start_unobserved' ||
-      value.stage === TASK_HELD_STAGE)
+    (value.turnStart === 'unobserved' || value.stage === 'turn_start_unobserved')
   )
-}
-
-function unobservedTurnStartText(value: WorkerStartAgentReceipt): {
-  next: string
-  warning: string
-} {
-  // The chat's paused queue holds the task: nothing runs it until the queue resumes.
-  if (value.stage === TASK_HELD_STAGE) {
-    return {
-      next: `${value.lastError} Don't resend it; Orca wakes you when the worker reports.`,
-      warning: "task held in the chat's queue; it has not started. Don't resend."
-    }
-  }
-  return {
-    next: `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`,
-    warning: "task typed in; the worker may still be starting. Don't resend."
-  }
 }
 
 /** Its agent wasn't ready at the budget; Orca still waits on it and types the task in once it is. */
@@ -87,6 +66,7 @@ type WorkerStartFields = {
   modeDetail?: string
   terminal?: string
   workspace?: string
+  baseRef?: string
   failedStage?: string
   lastError?: string
   warning?: string
@@ -123,6 +103,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Derived from effects so older runtimes show the handle a reuse needs.
         terminal: findEffectId(value.effects, 'terminal', 'agent'),
         workspace: findEffectId(value.effects, 'worktree'),
+        baseRef: createdWorktreeField(value.effects, 'baseRef'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,
         warning: value.warning
@@ -143,7 +124,11 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
             : undefined,
         reminder: value.openQuestion,
         terminals: value.terminals,
-        next: unobserved ? unobservedTurnStartText(value).next : (value.recovery ?? value.next)
+        next: unobserved
+          ? `Task typed in but the worker hasn't been seen starting; don't resend or abandon it. End your turn; Orca wakes you when it reports. If nothing arrives, run ${renderOrchestrationArgv(['orca', 'orchestration', 'worker-show', '--dispatch', value.dispatchId])}.`
+          : value.recovery
+            ? value.recovery
+            : value.next
       }
     },
     text: ({ linkedItem, ...fields }) =>
@@ -166,7 +151,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
                 level: 'warning',
                 exitCode: 0,
                 code: 'turn_start_unobserved',
-                message: unobservedTurnStartText(value).warning
+                message: "task typed in; the worker may still be starting. Don't resend."
               }
             : {
                 code: value.state === 'outcome_unknown' ? 'start_outcome_unknown' : 'start_failed',

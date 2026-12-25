@@ -20,7 +20,11 @@ import {
 } from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
-import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
+import {
+  createWorkerBriefWriteGuard,
+  sendGuardedWorkerBrief
+} from '../../../../../../terminal/wait/launched-agent-write-guard'
+import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -75,7 +79,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+    coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
     workerHandle:
       structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
@@ -136,18 +140,6 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
-  // A stop or abandon mid-delivery hands the terminal back: nothing more of the brief goes in.
-  const assertStarting = (): void => {
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
-      throw new Error('request_aborted')
-    }
-  }
-  const beforeWrite = async (ptyId: string): Promise<void> => {
-    assertStarting()
-    await briefGuard?.beforeWrite(ptyId)
-    // The foreground read awaits, and a stop can land meanwhile.
-    assertStarting()
-  }
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
@@ -172,20 +164,22 @@ export async function deliverWorkerDispatchPreamble(args: {
         body: preamble,
         operationId: args.requestId
       }
-  try {
-    const sent = await sendAgentTurn({
-      kind: 'terminal',
-      runtime,
-      handle: terminalHandle,
-      beforeWrite,
-      // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
-      withholdSubmitOnDialog: true,
-      turn
-    })
-    return { prompt: sent.prompt }
-  } finally {
-    briefGuard?.dispose()
-  }
+  const sent = await sendGuardedWorkerBrief(
+    briefGuard,
+    () => mayWorkerTakeBrief(args.db.getWorkerDispatch(args.dispatchId)),
+    (write) =>
+      sendAgentTurn({
+        kind: 'terminal',
+        runtime,
+        handle: terminalHandle,
+        ...write,
+        // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
+        withholdSubmitOnDialog: true,
+        refuseComposerDraft: !args.launchedAgent,
+        turn
+      })
+  )
+  return { prompt: sent.prompt }
 }
 
 /** The startup ceiling after which Orca fails a structured agent's start, as a person reads it. */
@@ -196,21 +190,7 @@ export function agentStartCeilingText(): string {
     : `${Math.round(STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS / 1000)} seconds`
 }
 
-const DROPPED_WHEN_ENDED = 'After worker-stop or worker-abandon it is dropped, never sent.'
-
 function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservation {
-  if (typeof delivery === 'object') {
-    const cause = delivery.heldBy.usageLimit
-      ? "the chat's last turn stopped at a usage limit. It is sent once Orca sees the limit " +
-        'clear, or when someone resumes the chat. If Orca restarts first, it may wait until ' +
-        'someone resumes the chat.'
-      : "the chat's queue is paused. It is sent when someone resumes the chat."
-    return {
-      verdict: 'unobserved',
-      held: true,
-      reason: `The task is held in the chat's queue and has not started: ${cause} ${DROPPED_WHEN_ENDED}`
-    }
-  }
   switch (delivery) {
     case 'accepted':
       return { verdict: 'observed' }
@@ -227,7 +207,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          `it. If the worker then reports, this Dispatch settles normally. ${DROPPED_WHEN_ENDED}`
+          'it. If the worker then reports, this Dispatch settles normally.'
       }
   }
 }

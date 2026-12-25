@@ -15,7 +15,7 @@ import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/code
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import type { CodexHomePtySpawnedLifecycleArgs } from '../host-env/types'
+import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 import {
   codexReattachedHomeRouteField,
   shouldSkipCodexHomeEnvForWindowsShell
@@ -139,6 +139,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       input.adoptedAgentSession,
       providerReattachLaunchIdentity
     )
+  }
+  if (state.args.tabId && state.metadataLeafId) {
+    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
   }
   reportRuntimeResumeOutcome({
     args: state.args,

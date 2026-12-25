@@ -4,8 +4,8 @@ import type {
   AgentMessageSender,
   OrchestrationMailMessage
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
-import { parseBotItemMailOwnerSourced } from '../../../../../shared/bots/bot-item-owner'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
+import { parseBotItemMailOwnerSourced } from '../../../../../shared/bots/items/bot-item-owner'
 import type { MessageRow, QuestionRow, RunRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agent-message-sender'
@@ -19,7 +19,7 @@ export type StructuredMailProvenanceCache = Map<string, WorkerIdentity | null>
 export type MailSourceMessage = Pick<
   MessageRow,
   'id' | 'from_handle' | 'run_id' | 'type' | 'payload' | 'answer_sender_snapshot' | 'created_at'
-> & { thread_id?: string | null }
+> & { thread_id?: string | null; priority?: MessageRow['priority'] }
 
 export type ReportFact =
   | { kind: 'mail' }
@@ -83,7 +83,11 @@ export function reportFact(message: MailSourceMessage): ReportFact {
 
 /** One message entry on a mail notice, preserving Orca's host-authored owner-source stamp. */
 export function mailNoticeMessage(message: MailSourceMessage): OrchestrationMailMessage {
+  // As `urgentOnly` selects it.
+  const urgent =
+    message.type === 'escalation' || message.type === 'question' || message.priority === 'urgent'
   return {
+    ...(urgent ? { urgent } : {}),
     messageId: message.id,
     runId: message.run_id,
     from: message.from_handle,

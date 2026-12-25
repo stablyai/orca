@@ -12,12 +12,14 @@ import { endedPresenceOf } from './agent-exit-evidence'
 import type { LaunchResumeIdentityEvent } from './launch-resume-identity-event'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { agentPaneSleepStatus } from '../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
+import { outlivesPaneCommand } from './pane-agent-identity'
 
 export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityFences {
   abstract dropStatusEntry(paneKey: string, options?: { preserveResumeIdentity?: boolean }): void
 
-  /** Drops rows only a pane's placement kept: a slept pane's, and an idle agent's past the TTL. */
+  /** Reconcile saved rows once the workspace can answer which panes still exist. */
   pruneUnplacedPanes(): void {
     const ttlCutoff = Date.now() - AGENT_STATUS_HYDRATE_MAX_AGE_MS
     for (const [paneKey, entry] of this.state.lastStatusByPaneKey) {
@@ -29,9 +31,21 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
       }
       if (row.paneSleep) {
         this.retirePaneAuthority(paneKey)
-        this.emitPaneStatusCleared({ paneKey })
+        this.subscribers.emitPaneCleared({ paneKey })
       } else if (row.receivedAt < ttlCutoff && !row.structuredHost) {
         this.dropStatusEntry(paneKey, { preserveResumeIdentity: false })
+      } else if (
+        row.payload.state === 'done' &&
+        row.payload.agentType &&
+        row.payload.agentType !== 'unknown' &&
+        row.connectionId === null &&
+        !row.structuredHost &&
+        !row.providerSessionOnly &&
+        !this.runtimeObservedStatusPaneKeys.has(paneKey) &&
+        parsePaneKey(paneKey)
+      ) {
+        // A sibling PTY can keep the tab live after this leaf vanished. Keep its resume identity.
+        this.dropStatusEntry(paneKey)
       }
     }
   }
@@ -40,14 +54,14 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     paneKey: string,
     resumed?: Pick<LaunchResumeIdentityEvent, 'agentType' | 'providerSession'>
   ): void {
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     const row = this.state.lastStatusByPaneKey.get(resolved) as
       | EnrichedAgentHookEventPayload
       | undefined
     // Only a live or tmux row can be shared; a saved record never is, so a plain spawn reads none.
     if (this.paneAgentIdentity(resolved, null)?.executionHost === 'shared') {
       this.dropStatusEntry(resolved, { preserveResumeIdentity: false })
-      this.emitPaneStatusCleared({ paneKey: resolved })
+      this.subscribers.emitPaneCleared({ paneKey: resolved })
       return
     }
     if (!row?.paneSleep) {
@@ -68,7 +82,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
       const rest = {
         ...accepted,
         evidenceObservedAt: Date.now(),
-        observation: this.stampObservation(accepted, 'launch', Date.now())
+        observation: this.rowTiming.stamp(accepted, 'launch', Date.now())
       }
       admitLegacyAgentStatus(
         this.state,
@@ -77,12 +91,12 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
         AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
       )
       this.commitStatusRowMutation(row, rest)
-      this.scheduleStatusPersist()
+      this.statusPersistence.schedule()
       this.notifyStatusChangeListeners()
-      this.onAgentStatus?.({ ...rest, isReplay: true })
+      this.subscribers.agentStatus?.({ ...rest, isReplay: true })
     } else {
       this.dropStatusEntry(resolved, { preserveResumeIdentity: false })
-      this.emitPaneStatusCleared({ paneKey: resolved })
+      this.subscribers.emitPaneCleared({ paneKey: resolved })
     }
     // The sleep-time exit belongs to the process that the spawn replaces.
     this.forgetAgentExit(resolved)
@@ -90,12 +104,12 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
 
   /** The physical stop changes presence, never the accepted completion or its clocks. */
   settleTerminalPaneSleep(paneKey: string, ptyId: string, incarnationId?: string): boolean {
-    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const resolved = this.paneKeyAliases.resolve(paneKey)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
     const legacy = this.state.lastStatusByPaneKey.get(resolved) as
       | EnrichedAgentHookEventPayload
       | undefined
-    const live = legacy ?? this.getTmuxSelectedStatus(resolved)
+    const live = legacy ?? this.tmuxStatus.selectedStatus(resolved)
     if (
       live?.paneSleep?.ptyId === ptyId &&
       (!live.paneSleep.incarnationId ||
@@ -136,7 +150,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     }
     // Keep shared ownership through provider cleanup, so later exit reconciliation cannot recover
     // the stale saved record as a pane-owned agent and falsely interrupt its surviving process.
-    if (identity.executionHost === 'shared') {
+    if (outlivesPaneCommand(identity)) {
       return true
     }
     const {
@@ -164,6 +178,10 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     const midTurn = previous.payload.state !== 'done' && previous.providerSessionOnly !== true
     const row: EnrichedAgentHookEventPayload = {
       ...accepted,
+      // Sleep stops the attached client, not the job its daemon runs.
+      ...(previous.attachedFrom
+        ? { providerSession: undefined, executionHost: undefined, attachedFrom: undefined }
+        : {}),
       ...(midTurn ? { stateStartedAt: now } : {}),
       payload: agentPaneSleepStatus(
         {
@@ -182,7 +200,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     }
     this.programStatusFacets.delete(resolved)
     this.hookSilenceRechecks.cancel(resolved)
-    this.clearTmuxInnerSubjects(resolved)
+    this.tmuxStatus.clearPane(resolved)
     if (
       !admitLegacyAgentStatus(
         this.state,
@@ -194,10 +212,10 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
       return false
     }
     this.commitStatusRowMutation(previous, row)
-    this.scheduleStatusPersist()
+    this.statusPersistence.schedule()
     this.notifyStatusChangeListeners()
     // A lifecycle annotation is not another completed turn.
-    this.onAgentStatus?.({ ...row, isReplay: true })
+    this.subscribers.agentStatus?.({ ...row, isReplay: true })
     return true
   }
 }

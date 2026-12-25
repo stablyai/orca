@@ -1,4 +1,5 @@
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
@@ -20,7 +21,6 @@ import { readStructuredAgentSessionRecord } from '../../../../orchestration/term
 import { createHash } from 'node:crypto'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
-import { isWorkerTaskHeld } from '../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
@@ -31,6 +31,7 @@ import {
 import { captureReportedWorkerResumeSession } from '../worker/follow-up/worker-resume-session-capture'
 import { reportedWorkerOutcome } from '../worker/start/worker-start-receipt'
 import { afterWorkerStartWait } from '../worker/start/readiness/worker-start-waits'
+import { isEndedByStop } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { failedWorkerChatAttachment } from '../../../../orchestration/db/worker-dispatch/restart-cut-worker-start'
 
 /** After a report settles (or replays): save the worker's conversation, then continue mail it never read. */
@@ -81,7 +82,7 @@ async function continueUnreadMail(
     return
   }
   const worker = db.getWorkerDispatch(dispatchId)
-  if (worker?.state === 'stopped') {
+  if (worker && isEndedByStop(worker)) {
     bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
     return
   }
@@ -132,12 +133,7 @@ async function continueUnreadMail(
         : plan
   } catch (error) {
     // The mail stays unread and marked, so the next start, report replay or send retries it.
-    noticeUnreadMailNotContinued(
-      runtime,
-      db,
-      dispatchId,
-      error instanceof Error ? error.message : String(error)
-    )
+    noticeUnreadMailNotContinued(runtime, db, dispatchId, errorMessage(error))
     const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
     if (claimed) {
       markUnreadFollowUpMail(db, claimed.id)
@@ -162,15 +158,16 @@ async function continueUnreadMail(
   passHeldWorkerMail(runtime, db, followUpId)
 }
 
-/** Whether a follow-up took over its worker: ready (or its chat holds the Task) or already reported,
- *  failed, or still starting. */
-function custodyOf(db: OrchestrationDb, dispatchId: string) {
+/** Whether a follow-up took over its worker: ready or already reported, failed, or still starting. */
+function custodyOf(
+  db: OrchestrationDb,
+  dispatchId: string
+): 'ready' | 'reported' | 'starting' | 'failed' {
   const worker = db.getWorkerDispatch(dispatchId)
   if (reportedWorkerOutcome(worker)) {
     return 'reported'
   }
-  const state = isWorkerTaskHeld(worker) ? 'ready' : worker?.state
-  return state === 'ready' || state === 'starting' ? state : 'failed'
+  return worker?.state === 'ready' || worker?.state === 'starting' ? worker.state : 'failed'
 }
 
 /** Mail held anywhere in a worker's lineage follows its newest follow-up: delivered once that one is ready or
@@ -320,7 +317,7 @@ function senderCaller(
   db: OrchestrationDb,
   message: { from_handle: string; run_id: string }
 ): OrchestrationEntryCaller | undefined {
-  const peerRun = db.getPeerRun(message.run_id)
+  const peerRun = db.peerRuns.getPeerRun(message.run_id)
   if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
     return peerCoordinatorCaller(peerRun)
   }
