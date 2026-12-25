@@ -71,6 +71,10 @@ function createNativeChatMessageTimeFormatter(
       }
       return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
     },
+    /** The time alone, for a list whose day headings already name the day. */
+    formatTime(date: Date): string {
+      return time.format(date)
+    },
     /** "10:30 – 11:08 AM", with `today` or `yesterday` wrapping it, else with its dates. */
     formatRange(
       from: Date,

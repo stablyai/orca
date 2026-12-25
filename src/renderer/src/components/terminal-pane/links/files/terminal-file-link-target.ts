@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   isPathInsideWorktree,
   resolveTerminalFileLink,
@@ -40,6 +41,8 @@ export type FileLinkHost = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  /** The host the files were selected on, when the caller names one. */
+  hostId?: ExecutionHostId
   wslDistro?: string | null
   /** A terminal's host expands its own `~`; chats still resolve it here. */
   homeOnHost?: boolean
@@ -83,7 +86,8 @@ export function resolveFileLinkPath(
   connectionId = getTerminalFileContext(
     host.worktreeId,
     host.worktreePath,
-    host.runtimeEnvironmentId
+    host.runtimeEnvironmentId,
+    host.hostId
   ).connectionId
 ): ResolvedTerminalFileLink | null {
   if (hostExpandsTilde(parsed.pathText, host, connectionId)) {
@@ -112,7 +116,8 @@ export function resolveFileLinkTarget(
   const fileContext = getTerminalFileContext(
     host.worktreeId,
     host.worktreePath,
-    host.runtimeEnvironmentId
+    host.runtimeEnvironmentId,
+    host.hostId
   )
   const expandsOnHost = hostExpandsTilde(parsed.pathText, host, fileContext.connectionId)
   const resolved = resolveFileLinkPath(parsed, host, fileContext.connectionId)

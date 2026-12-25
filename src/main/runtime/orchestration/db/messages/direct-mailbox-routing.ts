@@ -1,3 +1,4 @@
+import { QUESTION_MAIL_SENDER } from '../../../../../shared/owner-inbox/owner-inbox-entry'
 import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
@@ -148,11 +149,13 @@ export function routeUnreadDispatchMailboxToRunMailbox(
       params.push(throughSequence)
     }
     params.push(ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these two columns.
     const rows = this.db
       .prepare(
         `SELECT id, type FROM messages INDEXED BY idx_messages_unread_current_inbox
          WHERE run_id = ? AND to_handle = ? AND read = 0
            AND delivery_contract = 'current_delivery'${throughClause}
+           AND from_handle <> '${QUESTION_MAIL_SENDER}'
          ORDER BY sequence LIMIT ?`
       )
       .all(...params) as { id: string; type: MessageType }[]

@@ -88,6 +88,20 @@ type CardProps = {
   children?: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>
 
+/** Opaque under the surface's tint so the Activity rail never shows through. */
+export const BOT_ITEM_ACTIVITY_CARD_BACKING = 'relative my-1.5 rounded-[12px] bg-sidebar'
+
+/** The card's own surface; `quiet` for a row that needs nothing. */
+export function botItemActivityCardSurface(quiet: boolean): string {
+  return cn(
+    'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
+    // In dark, the muted surface: a tint alone lost the card's edge on the page.
+    quiet
+      ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'
+      : 'bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted'
+  )
+}
+
 export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
   function BotItemActivityCard(
     {
@@ -108,17 +122,13 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
     const [grows] = useState(opensGrowing)
     const hasHeader = Boolean(avatar || name || heading || tag)
     return (
-      <div className={cn('relative my-1.5 rounded-[12px] bg-sidebar', BOT_ITEM_RAIL_CARD)}>
+      <div className={cn(BOT_ITEM_ACTIVITY_CARD_BACKING, BOT_ITEM_RAIL_CARD)}>
         <div
           ref={ref}
           {...surface}
           data-item-activity-card=""
           className={cn(
-            'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
-            // In dark, the muted surface: a tint alone lost the card's edge on the page.
-            quiet
-              ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'
-              : 'bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted',
+            botItemActivityCardSurface(quiet),
             grows &&
               'transition-[background-color,box-shadow] duration-300 ease-out starting:bg-foreground/[0.032] starting:inset-ring-foreground/[0.045] motion-reduce:transition-none dark:starting:bg-foreground/[0.032]',
             className

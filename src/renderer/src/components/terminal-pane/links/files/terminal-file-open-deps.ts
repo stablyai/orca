@@ -1,4 +1,5 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
@@ -24,6 +25,8 @@ export type TerminalFileOpenDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  /** The host the file was selected on, when the caller names one. */
+  hostId?: ExecutionHostId
   wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean

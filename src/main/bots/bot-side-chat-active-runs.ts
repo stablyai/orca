@@ -7,7 +7,7 @@ import {
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
-import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../shared/orchestration/mailbox/orca-sender'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { activeRunIds } from '../runtime/orchestration/db/runs/active-runs'
 

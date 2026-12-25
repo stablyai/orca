@@ -6,7 +6,7 @@ import { SKILL_GUIDE_GET_HANDLER } from './skill-guide-get'
 
 // Agents load this text before any Orca command. Move detail to a page before raising it, but
 // never drop a safety rule to fit: about 3,000 tokens.
-const MAX_CORE_CHARS = 12_000
+const MAX_CORE_CHARS = 12_300
 const GUIDES = resolve(__dirname, 'guides')
 const PAGES = join(GUIDES, 'orca-cli', 'references')
 
@@ -80,6 +80,7 @@ describe('orca-cli guide contract', () => {
       'browser',
       'links',
       'messages',
+      'owner-questions',
       'plugins',
       'search',
       'skill-sharing',

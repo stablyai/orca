@@ -28,11 +28,14 @@ import type { GitHubPRRefreshCandidate } from '../../../../../shared/github/pull
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
-type WorktreeLookupState = Pick<AppState, 'repos' | 'worktreesByRepo'>
+/** What finding a worktree by id reads of the store. */
+export type WorktreeLookupState = Pick<
+  AppState,
+  'repos' | 'worktreesByRepo' | 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'
+>
 
 export function findWorktreeById(
-  state: WorktreeLookupState &
-    Pick<AppState, 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'>,
+  state: WorktreeLookupState,
   worktreeId: string,
   executionHostId?: string,
   lookupIndex = getWorktreeLookupIndex(state)
@@ -140,7 +143,9 @@ export type WorktreeLookupIndex = {
 const EMPTY_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
 const EMPTY_WORKTREE_REPOS: AppState['repos'] = []
 
-export function buildWorktreeLookupIndex(state: WorktreeLookupState): WorktreeLookupIndex {
+export function buildWorktreeLookupIndex(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo'>
+): WorktreeLookupIndex {
   const byId = new Map<string, WorktreeLookupEntry>()
   for (const worktrees of Object.values(selectWorktreesByRepo(state) ?? EMPTY_WORKTREES_BY_REPO)) {
     for (const worktree of worktrees) {
@@ -173,7 +178,9 @@ const worktreeLookupIndexes = new WeakMap<
   { repos: AppState['repos']; index: WorktreeLookupIndex }
 >()
 
-export function getWorktreeLookupIndex(state: WorktreeLookupState): WorktreeLookupIndex {
+export function getWorktreeLookupIndex(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo'>
+): WorktreeLookupIndex {
   const worktreesByRepo = selectWorktreesByRepo(state) ?? EMPTY_WORKTREES_BY_REPO
   const repos = state.repos ?? EMPTY_WORKTREE_REPOS
   const cached = worktreeLookupIndexes.get(worktreesByRepo)

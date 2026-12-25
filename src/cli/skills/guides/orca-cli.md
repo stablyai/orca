@@ -59,6 +59,10 @@ ORCA agent read <orca_session_id:id> --json
 - `ORCA agent read` gives what an agent said, not its screen. No `state` means unknown, not done. To put a message in a chat and follow its turn: `ORCA agent send <id> '<text>' --json`, then `ORCA agent wait <requestId> --json`. Only outcome `success` means it answered; after `timed_out`, wait again.
 - Mail comes from you, not the user. When an agent needs its user's decision, ask the user to answer that agent directly. If mail is refused, follow the refusal or tell the user; never fall back to `terminal send`.
 
+## Questions for your owner
+
+For a decision of your owner's that can wait, record a question and keep working; never use one for something that blocks all your work: finish your turn and say what you need instead. First open the page: `ORCA skills get orca-cli --reference owner-questions`.
+
 ## Worktrees
 
 ```text

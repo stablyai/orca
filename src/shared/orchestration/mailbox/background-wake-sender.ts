@@ -1,7 +1,6 @@
-import { BOT_ITEM_MAIL_SENDER } from '../../bots/bot-item-mail-sender'
+import { BOT_SIDE_CHAT_NOTICE_SENDER, isOrcaSender } from './orca-sender'
 
 export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'orca:automations'
-export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
 
 /** Orca's own sender for a chat worker's background-task wake: not the coordinator, and no new work. */
 export const BACKGROUND_WAKE_SENDER = 'orca:background-tasks'
@@ -19,7 +18,7 @@ export function storedSenderName(from: string | undefined): string | undefined {
 /** Whether mail gets a `[Reply: ...]` line: Orca's system senders and plugin handoffs have no reply route. */
 export function offersReplyHint(from: string | undefined, type: string | undefined): boolean {
   return (
-    from !== BOT_ITEM_MAIL_SENDER &&
+    (from === undefined || !isOrcaSender(from)) &&
     from !== AUTOMATION_RUN_OWNER_NOTICE_SENDER &&
     from !== BOT_SIDE_CHAT_NOTICE_SENDER &&
     !isBackgroundWakeSender(from) &&

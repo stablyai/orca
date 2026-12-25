@@ -17,6 +17,7 @@ const AiVaultSidebarPanel = lazy(rightSidebarPanelLoaders.vault)
 const FolderWorkspaceWorktreesPanel = lazy(rightSidebarPanelLoaders.workspaces)
 const FolderWorkspacePrChecksPanel = lazy(rightSidebarPanelLoaders.prChecks)
 const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
+const InboxPanel = lazy(rightSidebarPanelLoaders.inbox)
 const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
 const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
 const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
@@ -129,6 +130,7 @@ export function RightSidebarPanelContent({
         />
       )}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
+      {effectiveTab === 'session-questions' && <InboxPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-people' && <BotPeoplePanel.WithFallback {...loading} />}

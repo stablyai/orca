@@ -5,6 +5,7 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../orchestration-db'
+import { withdrawRunAnswersFromOthers } from '../owner-inbox/owner-inbox-answer-withdrawal'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
@@ -52,6 +53,7 @@ export function handOverCoordinatorChatRuns(
         )
         .run(to, run.id)
       db.fenceUnacknowledgedMailboxDeliveries(mailbox)
+      withdrawRunAnswersFromOthers(db, run.id, { paneKey: null, orcaSessionId: to })
       repointUnreadRunMail(db, run.id)
       changed.add(mailbox)
     }

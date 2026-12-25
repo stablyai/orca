@@ -2,6 +2,7 @@ import {
   buildHttpLinkActions,
   httpLinkDestinationLabel
 } from '@/lib/browser/navigation/http-link-destinations'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import {
@@ -47,6 +48,8 @@ export type TerminalFileLinkActionDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  /** The host the file was selected on, when the caller names one. */
+  hostId?: ExecutionHostId
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
@@ -144,7 +147,8 @@ export function buildFileLinkActions(
   const fileContext = getTerminalFileContext(
     deps.worktreeId,
     deps.worktreePath,
-    deps.runtimeEnvironmentId
+    deps.runtimeEnvironmentId,
+    deps.hostId
   )
   const worktreeRoot = deps.confineTo
     ? null

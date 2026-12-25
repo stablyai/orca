@@ -10,7 +10,7 @@ import { botHome, botHomeOfSession, type BotHomeOf } from '../../shared/bots/bot
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../shared/orchestration/mailbox/orca-sender'
 import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import { botHomeOfChat } from './bot-conversation-acts-for'

@@ -3,6 +3,7 @@ import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
+import type { OwnerInboxChange } from '../../../shared/owner-inbox/owner-inbox-entry'
 import type { ManagedOrcadPreloadApi } from './managed-orcad-api'
 import type { RuntimePortForwardsPreloadApi } from './runtime-port-forwards-api'
 import type { WslHostsPreloadApi } from '../wsl/wsl-hosts-api'
@@ -102,6 +103,7 @@ export type RuntimeApi = {
       callback: (event: { sessionId: string }) => void
     ) => () => void
     onPeerMailReturned?: (callback: () => void) => () => void
+    onOwnerInboxChanged?: (callback: (change: OwnerInboxChange) => void) => () => void
     onMcpServersChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {

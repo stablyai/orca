@@ -1,3 +1,4 @@
+import type { AskingAgentIdentity } from '../../orchestration/terminal-authority/asking-agent-confirmation'
 import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
@@ -72,6 +73,16 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
   ): ReturnType<OrcaRuntimeWithCreateTerminal['createTerminal']>
 
   abstract getTerminalHandleForPaneKey(paneKey: string): string | null
+
+  /** The terminal of the agent `identity` proved, if that agent still runs in `paneKey`. */
+  confirmOrchestrationCompatibilityAgent(
+    paneKey: string,
+    identity: AskingAgentIdentity
+  ): string | null {
+    return this.orchestrationCallerVerifier.confirmAgent(paneKey, identity, (pane) =>
+      this.getTerminalHandleForPaneKey(pane)
+    )
+  }
   abstract getPtyExecutionHostMetadata(
     ptyId: string | null
   ): Pick<RuntimeTerminalCreate, 'executionHostId' | 'hostPlatform' | 'incarnationId'>

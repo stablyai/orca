@@ -1,13 +1,13 @@
-import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import { OrchestrationError } from '../../orchestration-error'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import {
+  isReservedOrcaSender,
+  type OrcaSenderMail
+} from '../../../../../shared/orchestration/mailbox/orca-sender'
 
-export { BOT_SIDE_CHAT_NOTICE_SENDER }
+export type OrcaAuthoredMail = OrcaSenderMail | 'bot-request'
 
-export type OrcaAuthoredMail = 'item-mail' | 'bot-request' | 'side-chat-notice'
-
-/** The sender and payload of mail some caller wrote: it may not pose as Orca's own item mail or
+/** The sender and payload of mail some caller wrote: it may not pose as one of Orca's own senders, or
  *  carry a bot request's field, which make a receiver admit the payload's image paths. */
 export function callerMailProvenance(msg: {
   from: string
@@ -16,11 +16,10 @@ export function callerMailProvenance(msg: {
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
-  if (
-    orcaAuthored !== 'item-mail' &&
-    orcaAuthored !== 'side-chat-notice' &&
-    (from === BOT_ITEM_MAIL_SENDER || from === BOT_SIDE_CHAT_NOTICE_SENDER)
-  ) {
+  if (orcaAuthored !== undefined && orcaAuthored !== 'bot-request') {
+    return payload
+  }
+  if (isReservedOrcaSender(from)) {
     throw new OrchestrationError('invalid_argument', `${from} is Orca's own sender.`)
   }
   if (!payload) {

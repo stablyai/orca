@@ -11,6 +11,7 @@ export const rightSidebarPanelLoaders = {
   workspaces: () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel'),
   prChecks: () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel'),
   botActivity: () => import('../bots/BotActivityPanel'),
+  inbox: () => import('../inbox/InboxPanel'),
   botConnectors: () => import('../bots/connectors/BotConnectorsPanel'),
   botChats: () => import('../bots/BotChatsPanel'),
   botPeople: () => import('../bots/people/BotPeoplePanel')
@@ -52,6 +53,9 @@ export function preloadRightSidebarPanel(
       break
     case 'bot-activity':
       void rightSidebarPanelLoaders.botActivity().catch(ignore)
+      break
+    case 'session-questions':
+      void rightSidebarPanelLoaders.inbox().catch(ignore)
       break
     case 'bot-connectors':
       void rightSidebarPanelLoaders.botConnectors().catch(ignore)

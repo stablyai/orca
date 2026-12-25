@@ -76,11 +76,27 @@ describe('activity bar arrangement', () => {
   it.each([
     [
       ['explorer', 'plugin:test/panel', 'vault'],
-      ['explorer', 'plugin:test/panel', 'vault', 'workspaces', 'pr-checks', 'source-control']
+      [
+        'explorer',
+        'session-questions',
+        'plugin:test/panel',
+        'vault',
+        'workspaces',
+        'pr-checks',
+        'source-control'
+      ]
     ],
     [
       ['plugin:test/panel', 'explorer', 'vault'],
-      ['plugin:test/panel', 'explorer', 'vault', 'workspaces', 'pr-checks', 'source-control']
+      [
+        'plugin:test/panel',
+        'explorer',
+        'session-questions',
+        'vault',
+        'workspaces',
+        'pr-checks',
+        'source-control'
+      ]
     ]
   ])('inserts folder tabs using the production default for saved %j', (saved, expected) => {
     const defaults = getDefaultRightSidebarActivityItems({
@@ -161,13 +177,14 @@ describe('activity bar arrangement', () => {
       'bot-activity',
       'bot-connectors',
       'bot-chats',
-      'explorer'
+      'explorer',
+      'session-questions'
     ])
     expect(
       arrangeActivityItems(botItems, ['bot-chats', 'bot-activity', 'explorer']).map(
         (item) => item.id
       )
-    ).toEqual(['bot-chats', 'bot-activity', 'bot-connectors', 'explorer'])
+    ).toEqual(['bot-chats', 'bot-activity', 'bot-connectors', 'explorer', 'session-questions'])
   })
   it('keeps workspace and bot-page orders apart in both move sequences', () => {
     const workspaceIds = ['explorer', 'checks', 'source-control', 'plugin:test/panel']

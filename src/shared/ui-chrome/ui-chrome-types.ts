@@ -105,6 +105,8 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'checks',
   'ports',
   'bot-activity',
+  // The Inbox; the id stays as saved in persisted UI state.
+  'session-questions',
   'bot-automations',
   'bot-connectors',
   'bot-chats',

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
+  createWorkspaceFileLinkContextSelector,
   resolveNativeChatFileLinkContextForOwner,
   type NativeChatFileLinkState
 } from './native-chat-file-link-context'
@@ -111,5 +112,19 @@ describe('resolveNativeChatFileLinkContextForOwner', () => {
       worktreePath: '/tasks/improve-mobile-chat-ui/orca'
     })
     expect(context?.pathBase).toBeUndefined()
+  })
+})
+
+describe('createWorkspaceFileLinkContextSelector', () => {
+  it('resolves relative links from taskFolderRoot as chat does', () => {
+    const select = createWorkspaceFileLinkContextSelector(WORKTREE_ID, 'local')
+    const context = select({
+      ...useAppStore.getState(),
+      ...makeState({ taskFolderRoot: '/tasks/improve-mobile-chat-ui' })
+    })
+    expect(context?.worktreePath).toBe('/tasks/improve-mobile-chat-ui/orca')
+    expect(resolveNativeChatFileLink('./review/result.html', context)?.absolutePath).toBe(
+      '/tasks/improve-mobile-chat-ui/review/result.html'
+    )
   })
 })

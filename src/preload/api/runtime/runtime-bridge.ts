@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeEnvironmentSubscriptionHandle } from '../../runtime/runtime-environment-subscriptions'
+import type { OwnerInboxChange } from '../../../shared/owner-inbox/owner-inbox-entry'
 import type { PreloadApi } from '../../api-types'
 
 export const runtimeApi = {
@@ -161,6 +162,12 @@ export const runtimeApi = {
   onPeerMailReturned: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc('runtime:peerMailReturned', listener)
+  },
+  onOwnerInboxChanged: (callback: (change: OwnerInboxChange) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, change: OwnerInboxChange): void =>
+      callback(change)
+    ipcRenderer.on('runtime:ownerInboxChanged', listener)
+    return () => ipcRenderer.removeListener('runtime:ownerInboxChanged', listener)
   },
   onMcpServersChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()

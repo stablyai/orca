@@ -309,6 +309,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
     db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
+    db.questionReopenedListener = (worktreeId) => this.notifier?.ownerInboxChanged?.({ worktreeId })
     db.runCoordinatorBoundListener = (runId) => {
       if (this._orchestrationDb !== db) {
         return

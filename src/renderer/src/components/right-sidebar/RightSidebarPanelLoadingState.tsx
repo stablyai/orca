@@ -24,6 +24,8 @@ export function getRightSidebarTabLabel(
       return t('auto.components.right.sidebar.index.prChecks', 'PR Checks')
     case 'bot-activity':
       return t('bots.activity.title', 'Activity')
+    case 'session-questions':
+      return t('inbox.tab', 'Inbox')
     case 'bot-connectors':
       return t('bots.connectors.title', 'Connectors')
     case 'bot-chats':

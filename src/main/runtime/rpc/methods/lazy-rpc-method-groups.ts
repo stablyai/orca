@@ -139,6 +139,13 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ])
     return PAIRED_SERVER_ASKS_METHODS
   }),
+  group(['questions.', 'inbox.'], async () => {
+    const [{ OWNER_INBOX_METHODS }] = await Promise.all([
+      import('./owner-inbox/owner-inbox-methods'),
+      loadOrchestrationDbClass()
+    ])
+    return OWNER_INBOX_METHODS
+  }),
   group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
   group(
     [],

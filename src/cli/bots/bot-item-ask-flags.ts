@@ -4,7 +4,7 @@
 import { CLI_BOOLEAN_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getRepeatedStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 
 type AskQuestion = {
@@ -48,11 +48,38 @@ function fail(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-function option(value: string): { label: string; detail?: string } {
+function askOption(value: string): { label: string; detail?: string } {
   const bar = value.indexOf('|')
   const label = (bar === -1 ? value : value.slice(0, bar)).trim()
   const detail = bar === -1 ? '' : value.slice(bar + 1).trim()
   return detail ? { label, detail } : { label }
+}
+
+function recommendedIndex(value: string, optionCount: number): number {
+  const index = Number(value)
+  if (!Number.isInteger(index) || index < 1 || index > optionCount) {
+    fail('--recommended takes the number of an option given before it, counting from 1.')
+  }
+  return index - 1
+}
+
+/** `--option` and `--recommended` as one decision's quick replies; undefined with no --option. */
+export function askRepliesFromFlags(
+  flags: HandlerContext['flags']
+): Omit<AskQuestion, 'prompt' | 'multi'> | undefined {
+  const options = getRepeatedStringFlag(flags, 'option').map(askOption)
+  if (options.length === 0) {
+    return flags.has('recommended')
+      ? fail('--recommended goes with the --option it picks.')
+      : undefined
+  }
+  const recommended = getOptionalStringFlag(flags, 'recommended')
+  return {
+    options,
+    ...(recommended === undefined
+      ? {}
+      : { recommended: recommendedIndex(recommended, options.length) })
+  }
 }
 
 /** The decisions `--ask` and its flags spell, or undefined when there is no --ask. */
@@ -88,13 +115,9 @@ export function botItemAskFromFlags(
     } else if (value === true) {
       fail(`--${name} needs a value.`)
     } else if (name === 'option') {
-      question.options.push(option(value))
+      question.options.push(askOption(value))
     } else {
-      const index = Number(value)
-      if (!Number.isInteger(index) || index < 1 || index > question.options.length) {
-        fail('--recommended takes the number of an option given before it, counting from 1.')
-      }
-      question.recommended = index - 1
+      question.recommended = recommendedIndex(value, question.options.length)
     }
   }
   // The re-read must agree with the parser, or the grouping can't be trusted.
