@@ -183,6 +183,10 @@ export function runWorktreeDeleteWithToast(
     ) {
       return
     }
+    // The lookup above can outlast the workspace it checked.
+    if (refuseReplacedWorkspace()) {
+      return
+    }
     const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
       ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
       ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),

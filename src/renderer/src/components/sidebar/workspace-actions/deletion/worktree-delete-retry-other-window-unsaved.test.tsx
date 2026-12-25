@@ -51,7 +51,7 @@ const TAB: OtherWindowTabOverview = {
   createdAt: 0
 }
 
-function prepare(tabs: OtherWindowTabOverview[]) {
+function prepare(tabs: OtherWindowTabOverview[] | Promise<OtherWindowTabOverview[]>) {
   vi.stubGlobal('api', { ownership: { listOtherWindowTabs: async () => tabs } })
   setWindowOwnershipSnapshot(
     {
@@ -100,4 +100,20 @@ it('still retries when the other window has no unsaved text in the workspace', a
 
   act(() => fireEvent.click(screen.getByRole('button', { name: 'Force Delete' })))
   await waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(2))
+})
+
+it('never deletes a replacement that took the path while the other windows were asked', async () => {
+  const lookup = Promise.withResolvers<OtherWindowTabOverview[]>()
+  const removeWorktree = prepare(lookup.promise)
+  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'web-feature')
+  render(<>{sonner.shown.description}</>)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Force Delete' }))
+  act(() =>
+    useAppStore.setState({ worktreesByRepo: { web: [{ ...row, instanceId: 'replacement' }] } })
+  )
+  sonner.shown.title = undefined
+  lookup.resolve([])
+  await waitFor(() => expect(sonner.shown.title).toBe('Workspace list changed'))
+  expect(removeWorktree).toHaveBeenCalledTimes(1)
 })
