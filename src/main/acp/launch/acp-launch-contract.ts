@@ -270,6 +270,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
+  /** The agent opens a session's `additionalDirectories` without advertising the capability. */
+  takesUnadvertisedDirectories?: true
   /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
   transcriptImport: cliConversations.StructuredAgentTranscriptImport | null

@@ -54,8 +54,7 @@ export function acpModelMenuModels(input: {
     }
   }
   const variantEffortsByFamily = dialect.modelVariantFamilies?.effortsByFamily?.(rawModels)
-  const familyEffortsById =
-    availableModels.length > 0 ? dialect.familyEfforts?.(availableModels, modelOption) : undefined
+  const familyEffortsById = dialect.familyEfforts?.(availableModels, modelOption)
   return listed.map((model) => {
     const info = availableById.get(model.id)
     const variantEfforts = variantEffortsByFamily

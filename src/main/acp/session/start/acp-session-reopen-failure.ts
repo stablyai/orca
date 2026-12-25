@@ -32,7 +32,8 @@ import { providerRequestTimeoutOf } from '../../../provider-process/provider-req
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
-const ACP_RESOURCE_NOT_FOUND = -32002
+// Mistral Vibe reports an unknown session as invalid params.
+const ACP_SESSION_NOT_FOUND_CODES = [-32002, -32602]
 // Without a `cwd`, OpenCode 2.x lists every folder's sessions.
 const sessionListPage = lazyZodSchema(() =>
   z.object({
@@ -135,7 +136,7 @@ export async function acpReopenTakeover(
   }
   if (
     error instanceof AcpRpcError &&
-    error.code === ACP_RESOURCE_NOT_FOUND &&
+    ACP_SESSION_NOT_FOUND_CODES.includes(error.code) &&
     (await resume.mayBeUnsaved())
   ) {
     return { supersedesKey: resume.key }

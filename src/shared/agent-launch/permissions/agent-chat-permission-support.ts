@@ -58,7 +58,8 @@ export const NATIVE_CHAT_AGENTS = [
   'codebuddy',
   'muse',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  'mistral-vibe'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -99,7 +100,9 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   muse: ACP_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
-  'qoder-cn': ACP_CHAT_PERMISSION_MODES
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES,
+  // Vibe's own modes: smart-approve has a model approve what is safe.
+  'mistral-vibe': CLAUDE_CHAT_PERMISSION_MODES
 }
 
 // Built once so a caller comparing supports by identity sees one per agent, as with the full table.

@@ -209,6 +209,7 @@ export function acpStructuredLaunchPart(
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
+        ownSkills: basis.ownSkills,
         version: probedVersion
       },
       visuals && !skillLoaded ? visuals : null

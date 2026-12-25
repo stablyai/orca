@@ -331,7 +331,7 @@ export type AcpDialect = AcpDialectBase & {
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
-   *  `modelOption` choices that group those variants. */
+   *  `modelOption` choices that group those variants or name their own efforts. */
   familyEfforts?(
     models: readonly ModelInfo[],
     modelOption: Extract<SessionConfigOption, { type: 'select' }> | null

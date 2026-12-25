@@ -35,6 +35,8 @@ export type AcpInstructionsLaunch = {
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
   sessionMetaOptional?: true
+  /** A folder the session also opens, whose own context files the agent reads. */
+  directory?: string
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
   /** What the agent's saved session kept stricter than this launch asked for, read once it reopens. */
@@ -84,6 +86,8 @@ type AcpInstructionsLaunchInput = (input: {
   env: Readonly<Record<string, string>>
   /** The folder the agent runs in, on this host. */
   cwd: string
+  /** A bot's own skill folders; none for any other chat. */
+  ownSkills?: () => Promise<readonly string[]>
   /** The launched program's version; null when its check could not tell. */
   version: string | null
 }) => Promise<AcpInstructionsLaunch | null>
@@ -319,7 +323,7 @@ export async function writeAcpInstructionsFolder(
 }
 
 /** Removes a tree, unlinking links and junctions rather than descending into them (#1083). */
-async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
+export async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
   const stats = await lstat(path).catch(() => null)
   if (!stats) {
     return
@@ -359,6 +363,7 @@ export async function acpLaunchInstructions(
     fullAccess?: boolean
     env: Readonly<Record<string, string>>
     cwd: string
+    ownSkills?: () => Promise<readonly string[]>
     version?: string | null
   }
 ): Promise<AcpInstructionsLaunch | null> {
@@ -371,6 +376,7 @@ export async function acpLaunchInstructions(
     fullAccess: input.fullAccess,
     env: input.env,
     cwd: input.cwd,
+    ownSkills: input.ownSkills,
     file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),
     folder: (path, content) =>
       writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),

@@ -140,6 +140,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://qoder.com.cn/install | bash',
     windowsInstallScript: 'https://qoder.com.cn/install.ps1'
   },
+  {
+    agent: 'mistral-vibe',
+    loginCommand: ['vibe', '--setup'],
+    installCommand: 'curl -LsSf https://mistral.ai/vibe/install.sh | bash'
+  },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',
