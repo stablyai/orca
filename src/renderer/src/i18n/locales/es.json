@@ -25103,7 +25103,13 @@
       },
       "paste": {
         "clipboardUnpastable": "No se pudo pegar el archivo copiado. Prueba a arrastrarlo al terminal."
-      }
+      },
+      "draftRestored": "Borrador sin enviar restaurado en el chat",
+      "draftChanged": "El panel o el borrador cambió. Vuelve a abrir el menú para intentarlo de nuevo.",
+      "restoreDraft": "Restaurar el borrador de chat anterior",
+      "draftCopied": "Se copiaron el texto del borrador y las referencias a archivos",
+      "draftCopyFailed": "No se pudo copiar el borrador",
+      "copyPreviousDraft": "Copiar el borrador de chat anterior"
     },
     "agentChildRow": {
       "ended": "Finalizado"

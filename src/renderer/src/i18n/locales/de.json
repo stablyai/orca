@@ -25929,7 +25929,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Die kopierte Datei konnte nicht eingefügt werden. Versuche, sie in das Terminal zu ziehen."
-      }
+      },
+      "draftRestored": "Nicht gesendeter Entwurf im Chat wiederhergestellt",
+      "draftChanged": "Der Bereich oder der Entwurf hat sich geändert. Öffne das Menü erneut, um es noch einmal zu versuchen.",
+      "restoreDraft": "Vorherigen Chat-Entwurf wiederherstellen",
+      "draftCopied": "Entwurfstext und alle Dateiverweise kopiert",
+      "draftCopyFailed": "Der Entwurf konnte nicht kopiert werden",
+      "copyPreviousDraft": "Vorherigen Chat-Entwurf kopieren"
     },
     "settings": {
       "TerminalInteraction": {

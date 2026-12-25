@@ -25896,7 +25896,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Impossible de coller le fichier copié. Essayez de le faire glisser dans le terminal."
-      }
+      },
+      "draftRestored": "Brouillon non envoyé restauré dans le chat",
+      "draftChanged": "Le volet ou le brouillon a changé. Rouvrez le menu pour réessayer.",
+      "restoreDraft": "Restaurer le brouillon de chat précédent",
+      "draftCopied": "Texte du brouillon et références de fichiers copiés",
+      "draftCopyFailed": "Impossible de copier le brouillon",
+      "copyPreviousDraft": "Copier le brouillon de chat précédent"
     },
     "settings": {
       "TerminalInteraction": {
