@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isTerminalLeafId } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { TerminalPaneRevealRequest } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
@@ -7,6 +8,7 @@ import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { handleFocusTerminalPaneDetail } from '@/components/terminal-pane/input/focus/focus-terminal-pane-event'
 import type { FocusTerminalPaneDetail } from '@/constants/terminal'
 import { beginWebRuntimeSplitFocusRequest } from '@/runtime/hosted-terminals/actions/web-runtime-split-focus'
 import { captureTerminalCreateSelection } from '@/runtime/hosted-terminals/placement/web-runtime-terminal-create-selection'
@@ -25,6 +27,8 @@ const WT = 'repo::/srv/app'
 const SHOWN = toWebTerminalSurfaceTabId('shown')
 const OTHER = toWebTerminalSurfaceTabId('other')
 const NEW = toWebTerminalSurfaceTabId('new')
+const LEAF_A = '11111111-1111-4111-8111-111111111111'
+const LEAF_C = '33333333-3333-4333-8333-333333333333'
 const reply = vi.fn()
 let reveal: (request: TerminalPaneRevealRequest) => void
 
@@ -246,5 +250,48 @@ it('answers for a pane behind an expanded sibling once that sibling is collapsed
   await vi.advanceTimersByTimeAsync(0)
 
   expect(expandedWhenAnswered).toBeNull()
+  expect(reply).toHaveBeenCalledWith({ requestId: 'r1', revealed: true })
+})
+
+it('does not expand a pane that only the paired host has expanded', async () => {
+  const leafIds = [LEAF_A, LEAF_C].filter(isTerminalLeafId)
+  const panes = leafIds.map((leafId, id) => ({ id, leafId, container: Object.create(null) }))
+  const expandedPaneIdRef: { current: number | null } = { current: null }
+  const drawSplit = (expandedLeafId: string | null) =>
+    useAppStore.setState({
+      terminalLayoutsByTabId: { [SHOWN]: { ...layout(LEAF_A, LEAF_C), expandedLeafId } }
+    })
+  const persistLayoutSnapshot = () =>
+    drawSplit(expandedPaneIdRef.current === null ? null : leafIds[expandedPaneIdRef.current])
+  drawSplit(LEAF_A)
+  vi.stubGlobal('document', { visibilityState: 'hidden', querySelector: () => null })
+  Object.assign(window, {
+    dispatchEvent: ({ detail }: CustomEvent<FocusTerminalPaneDetail>) =>
+      handleFocusTerminalPaneDetail(
+        { ...detail, flashFocusedPane: false },
+        {
+          tabId: SHOWN,
+          manager: {
+            getNumericIdForLeaf: (leafId) =>
+              panes.find((pane) => pane.leafId === leafId)?.id ?? null,
+            getPanes: () => panes,
+            setActivePane: () => {}
+          },
+          acknowledgeAgents: () => {},
+          surfaceStaleAgentRow: () => {},
+          expandedPaneIdRef,
+          toggleExpandPane: (paneId) => {
+            expandedPaneIdRef.current = expandedPaneIdRef.current === paneId ? null : paneId
+            persistLayoutSnapshot()
+          },
+          persistLayoutSnapshot
+        }
+      )
+  })
+
+  request('shown', LEAF_C)
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(expandedPaneIdRef.current).toBeNull()
   expect(reply).toHaveBeenCalledWith({ requestId: 'r1', revealed: true })
 })
