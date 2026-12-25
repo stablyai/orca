@@ -2,7 +2,7 @@ import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-a
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 
@@ -76,6 +76,17 @@ export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
   }
 }
 
+const pickedSteers = new WeakMap<AgentSessionJournal, Set<string>>()
+
+/** A card picked to steer joins the running turn on that turn's settings; with none it opens its own. */
+export function markPickedSteer(journal: AgentSessionJournal, id: string) {
+  pickedSteers.set(journal, (pickedSteers.get(journal) ?? new Set()).add(id))
+}
+
+export function isPickedSteer(journal: AgentSessionJournal, id: string): boolean {
+  return pickedSteers.get(journal)?.has(id) ?? false
+}
+
 /** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
 export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
   journal: AgentSessionJournal,
@@ -85,6 +96,7 @@ export async function withLiveBatchTurn<T, S extends { clientMessageId: string }
   const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
   const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
   unbindLiveBatchTurn(journal, submission.clientMessageId)
+  pickedSteers.get(journal)?.delete(submission.clientMessageId)
   return result
 }
 

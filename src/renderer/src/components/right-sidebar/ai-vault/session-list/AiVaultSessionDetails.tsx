@@ -111,6 +111,7 @@ export function SessionInlineDetails({
     useAppStoreKey('settings', (settings) =>
       adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
+  const worktreeKindId = worktreeInfo?.worktreeId ?? worktreeInfo?.tiedWorktreeIds?.[0]
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
   ) : null
@@ -217,7 +218,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <MessageSquarePlus className="size-3.5" />
-              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')}
             </Button>
           ) : null}
           {onOpenLog ? (
@@ -285,13 +286,13 @@ export function SessionInlineDetails({
         {shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope }) ? (
           <SessionReceiptSection
             icon={
-              isAiVaultFolderWorkspaceId(worktreeInfo.worktreeId) ? (
+              isAiVaultFolderWorkspaceId(worktreeKindId) ? (
                 <Folder className="size-3" />
               ) : (
                 <FolderGit2 className="size-3" />
               )
             }
-            label={aiVaultSessionWorkspaceHeading(worktreeInfo.worktreeId, t)}
+            label={aiVaultSessionWorkspaceHeading(worktreeKindId, t)}
           >
             <WorktreeMetadataLines worktreeInfo={worktreeInfo} vaultScope={vaultScope} />
           </SessionReceiptSection>

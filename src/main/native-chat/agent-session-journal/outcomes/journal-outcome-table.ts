@@ -1,4 +1,4 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import {
   detachJournalNativePrefix,
   restoreJournalNativeState
@@ -7,7 +7,7 @@ import type { JournalReducerState } from '../projection/journal-reducer'
 import { JournalOutcomeFold } from './journal-outcome-codec'
 import type { JournalOutcomeSource } from './journal-outcome-format'
 import type Database from '../../../sqlite/sync-database'
-import type { JournalOutcomeItemAdmission } from '../journal-outcome-item-provenance'
+import type { JournalOutcomeItemAdmission } from '../items/journal-outcome-item-provenance'
 
 export type JournalOutcomeReadOptions = {
   admitItem?: JournalOutcomeItemAdmission
