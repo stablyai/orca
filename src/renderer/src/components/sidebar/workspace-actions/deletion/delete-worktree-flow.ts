@@ -97,7 +97,16 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
       !state.repos.some((entry) => entry.id === target.repoId)
     ) {
       const { ambiguous, sshResolution } = resolveHostForgetRoute(state, target, undefined)
-      if (!ambiguous && sshResolution.kind === 'not-ssh') {
+      if (!ambiguous) {
+        if (sshResolution.kind !== 'not-ssh') {
+          state.openModal('forget-ssh-workspace', {
+            worktreeId: target.id,
+            worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
+            displayName: target.displayName,
+            resolution: sshResolution
+          })
+          return
+        }
         openOrphanedProjectWorkspaceForget(state, target)
         return
       }

@@ -261,7 +261,8 @@ export function createCompleteWorktreeRemoval(
           requiredExecutionHostId: completionHostId,
           removalResult,
           paired: original?.vmCleanup,
-          samePairing
+          samePairing,
+          skipEphemeralVmCleanup: policy.forgetLocalOnly
         })
         return finish()
       }
@@ -303,7 +304,7 @@ export function createCompleteWorktreeRemoval(
       paired: original?.vmCleanup,
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards,
-      skipEphemeralVmCleanup: policy.forgetLocalOnly && !requiredExecutionHostId && !removalRoute
+      skipEphemeralVmCleanup: policy.forgetLocalOnly
     })
     if (!samePairing() && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
       get().clearWorktreeDeleteState(deleteStateKey)

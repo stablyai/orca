@@ -198,6 +198,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   removalResult: RemoveWorktreeResult | undefined
   paired?: PairedWorkspaceVmCleanup
   samePairing: () => boolean
+  skipEphemeralVmCleanup?: boolean
 }): Promise<void> {
   const { set, get, worktreeId, requiredExecutionHostId, removalResult } = args
   // Why first: a listing scanned before this removal must not restore the dropped host row.
@@ -211,6 +212,9 @@ export async function completeSameIdHostScopedRemoval(args: {
         catalogVersion
       )
     )
+  }
+  if (args.skipEphemeralVmCleanup) {
+    return
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,

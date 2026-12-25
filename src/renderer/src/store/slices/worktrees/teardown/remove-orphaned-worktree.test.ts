@@ -26,13 +26,14 @@ function setupOrphanStore(options: {
   )
   const forgetLocal = vi.fn(options.forgetLocalImpl ?? (async () => ({})))
   const listRuntimes = vi.fn().mockResolvedValue([])
+  const cleanupVm = vi.fn().mockResolvedValue({})
 
   Object.defineProperty(globalThis, 'window', {
     value: {
       api: {
         worktrees: { remove, forgetLocal },
         hooks: { getTrust: vi.fn().mockResolvedValue({ trusted: true, hooks: null }) },
-        ephemeralVm: { listRuntimes }
+        ephemeralVm: { listRuntimes, cleanup: cleanupVm }
       }
     },
     configurable: true,
@@ -67,7 +68,7 @@ function setupOrphanStore(options: {
     shutdownWorktreeBrowsers: vi.fn().mockResolvedValue(undefined),
     shutdownWorktreeTerminals: vi.fn().mockResolvedValue(undefined)
   })
-  return { store, remove, forgetLocal, listRuntimes }
+  return { store, remove, forgetLocal, listRuntimes, cleanupVm }
 }
 
 describe('orphaned worktree removal (#12875)', () => {
@@ -221,5 +222,58 @@ describe('orphaned worktree removal (#12875)', () => {
     } finally {
       Reflect.deleteProperty(globalThis, '__ORCA_WEB_CLIENT__')
     }
+  })
+
+  it('skips ephemeral VM cleanup during forget-local on runtime-backed orphans and same-id twins', async () => {
+    const runtimeHost = 'runtime:env-1' as const
+    const solo = setupOrphanStore({
+      worktrees: [
+        makeWorktree({
+          id: WORKTREE_ID,
+          repoId: REPO_ID,
+          path: WORKTREE_PATH,
+          hostId: runtimeHost
+        })
+      ],
+      withSavedRuntime: true
+    })
+    const soloResult = await solo.store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: runtimeHost }, false, {
+        mode: 'forget-local'
+      })
+    expect(soloResult).toEqual({ ok: true })
+    expect(solo.forgetLocal).toHaveBeenCalledTimes(1)
+    expect(solo.listRuntimes).not.toHaveBeenCalled()
+    expect(solo.cleanupVm).not.toHaveBeenCalled()
+
+    const twin = setupOrphanStore({
+      worktrees: [
+        makeWorktree({
+          id: WORKTREE_ID,
+          repoId: REPO_ID,
+          path: WORKTREE_PATH,
+          hostId: runtimeHost
+        }),
+        makeWorktree({
+          id: WORKTREE_ID,
+          repoId: REPO_ID,
+          path: WORKTREE_PATH,
+          hostId: 'local'
+        })
+      ],
+      withSavedRuntime: true
+    })
+    const twinResult = await twin.store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: runtimeHost }, false, {
+        mode: 'forget-local'
+      })
+    expect(twinResult).toEqual({ ok: true })
+    expect(twin.forgetLocal).toHaveBeenCalledTimes(1)
+    expect(twin.listRuntimes).not.toHaveBeenCalled()
+    expect(twin.cleanupVm).not.toHaveBeenCalled()
+    expect(twin.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(1)
+    expect(twin.store.getState().worktreesByRepo[REPO_ID][0].hostId).toBe('local')
   })
 })

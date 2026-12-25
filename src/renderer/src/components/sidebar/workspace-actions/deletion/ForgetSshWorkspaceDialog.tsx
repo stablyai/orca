@@ -69,15 +69,19 @@ export function isForgetWorkspaceSelectionCurrent(
   if (selectedIdentities.length !== 1) {
     return false
   }
+  const allowOrphanMain =
+    resolution.kind === 'orphaned-project' ||
+    resolution.kind === 'saved' ||
+    resolution.kind === 'ghost'
   const targets = resolveWorktreeBatchDeleteTargets(
     selectedIdentities,
     (id, hostId) => getWorktreeOnHostFromState(state, id, hostId),
-    { includeMainWorktrees: resolution.kind === 'orphaned-project' }
+    { includeMainWorktrees: allowOrphanMain }
   )
   if (targets?.length !== 1) {
     return false
   }
-  if (resolution.kind === 'orphaned-project') {
+  if (resolution.kind === 'orphaned-project' || targets[0].isMainWorktree) {
     return !state.repos.some((repo) => repo.id === targets[0].repoId)
   }
   return true
@@ -180,7 +184,9 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         return
       }
       done()
-      modalData.onDeleted?.([removalTarget])
+      if (!result.replacementCheckoutAtPath) {
+        modalData.onDeleted?.([removalTarget])
+      }
     } catch (err) {
       toast.error(errorMessage(err))
       if (mountedRef.current) {
