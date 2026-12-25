@@ -8,11 +8,6 @@ export const latestLocalRepoCatalogFetchByStore = new WeakMap<
   Promise<LocalRepoCatalogFetchOutcome>
 >()
 
-export const latestRepoCatalogGenerationByHostByStore = new WeakMap<
-  () => AppState,
-  Map<string, number>
->()
-
 export const latestAllHostRepoCatalogGenerationByStore = new WeakMap<() => AppState, number>()
 
 export function startLocalRepoCatalogFetch(
@@ -24,6 +19,32 @@ export function startLocalRepoCatalogFetch(
   })
   latestLocalRepoCatalogFetchByStore.set(get, settlement)
   return settle
+}
+
+const pendingRuntimeRepoCatalogsByStore = new WeakMap<() => AppState, Map<string, Promise<void>>>()
+
+export function startRuntimeRepoCatalogFetch(
+  get: () => AppState,
+  environmentId: string
+): () => void {
+  const pending = pendingRuntimeRepoCatalogsByStore.get(get) ?? new Map<string, Promise<void>>()
+  pendingRuntimeRepoCatalogsByStore.set(get, pending)
+  const publication = Promise.withResolvers<void>()
+  pending.set(environmentId, publication.promise)
+  return () => {
+    publication.resolve()
+    if (pending.get(environmentId) === publication.promise) {
+      pending.delete(environmentId)
+    }
+  }
+}
+
+/** Resolves once the server's newest repo read has published or failed; undefined when none is running. */
+export function pendingRuntimeRepoCatalogFetch(
+  get: () => AppState,
+  environmentId: string
+): Promise<void> | undefined {
+  return pendingRuntimeRepoCatalogsByStore.get(get)?.get(environmentId)
 }
 
 export async function awaitLatestLocalRepoCatalogFetch(get: () => AppState): Promise<void> {
@@ -40,27 +61,4 @@ export async function awaitLatestLocalRepoCatalogFetch(get: () => AppState): Pro
       return
     }
   }
-}
-
-export function claimRepoCatalogGeneration(
-  get: () => AppState,
-  hostId: string,
-  generation: number
-): void {
-  let generations = latestRepoCatalogGenerationByHostByStore.get(get)
-  if (!generations) {
-    generations = new Map()
-    latestRepoCatalogGenerationByHostByStore.set(get, generations)
-  }
-  if ((generations.get(hostId) ?? 0) < generation) {
-    generations.set(hostId, generation)
-  }
-}
-
-export function isLatestRepoCatalogGeneration(
-  get: () => AppState,
-  hostId: string,
-  generation: number
-): boolean {
-  return latestRepoCatalogGenerationByHostByStore.get(get)?.get(hostId) === generation
 }

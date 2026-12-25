@@ -1,104 +1,161 @@
-import { RateLimitServiceFetchControl } from './service-fetch-control'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
-  MAX_ACTIVE_FAILURE_STREAK,
-  RATE_LIMITED_STALE_THRESHOLD_MS,
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import {
+  isClaudeUsageWaitingForClaude,
+  isCodexUsageWaitingForCodex
+} from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
+import {
+  LONG_STALE_THRESHOLD_MS,
   STALE_THRESHOLD_MS,
-  type ActiveRateLimitProvider,
-  type ProviderRateLimits
+  type ActiveRateLimitProvider
 } from './service-types'
 
-export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetchControl {
-  protected applyStalePolicy(
-    fresh: ProviderRateLimits,
-    previous: ProviderRateLimits | null
-  ): ProviderRateLimits {
-    // Fresh data is fine — use it
-    if (fresh.status === 'ok') {
-      return {
-        ...fresh,
-        usageMetadata: {
-          ...fresh.usageMetadata,
-          lastSuccessfulSource:
-            fresh.usageMetadata?.source ?? fresh.usageMetadata?.lastSuccessfulSource
-        }
-      }
-    }
+// Another runtime's or login's last reading must not stand in for this one's failure.
+export function hasKnownProvenanceChange(
+  previous: ProviderRateLimits | null,
+  fresh: ProviderRateLimits
+): boolean {
+  const previousProvenance = previous?.usageMetadata?.authProvenance
+  const freshProvenance = fresh.usageMetadata?.authProvenance
+  const previousSlot =
+    previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
+  const freshSlot = fresh.usageMetadata?.attemptedAccount
+  return (
+    (previousProvenance !== undefined &&
+      freshProvenance !== undefined &&
+      previousProvenance !== freshProvenance) ||
+    (previousSlot !== undefined &&
+      freshSlot !== undefined &&
+      !isSameUsageSlot(previousSlot, freshSlot))
+  )
+}
 
-    // Explicitly unavailable (e.g. setting cleared): discard stale data so the UI shows the provider as disabled/unconfigured.
-    if (fresh.status === 'unavailable') {
-      return fresh
-    }
+export { withoutResetWindows }
 
-    const previousHasData = Boolean(
-      previous?.session ||
-      previous?.weekly ||
-      previous?.fableWeekly ||
-      previous?.monthly ||
-      (previous?.buckets && previous.buckets.length > 0)
-    )
+/** Only an ok reading or a new sign-out replaces a login's sign-out; a later network error keeps it. */
+export function withSignOutVerdict(
+  result: ProviderRateLimits,
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  const signedOutAt =
+    fresh.status === 'ok'
+      ? undefined
+      : (usageSignedOutAt(fresh) ??
+        (previous && !hasKnownProvenanceChange(previous, fresh)
+          ? usageSignedOutAt(previous)
+          : undefined))
+  if (signedOutAt !== undefined) {
+    return { ...result, usageMetadata: { ...result.usageMetadata, signedOutAt } }
+  }
+  if (result.usageMetadata?.signedOutAt === undefined) {
+    return result
+  }
+  const { signedOutAt: _dropped, ...metadata } = result.usageMetadata
+  return { ...result, usageMetadata: metadata }
+}
 
-    // No previous data to fall back on
-    if (!previous || !previousHasData) {
-      return fresh
-    }
+/** A failed read keeps the last reading of the same login on show until it is too old. */
+export function applyStalePolicy(
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  return withSignOutVerdict(mergeWithPrevious(fresh, previous), fresh, previous)
+}
 
-    // Previous data is too old — don't show stale data
-    const staleThresholdMs =
-      fresh.usageMetadata?.failureKind === 'rate-limited'
-        ? RATE_LIMITED_STALE_THRESHOLD_MS
-        : STALE_THRESHOLD_MS
-    if (Date.now() - previous.updatedAt > staleThresholdMs) {
-      return fresh
-    }
-
-    // Why: keep showing a recent snapshot through repeated transient failures until it ages out, so the bar doesn't flap to empty.
+function mergeWithPrevious(
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  if (fresh.status === 'ok') {
     return {
-      ...previous,
-      error: fresh.error,
-      status: 'error',
+      ...fresh,
       usageMetadata: {
-        ...previous.usageMetadata,
         ...fresh.usageMetadata,
         lastSuccessfulSource:
-          previous.usageMetadata?.lastSuccessfulSource ?? previous.usageMetadata?.source
+          fresh.usageMetadata?.source ?? fresh.usageMetadata?.lastSuccessfulSource
       }
     }
   }
 
-  protected trackActiveFailureStreak(
-    provider: ActiveRateLimitProvider,
-    fresh: ProviderRateLimits
-  ): void {
-    if (fresh.status === 'error') {
-      this.activeFailureStreakByProvider[provider] = Math.min(
-        this.activeFailureStreakByProvider[provider] + 1,
-        MAX_ACTIVE_FAILURE_STREAK
-      )
-      return
-    }
-    if (fresh.status === 'ok' || fresh.status === 'unavailable') {
-      this.activeFailureStreakByProvider[provider] = 0
-    }
+  // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  if (
+    fresh.status === 'unavailable' ||
+    (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
+    isCodexUsageSignInRequired(fresh) ||
+    isCodexUsageUnavailable(fresh) ||
+    isClaudeNonSubscriptionUsage(fresh)
+  ) {
+    return fresh
   }
 
-  protected withFetchingStatus(
-    current: ProviderRateLimits | null,
-    provider: ActiveRateLimitProvider
-  ): ProviderRateLimits {
-    if (!current) {
-      return {
-        provider,
-        session: null,
-        weekly: null,
-        updatedAt: 0,
-        error: null,
-        status: 'fetching'
-      }
-    }
-    // Why: keep a settled chip visible during background refetch so a persistently failing provider doesn't flash "…" → error each cycle.
-    if (current.status === 'ok' || current.status === 'error' || current.status === 'unavailable') {
-      return current
-    }
-    return { ...current, status: 'fetching' }
+  if (!previous || hasKnownProvenanceChange(previous, fresh)) {
+    return fresh
   }
+
+  const failureKind = fresh.usageMetadata?.failureKind
+  // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
+  const staleThresholdMs =
+    failureKind === 'rate-limited' ||
+    (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
+    isClaudeUsageWaitingForClaude(fresh) ||
+    isCodexUsageWaitingForCodex(fresh)
+      ? LONG_STALE_THRESHOLD_MS
+      : STALE_THRESHOLD_MS
+  const now = Date.now()
+  if (now - previous.updatedAt > staleThresholdMs) {
+    return fresh
+  }
+
+  const current = withoutResetWindows(previous, now)
+  if (!hasUsageData(current)) {
+    return fresh
+  }
+
+  // Preserve recent display through transient errors until stale expiry, avoiding empty-bar flashes.
+  return {
+    ...current,
+    error: fresh.error,
+    status: 'error',
+    usageMetadata: {
+      ...previous.usageMetadata,
+      ...fresh.usageMetadata,
+      // Error kind and attempt belong to this failure, not an older snapshot.
+      failureKind: fresh.usageMetadata?.failureKind,
+      refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
+      attemptedAccount: fresh.usageMetadata?.attemptedAccount,
+      authFailureAccount: fresh.usageMetadata?.authFailureAccount,
+      lastSuccessfulSource:
+        previous.usageMetadata?.lastSuccessfulSource ?? previous.usageMetadata?.source
+    }
+  }
+}
+
+export function withFetchingStatus(
+  current: ProviderRateLimits | null,
+  provider: ActiveRateLimitProvider
+): ProviderRateLimits {
+  if (!current) {
+    return {
+      provider,
+      session: null,
+      weekly: null,
+      updatedAt: 0,
+      error: null,
+      status: 'fetching'
+    }
+  }
+  // Keep settled chips visible during background retries to avoid loading/error flashes.
+  if (current.status === 'ok' || current.status === 'error' || current.status === 'unavailable') {
+    return current
+  }
+  return { ...current, status: 'fetching' }
 }

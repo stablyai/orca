@@ -1,31 +1,74 @@
-/**
- * The notification ids main actually announced — a desktop banner shown or a mobile alert sent —
- * per subject pane, until an acknowledgement of that subject retires them.
- *
- * Why by subject rather than by an id the renderer rebuilds: an id is minted from the status row's
- * `stateStartedAt`, and that field moves after the fact (settling pushes the working start into
- * history, and a settled structured row is re-stamped by later journal rows such as a cancel's
- * status note). Main is where the announcement happens, so main is where the record belongs.
- *
- * In memory only, like the banner registry it sits beside; after a restart the renderer's id
- * rebuilt from the current row is the fallback.
- */
+// Track pending and delivered announcements: journal updates can change renderer-reconstructed IDs.
+// Memory-only; after restart, the current status row supplies the fallback ID.
 import {
-  attentionOriginWasRead,
+  structuredPromptWasSettled,
   type StructuredAttentionOrigin,
-  type StructuredAttentionRead
-} from '../../shared/agent-session-attention'
+  type StructuredAttentionState
+} from '../../shared/agent-session/view/agent-session-attention'
+import { agentSessionScopeKey } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  NotificationAttentionAcknowledgement,
+  NotificationDispatchRequest,
+  StructuredNotificationRead
+} from '../../shared/notifications/notification-settings-types'
+import {
+  NotificationAttentionReadFrontiers,
+  notificationWasAcknowledged
+} from '../../shared/notifications/notification-attention-acknowledgement'
 const DEFAULT_MAX_SUBJECTS = 256
 const DEFAULT_MAX_IDS_PER_SUBJECT = 20
 
-type AnnouncedNotification = { id: string; origin?: StructuredAttentionOrigin }
+export type AnnouncedNotification = {
+  id: string
+  origin?: StructuredAttentionOrigin
+  paneKey?: string
+  pendingOnly?: true
+  /** Outlives views of its chat: only an explicit read or its prompt's answer retires it. */
+  viewedPrompt?: true
+} & Pick<NotificationDispatchRequest, 'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'>
+
+type AnnouncedDetails = Pick<
+  NotificationDispatchRequest,
+  'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'viewedPrompt'
+>
 
 export type AnnouncedNotificationRegistry = {
-  record: (paneKey: string, notificationId: string, origin?: StructuredAttentionOrigin) => void
-  /** Whether this id was announced with a journal position, so only a covering read retires it. */
+  record: (
+    paneKey: string,
+    notificationId: string,
+    origin?: StructuredAttentionOrigin,
+    details?: AnnouncedDetails
+  ) => readonly AnnouncedNotification[]
+  reserveNative: (
+    paneKey: string,
+    notificationId: string,
+    origin?: StructuredAttentionOrigin,
+    details?: AnnouncedDetails
+  ) => {
+    evicted: readonly AnnouncedNotification[]
+    isCurrent: () => boolean
+    release: () => void
+  }
+  takeAcknowledged: (
+    acknowledgement: NotificationAttentionAcknowledgement,
+    executionHost?: NotificationDispatchRequest['executionHost']
+  ) => readonly AnnouncedNotification[]
+  hasAnnouncement: (request: Pick<NotificationDispatchRequest, 'notificationId'>) => boolean
+  wasRead: (request: NotificationDispatchRequest) => boolean
+  hasUnpositionedSubject: (paneKey: string) => boolean
+  /** Journal-positioned announcements require a covering read to retire. */
   isBounded: (notificationId: string) => boolean
-  /** Removes every announcement without a journal position, and those with one this read covers. */
-  take: (paneKey: string, read?: StructuredAttentionRead) => readonly AnnouncedNotification[]
+  /** Take unpositioned announcements and those covered by this read. */
+  take: (paneKey: string, read?: StructuredNotificationRead) => readonly AnnouncedNotification[]
+  /** Take a closed chat's viewed-prompt announcements. */
+  takeViewedPrompts: (paneKey: string) => readonly AnnouncedNotification[]
+  /**
+   * Remember the session's last positioned settlement for promptWasSettled,
+   * and take the viewed-prompt announcements it answered.
+   */
+  takeSettledPrompts: (state: StructuredAttentionState) => readonly AnnouncedNotification[]
+  /** The session's last settlement already answered this prompt, so it has no banner to keep. */
+  promptWasSettled: (request: NotificationDispatchRequest) => boolean
 }
 
 export function createAnnouncedNotificationRegistry(limits?: {
@@ -35,18 +78,125 @@ export function createAnnouncedNotificationRegistry(limits?: {
   const maxSubjects = limits?.maxSubjects ?? DEFAULT_MAX_SUBJECTS
   const maxIdsPerSubject = limits?.maxIdsPerSubject ?? DEFAULT_MAX_IDS_PER_SUBJECT
   const idsBySubject = new Map<string, AnnouncedNotification[]>()
+  // A settlement can reach main before the dispatch of the prompt it answered.
+  const settledBySession = new Map<string, StructuredAttentionState>()
+  const sessionKey = (
+    scope: StructuredAttentionState['scope'],
+    sessionId: string,
+    executionHost: StructuredAttentionState['executionHost']
+  ) => [executionHost ?? '', agentSessionScopeKey(scope), sessionId].join('\u0000')
+
+  // Subjects holding viewed-prompt entries per session, so a settlement visits only its own.
+  const viewedPromptSubjects = new Map<string, Set<string>>()
+  const reindexViewedPrompts = (
+    paneKey: string,
+    previous: readonly AnnouncedNotification[] | undefined,
+    next: readonly AnnouncedNotification[] | undefined
+  ) => {
+    for (const { viewedPrompt, origin } of previous ?? []) {
+      if (origin && viewedPrompt) {
+        const subjects = viewedPromptSubjects.get(origin.sessionId)
+        if (subjects?.delete(paneKey) && subjects.size === 0) {
+          viewedPromptSubjects.delete(origin.sessionId)
+        }
+      }
+    }
+    for (const { viewedPrompt, origin } of next ?? []) {
+      if (origin && viewedPrompt) {
+        const subjects = viewedPromptSubjects.get(origin.sessionId) ?? new Set<string>()
+        subjects.add(paneKey)
+        viewedPromptSubjects.set(origin.sessionId, subjects)
+      }
+    }
+  }
+
+  const frontiers = new NotificationAttentionReadFrontiers()
+  const takeSelected = (paneKey: string, selects: (entry: AnnouncedNotification) => boolean) => {
+    const ids = idsBySubject.get(paneKey)
+    if (!ids?.some(selects)) {
+      return []
+    }
+    const selected = ids.filter(selects)
+    const kept = ids.filter((entry) => !selects(entry))
+    if (kept.length > 0) {
+      idsBySubject.set(paneKey, kept)
+    } else {
+      idsBySubject.delete(paneKey)
+    }
+    reindexViewedPrompts(paneKey, ids, kept)
+    return selected
+  }
+  const record = (
+    paneKey: string,
+    notificationId: string,
+    origin?: StructuredAttentionOrigin,
+    details?: AnnouncedDetails,
+    pendingOnly?: true
+  ) => {
+    const previous = idsBySubject.get(paneKey)
+    const ids = (previous ?? []).filter((entry) => entry.id !== notificationId)
+    const { worktreeId, executionHost, workspaceExecutionHostId, viewedPrompt } = details ?? {}
+    const entry: AnnouncedNotification = {
+      id: notificationId,
+      paneKey,
+      origin,
+      worktreeId,
+      executionHost,
+      workspaceExecutionHostId,
+      ...(pendingOnly ? { pendingOnly } : {}),
+      ...(viewedPrompt ? { viewedPrompt } : {})
+    }
+    ids.push(entry)
+    const evicted = ids.slice(0, Math.max(0, ids.length - maxIdsPerSubject))
+    // Reinsertion evicts the least recently announced subject.
+    const kept = ids.slice(-maxIdsPerSubject)
+    idsBySubject.delete(paneKey)
+    idsBySubject.set(paneKey, kept)
+    reindexViewedPrompts(paneKey, previous, kept)
+    if (idsBySubject.size > maxSubjects) {
+      const oldest = idsBySubject.keys().next().value
+      if (oldest !== undefined) {
+        const oldestIds = idsBySubject.get(oldest)
+        evicted.push(...(oldestIds ?? []))
+        idsBySubject.delete(oldest)
+        reindexViewedPrompts(oldest, oldestIds, undefined)
+      }
+    }
+    return { entry, evicted }
+  }
 
   return {
-    record: (paneKey, notificationId, origin) => {
-      const ids = (idsBySubject.get(paneKey) ?? []).filter((entry) => entry.id !== notificationId)
-      ids.push({ id: notificationId, origin })
-      // Re-insert so eviction drops the subject least recently announced, not the first ever seen.
-      idsBySubject.delete(paneKey)
-      idsBySubject.set(paneKey, ids.slice(-maxIdsPerSubject))
-      if (idsBySubject.size > maxSubjects) {
-        const oldest = idsBySubject.keys().next().value
-        if (oldest !== undefined) {
-          idsBySubject.delete(oldest)
+    hasUnpositionedSubject: (paneKey) =>
+      idsBySubject.get(paneKey)?.some((entry) => !entry.origin && !entry.pendingOnly) ?? false,
+    hasAnnouncement: (request) =>
+      !request.notificationId ||
+      [...idsBySubject.values()].some((entries) =>
+        entries.some((entry) => entry.id === request.notificationId)
+      ),
+    wasRead: (request) => frontiers.covers({ ...request, origin: request.structuredOrigin }),
+    takeAcknowledged: (acknowledgement, executionHost) => {
+      frontiers.accept(acknowledgement, executionHost)
+      return [...idsBySubject.keys()].flatMap((paneKey) =>
+        takeSelected(
+          paneKey,
+          (entry) =>
+            // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
+            (!entry.viewedPrompt || acknowledgement.worktree !== undefined) &&
+            notificationWasAcknowledged(entry, acknowledgement, executionHost)
+        )
+      )
+    },
+    record: (paneKey, notificationId, origin, details) =>
+      record(paneKey, notificationId, origin, details).evicted,
+    reserveNative: (paneKey, notificationId, origin, details) => {
+      const existing = idsBySubject.get(paneKey)?.find((entry) => entry.id === notificationId)
+      const pendingOnly = existing && !existing.pendingOnly ? undefined : true
+      const { entry, evicted } = record(paneKey, notificationId, origin, details, pendingOnly)
+      return {
+        evicted,
+        isCurrent: () => idsBySubject.get(paneKey)?.includes(entry) ?? false,
+        release: () => {
+          takeSelected(paneKey, (candidate) => candidate === entry && !!candidate.pendingOnly)
         }
       }
     },
@@ -55,18 +205,55 @@ export function createAnnouncedNotificationRegistry(limits?: {
         entries.some((entry) => entry.id === notificationId && entry.origin !== undefined)
       ),
     take: (paneKey, read) => {
-      const ids = idsBySubject.get(paneKey) ?? []
-      // No position means a host older than journal cursors, which raises no prompts to race.
-      const selected = ids.filter(
-        (entry) => !entry.origin || (read && attentionOriginWasRead(entry.origin, read))
-      )
-      const kept = ids.filter((entry) => !selected.includes(entry))
-      if (kept.length > 0) {
-        idsBySubject.set(paneKey, kept)
-      } else {
-        idsBySubject.delete(paneKey)
+      if (read) {
+        frontiers.accept({ reads: [read] }, read.executionHost)
       }
-      return selected
+      return takeSelected(
+        paneKey,
+        (entry) =>
+          !entry.origin ||
+          Boolean(
+            read &&
+            (!entry.viewedPrompt || read.intent === 'explicit') &&
+            notificationWasAcknowledged(entry, { reads: [read] }, read.executionHost)
+          )
+      )
+    },
+    takeViewedPrompts: (paneKey) => takeSelected(paneKey, (entry) => entry.viewedPrompt === true),
+    takeSettledPrompts: (state) => {
+      // Only a positioned state can judge a prompt dispatched after it.
+      if (state.journalCursor) {
+        const key = sessionKey(state.scope, state.sessionId, state.executionHost)
+        settledBySession.delete(key)
+        settledBySession.set(key, state)
+        const oldest = settledBySession.keys().next().value
+        if (settledBySession.size > maxSubjects && oldest !== undefined) {
+          settledBySession.delete(oldest)
+        }
+      }
+      const subjects = viewedPromptSubjects.get(state.sessionId)
+      if (!subjects) {
+        return []
+      }
+      return [...subjects].flatMap((paneKey) =>
+        takeSelected(
+          paneKey,
+          ({ viewedPrompt, origin, executionHost }) =>
+            viewedPrompt === true && structuredPromptWasSettled(origin, executionHost, state)
+        )
+      )
+    },
+    promptWasSettled: ({ structuredOrigin: origin, executionHost }) => {
+      if (!origin) {
+        return false
+      }
+      const state = settledBySession.get(sessionKey(origin.scope, origin.sessionId, executionHost))
+      // A state from another epoch may predate the prompt.
+      return (
+        state !== undefined &&
+        state.journalCursor?.epoch === origin.journalCursor.epoch &&
+        structuredPromptWasSettled(origin, executionHost, state)
+      )
     }
   }
 }

@@ -1,92 +1,193 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
+import { errorMessage } from '../../../shared/errors/error-message'
+import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
+import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
+import type { DaemonPtyPhysicalOwner } from './subprocess-handle'
+import { dropInheritedNiceBoost } from '@orca/process-host/native-process-spawn'
+import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type * as pty from 'node-pty'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
-} from '../../providers/macos-tcc-login-shell'
-import type { WindowsShellSpawnAttempt } from '../../providers/windows-shell-fallback-chain'
+} from '../../providers/shell-launch/macos/tcc-login-shell'
+import type { WindowsShellSpawnAttempt } from '../../providers/shell-launch/windows/shell-fallback-chain'
+import { prepareUnifiedPtyHost, spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
+import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-retirement'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
+import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
+import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-startup-input-reader'
 
-async function loadNodePty(): Promise<typeof pty> {
-  return import('node-pty')
+export type DisposableNativePty = pty.IPty & {
+  destroy?: () => void
+  signalProcess?: (signal: string) => void
+  fencedWrite?: (expectedFgPgid: number, data: string) => void
+  // node-pty emits these when its master stream retires; writes then become silent no-ops.
+  on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
+  // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
+  _writable?: boolean
 }
+
 export type SpawnedDaemonPty = {
   process: pty.IPty
+  physicalOwner?: DaemonPtyPhysicalOwner
   shellPath: string
   spawnCwd: string
   startupCommandDeliveredInShellArgs?: boolean
   /** False when a wrapper owns the reported status, so no exit code may be read from it. */
   reportsChildExitStatus: boolean
+  /** Windows: output seen while confirming ConPTY reads input; claim before subscribing. */
+  claimStartupEvents?: () => ConptyStartupEvents
 }
 
-/** Walks the Windows PowerShell -> cmd.exe fallback chain when ConPTY rejects the primary shell. */
+type SpawnedNativePty = {
+  proc: pty.IPty
+  physicalOwner: DaemonPtyPhysicalOwner
+  claimStartupEvents?: () => ConptyStartupEvents
+}
+
 export async function spawnNativeDaemonPty(args: {
+  creationWork?: TerminalCreationWork
   shellPath: string
   shellArgs: string[]
   spawnCwd: string
   env: Record<string, string>
   cols: number
   rows: number
+  cell?: PtyCellSize
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
+  /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
+  primaryArgsRespawnSafe?: boolean
   signal?: AbortSignal
+  assertCreateAllowed?: () => void
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
 }): Promise<SpawnedDaemonPty> {
   let reportsChildExitStatus = true
-  const spawnAt = async (
+  let unpublishedOwner: DaemonPtyPhysicalOwner | undefined
+  const spawnOnce = async (
     shellPath: string,
     shellArgs: string[],
     cwd: string
-  ): Promise<pty.IPty> => {
+  ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
-    const wrapped = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    const nodePty = await loadNodePty()
-    // Why: children inherit job membership, so the host job must exist before the first Windows PTY.
+    args.assertCreateAllowed?.()
+    assertWslDistroAllowed(shellPath, shellArgs)
+    const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
+    // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
     if (process.platform === 'win32') {
       assignHostProcessToKillOnCloseJob()
     }
-    const proc = nodePty.spawn(wrapped.file, wrapped.args, {
-      name: args.env.TERM ?? 'xterm-256color',
-      cols: args.cols,
-      rows: args.rows,
-      cwd,
-      env: args.env,
-      // Why: bundled ConPTY has the wrap-marker behavior xterm expects.
-      ...(process.platform === 'win32' ? { useConptyDll: true } : {})
+    // Connect/launch the terminal host before wrapping so Linux terminal scopes bind to its slice.
+    const preparedRustHost = await prepareUnifiedPtyHost(args.signal)
+    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
+    args.signal?.throwIfAborted()
+    args.assertCreateAllowed?.()
+    const attempt = Promise.withResolvers<PtyCreationDisposition>()
+    args.creationWork?.join(attempt.promise)
+    let proc: pty.IPty
+    try {
+      proc = await spawnUnifiedPty(wrapped.file, wrapped.args, {
+        name: args.env.TERM ?? 'xterm-256color',
+        cols: args.cols,
+        rows: args.rows,
+        cell: args.cell,
+        cwd,
+        env: wrapped.env,
+        preparedRustHost,
+        ...(args.signal ? { signal: args.signal } : {})
+      })
+      // Linux-only, and an older process-host left by a partial update lacks it (#51055).
+      if (process.platform === 'linux') {
+        dropInheritedNiceBoost(proc.pid)
+      }
+    } catch (error) {
+      const retirement = takePtySpawnRetirement(error)
+      attempt.resolve({ kind: 'failed', completion: retirement ?? Promise.resolve() })
+      throw error
+    }
+    const physical = createDaemonPtyPhysicalOwner(proc, shellPath)
+    unpublishedOwner = physical
+    attempt.resolve({
+      kind: 'physical',
+      completion: physical.completion,
+      exitCode: physical.exitCode,
+      recover: physical.recover
     })
-    reportsChildExitStatus = hostReportsChildExitStatus(wrapped.file)
-    args.onMacosTccSpawnStrategy?.(wrapped.file === shellPath ? 'direct' : 'wrapped')
-    return proc
+    physical.observeExit()
+    if (args.signal?.aborted) {
+      await physical.recover()
+      args.signal.throwIfAborted()
+    }
+    reportsChildExitStatus = hostReportsChildExitStatus(tcc.file)
+    try {
+      args.onMacosTccSpawnStrategy?.(tcc.file === shellPath ? 'direct' : 'wrapped')
+    } catch {
+      /* Diagnostics cannot revoke an owned child. */
+    }
+    return { proc, physicalOwner: physical }
+  }
+  const spawnAt = async (
+    shellPath: string,
+    shellArgs: string[],
+    cwd: string,
+    respawnSafe: boolean
+  ): Promise<SpawnedNativePty> => {
+    if (process.platform !== 'win32') {
+      return await spawnOnce(shellPath, shellArgs, cwd)
+    }
+    return spawnConptyWithInputReader(() => spawnOnce(shellPath, shellArgs, cwd), {
+      label: shellPath,
+      respawnSafe,
+      ...(args.signal ? { signal: args.signal } : {})
+    })
   }
 
   try {
-    const process_ = await spawnAt(args.shellPath, args.shellArgs, args.spawnCwd)
+    const spawned = await spawnAt(
+      args.shellPath,
+      args.shellArgs,
+      args.spawnCwd,
+      args.primaryArgsRespawnSafe === true
+    )
     return {
-      process: process_,
+      process: spawned.proc,
+      physicalOwner: spawned.physicalOwner,
       shellPath: args.shellPath,
       spawnCwd: args.spawnCwd,
-      reportsChildExitStatus
+      reportsChildExitStatus,
+      ...(spawned.claimStartupEvents ? { claimStartupEvents: spawned.claimStartupEvents } : {})
     }
   } catch (primaryErr) {
+    // A returned predecessor stays owned until exit, including failed observer/startup setup.
+    await unpublishedOwner?.recover()
     args.signal?.throwIfAborted()
     if (process.platform !== 'win32') {
       throw primaryErr
     }
     for (const attempt of args.windowsFallbackAttempts.slice(1)) {
       try {
-        const process = await spawnAt(attempt.shellPath, attempt.shellArgs, attempt.effectiveCwd)
-        const message = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+        const spawned = await spawnAt(
+          attempt.shellPath,
+          attempt.shellArgs,
+          attempt.effectiveCwd,
+          args.primaryArgsRespawnSafe === true && !attempt.startupCommandDeliveredInShellArgs
+        )
+        const message = errorMessage(primaryErr)
         console.warn(
           `[daemon/pty] Primary shell "${args.shellPath}" failed (${message}), fell back to "${attempt.shellPath}"`
         )
         return {
-          process,
+          process: spawned.proc,
+          physicalOwner: spawned.physicalOwner,
           shellPath: attempt.shellPath,
           spawnCwd: attempt.effectiveCwd,
           startupCommandDeliveredInShellArgs: attempt.startupCommandDeliveredInShellArgs,
-          reportsChildExitStatus
+          reportsChildExitStatus,
+          ...(spawned.claimStartupEvents ? { claimStartupEvents: spawned.claimStartupEvents } : {})
         }
       } catch {
+        await unpublishedOwner?.recover()
         args.signal?.throwIfAborted()
-        // This fallback shell also failed -- try the next link in the chain.
       }
     }
     throw primaryErr
