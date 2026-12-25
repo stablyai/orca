@@ -216,6 +216,56 @@ it('opens the text of a removed server in the active workspace, even when anothe
   await vi.waitFor(() => expect(recovered()).toEqual({ 'left behind': 'here::/main' }))
 })
 
+it('opens the text of a gone workspace in another one of its project before the active one, and names where it is from', async () => {
+  useAppStore.setState(({ repos }) => ({
+    repos: [...repos, repo('else', 'local')],
+    worktreesByRepo: {
+      here: [
+        makeWorktree({ id: 'here::/side', repoId: 'here', path: '/side', hostId: 'local' }),
+        makeWorktree({
+          id: 'here::/main',
+          repoId: 'here',
+          path: '/main',
+          hostId: 'local',
+          isMainWorktree: true
+        })
+      ],
+      there: [makeWorktree({ id: 'there::/srv', repoId: 'there', path: '/srv', hostId: SERVER })],
+      else: [makeWorktree({ id: 'else::/open', repoId: 'else', path: '/open', hostId: 'local' })]
+    },
+    activeWorktreeId: 'else::/open',
+    strandedEditorDrafts: {
+      'here::/gone': [draft('gone')],
+      'there::/left': [draft('gone on the server', 'server')],
+      'removed::/work/docs': [draft('no project')]
+    }
+  }))
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() =>
+    expect(Object.keys(useAppStore.getState().strandedEditorDrafts)).toEqual(['there::/left'])
+  )
+  expect(recovered()).toEqual({ gone: 'here::/main', 'no project': 'else::/open' })
+  expect(origins).toEqual(['gone', 'docs'])
+
+  connect()
+  serverListArrives()
+  await settle()
+  expect(created).toHaveLength(2)
+  useAppStore.setState({
+    detectedWorktreesByRepo: {
+      there: { repoId: 'there', authoritative: true, source: 'git', worktrees: [] }
+    },
+    worktreeCatalogAuthorityByRepoHost: {
+      [worktreeCatalogVersionKey('there', SERVER)]: {
+        executionHostId: SERVER
+      }
+    }
+  })
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  expect(recovered()).toMatchObject({ 'gone on the server': 'there::/srv' })
+  expect(origins).toEqual(['gone', 'docs', 'left'])
+})
+
 it('waits for a list that is still loading', async () => {
   useAppStore.setState(({ worktreesByRepo }) => ({
     worktreesByRepo: { here: [], there: worktreesByRepo.there },
@@ -375,54 +425,4 @@ it('leaves the text to the window that took the workspace, and once it is back o
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   expect(recovered()).toMatchObject({ 'still saved': ws })
   expect(created).toEqual(['/srv'])
-})
-
-it('opens the text of a gone workspace in another one of its project before the active one, and names where it is from', async () => {
-  useAppStore.setState(({ repos }) => ({
-    repos: [...repos, repo('else', 'local')],
-    worktreesByRepo: {
-      here: [
-        makeWorktree({ id: 'here::/side', repoId: 'here', path: '/side', hostId: 'local' }),
-        makeWorktree({
-          id: 'here::/main',
-          repoId: 'here',
-          path: '/main',
-          hostId: 'local',
-          isMainWorktree: true
-        })
-      ],
-      there: [makeWorktree({ id: 'there::/srv', repoId: 'there', path: '/srv', hostId: SERVER })],
-      else: [makeWorktree({ id: 'else::/open', repoId: 'else', path: '/open', hostId: 'local' })]
-    },
-    activeWorktreeId: 'else::/open',
-    strandedEditorDrafts: {
-      'here::/gone': [draft('gone')],
-      'there::/left': [draft('gone on the server', 'server')],
-      'removed::/work/docs': [draft('no project')]
-    }
-  }))
-  recoverStrandedEditorDrafts()
-  await vi.waitFor(() =>
-    expect(Object.keys(useAppStore.getState().strandedEditorDrafts)).toEqual(['there::/left'])
-  )
-  expect(recovered()).toEqual({ gone: 'here::/main', 'no project': 'else::/open' })
-  expect(origins).toEqual(['gone', 'docs'])
-
-  connect()
-  serverListArrives()
-  await settle()
-  expect(created).toHaveLength(2)
-  useAppStore.setState({
-    detectedWorktreesByRepo: {
-      there: { repoId: 'there', authoritative: true, source: 'git', worktrees: [] }
-    },
-    worktreeCatalogAuthorityByRepoHost: {
-      [worktreeCatalogVersionKey('there', SERVER)]: {
-        executionHostId: SERVER
-      }
-    }
-  })
-  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
-  expect(recovered()).toMatchObject({ 'gone on the server': 'there::/srv' })
-  expect(origins).toEqual(['gone', 'docs', 'left'])
 })

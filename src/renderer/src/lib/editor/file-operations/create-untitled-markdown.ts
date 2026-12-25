@@ -193,7 +193,7 @@ const MAX_ORIGIN_LENGTH = 40
 
 function recoveredFileName(originalPath: string, from = ''): (attempt: number) => string {
   // Every host's file system must take the name.
-  const origin = [...from.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim()]
+  const origin = [...from.replace(/[\\/:*?"<>|\s\p{Cc}]+/gu, ' ').trim()]
     .slice(0, MAX_ORIGIN_LENGTH)
     .join('')
     .trim()

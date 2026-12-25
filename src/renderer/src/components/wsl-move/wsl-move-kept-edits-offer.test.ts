@@ -81,6 +81,7 @@ beforeEach(() => {
   mocks.refused.clear()
   mocks.opened = []
   mocks.openedIn = []
+  mocks.recoveredFrom = []
   mocks.disk = { isFull: false, drafts: 0 }
   mocks.read.mockReset().mockResolvedValue({ content: 'on disk', truncated: false })
   mocks.state = {
