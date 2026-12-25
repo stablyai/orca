@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { SquareSplitHorizontal, SquareSplitVertical } from 'lucide-react'
+import { Columns2, Rows2 } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,7 +30,7 @@ export function NativeChatPaneSplitButton({
     return observeElementResize(pane, updateSide)
   }, [])
   const splitRight = side === 'right'
-  const SplitIcon = splitRight ? SquareSplitHorizontal : SquareSplitVertical
+  const SplitIcon = splitRight ? Columns2 : Rows2
   const label = splitRight
     ? t('components.native-chat.splitRight', 'Split Right')
     : t('components.native-chat.splitDown', 'Split Down')

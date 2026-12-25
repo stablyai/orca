@@ -36,10 +36,11 @@ export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   protected readonly deliveryRecheck = new TerminalDeliveryRecheck({
     readTextOutputAt: (ptyId) => this.ptysById.get(ptyId)?.lastTextOutputAt,
-    readOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
+    readOutputClockAt: (ptyId) => this.reattachedAgentStatus.readOutputClockAt(ptyId),
     subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
-    requestRepaint: (ptyId) => this.requestReattachedRepaint(ptyId),
-    requestProviderScreen: (ptyId, onScreen) => this.requestDeliveryProviderScreen(ptyId, onScreen),
+    requestRepaint: (ptyId) => this.reattachedAgentStatus.requestRepaint(ptyId),
+    requestProviderScreen: (ptyId, onScreen) =>
+      this.trustedScreens.requestForDelivery(ptyId, onScreen),
     hasDeliverableMail: (ptyId, reserved) => this.hasDeliverableMailForPty(ptyId, reserved),
     getHold: (ptyId) => this.ptyDeliveryHold(ptyId),
     deliver: (ptyId, reserved) => this.deliverPendingMessagesForPty(ptyId, reserved)
@@ -257,12 +258,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   ): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,
-      screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
+      screenHold: this.terminalInputHolds.readForDelivery(ptyId, agent),
       facts: this.terminalRunFacts,
       state: this.terminalScreens.wholeModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent,
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
+      providerHasDraft: this.unsentComposerText.providerScreenHasDraft(ptyId, agent)
     })
   }
 

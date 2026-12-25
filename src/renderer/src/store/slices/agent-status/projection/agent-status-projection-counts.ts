@@ -3,7 +3,7 @@ import {
   dashboardRowBucketProjection,
   readAgentRowTurnRecords
 } from '@/components/dashboard/rows/dashboard-row-bucket'
-import { collectActiveDashboardOwnerIds } from '@/components/dashboard/snapshot/dashboard-snapshot-workspaces'
+import { collectActiveDashboardOwnerIds } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
