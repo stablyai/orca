@@ -11,6 +11,9 @@ const TEXTS = [
   'Open a draft pull request'
 ]
 
+// A handled id never returns, so every setup seeds new ones.
+let seeded = 0
+
 function Composer({ scopeKey, draft }: { scopeKey: string; draft: string }): React.JSX.Element {
   const inputRef = useRef<NativeChatComposerInput>(null)
   const [value, setValue] = useState(draft)
@@ -43,7 +46,7 @@ function scene(width: number, count: number, interact?: (frame: HTMLElement) => 
     width,
     setup: () => {
       TEXTS.slice(0, count).forEach((text) =>
-        keepNativeChatSuggestion(scopeKey, { id: text, text })
+        keepNativeChatSuggestion(scopeKey, { id: `${(seeded += 1)}`, text })
       )
     },
     render: () => (

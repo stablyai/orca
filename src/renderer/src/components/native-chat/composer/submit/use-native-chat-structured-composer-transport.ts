@@ -18,7 +18,7 @@ import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/age
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
-import { nativeChatPromptSuggestionKeep } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatPromptSuggestionKeep } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

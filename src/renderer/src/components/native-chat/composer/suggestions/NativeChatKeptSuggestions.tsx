@@ -4,7 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   nativeChatPromptSuggestionKeep,
   nativeChatShowsPromptSuggestions
-} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 import { appendNativeChatPromptSuggestion } from '../editor/native-chat-prompt-suggestion-accept'
 import {

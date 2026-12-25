@@ -1,3 +1,4 @@
+import { clearNativeChatKeptSuggestions } from '../../composer/suggestions/native-chat-kept-suggestions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -66,6 +67,13 @@ export function useNativeChatRewind(input: RewindInput) {
         notify,
         ...(scope
           ? {
+              send: async (request: Parameters<RewindInput['send']>[0]) => {
+                const outcome = await input.send(request)
+                if (outcome.kind === 'done') {
+                  clearNativeChatKeptSuggestions(scope)
+                }
+                return outcome
+              },
               returnToComposer: (itemId: string, message: AgentJournalMessageItem) => {
                 returnMessageToComposer(
                   scope,

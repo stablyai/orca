@@ -5,8 +5,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   nativeChatShowsPromptSuggestions,
   type NativeChatPromptSuggestionKeep
-} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import type { AgentSessionPromptSuggestion } from '../../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
+import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
 
 export type NativeChatKeptSuggestion = AgentSessionPromptSuggestion & {
   /** Messages the user sent in this chat since the suggestion arrived. */
@@ -20,12 +20,13 @@ type KeptSuggestions = {
   readonly latestId: string | null
   /** A dismissed suggestion also leaves the empty message box, where the host still offers it. */
   readonly dismissedId: string | null
-  /** The journal the items belong to; a rewind replaces it. */
+  /** The journal the items belong to; most rewinds replace it. */
   readonly epoch: string | null
 }
 
 const MAX_PER_CHAT = 3
 const MAX_CHATS = 30
+const MAX_REMEMBERED_CHATS = 300
 const NONE: KeptSuggestions = { items: [], latestId: null, dismissedId: null, epoch: null }
 
 const chats = new Map<string, KeptSuggestions>()
@@ -39,6 +40,10 @@ function write(scopeKey: string, next: KeptSuggestions): void {
   for (const key of evicted) {
     // The ids stay, or the host restating a handled suggestion would bring it back.
     chats.set(key, { ...readNativeChatKeptSuggestions(key), items: [] })
+  }
+  if (chats.size > MAX_REMEMBERED_CHATS) {
+    const oldest = [...chats].find(([, kept]) => kept.items.length === 0)
+    chats.delete(oldest![0])
   }
   for (const key of [scopeKey, ...evicted]) {
     for (const listener of listeners.get(key) ?? []) {
@@ -105,7 +110,7 @@ export function dismissNativeChatKeptSuggestion(scopeKey: string, id: string): v
   })
 }
 
-/** Drops what the conversation suggested before it was rewound (a new journal) or cleared. */
+/** Drops what the conversation suggested before it was cleared or its journal was replaced. */
 export function followNativeChatConversation(
   scopeKey: string,
   epoch: string,
@@ -115,6 +120,14 @@ export function followNativeChatConversation(
   if (cleared || kept.epoch !== epoch) {
     const replaced = cleared || kept.epoch !== null
     write(scopeKey, { ...kept, items: replaced ? [] : kept.items, epoch })
+  }
+}
+
+/** The host confirmed a rewind, which can keep the journal. */
+export function clearNativeChatKeptSuggestions(scopeKey: string): void {
+  const kept = readNativeChatKeptSuggestions(scopeKey)
+  if (kept.items.length > 0) {
+    write(scopeKey, { ...kept, items: [] })
   }
 }
 
