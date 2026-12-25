@@ -284,6 +284,15 @@ it('releases held mail at an interrupt key when nothing reports the cancelled tu
     await press('\x1b')
     expect(pointers()).toEqual(['1', '1'])
     expect(db.getUndeliveredUnreadMessages(mailbox)).toEqual([])
+
+    await send()
+    await send()
+    await press('\x1b[99;5:3u')
+    expect(pointers()).toEqual(['1', '1'])
+
+    await press('\x1b[99;5u')
+    expect(pointers()).toEqual(['1', '1', '2'])
+    expect(db.getUndeliveredUnreadMessages(mailbox)).toEqual([])
   } finally {
     db.close()
   }
