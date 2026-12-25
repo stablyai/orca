@@ -2,7 +2,7 @@
  * The bot an agent login comes from, by the Orca token its run carries (ORCA_BOT_TOOLS_TOKEN), which
  * main checks against the tokens it granted. A run's session id or terminal handle never counts.
  */
-import { botOfToken, type BotCallerRuntime } from '../bots/bot-of-caller'
+import { botOfToken, type BotCallerRuntime } from '../bots/access/bot-of-caller'
 import type { BrowserPasswordAgentBot } from './browser-password-agent-access-rule'
 
 /**

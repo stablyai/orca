@@ -8,6 +8,7 @@ import {
 } from './structured-agent-session-acquisition-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionStopVerdict } from '../host/structured-agent-session-host-types'
 import { endProviderChild } from '../host/structured-agent-session-provider-child'
@@ -88,7 +89,7 @@ export async function settlePostAcquisitionAttachFailure(
         status: 'failed',
         code: 'agent_session_operation_invalid',
         details: { reason: 'attachFailed' },
-        message: cause instanceof Error ? cause.message : String(cause)
+        message: errorMessage(cause)
       },
       exitProof,
       now: input.now()
@@ -132,7 +133,7 @@ function endStructuredAgentSessionReleasedChild(
       generation: child.generation,
       fence: child.fence,
       cause: 'attach-failed',
-      reason: cause instanceof Error ? cause.message : String(cause),
+      reason: errorMessage(cause),
       // Host attach faults are not provider failures.
       failure: agentSessionFailureFact('hostFault'),
       duringStartup: child.phase === 'starting',

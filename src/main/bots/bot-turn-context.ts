@@ -18,6 +18,7 @@ import {
   NO_BOT_TURN_LINKED_SKILLS,
   relinkedSkills
 } from './bot-turn-linked-skills'
+import { withBotWorkerSkills } from './bot-worker-turn-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
@@ -33,7 +34,8 @@ import {
   createBotTurnEndWait,
   launchedBotTurnGiven,
   mergeBotTurnContextKeys,
-  rewoundBotTurnFiles
+  rewoundBotTurnFiles,
+  runningBotTurn
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
@@ -45,7 +47,7 @@ import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
-export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-note'
+export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/soul-memory/bot-memory-updated-note'
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
@@ -111,7 +113,7 @@ export function createBotTurnContext(
   const markTurnActive = (sessionId: string, extra?: Partial<Omit<Given, 'botId' | 'folder'>>) => {
     const entry = given.get(sessionId)
     if (entry) {
-      update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
+      update(sessionId, { ...extra, ...runningBotTurn(entry.turnEpoch + 1) })
     }
   }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
@@ -221,7 +223,7 @@ export function createBotTurnContext(
     }
     return withOrcaRules(sessionId, entry, held, plan, id)
   }
-  return {
+  const chat: Omit<BotTurnContext, 'workerLaunched'> = {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
@@ -319,4 +321,5 @@ export function createBotTurnContext(
       }
     }
   }
+  return withBotWorkerSkills(chat, linkedSkills)
 }

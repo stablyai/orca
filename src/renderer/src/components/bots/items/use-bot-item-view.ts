@@ -13,12 +13,12 @@ import {
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
 import {
   addBotItemViewReread,
   rereadBotItemViews
-} from '../../../../../shared/bots/bot-item-view-rereads'
+} from '../../../../../shared/bots/items/bot-item-view-rereads'
 import { showBotItem, type BotItemShow } from './use-bot-items'
 
 export type OwnerCheckResult = 'present' | 'deleted' | 'failed'

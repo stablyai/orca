@@ -24,7 +24,7 @@ export type WslMoveFieldDisposition = {
   item: number
   /** The desktop also keeps and rewrites its own copy (worktree ids, owner host). */
   rewriteDesktopCopy?: true
-  /** Not in today's SSH manifest; D1b adds a capability-gated section for it. */
+  /** Not in today's SSH manifest; it needs its own capability-gated section. */
   newManifestSection?: true
   note?: string
 }

@@ -1,4 +1,4 @@
-import { botQueueFollowUps } from '../../shared/bots/bot-follow-up-behavior'
+import { botQueueFollowUps } from '../../shared/bots/settings/bot-follow-up-behavior'
 import { botGroupTurnOperation } from '../../shared/bots/bot-group-turn-operations'
 import {
   isBotGroupPersonPost,

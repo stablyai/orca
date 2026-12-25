@@ -8,10 +8,12 @@ import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
+import { hostedReviewCreateErrorText } from '../source-control/hosted-review-create-error-text'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -44,23 +46,21 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-function apiErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function classifyCreateError(error: unknown): CreateHostedReviewResult {
-  const message = apiErrorMessage(error)
+export function classifyCreateError(error: unknown): CreateHostedReviewResult {
+  const message = errorMessage(error)
   if (message) {
     console.warn('createGiteaPullRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  // Gitea repeats branch names in its errors, and a branch may be called `authentication`.
+  const lower = hostedReviewCreateErrorText(message)
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
   if (
     status === 401 ||
     status === 403 ||
-    lower.includes('unauthorized') ||
-    lower.includes('forbidden') ||
-    lower.includes('authentication')
+    (status === null &&
+      (lower.includes('unauthorized') ||
+        lower.includes('forbidden') ||
+        lower.includes('authentication')))
   ) {
     return {
       ok: false,

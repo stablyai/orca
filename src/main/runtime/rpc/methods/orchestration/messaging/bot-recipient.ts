@@ -6,17 +6,20 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
-import type { BotActingTurn, BotRequestConversation } from '../../../../../bots/bot-request-asker'
-import { withCarriedAskers } from '../../../../../bots/bot-request-askers-of'
+import type {
+  BotActingTurn,
+  BotRequestConversation
+} from '../../../../../bots/access/bot-request-asker'
+import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers-of'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
   type BotRequestRefusal
-} from '../../../../../bots/bot-request-policy'
+} from '../../../../../bots/requests/bot-request-policy'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'

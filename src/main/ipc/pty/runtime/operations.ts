@@ -7,7 +7,11 @@ import { isHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
 import { hideRuntimeOwnedRendererDelivery } from './spawn-hidden-delivery'
 import { seedAttachedRuntimeTerminal } from './seed-attached-runtime-terminal'
 import { rendererSerializerReadiness } from '../pane/serializer-state'
-import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
+import {
+  getProviderForPty,
+  localProvider,
+  resolvePtyExecutionHost
+} from '../../../providers/pty/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
