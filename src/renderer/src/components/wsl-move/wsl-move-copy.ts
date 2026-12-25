@@ -9,7 +9,7 @@ import {
   type WslMoveRefusal
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 
-/** Decision C, verbatim from the design. */
+/** Moving a project leaves its existing chats local. */
 export function wslMoveChatsStayCopy(t: Translate = translate): string {
   return t(
     'wslMove.preview.chatsStay',

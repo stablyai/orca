@@ -41,7 +41,7 @@ it('bounds plan reads and card bytes across 600 activity updates', async () => {
   const settledCard = buildSettledStatusCard({ kind: 'done', tookMs: 90_000 })
   const delivery = await prepareAnswerDelivery({
     markdown: `a\n${' \n'.repeat(1021)}${'x'.repeat(30_000)}`,
-    footerText: 'Scout'
+    tookMs: 90_000
   })
   expect(serializedCardByteLength(settledCard)).toBeLessThanOrEqual(24 * 1024)
   expect(delivery.mode).toBe('file_upload')

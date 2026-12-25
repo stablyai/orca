@@ -9,6 +9,10 @@ import type {
 } from '../../../shared/emulator/emulator-capture'
 import { EmulatorCaptureStore } from './emulator-capture-store'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
+import {
+  runSimulatorKeyboardAction,
+  type SimulatorKeyboardParams
+} from './runtime-simulator-keyboard'
 
 export type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
 
@@ -28,6 +32,13 @@ export class RuntimeEmulatorDeviceActions {
 
   protected async resolveWorktreeId(worktree?: string): Promise<string | undefined> {
     return worktree ? await this.host.resolveEmulatorWorkspaceId(worktree) : undefined
+  }
+
+  async emulatorKeyboard(
+    params: SimulatorKeyboardParams
+  ): Promise<{ hardwareKeyboard: boolean | null }> {
+    const bridge = this.requireEmulatorBridge()
+    return runSimulatorKeyboardAction(bridge, await this.resolveWorktreeId(params.worktree), params)
   }
 
   async emulatorAddFile(
