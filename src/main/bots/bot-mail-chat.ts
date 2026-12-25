@@ -6,10 +6,15 @@ import type { BotGroupMember } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/bots-chats'
+import {
+  botChatMailReach,
+  botChatTakingMail,
+  botChatTakingMailNow
+} from '../runtime/rpc/methods/bots-chats'
 import { runtimeBotChats } from './bot-chat-session'
 import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-handover'
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
+import type { BotItemRecord } from './bot-items-schema'
 import { botHome } from '../../shared/bots/bot-home-of'
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
@@ -54,18 +59,19 @@ export function botMailSessionStillCurrent(
   return !!recipient && recipient.sessionId === sessionId
 }
 
-/** Where an item's Chat link opens: the chat itself while it takes mail, else the bot's current Home
- *  Chat — the same reach chain `botMailSession` routes by, without ensuring a new session. */
+/** The session an item's Chat link opens: the current Home Chat once the Home Chat it came from is
+ *  confirmed closed, else the item's own chat. */
 export async function botItemChatOpenTarget(
-  runtime: OrcaRuntimeService,
+  runtime: Parameters<typeof botChatMailReach>[0],
   bot: Bot,
-  chatId: string
-): Promise<{ sessionId: string | null; closedHome: boolean }> {
-  if (await botChatTakingMail(runtime, bot, chatId)) {
-    return { sessionId: chatId, closedHome: false }
+  { chatId, source }: Pick<BotItemRecord, 'chatId' | 'source'>
+): Promise<string> {
+  const home = botHome(bot, 'owner')
+  if (source.kind !== 'home' || !home) {
+    return chatId
   }
-  const home = botHome(bot, botHomeOfChat(runtime, bot, chatId))
-  return { sessionId: home ?? chatId, closedHome: home != null && home !== chatId }
+  const reach = await botChatMailReach(runtime, bot, chatId)
+  return reach.kind === 'closed' ? home : chatId
 }
 
 /** Closes a room member's chat. The workers it started still report, so its Runs go to the chat

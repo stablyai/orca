@@ -15,7 +15,8 @@ import {
   BotItemsList,
   BotItemsOwnerReassign,
   BotItemsReassign,
-  BotItemsShow
+  BotItemsShow,
+  type BotItemChatOpenTargetResult
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -285,19 +286,16 @@ const OWNER_REASSIGN = defineMethod({
   }
 })
 
-/** Where an item's Chat link opens, resolved at the click as item mail routing does: the chat while
- *  it takes mail, else the bot's current Home Chat. */
 const CHAT_OPEN_TARGET = defineMethod({
   name: 'bots.items.chatOpenTarget',
   permission: 'workspace',
   share: 'not-shared',
   params: BotItemChatOpenTarget,
-  handler: async (params, { runtime }) => {
+  handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
     runtime.bots.assertEnabled()
-    const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
-    return bot
-      ? botItemChatOpenTarget(runtime, bot, params.chatId)
-      : { sessionId: null, closedHome: false }
+    const item = await resolveItem(runtime.botItems.store(), params.item)
+    const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+    return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
   }
 })
 

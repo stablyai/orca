@@ -34651,7 +34651,6 @@
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
       },
-      "chatClosedFallback": "Original chat was closed. Opens Home Chat.",
       "commentWait": {
         "working": "Working on this…",
         "busy": "Finishing something else…",
