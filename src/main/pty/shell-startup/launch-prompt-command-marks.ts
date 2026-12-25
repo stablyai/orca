@@ -13,7 +13,7 @@ export class LaunchPromptCommandMarks {
     this.state = 'launch-queued'
   }
 
-  /** `promptStillDrawing`: the shell read the launch before printing its prompt, which may hold a mark. */
+  /** `promptStillDrawing`: the prompt, marks included, may still be drawn or redrawn after the launch is typed. */
   launchTyped(promptStillDrawing: boolean): void {
     this.state = promptStillDrawing ? 'prompt-drawing' : 'idle'
   }
