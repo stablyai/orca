@@ -15,6 +15,7 @@ import {
   createManagedAuth,
   createStore,
   getRuntimeCodexHomePath,
+  settleHistoryImports,
   setupRuntimeHomeTest,
   teardownRuntimeHomeTest,
   testState
@@ -26,19 +27,6 @@ vi.mock('electron', () => ({
   }
 }))
 beforeEach(() => installFakeAppEnvironment({ getPath: () => testState.userDataDir }))
-
-const historyImports = vi.hoisted((): Promise<void>[] => [])
-vi.mock(import('./legacy-history-migration'), async (importOriginal) => {
-  const actual = await importOriginal()
-  return {
-    ...actual,
-    settleLegacyHistoryImport: (...args: Parameters<typeof actual.settleLegacyHistoryImport>) => {
-      const settled = actual.settleLegacyHistoryImport(...args)
-      historyImports.push(settled)
-      return settled
-    }
-  }
-})
 
 const trackMock = vi.hoisted(() => vi.fn())
 vi.mock('../../../telemetry/client', () => ({ track: trackMock }))
@@ -87,7 +75,7 @@ async function constructService(): Promise<void> {
 // earlier launch's history read hold the state file open while the next launch's blocking rename
 // retries park the event loop that would close it, so the rename fails with EPERM.
 async function relaunchService(): Promise<void> {
-  await Promise.all(historyImports.splice(0))
+  await settleHistoryImports()
   vi.resetModules()
   await constructService()
 }
@@ -175,12 +163,12 @@ describe('CodexRuntimeHomeService', () => {
   })
 
   afterEach(async () => {
-    await Promise.all(historyImports.splice(0))
+    // Teardown first: it waits for in-flight history imports, which may still read through fsHooks.
+    await teardownRuntimeHomeTest()
     fsHooks.afterRead.clear()
     fsHooks.linkError = null
     fsHooks.failedCopies.clear()
     trackMock.mockClear()
-    teardownRuntimeHomeTest()
   })
 
   it('creates the shared history from legacy histories when none exists', async () => {
