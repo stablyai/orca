@@ -24081,7 +24081,10 @@
         "show": "Göster",
         "role": {
           "generalPurpose": "Genel amaçlı"
-        }
+        },
+        "loadingSteps": "Adımları yükleniyor…",
+        "earlierSteps": "Önceki adımlar gösterilmiyor",
+        "stepsUnread": "Adımları okunamadı"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -25182,7 +25185,12 @@
         "subagentCount_other": "{{count}} alt ajan",
         "subagentsAndCommandsRegion": "Alt ajanlar ve arka plan komutları",
         "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları",
-        "unknownAgent": "Ajan"
+        "unknownAgent": "Ajan",
+        "workflowCount_one": "{{count}} iş akışı",
+        "workflowCount_other": "{{count}} iş akışı",
+        "workflowsRegion": "İş akışları",
+        "tasksRegion": "Arka plan görevleri",
+        "workflowAgentCount": "{{done}}/{{total}} ajan"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -25528,6 +25536,23 @@
       },
       "groupMember": {
         "sendInRoom": "Mesajları grup sohbetinde gönderin."
+      },
+      "workflowRun": {
+        "failed": "Başarısız",
+        "running": "Çalışıyor",
+        "queued": "Sırada",
+        "stopped": "Durduruldu",
+        "unknown": "Durum bilinmiyor",
+        "notRun": "Çalıştırılmadı",
+        "done": "Tamamlandı",
+        "failedCount": "{{count}} başarısız",
+        "runFailed": "Çalıştırma başarısız oldu",
+        "progress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
+        "unphased": "Ajanlar",
+        "more": "+{{count}} tane daha",
+        "phaseTitle": "Aşama {{index}}",
+        "phasePosition": "Aşama {{position}}/{{phases}}",
+        "notListed": "{{count}} tanesi daha listelenmiyor"
       }
     },
     "tab": {

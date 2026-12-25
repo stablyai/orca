@@ -24175,7 +24175,10 @@
         "ran_one": "已執行 {{count}} 個子代理程式",
         "role": {
           "generalPurpose": "一般用途"
-        }
+        },
+        "loadingSteps": "正在載入步驟…",
+        "earlierSteps": "未顯示較早的步驟",
+        "stepsUnread": "無法讀取其步驟"
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -25268,7 +25271,12 @@
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
-        "unknownAgent": "代理程式"
+        "unknownAgent": "代理程式",
+        "workflowCount_other": "{{count}} 個工作流程",
+        "workflowCount_one": "{{count}} 個工作流程",
+        "workflowsRegion": "工作流程",
+        "tasksRegion": "背景任務",
+        "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -25635,6 +25643,23 @@
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
+      },
+      "workflowRun": {
+        "failed": "失敗",
+        "running": "執行中",
+        "queued": "排隊中",
+        "stopped": "已停止",
+        "unknown": "狀態未知",
+        "notRun": "未執行",
+        "done": "已完成",
+        "failedCount": "{{count}} 個失敗",
+        "runFailed": "執行失敗",
+        "progress": "已派發的 {{total}} 個代理程式中 {{done}} 個已完成",
+        "unphased": "代理程式",
+        "more": "另有 {{count}} 個",
+        "phaseTitle": "階段 {{index}}",
+        "phasePosition": "階段 {{position}}/{{phases}}",
+        "notListed": "另有 {{count}} 個未列出"
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
@@ -28904,11 +28929,7 @@
       "taskBatchDescription": "從 Orca 移除這些工作區，並刪除其 Git 工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskDescription": "從磁碟刪除此工作區中的所有工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或儲藏每個存放庫中的變更。",
-      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。",
-      "deletesChats_other": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesChats": "聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesSomeChats_other": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。",
-      "deletesSomeChats": "其中部分工作區的聊天也會一併永久刪除，因為你在「設定」中開啟了{{settings}}。"
+      "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。"
     },
     "archiveTrust": {
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
