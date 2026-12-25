@@ -267,3 +267,55 @@ describe('blocks inside ordered list items', () => {
     expect(saved).toContain('    Qa\n    b\n')
   })
 })
+
+describe('typed ordered list markers', () => {
+  function type(editor: Editor, text: string): void {
+    for (const char of text) {
+      const { from, to } = editor.state.selection
+      const insert = () => editor.state.tr.insertText(char, from, to)
+      const handled = editor.view.someProp('handleTextInput', (handle) =>
+        handle(editor.view, from, to, char, insert)
+      )
+      if (!handled) {
+        editor.view.dispatch(insert())
+      }
+    }
+  }
+
+  const typed = (text: string): { markdown: string; blockType: string | undefined } => {
+    const codec = createRichMarkdownEditorCodec()
+    const element = document.createElement('div')
+    document.body.append(element)
+    const editor = new Editor({
+      element,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor('', codec),
+      contentType: 'markdown'
+    })
+    try {
+      type(editor, text)
+      return {
+        markdown: editor.getMarkdown().trimEnd(),
+        blockType: editor.getJSON().content?.[0]?.type
+      }
+    } finally {
+      editor.destroy()
+      element.remove()
+    }
+  }
+
+  it('keeps numbered links and a following full stop as a paragraph', () => {
+    expect(typed('[1](docs/a.md). first')).toEqual({
+      markdown: '[1](docs/a.md). first',
+      blockType: 'paragraph'
+    })
+    expect(typed('[1](docs/a.md)[2](docs/b.md). next')).toEqual({
+      markdown: '[1](docs/a.md)[2](docs/b.md). next',
+      blockType: 'paragraph'
+    })
+  })
+
+  it('still turns a typed number into an ordered list', () => {
+    expect(typed('1. item')).toEqual({ markdown: '1. item', blockType: 'orderedList' })
+  })
+})

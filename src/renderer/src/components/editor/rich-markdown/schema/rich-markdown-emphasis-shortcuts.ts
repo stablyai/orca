@@ -3,6 +3,7 @@ import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
+import { correctMarkInputRule } from './rich-markdown-mark-input-rule'
 
 type EmphasisDelimiter = '**' | '__' | '*' | '_' | '~~'
 
@@ -24,7 +25,10 @@ function emphasisShortcutRules(
   return {
     addInputRules() {
       return delimiters.map((delimiter) =>
-        markInputRule({ find: emphasisShortcutPatterns(delimiter).input, type: this.type })
+        correctMarkInputRule(
+          markInputRule({ find: emphasisShortcutPatterns(delimiter).input, type: this.type }),
+          this.type
+        )
       )
     },
     addPasteRules() {
