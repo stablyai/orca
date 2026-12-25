@@ -60,16 +60,33 @@ export function speaksForRunningProgram(event: TerminalStatusEvent): boolean {
   )
 }
 
-/** OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation. */
+/** The row a terminal report writes; `previous` is absent when it replaces an ended agent's. */
 export function payloadForRow(
-  event: TerminalStatusEvent,
-  recorded: EnrichedAgentHookEventPayload | undefined
+  { fromProgramStatus, payload }: TerminalStatusEvent,
+  recorded: EnrichedAgentHookEventPayload | undefined,
+  previous: EnrichedAgentHookEventPayload | undefined
 ): ParsedAgentStatusPayload {
-  return event.fromProgramStatus === true &&
-    event.payload.agentType === 'opencode' &&
-    recorded?.payload.agentType === 'opencode2'
-    ? { ...event.payload, agentType: 'opencode2' }
-    : event.payload
+  if (fromProgramStatus !== true) {
+    return payload
+  }
+  // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
+  if (payload.agentType === 'opencode' && recorded?.payload.agentType === 'opencode2') {
+    return { ...payload, agentType: 'opencode2' }
+  }
+  // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
+  if (
+    payload.agentType === 'copilot' &&
+    payload.sessionBoundary !== true &&
+    previous?.payload.agentType === 'copilot' &&
+    previous.payload.state !== 'done'
+  ) {
+    const { prompt, toolName, toolInput } = previous.payload
+    // The tool on the row may be the one just approved, not the one now waiting.
+    return payload.state === 'waiting'
+      ? { ...payload, prompt }
+      : { ...payload, prompt, toolName, toolInput }
+  }
+  return payload
 }
 
 /** OpenCode 1 run loads hooks in-process; a hook during the command owns its status. */
