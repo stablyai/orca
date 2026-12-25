@@ -16,6 +16,7 @@ import {
   openJournalDomainDatabase
 } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
+import { emptyJournalWriterStoreRows } from '../../../native-chat/agent-session-journal/journal-writer-store-mutation'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { DeletedChatConversation } from '../../../native-chat/chat-deletion/deleted-chats'
 import { deleteOrcaChat } from '../../../native-chat/chat-deletion/orca-chat-delete'
@@ -119,11 +120,8 @@ describe('past conversation work contracts', () => {
     const json = JSON.stringify(encodeAgentSessionRecord({ ...chat, updatedAt: 1 }))
     const { next, writes } = prepareAgentSessionStoreCachePatch(saved, [
       {
-        records: { upsert: [[chat.sessionId, json]], remove: [] },
-        pastConversations: [],
-        operations: { upsert: [], remove: [] },
-        retiredClaimKeys: null,
-        sessionTabs: null
+        ...emptyJournalWriterStoreRows(),
+        records: { upsert: [[chat.sessionId, json]], remove: [] }
       }
     ])
     expect(writes?.records.upsert).toHaveLength(1)
@@ -150,10 +148,8 @@ describe('past conversation work contracts', () => {
           const records = [releasedChat('chat-held', 'claude', ['c-1'], held)]
           await seedTestAgentSessionRecordStore(dir, { records })
           const { db } = openJournalDomainDatabase(await initializeJournalDomainDatabase(dir))
-          const changes = () => Number(db.prepare('SELECT total_changes() AS n').get()?.n)
-          const before = changes()
           io.spy('sql', db, 'prepare', 'exec')
-          return { dir, db, changed: () => changes() - before }
+          return { dir, db }
         },
         ({ db }) => {
           const command = { kind: 'renew', renewals: [renewal], leaseTtlMs: 9_000 } as const
@@ -166,11 +162,12 @@ describe('past conversation work contracts', () => {
           n: 100,
           ceiling: { fs: 0, rpc: 0, sql: 3 },
           io,
-          cleanup: ({ dir, db, changed }) => {
-            expect(changed()).toBe(1)
-            sizes.push(
-              db.prepare('SELECT length(record_json) AS n FROM agent_session_records').get()?.n
-            )
+          cleanup: ({ dir, db }) => {
+            const sizeAndChanges =
+              'SELECT length(record_json) AS n, total_changes() AS rows FROM agent_session_records'
+            const saved = db.prepare(sizeAndChanges).get()
+            expect(saved?.rows).toBe(1)
+            sizes.push(saved?.n)
             db.close()
             rmSync(dir, { recursive: true, force: true })
           }

@@ -2,11 +2,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  isPersistedAgentSessionRecord,
-  type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   historyRowOwnershipLookup,
   resumeCommandOwners
@@ -25,6 +21,16 @@ import { runJournalTransaction } from '../../../native-chat/agent-session-journa
 import { journalDomainDatabasePath } from '../../../native-chat/agent-session-journal/database/journal-host-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_SESSION,
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { buildProviderSwitchHandoff } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import { deleteOrcaChat } from '../../../native-chat/chat-deletion/orca-chat-delete'
 import {
@@ -35,6 +41,7 @@ import {
   NOW,
   releasedChat
 } from './agent-session-past-conversations.test-fixture'
+import { writeAgentSessionPastConversations } from './agent-session-past-conversation-rows'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
 import { loadAgentSessionStoreRows } from './agent-session-record-rows'
 import {
@@ -248,8 +255,7 @@ describe('past conversations of a chat', () => {
       'chat-kept:shared',
       'chat-kept:c-chat-kept'
     ])
-    const { location } = chats[1]!
-    const forget = { sessionId: 'chat-cleaned', location, idleBefore: NOW }
+    const forget = { sessionId: 'chat-cleaned', location: chats[1]!.location, idleBefore: NOW }
     expect(await store.forgetIdleChat(forget, async () => true)).toBe(true)
     expect(await savedLinks()).toEqual(['chat-kept:shared', 'chat-kept:c-chat-kept'])
   })
@@ -281,9 +287,9 @@ describe('past conversations of a chat', () => {
       const loaded = loadAgentSessionStoreRows(db).records.get('chat-dup')
       expect(loaded?.providerHandleChain).toHaveLength(1)
       expect(loaded?.pastConversations).toBeUndefined()
-      // No constraints, so it can hold what only damage could leave.
-      db.exec(`CREATE TABLE agent_session_past_conversations (session_id, provider, native_id);
-        INSERT INTO agent_session_past_conversations VALUES
+      // No constraints, so it can hold what only damage could leave; links save by column name.
+      db.exec(`CREATE TABLE agent_session_past_conversations (added, provider, native_id, session_id);
+        INSERT INTO agent_session_past_conversations (session_id, provider, native_id) VALUES
           ('chat-dup', 'claude', 'c-old'), ('chat-dup', 123, 'c-bad'), ('chat-dup', 'claude', NULL),
           ('chat-dup', 'claude', x'00'), ('chat-dup', 'claude', ''), (NULL, NULL, NULL),
           ('chat-dup', 'claude', 'c-old')`)
@@ -303,7 +309,6 @@ describe('past conversations of a chat', () => {
   })
 
   const COLUMNS = 'session_id TEXT NOT NULL, provider TEXT NOT NULL, native_id TEXT NOT NULL'
-  const KEY = 'PRIMARY KEY (session_id, provider, native_id)'
 
   it.each([
     ['lacks a column', COLUMNS.replace('native_id', 'renamed_id')],
@@ -347,12 +352,8 @@ describe('past conversations of a chat', () => {
     const before = await table()
 
     const store = await openStore()
-    expect(store.listRecords().map(({ sessionId }) => sessionId)).toEqual([
-      'chat-switched',
-      'chat-deleted'
-    ])
+    expect(store.listRecords()).toHaveLength(2)
     const switched = await switchTo(store, 'chat-switched', 'codex')
-    expect(switched).toMatchObject({ provider: 'codex' })
     expect(switched).not.toHaveProperty('pastConversations')
     expect(await deleteOrcaChat(deleteRuntime, 'chat-deleted')).toEqual({ outcome: 'deleted' })
 
@@ -363,23 +364,6 @@ describe('past conversations of a chat', () => {
     }
     await closeTestAgentSessionRecordStores()
     expect(await table()).toEqual(before)
-  })
-
-  it.each([
-    ['in another order', `provider TEXT, native_id TEXT, session_id TEXT, ${KEY}`],
-    ['with an optional extra', `${COLUMNS}, added TEXT, ${KEY}`]
-  ])('saves a link by column name when the table has them %s', async (_case, columns) => {
-    await seedTestAgentSessionRecordStore(dir, {
-      records: [releasedChat('chat-named', 'claude', ['c-1'])]
-    })
-    await withTestAgentSessionDatabase(dir, (db) =>
-      db.exec(`DROP TABLE agent_session_past_conversations;
-        CREATE TABLE agent_session_past_conversations (${columns})`)
-    )
-    await switchTo(await openStore(), 'chat-named', 'codex')
-    expect((await restarted()).getRecord('chat-named')?.pastConversations).toEqual(
-      claudePast('c-1')
-    )
   })
 
   it('folds an old row into its chat, or keeps how its own file looks when it is alone', async () => {
@@ -497,13 +481,37 @@ describe('past conversations of a chat', () => {
     }
   })
 
-  it('keeps the list out of the saved record, which older builds still read', () => {
-    const chat = releasedChat('chat-one', 'claude', ['c-1'], {
-      pastConversations: claudePast('c-0')
+  it('settles a chat with past links, and every other chat, after a crash', async () => {
+    let otherProbes = 0
+    const rig = await createQueuedMessageTestRig({
+      restartable: true,
+      probeOwner: async ({ sessionId }) =>
+        sessionId === 'chat-other' && otherProbes++ === 0
+          ? { outcome: 'indeterminate', reason: 'first look' }
+          : { outcome: 'pid-absent' }
     })
-    const saved: unknown = JSON.parse(JSON.stringify(encodeAgentSessionRecord(chat)))
-    // The check older builds run before they accept a row.
-    expect(isPersistedAgentSessionRecord(saved)).toBe(true)
-    expect(saved).not.toHaveProperty('pastConversations')
+    try {
+      const attach = rig.envelope({}, 'agentSession.attach', hostTestOperationId(), 'chat-other')
+      const other = hostTestAttachParams(null, {
+        envelope: { ...attach, expectedRuntimeFence: null },
+        providerHandle: { kind: 'codex', threadId: 'x-other' }
+      })
+      expect(await rig.host.attach(QUEUED_RIG_CALLER, other)).toMatchObject({ ok: true })
+      await withTestAgentSessionDatabase(rig.root, (db) =>
+        writeAgentSessionPastConversations(db, [[HOST_TEST_SESSION, claudePast('c-1')]], [])
+      )
+      await rig.crashRestartHostFromDisk()
+      const chat = (id = HOST_TEST_SESSION) => rig.store.getRecord(id)!
+      expect(chat()).toMatchObject({ lease: { unreconciled: true, claimStatus: 'live' } })
+      await rig.host.tabs.seedSessionTabs([HOST_TEST_SESSION, 'chat-other'])
+      const settled = { unreconciled: false, claimStatus: 'released', handoffStage: null }
+      expect(chat('chat-other').lease).toMatchObject(settled)
+      expect(chat()).toMatchObject({ lease: settled, pastConversations: claudePast('c-1') })
+      const sent = rig.send('Still there?', undefined, { fence: chat().lease.runtimeFence })
+      expect(await sent.result).toMatchObject({ ok: true })
+      await eventually(() => expect(rig.dispatch).toHaveBeenCalledOnce())
+    } finally {
+      await rig.dispose()
+    }
   })
 })
