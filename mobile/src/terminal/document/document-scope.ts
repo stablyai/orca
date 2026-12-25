@@ -143,11 +143,8 @@ export type TerminalDocumentState = {
 
 export type TerminalDocumentScope = TerminalDocumentState & TerminalDocumentHostSeams
 
-export type TerminalDocumentSelection = {
-  anchor: { row: number; col: number }
-  focus: { row: number; col: number }
-  activeHandle: string | null
-}
+// prettier-ignore
+export type TerminalDocumentSelection = { anchor: { row: number; col: number }; focus: { row: number; col: number }; activeHandle: string | null }
 
 export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
@@ -291,7 +288,9 @@ function createTerminalDocumentState(): TerminalDocumentState {
       startY: 0,
       startAt: 0,
       swipe: 'terminal',
-      keepTouchId: null
+      keepTouchId: null,
+      swipeStartX: null,
+      swipeStartY: null
     }
   }
 }

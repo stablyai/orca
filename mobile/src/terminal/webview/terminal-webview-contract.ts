@@ -82,6 +82,7 @@ export type TerminalSelectionEvents = {
   onTerminalQueryReply?: (bytes: string) => void
   onTerminalInteraction?: () => void
   onTerminalTap?: () => void
+  onTerminalSwipeDown?: () => void
   // Every reading of the tapped text (hard wraps, overlapping detections); like desktop, the longest that exists opens.
   onFileTap?: (
     candidates: readonly ParsedFileLinkLocation[],
