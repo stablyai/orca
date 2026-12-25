@@ -5,12 +5,12 @@ import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/wor
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import type { Bot } from '../../../../../shared/bot-types'
-import { orderBotChats } from '../../../../../shared/bots/bot-chat-tree'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { botHomePlaceholderId } from '../../../../../shared/bots/bot-home-of'
-import { isBotHomeTab, isHostedBotChatTab } from '../../../../../shared/bots/bot-home-tab'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
+import { orderBotChats } from '#shared/bots/bot-chat-tree'
+import { isBotGroupMemberSession } from '#shared/bots/bot-group'
+import { botHomePlaceholderId } from '#shared/bots/bot-home-of'
+import { isBotHomeTab, isHostedBotChatTab } from '#shared/bots/bot-home-tab'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { botErrorMessage } from '../bot-presentation'
 import { openBotSession } from '../bot-session-open'
 import { findBotByWorkspace, findBotForChatTab } from '../workspaces/bot-workspace'
@@ -61,7 +61,10 @@ export function openShownBotHome({ bot, workspaceId }: ShownBot): void {
   )
 }
 
-/** The bot's open side chats as the sidebar orders them; ones its last read missed follow in tab order. */
+/**
+ * The bot's open side chats in chat order; ones its last read missed follow in tab order. Older chats keep
+ * their place: opening one lifts it out of the sidebar's older group, so drawn order would shift mid-step.
+ */
 function openSideChatIds({ bot, workspaceId }: ShownBot): string[] {
   const state = useAppStore.getState()
   const hostlessLocal = hostlessChatsAreLocal(state, workspaceId)

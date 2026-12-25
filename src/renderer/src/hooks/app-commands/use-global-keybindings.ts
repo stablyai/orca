@@ -47,6 +47,7 @@ import type { FloatingWorkspacePanelState } from '../../components/floating-term
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
+import { createBotCommandHandlers } from '@/components/bots/chats/bot-command-handlers'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
@@ -73,6 +74,7 @@ export function useGlobalKeybindings(args: {
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,
     actions,
+    botCommands: createBotCommandHandlers,
     creationLayoutActive: layout.creationLayoutActive,
     floatingWorkspaceShortcutsActive,
     floatingTerminalOpen: floatingWorkspace.open,

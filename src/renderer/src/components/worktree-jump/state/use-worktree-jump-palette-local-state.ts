@@ -1,4 +1,4 @@
-import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import type { ExplicitPaletteSelection } from '../selection/palette-enter-action'
 import type { PaletteSettingsState } from './palette-settings-load'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
@@ -8,7 +8,6 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
-import { publishLivePaletteScope, type PaletteScope } from './live-palette-scope'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export function useWorktreeJumpPaletteLocalState({
@@ -24,8 +23,7 @@ export function useWorktreeJumpPaletteLocalState({
   const [query, setQuery] = useState(seededQuery)
   const [settingsState, setSettingsState] = useState<PaletteSettingsState>('loading')
   // 'bots' while the @ scope is on; the @ itself is never part of the query.
-  const [scope, setScope] = useState<PaletteScope>(seededScope)
-  useLayoutEffect(() => publishLivePaletteScope(scope), [scope])
+  const [scope, setScope] = useState<'all' | 'bots'>(seededScope)
   // What the other sections last searched, held while scoped so their work stays memoized.
   const [scopeHeldQuery, setScopeHeldQuery] = useState('')
   const scoped = scope === 'bots'

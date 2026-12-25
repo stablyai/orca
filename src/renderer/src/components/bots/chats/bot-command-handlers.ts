@@ -4,20 +4,16 @@ import {
   startShownBotSideChat,
   stepShownBotChat,
   type ShownBot
-} from '@/components/bots/chats/bot-chat-shortcuts'
-import { readLivePaletteScope } from '@/components/worktree-jump/state/live-palette-scope'
+} from './bot-chat-shortcuts'
+import { readLivePaletteBotScope } from '@/components/worktree-jump/state/live-palette-bot-scope'
+import type { AppCommandGroup } from '@/lib/app-commands/app-command-handlers'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store/index'
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
-
-type Claim = (actionId: KeybindingActionId, run: () => void) => boolean
+import type { KeybindingActionId } from '#shared/keybindings/types'
 
 /** Off a bot's page the chat commands leave the key alone; Search bots works anywhere bots are on. */
-export function createBotCommandHandlers(
-  claim: Claim,
-  floatingWorkspaceFocused: boolean
-): [KeybindingActionId, () => boolean][] {
+export const createBotCommandHandlers: AppCommandGroup = (claim, floatingWorkspaceFocused) => {
   const onShownBot =
     (actionId: KeybindingActionId, run: (shown: ShownBot) => void) => (): boolean => {
       if (
@@ -40,8 +36,11 @@ export function createBotCommandHandlers(
       return false
     }
     return claim('bot.search', () => {
-      if (paletteOpen && readLivePaletteScope() === 'bots') {
+      const palette = paletteOpen ? readLivePaletteBotScope() : null
+      if (palette?.scoped) {
         closeModal()
+      } else if (palette) {
+        palette.narrowToBots()
       } else {
         openModal('worktree-palette', { floatingWorkspaceFocused, scope: 'bots' })
       }

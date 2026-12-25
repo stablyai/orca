@@ -26,7 +26,6 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
-import { createBotCommandHandlers } from './bot-command-handlers'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
 import type {
@@ -58,10 +57,17 @@ export type ShortcutDispatchInput = {
 
 export type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
 
+/** Commands a feature supplies, so this module never imports that feature's components. */
+export type AppCommandGroup = (
+  claim: (actionId: KeybindingActionId, run: () => void) => boolean,
+  floatingWorkspaceFocused: boolean
+) => [KeybindingActionId, () => boolean][]
+
 export type AppShortcutState = {
   activeView: AppStoreState['activeView']
   activeWorktreeId: AppStoreState['activeWorktreeId']
   actions: AppShortcutActions
+  botCommands: AppCommandGroup
   creationLayoutActive: boolean
   /** From the keybinding snapshot: false keeps floating chords and maximize inert. */
   floatingWorkspaceShortcutsActive: boolean
@@ -92,6 +98,7 @@ export function createAppCommandHandlers(
     activeView,
     activeWorktreeId,
     actions,
+    botCommands,
     creationLayoutActive,
     floatingWorkspaceShortcutsActive,
     floatingTerminalOpen,
@@ -201,7 +208,7 @@ export function createAppCommandHandlers(
         })
       }
     ],
-    ...createBotCommandHandlers(claim, floatingWorkspaceFocused),
+    ...botCommands(claim, floatingWorkspaceFocused),
     [
       'floatingWorkspace.maximize',
       () => {
