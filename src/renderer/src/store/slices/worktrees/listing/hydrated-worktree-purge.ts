@@ -19,6 +19,7 @@ import {
   repoCatalogCoversWorktree
 } from '../../../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { hasLiveRepoCatalogApplied } from '../../../repos/saved-host-catalog-rows'
 import { findWslMovedProjectForWorkspace } from '../../../repos/wsl-moved-projects'
 import {
   selectDetectedWorktreesByRepo,
@@ -90,6 +91,7 @@ export function purgeHydratedWorktrees(
   ) {
     return
   }
+  const unlistedRepoIds = new Set<string>()
   for (const [key, hostId] of Object.entries(
     state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
   )) {
@@ -98,11 +100,15 @@ export function purgeHydratedWorktrees(
       continue
     }
     const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
-    if (
-      !coveredOwners.has(worktreeCatalogVersionKey(getRepoIdFromWorktreeId(worktreeId), hostId))
-    ) {
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    if (coveredOwners.has(worktreeCatalogVersionKey(repoId, hostId))) {
+      continue
+    }
+    if (!hasLiveRepoCatalogApplied(get, hostId)) {
       return
     }
+    // Why skip, not abort: no listing will ever cover a project its host stopped listing. Its state stays; the list may be a teammate's.
+    unlistedRepoIds.add(repoId)
   }
   const validIds = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID])
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
@@ -178,6 +184,7 @@ export function purgeHydratedWorktrees(
       )
     if (
       validIds.has(worktreeId) ||
+      unlistedRepoIds.has(getRepoIdFromWorktreeId(worktreeId)) ||
       outsideFolderCatalog ||
       // Why: a WSL-moved project may keep its chats under the `worktree:` alias.
       validIds.has(worktreeWorkspaceKey(worktreeId)) ||
