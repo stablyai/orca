@@ -1,4 +1,10 @@
+import { basename, dirname } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
+import {
+  acpChildKeptLaunchOutgrown,
+  acpSkipSettledWake
+} from '../../session/acp-child-relay-open-work'
 import type {
   ProviderRelayChannel,
   ProviderRelaySink
@@ -82,6 +88,45 @@ function keptAgent(exits: boolean) {
 }
 
 describe('kept ACP agent reattach', () => {
+  it('keeps a stale DSH relay until work settles and a replacement program can be found', async () => {
+    const cwd = dirname(process.execPath)
+    const kept = {
+      gatewayChanged: true,
+      freshOwed: true,
+      launchOutgrown: true,
+      replaySettled: vi.fn()
+    }
+    const spec = {
+      ...DSH_LAUNCH_SPEC,
+      command: 'missing-dsh-fixture',
+      installDirectories: () => []
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a ready DSH relay only reads these launch and replay fields.
+    const session = {
+      spec,
+      cwd,
+      connection: { kept },
+      lane: {},
+      turns: {}
+    } as unknown as Parameters<typeof acpChildKeptLaunchOutgrown>[0]
+    const textTaskLaunch = {
+      resolveEnvironment: async () => ({ PATH: dirname(process.execPath) }),
+      dataDirectory: cwd
+    }
+    const refresh = (busy: boolean) =>
+      acpChildKeptLaunchOutgrown(session, false, async () => busy, { textTaskLaunch })
+    expect(acpSkipSettledWake(session)).toBe(true)
+    expect(await refresh(true)).toBe('pending')
+    expect(kept.replaySettled).not.toHaveBeenCalled()
+    expect(await refresh(false)).toBe('pending')
+    expect(kept.replaySettled).toHaveBeenCalledOnce()
+    spec.command = basename(process.execPath)
+    expect(await refresh(false)).toBe(true)
+    kept.gatewayChanged = false
+    expect(acpSkipSettledWake(session)).toBe(false)
+    expect(await refresh(true)).toBe(false)
+  })
+
   it('never closes a kept agent while quit hands it to the daemon', async () => {
     const { child, closes } = keptAgent(false)
     await child.start(1)

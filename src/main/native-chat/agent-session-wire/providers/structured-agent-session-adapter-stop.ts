@@ -96,6 +96,8 @@ export type StructuredAgentSessionAdapterStop = {
   promptCacheClock?(sessionId: string): AgentSessionPromptCacheClock | null
   /** Open work, keyed as the provider's relay work markers key it, for a detached idle stop. */
   relayOpenWork?(sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null
+  /** The retiring child cannot wake itself for settled work. Open work still blocks retirement. */
+  skipSettledWake?(sessionId: string): boolean
   /** A kept agent the chat reattached: true when it lacks the tools its launch has and ending it
    *  loses no replayed output (the next new turn starts a child that has them); 'pending' when it
    *  lacks them but its replay isn't durable yet (the send neither reaches it nor ends it); false

@@ -201,10 +201,13 @@ export async function launchRelayedAcpAgent(
     void relayed.managed.close().catch(() => undefined)
   }
   const noted = splitAccountNote(relayed?.child.attachResult?.launchNote)
-  // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
-  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
+  // Earlier gateway builds tagged the stock route explicitly.
+  const noteForComparison = spec.agent === 'dsh' ? noted.note?.replace(/:dsh:off$/, '') : noted.note
+  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noteForComparison)
   const gatewayChanged =
-    relayed?.reattached && spec.agent === 'dsh' && dshGatewayChanged(noted.note, launch.toolsKey)
+    relayed?.reattached &&
+    spec.agent === 'dsh' &&
+    dshGatewayChanged(noteForComparison, launch.toolsKey)
   return (
     relayed && {
       ...relayed,

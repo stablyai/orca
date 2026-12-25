@@ -7,7 +7,6 @@ import { acpLaunchServers } from '../../bots/bot-tools-acp'
 import { dshGatewayRelayKey } from '../../dsh/dsh-gateway-key'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import type { AcpLaunchSpec } from './acp-launch-contract'
-import type { AcpLaunchInvocation } from './acp-launch-invocation'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 
 export type AcpLaunchMcpInputs = {
@@ -70,7 +69,7 @@ export async function loadAcpLaunchMcpInputs(
 }
 
 export async function resolveAcpLaunchMcpServers(
-  { spec, hasDshGatewaySettings }: Pick<AcpLaunchInvocation, 'spec' | 'hasDshGatewaySettings'>,
+  spec: AcpLaunchSpec,
   dataDirectory: string,
   mcp: AcpLaunchMcpInputs,
   env: {
@@ -87,8 +86,8 @@ export async function resolveAcpLaunchMcpServers(
       ? { env: childEnvironmentView(env.env, env.inherited, env.envToDelete), cwd: env.cwd }
       : undefined
   })
-  if (hasDshGatewaySettings) {
-    // Preserve pre-gateway relays for ordinary chats, but record an explicit opt-out.
+  if (spec.agent === 'dsh' && env.env.ORCA_DSH_GATEWAY) {
+    // Disabled and unconfigured chats both use the stock route, including pre-gateway relays.
     servers.toolsKey = await dshGatewayRelayKey(env.env, servers.toolsKey)
   }
   return servers

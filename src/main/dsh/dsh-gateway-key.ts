@@ -36,15 +36,11 @@ export async function dshGatewayRelayKey(
   toolsKey = ''
 ): Promise<string> {
   const route = env.ORCA_DSH_GATEWAY
-  const prefix = `${toolsKey}${GATEWAY_MARKER}`
-  if (!route) {
-    return `${prefix}off`
-  }
   const digest = createHmac('sha256', await mcpServerSetKeySecret())
     .update(JSON.stringify(['dsh-gateway', route, env[DSH_GATEWAY_KEY_ENV]]))
     .digest('hex')
     .slice(0, 32)
-  return `${prefix}${digest}`
+  return `${toolsKey}${GATEWAY_MARKER}${digest}`
 }
 
 /** Compare the prepared key at dispatch without starting another shell capture. */

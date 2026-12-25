@@ -36,14 +36,15 @@ function shellCacheKey(shell: string, fallback: string | null, envKey = ''): str
   return `${shell}\0${fallback ?? ''}\0${envKey}`
 }
 
+function defaultShellCacheKey(): string | undefined {
+  const shell = resolveProfileLoadingShell()
+  return shell ? shellCacheKey(shell, resolveProfileLoadingFallbackShell()) : undefined
+}
+
 /** Read the default profile synchronously at spawn, without scheduling another capture. */
 export function cachedLoginShellVariable(name: string): string | undefined {
-  const shell = resolveProfileLoadingShell()
-  if (!shell) {
-    return undefined
-  }
-  const key = shellCacheKey(shell, resolveProfileLoadingFallbackShell())
-  const env = environmentCache.get(key)?.last?.env
+  const key = defaultShellCacheKey()
+  const env = key === undefined ? undefined : environmentCache.get(key)?.last?.env
   return env && readEnvironmentVariable(env, name)
 }
 
@@ -55,10 +56,14 @@ export function cachedEnvironment(
   const key = shellCacheKey(shell, fallback, envKey)
   const existing = environmentCache.get(key)
   if (existing) {
+    environmentCache.delete(key)
+    environmentCache.set(key, existing)
     return existing
   }
   while (environmentCache.size >= MAX_CACHED_ENVIRONMENTS) {
-    const oldest = environmentCache.keys().next().value
+    // Spawn checks need the default profile even after unrelated shell probes fill the cache.
+    const defaultKey = defaultShellCacheKey()
+    const oldest = [...environmentCache.keys()].find((candidate) => candidate !== defaultKey)
     if (oldest === undefined) {
       break
     }
