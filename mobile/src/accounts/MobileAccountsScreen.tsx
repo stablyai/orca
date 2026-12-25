@@ -33,6 +33,7 @@ import {
   getActiveCodexAccountIdForRateLimitTarget,
   getCodexResetCreditSummary
 } from './usage/codex-reset-credit'
+import { useAccountsScreenClaudeReset } from './usage/ClaudeResetGrantAction'
 import { CodexResetCreditAction } from './usage/CodexResetCreditAction'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { useCodexResetCreditAction } from './usage/use-codex-reset-credit-action'
@@ -109,10 +110,11 @@ export function MobileAccountsScreen() {
     hasData: showsAccounts,
     asOf: accounts.readAt
   })
+  const connected = connState === 'connected'
   // Accounts are added and signed in again on the computer, whose login the phone relays.
   const signIn = useAccountsScreenSignIn({
     client,
-    connected: connState === 'connected',
+    connected,
     hostName,
     bottomInset: insets.bottom,
     live,
@@ -120,18 +122,9 @@ export function MobileAccountsScreen() {
   })
   // Stored accounts wait on the stream's first answer for their usage.
   const showRefreshLine = useRefreshHint(showsAccounts && !live && offlineBanner === null)
-  const {
-    supported: codexResetSupported,
-    resetting: resettingCodex,
-    resetScope,
-    scopeLabel: resetScopeLabel,
-    confirmReset: confirmCodexReset,
-    confirmation: codexResetConfirmation,
-    acceptReset: acceptCodexReset,
-    cancelReset: cancelCodexReset
-  } = useCodexResetCreditAction({
+  const codexReset = useCodexResetCreditAction({
     client,
-    connected: connState === 'connected',
+    connected,
     snapshot,
     accountMutationBusy: busyAccountId !== null,
     onSnapshot: acceptSnapshot,
@@ -146,6 +139,17 @@ export function MobileAccountsScreen() {
   )
   // Why: snapshot pushes only arrive when the desktop's rate-limit poll completes.
   const now = useNow(60_000, clockEnabled)
+
+  const claudeReset = useAccountsScreenClaudeReset({
+    client,
+    connected,
+    snapshot,
+    now,
+    accountMutationBusy: busyAccountId !== null || codexReset.resetting,
+    onRefresh: refresh,
+    onNotice: setNotice
+  })
+  const anyResetting = codexReset.resetting || claudeReset.resetting
 
   useEffect(() => {
     if (!hostId) {
@@ -210,7 +214,7 @@ export function MobileAccountsScreen() {
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(sel, now, t) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
     // Stored rows may name a selection or Codex target the desktop has since changed.
-    const switchBlocked = busyAccountId !== null || resettingCodex || !live
+    const switchBlocked = busyAccountId !== null || anyResetting || !live
     const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
     return (
       <View>
@@ -297,14 +301,15 @@ export function MobileAccountsScreen() {
             )
           })}
           {signIn.addRow(provider, state.accounts)}
-          {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (
+          {provider === 'claude' ? claudeReset.row : null}
+          {resetCredit && codexReset.supported && codexReset.resetScope && connected ? (
             <CodexResetCreditAction
               key="codex-reset"
               summary={resetCredit}
-              scopeLabel={resetScopeLabel}
-              busy={resettingCodex}
-              disabled={resettingCodex || busyAccountId !== null || connState !== 'connected'}
-              onPress={confirmCodexReset}
+              scopeLabel={codexReset.scopeLabel}
+              busy={codexReset.resetting}
+              disabled={anyResetting || busyAccountId !== null || !connected}
+              onPress={codexReset.confirmReset}
             />
           ) : null}
         </ListGroup>
@@ -374,7 +379,7 @@ export function MobileAccountsScreen() {
               now={now}
               reloadKey={providerAccountsReload}
               busyAccountId={busyAccountId}
-              switchBlocked={busyAccountId !== null || resettingCodex || !live}
+              switchBlocked={busyAccountId !== null || anyResetting || !live}
               onBusyAccountId={setBusyAccountId}
               onSwitched={refresh}
               onNotice={setNotice}
@@ -385,13 +390,14 @@ export function MobileAccountsScreen() {
         )}
       </ScrollView>
       {signIn.overlay}
+      {claudeReset.modal}
       <ConfirmModal
-        visible={codexResetConfirmation !== null}
-        title={codexResetConfirmation?.title ?? ''}
-        message={codexResetConfirmation?.message}
+        visible={codexReset.confirmation !== null}
+        title={codexReset.confirmation?.title ?? ''}
+        message={codexReset.confirmation?.message}
         confirmLabel={t('accounts.screen.useReset', 'Use reset')}
-        onConfirm={acceptCodexReset}
-        onCancel={cancelCodexReset}
+        onConfirm={codexReset.acceptReset}
+        onCancel={codexReset.cancelReset}
       />
       <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal

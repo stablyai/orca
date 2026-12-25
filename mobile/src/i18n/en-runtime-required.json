@@ -846,6 +846,16 @@
     }
   },
   "components": {
+    "claudeResetGrant": {
+      "kindFable_one": "Fable reset",
+      "kindFable_other": "Fable resets",
+      "kindFull_one": "full reset",
+      "kindFull_other": "full resets",
+      "kindSession_one": "5-hour reset",
+      "kindSession_other": "5-hour resets",
+      "kindWeekly_one": "weekly reset",
+      "kindWeekly_other": "weekly resets"
+    },
     "codexResetCredit": {
       "available_one": "{{count}} reset available",
       "available_other": "{{count}} resets available"
