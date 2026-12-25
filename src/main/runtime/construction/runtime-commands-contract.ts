@@ -77,7 +77,7 @@ export type RuntimeCommandsDeps = {
   chatHost: StructuredChatHost
   chats: ChatTabs
 
-  workspaces: Late<RuntimeWorkspaces, 'beforeEditorSave' | 'remoteFetches'>
+  workspaces: Late<RuntimeWorkspaces, 'beforeEditorSave' | 'remoteFetches' | 'showRepo'>
 }
 
 /** What the runtime service offers its callers from here. */

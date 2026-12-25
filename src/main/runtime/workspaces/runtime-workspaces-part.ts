@@ -80,6 +80,10 @@ export class RuntimeWorkspacesPart
     this.workspaceArchive = controls.workspaceArchive
   }
 
+  // Automations look a repository up here: the commands part is full and cannot name projects itself.
+  readonly showRepo: RuntimeWorkspaces['showRepo'] = (...args) =>
+    this.deps.projects.repositories.settings.show(...args)
+
   beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
     const { bots } = this.deps.bots
     return botMemoryEditorSave(path, {
