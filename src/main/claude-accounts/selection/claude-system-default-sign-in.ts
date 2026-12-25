@@ -232,6 +232,12 @@ export async function readClaudeSystemDefaultSignInIssue(
   return undefined
 }
 
+/** Another login that signs System default's Claude in without its OAuth account: an API key,
+ *  `apiKeyHelper`, an OAuth token in the env or settings, or a cloud provider. */
+export function claudeSystemDefaultHasOtherLogin(configDir: string): Promise<boolean> {
+  return defaultIsNonSubscriptionAuth(configDir)
+}
+
 /** Attach `systemDefaultNeedsSignIn` when System default is the active host Claude lane. */
 export async function withClaudeSystemDefaultSignInStatus(
   state: ClaudeRateLimitAccountsState,

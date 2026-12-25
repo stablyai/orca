@@ -17,6 +17,7 @@ import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 
 /** Pane ownership must be fresh even when Orca itself was launched inside an agent. */
 export function buildLocalPtySpawnEnvironment(args: {
@@ -91,9 +92,8 @@ export function buildInheritedLocalPtyEnvironment(
   removeChromiumDisabledSessionBus(spawnEnv)
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
-  for (const key of envToDelete) {
-    delete spawnEnv[key]
-  }
+  // Windows reads env names in any case, so an inherited lowercase copy would survive an exact delete.
+  deleteEnvKeys(spawnEnv, envToDelete)
   if (explicitEnv?.TERM) {
     spawnEnv.TERM = explicitEnv.TERM
   }
@@ -123,9 +123,7 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
     launchEnv: spawn.env,
     envToDelete: spawn.envToDelete
   })
-  for (const key of spawn.envToDelete ?? []) {
-    delete finalEnv[key]
-  }
+  deleteEnvKeys(finalEnv, spawn.envToDelete ?? [])
   if (spawn.env?.TERM) {
     finalEnv.TERM = spawn.env.TERM
   }

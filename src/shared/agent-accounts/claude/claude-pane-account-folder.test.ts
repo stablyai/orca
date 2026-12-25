@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ClaudeHostFolders } from './claude-pane-account-folder'
-import { resolveClaudePaneFolder } from './claude-pane-account-folder'
-import type { ClaudeManagedAccount } from '../managed-account-types'
+import {
+  claudeMoveCrossesOrganization,
+  claudeTranscriptPathIn,
+  resolveClaudePaneFolder
+} from './claude-pane-account-folder'
+import type { ClaudeManagedAccount, ClaudeManagedAccountSummary } from '../managed-account-types'
 
 function saved(id: string, paths: Partial<ClaudeManagedAccount>): ClaudeManagedAccount {
   return {
@@ -61,5 +65,95 @@ describe('resolveClaudePaneFolder', () => {
         'darwin'
       )
     ).toEqual({ kind: 'account', accountId: 'backslashed' })
+  })
+})
+
+describe('claudeMoveCrossesOrganization', () => {
+  const summary = (id: string, organizationUuid?: string): ClaudeManagedAccountSummary => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    organizationUuid,
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  })
+  const host: ClaudeHostFolders = {
+    accounts: [
+      summary('work', 'org-work'),
+      summary('team', 'org-work'),
+      summary('home', 'org-home')
+    ],
+    systemDefaultOrganizationUuid: 'org-home'
+  }
+
+  it('blocks a move between two known organizations', () => {
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, 'home', host)
+    ).toBe(true)
+    expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'work', host)).toBe(true)
+    expect(claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, null, host)).toBe(
+      true
+    )
+  })
+
+  it('allows a move inside one organization', () => {
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, 'team', host)
+    ).toBe(false)
+    expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'home', host)).toBe(false)
+  })
+
+  it('judges an account that runs on System default by System default', () => {
+    const legacy: ClaudeManagedAccountSummary = {
+      ...summary('legacy'),
+      organizationUuid: null,
+      runsOnSystemDefault: true
+    }
+    const withLegacy: ClaudeHostFolders = { ...host, accounts: [...host.accounts, legacy] }
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, 'legacy', withLegacy)
+    ).toBe(true)
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'home' }, 'legacy', withLegacy)
+    ).toBe(false)
+  })
+
+  it('never blocks on an unknown organization', () => {
+    const unknown: ClaudeHostFolders = { accounts: [...host.accounts, summary('new')] }
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'new' }, 'home', unknown)
+    ).toBe(false)
+    expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'work', unknown)).toBe(false)
+    expect(claudeMoveCrossesOrganization({ kind: 'own-folder' }, 'home', host)).toBe(false)
+    expect(claudeMoveCrossesOrganization(undefined, 'new', unknown)).toBe(false)
+  })
+
+  it('blocks a folder no hook has named while another organization is known here', () => {
+    expect(claudeMoveCrossesOrganization(undefined, 'home', host)).toBe(true)
+    expect(claudeMoveCrossesOrganization(undefined, 'work', host)).toBe(true)
+    const oneOrganization: ClaudeHostFolders = {
+      accounts: [summary('work', 'org-work'), summary('team', 'org-work')]
+    }
+    expect(claudeMoveCrossesOrganization(undefined, 'team', oneOrganization)).toBe(false)
+  })
+})
+
+describe('claudeTranscriptPathIn', () => {
+  it('names the same transcript under another config folder', () => {
+    expect(
+      claudeTranscriptPathIn('/home/me/.orca/claude/a/projects/ws/s.jsonl', '/home/me/.claude/')
+    ).toBe('/home/me/.claude/projects/ws/s.jsonl')
+    expect(
+      claudeTranscriptPathIn('C:\\Users\\Me\\a\\projects\\ws\\s.jsonl', 'C:\\Users\\Me\\b')
+    ).toBe('C:\\Users\\Me\\b\\projects\\ws\\s.jsonl')
+    expect(
+      claudeTranscriptPathIn('C:\\Users\\Me\\a\\projects\\ws\\s.jsonl', 'C:\\Users\\Me\\b\\')
+    ).toBe('C:\\Users\\Me\\b\\projects\\ws\\s.jsonl')
+    expect(claudeTranscriptPathIn('/managed/a/projects/ws/s.jsonl', '/tmp/claude\\')).toBe(
+      '/tmp/claude\\/projects/ws/s.jsonl'
+    )
+    expect(claudeTranscriptPathIn('/tmp/s.jsonl', '/home/me/.claude')).toBeUndefined()
+    expect(claudeTranscriptPathIn(undefined, '/home/me/.claude')).toBeUndefined()
   })
 })
