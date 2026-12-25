@@ -138,10 +138,11 @@ export function useEmulatorPaneSession({
     setSession((s) => s && { ...s, attached: false })
   }, [])
 
+  /** Resolves true once the pane shows the device it asked for. */
   const attach = useCallback(
-    async (deviceTarget?: string, automatic = false) => {
+    async (deviceTarget?: string, automatic = false): Promise<boolean> => {
       if (loading) {
-        return
+        return false
       }
       const request = ++attachRequestRef.current
       suppressAutoAttachRef.current = false
@@ -160,7 +161,7 @@ export function useEmulatorPaneSession({
         const runtimeTarget = emulatorRuntimeTarget(worktreeId)
         const supportsPreferences = await supportsEmulatorOpeningPreferences(runtimeTarget)
         if (request !== attachRequestRef.current) {
-          return
+          return false
         }
         if (!supportsPreferences && list.length === 0 && !deviceTarget && !configuredDefaultUdid) {
           throw noEmulatorDevicesError()
@@ -191,12 +192,12 @@ export function useEmulatorPaneSession({
           )
         )
         if (request !== attachRequestRef.current) {
-          return
+          return false
         }
         if (!mountedRef.current) {
           // Attach may finish after unmount cleanup ran before the session was registered.
           await shutdownManagedSimulatorIfNoPane(worktreeId, tabId)
-          return
+          return false
         }
         if (res.selectionRequired) {
           suppressAutoAttachRef.current = true
@@ -205,7 +206,7 @@ export function useEmulatorPaneSession({
           if (tabId) {
             useAppStore.getState().setTabLabel(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
           }
-          return
+          return false
         }
         const attached = !!res?.attached
         const bootedTarget = res?.info?.deviceUdid || res?.info?.device || target
@@ -213,12 +214,13 @@ export function useEmulatorPaneSession({
         if (attached) {
           void refreshDevices(bootedTarget)
         }
+        return attached
       } catch (e: unknown) {
         if (request !== attachRequestRef.current) {
-          return
+          return false
         }
         if (requestedTarget && liveTargetRef.current === requestedTarget) {
-          return
+          return false
         }
         // Prevent mount auto-attach from erasing actionable setup errors.
         suppressAutoAttachRef.current = true
@@ -229,6 +231,7 @@ export function useEmulatorPaneSession({
           const label = liveTargetRef.current ? session?.info?.displayName : undefined
           useAppStore.getState().setTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
         }
+        return false
       } finally {
         if (mountedRef.current && request === attachRequestRef.current) {
           setLoading(false)
