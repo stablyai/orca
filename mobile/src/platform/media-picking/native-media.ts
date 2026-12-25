@@ -232,6 +232,13 @@ export function createNativeMediaVerbServer(
     if (source === 'camera' && !isCurrent()) {
       return { staged: [], skipped: NO_SKIPPED }
     }
+    // Another pick may have filled the page during the prompt; refuse before the user takes a photo.
+    if (source === 'camera' && deps.registry.remainingCapacity() <= 0) {
+      throw new BridgeNativeVerbRefusedError(
+        'native_media_handle_cap',
+        'this page is holding every staged item it may; release one before picking again'
+      )
+    }
     const assets = readAssets(
       await (source === 'library'
         ? deps.launchLibrary({ multiple, limit: room })
