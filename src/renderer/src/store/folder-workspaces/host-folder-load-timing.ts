@@ -1,5 +1,4 @@
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { runtimeHostStatusBlockedReason } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type {
   HostFoldersFailureReason,
@@ -9,6 +8,7 @@ import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError
 } from '../../runtime/rpc/calls/runtime-rpc-result'
+import { onRuntimeEnvironmentsRetired } from '../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   type HostCatalogFence,
   isHostCatalogFenceCurrent,
@@ -19,21 +19,18 @@ import type { AppStoreGet } from '../types'
 
 // Paired list RPCs have a 15 s timeout (plus compatibility check); longer waits span sleep or a clock jump.
 const HOST_FOLDERS_STALE_MS = 35_000
-const counted = new Map<string, [string, unknown]>()
+const counted = new Map<string, string>()
 const watchedResume = new WeakSet<object>()
 let systemResumes = 0
 
+onRuntimeEnvironmentsRetired((ids) => {
+  for (const id of ids) {
+    counted.delete(id)
+  }
+})
+
 const contactOf = (get: AppStoreGet, id: string): string =>
   `${getRuntimeEnvironmentConnectionGeneration(id)}:${get().runtimeStatusByEnvironmentId?.get(id)?.hostContactEpoch ?? 0}`
-
-const isCounted = (get: AppStoreGet, id: string, contact: string): boolean => {
-  const prev = counted.get(id)
-  return (
-    prev?.[0] === contact &&
-    (prev[1] === undefined ||
-      get().folderWorkspaceCatalogByHost[toRuntimeExecutionHostId(id)] === prev[1])
-  )
-}
 
 const bandFor = (ms: number): HostFoldersTimingBand =>
   ms < 1_000 ? 'lt_1s' : ms < 3_000 ? 'lt_3s' : ms < 10_000 ? 'lt_10s' : 'over_10s'
@@ -57,7 +54,7 @@ export function beginHostFoldersLoad(get: AppStoreGet, fence: HostCatalogFence) 
   }
   const id = fence.target.environmentId
   const contact = contactOf(get, id)
-  if (isCounted(get, id, contact)) {
+  if (counted.get(id) === contact) {
     return null
   }
   const onResume = globalThis.window?.api?.ui?.onSystemResumed
@@ -73,7 +70,7 @@ export function beginHostFoldersLoad(get: AppStoreGet, fence: HostCatalogFence) 
     if (
       !(ok ? isHostCatalogIdentityCurrent(get(), fence) : isHostCatalogFenceCurrent(get, fence)) ||
       contactOf(get, id) !== contact ||
-      isCounted(get, id, contact)
+      counted.get(id) === contact
     ) {
       return
     }
@@ -88,7 +85,7 @@ export function beginHostFoldersLoad(get: AppStoreGet, fence: HostCatalogFence) 
     ) {
       return
     }
-    counted.set(id, [contact, get().folderWorkspaceCatalogByHost[toRuntimeExecutionHostId(id)]])
+    counted.set(id, contact)
     if (fresh) {
       send(
         ok
