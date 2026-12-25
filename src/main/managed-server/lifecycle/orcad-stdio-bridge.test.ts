@@ -189,7 +189,12 @@ Host *
 
 describe.runIf(POSIX)('a bridge whose shared login ended', () => {
   /** As with ssh, each channel reuses the login behind the control socket or makes its own. */
-  async function reconnectThree({ answersPrompt = true, opensControlSocket = true } = {}) {
+  async function reconnect({
+    answersPrompt = true,
+    opensControlSocket = true,
+    usedBefore = true,
+    waiting = 3
+  } = {}) {
     const controlSocket = join(mkdtempSync(join(scratch, 'login-')), 'control-socket')
     let answers = true
     let prompts = 0
@@ -253,13 +258,15 @@ describe.runIf(POSIX)('a bridge whose shared login ended', () => {
         socket.on('close', () => resolve(reply))
         socket.write('ping')
       })
-    expect(await request()).toBe('ping')
+    if (usedBefore) {
+      expect(await request()).toBe('ping')
+    }
     rmSync(controlSocket, { force: true })
     answers = answersPrompt
     prompts = 0
     arrivals = 0
-    expectedArrivals = 3
-    const replies = await Promise.all([request(), request(), request()])
+    expectedArrivals = Math.min(waiting, 8)
+    const replies = await Promise.all(Array.from({ length: waiting }, request))
     await bridge.close()
     return { replies, prompts }
   }
@@ -267,14 +274,16 @@ describe.runIf(POSIX)('a bridge whose shared login ended', () => {
   // Catches one PIN prompt per waiting connection after a wake or network change.
   it('logs in once for all waiting connections', async () => {
     const replies = ['ping', 'ping', 'ping']
-    expect(await reconnectThree()).toEqual({ replies, prompts: 1 })
+    expect(await reconnect()).toEqual({ replies, prompts: 1 })
+    expect(await reconnect({ usedBefore: false })).toEqual({ replies, prompts: 1 })
     // Where ssh cannot share a login, refusing them would cut the host off for good.
-    expect(await reconnectThree({ opensControlSocket: false })).toEqual({ replies, prompts: 3 })
+    expect(await reconnect({ opensControlSocket: false })).toEqual({ replies, prompts: 3 })
   })
 
   it('refuses them without asking again when that login fails', async () => {
-    expect(await reconnectThree({ answersPrompt: false })).toEqual({
-      replies: ['', '', ''],
+    // The bridge serves eight at a time, so the ninth is still queued when the login fails.
+    expect(await reconnect({ answersPrompt: false, waiting: 9 })).toEqual({
+      replies: Array.from({ length: 9 }, () => ''),
       prompts: 1
     })
   })

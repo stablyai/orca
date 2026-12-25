@@ -8,7 +8,10 @@ import {
   resolveOrcadStdioBridge,
   type OrcadStdioBridge
 } from './orcad-stdio-bridge'
-import { listenOrcadStdioBridge } from './orcad-stdio-bridge-listener'
+import {
+  listenOrcadStdioBridge,
+  OrcadStdioBridgeLoginLostError
+} from './orcad-stdio-bridge-listener'
 
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
@@ -72,6 +75,12 @@ function restoringSharedLogin(
   }
   return {
     ...deps,
+    checkBridge: async (host, bridge) => {
+      const verdict = await deps.checkBridge(host, bridge)
+      // Notes a login that may end before the first socket needs it.
+      await hasEnded()
+      return verdict
+    },
     openChannel: async (host, bridge) => {
       if (await hasEnded()) {
         restoring ??= deps.checkBridge(host, bridge).finally(() => {
@@ -79,7 +88,9 @@ function restoringSharedLogin(
         })
         await restoring
         if (await hasEnded()) {
-          throw new Error('The shared SSH login ended and could not be restored.')
+          throw new OrcadStdioBridgeLoginLostError(
+            'The shared SSH login ended and could not be restored.'
+          )
         }
       }
       return deps.openChannel(host, bridge)
