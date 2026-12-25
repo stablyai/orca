@@ -1,4 +1,6 @@
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { isTabCreateMenuOpen } from '@/components/tab-bar/create-menu/use-tab-create-menu-body-flag'
+import { isFocusInOverlayOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { insertUnifiedTabAfterAnchor } from '../../../lib/workspace/tabs/unified-tab-anchor-insertion'
@@ -65,7 +67,10 @@ function focusCreatedTerminalIfActive(
         return (
           latest.activeWorktreeId === worktreeId &&
           activeGroup?.id === groupId &&
-          activeGroup.activeTabId === tabId
+          activeGroup.activeTabId === tabId &&
+          // A focused menu or dialog can open while the remote terminal is starting.
+          !isTabCreateMenuOpen() &&
+          !isFocusInOverlayOwner()
         )
       }
     })

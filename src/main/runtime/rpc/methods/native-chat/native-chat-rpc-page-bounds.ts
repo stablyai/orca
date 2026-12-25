@@ -1,5 +1,5 @@
+import { nativeChatMessagesShareTranscriptRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-row-identity'
 import {
-  nativeChatMessagesShareTranscriptRow,
   nativeChatSemanticRowId,
   type NativeChatMessage
 } from '../../../../../shared/native-chat/native-chat-types'
@@ -43,6 +43,27 @@ function rowGroups(messages: readonly NativeChatMessage[]): NativeChatMessage[][
 /** Outside mobile stream frames only OpenCode's database pages are bounded; JSONL tails are windowed by row count. */
 export function openCodeHistoryBudget(agent: NativeChatTranscriptAgent | null): number | undefined {
   return agent === 'opencode' ? HISTORY_PAGE_CONTENT_BUDGET_BYTES : undefined
+}
+
+/** Keep whole transcript rows when windowing by count; a frame is never cut. */
+export function windowNativeChatRpcMessages(
+  messages: readonly NativeChatMessage[],
+  window: number
+): { messages: NativeChatMessage[]; dropped: boolean } {
+  if (messages.length <= window) {
+    return { messages: messages.slice(), dropped: false }
+  }
+  const kept: NativeChatMessage[][] = []
+  let count = 0
+  for (const group of rowGroups(messages).toReversed()) {
+    kept.push(group)
+    count += group.length
+    if (count >= window) {
+      break
+    }
+  }
+  const selected = kept.toReversed().flat()
+  return { messages: selected, dropped: selected.length < messages.length }
 }
 
 export function boundNativeChatRpcPageByBytes(

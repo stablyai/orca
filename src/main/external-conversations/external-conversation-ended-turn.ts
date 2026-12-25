@@ -17,6 +17,7 @@ import {
   latestStructuredAgentSessionFailure
 } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
 import type { ConversationChat } from './external-conversation-chat'
 import {
   endedChatTurnRow,
@@ -39,7 +40,7 @@ export type EndedChatTurn = {
   /** The turn's opening message by position, for when `opener` can't be resolved. */
   latestOpener?: AgentJournalRenderItem | null
   /** The turn row's journal key, the connector deliveries it answered, and the root prose written
-   *  inside it (design item 125), and whether a tool call inside it may have acted. */
+   *  inside it, and whether a tool call inside it may have acted. */
   turnItemId?: string
   turnStartedAt?: number
   /** The turn's row says Orca cancelled it only to take a newer message. */
@@ -61,6 +62,24 @@ export type EndedChatTurn = {
   nonLiveMessageIds?: ReadonlySet<string>
   /** Submission/card message ids in this window whose request has already begun to run. */
   startedMessageIds?: ReadonlySet<string>
+  /** Recomputes this turn's reply without async-question rows whose cards were shown; null if none matched. */
+  withoutAsyncQuestions?: (
+    shownIds: ReadonlySet<string>
+  ) => Pick<EndedChatTurn, 'lastAssistantMessage' | 'turnProse' | 'turnBotProse'> | null
+  /** True once a shown async question's text was omitted from this turn's reply. */
+  promptShown?: true
+}
+
+function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): boolean {
+  return (
+    item.turnScope?.kind === 'turn' &&
+    item.turnScope.turnItemId === turnItemId &&
+    item.body.kind === 'message' &&
+    item.body.role === 'assistant' &&
+    item.body.blocks.some(
+      (block) => block.type === 'tool-call' && block.name === CODEX_ASYNC_QUESTION_TOOL
+    )
+  )
 }
 
 export async function endedTurn(
@@ -184,6 +203,7 @@ function outboxTurn(
   | 'supersededEmpty'
   | 'nonLiveMessageIds'
   | 'startedMessageIds'
+  | 'withoutAsyncQuestions'
 > {
   const row = endedChatTurnRow(items, turnId)
   const turnItemId = row?.itemId
@@ -197,14 +217,14 @@ function outboxTurn(
     opener,
     turnItemId
   )
-  const emptyCandidate = !prose.trim() || !botProse.trim()
-  const supersededEmpty = emptyCandidate
+  const mayYield = lifecycle?.steered === true || !prose.trim() || !botProse.trim()
+  const supersededEmpty = mayYield
     ? supersededEmptyConversations(fullJournal, turnItemId, opener?.itemId)
     : undefined
-  const nonLiveMessageIds = emptyCandidate
+  const nonLiveMessageIds = mayYield
     ? nonLiveSubmissionMessageIds(fullJournal.submissions)
     : undefined
-  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
+  const startedMessageIds = mayYield ? startedSubmissionMessageIds(fullJournal) : undefined
   const hasLocalSteer = answered.some(
     ({ itemId, body }) =>
       itemId !== opener?.itemId &&
@@ -215,6 +235,7 @@ function outboxTurn(
       !body.connectorConversation &&
       !body.connectorClaim?.origin.length
   )
+  const hasAsync = items.some((item) => isTurnAsyncQuestion(item, turnItemId))
   return {
     turnItemId,
     ...(lifecycle?.startedAt !== undefined ? { turnStartedAt: lifecycle.startedAt } : {}),
@@ -228,7 +249,25 @@ function outboxTurn(
     ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {}),
     ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
     ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
-    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {})
+    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {}),
+    ...(hasAsync
+      ? {
+          withoutAsyncQuestions: (shownIds: ReadonlySet<string>) => {
+            const filtered = items.filter(
+              (item) => !(shownIds.has(item.itemId) && isTurnAsyncQuestion(item, turnItemId))
+            )
+            if (filtered.length === items.length) {
+              return null
+            }
+            const stripped = structuredAgentSessionTurnReply(filtered, turnItemId)
+            return {
+              lastAssistantMessage: stripped.prose || undefined,
+              turnProse: stripped.prose,
+              turnBotProse: stripped.botProse
+            }
+          }
+        }
+      : {})
   }
 }
 

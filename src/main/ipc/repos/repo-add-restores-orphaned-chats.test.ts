@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -31,6 +32,7 @@ vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-regi
 vi.mock('./repos-changed-notification', () => ({ notifyReposChanged: () => undefined }))
 vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
 vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
+  detectGitRemoteIdentity: async () => null,
   readCurrentGitRemoteIdentity: async (repo: Repo) => repo
 }))
 // Keep the real rollback so a failed link still has to clean up the registration.
@@ -50,8 +52,10 @@ import { registerProjectHostSetupHandlers } from './project-host-setup-handlers'
 import { registerRepoCreationHandlers } from './repo-creation-handlers'
 import {
   beginProjectRemoval,
-  readProjectIdentity
+  readProjectIdentity,
+  settledRemovedProjects
 } from '../../runtime/repositories/removed-project-ledger'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 
 const OLD = '382f7d9d-4836-4375-9a02-529501637cc7'
 
@@ -133,6 +137,68 @@ describe('desktop re-add of a removed project (#40409)', () => {
     // A folder project's root id is `<repoId>::<path>`, which Orca records as a git-worktree location.
     expect(chats.locations()).toEqual([
       { workspaceId: `${repo.id}::${dir}`, workspaceKind: 'git-worktree' }
+    ])
+  })
+
+  it('a Git project renamed behind a symlink and re-added gets its own chats back (#79529)', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-readd-')))
+    const oldDir = join(sandbox, 'old-name')
+    execFileSync('git', ['init', '-q', oldDir], { stdio: 'ignore' })
+    const newDir = join(sandbox, 'new-name')
+    await rename(oldDir, newDir)
+    await symlink(newDir, oldDir, 'junction')
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const chats = savedChatStore(`${OLD}::${oldDir}`)
+    const shown = new Promise<string[]>((resolve) => {
+      chatHost.current = { deps: { store: chats }, tabs: { rekeyWorkspaceLocations: resolve } }
+    })
+    beginProjectRemoval({ id: OLD, path: oldDir, kind: 'git' })()
+    await settledRemovedProjects({ id: OLD, path: oldDir, kind: 'git' })
+    registerHandlers(store)
+
+    await ipcHandlers.get('repos:add')?.(null, { path: newDir, kind: 'git' })
+    const [repo] = store.getRepos()
+    expect(await shown).toEqual(['chat-1'])
+    expect(basename(repo.path)).toBe('new-name')
+    expect(chats.locations()).toEqual([
+      { workspaceId: `${repo.id}::${repo.path}`, workspaceKind: 'git-worktree' }
+    ])
+  })
+
+  it('a folder swapped for another while the removal tears down inherits no chats', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-readd-')))
+    const oldDir = join(sandbox, 'old-name')
+    const newDir = join(sandbox, 'new-name')
+    await mkdir(oldDir)
+    const chats = savedChatStore(`${OLD}::${oldDir}`)
+    chatHost.current = {
+      deps: { store: chats },
+      tabs: { rekeyWorkspaceLocations: () => undefined }
+    }
+    beginProjectRemoval({ id: OLD, path: oldDir, kind: 'folder' })()
+    await settledRemovedProjects({ id: OLD, path: oldDir, kind: 'folder' })
+    const finishTeardown = beginProjectRemoval({ id: OLD, path: oldDir, kind: 'folder' })
+    await rename(oldDir, newDir)
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const repo: Repo = {
+      id: 'new-repo',
+      path: newDir,
+      kind: 'folder',
+      displayName: 'app',
+      badgeColor: '',
+      addedAt: 0
+    }
+    store.addRepo(repo)
+
+    const restored = restoreOrphanedChats(store, repo)
+    await readProjectIdentity(repo)
+    await new Promise((resolve) => setImmediate(resolve))
+    await rename(newDir, join(sandbox, 'moved-again'))
+    await mkdir(newDir)
+    finishTeardown()
+    await restored
+    expect(chats.locations()).toEqual([
+      { workspaceId: `${OLD}::${oldDir}`, workspaceKind: 'git-worktree' }
     ])
   })
 })

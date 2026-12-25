@@ -13,8 +13,8 @@ import {
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { readHostBots, hostBotsKey } from '../bots/host-bots-read'
-import { keepServerBotListing } from '../bots/kept-server-bot-listings'
+import { readHostBots, hostBotsKey } from '../bots/core/host-bots-read'
+import { keepServerBotListing } from '../bots/hosts/kept-server-bot-listings'
 import { hostBotFoldKey } from '../bots/host-bot-fold-key'
 import { toggleHostBotListOpen } from '../bots/host-bot-list-opens-store'
 import {
@@ -93,13 +93,6 @@ vi.mock('../layout/responsive-layout', () => ({
   useResponsiveLayout: () => ({ isWideLayout: true, contentMaxWidth: 960 })
 }))
 
-vi.mock('../hooks/use-active-worktree-scroll', () => ({
-  useActiveWorktreeScroll: () => ({
-    sectionListRef: { current: null },
-    onScrollToIndexFailed: () => {}
-  })
-}))
-
 vi.mock('../components/host-connection/host-protocol-gates-context', () => ({
   useHostProtocolGates: () => ({
     hostCapabilities: activeCapabilities,
@@ -154,7 +147,7 @@ vi.mock('../worktree/execution-hosts/direct-pairing-installations-read', () => (
 }))
 
 let disk: unknown[] = []
-vi.mock('../bots/kept-server-bot-listings', () => ({
+vi.mock('../bots/hosts/kept-server-bot-listings', () => ({
   readKeptServerBotListings: async () => disk,
   keepServerBotListing: vi.fn()
 }))
@@ -429,6 +422,8 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
         await advance()
       }
       const pull = () => tick(() => void screen.catalog.onRefresh())
+      const expectPullReadsEachHostOnce = () =>
+        pull().then(() => expect(takeStarts().sort()).toEqual([...hosts].sort()))
       const show = (hidden = false, second = false) =>
         tick(() => {
           const probe = createElement(Probe, { hidden })
@@ -453,7 +448,10 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       for (const rows of [worktrees.toReversed(), worktrees.slice(1), worktrees]) {
         await tick(() => screen.state.setWorktrees(rows))
       }
-      await pull()
+      if (!answered) {
+        // Every listing's first read is still out, so a pull adds none.
+        await pull()
+      }
       await show(false, true)
       expect(screen!.bots).toHaveLength(answered + disk.length)
       if (!answered) {
@@ -476,9 +474,9 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       await relayChanged()
       await show(true)
       await show()
-      await pull()
       const expected = hosts.flatMap((host) => core.map((method) => `${host}/${method}`))
       expect(calls.splice(0).sort()).toEqual(expected.sort())
+      await expectPullReadsEachHostOnce()
       if (answered !== 0) {
         await tick(() => emit('ready', undefined, 'switch'))
         expect(takeStarts().sort()).toEqual([...hosts].sort())
@@ -503,7 +501,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       fail = first
       down = false
       await expectRelayReads(relayChanged())
-      await expectRelayReads(pull())
+      await expectPullReadsEachHostOnce()
       const exhaust = async () => {
         for (const ms of [3000, 6000, 12000, 24000, 48000, 96000]) {
           await advance(ms)
@@ -511,7 +509,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       }
       await expectRelayReads(exhaust(), 5)
       fail = ''
-      await expectRelayReads(pull())
+      await expectPullReadsEachHostOnce()
       focusManager.setFocused(false)
       await tick(() => focusManager.setFocused(true))
       expect(takeStarts().sort()).toEqual([...hosts].sort())
@@ -539,7 +537,7 @@ describe('useHostScreenController hidden embedded sidebar perf contract', () => 
       expect(server()).toMatchObject({ kind: 'listed', groups: [], ownChats: {} })
       fail = ''
       expires = 0
-      await expectRelayReads(pull(), 0)
+      await expectPullReadsEachHostOnce()
       partialHost = first
       setConnState('reconnecting')
       await show()

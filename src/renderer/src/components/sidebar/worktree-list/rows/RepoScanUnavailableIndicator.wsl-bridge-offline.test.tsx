@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Slice 10: a leftover \\wsl.localhost project shows offline with Move (or the WSL 1 conversion
+// A leftover \\wsl.localhost project shows offline with Move (or the WSL 1 conversion
 // command, or Restart) and Remove, but only once main's gate says the bridge is offline.
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -10,6 +10,8 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../../../../shared/clipboard/clipboard-text'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
+// Loads the lazy menu up front: on a cold CI runner its first import can outlast findByRole's one second.
+import './RepoWslBridgeOfflineIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const moveWslBridgeDistro = vi.hoisted(() => vi.fn(async () => {}))
