@@ -6353,6 +6353,7 @@
       "nothingForYou": "Nada atribuído a você"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Sua chave é armazenada no computador que o Orca usa para Tarefas.",
       "connect": "Conectar",
       "createWorkspaceIn": "Criar Espaço de Trabalho em",
       "description": "Descrição",
@@ -6547,6 +6548,11 @@
       "checkNeutral": "Neutra"
     },
     "jiraConnect": {
+      "savedTitle": "Conta do Jira salva",
+      "refreshFailed": "Ainda não foi possível atualizar o Jira.",
+      "refreshStillFailed": "Continua não sendo possível atualizar o Jira.",
+      "savedTargetMoved": "O Jira está salvo, mas o Orca agora usa outro computador para Tarefas.",
+      "tasksComputerStorageHint": "Seu token é armazenado no computador que o Orca usa para Tarefas.",
       "title": "Conectar Jira",
       "siteUrl": "sua-equipe.atlassian.net",
       "email": "E-mail da Atlassian",
