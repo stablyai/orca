@@ -5,7 +5,8 @@ import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  matchAutomationUsageSessions
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
 } from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type CodexAutomationAttributionDeps = {
@@ -48,6 +49,12 @@ export async function resolveCodexAutomationRunUsage(
   const providerSessionId = input.providerSessionId ?? null
   if ((!input.worktreeId && !providerSessionId) || !input.startedAt || !input.completedAt) {
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
+  }
+
+  // Same stale-chat skip as the Claude path: a pinned session older than the run can never match,
+  // and forcing a full history scan cannot change that.
+  if (pinnedSessionPredatesRun(deps.getState().sessions, input)) {
+    return unavailable('no_matching_session', 'No Codex usage session matched this run.')
   }
 
   const scanState = await deps.refresh(
