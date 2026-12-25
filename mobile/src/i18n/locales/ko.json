@@ -3134,6 +3134,11 @@
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
       "invites": "초대",
+      "listedElsewhere": "따로 표시됨: {{names}}",
+      "pinPlace": "고정됨, {{count}}개 중 {{position}}번째",
+      "pinnedOne": "{{name}}을(를) 고정했습니다",
+      "pinsNotSaved": "고정 항목을 저장하지 못했습니다",
+      "unpinnedOne": "{{name}} 고정을 해제했습니다",
       "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
       "allBots": "모든 봇"
     },

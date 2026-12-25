@@ -3290,6 +3290,11 @@
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
       "invites": "Invitations",
+      "listedElsewhere": "Affichés séparément : {{names}}",
+      "pinPlace": "Épinglé, {{position}} sur {{count}}",
+      "pinnedOne": "{{name}} épinglé",
+      "pinsNotSaved": "Impossible d’enregistrer les éléments épinglés",
+      "unpinnedOne": "{{name}} désépinglé",
       "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
       "allBots": "Tous les bots"
     },

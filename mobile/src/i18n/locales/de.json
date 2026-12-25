@@ -3209,6 +3209,11 @@
       "discoveryFailed": "Die Server auf {{host}} konnten nicht geladen werden.",
       "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
       "invites": "Einladungen",
+      "listedElsewhere": "Separat aufgeführt: {{names}}",
+      "pinPlace": "Angeheftet, {{position}} von {{count}}",
+      "pinnedOne": "{{name}} angeheftet",
+      "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
+      "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
       "allBots": "Alle Bots"
     },
