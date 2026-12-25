@@ -5367,7 +5367,6 @@
       "statusUnavailable": "Review-Status nicht verfügbar"
     },
     "dropdownCounts": {
-      "divergedTwinsPull": "{{upstream}} hat eine andere Version deines Commits. Pulle, um beide zusammenzuführen, oder nutze „Push erzwingen“, um deine zu behalten.",
       "fastForwardCount_one": "{{count}} Commit per Fast-Forward übernehmen",
       "fastForwardCount_other": "{{count}} Commits per Fast-Forward übernehmen",
       "pullCount_one": "{{count}} Commit pullen",
@@ -5731,8 +5730,6 @@
       "branchRequired": "Vor dem Erstellen eines Pull Requests einen Branch auschecken."
     },
     "useMobileGitRequests": {
-      "syncStopped": "Synchronisierung angehalten. {{nextStep}}",
-      "committedSyncStopped": "Committet, aber die Synchronisierung wurde angehalten. {{nextStep}}",
       "actionFailed": "Aktion der Quellcodeverwaltung fehlgeschlagen",
       "branchUnavailable": "Branch-Status nicht verfügbar",
       "commitFailed": "Commit fehlgeschlagen"

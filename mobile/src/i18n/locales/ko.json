@@ -5367,7 +5367,6 @@
       "statusUnavailable": "리뷰 상태를 사용할 수 없음"
     },
     "dropdownCounts": {
-      "divergedTwinsPull": "{{upstream}}에 이 커밋의 다른 버전이 있습니다. 풀해서 둘 다 병합하거나, 강제 푸시로 내 버전을 유지하세요.",
       "fastForwardCount_one": "커밋 {{count}}개 fast-forward",
       "fastForwardCount_other": "커밋 {{count}}개 fast-forward",
       "pullCount_one": "커밋 {{count}}개 풀",
@@ -5731,8 +5730,6 @@
       "branchRequired": "PR을 만들기 전에 브랜치를 체크아웃하세요."
     },
     "useMobileGitRequests": {
-      "syncStopped": "동기화가 중단되었습니다. {{nextStep}}",
-      "committedSyncStopped": "커밋은 완료되었지만 동기화가 중단되었습니다. {{nextStep}}",
       "actionFailed": "소스 제어 작업에 실패했습니다.",
       "branchUnavailable": "브랜치 상태를 확인할 수 없습니다.",
       "commitFailed": "커밋 실패"

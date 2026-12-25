@@ -9,7 +9,6 @@ import type {
 } from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision-types'
 import { resolveSourceControlCommitAreaPrimaryActionDecision } from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision'
 
-import { hasUpstreamPatchIdCollision } from '../../../../src/shared/git/remotes/git-upstream-status'
 import {
   hasResolvableHostedReviewPushTargetLink,
   resolveHostedReviewPushTargetForActions
@@ -109,12 +108,6 @@ export function buildMobileSourceControlDecisionInputs(
     upstreamStatus: args.status?.upstreamStatus,
     branchName: args.status?.branch?.replace(/^refs\/heads\//, '')
   })
-  const upstreamForActions = reviewTarget.upstreamStatusForActions
-  // Sync stops on another version of these commits; Pull merges both unless pull.ff=only refuses.
-  const offersTwinPull =
-    (args.status?.conflictOperation ?? 'unknown') === 'unknown' &&
-    hasUpstreamPatchIdCollision(upstreamForActions) &&
-    upstreamForActions?.pullFastForwardOnly !== true
   return {
     stagedCount: args.stagedCount,
     hasUnstagedChanges: args.unstagedCount > 0,
@@ -126,8 +119,7 @@ export function buildMobileSourceControlDecisionInputs(
     isCommitting: args.busyAction === 'commit',
     isRemoteOperationActive: isMobileRemoteOperationActive(args.busyAction),
     inFlightRemoteOpKind: getInFlightRemoteOpKind(args.busyAction),
-    upstreamStatus: upstreamForActions,
-    divergedTwinsNextStep: offersTwinPull ? 'pull' : undefined,
+    upstreamStatus: reviewTarget.upstreamStatusForActions,
     branchCommitsAhead: getMobileBranchCommitsAhead(args),
     hasCurrentBranch: Boolean(args.status?.branch),
     prState: reviewTarget.hostedReviewStateForActions,

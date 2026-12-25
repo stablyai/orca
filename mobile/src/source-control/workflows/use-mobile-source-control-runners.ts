@@ -12,7 +12,6 @@ import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
 import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import type { MobileGitSyncOptions } from '../git/use-mobile-git-requests'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import type {
@@ -36,7 +35,7 @@ type Params = {
   router: RouteHandoff
   sendGitRequest: SendGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
-  runGitSyncSteps: (options?: MobileGitSyncOptions) => Promise<void>
+  runGitSyncSteps: () => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>

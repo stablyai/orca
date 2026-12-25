@@ -5361,7 +5361,6 @@
       "statusUnavailable": "レビュー状態を取得できません"
     },
     "dropdownCounts": {
-      "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、フォースプッシュして自分の版を残してください。",
       "fastForwardCount_one": "{{count}} 件のコミットを fast-forward",
       "fastForwardCount_other": "{{count}} 件のコミットを fast-forward",
       "pullCount_one": "{{count}} 件のコミットをプル",
@@ -5725,8 +5724,6 @@
       "branchRequired": "PR を作成する前にブランチをチェックアウトしてください。"
     },
     "useMobileGitRequests": {
-      "syncStopped": "同期を停止しました。{{nextStep}}",
-      "committedSyncStopped": "コミットは完了しましたが、同期を停止しました。{{nextStep}}",
       "actionFailed": "ソース管理の操作に失敗しました。",
       "branchUnavailable": "ブランチの状態を確認できません。",
       "commitFailed": "コミットに失敗しました。"

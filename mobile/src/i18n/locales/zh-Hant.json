@@ -5487,7 +5487,6 @@
       "statusUnavailable": "無法取得審查狀態"
     },
     "dropdownCounts": {
-      "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
       "fastForwardCount_one": "快轉 {{count}} 筆提交",
       "fastForwardCount_other": "快轉 {{count}} 筆提交",
       "pullCount_one": "拉取 {{count}} 筆提交",
@@ -5851,8 +5850,6 @@
       "branchRequired": "請先檢出分支，再建立 PR。"
     },
     "useMobileGitRequests": {
-      "syncStopped": "同步已停止。{{nextStep}}",
-      "committedSyncStopped": "已提交，但同步已停止。{{nextStep}}",
       "actionFailed": "原始碼控制操作失敗",
       "branchUnavailable": "無法取得分支狀態",
       "commitFailed": "提交失敗"
