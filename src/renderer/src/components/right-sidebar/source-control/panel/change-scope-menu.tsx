@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
 import type { GitHistoryPanelState } from '../sync/use-git-history'
 import { formatGitHistoryAge } from '../sync/git-history-format'
@@ -17,6 +18,7 @@ import {
   ALL_CHANGES_SCOPE,
   changeScopeKey,
   commitScopeFromPage,
+  filterHistoryCommits,
   shortCommitId,
   type SourceControlChangeScope
 } from './change-scope'
@@ -43,7 +45,7 @@ function moveThroughCommitFilter(
   event: React.KeyboardEvent<HTMLDivElement>,
   input: HTMLInputElement | null
 ): void {
-  if (!input || event.nativeEvent.isComposing || !(event.target instanceof HTMLElement)) {
+  if (!input || isImeOwnedKeyboardEvent(event) || !(event.target instanceof HTMLElement)) {
     return
   }
   const down = event.key === 'ArrowDown'
@@ -115,19 +117,8 @@ export function SourceControlChangeScopeMenuContent({
   const filterRef = useRef<HTMLInputElement>(null)
   const result = historyState.result
   const commits = useMemo(() => result?.items ?? [], [result])
-  const normalizedQuery = query.trim().toLowerCase()
-  const visibleCommits = useMemo(
-    () =>
-      normalizedQuery
-        ? commits.filter(
-            (item) =>
-              item.subject.toLowerCase().includes(normalizedQuery) ||
-              item.id.startsWith(normalizedQuery) ||
-              (item.author ?? '').toLowerCase().includes(normalizedQuery)
-          )
-        : commits,
-    [commits, normalizedQuery]
-  )
+  const hasQuery = query.trim() !== ''
+  const visibleCommits = useMemo(() => filterHistoryCommits(commits, query), [commits, query])
   const commitsById = useMemo(() => new Map(commits.map((item) => [item.id, item])), [commits])
   // Plain HEAD pages (no base, older host, branch is its own base) read as Recent commits.
   const commitsLabel = result?.branch
@@ -258,7 +249,7 @@ export function SourceControlChangeScopeMenuContent({
                 'auto.components.right.sidebar.SourceControl.scopeLoadingCommits',
                 'Loading commits…'
               )
-            : normalizedQuery
+            : hasQuery
               ? t(
                   'auto.components.right.sidebar.SourceControl.scopeNoMatchingCommits',
                   'No matching commits'

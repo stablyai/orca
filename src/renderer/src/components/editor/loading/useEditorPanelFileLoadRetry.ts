@@ -7,6 +7,7 @@ import type { WslHostConnectionState } from '../../../../../shared/remote-runtim
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { isFileTooLargeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { isUncHostAccessCancelledMessage } from '../../../../../shared/file-access/local-file-access'
 import {
   WORKTREE_HOST_SELECTOR_NOT_FOUND_CODE,
   WORKTREE_HOST_UNRESOLVED_CODE,
@@ -59,6 +60,7 @@ export function shouldRetryFileLoadError(message: string, code?: string): boolea
     !lower.includes('access denied') &&
     !lower.includes('enoent') &&
     !lower.includes('no such file') &&
+    !isUncHostAccessCancelledMessage(message) &&
     !isFileTooLargeMessage(displayIpcErrorMessage(message) ?? message)
   )
 }

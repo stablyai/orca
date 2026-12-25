@@ -60,7 +60,7 @@ it('hands a send queued on an ended kept agent to a fresh agent once, after its 
     endedBeforeAcquire: true
   })
   await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
-  expect(dispatchedTo).toEqual(['generation-1'])
+  await eventually(() => expect(dispatchedTo).toEqual(['generation-1']))
   expect(rig.starts).toHaveBeenCalledTimes(2)
   expect((await rig.submission(id))?.rejection).toBeUndefined()
 })

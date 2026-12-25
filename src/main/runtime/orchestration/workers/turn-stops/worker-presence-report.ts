@@ -25,6 +25,8 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
+import { startOutcomeReportIdFor } from './start-outcome-report'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -37,8 +39,8 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
 
 export type WorkerGone = Pick<
   WorkerTurnStop,
-  'from' | 'lastOutput' | 'cause' | 'leftover' | 'neverStarted' | 'restartsOnMail'
-> & { reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
+  'lastOutput' | 'cause' | 'closedBy' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
+> & { from: string; reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
  *  so the same rest seen twice is one fact and a new rest is another, even in the same presence. */
@@ -56,6 +58,10 @@ export type WorkerObservation =
       legacyStopKey: string
       /** The whole id, for a report those builds did not key by a stop. */
       legacyReportId?: string
+      /** A rest the coordinator already knows of: recorded with nothing to report. */
+      unreported?: true | ((current: WorkerPresenceRow | null) => boolean)
+      /** Only silence ended the turn: a rest that would be news leaves the worker working. */
+      endInferred?: boolean
     }
   | {
       presence: 'gone'
@@ -63,14 +69,13 @@ export type WorkerObservation =
       fence: string
       gone: WorkerGone
       legacyStopKey: string
-      /** Settles the Dispatch in the same transaction as the report, which then names the outcome. */
+      keepUsageLimitDeadline?: boolean
+      /** Settles the Dispatch in the same transaction as recording its pending report. */
       settle?: () => WorkerTurnStop['settled']
     }
 
-type StoredRest = (WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)) & {
-  legacyStopKey: string
-  legacyReportId?: string
-}
+type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
+type StoredRest = RestReport & { legacyStopKey: string; legacyReportId?: string }
 
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
@@ -89,34 +94,37 @@ export function observeWorker(
   if (observation.presence === 'gone') {
     // A worker whose Dispatch settled is gone for good, whichever edge sees it go next; one left open
     // (a chat that mail restarts) ends only the provider its fence names.
-    const fence =
-      current?.presence === 'gone' && !isDispatchOpen(db, target)
-        ? current.fence
-        : observation.fence
-    // The coordinator is woken once the settlement and its report have committed.
-    const woken: [string, string][] = []
-    const sent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
-      const settled = observation.settle?.()
-      return reconcileWorkerReport(
-        db,
-        target,
-        nextWorkerPresence(current, {
-          presence: 'gone',
-          fence,
-          report: storedReport(
-            { ...observation.gone, ...(settled ? { settled } : {}) },
-            observation
-          )
-        }),
-        { ...deps, notify: (handle, type) => woken.push([handle, type]) }
-      )
+    const alreadyGone = current?.presence === 'gone' && !isDispatchOpen(db, target)
+    const woken: Parameters<WorkerTurnStopReportDeps['notify']>[] = []
+    const pendingOrSent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
+      const row = nextWorkerPresence(current, {
+        presence: 'gone',
+        fence: alreadyGone ? current.fence : observation.fence,
+        report: storedReport({ ...observation.gone, settled: observation.settle?.() }, observation)
+      })
+      if (observation.settle) {
+        // A mailbox write can roll back its entire transaction. Commit the end and its pending report first.
+        if (row.changed) {
+          writeWorkerPresence(db, dispatchId, row)
+        }
+        return { ...row, changed: false }
+      }
+      const stored = reconcileWorkerReport(db, target, row, {
+        ...deps,
+        notify: (...mail) => woken.push(mail)
+      })
+      if (observation.keepUsageLimitDeadline && !stored) {
+        throw new Error('The chat exit report could not replace its usage-limit deadline')
+      }
+      return stored
     })
-    for (const [handle, type] of woken) {
-      deps.notify(handle, type)
-    }
-    return sent
+    woken.forEach((mail) => deps.notify(...mail))
+    return typeof pendingOrSent === 'boolean'
+      ? pendingOrSent
+      : reconcileWorkerReport(db, target, pendingOrSent, deps)
   }
-  const { rest } = observation
+  const { rest, unreported } = observation
+  const quiet = typeof unreported === 'function' ? unreported(current) : unreported
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
   if (target.kind === 'local' && !isWorkerStartRest(rest.reason)) {
     confirmUnknownWorkerStart(db, dispatchId)
@@ -128,16 +136,17 @@ export function observeWorker(
     nextWorkerPresence(current, {
       presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
       fence: observation.fence,
-      report: storedReport(rest, observation)
+      report: quiet ? null : storedReport(rest, observation)
     }),
-    deps
+    deps,
+    observation.endInferred
   )
   // One report per approval: an approval already reported under another rest is in mail too.
   return (
     sent ||
     (rest.approval !== undefined &&
       target.kind === 'local' &&
-      db.getMessageById(approvalReportId(dispatchId, rest.approval.approvalId)) !== undefined)
+      db.inbox.getMessageById(approvalReportId(dispatchId, rest.approval.approvalId)) !== undefined)
   )
 }
 
@@ -175,13 +184,13 @@ export function reconsiderCreatorRest(mailbox: string, deps: WorkerTurnStopRepor
     return
   }
   try {
-    const helper = db.getDispatchContextById(mailbox.slice('dispatch:'.length))
+    const helper = db.dispatches.getDispatchContextById(mailbox.slice('dispatch:'.length))
     const creator = helper?.creator_dispatch_id
     if (
       creator &&
       helper.status !== 'pending' &&
       helper.status !== 'dispatched' &&
-      !db.hasOpenHelperDispatch(creator)
+      !db.dispatchLookup.hasOpenHelperDispatch(creator)
     ) {
       reconsiderWorkerRest(db, creator, deps)
     }
@@ -196,36 +205,30 @@ function currentWorkerTarget(
   dispatchId: string,
   settledToo: boolean
 ): WorkerTurnStopDispatch | null {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
     return settledToo || dispatch.status === 'pending' || dispatch.status === 'dispatched'
       ? { kind: 'local', dispatch }
       : null
   }
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   return attachment && LIVE_ATTACHMENT_STATES.includes(attachment.state)
     ? { kind: 'remote', attachment }
     : null
 }
 
 /** A remote attachment settles at its Run home; this side sees only active ones. */
-function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): boolean {
-  if (target.kind === 'remote') {
-    return true
-  }
-  const status = db.getDispatchContextById(target.dispatch.id)?.status
-  return status === 'pending' || status === 'dispatched'
+function isDispatchOpen({ dispatches }: OrchestrationDb, row: WorkerTurnStopDispatch): boolean {
+  const status = row.kind === 'local' && dispatches.getDispatchContextById(row.dispatch.id)?.status
+  return row.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
-function storedReport(
-  report: Omit<StoredRest, 'legacyStopKey' | 'legacyReportId'>,
-  legacy: { legacyStopKey: string; legacyReportId?: string }
-): string {
+function storedReport(report: RestReport, legacy: Omit<StoredRest, keyof RestReport>): string {
   // Trailing blank lines must not take the place of the words before them.
   const lastOutput = report.lastOutput?.trimEnd()
   return JSON.stringify({
     ...report,
-    ...(lastOutput !== undefined ? { lastOutput: lastOutput.slice(-STORED_OUTPUT_MAX_CHARS) } : {}),
+    lastOutput: lastOutput && sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS),
     legacyStopKey: legacy.legacyStopKey,
     ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
   })
@@ -237,7 +240,8 @@ function reconcileWorkerReport(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   row: WorkerPresenceRow & { changed: boolean },
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  endInferred = false
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
@@ -247,11 +251,8 @@ function reconcileWorkerReport(
     reportedGeneration: row.generation,
     reportedMailCount: mailCount ?? row.reportedMailCount
   })
-  if (
-    !row.report ||
-    row.presence === 'working' ||
-    (row.reportedGeneration ?? 0) >= row.generation
-  ) {
+  const reportedGeneration = row.reportedGeneration ?? 0
+  if (!row.report || row.presence === 'working' || reportedGeneration >= row.generation) {
     return keep()
   }
   const rest = parseRest(row.report)
@@ -259,7 +260,7 @@ function reconcileWorkerReport(
     writeWorkerPresence(db, dispatchId, decided(undefined))
     return false
   }
-  if (!isWorkerGone(rest.reason) && db.isWorkerStopRequested(dispatchId)) {
+  if (!isWorkerGone(rest.reason) && db.workerStops.isWorkerStopRequested(dispatchId)) {
     return keep()
   }
   const finishedMail =
@@ -269,8 +270,8 @@ function reconcileWorkerReport(
   if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {
     const transientlyHeld =
       deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-      db.awaitsAnswerToLatestQuestion(dispatchId) ||
-      (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))
+      db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
+      (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
     if (
       rest.reason === 'finished' &&
       !transientlyHeld &&
@@ -290,6 +291,9 @@ function reconcileWorkerReport(
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
     return false
   }
+  if (endInferred) {
+    return false
+  }
   // A background wait is one fact however often a prompt interrupts it.
   const id =
     'approval' in rest && rest.approval
@@ -298,7 +302,8 @@ function reconcileWorkerReport(
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
         : isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
-          : presenceReportId(dispatchId, row.generation)
+          : (startOutcomeReportIdFor(db, target, rest) ??
+            presenceReportId(dispatchId, row.generation))
   const sent = sendWorkerReport(db, target, rest, id, deps, () =>
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
   )
@@ -329,7 +334,7 @@ function reportedByEarlierBuild(
       ? rest.legacyReportId
       : stopReportId(dispatchId, legacyKey)
   return target.kind === 'local'
-    ? db.getMessageById(id) !== undefined
+    ? db.inbox.getMessageById(id) !== undefined
     : hasRelayedWorkerReport(db, dispatchId, id)
 }
 

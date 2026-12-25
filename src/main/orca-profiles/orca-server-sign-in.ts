@@ -1,8 +1,4 @@
 import {
-  ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
-  ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../shared/orca-account-runtime-capabilities'
-import {
   isOrcaAccountApprovalPrompt,
   type OrcaAccountServerStatus,
   type OrcaAccountSignInIntent,
@@ -20,6 +16,7 @@ import {
   type SignInProvider,
   type SignInResult
 } from './orca-server-sign-in-run'
+import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 
 export type { OrcaServerSignInDeps } from './orca-server-sign-in-run'
 
@@ -46,10 +43,7 @@ export class OrcaServerSignIn {
         acceptsPrompt: () => true,
         // An approve-in-browser flow finishes from Orca Cloud; nothing is pasted into it.
         acceptsCode: (prompt) => prompt !== undefined && !isOrcaAccountApprovalPrompt(prompt),
-        describeFailure: (message) => ({
-          error:
-            message.length > MAX_ERROR_CHARS ? `${message.slice(0, MAX_ERROR_CHARS)}…` : message
-        }),
+        describeFailure: (message) => ({ error: ellipsizeCodeUnits(message, MAX_ERROR_CHARS) }),
         busyMessage: 'Another device is signing this server in. Finish or cancel it there first.',
         // Newest wins: a browser page another device left open never blocks signing in from here.
         supersedes: (running, next) =>
@@ -176,24 +170,9 @@ function toWire(
   return { ...status, provider: intentOf(status.provider) }
 }
 
-let installed: OrcaServerSignIn | null = null
-
-/** One account per host process; the runtime advertises the capability only once installed. */
-export function installOrcaServerSignIn(server: OrcaServerSignIn | null): void {
-  installed?.dispose()
-  installed = server
-}
-
-export function getOrcaServerSignIn(): OrcaServerSignIn | null {
-  return installed
-}
-
-/** Only a host that installed its account sign-in can be signed in by a client. */
-export function orcaAccountRuntimeCapabilities(): string[] {
-  return installed
-    ? [
-        ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY,
-        ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY
-      ]
-    : []
-}
+export {
+  getOrcaServerSignIn,
+  installOrcaServerSignIn,
+  orcaAccountRuntimeCapabilities,
+  resolveOrcaServerSignIn
+} from './orca-server-sign-in-slot'

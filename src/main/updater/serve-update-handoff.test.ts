@@ -65,7 +65,10 @@ describe('serve update handoff', () => {
         servingPid: process.pid,
         reason: 'native updater rejected the request'
       })
-      expect(getServeUpdateHandoffFailure()).toBe('native updater rejected the request')
+      expect(getServeUpdateHandoffFailure()).toEqual({
+        reason: 'native updater rejected the request',
+        targetVersion: '1.0.61'
+      })
 
       appMock.getVersion.mockReturnValue('1.0.61')
       expect(getServeUpdateHandoffFailure()).toBeNull()

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MobileFilePreviewLineColumn } from './mobile-file-preview-line-column'
 import { textOffsetForLineColumn } from './mobile-file-preview-line-column'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { filePreviewStyles as styles } from './mobile-file-preview-styles'
+import { filePreviewStylesSheet } from './mobile-file-preview-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
   title: string
@@ -21,7 +23,8 @@ export function MobileFilePreviewEditableSource({
   saveError,
   onDraftChange
 }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(filePreviewStylesSheet)
+  const insets = useSafeAreaInsets()
   const t = useMobileTranslation()
   const selectionTargetKey = lineColumn
     ? `${title}:${lineColumn.line}:${lineColumn.column ?? ''}`
@@ -41,7 +44,7 @@ export function MobileFilePreviewEditableSource({
   }, [draftContent, lineColumn, revealedTargetKey, selectionTargetKey])
 
   return (
-    <View style={styles.editContainer}>
+    <View style={[styles.editContainer, { paddingBottom: insets.bottom + spacing.lg }]}>
       {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
       <TextInput
         style={styles.editInput}

@@ -30,6 +30,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/termi
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
+import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
 export function migrateStoredWebSettings(
@@ -59,6 +60,34 @@ export function stripRetiredWebChatSettings(
     'experimentalNativeChat',
     'experimentalStructuredNativeChat',
     'openAgentTabsInChatByDefault'
+  ]) {
+    Reflect.deleteProperty(current, key)
+  }
+  return current
+}
+
+/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
+export function stripBrowserLocalRuntimeSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const current = stripRetiredWebChatSettings(settings)
+  for (const key of [
+    'nativeChatAutoContinueAfterUsageLimit',
+    'agentDefaultSurface',
+    'nativeChatProviders',
+    'voice',
+    'hostNotifications',
+    'newTabMenuLayout',
+    'floatingTerminalNewTabMenuLayout',
+    'terminalThemeDark',
+    'terminalThemeLight',
+    'terminalUseSeparateLightTheme',
+    'defaultWorktreeHostId',
+    'terminalRemotePredictiveEcho',
+    'terminalRemotePredictiveEchoStyle',
+    'hostSettingOverrides',
+    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
+    'hostSettingWrites'
   ]) {
     Reflect.deleteProperty(current, key)
   }
@@ -165,7 +194,22 @@ export function mergeSettings(
         ? updates.nativeChatAppearance
         : base.nativeChatAppearance
     ),
-    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage)
+    newTabMenuLayout: normalizeNewTabMenuLayout(
+      Object.hasOwn(updates, 'newTabMenuLayout') ? updates.newTabMenuLayout : base.newTabMenuLayout
+    ),
+    floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
+      Object.hasOwn(updates, 'floatingTerminalNewTabMenuLayout')
+        ? updates.floatingTerminalNewTabMenuLayout
+        : base.floatingTerminalNewTabMenuLayout
+    ),
+    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage),
+    experimentalActivityCenter:
+      (Object.hasOwn(updates, 'experimentalAppRail')
+        ? updates.experimentalAppRail === true
+        : base.experimentalAppRail === true) &&
+      (Object.hasOwn(updates, 'experimentalActivityCenter')
+        ? updates.experimentalActivityCenter === true
+        : base.experimentalActivityCenter === true)
   }
   return {
     ...merged,
@@ -183,4 +227,59 @@ export function runtimeChatPermissionSetting(
   return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
+}
+
+export function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
+/** Workspace root and nesting settings owned by the paired serving host. */
+export function runtimeWorkspaceDirectorySettings(
+  settings: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
+    ...(typeof settings.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: settings.nestWorkspaces }
+      : {})
+  }
+}
+
+export function runtimeWorkspaceDirectorySettingUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof updates.workspaceDir === 'string' ? { workspaceDir: updates.workspaceDir } : {}),
+    ...(typeof updates.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: updates.nestWorkspaces }
+      : {})
+  }
+}
+
+export function isSameRuntimeEnvironment(
+  current: { id: string; pairingRevision?: number; createdAt: number } | null,
+  requested: { id: string; pairingRevision?: number; createdAt: number }
+): boolean {
+  return (
+    current?.id === requested.id &&
+    (current.pairingRevision ?? current.createdAt) ===
+      (requested.pairingRevision ?? requested.createdAt)
+  )
+}
+
+export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
+  delete settings.worktreeCardDetailsRow
+  delete settings.experimentalWorktreeCardV2
+  delete settings.worktreeCardStyleInSettings
+  delete settings.experimentalNewWorktreeCardStyle
+  delete settings.workspaceDir
+  delete settings.nestWorkspaces
 }

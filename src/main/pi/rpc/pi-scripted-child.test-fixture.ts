@@ -15,11 +15,13 @@ import type { ScriptedAgentChild } from '../../runtime/agent-session/installatio
 import type { PiRpcConnection } from './rpc-session'
 
 type PiScriptOptions = {
+  spawned?: PiRpcConnection['spawned']
   signedOut?: boolean
   model?: {
     provider: string
     id: string
     reasoning: boolean
+    contextWindow?: number
     thinkingLevelMap?: Record<string, string | null>
   }
   /** Recorded native responses for requested levels, rather than a second clamp implementation. */
@@ -27,6 +29,10 @@ type PiScriptOptions = {
 }
 
 class ScriptedPiConnection implements PiRpcConnection {
+  get spawned(): PiRpcConnection['spawned'] {
+    return this.options.spawned
+  }
+
   closed = false
   rootVerdict: PiRpcConnection['rootVerdict'] = 'live'
   processless = false
@@ -38,11 +44,7 @@ class ScriptedPiConnection implements PiRpcConnection {
   private readonly exitListeners = new Set<() => void>()
   private firstStateRead = true
   private streaming = false
-  private model: NonNullable<PiScriptOptions['model']> = {
-    provider: 'scripted',
-    id: 'model-1',
-    reasoning: true
-  }
+  private model: NonNullable<PiScriptOptions['model']>
   private effort = 'medium'
 
   constructor(
@@ -58,7 +60,7 @@ class ScriptedPiConnection implements PiRpcConnection {
     private readonly options: PiScriptOptions = {},
     private readonly inputs: { command: string; params: Record<string, unknown> }[] = []
   ) {
-    this.model = options.model ?? this.model
+    this.model = options.model ?? { provider: 'scripted', id: 'model-1', reasoning: true }
     this.pid = 42_000 + number
     const sessionIndex = launch.args.indexOf('--session')
     this.file =
@@ -89,6 +91,10 @@ class ScriptedPiConnection implements PiRpcConnection {
     }
     if (command === 'get_commands') {
       return { commands: [] }
+    }
+    if (command === 'get_session_stats') {
+      // The script counts no tokens, so it states no context usage.
+      return { sessionFile: this.file }
     }
     if (
       command === 'set_model' &&

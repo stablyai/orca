@@ -1,19 +1,17 @@
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
-import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import { buildSetupAgentStartupHookSettings } from '../../../shared/workspace-setup/repo-hook-settings-defaults'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
-import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { teardownStops } from '../workspaces/removal/owned-session-teardown-policy'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
+import { beginProjectRemoval } from './removed-project-ledger'
 
 const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
@@ -68,6 +66,8 @@ type RepositoryUpdates = Partial<
   browserProfileId?: string | null
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
+  importedExternalWorktreePathsBase?: string[]
+  forgottenWorktreePathsRestore?: string[]
 }
 
 // Main computes each row's `visible` from these over cached raw Git scans, so re-list without rescanning.
@@ -146,28 +146,37 @@ export class RuntimeRepositorySettingsController {
     if ('sourceControlAi' in updates && updates.sourceControlAi === null) {
       sanitizedUpdates.sourceControlAi = null
     }
+    const buildSetupHookSettings = setupAgentStartupPolicy
+      ? (await import('../../../shared/workspace-setup/repo-hook-settings-defaults'))
+          .buildSetupAgentStartupHookSettings
+      : null
     const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
       const saved = store.getRepoForHost?.(repo.id, getRepoExecutionHostId(repo)) ?? repo
-      const hookSettings = setupAgentStartupPolicy
-        ? {
-            hookSettings: buildSetupAgentStartupHookSettings(
-              sanitizedUpdates.hookSettings ?? saved.hookSettings,
-              setupAgentStartupPolicy
-            )
-          }
-        : {}
+      const hookSettings =
+        setupAgentStartupPolicy && buildSetupHookSettings
+          ? {
+              hookSettings: buildSetupHookSettings(
+                sanitizedUpdates.hookSettings ?? saved.hookSettings,
+                setupAgentStartupPolicy
+              )
+            }
+          : {}
       return store.updateRepo(repo, { ...sanitizedUpdates, ...hookSettings, ...proven })
     }
     const updated =
       sanitizedUpdates.kind === 'git' && isFolderRepo(repo)
-        ? await commitProvenRepoKindChange(store, repo, write, true)
+        ? await (
+            await import('../../workspaces/catalog/folder-repo-git-conversion')
+          ).commitProvenRepoKindChange(store, repo, write, true)
         : write({})
     if (!updated) {
       throw new Error('repo_not_found')
     }
     if ('worktreeBasePath' in updates) {
+      const { prepareLocalWorktreeRootForRepo } =
+        await import('../../workspaces/creation/worktree-root-preparation')
       await prepareLocalWorktreeRootForRepo(store, updated)
       invalidateAuthorizedRootsCache()
     }
@@ -183,16 +192,25 @@ export class RuntimeRepositorySettingsController {
   }
 
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
-  async remove(target: string | Repo): Promise<{ removed: true }> {
+  async remove(
+    target: string | Repo,
+    confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
+  ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store?.removeProjectForHost) {
       throw new Error('runtime_unavailable')
     }
     const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
+    const assertRemovable = () => {
+      if (confirmation && !confirmation.isCurrent()) {
+        throw new Error('repo_not_found')
+      }
+      assertWslMoveRepoWritable(store, repo)
+      assertNoProjectWorktreeCreate(repo)
+    }
+    assertRemovable()
     // Host owns all shells; clients may stop only loaded workspaces or none. Bound teardown inside repo.rm timeout.
-    const deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
+    let deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
     const stopProjectTerminals = async (closeStructuredSessions: boolean): Promise<void> => {
       await this.deps
         .stopProjectTerminals?.(repo, { deadline, closeStructuredSessions })
@@ -201,13 +219,23 @@ export class RuntimeRepositorySettingsController {
         })
     }
     await stopProjectTerminals(false)
-    // Recheck both fences after stop awaits.
-    assertWslMoveRepoWritable(store, repo)
-    assertNoProjectWorktreeCreate(repo)
+    // The project may have been replaced or a create started while stopping terminals.
+    assertRemovable()
     releaseWorktreeCreatePreparationsForRepo(store, repo)
-    store.removeProjectForHost(repo)
-    // Sweep again for terminals spawned during stop. Retire chats only after the final WSL fence because that step is irreversible.
-    await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
+    // A re-add of this project during the teardown below waits for it before taking its chats.
+    const removalSettled = beginProjectRemoval(repo)
+    try {
+      store.removeProjectForHost(repo)
+      // Retire confirmed local data before the second PTY wait, without spending its stop budget.
+      if (confirmation) {
+        const start = Date.now()
+        await confirmation.retireWorkspaces()
+        deadline += Date.now() - start
+      }
+      await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
+    } finally {
+      removalSettled()
+    }
     this.deps.forgetTerminalTopology(repo.id)
     this.deps.invalidateResolvedWorktrees()
     this.deps.invalidateWorktreeScan(repo.id)

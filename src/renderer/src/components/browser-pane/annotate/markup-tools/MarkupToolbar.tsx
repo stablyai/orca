@@ -85,6 +85,8 @@ export type MarkupToolbarProps = {
   onUndo: () => void
   onRedo: () => void
   onClear: () => void
+  /** Marks the portaled popovers and menus with their page, so Draw's keys still act inside them. */
+  ownerPageId?: string
 }
 
 export const MarkupToolbar = React.memo(function MarkupToolbar({
@@ -100,7 +102,8 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
   canRedo,
   onUndo,
   onRedo,
-  onClear
+  onClear,
+  ownerPageId
 }: MarkupToolbarProps) {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -141,8 +144,13 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
               {t('auto.components.browser-pane.markup.style', 'Color and thickness')}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent side="top" align="start" className="w-auto p-2">
-            <div className="flex flex-wrap gap-1">
+          <PopoverContent
+            side="top"
+            align="start"
+            className="w-auto"
+            data-browser-annotate-page={ownerPageId}
+          >
+            <div className="flex flex-wrap gap-1 px-2 pt-2">
               {MARKUP_COLORS.map((swatch) => (
                 <button
                   key={swatch}
@@ -157,7 +165,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
                 />
               ))}
             </div>
-            <div className="mt-2 flex items-center gap-1">
+            <div className="mt-2 flex items-center gap-1 px-2 pb-2">
               {MARKUP_WIDTHS.map((option) => (
                 <button
                   key={option}
@@ -203,8 +211,13 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
               {t('auto.components.browser-pane.markup.fontSize', 'Font size')}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent side="top" align="start" className="w-auto p-2">
-            <div className="flex items-center gap-1">
+          <PopoverContent
+            side="top"
+            align="start"
+            className="w-auto"
+            data-browser-annotate-page={ownerPageId}
+          >
+            <div className="flex items-center gap-1 p-2">
               {MARKUP_FONT_SIZES.map((size) => (
                 <button
                   key={size}

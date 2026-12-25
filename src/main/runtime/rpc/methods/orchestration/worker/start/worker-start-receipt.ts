@@ -3,6 +3,8 @@ import {
   describeTerminalHostCapRefusal,
   readTerminalHostCapRefusal
 } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isOperatorClosedTerminalError } from '../../../../../terminal/wait/terminal-wait-results'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -15,10 +17,16 @@ import {
   type createStructuredWorkerSessionForWorktree,
   type WorkerSetupReceipt
 } from './placement/worker-placement-topology'
-import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
+import {
+  joinWorkerStartWarnings,
+  type OrchestrationWorkerLaunchReceipt
+} from './launch/worker-launch-preferences'
+import { workerModelNotFoundStartWarning } from './launch/worker-model-warning'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { replaceDispatchCapabilities } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import { redactString } from '../../../../../../../shared/observability/redactor'
+import { stripAnsiEscapeSequences } from '../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../../../../../shared/text/display-text-safety'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -45,7 +53,7 @@ export function reportedWorkerOutcome(
 }
 
 function settledWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
-  const worker = args.db.getWorkerDispatch(args.dispatchId)
+  const worker = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)
   const workerOutcome = reportedWorkerOutcome(worker)
   if (!worker || !workerOutcome) {
     return undefined
@@ -97,16 +105,39 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   )
   const unknown = isUnknownWorkerStartOutcome(args.error)
   const worker = unknown
-    ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
-    : args.db.failWorkerStart(args.dispatchId, args.failedStage, reason)
+    ? args.db.workerDispatches.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
+    : args.db.workerDispatches.failWorkerStart(
+        args.dispatchId,
+        args.failedStage,
+        reason,
+        isOperatorClosedTerminalError(args.error)
+          ? { terminationReason: OPERATOR_CLOSE_EXIT_CAUSE.kind }
+          : undefined
+      )
+  const circuitBroken =
+    !unknown &&
+    args.db.dispatches.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
+  const modelWarning = workerModelNotFoundStartWarning({
+    error: args.error,
+    structuredSession: args.structuredSession,
+    launch: args.launch
+  })
+  const rawWarning = joinWorkerStartWarnings(args.warning, modelWarning)
+  const warning = rawWarning
+    ? toSafeDisplayLine(stripAnsiEscapeSequences(rawWarning)) || undefined
+    : undefined
   // A structured session is torn down below, so only a surface that stays can hold an unsent brief.
   if (unknown && !args.structuredSession) {
     void args.runtime.reportUnconfirmedWorkerStart(args.dispatchId).catch((error: unknown) => {
       console.warn('[orchestration] reporting an unconfirmed worker start failed', error)
     })
   } else if (!unknown) {
-    reportFailedWorkerStart(args.db, worker, (handle, type) =>
-      args.runtime.notifyMessageArrived(handle, type)
+    reportFailedWorkerStart(
+      args.db,
+      worker,
+      (handle, type) => args.runtime.notifyMessageArrived(handle, type),
+      undefined,
+      warning ? { warning } : undefined
     )
   }
   if (!unknown) {
@@ -122,7 +153,9 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     })
   }
   // Offer cleanup for this start's still-owned resource, including a chat retaining its refused task.
-  const residual = unknown ? undefined : args.db.getWorkerTerminalResourceByOwner(args.dispatchId)
+  const residual = unknown
+    ? undefined
+    : args.db.workerTerminals.getWorkerTerminalResourceByOwner(args.dispatchId)
   const releasable = residual?.ownership_state === 'owned'
   return {
     runId: args.runId,
@@ -132,13 +165,14 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     stage: worker.stage,
     failedStage: args.failedStage,
     lastError: reason,
+    ...(circuitBroken ? { circuitBroken: true } : {}),
     ...(hostCap ? { blockedReason: hostCap.code } : {}),
     setup: args.setup,
     launch: args.launch,
     mode: args.mode,
     effects: JSON.parse(worker.effects) as unknown[],
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
-    ...(args.warning ? { warning: args.warning } : {}),
+    ...(warning ? { warning } : {}),
     ...(releasable
       ? {
           recovery: `This start left a worker session open. Close it with: orca orchestration worker-release --dispatch ${args.dispatchId}`

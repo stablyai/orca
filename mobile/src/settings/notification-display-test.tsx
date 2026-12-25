@@ -3,9 +3,9 @@ import { ListRow } from '../components/list/ListGroup'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { pushDeliveryTest } from '../notifications/push-registration/mobile-push-delivery-test-operations'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from './settings-screen-frame'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import * as Notifications from 'expo-notifications'
 import { waitForPushFallback } from '../notifications/push-registration/push-fallback'
 import {
@@ -23,7 +23,6 @@ import {
 } from '../notifications/foreground-delivery/desktop-notification-channel'
 
 export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: () => void }) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const busy = useRef(false)
   const pending = useRef<AbortController | null>(null)
@@ -31,6 +30,8 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   const [hostIds, setHostIds] = useState<string[]>([])
   const [sending, setSending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  // Connected hosts too old to push; each shows the update notice under the test.
+  const [outdatedHostIds, setOutdatedHostIds] = useState<readonly string[]>([])
   const clients = useAllHostClients(hostIds)
   useEffect(() => {
     void loadHostCatalog()
@@ -62,6 +63,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
       )
     setSending(true)
     setMessage(null)
+    setOutdatedHostIds([])
     const localTest = async (reason: string, liveFallback = false) => {
       const { sound } = await loadNotificationDeliveryPreferences()
       await ensureDesktopNotificationChannel()
@@ -79,8 +81,9 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         },
         trigger: { channelId: `${DESKTOP_NOTIFICATION_CHANNEL_ID}${sound ? '' : '-silent'}` }
       })
+      // An empty reason: the hosts too old to push show as update notices instead.
       setMessage(
-        liveFallback
+        (liveFallback
           ? t(
               'settings.notificationDisplayTest.liveFallbackScheduled',
               '{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.',
@@ -91,6 +94,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
               '{{reason}} Local test scheduled. Check for the notification. This checks display only; it does not verify agent alert delivery.',
               { reason }
             )
+        ).trim()
       )
     }
     try {
@@ -120,10 +124,6 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
           t('settings.notificationDisplayTest.connectDesktop', 'Connect a desktop and try again.')
         )
       }
-      const unsupportedHost = t(
-        'settings.notificationDisplayTest.unsupportedHost',
-        'This desktop does not support push notifications. Update it to receive push.'
-      )
       const fallback = connected.every(({ hostId }) => getHostPushSupported(hostId) === false)
         ? 'unsupported-host'
         : await waitForPushFallback(
@@ -134,7 +134,13 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         return
       }
       if (fallback === 'unsupported-host') {
-        await localTest(unsupportedHost, true)
+        // Read after the wait: a host still answering before it reads unsupported now.
+        setOutdatedHostIds(
+          connected
+            .filter(({ hostId }) => getHostPushSupported(hostId) === false)
+            .map(({ hostId }) => hostId)
+        )
+        await localTest('', true)
         return
       }
       if (fallback === 'no-token') {
@@ -147,8 +153,12 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         )
         return
       }
+      // Hosts known to lack push, then those that refuse the test as too old; each gets the update notice.
+      const outdated = connected
+        .filter(({ hostId }) => getHostPushSupported(hostId) === false)
+        .map(({ hostId }) => hostId)
       const pushHosts = connected.filter(({ hostId }) => getHostPushSupported(hostId) !== false)
-      let unavailable = unsupportedHost
+      let unavailable: string | null = null
       let clockSkewMessage: string | null = null
       for (const { client, hostId } of pushHosts) {
         const reply = await pushDeliveryTest.request(client, null, {
@@ -159,6 +169,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         if (!delivered.accepted) {
           const code = reply.ok ? undefined : reply.error?.code
           if (code === 'forbidden' || code === 'method_not_found') {
+            outdated.push(hostId)
             continue
           }
           throw new Error(
@@ -208,7 +219,10 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
               )
         )
       }
-      await localTest(clockSkewMessage ?? unavailable)
+      if (clockSkewMessage === null && unavailable === null && isCurrent()) {
+        setOutdatedHostIds(outdated)
+      }
+      await localTest(clockSkewMessage ?? unavailable ?? '')
     } catch (error) {
       if (!isCurrent()) {
         return
@@ -257,6 +271,17 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         disabled={sending}
         onPress={() => void run()}
       />
+      {outdatedHostIds.map((hostId) => (
+        <HostUpdateNotice
+          key={hostId}
+          hostId={hostId}
+          variant="row"
+          feature={t(
+            'settings.notificationDisplayTest.needsNewerOrca',
+            'Push notifications need a newer version.'
+          )}
+        />
+      ))}
       <ListRow
         key="troubleshoot"
         title={t('settings.notificationDisplayTest.troubleshooting', 'Troubleshooting')}

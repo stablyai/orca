@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Search, X } from 'lucide-react-native'
-import { colors, pressedStyle } from '../../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { Users, X } from 'lucide-react-native'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
+import { pressedStyle } from '../../../../theme/mobile-theme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
@@ -13,12 +17,14 @@ import {
   verdictDisplayLabel
 } from '../../../../transport/connection/connection-health'
 import { useReviewerPeople } from './use-reviewer-people'
+import { filterReviewerCandidates } from './reviewer-candidate-search'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { TextField } from '../../../../components/composer-input/TextField'
+import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import { livePrDetails, readyPrData, type MobilePrTab } from '../use-mobile-pr-tab'
 import type { PrTabSheetRequest } from '../pr-tab-requests'
-import { prSheetStyles as sheetStyles } from '../pr-tab-styles'
+import { prSheetStylesSheet } from '../pr-tab-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 function reviewerStateLabel(
   item: GitHubWorkItemDetails['item'],
@@ -59,7 +65,8 @@ export function PrReviewersSheet({
   tab: MobilePrTab
   request: PrTabSheetRequest
 }) {
-  useMobileColorScheme()
+  const sheetStyles = useThemedStyles(prSheetStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { actions, client, worktreeId } = tab
   const rawDetails = readyPrData(tab)?.details ?? null
@@ -70,6 +77,7 @@ export function PrReviewersSheet({
   const searching = query.trim().length > 0
   // Candidates belong to this open request's repository; closing or a PR departure ends their visit at once.
   const people = useReviewerPeople({
+    provider: readyPrData(tab)?.provider ?? tab.provider,
     hostId: tab.hostId,
     client,
     worktreeId,
@@ -77,13 +85,15 @@ export function PrReviewersSheet({
     request: tab.sheetRequest === request ? request : null,
     search: searching
   })
-  const { users, error } = people
+  const { users } = people
+  // Without a client no read can run: the sheet explains the connection instead of offering Retry.
+  const error = client ? people.error : null
   const { hostConnection, connState } = tab
   const presentedConnState = useCalmConnectionState(connState, hostConnection.lastConnectedAt)
   // Without candidates, an outage the calm presentation reveals explains the wait with the header's verdict.
   const connectionLabel =
     !users && !error && connState !== 'connected' && presentedConnState !== 'connected'
-      ? verdictDisplayLabel(classifyConnection({ state: connState, ...hostConnection }))
+      ? verdictDisplayLabel(classifyConnection({ state: connState, ...hostConnection }, t), t)
       : null
 
   const rows = useMemo(
@@ -117,15 +127,7 @@ export function PrReviewersSheet({
     if (!users) {
       return []
     }
-    const q = query.trim().toLowerCase()
-    const author = details?.item.author?.toLowerCase()
-    return users
-      .filter((user) => user.login.toLowerCase() !== author)
-      .filter(
-        (user) =>
-          user.login.toLowerCase().includes(q) || (user.name ?? '').toLowerCase().includes(q)
-      )
-      .slice(0, 20)
+    return filterReviewerCandidates(users, query, details?.item.author)
   }, [details, users, query])
 
   return (
@@ -144,13 +146,10 @@ export function PrReviewersSheet({
         trailing={{ label: t('common.done', 'Done'), onPress: tab.closeSheet }}
       />
       <View style={sheetStyles.body}>
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
+        <MobileSearchField
           value={query}
           onChangeText={setQuery}
           placeholder={t('pullRequest.reviewersSheet.addReviewer', 'Add a reviewer')}
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         {searching ? (
           users ? (
@@ -177,10 +176,11 @@ export function PrReviewersSheet({
               </Text>
             )
           ) : error ? (
-            <Text style={sheetStyles.error}>
-              {error.message ??
-                t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
-            </Text>
+            <MobileLoadErrorState
+              title={t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
+              error={error.message}
+              onRetry={people.retry}
+            />
           ) : connectionLabel ? (
             <Text style={sheetStyles.note}>{connectionLabel}</Text>
           ) : (
@@ -198,9 +198,10 @@ export function PrReviewersSheet({
             <ActivityIndicator color={colors.textSecondary} />
           )
         ) : visibleRows.length === 0 ? (
-          <Text style={sheetStyles.note}>
-            {t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
-          </Text>
+          <MobileStateView
+            icon={Users}
+            title={t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
+          />
         ) : (
           <ListGroup>
             {visibleRows.map((row) => (

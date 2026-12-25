@@ -38,8 +38,8 @@ function FallbackNoticeBody({ reason, likelyTypo }: JiraJqlRejection): React.JSX
             <>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" size="xs" className="-ml-1 mt-0.5">
-                  {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                   {t('auto.components.TaskPage.40eaf2c27c', 'Details')}
+                  {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent>

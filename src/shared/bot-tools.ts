@@ -7,15 +7,17 @@ import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
-const BotToolName = z.string().regex(BOT_TOOL_NAME_PATTERN)
+const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
 
 /** One of the bot's own servers, as its agent's config holds it. */
 export const BOT_TOOL_HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 export const BOT_TOOL_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
-const Text = z
-  .string()
-  .max(4096)
-  .refine((value) => !value.includes('\0'))
+const Text = lazyZodSchema(() =>
+  z
+    .string()
+    .max(4096)
+    .refine((value) => !value.includes('\0'))
+)
 // React Native's URL reads username, password and origin with regexes over the whole text, so an `@`
 // in a path (https://server.smithery.ai/@owner/mcp) reads as a user there; read the authority instead.
 function botToolUrlAuthority(value: string): { userinfo: string; hostPort: string } | null {
@@ -32,20 +34,22 @@ export function botToolUrlOrigin(value: string): string {
   const hostPort = (botToolUrlAuthority(value)?.hostPort ?? '').toLowerCase()
   return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
 }
-export const BotToolUrl = z
-  .string()
-  .max(2048)
-  .refine((value) => {
-    try {
-      new URL(value)
-      // The authority read only matches http(s)://, so it settles the scheme too. An empty user and
-      // password (`https://@host`, `https://:@host`) is no credential.
-      const authority = botToolUrlAuthority(value)
-      return authority !== null && (authority.userinfo === '' || authority.userinfo === ':')
-    } catch {
-      return false
-    }
-  }, 'Use an HTTP or HTTPS URL without embedded credentials')
+export const BotToolUrl = lazyZodSchema(() =>
+  z
+    .string()
+    .max(2048)
+    .refine((value) => {
+      try {
+        new URL(value)
+        // The authority read only matches http(s)://, so it settles the scheme too. An empty user and
+        // password (`https://@host`, `https://:@host`) is no credential.
+        const authority = botToolUrlAuthority(value)
+        return authority !== null && (authority.userinfo === '' || authority.userinfo === ':')
+      } catch {
+        return false
+      }
+    }, 'Use an HTTP or HTTPS URL without embedded credentials')
+)
 const Executable = lazyZodSchema(() =>
   Text.pipe(z.string().min(1).max(1024)).refine(
     (value) => value.trim() === value && !/[\r\n]/.test(value),
@@ -92,7 +96,7 @@ const SecretRow = lazyZodSchema(() =>
       'Enter a value or keep a saved value'
     )
 )
-const Secrets = z.array(SecretRow).max(64)
+const Secrets = lazyZodSchema(() => z.array(SecretRow).max(64))
 export const BotToolInputSchema = lazyZodSchema(() =>
   z.union([
     z.strictObject({
@@ -159,7 +163,27 @@ export type BotToolContext = {
 }
 
 /** What a row says is wrong; a working tool shows nothing. */
-export type BotToolProblem = { kind: 'sign-in' | 'failed' | 'unconfirmed'; detail?: string }
+export type BotToolProblem = {
+  kind: 'sign-in' | 'failed' | 'unconfirmed'
+  detail?: string
+  /** A cause each client words itself; `detail` keeps the host's English for the CLI and older clients. */
+  reason?: 'lost-login'
+}
+
+/** Whether Orca words this problem itself; a reason from a newer host isn't, so its text is the host's. */
+export function botToolProblemOwnWords(problem: BotToolProblem | undefined): boolean {
+  return problem?.reason === 'lost-login'
+}
+
+/** A problem's text: Orca's own words for a cause it knows, else the host's (CLI or server output). */
+export function botToolProblemText(
+  problem: BotToolProblem | undefined,
+  t: CopyTranslate = englishTranslate
+): string | undefined {
+  return botToolProblemOwnWords(problem)
+    ? t('bots.tools.lostLogin', 'Saved sign-in or key is missing')
+    : problem?.detail
+}
 
 export type BotOwnTool = {
   name: string
@@ -169,6 +193,8 @@ export type BotOwnTool = {
   remote: boolean
   /** Present only on a tool Orca signs in to itself, whichever agent the bot runs. */
   signIn?: BotToolSignInStatus
+  /** Its saved key is missing or doesn't open on this computer, and its server offers no sign-in. */
+  keyMissing?: true
 }
 
 /** A tool the bot gets from its owner's own config; read-only here. */
@@ -177,10 +203,12 @@ export type BotInheritedTool = { name: string; plugin?: true }
 export type BotTools = {
   agent: BotAgent
   own: BotOwnTool[]
-  /** Read from Claude Code's or Codex's config; another agent's own config isn't read, so none. */
+  /** The enabled user servers in the owner's own agent config (and Claude Code's plugins). */
   inherited: BotInheritedTool[]
-  /** Whether its sessions also take the host's MCP server list; absent while the host's switch is off. */
+  /** Whether its sessions also take the host's MCP server list; absent from an older host. */
   hostMcpServers?: boolean
+  /** The workspace key this host uses to scope host MCP servers for this bot; absent from older hosts. */
+  hostMcpWorkspaceKey?: string
 }
 
 export const botToolDetail = (server: BotToolServer): string =>
@@ -207,6 +235,23 @@ const meaningful = (words: readonly string[]): string =>
     .join('-')
     .slice(0, 64)
 
+// Path segments that say nothing about which tool it is.
+const PATH_NOISE = new Set(['index', 'main', 'src', 'dist', 'build', 'bin', 'lib', 'out'])
+
+/** The script's last meaningful path segment; never the user folder under Users/ or home/. */
+function nameFromScriptPath(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  const home = parts.findIndex((part) => /^(users|home)$/i.test(part))
+  for (let i = parts.length - 1; i >= (home === -1 ? 0 : home + 2); i -= 1) {
+    const part = i === parts.length - 1 ? parts[i].replace(/\.[^.]+$/, '') : parts[i]
+    const name = PATH_NOISE.has(part.toLowerCase()) ? '' : meaningful(part.split(/[-_.]/))
+    if (name) {
+      return name
+    }
+  }
+  return ''
+}
+
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
 export function botToolNameFrom(detail: string): string {
   let name: string
@@ -215,10 +260,14 @@ export function botToolNameFrom(detail: string): string {
   } catch {
     const parts = detail.trim().split(/\s+/)
     const pkg = parts.find((part, index) => index > 0 && !part.startsWith('-')) ?? parts[0] ?? ''
-    // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
-    const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
-    const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
-    name = meaningful(words) || meaningful([scope ?? ''])
+    if (!pkg.startsWith('@') && /[\\/]/.test(pkg)) {
+      name = nameFromScriptPath(pkg)
+    } else {
+      // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
+      const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
+      const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
+      name = meaningful(words) || meaningful([scope ?? ''])
+    }
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
 }

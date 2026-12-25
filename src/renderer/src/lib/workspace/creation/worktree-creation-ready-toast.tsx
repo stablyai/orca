@@ -6,14 +6,17 @@ import { workspaceNavigationToastAction } from '@/lib/workspace/activation/works
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { resolveIndexedWorktreeOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { withRepoHostOwnership } from '@/store/slices/worktrees/listing/worktree-host-ownership'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  pendingCreationOpensNativeChat,
+  type WorktreeCreationRequest
+} from '@/lib/workspace/creation/pending-worktree-creation'
 
-/** Announces a create that finished after the user left its creation surface, instead of pulling them to it. */
+/** Announces a non-chat create that finished after the user left its creation surface, instead of pulling them to it. */
 export function showWorktreeCreationReadyToast(
   ...args: Parameters<typeof createWorktreeCreationReadyToast>
 ): void {
@@ -26,20 +29,24 @@ export function showWorktreeCreationReadyToast(
 
 function createWorktreeCreationReadyToast(
   worktree: Pick<Worktree, 'id' | 'repoId' | 'displayName' | 'branch' | 'path' | 'hostId'>,
-  creationHostId?: ExecutionHostId
+  creationHostId: ExecutionHostId | undefined,
+  creationId: string,
+  request: WorktreeCreationRequest
 ): void {
+  const pending = useAppStore.getState().pendingWorktreeCreations[creationId]
+  // Chat UI creations already accept the user's messages while pending, so skip the ready toast.
+  if (!pending || pendingCreationOpensNativeChat({ phase: pending.phase, request })) {
+    return
+  }
   const owner = resolveIndexedWorktreeOwner(
     selectWorktreesByRepo(useAppStore.getState()),
     worktree.id
   )
   const ownerHostId = creationHostId ?? (owner.kind === 'resolved' ? owner.owner.hostId : undefined)
-  // Paired create responses name the server's host; use the renderer's ownership projection.
   const executionHostId =
     owner.kind === 'ambiguous' && creationHostId === undefined
       ? null
-      : ownerHostId
-        ? (withRepoHostOwnership(worktree, ownerHostId).hostId ?? ownerHostId)
-        : worktree.hostId
+      : (worktree.hostId ?? ownerHostId)
   const isViewingWorktree = (state: ReturnType<typeof useAppStore.getState>): boolean =>
     state.activeView === 'terminal' &&
     state.activePendingCreationId === null &&

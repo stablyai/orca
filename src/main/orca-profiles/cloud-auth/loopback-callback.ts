@@ -1,5 +1,7 @@
-import { createServer, type Server, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS } from './profile-cloud-callback-page'
 
 /** What one request to the callback path means for the flow waiting on it. */
@@ -10,11 +12,18 @@ export type LoopbackCallbackHit<T> =
   /** Not ours (a probe, a stale tab): answered, and the flow keeps waiting. */
   | { kind: 'stray'; message: string }
 
+/** A sentence, or a maker for an error that carries more than its message (a HostCopyError). */
+export type LoopbackCallbackError = string | (() => Error)
+
 export type LoopbackCallbackErrors = {
-  timeout: string
-  cancelled: string
-  unavailable: string
-  failed: string
+  timeout: LoopbackCallbackError
+  cancelled: LoopbackCallbackError
+  unavailable: LoopbackCallbackError
+  failed: LoopbackCallbackError
+}
+
+function loopbackError(error: LoopbackCallbackError): Error {
+  return typeof error === 'string' ? new Error(error) : error()
 }
 
 /**
@@ -47,7 +56,7 @@ function closeServer(server: Server): void {
   }
 }
 
-function listen(server: Server, port: number): Promise<void> {
+function listen(server: Server, port: number, host: '127.0.0.1' | '::1'): Promise<void> {
   return new Promise((resolve, reject) => {
     const failed = (error: Error): void => {
       server.off('listening', listening)
@@ -59,12 +68,27 @@ function listen(server: Server, port: number): Promise<void> {
     }
     server.once('error', failed)
     server.once('listening', listening)
-    server.listen(port, '127.0.0.1')
+    server.listen({ port, host, ...(host === '::1' ? { ipv6Only: true } : {}) })
   })
 }
 
+function isIpv6Unavailable(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error.code === 'EAFNOSUPPORT' || error.code === 'EADDRNOTAVAIL')
+  )
+}
+
+export type LoopbackBindHost = '127.0.0.1' | 'localhost' | '::1'
+
 type LoopbackCallbackOptions<T> = {
   path: string
+  /** Bind port; defaults to 0 (ephemeral). */
+  port?: number
+  /** Bind interface; `localhost` binds 127.0.0.1 and best-effort ::1 on the same port. */
+  host?: LoopbackBindHost
   timeoutMs: number
   errors: LoopbackCallbackErrors
   read: (url: URL) => LoopbackCallbackHit<T>
@@ -130,13 +154,21 @@ export function serveLoopbackCallback<T>(
   const { errors, successPage } = options
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
-      reject(new Error(errors.cancelled))
+      reject(loopbackError(errors.cancelled))
       return
     }
     let settled = false
     // Once a hit is accepted its page is still being written: no timeout or cancel cuts it off.
     let accepted = false
     let hosts: ReadonlySet<string> = new Set()
+    const servers: Server[] = []
+    let cleanupListeners: (() => void) | undefined
+    const closeAll = (): void => {
+      cleanupListeners?.()
+      for (const s of servers) {
+        closeServer(s)
+      }
+    }
 
     function rejectFlow(error: Error): void {
       if (settled || accepted) {
@@ -144,13 +176,13 @@ export function serveLoopbackCallback<T>(
       }
       settled = true
       reject(error)
-      closeServer(server)
+      closeAll()
     }
 
     function resolveFlow(value: T): void {
       settled = true
       resolve(value)
-      closeServer(server)
+      closeAll()
     }
 
     function answer(
@@ -172,12 +204,27 @@ export function serveLoopbackCallback<T>(
       }
       response.write(successPage.received)
       const rest = await successPage.finish(value)
-      response.end(rest, () => resolveFlow(value))
+      let ended = false
+      const done = (): void => {
+        if (ended) {
+          return
+        }
+        ended = true
+        resolveFlow(value)
+      }
+      // If the browser tab closed mid-exchange, `response.end` never invokes its callback.
+      if (response.destroyed || response.writableEnded || response.socket?.destroyed) {
+        done()
+        return
+      }
+      response.once('close', done)
+      response.once('error', done)
+      response.end(rest, done)
     }
 
     // Enforced per connection: Node's own request timeouts are only checked every 30 s.
     const readDeadlines = new WeakMap<Socket, ReturnType<typeof setTimeout>>()
-    const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, (request, response) => {
+    const handleRequest = (request: IncomingMessage, response: ServerResponse): void => {
       // A GET is fully read once it is here; the response may then be held as long as it needs.
       clearTimeout(readDeadlines.get(request.socket))
       try {
@@ -200,7 +247,15 @@ export function serveLoopbackCallback<T>(
           return
         }
         if (settled || accepted) {
-          answer(response, 410, 'This sign-in already came back. Return to Orca.')
+          const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+          answer(
+            response,
+            410,
+            translate(
+              'auth.callback.alreadyReturned',
+              'This sign-in already came back. Return to Orca.'
+            )
+          )
           return
         }
         const hit = options.read(url)
@@ -220,41 +275,78 @@ export function serveLoopbackCallback<T>(
           resolveFlow(hit.value)
         })
       } catch (error) {
-        rejectFlow(error instanceof Error ? error : new Error(errors.failed))
+        rejectFlow(error instanceof Error ? error : loopbackError(errors.failed))
       }
-    })
+    }
 
-    server.on('connection', (socket) => {
-      const deadline = setTimeout(
-        () => socket.destroy(),
-        options.readDeadlineMs ?? READ_DEADLINE_MS
-      )
-      readDeadlines.set(socket, deadline)
-      socket.once('close', () => clearTimeout(deadline))
-    })
-    const timeout = setTimeout(() => rejectFlow(new Error(errors.timeout)), options.timeoutMs)
-    const cancel = (): void => rejectFlow(new Error(errors.cancelled))
+    const attachConnectionDeadline = (target: Server): void => {
+      target.on('connection', (socket) => {
+        const deadline = setTimeout(
+          () => socket.destroy(),
+          options.readDeadlineMs ?? READ_DEADLINE_MS
+        )
+        readDeadlines.set(socket, deadline)
+        socket.once('close', () => clearTimeout(deadline))
+      })
+    }
+
+    const primary = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, handleRequest)
+    servers.push(primary)
+    attachConnectionDeadline(primary)
+
+    const timeout = setTimeout(() => rejectFlow(loopbackError(errors.timeout)), options.timeoutMs)
+    const cancel = (): void => rejectFlow(loopbackError(errors.cancelled))
     options.signal?.addEventListener('abort', cancel, { once: true })
-    server.once('close', () => {
+    cleanupListeners = () => {
       clearTimeout(timeout)
       options.signal?.removeEventListener('abort', cancel)
-    })
-    listen(server, 0).then(
-      () => {
-        server.on('error', rejectFlow)
-        const address = server.address()
-        if (!address || typeof address === 'string') {
-          rejectFlow(new Error(errors.unavailable))
-          return
+    }
+    primary.once('close', cleanupListeners)
+
+    const bindHost = options.host ?? '127.0.0.1'
+    const bindPort = options.port ?? 0
+    const primaryHost: '127.0.0.1' | '::1' = bindHost === '::1' ? '::1' : '127.0.0.1'
+
+    const start = async (): Promise<void> => {
+      await listen(primary, bindPort, primaryHost)
+      primary.on('error', rejectFlow)
+      const address = primary.address()
+      if (!address || typeof address === 'string') {
+        rejectFlow(loopbackError(errors.unavailable))
+        return
+      }
+      const allowed = new Set([`127.0.0.1:${address.port}`, `localhost:${address.port}`])
+      if (bindHost === '::1') {
+        allowed.add(`[::1]:${address.port}`)
+      } else if (bindHost === 'localhost') {
+        const ipv6 = createServer({ maxHeaderSize: MAX_HEADER_BYTES }, handleRequest)
+        try {
+          await listen(ipv6, address.port, '::1')
+          if (settled || accepted) {
+            closeServer(ipv6)
+            return
+          }
+          servers.push(ipv6)
+          attachConnectionDeadline(ipv6)
+          ipv6.on('error', rejectFlow)
+          allowed.add(`[::1]:${address.port}`)
+        } catch (error) {
+          closeServer(ipv6)
+          if (!isIpv6Unavailable(error)) {
+            throw error
+          }
         }
-        hosts = new Set([`127.0.0.1:${address.port}`, `localhost:${address.port}`])
-        Promise.resolve()
-          .then(() => options.onListening(address.port))
-          .catch((error: unknown) =>
-            rejectFlow(error instanceof Error ? error : new Error(errors.failed))
-          )
-      },
-      (error: Error) => rejectFlow(error)
+      }
+      if (settled || accepted) {
+        closeAll()
+        return
+      }
+      hosts = allowed
+      await options.onListening(address.port)
+    }
+
+    start().catch((error: unknown) =>
+      rejectFlow(error instanceof Error ? error : loopbackError(errors.failed))
     )
   })
 }

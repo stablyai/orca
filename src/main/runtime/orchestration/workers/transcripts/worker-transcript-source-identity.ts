@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
+import { isZstdTranscriptPath } from '../../../../native-chat/transcript-streaming/transcript-zstd-decompression'
 
 export type WorkerTranscriptSourceIdentity = {
   fingerprint: string
@@ -42,16 +43,31 @@ export function localWorkerTranscriptSourceIdentity(
 export function workerTranscriptSourceChanged(
   before: WorkerTranscriptSourceIdentity,
   after: WorkerTranscriptSourceIdentity | null,
-  minimumSize: number
+  minimumSize: number,
+  filePath?: string
 ): boolean {
   if (!after || before.fingerprint !== after.fingerprint) {
     return true
   }
-  if (after.size < before.size || after.size < minimumSize) {
+  if (
+    after.size < before.size ||
+    after.size < minimumSize ||
+    (filePath !== undefined &&
+      workerTranscriptForwardCursorInvalid(filePath, minimumSize, after.size))
+  ) {
     return true
   }
   // Same-size metadata movement cannot be append-only and may be an in-place replacement.
   return after.size === before.size && after.mtimeMs !== before.mtimeMs
+}
+
+/** Compressed transcripts cannot seek-read mid-file; only an EOF cursor stays valid without a full reload. */
+export function workerTranscriptForwardCursorInvalid(
+  filePath: string,
+  startOffset: number,
+  fileSize: number
+): boolean {
+  return startOffset > fileSize || (isZstdTranscriptPath(filePath) && startOffset < fileSize)
 }
 
 function createIdentity(

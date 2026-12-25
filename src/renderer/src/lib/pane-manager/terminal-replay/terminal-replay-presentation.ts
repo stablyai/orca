@@ -4,7 +4,7 @@ import {
   isSynchronizedOutputHeld,
   requestFullViewportPresent
 } from '../terminal-rendering/terminal-render-pause-release'
-import { retainTerminalReplayFrame } from './terminal-replay-frame'
+import { releaseTerminalReplayFrame, retainTerminalReplayFrame } from './terminal-replay-frame'
 
 // Why a cap: a fit deferred until reveal (or a stuck parse) must never leave a live pane unpainted.
 export const TERMINAL_REPLAY_PRESENTATION_MAX_HOLD_MS = 1_000
@@ -79,7 +79,8 @@ export function beginTerminalReplayPresentation(
       } else {
         screen.style.removeProperty('opacity')
       }
-      held.frame?.remove()
+      releaseTerminalReplayFrame(held.frame)
+      held.frame = null
     }
   }
   // Unhiding mid-DEC 2026 replaces the retained copy with unfinished TUI pixels; only the cap forces a never-closing frame visible.

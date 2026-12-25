@@ -1,7 +1,4 @@
-import {
-  nativeChatSetupAction,
-  type NativeChatHostSetup
-} from '../../host-access/native-chat-host-setup'
+import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useMemo, useState } from 'react'
 import type { AgentSessionUnavailable } from '../../../../../../shared/agent-session/failures/agent-session-availability'
@@ -24,6 +21,7 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import {
   nativeChatNotSignedInSentence,
+  nativeChatSetupAction,
   nativeChatSignInNoticeView
 } from '../../host-access/native-chat-sign-in-notice'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
@@ -129,7 +127,7 @@ export function useNativeChatAvailabilityNotice(input: {
     return {
       key: 'availability',
       kind: 'error',
-      text: nativeChatNotSignedInSentence(agentName, t),
+      text: nativeChatNotSignedInSentence(agentName, t, input.setup),
       signIn
     }
   }

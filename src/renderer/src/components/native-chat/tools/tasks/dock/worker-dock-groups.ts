@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import { workerDockIsAgentKind } from './worker-dock-labels'
+import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { workerDockIsAgentKind, workerDockIsSubagentKind } from './worker-dock-labels'
+import { workerDockOpenIdentities } from './worker-dock-summary'
 import { compareWorkerDockCardRows } from './worker-dock-card-order'
-import type { WorkerDockStopAllScope } from './WorkerDockCardFooter'
+import type { WorkerDockStopAllScope } from './WorkerDockHeadActions'
 
 export type WorkerDockIdentity = {
   id: string
@@ -12,6 +14,10 @@ export type WorkerDockIdentity = {
   changedAt?: number | null
   ownerActionsAvailable?: boolean
   settlement?: string | null
+  /** Finished work. */
+  ended?: boolean
+  /** It ended before the user's latest send. */
+  seen?: boolean
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -59,13 +65,28 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
   ) {
     setHeld(items)
   }
-  const workers = items.filter((row) => !isCommand(row)).length
+  let workers = 0
+  let subagents = 0
+  let workflows = 0
+  for (const row of items) {
+    const kind = kindOf(row, rows)
+    if (kind === 'workflow') {
+      workflows++
+    }
+    if (workerDockIsSubagentKind(kind)) {
+      subagents++
+    } else if (workerDockIsAgentKind(kind)) {
+      workers++
+    }
+  }
   return {
     sorted,
     items,
+    /** An order is being held. */
+    holding: held !== null,
     setHeld,
     isCommand,
-    counts: { workers, commands: items.length - workers }
+    counts: { workers, subagents, commands: items.length - workers - subagents, workflows }
   }
 }
 
@@ -89,10 +110,55 @@ export function workerDockTopRow(
 
 /** Stop all is the chat's own untargeted stop: it names no target, so it ends whatever subagents and
  *  commands the chat runs when it lands, listed or not, and never orchestration workers. With workers
- *  listed beside it, it says so ("Stop subagents and commands"); otherwise it is plain "Stop all". */
+ *  listed beside it, this chat's or a delegated chat's, it says so ("Stop subagents and commands");
+ *  otherwise it is plain "Stop all". */
 export function workerDockStopAllScope(
   items: readonly WorkerDockIdentity[],
-  rows: Rows
+  rows: Rows,
+  listsDelegated: boolean
 ): WorkerDockStopAllScope {
-  return items.some((row) => kindOf(row, rows) === 'worker') ? 'subagents-and-commands' : 'all'
+  return listsDelegated || items.some((row) => kindOf(row, rows) === 'worker')
+    ? 'subagents-and-commands'
+    : 'all'
+}
+
+/** A failed command is listed that Clear never removes: the bulk Clear then says it clears workers. */
+export function workerDockClearNamesWorkers(
+  items: readonly WorkerDockIdentity[],
+  isCommand: (row: WorkerDockIdentity) => boolean
+): boolean {
+  return items.some(
+    (row) =>
+      isCommand(row) &&
+      (row.state === 'failed' || row.state === 'unexpected') &&
+      !workerDockClearable(row)
+  )
+}
+
+/** The row the pill names, and its details: the pill names a worker the host has not sent yet, so
+ *  this asks for the window around it. */
+export function useWorkerDockTop(
+  identities: readonly WorkerDockIdentity[],
+  rows: Rows,
+  loadWindow: (anchor: string) => void
+): { top: WorkerDockIdentity | undefined; topRow: WorkerDockRowView | undefined } {
+  const top = useMemo(
+    () =>
+      workerDockTopRow(
+        // An old run's failure is its row's to show, never the pill's mark.
+        workerDockOpenIdentities(identities).map((row) =>
+          row.seen && row.state === 'failed' ? { ...row, state: 'idle' } : row
+        ),
+        rows
+      ),
+    [identities, rows]
+  )
+  const topRow = top ? rows.get(top.id) : undefined
+  const missingTop = top && !topRow ? top.id : null
+  useEffect(() => {
+    if (missingTop) {
+      loadWindow(missingTop)
+    }
+  }, [missingTop, loadWindow])
+  return { top, topRow }
 }

@@ -7,7 +7,11 @@ export function getRuntimeFeatureInteractionId(
   result: unknown,
   rawParams?: unknown
 ): FeatureInteractionId | null {
-  if (method === 'browser.profileImportFromBrowser') {
+  if (
+    method === 'browser.profileImportFromBrowser' ||
+    method === 'browser.profileImportSitesFromBrowser' ||
+    method === 'browser.profileRefreshCookies'
+  ) {
     return hasBooleanResult(result, 'ok') ? 'cookie-import' : null
   }
   if (method === 'browser.profileClearDefaultCookies' || method === 'browser.profileClearCookies') {
@@ -36,8 +40,12 @@ export function getRuntimeFeatureInteractionId(
   ) {
     return 'computer-use'
   }
-  // A read-only location lookup (opening a chat, resolving a chat's workspace) is not orchestration use.
-  if (method === 'orchestration.partyLocation') {
+  // Read-only lookups (opening a chat, resolving its workspace, forking it) are not orchestration use.
+  if (method === 'orchestration.partyLocation' || method === 'orchestration.sessionActiveRuns') {
+    return null
+  }
+  // A paired Orca polls these in the background, even while nobody uses orchestration.
+  if (method === 'orchestration.peerMailPull' || method === 'orchestration.peerMailAck') {
     return null
   }
   return method.startsWith('orchestration.') ? 'agent-orchestration' : null

@@ -1,23 +1,21 @@
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
-import { ChevronDown, ShieldQuestion, X } from 'lucide-react'
-import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
+import { NativeChatApprovalContext, NativeChatApprovalRequest } from './NativeChatApprovalContext'
+import { NativeChatApprovalHeader } from './NativeChatApprovalHeader'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
-import { cn } from '@/lib/class-names'
+import { getNativeChatSendModifierLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { approvalBlockedPathToShow } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import {
   isNewerApprovalSubject,
   isPlanApprovalSubject,
   isUrlApprovalSubject,
   readApprovalUrl,
-  URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
-import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 import {
   PROMPT_CARD_FOCUS_TARGET_SELECTOR,
   useNativeChatPromptCardFocus
@@ -25,10 +23,17 @@ import {
 import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-quiet-detail'
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
-import { NativeChatUrlTarget, openUrlRequestPage } from './NativeChatUrlRequest'
+import { openUrlRequestPage, urlOptionLabel } from './NativeChatUrlRequest'
+import {
+  NativeChatApprovalActions,
+  type NativeChatApprovalOptionLook
+} from './NativeChatApprovalActions'
+import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
+  /** Names this prompt within its chat tab, so a released chat returns with its detail as the reader left it. */
+  memoryKey?: string
   /** Deliver the option's transport-specific response token. */
   onChoose: (option: string) => void
   /** Cancel the active provider turn while this card owns the composer region. */
@@ -51,14 +56,15 @@ export type NativeChatApprovalCardProps = {
   placement?: 'composer' | 'stacked' | 'dock'
   /** Read off a terminal screen (folder trust, startup menus): keeps the full card. */
   parsedFromTerminal?: boolean
-  /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
-  titleContent?: React.ReactNode
   wrapOptions?: boolean
+  /** A reply line in the card's footer beside the choices; its words go with the decline. */
+  declineWords?: NativeChatApprovalDeclineWords
 }
 
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
 export function NativeChatApprovalCard({
   approval,
+  memoryKey,
   onChoose,
   onCancel,
   onCollapse,
@@ -70,10 +76,11 @@ export function NativeChatApprovalCard({
   countdown,
   placement = 'composer',
   parsedFromTerminal = false,
-  titleContent,
-  wrapOptions = false
+  wrapOptions = false,
+  declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -86,14 +93,8 @@ export function NativeChatApprovalCard({
     url === null
       ? approval.title
       : t('components.native-chat.urlRequest.title', 'Sign-in requested')
-  const optionLabel = (option: ChatApproval['options'][number]): string =>
-    url === null
-      ? option.label
-      : option.send === URL_APPROVAL_OPEN_OPTION_ID
-        ? t('components.native-chat.urlRequest.open', 'Open sign-in page')
-        : option.send === URL_APPROVAL_DECLINE_OPTION_ID
-          ? t('components.native-chat.urlRequest.decline', 'Decline')
-          : option.label
+  // With words typed in the reply field, the decline sends them and becomes the default answer.
+  const withWords = declineWords?.value.trim() ? declineWords : undefined
   const stacked = placement !== 'composer'
   const joined = placement === 'dock'
   // A tool call's prompt reads as a quiet transcript row; plan reviews, sign-ins and prompts read
@@ -107,11 +108,7 @@ export function NativeChatApprovalCard({
     open: quietDetailOpen,
     setOpen: setQuietDetailOpen,
     showsToggle: showsQuietDetailToggle
-  } = useNativeChatApprovalQuietDetail(
-    quiet ? (approval.detail ?? null) : null,
-    approval.toolName,
-    approval.description
-  )
+  } = useNativeChatApprovalQuietDetail(approval, quiet, memoryKey)
   const hasContext = Boolean(
     countdown ||
     approval.description ||
@@ -132,6 +129,39 @@ export function NativeChatApprovalCard({
   ])
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
   const frame = useApprovalCardFrameClasses({ stacked, joined, quiet })
+
+  const renderOption = (
+    opt: ChatApproval['options'][number],
+    i: number,
+    look: NativeChatApprovalOptionLook
+  ): React.JSX.Element => {
+    const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
+    const sendsWords = withWords !== undefined && opt.send === withWords.optionId
+    return (
+      <NativeChatApprovalOption
+        key={`${opt.label}-${i}`}
+        label={sendsWords ? withWords.sendLabel : urlOptionLabel(t, url, opt)}
+        primary={look.primary}
+        ghost={look.ghost}
+        enterHint={declineWords !== undefined && look.primary}
+        enterModifier={sendsWords ? getNativeChatSendModifierLabel(sendShortcut) : undefined}
+        describedBy={hasContext ? contentId : undefined}
+        quiet={quiet}
+        disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}
+        sending={isSubmitting && opt.send === submittingOption}
+        onClick={() => {
+          if (sendsWords) {
+            withWords.onSend()
+            return
+          }
+          if (opensUrl) {
+            openUrlRequestPage(url)
+          }
+          onChoose(opt.send)
+        }}
+      />
+    )
+  }
 
   return (
     <SecuritySurface>
@@ -168,254 +198,58 @@ export function NativeChatApprovalCard({
               data-native-chat-dock-clip={stacked ? undefined : ''}
               className={frame.card}
             >
-              <div
-                data-native-chat-dock-pinned={stacked ? undefined : ''}
-                className={cn('flex shrink-0 items-start', quiet ? 'min-h-6 gap-1.5' : 'gap-2')}
-              >
-                <ShieldQuestion
-                  className={cn(
-                    'shrink-0',
-                    quiet
-                      ? 'mt-[5px] size-3.5 text-chat-foreground-faint'
-                      : 'mt-0.5 size-4 text-muted-foreground'
-                  )}
-                />
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={cn(
-                      'line-clamp-2 break-words text-sm',
-                      quiet
-                        ? 'font-medium leading-relaxed text-chat-foreground'
-                        : 'font-semibold text-foreground'
-                    )}
-                  >
-                    {titleContent ?? title}
-                  </p>
-                  {worker ? (
-                    <p
-                      className={cn(
-                        'flex min-w-0 items-center gap-1.5 text-xs',
-                        quiet ? 'text-chat-foreground-faint' : 'mt-0.5 text-muted-foreground'
-                      )}
-                    >
-                      <span className="truncate">
-                        {t('components.native-chat.approval.worker', 'Worker · {{name}}', {
-                          name: worker.name
-                        })}
-                      </span>
-                      <span aria-hidden>·</span>
-                      <button
-                        type="button"
-                        onClick={worker.onOpen}
-                        className={cn(
-                          'shrink-0 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          quiet ? 'text-chat-foreground' : 'text-foreground'
-                        )}
-                      >
-                        {t('components.native-chat.approval.openWorker', 'Open worker')}
-                      </button>
-                    </p>
-                  ) : null}
-                </div>
-                {onCancel ? (
-                  <button
-                    type="button"
-                    onClick={onCancel}
-                    aria-label={t('components.native-chat.approval.cancel', 'Cancel')}
-                    className={cn(
-                      'flex size-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      quiet
-                        ? 'text-chat-foreground-faint hover:bg-chat-foreground/5 hover:text-chat-foreground'
-                        : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                    )}
-                  >
-                    <X className={quiet ? 'size-3.5' : 'size-4'} />
-                  </button>
-                ) : onCollapse && joined ? (
-                  <button
-                    type="button"
-                    onClick={onCollapse}
-                    disabled={isSubmitting}
-                    className="min-h-11 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  >
-                    {t('components.native-chat.workerDock.notNow', 'Not now')}
-                  </button>
-                ) : onCollapse ? (
-                  <NativeChatPromptCollapseToggle
-                    expanded
-                    disabled={isSubmitting}
-                    onToggle={onCollapse}
-                  />
-                ) : null}
-              </div>
+              <NativeChatApprovalHeader
+                title={title}
+                worker={worker}
+                quiet={quiet}
+                joined={joined}
+                stacked={stacked}
+                isSubmitting={isSubmitting}
+                onCancel={onCancel}
+                onCollapse={onCollapse}
+              />
               {hasContext ? (
-                <div
-                  ref={contentRef}
-                  id={contentId}
-                  data-native-chat-approval-content="true"
-                  tabIndex={0}
-                  // The dock fit must leave two lines of the request in view (or all of it, if shorter).
-                  data-native-chat-dock-floor-lines={stacked ? undefined : 2}
-                  className={cn(
-                    'min-h-0 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    // Joined: the dock's frame scrolls, so the content never nests a scroller.
-                    joined ? 'shrink-0' : 'max-h-72 shrink overflow-auto scrollbar-sleek',
-                    // Quiet: under the title, as a folded row's lines sit under its own.
-                    quiet
-                      ? 'space-y-1.5 pl-5 text-chat-foreground-faint'
-                      : 'space-y-2 text-muted-foreground'
-                  )}
+                <NativeChatApprovalContext
+                  approval={approval}
+                  countdown={countdown}
+                  neededPath={neededPath}
+                  newerSubject={newerSubject}
+                  quiet={quiet}
+                  joined={joined}
+                  stacked={stacked}
+                  contentId={contentId}
+                  contentRef={contentRef}
                 >
-                  {countdown ? <p className="tabular-nums">{countdown}</p> : null}
-                  {approval.description ? (
-                    <p className="whitespace-pre-wrap break-words">{approval.description}</p>
-                  ) : null}
-                  {approval.decisionReason ? (
-                    <p className="whitespace-pre-wrap break-words">
-                      <span
-                        className={cn(
-                          'font-medium',
-                          quiet ? 'text-chat-foreground' : 'text-foreground'
-                        )}
-                      >
-                        {t('components.native-chat.approval.reason', 'Reason')}:{' '}
-                      </span>
-                      {approval.decisionReason}
-                    </p>
-                  ) : null}
-                  {neededPath ? (
-                    <p className="break-words">
-                      <span
-                        className={cn(
-                          'font-medium',
-                          quiet ? 'text-chat-foreground' : 'text-foreground'
-                        )}
-                      >
-                        {t('components.native-chat.approval.needsAccess', 'Needs access to')}:{' '}
-                      </span>
-                      <span className="font-mono">{neededPath}</span>
-                    </p>
-                  ) : null}
-                  {isPlanApprovalSubject(approval.subject) ? (
-                    <div data-native-chat-approval-plan="true">
-                      <NativeChatMarkdown
-                        content={approval.subject.text}
-                        variant="document"
-                        className="text-sm text-chat-foreground"
-                        renderCodeBlock={NativeChatCodeBlock}
-                        linkifyFilePaths
-                      />
-                      {approval.subject.filePath ? (
-                        <p className="mt-2 break-all">
-                          <span className="font-medium text-foreground">
-                            {t('components.native-chat.approval.plan.file', 'Plan file')}:{' '}
-                          </span>
-                          <span className="font-mono">{approval.subject.filePath}</span>
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : url !== null ? (
-                    <NativeChatUrlTarget url={url} />
-                  ) : quietDetailText !== null ? (
-                    <>
-                      <div
-                        ref={quietDetailRef}
-                        data-native-chat-approval-detail="true"
-                        data-native-chat-code-content
-                        className={cn(
-                          'whitespace-pre-wrap break-words font-mono text-chat-code text-chat-code-foreground',
-                          !quietDetailOpen && 'line-clamp-3'
-                        )}
-                      >
-                        {quietDetailText}
-                      </div>
-                      {quietOtherArguments !== null ? (
-                        <div
-                          ref={quietOtherArgumentsRef}
-                          className={cn(
-                            'break-words font-mono text-chat-code',
-                            !quietDetailOpen && 'line-clamp-2'
-                          )}
-                        >
-                          {quietOtherArguments}
-                        </div>
-                      ) : null}
-                    </>
-                  ) : approval.detail ? (
-                    <NativeChatApprovalDetail
-                      detail={approval.detail}
-                      scrollContainerRef={contentRef}
-                    />
-                  ) : null}
-                  {newerSubject ? (
-                    <p data-native-chat-approval-needs-newer-orca="true" className="break-words">
-                      {t(
-                        'components.native-chat.approval.needsNewerOrca',
-                        'This request needs a newer version of Orca.'
-                      )}
-                    </p>
-                  ) : null}
-                </div>
+                  <NativeChatApprovalRequest
+                    approval={approval}
+                    url={url}
+                    quietDetail={{
+                      text: quietDetailText,
+                      otherArguments: quietOtherArguments,
+                      open: quietDetailOpen
+                    }}
+                    quietDetailRef={quietDetailRef}
+                    quietOtherArgumentsRef={quietOtherArgumentsRef}
+                    scrollContainerRef={contentRef}
+                  />
+                </NativeChatApprovalContext>
               ) : null}
-              <div
-                data-native-chat-approval-actions="true"
-                data-native-chat-dock-pinned={stacked ? undefined : ''}
-                className={cn(
-                  'flex shrink-0 flex-wrap',
-                  quiet ? 'gap-1.5 pl-5' : 'gap-2',
-                  wrapOptions && '[&>button]:h-auto [&>button]:min-h-6 [&>button]:py-1'
-                )}
-              >
-                {approval.options.map((opt, i) => {
-                  const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
-                  return (
-                    <NativeChatApprovalOption
-                      key={`${opt.label}-${i}`}
-                      label={optionLabel(opt)}
-                      primary={i === 0 && !approval.neutralOptions}
-                      describedBy={hasContext ? contentId : undefined}
-                      urlRequest={url !== null}
-                      quiet={quiet}
-                      disabled={
-                        newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
-                      }
-                      sending={isSubmitting && opt.send === submittingOption}
-                      onClick={() => {
-                        if (opensUrl) {
-                          openUrlRequestPage(url)
-                        }
-                        onChoose(opt.send)
-                      }}
-                    />
-                  )
-                })}
-                {approval.options.length === 0 && onOpenTerminal ? (
-                  <button
-                    type="button"
-                    onClick={onOpenTerminal}
-                    className={cn(
-                      'rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      quiet ? 'h-6 px-2.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold'
-                    )}
-                  >
-                    {t('components.native-chat.question.openTerminal', 'Answer in terminal')}
-                  </button>
-                ) : null}
-                {showsQuietDetailToggle ? (
-                  <button
-                    type="button"
-                    aria-expanded={quietDetailOpen}
-                    onClick={() => setQuietDetailOpen(!quietDetailOpen)}
-                    className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {t('components.native-chat.notices.details', 'Details')}
-                    <ChevronDown
-                      className={cn('size-3.5', quietDetailOpen && 'rotate-180')}
-                      aria-hidden
-                    />
-                  </button>
-                ) : null}
-              </div>
+              <NativeChatApprovalActions
+                approval={approval}
+                url={url}
+                declineWords={declineWords}
+                quiet={quiet}
+                joined={joined}
+                stacked={stacked}
+                wrapOptions={wrapOptions}
+                renderOption={renderOption}
+                onOpenTerminal={onOpenTerminal}
+                details={
+                  showsQuietDetailToggle
+                    ? { open: quietDetailOpen, setOpen: setQuietDetailOpen }
+                    : null
+                }
+              />
             </div>
           </div>
         </div>

@@ -5,8 +5,15 @@ import {
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import {
+  isCodexAppServerRequestError,
+  isCodexMethodRefusal
+} from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import {
+  providerDiagnosticOf,
+  type ProviderDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 
 type Settings = { model?: string; effort?: string | null }
 
@@ -19,6 +26,8 @@ export function codexMethodUnavailable(error: unknown, method: string): boolean 
     isCodexAppServerRequestError(error) &&
     error.method === method &&
     (error.code === -32601 ||
+      // Codex < 0.133 refuses an unknown method as serde's unknown variant; other variants are bad params.
+      (isCodexMethodRefusal(error) && error.message.includes(`\`${method}\``)) ||
       (error.message.includes(method) &&
         /(?:method|capability).*(?:unavailable|unsupported|not found)/i.test(error.message)))
   )
@@ -115,8 +124,9 @@ export class CodexAppliedSettings {
     signal?: AbortSignal,
     onApplied?: () => void,
     onRefused?: () => void,
-    onWriting?: () => void
-  ): Promise<{ ok: true } | { ok: false; rejected: string }> {
+    onWriting?: () => void,
+    awaitEcho = true
+  ): Promise<{ ok: true } | { ok: false; rejected: string; refusal?: ProviderDiagnostic }> {
     throwIfSignalAborted(signal)
     if (this.unsupported || this.equivalent(choices)) {
       return { ok: true }
@@ -140,6 +150,7 @@ export class CodexAppliedSettings {
       timeoutMs
     )
     let rejected = false
+    let refusal: ProviderDiagnostic | undefined
     try {
       const work = (async () => {
         try {
@@ -163,10 +174,14 @@ export class CodexAppliedSettings {
               return
             }
             rejected = true
+            refusal = providerDiagnosticOf(error)
           }
           throw error
         }
         onApplied?.()
+        if (!awaitEcho) {
+          return
+        }
         replied = true
         check()
         await changed.promise
@@ -179,7 +194,8 @@ export class CodexAppliedSettings {
         ok: false,
         rejected: rejected
           ? AGENT_SESSION_GOAL_CONTROL_COPY.settingsRejected
-          : AGENT_SESSION_GOAL_CONTROL_COPY.settingsUnconfirmed
+          : AGENT_SESSION_GOAL_CONTROL_COPY.settingsUnconfirmed,
+        ...(refusal ? { refusal } : {})
       }
     } finally {
       clearTimeout(timer)

@@ -16,7 +16,8 @@ import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
-import type { ClaudeSession, ClaudeStartedSend } from '../claude-structured-session-state'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
 
 const UNSTARTED_VERDICT = {
   cancelled: 'cancelled',
@@ -133,11 +134,22 @@ export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean
   return session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) ?? false
 }
 
-/** Idle can precede queued work starting; release only started, unanswered sends as uncertain. */
+/** Idle can precede reading or starting a send; release only sends Claude started, or read and passed over. */
 export function releaseClaudeDispatchesUnansweredAtIdle(
   session: ClaudeSession,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): void {
-  const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
-  releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
+  const unanswered = session.dispatchWaiters.filter(
+    (waiter) =>
+      waiter.commandLifecycle === 'started' ||
+      // CLIs without `command_lifecycle` never name a prompt a steer preempted.
+      (waiter.commandLifecycle === undefined &&
+        waiter.dispatchSequence < session.latestReadDispatchSequence)
+  )
+  releaseClaudeDispatchWaitersInDoubt(
+    session,
+    unanswered,
+    DISPATCH_DOUBT_PROVIDER_IDLE,
+    onSettledLate
+  )
 }

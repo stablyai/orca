@@ -169,7 +169,9 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
         const cut = journal ? await journal.reads.orcaStopCut() : null
         const turn = cut && journal ? await journal.reads.item(cut.turnItemId) : null
         const turnId = readAgentJournalTurn(turn?.body)?.turnId
-        return cut && turnId ? { cause: cut.cause, turnId } : null
+        return cut && turnId
+          ? { cause: cut.cause === 'reboot' ? 'crash' : cut.cause, turnId }
+          : null
       }
     },
     passOverAutomatic: async (recordedBy) => {

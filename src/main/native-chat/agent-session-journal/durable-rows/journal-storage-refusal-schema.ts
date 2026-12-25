@@ -18,6 +18,7 @@ const refusalDetails = lazyZodSchema(() =>
     account: text,
     argumentProblem: argumentProblem.optional(),
     agent: text,
+    targetAgent: text,
     agentInstallation: z
       .object({ agent: z.string(), installedVersion: z.string(), minimumVersion: z.string() })
       .optional(),

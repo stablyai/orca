@@ -1,9 +1,16 @@
-import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalAnsweredTurnIdentity,
+  AgentJournalNotAnswered
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JournalLateDispatchInput } from '../../agent-session-journal/journal-store-contracts'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
+import { structuredAgentSessionUnrunContext } from './structured-agent-session-unrun-context'
 import { whileStructuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 
 /** Never resend unknown outcomes. Explicit unrun proof requeues cards; direct sends retain refusal. */
@@ -17,6 +24,7 @@ export async function settleStructuredAgentSessionLateDispatch(
         providerIdentity: AgentJournalItemIdentity
         /** The running turn it joined, which another send opened. */
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        notAnswered?: AgentJournalNotAnswered
       }
     | ({
         state: 'rejected'
@@ -38,6 +46,7 @@ export async function settleStructuredAgentSessionLateDispatch(
           state: 'accepted',
           providerIdentity: input.providerIdentity,
           ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
+          ...(input.notAnswered ? { notAnswered: input.notAnswered } : {}),
           fence
         }
       : input.state === 'unknown'
@@ -57,6 +66,10 @@ export async function settleStructuredAgentSessionLateDispatch(
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }
+  const takeBackContext =
+    settlement.state === 'rejected' && settlement.unrun
+      ? structuredAgentSessionUnrunContext(context, input.sessionId)
+      : undefined
   try {
     // Use the journal queue: it drains before close, while host serialization may run after teardown.
     await whileStructuredAgentSessionHandingOver(
@@ -65,7 +78,42 @@ export async function settleStructuredAgentSessionLateDispatch(
       async () => {
         // Earlier provider facts take their writer position before this receipt.
         context.sealEventSink(input.sessionId)
-        await session.journal.settleLateDispatch(settlement)
+        const handover = await session.journal.settleLateDispatch(settlement)
+        if (takeBackContext) {
+          const send = await session.journal.reads.submission(input.clientMessageId)
+          // A send withdrawn inside admission hasn't been handed over and still holds the lane.
+          if (send?.dispatchState !== 'rejected' || send.handedOverAt === undefined) {
+            return
+          }
+          await takeBackContext([input.clientMessageId])
+        }
+        // An unrun card goes back to its queue and keeps its check for the next delivery.
+        if (
+          settlement.state === 'accepted' ||
+          (settlement.state === 'rejected' && !settlement.unrun)
+        ) {
+          settleRestartSelection(session, input.clientMessageId)
+        }
+        const record = context.deps.store.getRecord(input.sessionId)
+        const switchFence = record?.providerSwitchedAtFence
+        if (
+          !handover ||
+          !record?.providerHandoff ||
+          (switchFence !== undefined && (handover.fence ?? fence) < switchFence)
+        ) {
+          return
+        }
+        // Only ordinary messages carry provider handoff text.
+        const body = await session.journal.reads.itemBody(
+          agentJournalSubmissionKey(input.clientMessageId)
+        )
+        if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
+          await context.deps.store.updateRecord(input.sessionId, {
+            kind: 'clear-provider-handoff',
+            expectedSwitchFence: record.providerSwitchedAtFence ?? null,
+            now: context.now()
+          })
+        }
       }
     )
   } catch (error) {

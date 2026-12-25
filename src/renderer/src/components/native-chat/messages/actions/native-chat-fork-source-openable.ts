@@ -1,5 +1,8 @@
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
@@ -24,7 +27,7 @@ export function selectNativeChatForkSourceOpenable(
   return (
     target.kind === 'local' ||
     isConnectedRuntimeHostState(
-      runtimeHostConnectionStateForEntry(statuses.get(target.environmentId))
+      runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, target.environmentId))
     )
   )
 }

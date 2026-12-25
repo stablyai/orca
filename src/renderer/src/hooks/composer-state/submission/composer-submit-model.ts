@@ -51,7 +51,9 @@ export type ComposerSubmitModel = {
     workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
     repoId: string,
     options?: QuickSubmitOptions,
-    handoff?: ComposerCreateHandoff
+    handoff?: ComposerCreateHandoff,
+    memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>,
+    submittedActiveWorkspace?: WorktreeCreationRequest['submittedActiveWorkspace']
   ) => Promise<void>
   prepareQuickSubmit: (
     resolution: PendingSmartGitHubSubmitResolution,

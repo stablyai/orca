@@ -1,5 +1,6 @@
 // A row window's geometry: where each shown row sits, from the two row heights (one line, or two with a
 // chat line) read from drawn rows.
+import type { BotItemsViewportBox } from './bot-items-viewport'
 
 /** A one-line row and its gap, and one that names its chat on a second line. Until a drawn row is
  *  read, their heights at the default font size; a larger font (Orca Web) makes them taller. */
@@ -52,6 +53,15 @@ export function mixedGeometry(tall: readonly boolean[], sizes: RowSizes): Geomet
 export type RowSizesKnown = { row: boolean; placed: boolean }
 export const NO_ROW_SIZES_KNOWN: RowSizesKnown = { row: false, placed: false }
 
+/** Typography and scale key for cached row heights: changes only on font-size or DPI/zoom shifts. */
+export function readRowSizeEnvironment(element: HTMLElement): string {
+  const fontSize = getComputedStyle(element).fontSize
+  const rootFontSize =
+    typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).fontSize
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio
+  return `${fontSize}|${rootFontSize}|${dpr}`
+}
+
 /** Which kinds of row the drawn rows `start`..`end` include, from the rows' chat-line flags ('' when no
  *  row can have one): known without reading the page. */
 function drawnRowKinds(tallKey: string, start: number, end: number): RowSizesKnown {
@@ -90,5 +100,21 @@ export function readMissingRowSizes(
   return {
     sizes: row === was.row && placed === was.placed ? was : { row, placed },
     known: { row: known.row || rowRead > 0, placed: known.placed || placedRead > 0 }
+  }
+}
+
+/** Which of a group's rows the panel shows, by its box and the group's element now. */
+export function rowsInView(
+  box: BotItemsViewportBox | null,
+  element: HTMLElement | null,
+  geometry: Geometry
+): (index: number) => boolean {
+  if (!box || !element) {
+    return () => false
+  }
+  const from = element.getBoundingClientRect().top
+  return (index) => {
+    const top = from + geometry.offset(index)
+    return top < box.bottom && top + geometry.height(index) > box.top
   }
 }

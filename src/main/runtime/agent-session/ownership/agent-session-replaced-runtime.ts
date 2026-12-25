@@ -4,7 +4,7 @@
 import { providerRelayKeptFromLastRun } from '../../../provider-relay/app-provider-relays'
 import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import {
-  listAgentSessionConversations,
+  listUncachedAgentSessionConversations,
   type AgentSessionStoreState
 } from '../records/agent-session-store-state'
 
@@ -36,9 +36,12 @@ export function agentSessionReplacedRuntimes(
   args: { hostId: string; incarnation: string }
 ): ReadonlyMap<string, AgentSessionReplacedRuntime> {
   const replaced = new KeptWriterAwareReplacedRuntimes()
-  for (const { sessionId, ownerObservation: lease, currentFence } of listAgentSessionConversations(
-    state
-  )) {
+  // Restart bookkeeping only needs the projections for this scan.
+  for (const {
+    sessionId,
+    ownerObservation: lease,
+    currentFence
+  } of listUncachedAgentSessionConversations(state)) {
     const owner = lease.ownerProcess
     // Exclude terminal claims, other hosts and this process's reinstalled runtime, which may still own a live transport.
     if (

@@ -3,7 +3,7 @@ import { parseWslUncPath, toWindowsWslUncPath } from '../../../../shared/file-ac
 import {
   knownWslAutomountRoots,
   wslDrivePathUnderRoots
-} from '../../../wsl/filesystem/wsl-automount-root'
+} from '../../../wsl/filesystem/wsl-automount-roots'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { readWorktreeGitPath } from './worktree-git-path'
 
@@ -16,9 +16,9 @@ export async function resolveWslWorktreeGitPath(
   relativePath: string
 ): Promise<string> {
   const automountRoots = knownWslAutomountRoots()
-  const read = (): string | null => readWorktreeGitPath(worktreePath, relativePath, automountRoots)
+  const read = () => readWorktreeGitPath(worktreePath, relativePath, automountRoots)
   // A Windows stat over \\wsl.localhost can report a transient ENOENT.
-  const fromLink = read() ?? read()
+  const fromLink = (await read()) ?? (await read())
   if (fromLink) {
     return fromLink
   }

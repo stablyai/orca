@@ -1,9 +1,12 @@
 // `orca bot reply --react`: the calling bot's emoji on the message that woke its run, as the bot.
 import { ConnectorReact } from '../../../../shared/rpc-contract/connectors/connector-params'
+import { slackPlaceOfConversation } from '../../../../shared/connectors/slack-place'
 import { defineMethod } from '../core'
 import { ConnectorActError, actAsBot } from './connector-act'
+import { localConnectorTextOnly } from './connector-act-error'
+import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { readBotTurn } from './orchestration/messaging/bot-recipient'
-import type { BotRequestConversation, BotWakingPlace } from '../../../bots/bot-request-asker'
+import type { BotRequestConversation, BotWakingPlace } from '../../../bots/access/bot-request-asker'
 
 /** The message a react goes on: the one the cloud named. From an older cloud, on GitHub the comment
  *  by its link, in Slack the thread's first message; Linear's links name no message it can find. */
@@ -21,10 +24,11 @@ export function wakingMessageRef(
   if (woken.source !== 'slack' || conversation.source !== 'slack') {
     return null
   }
-  // `team:channel:thread:botUser`, the cloud's perThreadBotConversationId.
-  const [team, channel, thread] = conversation.externalId.split(':')
-  return team && channel && thread
-    ? ['slack', team, channel, thread, thread].map((part) => encodeURIComponent(part)).join(':')
+  const place = slackPlaceOfConversation(conversation)
+  return place?.threadTs
+    ? ['slack', place.teamId, place.channelId, place.threadTs, place.threadTs]
+        .map((part) => encodeURIComponent(part))
+        .join(':')
     : null
 }
 
@@ -34,9 +38,14 @@ const NO_MESSAGE =
 export const CONNECTOR_REACT_METHOD = defineMethod({
   name: 'connector.react',
   permission: 'workspace',
+  share: 'not-shared',
   params: ConnectorReact,
   handler: async ({ sessionId, emoji }, context) => {
     const { runtime } = context
+    const textOnly = localConnectorTextOnly(runtime, chatPaneKey(sessionId))
+    if (textOnly) {
+      throw textOnly
+    }
     const { turn, conversation } = runtime.bots.enabled()
       ? await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
       : { turn: null, conversation: null }

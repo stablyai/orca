@@ -1,8 +1,12 @@
 import * as z from 'zod'
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
-import { TerminalClose } from '../terminal/terminal-unary-params'
-import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  JournalCursor,
+  SessionId,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
@@ -10,11 +14,8 @@ import {
 import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-session/thread-goals/agent-session-thread-goal-wire'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  CreateIntentParams,
-  OptionsParams,
-  StructuredAgent
-} from './structured-agent-session-core-params'
+import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
+import { OptionsParams, PickedAgent, StructuredAgent } from './structured-agent-session-core-params'
 
 export {
   ProviderHandle,
@@ -32,11 +33,16 @@ export {
   QueuedMessagesResumeParams,
   RespondParams,
   SetOptionParams,
+  SetTargetSelectionParams,
   OptionsParams
 } from './structured-agent-session-core-params'
 
 /** One relaunch cannot offer more chats than a profile plausibly holds. */
 export const MAX_RESTART_RESUME_SESSIONS = 512
+
+export const CommandsParams = lazyZodSchema(() =>
+  OptionsParams.extend({ pickedAgent: PickedAgent.optional() }).strict()
+)
 
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
@@ -45,55 +51,29 @@ export const RevealParams = lazyZodSchema(() =>
   }).strict()
 )
 
-export const SwitchToChatParams = lazyZodSchema(() =>
-  OptionsParams.extend({
-    execution: z
-      .object({
-        invocationId: Identifier('Invalid invocation'),
-        observe: z.boolean().optional(),
-        receipt: z
-          .object({
-            generation: Identifier('Invalid generation'),
-            shown: z.boolean(),
-            retained: z.boolean().optional(),
-            converged: z.boolean().optional()
-          })
-          .strict()
-          .optional(),
-        create: CreateIntentParams.omit({ firstMessage: true }).optional(),
-        source: TerminalClose.required().optional()
-      })
-      .strict()
-      .optional()
-  }).strict()
-)
-
-export const SwitchToTerminalParams = lazyZodSchema(() =>
-  OptionsParams.extend({
-    execution: z
-      .object({
-        invocationId: Identifier('Invalid invocation'),
-        observe: z.boolean().optional(),
-        receipt: z
-          .object({
-            generation: Identifier('Invalid generation'),
-            shown: z.boolean(),
-            retained: z.boolean().optional(),
-            converged: z.boolean().optional()
-          })
-          .strict()
-          .optional(),
-        sourceTabId: Identifier('Invalid tab').optional(),
-        groupId: Identifier('Invalid group').optional(),
-        commandOverride: z.string().max(8192).optional()
-      })
-      .strict()
-      .optional()
-  }).strict()
-)
-
 export const ItemParams = lazyZodSchema(() =>
   OptionsParams.extend({ itemId: z.string().min(1) }).strict()
+)
+
+/** One listed background command's exact invocation; the host returns its command or null. */
+export const BackgroundCommandParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    childWorkId: z.string().min(1).max(256),
+    invocation: z
+      .object({
+        invocationId: z.string().min(1).max(1024),
+        generation: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
+      })
+      .strict()
+  }).strict()
+)
+
+/** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
+export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    agentId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    revision: z.string().max(64).optional()
+  }).strict()
 )
 
 export const ToolCallerParams = lazyZodSchema(() =>
@@ -119,7 +99,7 @@ export const ModelCatalogParams = lazyZodSchema(() =>
   z.strictObject({
     agent: StructuredAgent,
     sessionId: SessionId.optional(),
-    worktree: Identifier('Invalid worktree selector').optional(),
+    worktree: WorktreeIdentifier.optional(),
     waitForListing: z.boolean().optional(),
     // Read saved data without starting a listing; gate on saved-only capability because older hosts refuse unknown keys.
     savedOnly: z.boolean().optional(),
@@ -186,7 +166,7 @@ export const RestartResumeParams = lazyZodSchema(() =>
 /** Waits for this start's own continuation of what the last run cut off; `taken` answers once it
  *  has reserved its chats, before any agent starts. */
 export const RestartLaunchSettledParams = lazyZodSchema(() =>
-  z.object({ until: z.literal('taken').optional() }).strict()
+  z.object({ until: z.enum(['taken', 'settled']).optional() }).strict()
 )
 
 export const HistoryParams = lazyZodSchema(() =>
@@ -195,7 +175,35 @@ export const HistoryParams = lazyZodSchema(() =>
       sessionId: SessionId,
       direction: z.enum(AGENT_SESSION_HISTORY_DIRECTIONS),
       cursor: JournalCursor.optional(),
-      limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional()
+      limit: z.number().int().positive().max(AGENT_SESSION_HISTORY_MAX_LIMIT).optional(),
+      fromSequence: z.number().int().positive().optional()
+    })
+    .strict()
+    .refine(
+      ({ direction, cursor, fromSequence }) =>
+        fromSequence === undefined ||
+        (direction === 'before' && cursor !== undefined && fromSequence < cursor.sequence),
+      { path: ['fromSequence'], message: 'Lower sequence must precede the before cursor' }
+    )
+)
+
+/** Finds text in a chat's settled stored messages on the host that keeps its journal. */
+export const FindParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: SessionId,
+      query: z
+        .string()
+        .min(1)
+        .refine((query) => !isTextSearchQueryTooLarge(query)),
+      range: z
+        .object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })
+        .strict()
+        .optional(),
+      anchor: z.number().int().nonnegative().optional(),
+      index: z.number().int().nonnegative().optional(),
+      firstOnly: z.literal(true).optional(),
+      foldSearchVariants: z.literal(true).optional()
     })
     .strict()
 )
@@ -222,7 +230,18 @@ export const RewindParams = lazyZodSchema(() =>
     .object({
       envelope: MutationEnvelope,
       itemId: Identifier('Invalid item id', 4096),
-      expectedEpoch: Identifier('Invalid journal epoch')
+      expectedEpoch: Identifier('Invalid journal epoch'),
+      /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
+      restoreFiles: z.boolean().optional()
+    })
+    .strict()
+)
+
+export const RewindCheckpointParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: SessionId,
+      itemId: Identifier('Invalid item id', 4096)
     })
     .strict()
 )

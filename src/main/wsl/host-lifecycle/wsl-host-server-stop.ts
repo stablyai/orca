@@ -52,7 +52,7 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
   const problems: string[] = []
   // Anything proven still running makes the stop `live`; only doubt leaves it `unverifiable`.
   let provenLive = false
-  // Another Orca using this server keeps it: only this desktop lets go (R39).
+  // Another Orca using this server keeps it: only this desktop lets go.
   let peers: WslHostPeerDesktops
   try {
     peers = await steps.peerDesktops()
@@ -128,11 +128,14 @@ export type WslHostRuntimeAccess = {
 }
 
 // Only what removal reads from each live terminal.
-const TerminalHandlesSchema = z.object({
-  terminals: z.array(z.object({ handle: z.string().min(1), worktreeId: z.string() }))
-}) satisfies z.ZodType<{
-  terminals: Pick<RuntimeTerminalListResult['terminals'][number], 'handle' | 'worktreeId'>[]
-}>
+const TerminalHandlesSchema = lazyZodSchema(
+  () =>
+    z.object({
+      terminals: z.array(z.object({ handle: z.string().min(1), worktreeId: z.string() }))
+    }) satisfies z.ZodType<{
+      terminals: Pick<RuntimeTerminalListResult['terminals'][number], 'handle' | 'worktreeId'>[]
+    }>
+)
 
 const RuntimeIdSchema = lazyZodSchema(() => z.object({ runtimeId: z.string().min(1) }))
 

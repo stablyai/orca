@@ -5,6 +5,7 @@ import {
   applyBufferLineEnding,
   snapshotBufferLineEnding
 } from '../buffer-text/existing-file-line-ending'
+import { getModelText } from '../buffer-text/monaco-model-file-text'
 import { takeRenamedBufferLineEnding } from './editor-model-rename-handoff'
 
 type ModelRegistry = NonNullable<ReturnType<typeof editorModelRegistry.get>>
@@ -21,7 +22,7 @@ export function carryEditorModelText(
   if (!from || from.isDisposed() || registry.editor.getModel(target)) {
     return false
   }
-  const to = registry.editor.createModel(draft ?? from.getValue(), from.getLanguageId(), target)
+  const to = registry.editor.createModel(draft ?? getModelText(from), from.getLanguageId(), target)
   applyBufferLineEnding(to, snapshotBufferLineEnding(from))
   return true
 }

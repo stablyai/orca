@@ -17,6 +17,8 @@ import {
   type StoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
+import { isWebRuntimeUnauthorizedError } from './web-runtime-client-error'
+import { registerActiveWebEnvironmentReader } from './web-active-environment-ref'
 
 import { translate } from '@/i18n/i18n'
 
@@ -27,6 +29,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
+  worktreeCardV2RuntimeEnvironmentId: string | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedDetectedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -37,6 +40,7 @@ export const webRuntimeState: {
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
+  worktreeCardV2RuntimeEnvironmentId: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedDetectedWorktrees: null
@@ -146,6 +150,20 @@ function credentialFor(environment: StoredWebRuntimeEnvironment) {
   })
 }
 
+/** Revision of the saved pairing when its sign-in key is gone, so only a new pairing code can connect. */
+export async function readKeylessPairingRevision(): Promise<number | null> {
+  const stored = readStoredWebRuntimeEnvironment()
+  if (!stored) {
+    return null
+  }
+  try {
+    await credentialFor(stored).nextPlan(false)
+    return null
+  } catch (error) {
+    return isWebRuntimeUnauthorizedError(error) ? pairingRevisionOf(stored) : null
+  }
+}
+
 export function closeActiveRuntimeClients(): void {
   webRuntimeState.activeClient?.close()
   webRuntimeState.activeClient = null
@@ -195,7 +213,9 @@ export function requireActiveEnvironment(): StoredWebRuntimeEnvironment {
   webRuntimeState.activeEnvironment =
     webRuntimeState.activeEnvironment ?? readStoredWebRuntimeEnvironment()
   if (!webRuntimeState.activeEnvironment) {
-    throw new Error('Pair this web client with an Orca server first.')
+    throw new Error(
+      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
+    )
   }
   return webRuntimeState.activeEnvironment
 }
@@ -206,6 +226,10 @@ export function requireActiveEnvironmentOrNull(): StoredWebRuntimeEnvironment | 
   return webRuntimeState.activeEnvironment
 }
 
+registerActiveWebEnvironmentReader((mode) =>
+  mode === 'loaded' ? webRuntimeState.activeEnvironment : requireActiveEnvironmentOrNull()
+)
+
 const PAIRING_CHANGED_MESSAGE = 'The paired Orca server changed while the request was in progress.'
 
 export function assertActiveEnvironment(environmentId: string): void {
@@ -214,7 +238,7 @@ export function assertActiveEnvironment(environmentId: string): void {
   }
 }
 
-function pairingRevisionOf(environment: StoredWebRuntimeEnvironment): number {
+export function pairingRevisionOf(environment: StoredWebRuntimeEnvironment): number {
   return environment.pairingRevision ?? environment.createdAt
 }
 

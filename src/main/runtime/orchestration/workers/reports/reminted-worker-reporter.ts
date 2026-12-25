@@ -1,6 +1,12 @@
 import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../terminal-authority/orchestration-compatibility-authority'
+import { structuredWorkerProcessIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
@@ -52,13 +58,14 @@ function recordedReporter(
 ): RecordedReporter | null {
   // Two working owners, in either store, are never unambiguous, whatever newer finished records hide
   // them. A request naming a server-owned record selects only between finished histories.
-  const working = db.findWorkingDispatchesForTerminal(handle)
+  const working = db.remoteStops.findWorkingDispatchesForTerminal(handle)
   if (working.local.length + working.remote.length > 1) {
     return null
   }
   // Same order as admission: the handle's working Dispatch, else the last one it finished.
   const dispatch =
-    db.getActiveDispatchForIdentity(handle) ?? db.getLatestDispatchForTerminal(handle)
+    db.dispatchLookup.getActiveDispatchForIdentity(handle) ??
+    db.dispatchLookup.getLatestDispatchForTerminal(handle)
   const local: RecordedReporter | null = dispatch
     ? {
         dispatchId: dispatch.id,
@@ -72,8 +79,8 @@ function recordedReporter(
     : null
   const workingRemote = working.remote[0]
   const attachment = workingRemote
-    ? db.getRemoteDispatchAttachment(workingRemote)
-    : db.findLatestRemoteAttachmentForTerminal(handle)
+    ? db.remoteAttachments.getRemoteDispatchAttachment(workingRemote)
+    : db.remoteStops.findLatestRemoteAttachmentForTerminal(handle)
   const remote: RecordedReporter | null = attachment
     ? {
         dispatchId: attachment.dispatch_id,
@@ -83,7 +90,9 @@ function recordedReporter(
         paneKey: attachment.pane_key,
         processIncarnation: attachment.process_incarnation,
         // The attachment records no host; its terminal resource records the one it attached on.
-        hostScope: db.getWorkerTerminalResourceByOwner(attachment.dispatch_id)?.host_scope ?? null,
+        hostScope:
+          db.workerTerminals.getWorkerTerminalResourceByOwner(attachment.dispatch_id)?.host_scope ??
+          null,
         createdAt: attachment.created_at
       }
     : null
@@ -107,8 +116,8 @@ function ownsPaneNow(
   paneKey: string,
   staleHandle: string
 ): boolean {
-  const activeLocal = db.getActiveDispatchForIdentity(handle, paneKey)
-  const activeRemote = db.findActiveRemoteAttachmentForPane(paneKey)
+  const activeLocal = db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
+  const activeRemote = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
   if (recorded.active) {
     return recorded.store === 'local'
       ? activeLocal?.id === recorded.dispatchId && !activeRemote
@@ -117,8 +126,8 @@ function ownsPaneNow(
   if (activeLocal || activeRemote) {
     return false
   }
-  const latestLocal = db.getLatestDispatchForTerminal(handle, paneKey)
-  const latestRemote = db.findLatestRemoteAttachmentForPane(paneKey)
+  const latestLocal = db.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey)
+  const latestRemote = db.remoteStops.findLatestRemoteAttachmentForPane(paneKey)
   // A finished owner keeps the pane only while no later Dispatch from the other store ran there. The
   // stores share no sequence and their clocks step by seconds, so a tie with another terminal's record
   // is refused; a record of this same stale handle was already weighed when this one was chosen.
@@ -193,8 +202,8 @@ export function resolveRemintedWorkerReporter(
   const current = { dispatchId: recorded.dispatchId, paneKey, processIncarnation }
   const exact =
     recorded.store === 'local'
-      ? db.isDispatchProcessCurrent(current)
-      : db.isRemoteAttachmentProcessCurrent(current)
+      ? db.workerStops.isDispatchProcessCurrent(current)
+      : db.remoteAuthority.isRemoteAttachmentProcessCurrent(current)
   if (!exact || !ownsPaneNow(db, recorded, handle, paneKey, from)) {
     return null
   }
@@ -224,10 +233,12 @@ function isRecordedStaleWorkerHandle(
   ) {
     return false
   }
-  const local = db.getActiveDispatchForIdentity(from) ?? db.getLatestDispatchForTerminal(from)
+  const local =
+    db.dispatchLookup.getActiveDispatchForIdentity(from) ??
+    db.dispatchLookup.getLatestDispatchForTerminal(from)
   return Boolean(
     local?.process_incarnation ||
-    db.findLatestRemoteAttachmentForTerminal(from)?.process_incarnation
+    db.remoteStops.findLatestRemoteAttachmentForTerminal(from)?.process_incarnation
   )
 }
 
@@ -248,7 +259,7 @@ export function resolveWorkerReporterIdentity(
           'terminalHandle' | 'paneKey' | 'processIncarnation'
         >
       | undefined
-    hasSessionCaller: boolean
+    sessionCaller: OrchestrationEntryCaller | undefined
     evidence: OrchestrationCompatibilityEvidence | undefined
     candidateDispatchId?: string
   }
@@ -262,11 +273,15 @@ export function resolveWorkerReporterIdentity(
   unrecoveredStaleWorker: () => boolean
 } {
   const { from } = args
+  const session = sessionCallerOf(args.sessionCaller)
+  const structuredSession =
+    session && session.address === from && isStructuredWorkerHandle(from) ? session : undefined
   // Why: attested hook identity survives graph remount; caller params never supply lifecycle authority.
   const attested = args.authority?.terminalHandle === from ? args.authority : undefined
-  const declaredPaneKey = attested?.paneKey ?? runtime.getTerminalPaneKey(from)
+  const declaredPaneKey =
+    attested?.paneKey ?? structuredSession?.paneKey ?? runtime.getTerminalPaneKey(from)
   const remint = () =>
-    args.hasSessionCaller || attested || declaredPaneKey
+    args.sessionCaller || attested || declaredPaneKey
       ? null
       : resolveRemintedWorkerReporter(runtime, db, {
           from,
@@ -290,11 +305,15 @@ export function resolveWorkerReporterIdentity(
     paneKey: declaredPaneKey ?? reminted?.paneKey ?? null,
     processIncarnation: () =>
       attested?.processIncarnation ??
-      (reminted ? remintedAgain(reminted) : runtime.getTerminalProcessIncarnation(from)),
+      (structuredSession
+        ? structuredWorkerProcessIncarnation(structuredSession.orcaSessionId)
+        : reminted
+          ? remintedAgain(reminted)
+          : runtime.getTerminalProcessIncarnation(from)),
     recovered: reminted,
     unrecoveredStaleWorker: () =>
       !reminted &&
-      !args.hasSessionCaller &&
+      !args.sessionCaller &&
       !attested &&
       !declaredPaneKey &&
       isRecordedStaleWorkerHandle(runtime, db, from)

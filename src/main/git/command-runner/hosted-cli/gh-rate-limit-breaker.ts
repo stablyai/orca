@@ -9,19 +9,34 @@ const FALLBACK_BLOCK_MS: Record<GhRateLimitBucket, number> = {
   graphql: 5 * 60_000
 }
 
-export function ghRateLimitScopeKey(runtime: string, host: string): string {
-  return `${runtime}:${host.toLowerCase()}`
+export function ghRateLimitScopeKey(runtime: string, host: string, accountUser?: string): string {
+  const normalizedHost = host.toLowerCase()
+  // Preserve login casing so reset probes pass the exact --user value gh expects.
+  const trimmedUser = accountUser?.trim()
+  return trimmedUser
+    ? `${runtime}:${normalizedHost}@${trimmedUser}`
+    : `${runtime}:${normalizedHost}`
 }
 
 export type GhRateLimitScopeParts =
-  | { runtime: 'native'; host: string }
-  | { runtime: 'wsl'; wslDistro: string; host: string }
+  | { runtime: 'native'; host: string; accountUser?: string }
+  | { runtime: 'wsl'; wslDistro: string; host: string; accountUser?: string }
 
-// Parse beside the builder so reset probes use the blocked host/runtime without duplicating the format.
+function splitHostAndUser(value: string): { host: string; accountUser?: string } | null {
+  const at = value.indexOf('@')
+  if (at === -1) {
+    return value ? { host: value } : null
+  }
+  const host = value.slice(0, at)
+  const accountUser = value.slice(at + 1)
+  return host && accountUser ? { host, accountUser } : null
+}
+
+// Parse beside the builder so reset probes use the blocked host/runtime/account without duplicating the format.
 export function parseGhRateLimitScopeKey(scope: string): GhRateLimitScopeParts | null {
   if (scope.startsWith('native:')) {
-    const host = scope.slice('native:'.length)
-    return host ? { runtime: 'native', host } : null
+    const parsed = splitHostAndUser(scope.slice('native:'.length))
+    return parsed ? { runtime: 'native', ...parsed } : null
   }
   if (scope.startsWith('wsl:')) {
     // Split only after the distro; host values may contain a port.
@@ -30,7 +45,8 @@ export function parseGhRateLimitScopeKey(scope: string): GhRateLimitScopeParts |
     if (sep <= 0 || sep === rest.length - 1) {
       return null
     }
-    return { runtime: 'wsl', wslDistro: rest.slice(0, sep), host: rest.slice(sep + 1) }
+    const parsed = splitHostAndUser(rest.slice(sep + 1))
+    return parsed ? { runtime: 'wsl', wslDistro: rest.slice(0, sep), ...parsed } : null
   }
   return null
 }
@@ -45,7 +61,7 @@ function breakerKey(bucket: GhRateLimitBucket, scope = DEFAULT_SCOPE): string {
 }
 
 // gh api flags that take a separate value, so the endpoint arg can be found.
-const GH_API_VALUE_FLAGS = new Set([
+export const GH_API_VALUE_FLAGS = new Set([
   '--cache',
   '--jq',
   '-q',
@@ -65,13 +81,45 @@ const GH_API_VALUE_FLAGS = new Set([
   '-p'
 ])
 
-function findGhApiEndpoint(args: readonly string[]): string | null {
+const GH_API_SHORT_VALUE_FLAGS = new Set(['X', 'f', 'F', 'H', 'q', 't', 'p'])
+
+/** Parses spf13/pflag short clusters (e.g. `-iXPOST`, `-if`, `-HX-Foo:1`) into the first value flag and optional inline value. */
+export function parseGhApiShortValueFlag(
+  arg: string
+): { flag: string; inlineValue?: string } | null {
+  if (!arg.startsWith('-') || arg.startsWith('--') || arg.length < 2) {
+    return null
+  }
+  for (let j = 1; j < arg.length; j++) {
+    const ch = arg[j]
+    if (ch === '=') {
+      return null
+    }
+    if (GH_API_SHORT_VALUE_FLAGS.has(ch)) {
+      if (j + 1 === arg.length) {
+        return { flag: ch }
+      }
+      return { flag: ch, inlineValue: arg[j + 1] === '=' ? arg.slice(j + 2) : arg.slice(j + 1) }
+    }
+  }
+  return null
+}
+
+export function findGhApiEndpoint(args: readonly string[]): string | null {
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
+    if (arg === '--') {
+      return args[i + 1] ?? null
+    }
     if (!arg.startsWith('-')) {
       return arg
     }
     if (GH_API_VALUE_FLAGS.has(arg)) {
+      i++
+      continue
+    }
+    const shortFlag = parseGhApiShortValueFlag(arg)
+    if (shortFlag && shortFlag.inlineValue === undefined) {
       i++
     }
   }
@@ -176,11 +224,6 @@ export function getGhRateLimitBlockedUntilMs(
   blockedUntilMsByScopeAndBucket.delete(key)
   blockedUntilMsByScopeAndBucket.set(key, blockedUntil)
   return blockedUntil
-}
-
-/** @internal — cache-bound tests only. */
-export function _getGhRateLimitBlockCount(): number {
-  return blockedUntilMsByScopeAndBucket.size
 }
 
 /** Register the GitHub prober's callback to refine reset times after a breaker trip. */

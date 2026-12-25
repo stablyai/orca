@@ -9,7 +9,7 @@ import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/setti
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
 import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
 import { getChatTurnActivityTitle } from './chat-turn-activity-search'
@@ -48,7 +48,7 @@ export function ChatSettingsSection({
   isMounted: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
@@ -127,6 +127,7 @@ export function ChatSettingsSection({
               settings={settings}
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
+              hostScope={hostScope}
               onDirtyChange={onChatPromptDirtyChange}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges

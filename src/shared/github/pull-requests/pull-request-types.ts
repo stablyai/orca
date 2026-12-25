@@ -12,6 +12,8 @@ export type PRReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIR
 
 export type PRConflictSummary = {
   baseRef: string
+  /** The remote that holds baseRef; absent when it is origin. */
+  baseRemote?: string
   baseCommit: string
   commitsBehind: number
   files: string[]
@@ -62,6 +64,8 @@ export type PRInfo = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  /** False only when GitHub reports the viewer lacks write access to the PR's repository. */
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   /** GitHub-registered stack metadata. Absent for ordinary dependent PR chains. */
@@ -94,6 +98,8 @@ export type IssueInfo = {
   state: IssueState
   url: string
   labels: string[]
+  /** 6-digit hex color per label name; absent on older hosts or uncolored labels. */
+  labelColors?: Record<string, string>
   /** Full markdown body when fetched through the single-issue endpoint. */
   description?: string
 }
@@ -138,7 +144,7 @@ export type GitHubPRFile = {
   status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged'
   additions: number
   deletions: number
-  /** GitHub marks files above its diff size limit as binary-like; we skip content fetches for these. */
+  /** Skips the contents read. Older Orca runtimes also send true for large text files; current ones send false. */
   isBinary: boolean
   /** Modified-side line numbers that GitHub accepts for inline review comments. */
   reviewCommentLineNumbers?: number[]

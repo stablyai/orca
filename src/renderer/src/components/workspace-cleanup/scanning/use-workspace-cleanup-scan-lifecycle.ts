@@ -5,12 +5,15 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { formatWorkspaceCleanupReadyToast } from './workspace-cleanup-scan-notice'
 import { isWorkspaceCleanupScanSupersededError } from '@/store/slices/workspace-cleanup/workspace-cleanup-broad-scan-registry'
+import { canReuseWorkspaceCleanupScan } from '@/store/slices/workspace-cleanup/workspace-cleanup-scan-freshness'
+import { appStoreActions } from '@/store/actions'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export type WorkspaceCleanupScanLifecycle = {
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
 
-/** Seed persisted rows before one rescan per open; reopening mid-stream adopts the existing scan. */
+/** Reuse recent host-qualified scans on reopen; explicit Refresh always forces a fresh broad scan. */
 export function useWorkspaceCleanupScanLifecycle({
   open,
   loading,
@@ -26,10 +29,10 @@ export function useWorkspaceCleanupScanLifecycle({
   resetRowFailures: () => void
   onFreshOpen: () => void
 }): WorkspaceCleanupScanLifecycle {
-  const scanWorkspaceCleanup = useAppStore((s) => s.scanWorkspaceCleanup)
-  const hydrateCleanupFromCache = useAppStore((s) => s.hydrateWorkspaceCleanupFromCache)
-  const hydrateSpaceFromCache = useAppStore((s) => s.hydrateWorkspaceSpaceFromCache)
-  const openModal = useAppStore((s) => s.openModal)
+  const scanWorkspaceCleanup = appStoreActions.scanWorkspaceCleanup
+  const hydrateCleanupFromCache = appStoreActions.hydrateWorkspaceCleanupFromCache
+  const refreshLocalEvidence = appStoreActions.refreshWorkspaceCleanupLocalEvidence
+  const openModal = appStoreActions.openModal
   const mountedRef = useMountedRef()
   const openRef = useRef(open)
   const wasOpenRef = useRef(false)
@@ -76,7 +79,7 @@ export function useWorkspaceCleanupScanLifecycle({
                 'auto.components.workspace.cleanup.WorkspaceCleanupDialog.662b8ec3f8',
                 'Workspace cleanup scan failed'
               ),
-              { description: err instanceof Error ? err.message : String(err) }
+              { description: errorMessage(err) }
             )
           }
         })
@@ -86,10 +89,10 @@ export function useWorkspaceCleanupScanLifecycle({
 
   const hydrateThenScan = useCallback(() => {
     // Seed cache before rescan so streamed progress merges into complete rows.
-    void Promise.allSettled([hydrateCleanupFromCache(), hydrateSpaceFromCache()]).then(() => {
+    void Promise.allSettled([hydrateCleanupFromCache()]).then(() => {
       startWorkspaceCleanupScan({ notifyWhenReady: true })
     })
-  }, [hydrateCleanupFromCache, hydrateSpaceFromCache, startWorkspaceCleanupScan])
+  }, [hydrateCleanupFromCache, startWorkspaceCleanupScan])
 
   useEffect(() => {
     if (!open) {
@@ -114,8 +117,20 @@ export function useWorkspaceCleanupScanLifecycle({
       // Adopt an existing stream on reopen instead of queuing a duplicate broad scan.
       return
     }
+    if (canReuseWorkspaceCleanupScan(useAppStore.getState())) {
+      void Promise.allSettled([refreshLocalEvidence()])
+      return
+    }
     hydrateThenScan()
-  }, [hydrateThenScan, loading, onFreshOpen, open, removalInFlight, removalInFlightRef])
+  }, [
+    hydrateThenScan,
+    loading,
+    onFreshOpen,
+    open,
+    refreshLocalEvidence,
+    removalInFlight,
+    removalInFlightRef
+  ])
 
   return { startWorkspaceCleanupScan }
 }

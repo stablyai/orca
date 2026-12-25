@@ -6,6 +6,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 
 export function createStructuredAgentSessionLifecycleDelivery(input: {
   handle: (event: StructuredAgentSessionLifecycleEvent) => Promise<void> | undefined
+  noteOutcomeLost?: (event: StructuredAgentSessionLifecycleEvent) => void
   logger: StructuredAgentSessionLogger
   /** Exits the adapter has observed but not yet published. */
   drainObservedExits: () => Promise<void>
@@ -29,6 +30,7 @@ export function createStructuredAgentSessionLifecycleDelivery(input: {
   }
   return {
     deliver: (event) => {
+      input.noteOutcomeLost?.(event)
       if (event.type !== 'ended' || event.cause === 'requested-close') {
         // Queue immediately on this session's lane, independent of other sessions.
         const settling = settle(event)

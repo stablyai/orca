@@ -8,7 +8,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
@@ -25,9 +25,14 @@ import {
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import type { WorktreeCreateRequest } from './worktree-create-payload'
+import {
+  localCompanionSetupApprovals,
+  type CreateWorktreeCall,
+  type WorktreeCreateRequest
+} from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -38,70 +43,25 @@ import {
   resolveWorktreeCreateParent
 } from './worktree-create-parent-pick'
 
+/** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
+export type CreateWorktreeBody = (
+  callState: AppState,
+  call: CreateWorktreeCall
+) => ReturnType<WorktreeSlice['createWorktree']>
+
 export function createCreateWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   readStatuses: () => RuntimeStatuses
-): WorktreeSlice['createWorktree'] {
-  return async (
-    repoId,
-    name,
-    baseBranch,
-    setupDecision = 'inherit',
-    sparseCheckout,
-    telemetrySource,
-    displayName,
-    linkedIssue,
-    linkedPR,
-    pushTarget,
-    createdWithAgent,
-    linkedLinearIssue,
-    branchNameOverride,
-    workspaceStatus,
-    linkedGitLabMR,
-    linkedGitLabIssue,
-    startup,
-    pendingFirstAgentMessageRename,
-    creationId,
-    linkedLinearIssueWorkspaceId,
-    linkedLinearIssueOrganizationUrlKey,
-    linkedBitbucketPR,
-    linkedAzureDevOpsPR,
-    linkedGiteaPR,
-    compareBaseRef,
-    options
-  ) => {
-    const request: WorktreeCreateRequest = {
-      repoId,
-      name,
-      baseBranch,
-      setupDecision,
-      sparseCheckout,
-      telemetrySource,
-      displayName,
-      linkedIssue,
-      linkedPR,
-      pushTarget,
-      createdWithAgent,
-      linkedLinearIssue,
-      branchNameOverride,
-      workspaceStatus,
-      linkedGitLabMR,
-      linkedGitLabIssue,
-      startup,
-      pendingFirstAgentMessageRename,
-      creationId,
-      linkedLinearIssueWorkspaceId,
-      linkedLinearIssueOrganizationUrlKey,
-      linkedBitbucketPR,
-      linkedAzureDevOpsPR,
-      linkedGiteaPR,
-      compareBaseRef,
-      options
-    }
+): CreateWorktreeBody {
+  return async (callState, call) => {
+    const { repoId, name, setupDecision = 'inherit', branchNameOverride, options } = call
+    const request: WorktreeCreateRequest = { ...call, setupDecision }
+    // Reads before the first await use the call-time store, as when this body was eager.
+    let parentState = callState
     try {
       // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
-      const manualOrder = get().sortBy === 'manual' ? Date.now() : undefined
+      const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
       if (isUnresolvedOwnerHostId(options?.executionHostId)) {
         // Why: the direct-SSH fallback below would otherwise create it on this machine.
         throw new Error('The workspace host is unresolved. Choose a host and retry.')
@@ -109,15 +69,18 @@ export function createCreateWorktree(
       // Direct SSH still uses desktop IPC; paired runtimes use their captured environment.
       const target = options?.executionHostId
         ? (runtimeRpcTargetForAuthorityKey(options.executionHostId) ?? { kind: 'local' as const })
-        : runtimeTargetForRepoOwner(get(), repoId)
+        : runtimeTargetForRepoOwner(callState, repoId)
       if (!target) {
         throw new Error('The project host is unresolved. Choose a host and retry.')
       }
       const creationHostId = adoptFromEndpoint(target, {
         kind: 'createdWorktree',
         requestedHostId: options?.executionHostId,
-        resolveOwnHostId: () => repoHostId(get(), repoId)
+        resolveOwnHostId: () => repoHostId(callState, repoId)
       })
+      if (creationHostId === 'local' && setupDecision !== 'skip') {
+        request.companionSetupApprovals = localCompanionSetupApprovals(get(), repoId)
+      }
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')
@@ -137,9 +100,15 @@ export function createCreateWorktree(
           )
         }
         request.branchIntent = options.branchIntent
+        parentState = get()
       }
       // Why outside the retry loop: a branch-name conflict retry must not re-warn about the same dropped pick.
-      const parent = resolveWorktreeCreateParent(get(), options?.parentWorktreeId, creationHostId)
+      const parent = resolveWorktreeCreateParent(
+        parentState,
+        options?.parentWorktreeId,
+        creationHostId,
+        options?.submittedActiveWorkspace
+      )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
         if (warnedParentDropped) {
@@ -197,7 +166,7 @@ export function createCreateWorktree(
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
           }
-          applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
+          const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
           const created = get().getKnownWorktreeById(outcome.result.worktree.id, creationHostId)
           if (created) {
             holdCreatedSidebarWorkspace({ worktree: created })
@@ -213,9 +182,9 @@ export function createCreateWorktree(
             options?.hookTrustContext
           )
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
-          return result
+          return { ...result, worktree: adoptedWorktree }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = errorMessage(error)
           const shouldRetry =
             request.branchIntent !== 'open-existing-v2' &&
             request.branchIntent !== 'create-exact' &&

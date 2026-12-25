@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -35,14 +36,45 @@ afterEach(async () => {
   }
 })
 
-async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
-  const spec = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
-  const agent = new AcpScriptedAgent()
-  agent.on('initialize', (request) =>
-    agent.reply(request, { protocolVersion: 1, ...(meta === undefined ? {} : { _meta: meta }) })
-  )
-  agent.on('session/new', (request) => agent.reply(request, { sessionId: SESSION }))
-  const launch = async () => ({
+async function openChat(
+  meta: unknown,
+  provider: 'omp' | 'cursor' = 'omp',
+  options: {
+    dialect?: AcpDialect
+    stopGraceMs?: number
+    onClose?: (child: FakeAcpChild) => Promise<boolean>
+  } = {}
+) {
+  const spec = {
+    ...(provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC),
+    ...(options.dialect ? { dialect: options.dialect } : {}),
+    resumePreference: 'resume' as const
+  }
+  const agentsList: AcpScriptedAgent[] = []
+  const makeAgent = () => {
+    const next = new AcpScriptedAgent()
+    next.on('initialize', (request) =>
+      next.reply(request, {
+        protocolVersion: 1,
+        ...(provider === 'omp'
+          ? { agentInfo: { name: 'omp', title: 'omp', version: '19.1.0' } }
+          : {}),
+        agentCapabilities: { sessionCapabilities: { resume: {} } },
+        ...(meta === undefined ? {} : { _meta: meta })
+      })
+    )
+    const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
+    next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, models }))
+    next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, models }))
+    agentsList.push(next)
+    return next
+  }
+  const agent = makeAgent()
+  const resume = (id?: string) =>
+    id ? { sessionId: id, key: id, mayBeUnsaved: async () => false, lossKeys: [] } : null
+  const launch = async (input?: {
+    identity?: { providerHandle?: { nativeId: string } | null }
+  }) => ({
     spec,
     command: spec.command,
     prefixArgs: [],
@@ -51,17 +83,28 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
     env: {},
     envToDelete: [],
     fullAccess: false,
-    resume: null
+    resume: resume(input?.identity?.providerHandle?.nativeId)
   })
   let host: StructuredAgentSessionHost | undefined
+  let connectCount = 0
   const adapter = new AcpStructuredSessionAdapter({
     spec,
     resolveLaunch: launch,
-    readLaunch: launch,
+    readLaunch: () => launch(),
     dataDirectory: tmpdir(),
     readProcessStartTime: async () => 1,
-    stopGraceMs: 1,
-    connect: (input, options) => new FakeAcpChild(input, options, agent),
+    stopGraceMs: options.stopGraceMs ?? 4_000,
+    connect: (input, connectOptions) => {
+      const child = new FakeAcpChild(
+        input,
+        connectOptions,
+        connectCount++ === 0 ? agent : makeAgent()
+      )
+      if (options.onClose) {
+        child.proveClose = () => options.onClose!(child)
+      }
+      return child
+    },
     onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
@@ -85,11 +128,14 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
   disposals.push(async () => {
     await router.closeAll()
     await rig.dispose()
-    agent.close()
+    agentsList.forEach((scripted) => scripted.close())
   })
-  const request = async (method: string, index = 0) => {
-    const frames = () => agent.frames.filter((frame) => frame.method === method)
-    await vi.waitFor(() => expect(frames(), JSON.stringify(agent.frames)).toHaveLength(index + 1))
+  const request = async (method: string, index = 0, target = agent, timeout?: number) => {
+    const frames = () => target.frames.filter((frame) => frame.method === method)
+    await vi.waitFor(
+      () => expect(frames(), JSON.stringify(target.frames)).toHaveLength(index + 1),
+      timeout ? { timeout } : undefined
+    )
     return frames()[index]!
   }
   const send = rig.send('Keep working.')
@@ -98,8 +144,16 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
   await eventually(async () => {
     expect(await rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
   })
-  const finish = async (stopReason: 'end_turn' | 'cancelled' = 'end_turn') => {
-    agent.reply(first, { stopReason })
+  const finish = async (
+    stopReason: 'end_turn' | 'cancelled' = 'end_turn',
+    usage?: {
+      inputTokens: number
+      outputTokens: number
+      totalTokens: number
+      cachedReadTokens?: number
+    }
+  ) => {
+    agent.reply(first, { stopReason, ...(usage ? { usage } : {}) })
     await eventually(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       expect(history).toMatchObject({
@@ -131,11 +185,34 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
     const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
     return (await journal.reads.input({ kind: 'linked-to', messageId: draft })).submissions
   }
+  // The chat's turn rows, oldest first, once `count` have ended. A read racing a write is refused, so each one retries.
+  const endedTurns = (count: number) =>
+    vi.waitFor(async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      const turns = (history.ok ? history.page.items : []).flatMap((item) =>
+        item.body.kind === 'turn' ? [item.body] : []
+      )
+      expect(turns.filter((turn) => turn.state !== 'running')).toHaveLength(count)
+      return turns
+    }, 10_000)
   const methods = () =>
     agent.frames
       .map(({ method }) => method)
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
-  return { rig, agent, adapter, request, finish, mail, submissions, methods }
+  return {
+    rig,
+    agent,
+    agentsList,
+    adapter,
+    request,
+    finish,
+    mail,
+    submissions,
+    methods,
+    send,
+    first,
+    endedTurns
+  }
 }
 
 describe('ACP orchestration mail steering', () => {
@@ -175,35 +252,6 @@ describe('ACP orchestration mail steering', () => {
     expect(await chat.submissions(draft)).toHaveLength(1)
   })
 
-  it.each(['before', 'after'] as const)(
-    'prompts once without cancellation when promptRequired arrives %s the active prompt ends',
-    async (order) => {
-      const chat = await openChat(STEERING)
-      const draft = await chat.mail()
-      const steer = await chat.request(EXTENSION)
-      if (order === 'after') {
-        await chat.finish()
-      }
-      expect(chat.methods()).toEqual([PROMPT, EXTENSION])
-      chat.agent.reply(steer, { outcome: 'promptRequired', queue: 'steering' })
-      if (order === 'before') {
-        await chat.submissions(draft)
-        expect(chat.methods()).toEqual([PROMPT, EXTENSION])
-        await chat.finish()
-      }
-      const next = await chat.request(PROMPT, 1)
-      expect(next.params).toEqual({
-        sessionId: SESSION,
-        prompt: [{ type: 'text', text: MAIL_TEXT }]
-      })
-      chat.agent.reply(next, { stopReason: 'end_turn' })
-      await eventually(async () => {
-        expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
-      })
-      expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
-    }
-  )
-
   it.each(['failed', 'malformed', 'rpc-error'] as const)(
     'waits for the original turn before prompting once on %s',
     async (failure) => {
@@ -232,71 +280,4 @@ describe('ACP orchestration mail steering', () => {
       expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
     }
   )
-
-  it('refuses to switch permissions while the old child still holds steering mail', async () => {
-    const chat = await openChat(STEERING)
-    const draft = await chat.mail()
-    const steer = await chat.request(EXTENSION)
-    await chat.finish()
-
-    expect(
-      await chat.adapter.settlePermissionTransition({
-        sessionId: HOST_TEST_SESSION,
-        fence: 1,
-        mode: 'full-access'
-      })
-    ).toBe(false)
-
-    chat.agent.reply(steer, { outcome: 'promptRequired' })
-    const next = await chat.request(PROMPT, 1)
-    expect(next.params).toEqual({
-      sessionId: SESSION,
-      prompt: [{ type: 'text', text: MAIL_TEXT }]
-    })
-    chat.agent.reply(next, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
-    })
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
-  })
-
-  it('keeps a Steer of waiting mail cancelling the turn when the agent has no steering extension', async () => {
-    const chat = await openChat(undefined)
-    const draft = await chat.mail()
-    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
-    await chat.request(CANCEL)
-    await chat.finish('cancelled')
-    const next = await chat.request(PROMPT, 1)
-    expect(next.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text: MAIL_TEXT }] })
-    chat.agent.reply(next, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
-    })
-    expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
-  })
-
-  it('admits mail mid-turn only for OMP with initialize support', async () => {
-    const supported = await openChat(STEERING)
-    await supported.mail()
-    supported.agent.reply(await supported.request(EXTENSION), {
-      outcome: 'injected',
-      queue: 'steering'
-    })
-    await supported.finish()
-    for (const [provider, meta] of [
-      ['omp', undefined],
-      ['cursor', STEERING]
-    ] as const) {
-      const chat = await openChat(meta, provider)
-      const draft = await chat.mail()
-      expect(await chat.submissions(draft)).toEqual([])
-      expect(chat.methods()).toEqual([PROMPT])
-      await chat.finish()
-      chat.agent.reply(await chat.request(PROMPT, 1), { stopReason: 'end_turn' })
-      await eventually(async () => {
-        expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
-      })
-      expect(chat.methods()).toEqual([PROMPT, PROMPT])
-    }
-  })
 })

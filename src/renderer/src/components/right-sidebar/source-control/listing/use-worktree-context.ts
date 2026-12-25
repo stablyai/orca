@@ -75,14 +75,16 @@ export function useSourceControlWorktreeContext() {
   const worktreeMap = useSourceControlState((s) =>
     scopeWorktreeId ? scopedWorktrees : getIndexedWorktreeMap(selectWorktreesByRepo(s))
   )
-  const rightSidebarTab = useSourceControlState((s) => s.rightSidebarTab)
+  const rightSidebarTab = useSourceControlState(
+    (s) => s.rightSidebarEffectiveTab ?? s.rightSidebarTab
+  )
   const selectedRepo = useSourceControlState((s) =>
     scope ? null : selectRepoByIdForActiveWorkspace(s, activeWorktree?.repoId ?? null)
   )
   const activeRepo = scopeOwner?.repo ?? selectedRepo
   const activeRepoId = activeRepo?.id ?? null
   const activeRepoPath = activeRepo?.path ?? null
-  const activeRepoConnectionId = activeRepo?.connectionId ?? null
+  const activeRepoConnectionId = scope ? scope.connectionId : (activeRepo?.connectionId ?? null)
   const activeRepoExecutionHostId = activeRepo?.executionHostId ?? null
   const gitIdentityDisplay = activeWorktree ? getWorktreeGitIdentityDisplay(activeWorktree) : null
   const branchName = gitIdentityDisplay?.kind === 'branch' ? gitIdentityDisplay.branchName : ''
@@ -96,6 +98,10 @@ export function useSourceControlWorktreeContext() {
   )
   const rebaseIndexObservation = useSourceControlState((s) =>
     activeWorktreeId ? (s.gitRebaseIndexObservationByWorktree?.[activeWorktreeId] ?? null) : null
+  )
+  // Null (a current host couldn't read it) and undefined (an older host) mean different things.
+  const operationRunIdentity = useSourceControlState((s) =>
+    activeWorktreeId ? s.gitOperationRunIdentityByWorktree?.[activeWorktreeId] : undefined
   )
   // Distinguishes an unborn HEAD (status read, no head) from status not read yet.
   const gitStatusLoaded = useSourceControlState((s) =>
@@ -236,6 +242,7 @@ export function useSourceControlWorktreeContext() {
     activeConnectionId,
     activeGitStatusHead,
     rebaseIndexObservation,
+    operationRunIdentity,
     gitStatusLoaded,
     activeGroupId,
     activePrCacheKey,

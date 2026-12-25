@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$CHANNEL" in
-            hourly|daily|adhoc) ;;
+            hourly|adhoc) ;;
             *) echo "::error::Unknown dev channel '$CHANNEL'."; exit 1 ;;
           esac
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}\.[0-9]+$ ]]; then
@@ -116,6 +116,19 @@ jobs:
           command: gh release upload "$TAG" staged-windows/orca-windows-setup.exe staged-windows/orca-windows-setup.exe.blockmap staged-windows/latest.yml --clobber --repo "stablyai/orca-$CHANNEL"
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+
+      - name: Upload optional Bun AOT runtime assets
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(staged-windows/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "stablyai/orca-$CHANNEL"
+          fi
 
       - name: Verify Windows update manifest published
         shell: bash

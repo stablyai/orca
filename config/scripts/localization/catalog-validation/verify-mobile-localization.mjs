@@ -11,7 +11,8 @@ import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
   collectLocalizationReferences,
   collectSourceFiles,
-  main as verifyCatalog
+  main as verifyCatalog,
+  reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
 import {
   collectKeyLiterals,
@@ -362,6 +363,9 @@ async function scanSources(root) {
 export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   const fix = argv.includes('--fix')
   const references = await collectLocalizationReferences(root, SURFACE.sourceRoots)
+  if (reportRawElementTranslationViolations(references)) {
+    return 1
+  }
   const { keyEvidence, liveSwitchViolations } = await scanSources(root)
   if (fix) {
     const stale = collectExtractionProblems(

@@ -116,13 +116,14 @@ export async function pruneUntrackedForkRemoteRefs(
   const { stdout } = await execGit(['for-each-ref', '--format=%(refname)', prefix], repoPath).catch(
     () => ({ stdout: '' })
   )
+  const keptPrefixes = [...keepBranches]
   const deleted: string[] = []
   for (const refname of stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)) {
     const branch = refname.slice(prefix.length)
-    const kept = branch === 'HEAD' || [...keepBranches].some((keep) => branch.startsWith(keep))
+    const kept = branch === 'HEAD' || keptPrefixes.some((keep) => branch.startsWith(keep))
     if (kept) {
       continue
     }

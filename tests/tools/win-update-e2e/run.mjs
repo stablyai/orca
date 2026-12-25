@@ -68,14 +68,15 @@ async function main() {
     log(
       'setup',
       '--keep-install is ignored in isolated mode: the test install and its per-user ' +
-        'registry hijack are always cleaned up so the real install stays safe.'
+        'registry entries are always cleaned up.'
     )
   }
 
   const { warnings, existingInstall } = preflight({
     baselinePath,
     allowExistingInstall: opts.allowExistingInstall,
-    installDir
+    installDir,
+    keepInstall: opts.keepInstall
   })
   const hadPreexistingInstall = Boolean(existingInstall)
   for (const w of warnings) {

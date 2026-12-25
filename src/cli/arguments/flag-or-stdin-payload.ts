@@ -1,5 +1,6 @@
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Reads `--<name>`, or stdin for `--<name>-stdin` so secrets stay out of argv and shell history. */
 export async function getFlagOrStdinPayload(
@@ -40,5 +41,17 @@ export async function readStdin(label: string): Promise<string> {
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return decodeInputText(Buffer.concat(chunks), 'stdin')
+}
+
+/** File or stdin text in UTF-8, or UTF-16 with a BOM as Windows PowerShell 5.1 saves it. */
+export function decodeInputText(bytes: Uint8Array, source: string): string {
+  const text = decodeTextWithByteOrderMark(bytes)
+  if (text === undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `${source} is UTF-32 text. Save it as UTF-8 and try again.`
+    )
+  }
+  return text
 }

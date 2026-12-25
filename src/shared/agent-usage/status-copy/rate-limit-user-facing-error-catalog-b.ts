@@ -32,6 +32,11 @@ export const KNOWN_RATE_LIMIT_ERRORS_B: RateLimitKnownError[] = [
     fallback: 'Waiting for Claude session'
   },
   {
+    test: 'Claude usage updates the next time Claude runs.',
+    key: 'auto.components.status.bar.tooltip.claude.waiting.message',
+    fallback: 'Claude usage updates the next time Claude runs.'
+  },
+  {
     test: /^WSL Claude config unavailable for (.+)$/i,
     key: 'auto.lib.rateLimits.errors.wslClaudeConfigUnavailable',
     fallback: 'WSL Claude config unavailable for {{distro}}',
@@ -66,6 +71,23 @@ export const KNOWN_RATE_LIMIT_ERRORS_B: RateLimitKnownError[] = [
     test: 'CLI exited before status was available',
     key: 'auto.lib.rateLimits.errors.cliExitedBeforeStatus',
     fallback: 'CLI exited before status was available'
+  },
+  {
+    test: /^Quota fetch failed \((\d+)\)$/i,
+    key: 'auto.lib.rateLimits.errors.quotaFetchFailed',
+    fallback: 'Quota fetch failed ({{status}})',
+    vars: (m) => ({ status: m[1] ?? '' })
+  },
+  {
+    test: /^Failed to load Gemini project ID \(HTTP (\d+)\)$/i,
+    key: 'auto.lib.rateLimits.errors.geminiProjectIdLoadFailed',
+    fallback: 'Failed to load Gemini project ID (HTTP {{status}})',
+    vars: (m) => ({ status: m[1] ?? '' })
+  },
+  {
+    test: 'Gemini project ID not found in API response',
+    key: 'auto.lib.rateLimits.errors.geminiProjectIdMissingInResponse',
+    fallback: 'Gemini project ID not found in API response'
   },
   {
     test: /^MiniMax usage fetch failed \((\d+)\)$/i,

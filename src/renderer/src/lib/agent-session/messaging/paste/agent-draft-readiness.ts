@@ -2,7 +2,10 @@ import type { DraftPasteReadySignal } from '../../../../../../shared/agent-launc
 import { subscribeToPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { replayPreHandlerPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { subscribeToRuntimeTerminalData } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import {
+  subscribeToRuntimeTerminalData,
+  type RemotePtyOwner
+} from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
@@ -11,9 +14,10 @@ const BRACKETED_PASTE_QUIET_MS = 1500
 export function waitForAgentDraftInputReady(
   ptyId: string,
   timeoutMs: number,
-  readySignal: DraftPasteReadySignal
-): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+  readySignal: DraftPasteReadySignal,
+  owner?: RemotePtyOwner
+): Promise<boolean | null> {
+  return new Promise((resolve) => {
     let settled = false
     const scanner = createDraftPasteReadyScanner(readySignal)
     let quietTimer: number | null = null
@@ -21,7 +25,7 @@ export function waitForAgentDraftInputReady(
     let hardTimer: number | null = null
     let unsubscribe: (() => void) | null = null
 
-    const finish = (value: boolean): void => {
+    const finish = (value: boolean | null): void => {
       if (settled) {
         return
       }
@@ -64,15 +68,17 @@ export function waitForAgentDraftInputReady(
     }
 
     if (isRemoteRuntimePtyId(ptyId)) {
-      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData)
-        .then((remoteUnsubscribe) => {
-          if (settled) {
-            remoteUnsubscribe()
-            return
-          }
-          unsubscribe = remoteUnsubscribe
-        })
-        .catch(() => finish(false))
+      const controller = new AbortController()
+      unsubscribe = () => controller.abort()
+      // Only a timeout permits a blind paste. A refused or lost observer cannot vouch for the PTY.
+      const unavailable = (): void => finish(null)
+      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData, {
+        owner,
+        signal: controller.signal,
+        onEnd: unavailable,
+        onError: unavailable,
+        onTransportClose: unavailable
+      }).catch(unavailable)
     } else {
       unsubscribe = subscribeToPtyData(ptyId, observeData)
       // Replay early buffered Codex output to this observer without consuming xterm’s primary copy.

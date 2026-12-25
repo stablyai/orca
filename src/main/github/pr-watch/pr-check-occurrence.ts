@@ -7,6 +7,7 @@ import {
   classifyCheckOutcome,
   type CheckOutcome
 } from '../../../shared/source-control/checks/provider-check-summary'
+import { isRecord } from '#shared/validation/record'
 
 /** One check context on one head as of the last occurrence recorded for it. */
 export type PRCheckContextState = {
@@ -27,10 +28,6 @@ export type PRCheckOccurrenceEvaluation = {
 }
 
 type ObservedContext = { context: string; state: CheckOutcome; runId: string | null }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
 
 /** A check run reruns as a new run with a new id; a legacy status reruns under a new target URL. */
 function observedContext(row: unknown): ObservedContext | null {
@@ -56,6 +53,19 @@ function observedContext(row: unknown): ObservedContext | null {
     : null
 }
 
+/** Two runs in one suite may share a name; without a row each, one always reads as a new run. */
+function observedContexts(rollup: readonly unknown[]): ObservedContext[] {
+  const seen = new Map<string, number>()
+  return rollup
+    .flatMap((row) => observedContext(row) ?? [])
+    .toSorted((a, b) => (a.runId ?? '').localeCompare(b.runId ?? ''))
+    .map((row) => {
+      const count = (seen.get(row.context) ?? 0) + 1
+      seen.set(row.context, count)
+      return count === 1 ? row : { ...row, context: `${row.context}#${count}` }
+    })
+}
+
 /**
  * Whether a complete observation of one head is a new final occurrence. A context counts as new
  * when its final state changed, a pending state was seen since, or its provider run changed. So a
@@ -67,7 +77,7 @@ export function evaluatePRCheckOccurrence(
   prior: ReadonlyMap<string, PRCheckContextState>
 ): PRCheckOccurrenceEvaluation {
   const result = classifyPRCheckRollupResult(rollup, readComplete)
-  const observed = rollup.flatMap((row) => observedContext(row) ?? [])
+  const observed = observedContexts(rollup)
   if (!result.final) {
     const contexts = [...prior.values()].map((row) => ({ ...row }))
     const byContext = new Map(contexts.map((row) => [row.context, row]))

@@ -138,7 +138,7 @@ export function flushBrowserNetworkDestination(
     if (length === next.byteLength) {
       stream.pendingToClient.shift()
     } else {
-      stream.pendingToClient[0] = next.slice(length)
+      stream.pendingToClient[0] = next.subarray(length)
     }
   }
   if (!actions.isCurrent()) {

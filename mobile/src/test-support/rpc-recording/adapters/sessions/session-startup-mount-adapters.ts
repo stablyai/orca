@@ -1,4 +1,5 @@
 import { hookMount } from '../../react-mounting/hook-mount'
+import { toastContent, type ToastContent } from '../../../../components/feedback/toast-content'
 import { mountFixture } from '../../react-mounting/recorder-fixture-shape'
 import type { MobileSessionTab } from '../../../../session/tabs/mobile-session-tabs'
 import type * as MobileSessionLastTabsModule from '../../../../session/tabs/mobile-session-last-tabs'
@@ -53,7 +54,6 @@ export function sessionStartupMountAdapters(
         useStartup(
           mountFixture<Parameters<typeof useStartup>[0]>({
             ...routeResetDeps,
-            hostId: HOST_ID,
             worktreeId,
             created,
             isFloatingWorkspaceRoute,
@@ -89,12 +89,16 @@ export function sessionStartupMountAdapters(
             activeHandleRef,
             activeSessionTabTypeRef: { current: 'terminal' },
             pendingSelectionRef: { current: null },
+            tabSwitchSeqRef: { current: 0 },
             selectedSessionTabIdRef: { current: null },
             pendingBrowserFocusPageIdRef: { current: null },
             pendingTerminalActivationAttemptRef: { current: null },
             initialSessionAutoCreateRef: { current: null },
-            showToast: (message: string, durationMs?: number) =>
-              effect('toast', { message, durationMs: durationMs ?? null }),
+            showToast: (toast: string | ToastContent, durationMs?: number) =>
+              effect('toast', {
+                message: toastContent(toast).message,
+                durationMs: durationMs ?? null
+              }),
             fetchTerminals: async (options) => {
               effect('fetch-terminals', { allowEmptyLoaded: options?.allowEmptyLoaded ?? null })
               return true

@@ -1,5 +1,6 @@
 import { normalizeBitbucketRemoteHost } from '../../shared/git/remotes/git-remote-host-alias'
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
+import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 
 export type BitbucketRepoRef = {
   workspace: string
@@ -11,24 +12,6 @@ type LocalGitExecOptions = {
 }
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
-
-/** @internal - exposed for tests only */
-export function _resetBitbucketRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getBitbucketRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
 
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
@@ -45,16 +28,16 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
     return null
   }
   return {
-    workspace: decodeSegment(workspace),
-    repoSlug: decodeSegment(repoSlug)
+    workspace: decodeURIComponentOrOriginal(workspace),
+    repoSlug: decodeURIComponentOrOriginal(repoSlug)
   }
 }
 
 export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
   const trimmed = remoteUrl.trim()
-  const scpLike = trimmed.match(/^(?:[^@]+@)?(?:ssh\.)?bitbucket\.org:([^\s]+?)(?:\.git)?$/i)
-  if (scpLike) {
-    return parseBitbucketPath(scpLike[1])
+  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
+  if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
+    return parseBitbucketPath(scpLike[2])
   }
 
   try {

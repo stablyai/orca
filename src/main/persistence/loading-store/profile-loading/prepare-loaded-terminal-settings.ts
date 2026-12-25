@@ -17,6 +17,7 @@ import {
   migrateTerminalScrollbackRows,
   migrateTerminalTuiScrollSensitivityDefault
 } from '../../applying-settings/terminal-settings-migrations'
+import { migrateTerminalAttentionDeprecationNotice } from '../../applying-settings/terminal-attention-deprecation-notice'
 import {
   canonicalizePersistedFloatingWorkspaceDirectory,
   canonicalTrustedFloatingTerminalCwd,
@@ -32,6 +33,7 @@ export type PreparedLoadedTerminalSettings = {
   }
   migratedTerminalScrollback: { rows: number; needsSave: boolean }
   migratedTerminalFontWeight: ReturnType<typeof migrateWindowsTerminalFontWeight>
+  migratedTerminalAttentionNotice: ReturnType<typeof migrateTerminalAttentionDeprecationNotice>
   migratedTerminalTuiScrollSensitivity: {
     settings: Pick<
       GlobalSettings,
@@ -83,6 +85,11 @@ export function prepareLoadedTerminalSettings(
   if (Object.keys(migratedTerminalFontWeight).length > 0) {
     markNeedsSave()
   }
+  // Read before normalization strips the retired key, and save so the marker outlives it.
+  const migratedTerminalAttentionNotice = migrateTerminalAttentionDeprecationNotice(parsed.settings)
+  if (Object.keys(migratedTerminalAttentionNotice).length > 0) {
+    markNeedsSave()
+  }
   const migratedTerminalTuiScrollSensitivity = migrateTerminalTuiScrollSensitivityDefault(
     parsed.settings
   )
@@ -130,10 +137,11 @@ export function prepareLoadedTerminalSettings(
       : rawOptionAsAlt
   const floatingTerminalDefaultedForAllUsers =
     parsed.settings?.floatingTerminalDefaultedForAllUsers === true
-  // Flip the old persisted off default once; retain later opt-outs.
+  // Existing profiles flip the old persisted off default once and keep later opt-outs; new ones start off.
+  const floatingTerminalCohortDefault = parsed.settings?.floatingWorkspaceInSettings !== false
   const migratedFloatingTerminalEnabled = floatingTerminalDefaultedForAllUsers
-    ? (parsed.settings?.floatingTerminalEnabled ?? true)
-    : true
+    ? (parsed.settings?.floatingTerminalEnabled ?? floatingTerminalCohortDefault)
+    : floatingTerminalCohortDefault
   // Legacy off values conflate default and opt-out; migrate only unstamped profiles.
   const migratedOsc52Clipboard = normalizeOsc52ClipboardDefaultOn(parsed.settings)
   const osc52ClipboardNoticePending =
@@ -201,6 +209,7 @@ export function prepareLoadedTerminalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
+    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
