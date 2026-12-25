@@ -7,6 +7,7 @@ import {
 
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { attachParamsForRecord } from '../acquisition/structured-agent-session-attach'
@@ -200,6 +201,12 @@ export async function commitProviderSwitchOnRecord(
   const [fromModelLabel, toModelLabel] = hasHistory
     ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
     : [undefined, undefined]
+  // A room follows the assistant's settings at its next message, so that is when it changed.
+  const changedBy =
+    target.changedBy ??
+    (target.source === 'default-follow' && isBotGroupMemberSession(sessionId)
+      ? { at: now, via: 'settings' as const }
+      : undefined)
   // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store
     .updateRecord(
@@ -221,7 +228,7 @@ export async function commitProviderSwitchOnRecord(
                   ...(model ? { toModel: model } : {}),
                   ...(fromModelLabel ? { fromModelLabel } : {}),
                   ...(toModelLabel ? { toModelLabel } : {}),
-                  ...(target.changedBy ? { changedBy: target.changedBy } : {})
+                  ...(changedBy ? { changedBy } : {})
                 }
               }
             : {}),

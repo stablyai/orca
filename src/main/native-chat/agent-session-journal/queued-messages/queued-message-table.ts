@@ -38,6 +38,12 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
   return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
 }
 
+/** New work with no agent of its own, as a room's post or mention is: it runs on the saved agent. */
+export function queuedForSavedAgent(card: Pick<QueuedMessageRow, 'body' | 'recovers'>): boolean {
+  const { from, command, origin } = card.body
+  return !from && !command && origin !== 'restart-continuation' && card.recovers === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number

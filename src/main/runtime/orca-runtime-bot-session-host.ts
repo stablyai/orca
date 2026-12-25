@@ -83,11 +83,18 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     store: () => RuntimeStore,
     wire: typeof botStructuredSessionWiring
   ) {
+    const groupMemberBotId = (id: string) =>
+      loadedBotGroupMemberBotId(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+        this as unknown as OrcaRuntimeService,
+        id
+      )
     const botDeps = wire({
       store,
       botsAtInstall: this.store?.getBots?.() ?? [],
       bots: this.bots,
       rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+      groupMemberBotId,
       chats: botChatJournal(),
       work: this.botWork,
       lookAround: this.lookAround,
@@ -126,13 +133,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       restartContinued: () => this.structuredAgentSessionLaunchContinuation.done,
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
       onPermissionPicked: (sessionId: string, callerKey: string) =>
-        noteBotPermissionPicked(this.bots, sessionId, callerKey, (id) =>
-          loadedBotGroupMemberBotId(
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
-            this as unknown as OrcaRuntimeService,
-            id
-          )
-        ),
+        noteBotPermissionPicked(this.bots, sessionId, callerKey, groupMemberBotId),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
