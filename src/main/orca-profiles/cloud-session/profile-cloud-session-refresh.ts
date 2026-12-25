@@ -89,13 +89,8 @@ function refreshAttemptKey(
 }
 
 /** Whether a rotation of `session`'s token is still being answered. */
-export function isCloudSessionRefreshInFlight(
-  profileId: string,
-  userDataPath: string,
-  session: OrcaCloudSession
-): boolean {
-  return inflightCloudSessionRefreshes.has(refreshAttemptKey(profileId, userDataPath, session))
-}
+export const isCloudSessionRefreshInFlight = (...of: Parameters<typeof refreshAttemptKey>) =>
+  inflightCloudSessionRefreshes.has(refreshAttemptKey(...of))
 
 class StaleCloudSessionMutationError extends Error {
   constructor() {
