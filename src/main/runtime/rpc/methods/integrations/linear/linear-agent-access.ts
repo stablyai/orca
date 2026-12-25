@@ -6,7 +6,7 @@ import {
   WAKING_PLACE_REFUSAL,
   wakingLinearIssue,
   withAskedBy
-} from '../../../../../bots/bot-owner-writes'
+} from '../../../../../bots/access/bot-owner-writes'
 import { readBotWriteTurn } from '../../bot-write-turn'
 import {
   AgentIssueContext,

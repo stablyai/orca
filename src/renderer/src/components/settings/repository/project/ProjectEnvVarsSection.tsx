@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Plus, Upload, Variable } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
@@ -65,7 +66,7 @@ export function ProjectEnvVarsSection({
     label: t('common.undo', 'Undo'),
     onClick: () => {
       void saveChanges(changes).catch((err: unknown) => {
-        toast.error(err instanceof Error ? err.message : String(err))
+        toast.error(errorMessage(err))
       })
     }
   })
@@ -99,7 +100,7 @@ export function ProjectEnvVarsSection({
         undo.length ? { action: undoAction(undo) } : undefined
       )
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -133,7 +134,7 @@ export function ProjectEnvVarsSection({
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      setFieldError(error instanceof Error ? error.message : String(error))
+      setFieldError(errorMessage(error))
     }
   }
 
@@ -155,7 +156,7 @@ export function ProjectEnvVarsSection({
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -175,7 +176,7 @@ export function ProjectEnvVarsSection({
       }
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -226,7 +227,7 @@ export function ProjectEnvVarsSection({
                   .text()
                   .then((text) => importDotenvText(text, 'file'))
                   .catch((err: unknown) => {
-                    toast.error(err instanceof Error ? err.message : String(err))
+                    toast.error(errorMessage(err))
                   })
               }}
             />

@@ -140,9 +140,19 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
             session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
           }
         },
-        onWriteUnavailable: (): void => {
+        onWriteUnavailable: (inputClosed): void => {
           if (isCurrent()) {
             session.predictiveEcho?.reset()
+            const ptyId = session.transport.getPtyId()
+            if (inputClosed && ptyId) {
+              session.deps.onPaneProcessDied?.({
+                paneId: session.pane.id,
+                reason: 'input-closed',
+                startup: null,
+                ptyId
+              })
+              return
+            }
             session.requestRecoveryForUndeliverableInput(true)
           }
         },

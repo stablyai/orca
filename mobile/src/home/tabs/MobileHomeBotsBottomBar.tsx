@@ -16,6 +16,7 @@ export function MobileHomeBotsBottomBar(props: {
       placeholder={t('home.bots.search', 'Search bots')}
       // The tab bar under it already keeps clear of the home indicator.
       bottomInset={0}
+      grouped
       onCoveredHeightChange={props.onCoveredHeightChange}
     />
   )

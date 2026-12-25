@@ -11,10 +11,14 @@ import type {
 } from '../../../../providers/accounts/automatic-switch-adapter'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import {
+  hostTestAttachParams,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
@@ -624,3 +628,70 @@ it('retries stale account attribution without rediscovering clean running-root c
     await ctx.rig.dispose()
   }
 })
+
+it.each([false, true])(
+  'waits past a pre-failure sweep when following the selected account (concurrent limit %s)',
+  async (concurrent) => {
+    const ctx = await setupQuietSwitchRig('codex')
+    const { host, store } = ctx.rig
+    const gate = Promise.withResolvers<void>()
+    try {
+      const peer = 'session-beta'
+      const ids = concurrent ? [peer, SESSION] : [SESSION]
+      if (concurrent) {
+        const envelope = { ...hostTestAttachParams(null).envelope, sessionId: peer }
+        const params = hostTestAttachParams(null, {
+          envelope,
+          accountHome: store.getRecord(SESSION)!.accountHome
+        })
+        expect(await host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
+        await host.setSessionTabVisibility(peer, true)
+        await eventually(() =>
+          expect(host.collaboratorsForTests().sessions.get(peer)?.child?.phase).toBe('ready')
+        )
+      }
+      await ctx.startTurn('late')
+      let moves = 0
+      if (concurrent) {
+        ctx.setSwitch(async ({ cuts }) => {
+          if (moves) {
+            return undefined
+          }
+          moves++
+          return { ...cuts[0], handled: [cuts[0]], movedTo: 'B' }
+        })
+      } else {
+        ctx.selectOther()
+      }
+      const { clientDelivery } = host.collaboratorsForTests()
+      const read = clientDelivery.readUsageLimitCut.bind(clientDelivery)
+      const reading = Promise.withResolvers<void>()
+      vi.spyOn(clientDelivery, 'readUsageLimitCut').mockImplementationOnce(async (...args) => {
+        const before = await read(...args)
+        reading.resolve()
+        await gate.promise
+        return before
+      })
+      const sweeping = host.usageLimitContinue.tick()
+      await reading.promise
+      for (const id of ids) {
+        const { journal } = await host.conversation(id)
+        await appendUsageLimitedTurn(journal, {
+          name: 'late',
+          fence: store.getRecord(id)!.lease.runtimeFence,
+          resetsAt: RESET
+        })
+      }
+      const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'late' })
+      const verdicts = ids.map((id) => host.usageLimitContinue.awaitLimitSwitch(id, turn))
+      gate.resolve()
+      await sweeping
+      await host.usageLimitContinue.tick()
+      expect(await Promise.all(verdicts)).toEqual(concurrent ? ['moved', 'moved'] : ['moved'])
+      expect(moves).toBe(concurrent ? 1 : 0)
+    } finally {
+      gate.resolve()
+      await ctx.rig.dispose()
+    }
+  }
+)

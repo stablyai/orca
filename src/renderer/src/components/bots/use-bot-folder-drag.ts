@@ -79,6 +79,11 @@ function targetAt(
         indicator = row
       }
     }
+    const tray = list.querySelector<HTMLElement>(':scope > [data-bot-no-folder]')
+    const edge = tray ? tray.getBoundingClientRect().top : list.getBoundingClientRect().bottom
+    if (indicator.getBoundingClientRect().bottom > edge) {
+      indicator = tray ?? list
+    }
   }
   return { element: indicator, folder: ancestors[0]?.id ?? null, relativeTo: key, after }
 }

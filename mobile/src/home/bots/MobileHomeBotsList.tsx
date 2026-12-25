@@ -13,7 +13,7 @@ import { botFaceState } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
-import { BOT_LANE } from '../../bots/BotFace'
+import { BOT_LANE } from '../../bots/avatars/BotFace'
 import { spacing } from '../../theme/mobile-theme'
 
 type BotEntry = { kind: 'bot'; at: number; row: HomeBotRow }
