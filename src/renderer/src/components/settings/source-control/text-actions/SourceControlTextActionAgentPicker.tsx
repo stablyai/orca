@@ -23,11 +23,11 @@ import {
   resolveCommitMessageAgentChoice
 } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import {
-  findSavedModel,
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
-  resolveThinkingLevel
+  resolveThinkingLevel,
+  withSavedPlainModel
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -204,17 +204,18 @@ const TextActionPicker = memo(
         )
         const params = inherited.ok ? inherited.value.params : undefined
         const models = new Map(
-          getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
-            (model) => [model.id, model]
-          )
+          [readSourceControlAiModelChoiceForHost(choice, hostKey, agent.id), params?.model]
+            .reduce(
+              (listed, savedId) => withSavedPlainModel(listed, agent.id, savedId),
+              getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id)
+            )
+            .map((model) => [model.id, model])
         )
-        const listedModels = [...models.values()]
         const effortByModel = Object.fromEntries(
-          listedModels.map((model) => [
+          [...models.values()].map((model) => [
             model.id,
             resolveThinkingLevel({
               model,
-              models: listedModels,
               source: ownSource,
               legacy,
               repoOverrides: ownRepo,
@@ -248,7 +249,7 @@ const TextActionPicker = memo(
             catalog: {
               origin: 'probe',
               fetchedAt: 0,
-              models: listedModels.map((model) => ({
+              models: [...models.values()].map((model) => ({
                 id: model.id,
                 label: model.label,
                 isDefault: model.id === params?.model,
@@ -259,7 +260,6 @@ const TextActionPicker = memo(
                   })) ?? [],
                 defaultEffort: resolveThinkingLevel({
                   model,
-                  models: listedModels,
                   source: inheritedSource,
                   legacy: inheritedLegacy,
                   repoOverrides: inheritedRepo,
@@ -292,7 +292,7 @@ const TextActionPicker = memo(
       const saved = readSourceControlAiModelChoiceForHost(choice, hostKey, entry.agent)
       const models = entry.catalog.origin !== 'unknown' ? entry.catalog.models : []
       // A pick this host can't run falls through to what generation runs instead.
-      const selectedModel = saved ? findSavedModel(models, entry.agent, saved)?.id : undefined
+      const selectedModel = saved && models.some((model) => model.id === saved) ? saved : undefined
       const model = selectedModel ?? entry.terminal.model
       const effort = entry.textGeneration?.effortByModel[model ?? '']
       return {

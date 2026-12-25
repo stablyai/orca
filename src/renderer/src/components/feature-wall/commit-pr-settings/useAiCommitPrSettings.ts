@@ -12,7 +12,7 @@ import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../shared/source-cont
 import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import {
   getTextGenerationModels,
-  savedThinkingLevel
+  withSavedPlainModel
 } from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
@@ -68,6 +68,7 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     settings?.sourceControlAi?.discoveredModelsByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
   const legacyModels = config.discoveredModelsByAgent
   const legacyHostModels = config.discoveredModelsByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
+  const savedModels = settings?.commitMessageAi?.selectedModelByAgent
   const capabilities = useMemo(() => {
     const source = {
       ...EMPTY_SOURCE_CONTROL_AI,
@@ -82,15 +83,19 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     // This legacy agent choice runs both commit messages and PR details.
     return listCommitMessageAgentCapabilities('commitMessage').map((capability) => ({
       ...capability,
-      models: getTextGenerationModels(
-        capability.models,
-        source,
-        legacy,
-        LOCAL_COMMIT_MESSAGE_HOST_KEY,
-        capability.id
+      models: withSavedPlainModel(
+        getTextGenerationModels(
+          capability.models,
+          source,
+          legacy,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          capability.id
+        ),
+        capability.id,
+        savedModels?.[capability.id]
       )
     }))
-  }, [sourceModels, sourceHostModels, legacyModels, legacyHostModels])
+  }, [sourceModels, sourceHostModels, legacyModels, legacyHostModels, savedModels])
   const resolvedAgentId = resolveCommitMessageAgentChoice(
     config.agentId,
     settings?.defaultTuiAgent,
@@ -115,10 +120,9 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
   const activeModel = activeCapability
     ? resolveCommitMessageSelectedModel(config, activeCapability)
     : null
-  const activeThinking =
-    activeCapability && activeModel
-      ? resolveCommitMessageSelectedThinking(config, activeCapability, activeModel)
-      : undefined
+  const activeThinking = activeModel
+    ? resolveCommitMessageSelectedThinking(config, activeModel)
+    : undefined
   const unsupportedDefaultAgent =
     resolvedAgentId === null &&
     !config.agentId &&
@@ -192,12 +196,16 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
     if (!agentChanged && !modelChanged && !effortChanged) {
       return
     }
-    const models = getTextGenerationModels(
-      capability.models,
-      latestSettings.sourceControlAi ?? EMPTY_SOURCE_CONTROL_AI,
-      latest,
-      LOCAL_COMMIT_MESSAGE_HOST_KEY,
-      agent
+    const models = withSavedPlainModel(
+      getTextGenerationModels(
+        capability.models,
+        latestSettings.sourceControlAi ?? EMPTY_SOURCE_CONTROL_AI,
+        latest,
+        LOCAL_COMMIT_MESSAGE_HOST_KEY,
+        agent
+      ),
+      agent,
+      latest.selectedModelByAgent[agent]
     )
     const modelId =
       modelChanged || effortChanged
@@ -211,12 +219,13 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
       selectedModelByAgent[agent] = modelChanged ? modelId : capability.defaultModelId
     }
     const selectedThinkingByModel = { ...latest.selectedThinkingByModel }
-    const savedEffort = savedThinkingLevel(selectedThinkingByModel, models, agent, modelId)
     const effort =
-      effortChanged || (modelChanged && !savedEffort) ? draft?.choices.options?.effort : undefined
+      effortChanged || (modelChanged && !selectedThinkingByModel[modelId])
+        ? draft?.choices.options?.effort
+        : undefined
     if (effort !== undefined) {
       selectedThinkingByModel[modelId] = effort
-    } else if (effortChanged || !savedEffort) {
+    } else if (effortChanged || !selectedThinkingByModel[modelId]) {
       const model = models.find((model) => model.id === modelId)
       if (model?.defaultThinkingLevel) {
         selectedThinkingByModel[modelId] = model.defaultThinkingLevel

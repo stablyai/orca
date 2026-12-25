@@ -5,7 +5,11 @@ import type {
 } from '../generation/commit-message-ai-types'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../generation/commit-message-host-key'
 import { getCommitMessageAgentSpec } from '../generation/commit-message-agent-spec'
-import { baseModelId } from '../../../agent-session/options/model-catalog/model-id-label'
+import {
+  hasWindowSuffix,
+  unlistedModelLabel,
+  withoutWindowSuffix
+} from '../../../agent-session/options/model-catalog/model-id-label'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type {
   RepoSourceControlAiOverrides,
@@ -132,45 +136,23 @@ export function getTextGenerationModels<T extends CommitMessageAiModelCapability
   return [...specModels, ...discovered.filter((model) => !specIds.has(model.id))]
 }
 
-/** Claude's listing can replace a saved id with the same model's row in another window (`[1m]`). */
-export function listingReplacesSavedModel(
-  models: readonly { id: string }[],
+/** Keeps a saved plain Claude id whose listing names only its `[1m]` row: a pick never moves to another window. */
+export function withSavedPlainModel(
+  models: CommitMessageAiModelCapability[],
   agentId: TuiAgent,
-  savedId: string,
-  modelId: string
-): boolean {
-  return (
-    agentId === 'claude' &&
-    baseModelId(savedId) === baseModelId(modelId) &&
-    !models.some((model) => model.id === savedId)
+  savedId: string | undefined
+): CommitMessageAiModelCapability[] {
+  if (agentId !== 'claude' || !savedId || models.some((model) => model.id === savedId)) {
+    return models
+  }
+  const windowRow = models.find(
+    (model) => hasWindowSuffix(model.id) && withoutWindowSuffix(model.id) === savedId
   )
-}
-
-/** The row a saved pick runs: its own, else the one that replaced it. */
-export function findSavedModel<T extends { id: string }>(
-  models: readonly T[],
-  agentId: TuiAgent,
-  savedId: string
-): T | undefined {
-  return (
-    models.find((model) => model.id === savedId) ??
-    models.find((model) => listingReplacesSavedModel(models, agentId, savedId, model.id))
-  )
-}
-
-/** The effort saved for a row, under its own id or one it replaced. */
-export function savedThinkingLevel(
-  levelsByModel: Partial<Record<string, string>> | undefined,
-  models: readonly { id: string }[],
-  agentId: TuiAgent,
-  modelId: string
-): string | undefined {
-  return (
-    levelsByModel?.[modelId] ??
-    Object.entries(levelsByModel ?? {}).find(([savedId]) =>
-      listingReplacesSavedModel(models, agentId, savedId, modelId)
-    )?.[1]
-  )
+  if (!windowRow) {
+    return models
+  }
+  const { isDefault: _isDefault, ...capability } = windowRow
+  return [...models, { ...capability, id: savedId, label: unlistedModelLabel(agentId, savedId) }]
 }
 
 // The settings picker re-lists on open, so a day bounds how long a login switch can hide a model.
@@ -236,31 +218,29 @@ export function selectPersistedModelId(args: {
 
 export function resolveThinkingLevel(args: {
   model: CommitMessageAiModelCapability
-  models: readonly CommitMessageAiModelCapability[]
   source: SourceControlAiSettings
   legacy: CommitMessageAiSettings | null | undefined
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
   agentId: TuiAgent
 }): string | undefined {
-  const { model, models, source, legacy, repoOverrides, operation, agentId } = args
+  const { model, source, legacy, repoOverrides, operation, agentId } = args
   if (!model.thinkingLevels?.length) {
     return undefined
   }
-  const saved = (levelsByModel: Partial<Record<string, string>> | undefined) =>
-    savedThinkingLevel(levelsByModel, models, agentId, model.id)
   const operationLevel =
     (isGlobalAiTextAction(operation)
       ? undefined
-      : saved(repoOverrides?.modelOverridesByOperation?.[operation]?.selectedThinkingByModel)) ??
-    saved(source.modelOverridesByOperation?.[operation]?.selectedThinkingByModel)
+      : repoOverrides?.modelOverridesByOperation?.[operation]?.selectedThinkingByModel?.[
+          model.id
+        ]) ?? source.modelOverridesByOperation?.[operation]?.selectedThinkingByModel?.[model.id]
   // An operation's own default model ignores effort picked for commit messages.
   const persisted =
     model.id === operationDefaultModelId(operation, agentId)
       ? operationLevel
       : (operationLevel ??
-        saved(source.selectedThinkingByModel) ??
-        saved(legacy?.selectedThinkingByModel))
+        source.selectedThinkingByModel[model.id] ??
+        legacy?.selectedThinkingByModel?.[model.id])
   return model.thinkingLevels.some((level) => level.id === persisted)
     ? persisted
     : model.defaultThinkingLevel

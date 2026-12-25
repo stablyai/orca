@@ -31,7 +31,7 @@ export function aiCommitPrPickerEntry(
   t?: Translate
 ): AgentPickerEntry {
   const model = resolveCommitMessageSelectedModel(config, capability)
-  const effort = resolveCommitMessageSelectedThinking(config, capability, model)
+  const effort = resolveCommitMessageSelectedThinking(config, model)
   return {
     agent: capability.id,
     label: commitMessageAgentLabel(capability.id, capability),
@@ -50,7 +50,7 @@ export function aiCommitPrPickerEntry(
       effortByModel: Object.fromEntries(
         capability.models.map((model) => [
           model.id,
-          resolveCommitMessageSelectedThinking(config, capability, model)
+          resolveCommitMessageSelectedThinking(config, model)
         ])
       )
     },
