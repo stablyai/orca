@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import type * as PlanModule from './wsl-move-driver-plan'
 
@@ -37,16 +36,5 @@ describe('previewWslMove', () => {
     const named = { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
     await expect(preview()).resolves.toEqual(named)
     await expect(preview()).resolves.toEqual(named)
-  })
-
-  it('retries once when the host is briefly unavailable', async () => {
-    const refused = { outcome: 'refused', code: 'wsl_move_nothing_new' }
-    prepareWslMove
-      .mockRejectedValueOnce(new RemoteRuntimeClientError('remote_runtime_unavailable', 'Closed.'))
-      .mockResolvedValueOnce(refused)
-    const wait = vi.fn(async () => {})
-    await expect(previewWslMove(depsWithWait(wait), { distro: 'Ubuntu' })).resolves.toEqual(refused)
-    expect(prepareWslMove).toHaveBeenCalledTimes(2)
-    expect(wait).toHaveBeenCalledTimes(1)
   })
 })

@@ -104,7 +104,11 @@ export type WslMoveOrchestratorState =
       failed?: WslMoveNewHostFailure
     }
 
-export type WslMoveNewHostFailure = 'folders-unreadable' | 'registry-unreadable' | 'move-running'
+export type WslMoveNewHostFailure =
+  | 'folders-unreadable'
+  | 'registry-unreadable'
+  | 'move-running'
+  | 'window-not-saved'
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 
