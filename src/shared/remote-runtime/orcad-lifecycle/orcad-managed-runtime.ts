@@ -122,6 +122,7 @@ export type OrcadManagedDeployResult =
       outcome: 'created' | 'updated' | 'already-current'
       environment: PublicKnownRuntimeEnvironment
       activeVersion: string
+      forwardingRepairPending?: string
     }
   | OrcadManagedDeferral
 
@@ -217,11 +218,13 @@ export type OrcadManagedCancelStopResult =
   | OrcadManagedRefusal
 
 export type OrcadManagedUpdateOffer = {
+  offerId: string
   sshTargetId: string
   sshTargetGeneration: number
   pairingRevision: number
   disconnectRevision: string
   incumbentVersion: string | null
+  repairVersion?: string
 }
 
 export type OrcadManagedRuntimeStatus = {

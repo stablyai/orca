@@ -456,6 +456,7 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
     }
   })
   const checkedOffer = {
+    offerId: 'checked-offer',
     sshTargetId: 'ssh-1',
     sshTargetGeneration: 1,
     pairingRevision: 1,

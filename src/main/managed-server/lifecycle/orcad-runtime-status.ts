@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnect'
 import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
@@ -42,6 +43,7 @@ export async function getManagedOrcadRuntimeStatus(
       environmentId: environment.id,
       sshTargetId: context.target.id,
       updateOffer: {
+        offerId: randomUUID(),
         sshTargetId: deployment.sshTargetId,
         sshTargetGeneration: deployment.sshTargetGeneration,
         pairingRevision: environment.pairingRevision ?? environment.createdAt,
@@ -68,21 +70,26 @@ export async function getManagedOrcadRuntimeStatus(
   const candidateVersion = await bundledManagedOrcadVersion(context.serverTarget)
     .then((bundled) => installedFormOfOrcad(context, record, bundled))
     .catch(() => null)
+  const repair = currentOrcadUpdateTransportRepair(
+    userDataPath,
+    environment.id,
+    deployment,
+    record.active
+  )
   return {
     ...status,
-    availableUpdate: currentOrcadUpdateTransportRepair(
-      userDataPath,
-      environment.id,
-      deployment,
-      record.active
-    )
-      ? record.active
-      : availableManagedOrcadUpdate({
-          record,
-          candidateVersion,
-          appVersion: getAppEnvironment().getVersion(),
-          deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
-        })
+    updateOffer: status.updateOffer && {
+      ...status.updateOffer,
+      ...(repair ? { repairVersion: repair.version } : {})
+    },
+    availableUpdate:
+      repair?.version ??
+      availableManagedOrcadUpdate({
+        record,
+        candidateVersion,
+        appVersion: getAppEnvironment().getVersion(),
+        deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+      })
   }
 }
 

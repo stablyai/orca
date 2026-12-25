@@ -43,7 +43,10 @@ const managedTunnels = new OrcadManagedTunnelManager({
 
 const pairingRepairs = new Map<string, ManagedOrcadPairingRepairs>()
 
-function pairingRecovery(userDataPath: string): ManagedOrcadPairingRecovery {
+function pairingRecovery(
+  userDataPath: string,
+  checkRepair?: () => void
+): ManagedOrcadPairingRecovery {
   let repairs = pairingRepairs.get(userDataPath)
   if (!repairs) {
     repairs = new ManagedOrcadPairingRepairs(liveManagedOrcadPairingRepairDeps(userDataPath))
@@ -53,10 +56,11 @@ function pairingRecovery(userDataPath: string): ManagedOrcadPairingRecovery {
     resolve: async (environmentId) => await resolveEnvironment(userDataPath, environmentId),
     repairs,
     ensure: (environment) =>
-      managedTunnels.ensure(
-        environment,
-        async () => await resolveEnvironmentOrNull(userDataPath, environment.id)
-      )
+      managedTunnels.ensure(environment, async () => {
+        const current = await resolveEnvironmentOrNull(userDataPath, environment.id)
+        checkRepair?.()
+        return current
+      })
   }
 }
 
@@ -83,13 +87,28 @@ export async function rebuildOrcadManagedTunnel(
   mayRebuild?: () => boolean
 ): Promise<'built' | 'repaired'> {
   const { id } = await resolveEnvironment(userDataPath, selector)
+  const checkRepair =
+    mayRebuild &&
+    (() => {
+      if (!mayRebuild()) {
+        throw new Error('The server changed. Check for updates again.')
+      }
+    })
   return buildOnBindableLocalPort(userDataPath, id, () =>
-    buildWithPairingRepair(pairingRecovery(userDataPath), id, (environment) =>
-      managedTunnels.rebuild(
-        environment,
-        async () => await resolveEnvironmentOrNull(userDataPath, id),
-        mayRebuild
-      )
+    buildWithPairingRepair(
+      pairingRecovery(userDataPath, checkRepair),
+      id,
+      (environment) =>
+        managedTunnels.rebuild(
+          environment,
+          async () => {
+            const current = await resolveEnvironmentOrNull(userDataPath, id)
+            checkRepair?.()
+            return current
+          },
+          mayRebuild
+        ),
+      checkRepair
     )
   )
 }

@@ -161,6 +161,9 @@ export async function runManagedRemoteServerUpdate(
         : (managedStatus ?? (await transport.getManagedStatus(id))).activeVersion
     const result = await transport.updateManaged(id, pastLiveTerminals, offer)
     if (result.outcome !== 'deferred') {
+      if (result.forwardingRepairPending) {
+        return finish({ ...restarting, phase: 'failed', error: result.forwardingRepairPending })
+      }
       // Already current can mean another desktop updated the host since this row was checked.
       const status = await transport.getRuntimeStatus(id, 10_000, { force: true }).catch(() => null)
       return finish({

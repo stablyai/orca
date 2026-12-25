@@ -15,11 +15,13 @@ import { requiredString } from './orcad-runtime-lifecycle-handlers'
 
 const updateOfferSchema = lazyZodSchema(() =>
   z.object({
+    offerId: z.string().min(1),
     sshTargetId: z.string().min(1),
     sshTargetGeneration: z.number().int().nonnegative(),
     pairingRevision: z.number().int().nonnegative(),
     disconnectRevision: z.string().min(1),
-    incumbentVersion: z.string().nullable()
+    incumbentVersion: z.string().nullable(),
+    repairVersion: z.string().min(1).optional()
   })
 )
 

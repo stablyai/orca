@@ -16,7 +16,8 @@ export type ManagedOrcadPairingRecovery = {
 export async function buildWithPairingRepair(
   recovery: ManagedOrcadPairingRecovery,
   environmentId: string,
-  build: (environment: KnownRuntimeEnvironment) => Promise<void>
+  build: (environment: KnownRuntimeEnvironment) => Promise<void>,
+  checkRepair?: () => void
 ): Promise<'built' | 'repaired'> {
   const refused = await recovery.resolve(environmentId)
   const epoch = recovery.repairs.resetEpoch(environmentId)
@@ -42,8 +43,10 @@ export async function buildWithPairingRepair(
     console.warn('[managed-orcad] The Orca server refused this desktop; pairing again:', error)
   }
   // Revision matching joins already-completed repairs instead of repeating host work.
+  checkRepair?.()
   const repaired = await recovery.repairs.repair(environmentId, pairingRevisionOf(refused))
   try {
+    checkRepair?.()
     await recovery.ensure(repaired)
   } catch (error) {
     throw error instanceof OrcadManagedPairingRejectedError

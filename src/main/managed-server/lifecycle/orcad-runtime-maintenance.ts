@@ -6,10 +6,12 @@ import {
 import {
   currentOrcadUpdateTransportRepair,
   recordOrcadUpdateTransportRepair,
-  repairOrcadUpdateTransport
+  repairOrcadUpdateTransport,
+  resumeOrcadUpdateTransportRepair
 } from './orcad-update-transport-repair'
 import { OrcadStopDispatchRefusedError } from './orcad-managed-remote-stop'
 import { errorMessage } from '#shared/errors/error-message'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   getOrcadSshDeployment,
@@ -88,27 +90,25 @@ export async function updateManagedOrcadEnvironment(
       const { environment, deployment } = managed
       assertManagedOrcadSshOffer(deployment, offer)
       checkConnection?.()
-      if (offer.pairingRevision !== (environment.pairingRevision ?? environment.createdAt)) {
-        const repair = currentOrcadUpdateTransportRepair(userDataPath, environment.id, deployment)
-        if (args.invalidateTransport && repair?.pairingRevision === offer.pairingRevision) {
-          const context = await resolveLinkedOrcadContext(environment, deployment, args.signal)
-          if (context.activationRecord.active === repair.version) {
-            checkConnection?.()
-            await repairOrcadUpdateTransport(
-              userDataPath,
-              environment.id,
-              deployment,
-              repair,
-              args.invalidateTransport,
-              checkConnection
-            )
-            clearOrcadUpdateFailedThisLaunch({ kind: 'ssh', id: deployment.sshTargetId })
-            return {
-              outcome: 'already-current',
-              environment: redactRuntimeEnvironment(environment),
-              activeVersion: repair.version
-            } as const
-          }
+      const pairingChanged =
+        offer.pairingRevision !== (environment.pairingRevision ?? environment.createdAt)
+      const repair = currentOrcadUpdateTransportRepair(
+        userDataPath,
+        environment.id,
+        deployment,
+        offer.repairVersion
+      )
+      const matchesOriginalOffer = repair?.offerId === offer.offerId
+      if (offer.repairVersion || pairingChanged || matchesOriginalOffer) {
+        if (args.invalidateTransport && repair && (offer.repairVersion || matchesOriginalOffer)) {
+          return resumeOrcadUpdateTransportRepair(
+            userDataPath,
+            managed,
+            repair,
+            args.invalidateTransport,
+            checkConnection,
+            args.signal
+          )
         }
         throw new Error('The server changed. Check for updates again.')
       }
@@ -130,6 +130,7 @@ export async function updateManagedOrcadEnvironment(
         admitRecord,
         checkConnection,
         invalidateTransport: args.invalidateTransport,
+        offerId: offer?.offerId,
         assessChatRestart: !args.endInProcessTerminals || !!pastLiveTerminals
       }
     )
@@ -151,6 +152,7 @@ export async function runManagedOrcadUpdate(
   args: {
     checkConnection?: () => void
     invalidateTransport?: (id: string) => Promise<void> | void
+    offerId?: string
     assessChatRestart?: boolean
     force?: OrcadUpdateForce
     signal?: AbortSignal
@@ -181,7 +183,7 @@ export async function runManagedOrcadUpdate(
         recordOrcadUpdateTransportRepair(userDataPath, environment.id, {
           sshTargetId: deployment.sshTargetId,
           sshTargetGeneration: deployment.sshTargetGeneration,
-          pairingRevision: environment.pairingRevision ?? environment.createdAt,
+          offerId: args.offerId,
           disconnectRevision,
           version
         })
@@ -256,7 +258,7 @@ export async function runManagedOrcadUpdate(
       activeVersion: result.fullVersion,
       readiness
     })
-    const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
+    let updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
     args.checkConnection?.()
     const repairDeployment = getOrcadSshDeployment(updated)
     const repair =
@@ -267,8 +269,9 @@ export async function runManagedOrcadUpdate(
         repairDeployment,
         result.fullVersion
       )
+    let forwardingRepairPending: string | undefined
     if (args.invalidateTransport && repairDeployment && repair) {
-      await repairOrcadUpdateTransport(
+      forwardingRepairPending = await repairOrcadUpdateTransport(
         userDataPath,
         environment.id,
         repairDeployment,
@@ -276,13 +279,15 @@ export async function runManagedOrcadUpdate(
         args.invalidateTransport,
         args.checkConnection
       )
+      updated = await resolveEnvironment(userDataPath, environment.id)
     } else if (!args.invalidateTransport && (started || !alreadyActive)) {
       await followLaunchedServerPort(userDataPath, environment.id)
     }
     return {
       outcome: result.outcome === 'already-active' ? 'already-current' : 'updated',
       environment: redactRuntimeEnvironment(updated),
-      activeVersion: result.fullVersion
+      activeVersion: result.fullVersion,
+      forwardingRepairPending
     }
   } finally {
     hold?.release()

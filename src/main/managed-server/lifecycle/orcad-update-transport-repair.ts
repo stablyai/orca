@@ -1,9 +1,18 @@
-import type { OrcadSshDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  redactRuntimeEnvironment,
+  type KnownRuntimeEnvironment,
+  type OrcadSshDeploymentLink
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '#shared/errors/error-message'
+import type { OrcadManagedDeployResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
+import { managedOrcadSlot, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { managedOrcadDisconnectRevision } from './orcad-managed-update-disconnect'
 import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 
 type SshBinding = Pick<OrcadSshDeploymentLink, 'sshTargetId' | 'sshTargetGeneration'>
-type Repair = SshBinding & { version: string; disconnectRevision: string; pairingRevision: number }
+type Repair = SshBinding & { version: string; disconnectRevision: string; offerId?: string }
 const repairs = new Map<string, Repair>()
 const key = (path: string, id: string) => JSON.stringify([path, id])
 
@@ -40,18 +49,77 @@ export async function repairOrcadUpdateTransport(
   repair: Repair,
   invalidateTransport: (id: string) => Promise<void> | void,
   checkConnection?: () => void
-): Promise<void> {
+): Promise<string | undefined> {
   const stillPending = () =>
     currentOrcadUpdateTransportRepair(path, id, deployment, repair.version) === repair
-  try {
-    await rebuildOrcadManagedTunnel(path, id, () => {
-      checkConnection?.()
-      return stillPending()
-    })
-  } finally {
-    if (stillPending()) {
-      await invalidateTransport(id)
+  const assertPending = () => {
+    checkConnection?.()
+    if (!stillPending()) {
+      throw new Error('The server changed. Check for updates again.')
     }
   }
+  let forwardingFailure: string | undefined
+  try {
+    await rebuildOrcadManagedTunnel(path, id, () => {
+      assertPending()
+      return true
+    })
+  } catch (error) {
+    assertPending()
+    forwardingFailure = errorMessage(error)
+  } finally {
+    if (stillPending()) {
+      try {
+        await invalidateTransport(id)
+      } catch (error) {
+        forwardingFailure ??= errorMessage(error)
+      }
+    }
+  }
+  assertPending()
+  if (forwardingFailure !== undefined) {
+    return `Orca ${repair.version} is active on the server. Desktop forwarding still needs repair: ${forwardingFailure}`
+  }
   finishOrcadUpdateTransportRepair(path, id, repair)
+  return undefined
+}
+
+export async function resumeOrcadUpdateTransportRepair(
+  path: string,
+  {
+    environment,
+    deployment
+  }: { environment: KnownRuntimeEnvironment; deployment: OrcadSshDeploymentLink },
+  repair: Repair,
+  invalidateTransport: (id: string) => Promise<void> | void,
+  checkConnection?: () => void,
+  signal?: AbortSignal
+): Promise<OrcadManagedDeployResult> {
+  const context = await resolveLinkedOrcadContext(environment, deployment, signal)
+  const slot = managedOrcadSlot(context, deployment.remotePort, signal)
+  const readExpectedActiveBuild = async () => {
+    const { active } = await readOrcadActivationRecord(slot)
+    checkConnection?.()
+    if (active !== repair.version) {
+      throw new Error('The server changed. Check for updates again.')
+    }
+    return active
+  }
+  await readExpectedActiveBuild()
+  const forwardingRepairPending = await repairOrcadUpdateTransport(
+    path,
+    environment.id,
+    deployment,
+    repair,
+    invalidateTransport,
+    checkConnection
+  )
+  const updated = await resolveEnvironment(path, environment.id)
+  const activeVersion = await readExpectedActiveBuild()
+  return {
+    outcome: 'already-current',
+    environment: redactRuntimeEnvironment(updated),
+    activeVersion,
+    forwardingRepairPending
+  }
 }
