@@ -249,16 +249,13 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     reason = 'home is invalid'
   ): void {
     console.warn(`[codex-runtime-home] Active managed account ${reason}, clearing selection`)
-    const settings = this.store.getSettings()
-    if (normalizeCodexRuntimeSelection(settings).host !== account.id) {
+    const selection = normalizeCodexRuntimeSelection(this.store.getSettings())
+    if (selection.host !== account.id) {
       return
     }
     this.store.updateSettings({
       activeCodexManagedAccountId: null,
-      activeCodexManagedAccountIdsByRuntime: {
-        ...normalizeCodexRuntimeSelection(settings),
-        host: null
-      }
+      activeCodexManagedAccountIdsByRuntime: { host: null, wsl: selection.wsl }
     })
     this.lastSyncedAccountId = null
     this.lastHostAccountUsedSelfContainedHome = false

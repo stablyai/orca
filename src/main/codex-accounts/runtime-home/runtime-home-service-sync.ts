@@ -53,13 +53,11 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
       this.runtimeAuth.lastWrittenAuthJson = null
       return
     }
-    if (normalizeCodexRuntimeSelection(settings).host) {
+    const selection = normalizeCodexRuntimeSelection(settings)
+    if (selection.host) {
       this.store.updateSettings({
         activeCodexManagedAccountId: null,
-        activeCodexManagedAccountIdsByRuntime: {
-          ...normalizeCodexRuntimeSelection(settings),
-          host: null
-        }
+        activeCodexManagedAccountIdsByRuntime: { host: null, wsl: selection.wsl }
       })
     }
     // Restore snapshots only when leaving managed selection; later syncs follow current system auth.

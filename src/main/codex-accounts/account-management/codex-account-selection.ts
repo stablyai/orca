@@ -198,7 +198,8 @@ export class CodexAccountSelection {
     const nextSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(previousSettings),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     const patch = {
       activeCodexManagedAccountId:
