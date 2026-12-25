@@ -224,6 +224,8 @@ it('keeps restored owners when either list fails and clears them when a newer re
 it('counts once across start, connect and project events and ignores a replaced read that fails', async () => {
   const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const counts: OpenPerformanceCountInput[] = []
+  let nowMs = 1_000
+  const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs)
   const origApi = window.api
   const origFetchRepos = useAppStore.getState().fetchRuntimeEnvironmentRepos
   useAppStore.setState({ fetchRuntimeEnvironmentRepos: async () => [] })
@@ -236,12 +238,15 @@ it('counts once across start, connect and project events and ignores a replaced 
   } as unknown as Window['api']
 
   const staleStart = deferred<Answer>()
-  let replacedStarted = false
+  const fastRefresh = deferred<Answer>()
+  let replacedReads = 0
   callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) =>
     method === 'projectGroup.list'
       ? Promise.resolve({ groups: [] })
-      : target.environmentId === 'env-replaced' && !replacedStarted
-        ? ((replacedStarted = true), staleStart.promise)
+      : target.environmentId === 'env-replaced'
+        ? ++replacedReads === 1
+          ? staleStart.promise
+          : fastRefresh.promise
         : Promise.resolve({ folderWorkspaces: [] })
   )
 
@@ -251,7 +256,12 @@ it('counts once across start, connect and project events and ignores a replaced 
     for (let i = 0; i < 6; i += 1) {
       await refreshRuntimeSidebar('env-once', { refreshGroups: true })
     }
-    await refreshRuntimeSidebar('env-replaced', { refreshGroups: true })
+    nowMs = 9_000
+    const second = refreshRuntimeSidebar('env-replaced', { refreshGroups: true })
+    await flushMicrotasks()
+    nowMs = 9_050
+    fastRefresh.resolve({ folderWorkspaces: [] })
+    await second
     staleStart.reject(
       new RuntimeRpcCallError({
         id: '1',
@@ -262,9 +272,10 @@ it('counts once across start, connect and project events and ignores a replaced 
     await start
     expect(counts).toEqual([
       { kind: 'host_folders', band: 'lt_1s' },
-      { kind: 'host_folders', band: 'lt_1s' }
+      { kind: 'host_folders', band: 'lt_10s' }
     ])
   } finally {
+    nowSpy.mockRestore()
     warnSpy.mockRestore()
     window.api = origApi
     useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })

@@ -19,15 +19,14 @@ import type { AppStoreGet } from '../types'
 
 // Paired list RPCs have a 15 s timeout (plus compatibility check); longer waits span sleep or a clock jump.
 const HOST_FOLDERS_STALE_MS = 35_000
-const counted = new Map<string, string>()
+const attempts = new Map<
+  string,
+  { contact: string; startedAt: number; resumes: number; counted: boolean }
+>()
 const watchedResume = new WeakSet<object>()
 let systemResumes = 0
 
-onRuntimeEnvironmentsRetired((ids) => {
-  for (const id of ids) {
-    counted.delete(id)
-  }
-})
+onRuntimeEnvironmentsRetired((ids) => ids.forEach((id) => attempts.delete(id)))
 
 const contactOf = (get: AppStoreGet, id: string): string =>
   `${getRuntimeEnvironmentConnectionGeneration(id)}:${get().runtimeStatusByEnvironmentId?.get(id)?.hostContactEpoch ?? 0}`
@@ -54,29 +53,32 @@ export function beginHostFoldersLoad(get: AppStoreGet, fence: HostCatalogFence) 
   }
   const id = fence.target.environmentId
   const contact = contactOf(get, id)
-  if (counted.get(id) === contact) {
+  let attempt = attempts.get(id)
+  if (attempt?.contact !== contact) {
+    const onResume = globalThis.window?.api?.ui?.onSystemResumed
+    if (onResume && !watchedResume.has(onResume)) {
+      watchedResume.add(onResume)
+      onResume(() => {
+        systemResumes += 1
+      })
+    }
+    attempt = { contact, startedAt: performance.now(), resumes: systemResumes, counted: false }
+    attempts.set(id, attempt)
+  } else if (attempt.counted) {
     return null
   }
-  const onResume = globalThis.window?.api?.ui?.onSystemResumed
-  if (onResume && !watchedResume.has(onResume)) {
-    watchedResume.add(onResume)
-    onResume(() => {
-      systemResumes += 1
-    })
-  }
-  const startedAt = performance.now()
-  const resumesAtStart = systemResumes
   return (ok: boolean, error?: unknown): void => {
     if (
       !(ok ? isHostCatalogIdentityCurrent(get(), fence) : isHostCatalogFenceCurrent(get, fence)) ||
       contactOf(get, id) !== contact ||
-      counted.get(id) === contact
+      attempts.get(id) !== attempt ||
+      attempt.counted
     ) {
       return
     }
-    const elapsed = performance.now() - startedAt
+    const elapsed = performance.now() - attempt.startedAt
     const fresh =
-      systemResumes === resumesAtStart && elapsed >= 0 && elapsed <= HOST_FOLDERS_STALE_MS
+      systemResumes === attempt.resumes && elapsed >= 0 && elapsed <= HOST_FOLDERS_STALE_MS
     if (
       !ok &&
       (!fresh ||
@@ -85,7 +87,7 @@ export function beginHostFoldersLoad(get: AppStoreGet, fence: HostCatalogFence) 
     ) {
       return
     }
-    counted.set(id, contact)
+    attempt.counted = true
     if (fresh) {
       send(
         ok
