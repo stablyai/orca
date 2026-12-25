@@ -1269,7 +1269,7 @@
 1 src/main/runtime/orchestration/legacy-remote/ask-remote.ts
 7 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
 4 src/main/runtime/orchestration/legacy-remote/federated-worker-release-host.ts
-2 src/main/runtime/orchestration/legacy-remote/federated-worker-stop-host.ts
+3 src/main/runtime/orchestration/legacy-remote/federated-worker-stop-host.ts
 7 src/main/runtime/orchestration/legacy-remote/federation-control.ts
 2 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts # its own transaction became savepoint-aware so a worker report and its record commit together; no new statements
 2 src/main/runtime/orchestration/legacy-remote/federation-relay-item.ts
@@ -1467,14 +1467,14 @@
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/awaiting-worker-stop.ts
-4 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
+5 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-archive.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/worker-approval-answer.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
 7 src/main/runtime/rpc/methods/orchestration/worker/worker-keep-open.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/worker-list-method.ts
-7 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
+10 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
 6 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
