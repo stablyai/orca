@@ -116,3 +116,27 @@ it.each([
     expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
   }
 )
+
+it("keeps a read item's links and open question when a newer list row leaves them out", async () => {
+  const link = { kind: 'url', ref: 'https://example.com/hall' } as const
+  const asked = { actor: { kind: 'orca', why: 'test' }, at: 5 } as const
+  const read = makeTestBotItem(20, { status: 'needs_you', waitingAsk: 'e3', links: [link] })
+  showBotItem
+    .mockReset()
+    .mockResolvedValueOnce({ item: read, events: [], earlierCursor: null })
+    .mockReturnValue(new Promise(() => {}))
+  const row = makeTestBotItem(20, {
+    status: 'needs_you',
+    question: { eventId: 'e5', text: 'Any news?', asked },
+    lastEventId: 'e20'
+  })
+  const { result, rerender } = renderHook(
+    (listed: BotItem) => useBotItemView(bot, read.uid, listed),
+    {
+      initialProps: read
+    }
+  )
+  await act(async () => {})
+  rerender(row)
+  expect(result.current.item).toMatchObject({ waitingAsk: 'e3', links: [link] })
+})

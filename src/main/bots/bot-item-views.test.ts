@@ -183,6 +183,38 @@ describe('botItemViewsFromRows', () => {
     expect(read.items[0]!.descriptionSnippet).toBeUndefined()
   })
 
+  it('names who asked an open question after the item is handed on', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-item-views-'))
+    tempDirs.push(dir)
+    const store = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
+    stores.push(store)
+    const source = { kind: 'home', title: null } as const
+    const { uid } = store.add(
+      {
+        ownerBotId: AGENT.botId,
+        chatId: AGENT.chatId,
+        source,
+        title: 'Pick a hall',
+        status: 'working',
+        links: []
+      },
+      AGENT,
+      NOW
+    )
+    store.set(uid, { status: 'needs_you', comment: 'Which hall?' }, AGENT, NOW + 1000)
+    const next = { kind: 'bot', botId: 'next', name: 'Next', chatId: 'next-chat', source } as const
+    store.reassign(uid, next, OWNER, { fromBotId: AGENT.botId }, NOW + 2000)
+    const [view] = await botItemViewsFromRows(
+      deps,
+      [store.get(uid)!],
+      store.viewRows([uid]),
+      true,
+      true
+    )
+    expect(view!.owner.botId).toBe('next')
+    expect(view!.question?.asked).toEqual({ actor: AGENT, at: NOW + 1000 })
+  })
+
   it('marks a multi-question Needs you ask as partiallyAnswered only when an earlier owner comment answered a line', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-item-views-'))
     tempDirs.push(dir)

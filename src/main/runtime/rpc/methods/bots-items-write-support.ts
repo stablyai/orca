@@ -84,6 +84,9 @@ export async function writeResult(
   }
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
+  if (outcome.asked) {
+    runtime.hurryBotsChanged()
+  }
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
@@ -109,7 +112,7 @@ export async function writeResult(
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
-  const { uid: _uid, eventId, ...rest } = outcome
+  const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
   return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
 }
 
