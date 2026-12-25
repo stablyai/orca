@@ -76,10 +76,16 @@ function ReloadingPlan(): React.JSX.Element {
   )
 }
 
-async function openPlanAtBudget(source: 'chat' | 'editor' = 'chat'): Promise<Editor> {
+async function openPlanAtBudget(
+  source: 'chat' | 'editor' = 'chat',
+  shown: 'old text' | 'unread' = 'old text'
+): Promise<Editor> {
   render(<ReloadingPlan />)
   const editor = await findEditor()
   await settle()
+  if (shown === 'unread') {
+    act(() => setContent(undefined))
+  }
   act(() =>
     useAppStore.setState({
       pendingMarkdownAnchor: {
@@ -158,7 +164,7 @@ it.each([
 ] as const)(
   '$source link, $retry retry after a failed read',
   async ({ source, retry, expected }) => {
-    await openPlanAtBudget(source)
+    await openPlanAtBudget(source, 'unread')
     act(() => setContent({ content: '', isBinary: false, loadError: 'access denied' }))
     if (retry === 'clicked') {
       const button = screen.getByRole('button', { name: 'Retry' })
@@ -181,8 +187,7 @@ it.each([
   { source: 'chat', input: 'Shift', expected: 'Intro|ABudget|money' },
   { source: 'editor', input: 'click', expected: 'Intro|ABudget|money' }
 ] as const)('$source link, $input during the first read', async ({ source, input, expected }) => {
-  await openPlanAtBudget(source)
-  act(() => setContent(undefined))
+  await openPlanAtBudget(source, 'unread')
   const loading = screen.getByText('Loading...')
   if (input === 'click') {
     fireEvent.pointerDown(loading)
@@ -195,4 +200,15 @@ it.each([
   await type(editor, 'A')
 
   expect(editor.getText({ blockSeparator: '|' })).toBe(expected)
+})
+
+it('goes to the heading at once for a link inside the editor, even during a reload', async () => {
+  const editor = await openPlanAtBudget('editor')
+  await settle()
+  fireEvent.pointerDown(document.body)
+  act(finishReload)
+  await settle()
+  await type(editor, 'A')
+
+  expect(editor.getText({ blockSeparator: '|' })).toBe('Intro|ABudget|money')
 })

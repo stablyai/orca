@@ -65,8 +65,8 @@ export function EditorMarkdownFileSurface({
     viewStateScopeId,
     activeFile.worktreeId
   )
-  const awaitingReload = isContentStale && !activeFile.isDirty
-  // Why: a heading an agent just wrote is missing from the superseded text, which would consume the anchor.
+  // Why: a heading an agent just wrote is missing from the superseded text; editor links look there right away.
+  const awaitingReload = isContentStale && !activeFile.isDirty && armedAnchor?.fromChat === true
   const pendingAnchor = awaitingReload ? null : armedAnchor
   const surfaceRef = useRef<HTMLDivElement | null>(null)
   const dropHeldAnchor = useDropHeldMarkdownAnchor(awaitingReload ? armedAnchor : null, surfaceRef)
