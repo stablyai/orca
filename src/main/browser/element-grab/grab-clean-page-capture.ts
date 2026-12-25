@@ -11,12 +11,16 @@ type ReadbackImage = {
   toDataURL: () => string
   getSize: () => { width: number; height: number }
 }
-type ReadbackGuest = { isDestroyed: () => boolean; capturePage: () => Promise<ReadbackImage> }
+type CapturableGuest<Image> = {
+  isDestroyed: () => boolean
+  capturePage: () => Promise<Image>
+  once?: (event: 'destroyed', listener: () => void) => unknown
+  off?: (event: 'destroyed', listener: () => void) => unknown
+}
+type ReadbackGuest = CapturableGuest<ReadbackImage>
 
 /** Matches the renderer's former capture deadline, so a lost native completion cannot hold Draw. */
 export const CLEAN_CAPTURE_DEADLINE_MS = 10_000
-/** Bounds how long an abandoned readback keeps the guest unthrottled if Electron never settles it. */
-export const ABANDONED_READBACK_PAINT_CAP_MS = 60_000
 
 function once(run: () => void): () => void {
   let done = false
@@ -32,14 +36,15 @@ function once(run: () => void): () => void {
  * Cancellation does not end the wait. The caller's admission stays held until Electron settles the
  * readback or the deadline abandons it, so no successor arm or capture starts while native work is
  * in flight. Draw waits (within its deadline) for a native capture already in flight on the guest's
- * capture lane. A cancelled capture's late bytes are dropped.
+ * capture lane. A cancelled capture's late bytes are dropped. The paint hold outlives the caller's
+ * deadline until Electron settles the readback, so the guest stays drawable and the pending capture
+ * can clear its Chromium wake lock (#73414).
  */
 export async function captureCleanGuestPage(
   guest: ReadbackGuest,
   signal: AbortSignal,
   holdPaint: () => () => void,
   deadlineMs = CLEAN_CAPTURE_DEADLINE_MS,
-  paintCapMs = ABANDONED_READBACK_PAINT_CAP_MS,
   canSubmit: () => boolean = () => true
 ): Promise<BrowserCleanPageCapture | null> {
   if (signal.aborted || guest.isDestroyed()) {
@@ -53,7 +58,6 @@ export async function captureCleanGuestPage(
     return null
   }
   const image = await readbackThroughCaptureLane(guest, signal, releasePaint, deadlineMs, {
-    paintCapMs,
     canSubmit
   })
   try {
@@ -73,36 +77,28 @@ export function captureCleanDocumentPage(
   holdPaint: () => () => void,
   sameDocument: () => boolean
 ): Promise<BrowserCleanPageCapture | null> {
-  return captureCleanGuestPage(
-    guest,
-    signal,
-    holdPaint,
-    CLEAN_CAPTURE_DEADLINE_MS,
-    ABANDONED_READBACK_PAINT_CAP_MS,
-    sameDocument
-  )
+  return captureCleanGuestPage(guest, signal, holdPaint, CLEAN_CAPTURE_DEADLINE_MS, sameDocument)
 }
 
 /**
  * One native readback through the guest's capture lane, for every grab capture (Draw's page and a
  * selection's crop). The deadline covers both the wait for a capture already in flight and the
  * readback itself; a readback it abandons keeps the lane until Electron settles it. Takes ownership
- * of `releasePaint`: the lease is held until the readback settles, capped by `paintCapMs`.
- * `canSubmit` is checked right before submitting, so a wait the page navigated away during never
- * reads back the next document. `confirmAfterWait` runs when the readback had to wait for the lane:
- * what the caller prepared before waiting may be stale, so it is confirmed again before submitting.
+ * of `releasePaint`: the lease is held until the readback settles or its guest is destroyed, so the
+ * pending native capture stays drawable and can clear its wake lock. `canSubmit` is checked right
+ * before submitting, so a wait the page navigated away during never reads back the next document.
+ * `confirmAfterWait` runs when the readback had to wait for the lane: what the caller prepared
+ * before waiting may be stale, so it is confirmed again before submitting.
  */
 export async function readbackThroughCaptureLane<Image>(
-  guest: { isDestroyed: () => boolean; capturePage: () => Promise<Image> },
+  guest: CapturableGuest<Image>,
   signal: AbortSignal,
   releasePaint: () => void,
   deadlineMs: number,
   {
-    paintCapMs = ABANDONED_READBACK_PAINT_CAP_MS,
     canSubmit = () => true,
     confirmAfterWait
   }: {
-    paintCapMs?: number
     canSubmit?: () => boolean
     confirmAfterWait?: () => Promise<boolean>
   } = {}
@@ -181,17 +177,25 @@ export async function readbackThroughCaptureLane<Image>(
     return null
   }
   const { physical } = submitted
-  let paintCap: ReturnType<typeof setTimeout> | undefined
-  let settled = false
-  void physical.then(() => {
-    settled = true
-    clearTimeout(paintCap)
+  // A pending native readback keeps the guest drawable until Electron settles it, so the capture
+  // can finish instead of holding Chromium's display-sleep wake lock indefinitely (#73414).
+  // Destruction is also definitive: Electron may leave the native promise pending, so release the
+  // lease then rather than pinning the host renderer's throttling to a gone guest.
+  if (guest.isDestroyed()) {
     release()
-  })
+  } else {
+    try {
+      guest.once?.('destroyed', release)
+    } catch {}
+  }
+  const settle = (): void => {
+    try {
+      guest.off?.('destroyed', release)
+    } catch {}
+    release()
+  }
+  void physical.then(settle, settle)
   const image = await Promise.race([physical, deadline])
   clearTimeout(deadlineTimer)
-  if (!settled) {
-    paintCap = setTimeout(release, paintCapMs)
-  }
   return image
 }

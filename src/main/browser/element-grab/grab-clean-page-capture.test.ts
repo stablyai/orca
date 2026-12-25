@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import { captureCleanGuestPage } from './grab-clean-page-capture'
 
@@ -46,6 +47,67 @@ it('abandons a stalled readback at its deadline, and starts no second readback u
   await vi.advanceTimersByTimeAsync(0)
   readbacks[1]()
   await expect(next).resolves.toEqual(captured)
+})
+
+it('keeps the guest paintable after its deadline until an abandoned readback settles', async () => {
+  vi.useFakeTimers()
+  const readbacks: (() => void)[] = []
+  const guest = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    capturePage: () =>
+      new Promise<typeof image>((resolve) => {
+        readbacks.push(() => resolve(image))
+      })
+  })
+  const paint: string[] = []
+  const holdPaint = (): (() => void) => {
+    paint.push('hold')
+    return () => paint.push('release')
+  }
+
+  const stalled = captureCleanGuestPage(guest, new AbortController().signal, holdPaint, 1_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(stalled).resolves.toBeNull()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(paint).toEqual(['hold'])
+  expect(guest.listenerCount('destroyed')).toBe(1)
+
+  readbacks[0]()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(paint).toEqual(['hold', 'release'])
+  expect(guest.listenerCount('destroyed')).toBe(0)
+})
+
+it('releases an abandoned readback paint hold when its guest is destroyed', async () => {
+  vi.useFakeTimers()
+  const readbacks: (() => void)[] = []
+  let destroyed = false
+  const guest = Object.assign(new EventEmitter(), {
+    isDestroyed: () => destroyed,
+    capturePage: () =>
+      new Promise<typeof image>((resolve) => {
+        readbacks.push(() => resolve(image))
+      })
+  })
+  const paint: string[] = []
+  const holdPaint = (): (() => void) => {
+    paint.push('hold')
+    return () => paint.push('release')
+  }
+
+  const stalled = captureCleanGuestPage(guest, new AbortController().signal, holdPaint, 1_000)
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(stalled).resolves.toBeNull()
+  expect(paint).toEqual(['hold'])
+
+  // Electron may leave the native capture promise pending after the guest is gone.
+  destroyed = true
+  guest.emit('destroyed')
+  expect(paint).toEqual(['hold', 'release'])
+
+  readbacks[0]()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(paint).toEqual(['hold', 'release'])
 })
 
 it('lets exactly one of two waiting Draws submit when the lane frees, then the other', async () => {
