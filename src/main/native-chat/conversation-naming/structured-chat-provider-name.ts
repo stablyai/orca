@@ -1,7 +1,4 @@
-import {
-  isProviderErrorBannerConversationName,
-  normalizeAgentSessionConversationName
-} from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
@@ -58,7 +55,6 @@ export function createStructuredChatProviderNamer(
     record: AgentSessionRecord,
     name: string
   ): boolean =>
-    isProviderErrorBannerConversationName(name) ||
     settings.nativeChatAutoName === false ||
     record.conversationNameSource === 'user' ||
     deps.isBotHomeChat?.(record) === true ||

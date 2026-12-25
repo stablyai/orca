@@ -37,14 +37,6 @@ export function normalizeAgentSessionConversationName(value: unknown): string | 
   return truncated || null
 }
 
-/** Heads of agy's failure lines (antigravity-executor-error.ts), since a title may be clipped mid-phrase (#82066). */
-const PROVIDER_ERROR_BANNER =
-  /^\u26a0\s*(?:agent executor error|failed to construct executor|request failed(?: \(code [45]\d{2}\)| with status [45]\d{2}| with empty body \(code [45]\d{2}\))|[A-Z_]+ \(code (?:[45]\d{2}|[1-9]|1[0-6])\)|There was a network issue connecting to the server)(?:[:,\s]|$)/
-
-export function isProviderErrorBannerConversationName(value: string): boolean {
-  return PROVIDER_ERROR_BANNER.test(value.trim())
-}
-
 export function isAgentSessionConversationName(value: unknown): value is string {
   return (
     typeof value === 'string' &&

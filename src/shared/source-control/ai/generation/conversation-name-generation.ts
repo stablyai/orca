@@ -1,7 +1,4 @@
-import {
-  isProviderErrorBannerConversationName,
-  normalizeAgentSessionConversationName
-} from '../../../agent-session/conversation-naming/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '../../../agent-session/conversation-naming/agent-session-conversation-name'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { renderSourceControlActionCommandTemplate } from '../recipes/source-control-ai-actions'
@@ -83,11 +80,7 @@ export function sanitizeGeneratedConversationName(raw: string): string | null {
     name = unwrapped
   }
   name = normalizeAgentSessionConversationName(name) ?? ''
-  // A naming agent that failed to start answers with its error banner, not a title (#82066).
-  if (!name || isProviderErrorBannerConversationName(name)) {
-    return null
-  }
-  return normalizeAgentSessionConversationName(clipConversationName(name))
+  return name ? normalizeAgentSessionConversationName(clipConversationName(name)) : null
 }
 
 /** Seed a real name so failed generation cannot strand the placeholder. */
