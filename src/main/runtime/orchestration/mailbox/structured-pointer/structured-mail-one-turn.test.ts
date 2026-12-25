@@ -6,8 +6,8 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
-import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/journal-domain-mail-observation'
-import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-domain-mail-observation'
+import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   orchestrationMailNotice,

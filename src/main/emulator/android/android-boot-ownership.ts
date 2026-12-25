@@ -26,6 +26,12 @@ export type RecordedAvdLaunch = { connectedAs: (device: AndroidAdbDevice) => voi
 /** Which running emulators Orca started, by process: adb hands an exited emulator's serial to the next one. */
 export class AndroidBootOwnership {
   private launches: AvdLaunchRecord[] = []
+  private quitting = false
+
+  /** Nothing would power off an emulator started after the quit sweep. */
+  get isQuitting(): boolean {
+    return this.quitting
+  }
 
   record(avdName: string, state: () => AvdProcessState): RecordedAvdLaunch {
     const launch: AvdLaunchRecord = { avdName, state, device: null }
@@ -46,7 +52,9 @@ export class AndroidBootOwnership {
     if (options.onlyIfBootedByOrca && !(await this.ownedSerials(runner, sdk)).includes(serial)) {
       return
     }
-    ensureAdbOk(await runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
+    // Opening another device waits on a closing pane, so a frozen emulator must not hold it for long.
+    const timeoutMs = options.onlyIfBootedByOrca ? ADB_TIMEOUT_MS : undefined
+    ensureAdbOk(await runner(sdk.adb, emuKillArgs(serial), { timeoutMs }), 'adb emulator shutdown')
     // An exiting emulator can stall adb for seconds, so quit must not ask it again.
     this.launches = this.launches.filter((launch) => launch.device?.serial !== serial)
   }
@@ -56,6 +64,7 @@ export class AndroidBootOwnership {
     runner: AndroidCommandRunner,
     resolveSdk: () => AndroidSdkPaths | null
   ): Promise<void> {
+    this.quitting = true
     if (!this.launches.some((launch) => launch.state() !== 'failed')) {
       return
     }
@@ -89,14 +98,16 @@ export class AndroidBootOwnership {
       .filter((device) =>
         this.launches.some((launch) => {
           const state = launch.state()
-          if (launch.avdName !== avdNames.get(device.serial) || state === 'failed') {
+          const avdName = avdNames.get(device.serial)
+          // A live process keeps its port, hence its serial, so a name read too slowly is not needed.
+          if (state === 'running' && launch.device?.serial === device.serial) {
+            return avdName === undefined || avdName === launch.avdName
+          }
+          if (launch.avdName !== avdName || state === 'failed') {
             return false
           }
-          // A live process keeps its port, hence its serial, even when an adb restart renumbers it.
           if (state === 'running') {
-            return launch.device
-              ? launch.device.serial === device.serial
-              : isOnlyInstance(launch.avdName)
+            return launch.device === null && isOnlyInstance(launch.avdName)
           }
           // One that exited cleanly may have handed off to qemu, which only its connection proves.
           return (

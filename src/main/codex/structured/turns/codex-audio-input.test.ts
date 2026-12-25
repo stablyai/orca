@@ -1,4 +1,4 @@
-import { combinedQueueBody } from '../../../native-chat/agent-session-journal/journal-domain-queue-batch-body'
+import { combinedQueueBody } from '../../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
 import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { matchesAudioFormat } from '../../../native-chat/agent-session-attachments/agent-session-audio-format'
 import {
