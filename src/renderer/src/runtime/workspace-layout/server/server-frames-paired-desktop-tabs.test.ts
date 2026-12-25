@@ -727,7 +727,7 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
       applyMovedInSessionRehydration({
         store,
         isRuntimePartition: true,
-        snapshot: { ownerByWorkspace: {} },
+        snapshot: { ownerByWorkspace: {}, claims: [] },
         entries: [],
         stillOwned: [WT],
         session

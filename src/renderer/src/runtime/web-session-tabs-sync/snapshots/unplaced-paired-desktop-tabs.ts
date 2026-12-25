@@ -1,4 +1,5 @@
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
 import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
 
 /** A paired desktop's rows no group holds yet, and whether they still wait for the server's groups:
@@ -37,21 +38,27 @@ export function unplacedPairedDesktopTabs({
   return { awaitsServerLayout, tabIds }
 }
 
-/** A first adoption's groups with the rows that waited for them, its own active tab kept. */
+/** A first adoption's groups with the rows that waited for them, its own active tabs kept. */
 export function withTabsInFirstGroup(
   groups: TabGroup[] | null,
-  tabIds: readonly string[]
+  tabIds: readonly string[],
+  { worktreeId, validUnifiedTabIds }: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
 ): TabGroup[] | null {
-  const first = groups?.[0]
-  if (!groups || !first || tabIds.length === 0) {
+  const groupId = groups?.[0]?.id
+  if (!groups || !groupId || tabIds.length === 0) {
     return groups
   }
-  return [
-    {
-      ...first,
-      tabOrder: [...first.tabOrder, ...tabIds],
-      activeTabId: first.activeTabId ?? tabIds[0]
-    },
-    ...groups.slice(1)
-  ]
+  return reconcileClientOwnedTabPlacement({
+    currentGroups: groups,
+    worktreeId,
+    validUnifiedTabIds,
+    adoptedTabs: tabIds.map((tabId) => ({ tabId, groupId })),
+    placementMoves: [],
+    rekeyedTabIds: new Map(),
+    intentTabId: null,
+    reservedEmptyGroupFallbackTabId: null,
+    currentActiveGroupId: null,
+    currentLayout: null,
+    isGroupReserved: () => true
+  }).groups
 }

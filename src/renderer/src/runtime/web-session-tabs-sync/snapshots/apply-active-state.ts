@@ -143,19 +143,22 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     context.batchContext
   )
   const kept = keepsSelection ? selectionAfterPairedDesktopFrame(context, nextActiveGroupId) : null
-  const nextActiveWorktreeTabId = kept
-    ? kept.workspace.terminal
-    : (intentTerminalId ??
-      intentMirroredAgent?.unifiedTab.id ??
-      currentVisibleStructuredTabId ??
-      nextActiveTerminalId)
-  const nextWorktreeBrowserId = kept ? kept.workspace.browser : nextActiveBrowserWorkspaceId
-  const nextWorktreeFileId = kept ? kept.workspace.file : nextActiveEditorFileId
+  const workspace = kept
+    ? kept.workspace
+    : {
+        terminal:
+          intentTerminalId ??
+          intentMirroredAgent?.unifiedTab.id ??
+          currentVisibleStructuredTabId ??
+          nextActiveTerminalId,
+        browser: nextActiveBrowserWorkspaceId,
+        file: nextActiveEditorFileId
+      }
   const nextActiveTabIdByWorktree = withWorktreeEntry(
     state,
     'activeTabIdByWorktree',
     worktreeId,
-    nextActiveWorktreeTabId,
+    workspace.terminal,
     (current, next) => (current ?? null) === next,
     context.batchContext,
     false
@@ -164,7 +167,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     state,
     'activeBrowserTabIdByWorktree',
     worktreeId,
-    nextWorktreeBrowserId,
+    workspace.browser,
     (current, next) => (current ?? null) === next,
     context.batchContext,
     false
@@ -173,7 +176,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     state,
     'activeFileIdByWorktree',
     worktreeId,
-    nextWorktreeFileId,
+    workspace.file,
     (current, next) => (current ?? null) === next,
     context.batchContext,
     false
@@ -235,14 +238,13 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
           : nextActiveEditorFileId
             ? ('editor' as const)
             : ('terminal' as const)
-  const nextVisibleTabType = kept
-    ? kept.workspace.type
-    : honorSnapshotActiveFocus
-      ? (focusIntentVisibleTabType ??
-        currentVisibleTabTypeStillValid ??
-        snapshotVisibleTabType ??
-        fallbackVisibleTabType)
-      : (currentVisibleTabTypeStillValid ?? snapshotVisibleTabType ?? fallbackVisibleTabType)
+  const frameVisibleTabType = honorSnapshotActiveFocus
+    ? (focusIntentVisibleTabType ??
+      currentVisibleTabTypeStillValid ??
+      snapshotVisibleTabType ??
+      fallbackVisibleTabType)
+    : (currentVisibleTabTypeStillValid ?? snapshotVisibleTabType ?? fallbackVisibleTabType)
+  const nextVisibleTabType = kept ? kept.workspace.type : frameVisibleTabType
 
   const currentActiveTerminalStillValid =
     state.activeTabId && (nextTerminalTabs ?? []).some((tab) => tab.id === state.activeTabId)
@@ -252,32 +254,24 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     state.activeFileId && nextWorktreeOpenFileIds.has(state.activeFileId)
       ? state.activeFileId
       : null
-  const nextActiveTabId = kept
-    ? kept.shown.terminal
-    : isActiveWorktree
-      ? (intentTerminalId ??
-        intentMirroredAgent?.unifiedTab.id ??
-        (snapshot.activeTabType === 'terminal'
-          ? nextActiveTerminalId
-          : (currentActiveTerminalStillValid ?? nextActiveTerminalId)))
-      : state.activeTabId
-  const nextActiveBrowserTabId = kept
-    ? kept.shown.browser
-    : isActiveWorktree
-      ? nextActiveBrowserWorkspaceId
-      : state.activeBrowserTabId
-  const nextActiveFileId = kept
-    ? kept.shown.file
-    : isActiveWorktree
-      ? snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file'
-        ? nextActiveEditorFileId
-        : (currentActiveEditorStillValid ?? nextActiveEditorFileId)
-      : state.activeFileId
-  const nextActiveTabType = kept
-    ? kept.shown.type
-    : isActiveWorktree && nextVisibleTabType
-      ? nextVisibleTabType
-      : state.activeTabType
+  const shown = kept
+    ? kept.shown
+    : {
+        terminal: isActiveWorktree
+          ? (intentTerminalId ??
+            intentMirroredAgent?.unifiedTab.id ??
+            (snapshot.activeTabType === 'terminal'
+              ? nextActiveTerminalId
+              : (currentActiveTerminalStillValid ?? nextActiveTerminalId)))
+          : state.activeTabId,
+        browser: isActiveWorktree ? nextActiveBrowserWorkspaceId : state.activeBrowserTabId,
+        file: isActiveWorktree
+          ? snapshot.activeTabType === 'markdown' || snapshot.activeTabType === 'file'
+            ? nextActiveEditorFileId
+            : (currentActiveEditorStillValid ?? nextActiveEditorFileId)
+          : state.activeFileId,
+        type: isActiveWorktree ? frameVisibleTabType : state.activeTabType
+      }
   const nextActiveTabTypeByWorktree =
     nextVisibleTabType && state.activeTabTypeByWorktree[worktreeId] !== nextVisibleTabType
       ? withWorktreeEntry(
@@ -298,10 +292,10 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
     nextActiveTabIdByWorktree,
     nextActiveBrowserTabIdByWorktree,
     nextActiveFileIdByWorktree,
-    nextActiveTabId,
-    nextActiveBrowserTabId,
-    nextActiveFileId,
-    nextActiveTabType,
+    nextActiveTabId: shown.terminal,
+    nextActiveBrowserTabId: shown.browser,
+    nextActiveFileId: shown.file,
+    nextActiveTabType: shown.type,
     nextActiveTabTypeByWorktree
   }
 }

@@ -256,7 +256,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     if (awaitsServerLayout) {
       return currentGroups.length > 0 ? currentGroups : null
     }
-    return withTabsInFirstGroup(adoptedGroups, unplacedTabIds)
+    return withTabsInFirstGroup(adoptedGroups, unplacedTabIds, base)
   })()
 
   const nextTabBarOrder = (() => {
