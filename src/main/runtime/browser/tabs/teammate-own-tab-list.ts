@@ -1,5 +1,5 @@
 // A teammate's `ownList` browser methods (`TEAMMATE_BROWSER_METHODS`), answered here alone from their
-// own list in their agent's Home (`browserTabListOf`): it holds only pages on their computers, which no
+// own list in their agent's Home (`CallerTabLists.browserListOf`): it holds only pages on their computers, which no
 // engine or window holds, so no answer reaches either. A list that cannot be resolved answers empty,
 // never the owner's. Selection moves as a paired computer's does on a server's list.
 import { z } from 'zod'

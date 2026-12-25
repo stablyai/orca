@@ -87,12 +87,12 @@ async function launch(hasSettled = true): Promise<RemoteServerPureClientPartitio
           : null,
     isMoveReloadPending: () => reloadPending
   })
+  open.push(partitions)
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
   if (hasSettled) {
     partitions.setHandoverSettled(ENV, true, {}, getDefaultWorkspaceSession(), 'main')
   }
-  open.push(partitions)
   return partitions
 }
 
@@ -339,6 +339,17 @@ it('throws when the edits cannot reach the disk', async () => {
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([])
   open = []
+})
+
+it('keeps the drafts saved on disk when a move stages its edits before they are loaded', async () => {
+  const before = await launch()
+  const held = { ...draft('on host', HOST_FILE), worktreeId: HOST_ID, runtimeEnvironmentId: ENV }
+  before.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: held } })
+  before.dispose()
+  const launching = launch()
+  const [, early] = open
+  expect(() => keepEdits(early, 'move-1', [draft('moved')])).toThrow()
+  expect(read(await launching)).toEqual([[HOST_FILE, 'on host']])
 })
 
 it('hands the edits over only once the host session is seeded: the windows save until then', () => {

@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import {
   findWslDistroHoldInText,
@@ -15,17 +16,20 @@ import { translate } from '@/i18n/i18n'
 
 type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
 
-const waiting = new WeakMap<ConnectPanePtySession, PaneStartWait>()
+const waiting = new WeakMap<object, PaneStartWait>()
 // A pane's stopped-distro card, cleared when main's start of it ends.
-const heldCards = new WeakMap<ConnectPanePtySession, () => void>()
+const heldCards = new WeakMap<object, () => void>()
 
 /** The starts this gate waits on; a sleeping or held pane starts on its first view. */
 const gated = (status: PaneStartStatus | undefined): boolean =>
   status === 'starting' || status === 'resuming' || status === 'failed'
 
+type MainPaneStartWaitSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'waitTeardowns'>
+
 /** Call connect after main’s start ends, or onFailed on its published failure. */
 export function waitsForMainPaneStart(
-  session: ConnectPanePtySession,
+  session: MainPaneStartWaitSession,
   connect: () => void,
   onFailed?: () => void
 ): boolean {
@@ -99,7 +103,7 @@ export function waitsForMainPaneStart(
 
 /** The terminal main bound the pane to, as the pane's restore id: the connect then attaches it. */
 export function adoptMainBinding(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase,
   state: ReturnType<typeof useAppStore.getState>
 ): void {
   const tabId = resolveTerminalTabId(state, session.deps.tabId)
@@ -113,7 +117,7 @@ export function adoptMainBinding(
 
 /** The one place a pane shows why main's start of it failed (copy the owner approved). */
 export function showPaneStartFailure(
-  session: ConnectPanePtySession,
+  session: MainPaneStartWaitSession,
   reason: string | undefined
 ): void {
   // Main publishes the code; an RPC refusal carries the sentence instead.
@@ -156,7 +160,7 @@ export function showPaneStartFailure(
 }
 
 /** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
-export function clearPaneStartFailure(session: ConnectPanePtySession, reason: string): void {
+export function clearPaneStartFailure(session: PaneSessionBase, reason: string): void {
   if (!session.disposed) {
     session.deps.onPtyErrorClearedRef?.current?.(
       session.pane.id,
@@ -166,7 +170,7 @@ export function clearPaneStartFailure(session: ConnectPanePtySession, reason: st
 }
 
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
-export function showPaneTerminalEnded(session: ConnectPanePtySession): void {
+export function showPaneTerminalEnded(session: MainPaneStartWaitSession): void {
   if (
     !session.disposed &&
     useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'

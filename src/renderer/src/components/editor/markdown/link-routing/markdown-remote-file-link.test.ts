@@ -38,10 +38,7 @@ import {
 } from '../../markdown-preview/render-tree/markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord } from '#shared/validation/record'
 
 function collectAnchorHrefs(node: unknown, out: [string, string | undefined][]): void {
   if (!isRecord(node)) {
