@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   resolveLinearStatusWorkspaceId,
-  syncTaskHydrationLinearWorkspace
+  syncTaskHydrationLinearAccount
 } from '../screen-state/task-queries'
 import { linearAccountStatusRead, linearWorkspaceTeamListRead } from './mobile-task-list-operations'
 import type { ProviderLoadActionsInput } from './use-mobile-tasks-provider-load-actions'
@@ -16,6 +16,7 @@ export function useLinearWorkspaceContext({
   defaultLinearTeamSelectionRef,
   hostId,
   setLinearConnected,
+  setLinearNeedsReconnect,
   setLinearTeams,
   setLinearWorkspaces,
   setSelectedLinearTeamIds,
@@ -29,6 +30,7 @@ export function useLinearWorkspaceContext({
   | 'defaultLinearTeamSelectionRef'
   | 'hostId'
   | 'setLinearConnected'
+  | 'setLinearNeedsReconnect'
   | 'setLinearTeams'
   | 'setLinearWorkspaces'
   | 'setSelectedLinearTeamIds'
@@ -86,20 +88,28 @@ export function useLinearWorkspaceContext({
         return
       }
       const status = linearAccountStatusRead.interpret(statusReply)
+      const needsReconnect = status.connected === true && Boolean(status.credentialError)
       setLinearConnected(status.connected === true)
+      setLinearNeedsReconnect(needsReconnect)
       if (status.connected !== true) {
         setLinearWorkspaces([])
         setLinearTeams([])
         setSelectedLinearTeamIds(new Set())
         setSelectedLinearWorkspaceId(null)
-        syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
+        syncTaskHydrationLinearAccount(queryClient, hostId, {
+          linearWorkspaceId: null,
+          linearNeedsReconnect: false
+        })
         return
       }
       const workspaces = status.workspaces ?? []
       const workspaceId = resolveLinearStatusWorkspaceId(status)
       setLinearWorkspaces(workspaces)
       setSelectedLinearWorkspaceId(workspaceId)
-      syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
+      syncTaskHydrationLinearAccount(queryClient, hostId, {
+        linearWorkspaceId: workspaceId,
+        linearNeedsReconnect: needsReconnect
+      })
 
       const teamsReply = await linearWorkspaceTeamListRead.request(client, {
         workspaceId: workspaceId ?? undefined

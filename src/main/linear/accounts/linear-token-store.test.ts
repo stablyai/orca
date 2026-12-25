@@ -117,6 +117,7 @@ describe('a saved Linear API key', () => {
   let accepted: Set<string>
 
   beforeEach(async () => {
+    await clearToken()
     accepted = new Set(['key-1', 'key-2', 'other-key'])
     setMainHttpClient({
       fetch: async (_url, init) => {
@@ -145,6 +146,25 @@ describe('a saved Linear API key', () => {
     const [again] = await getClients(WORKSPACE)
     await expect(again!.client.viewer).resolves.toMatchObject({ id: 'u1' })
     expect((await getStatus()).credentialError).toBeUndefined()
+  })
+
+  it('gives way to a sign-in made after it was refused', async () => {
+    accepted = new Set(['Bearer new'])
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
+    await keepConnectedLinearLogin(
+      { accessToken: 'new', refreshToken: 'r2', expiresAt: 4_000_000_000_000, clientId: 'c' },
+      {
+        identity: { userId: 'u1', name: 'Ada', handle: 'Ada' },
+        workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+      }
+    )
+    const [entry] = await getClients(WORKSPACE)
+    await expect(entry!.client.viewer).resolves.toMatchObject({ id: 'u1' })
+    expect((await getStatus()).credentialError).toBeUndefined()
+
+    accepted = new Set(['key-1'])
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
   })
 
   it('is not flagged by a late refusal of the key it replaced', async () => {

@@ -4,7 +4,6 @@ import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
 import { clearLegacyViewerOnDisk, forgetLegacyViewer } from './linear-legacy-viewer-store'
 import { workspaceFromLinearData } from './linear-workspace-record'
 import {
-  getCredentialError,
   getLegacyWorkspace,
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
@@ -16,6 +15,7 @@ import {
 import {
   clearToken,
   clearTokenFile,
+  getCredentialError,
   loadCredential,
   type LinearCredential,
   replaceLegacyWorkspace,

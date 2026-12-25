@@ -47,26 +47,30 @@ export async function listTeams(
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** An 'all' read skips workspaces that refused the login; `authError` is the first refusal. */
 export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
-): Promise<LinearTeam[]> {
+): Promise<{ teams: LinearTeam[]; authError?: unknown }> {
   const entries = await getClients(workspaceId, signal)
-  if (entries.length === 0) {
-    return []
-  }
-
+  let authError: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
       await acquire(signal)
       try {
         return await fetchAllTeamsForWorkspace(entry, signal)
+      } catch (error) {
+        if (workspaceId !== 'all' || !isAuthError(error)) {
+          throw error
+        }
+        authError ??= error
+        return []
       } finally {
         release()
       }
     })
   )
-  return results.flat().sort((a, b) => a.name.localeCompare(b.name))
+  return { teams: results.flat().sort((a, b) => a.name.localeCompare(b.name)), authError }
 }
 
 export async function listTeamsForAgent(

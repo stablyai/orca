@@ -98,6 +98,7 @@ export function useMobileTasksRouteAndItemState() {
     normalizeVisibleTaskProviders(undefined)
   )
   const [linearConnected, setLinearConnected] = useState(false)
+  const [linearNeedsReconnect, setLinearNeedsReconnect] = useState(false)
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(client, connState)
   const jiraStatusRequestIdRef = useRef(0)
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
@@ -250,6 +251,8 @@ export function useMobileTasksRouteAndItemState() {
     setVisibleProviders,
     linearConnected,
     setLinearConnected,
+    linearNeedsReconnect,
+    setLinearNeedsReconnect,
     jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,

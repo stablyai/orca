@@ -20,6 +20,7 @@ import {
   resetWorkspaceFileCacheToEmpty,
   resolveWorkspaceId,
   writeWorkspaceFile,
+  workspaceLoginFileCache,
   workspaceTokenFileCache
 } from './linear-workspace-registry'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
@@ -27,6 +28,7 @@ import { readCredentialFileProtection } from '../../credentials/credential-file-
 import {
   clearWorkspaceLogin,
   readWorkspaceLogin,
+  type LinearLogin,
   setWorkspaceLoginError
 } from './linear-login-store'
 import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
@@ -65,8 +67,28 @@ export type LinearCredential = { onAuthResult: (accepted: boolean) => Promise<vo
   | { accessToken: string; reauthorize: () => Promise<string | null> }
 )
 
+/** The working login that stands in for an API key Linear refused; null keeps the key in use. */
+async function readLoginOverRefusedKey(workspaceId: string): Promise<LinearLogin | null> {
+  if (
+    (await workspaceTokenFileCache.error(workspaceId)) !== LINEAR_AUTHENTICATION_ERROR ||
+    (await workspaceLoginFileCache.error(workspaceId)) !== undefined
+  ) {
+    return null
+  }
+  return readWorkspaceLogin(workspaceId).catch(() => null)
+}
+
+/** What is wrong with the credential loadCredential picks. */
+export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
+  const usesKey =
+    (await workspaceTokenFileCache.has(workspaceId)) &&
+    !(await readLoginOverRefusedKey(workspaceId))
+  return (usesKey ? workspaceTokenFileCache : workspaceLoginFileCache).error(workspaceId)
+}
+
 export async function loadCredential(workspaceId: string): Promise<LinearCredential | null> {
-  const apiKey = await loadToken({ force: true, workspaceId })
+  const loginOverKey = await readLoginOverRefusedKey(workspaceId)
+  const apiKey = loginOverKey ? null : await loadToken({ force: true, workspaceId })
   if (apiKey) {
     return {
       apiKey,
@@ -78,7 +100,7 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
         )
     }
   }
-  const login = await readWorkspaceLogin(workspaceId)
+  const login = loginOverKey ?? (await readWorkspaceLogin(workspaceId))
   if (!login) {
     return null
   }

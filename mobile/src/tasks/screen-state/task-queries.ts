@@ -53,6 +53,8 @@ export type TaskHydration = {
   glabInstalled: boolean
   linearConnected: boolean
   linearWorkspaceId?: string | null
+  /** Still connected, but the saved login is refused or unreadable. */
+  linearNeedsReconnect?: boolean
 }
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
@@ -82,7 +84,8 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
         : null,
       glabInstalled: preflight.accepted && preflight.value?.glab?.installed === true,
       linearConnected,
-      linearWorkspaceId
+      linearWorkspaceId,
+      linearNeedsReconnect: linearConnected && Boolean(linear.value?.credentialError)
     }
   },
   gcTime: 10 * 60_000,
@@ -161,16 +164,20 @@ export function patchTaskHydration(
   )
 }
 
-/** Keeps the cached hydration's Linear workspace in sync with live status reads without bumping write guards. */
-export function syncTaskHydrationLinearWorkspace(
+/** Keeps the cached hydration's Linear account in sync with live status reads without bumping write guards. */
+export function syncTaskHydrationLinearAccount(
   queryClient: QueryClient,
   hostId: string,
-  linearWorkspaceId: string | null
+  account: { linearWorkspaceId: string | null; linearNeedsReconnect: boolean }
 ): void {
   queryClient.setQueryData<TaskHydration>(
     hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
     (kept) =>
-      kept && kept.linearWorkspaceId !== linearWorkspaceId ? { ...kept, linearWorkspaceId } : kept
+      kept &&
+      (kept.linearWorkspaceId !== account.linearWorkspaceId ||
+        kept.linearNeedsReconnect !== account.linearNeedsReconnect)
+        ? { ...kept, ...account }
+        : kept
   )
 }
 

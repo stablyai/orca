@@ -203,6 +203,7 @@ function createForYouHarness(options: {
       setItems,
       setJiraConnection: noop,
       setLinearConnected: noop,
+      setLinearNeedsReconnect: noop,
       setLinearTeams: noop,
       setLinearWorkspaces: noop,
       setSelectedLinearTeamIds: noop,

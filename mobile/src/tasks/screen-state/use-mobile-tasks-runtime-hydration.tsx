@@ -40,6 +40,7 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     setGithubProjectTable,
     setItems,
     setLinearConnected,
+    setLinearNeedsReconnect,
     setLinearApiKeyDraft,
     setLinearConnectError,
     setLinearConnectState,
@@ -101,6 +102,7 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
         ? [...availableProviders, 'linear' as const]
         : availableProviders
     setLinearConnected(linearIsConnected)
+    setLinearNeedsReconnect(hydration.linearNeedsReconnect === true)
     if (!linearIsConnected) {
       setLinearWorkspaces([])
       setLinearTeams([])

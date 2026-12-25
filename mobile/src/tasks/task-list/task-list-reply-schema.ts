@@ -22,7 +22,8 @@ export const linearAccountStatusSchema = z.looseObject({
     )
   ),
   selectedWorkspaceId: salvagedOptional('selectedWorkspaceId', z.string().nullable()),
-  activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable())
+  activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable()),
+  credentialError: prText('credentialError')
 })
 
 // Non-number totals fail into the per-repo catch, which already counts failed reads as zero.
