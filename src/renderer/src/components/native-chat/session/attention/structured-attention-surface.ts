@@ -7,7 +7,7 @@ import type {
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
 import {
-  isActiveWorkspaceUncovered,
+  isActiveWorkspaceInView,
   isTabOnScreen,
   isWorkspaceOnScreen
 } from '@/attention/agent-auto-ack-targets'
@@ -114,7 +114,8 @@ export function createStructuredAttentionSurface(
     },
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
-    isWorkspaceActive: (workspaceId) => isActiveWorkspaceUncovered(state, workspaceId),
+    // The on-screen scan still reads a selected chat under the Agents drawer, which would withdraw its alert.
+    isWorkspaceActive: (workspaceId) => isActiveWorkspaceInView(state, workspaceId),
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => {

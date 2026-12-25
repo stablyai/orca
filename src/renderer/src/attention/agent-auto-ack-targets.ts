@@ -98,15 +98,28 @@ export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
   return workspaceIds
 }
 
-/** Selected and not covered by a full page or the Agents drawer; main checks the window's own focus. */
+/** Selected and not covered by a full page; main checks the window's own focus. */
+export function isActiveWorkspaceInView(
+  state: Pick<AppState, 'activeView' | 'activeWorktreeId'>,
+  workspaceId: string
+): boolean {
+  return state.activeView === 'terminal' && state.activeWorktreeId === workspaceId
+}
+
+/** In view and not covered by the Agents drawer, unless the drawer's dialog shows one of its agents. */
 export function isActiveWorkspaceUncovered(
-  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'agentDashboardDrawerOpen'>,
+  state: Pick<
+    AppState,
+    | 'activeView'
+    | 'activeWorktreeId'
+    | 'agentDashboardDrawerOpen'
+    | 'agentDashboardDialogWorktreeId'
+  >,
   workspaceId: string
 ): boolean {
   return (
-    state.activeView === 'terminal' &&
-    state.activeWorktreeId === workspaceId &&
-    !state.agentDashboardDrawerOpen
+    isActiveWorkspaceInView(state, workspaceId) &&
+    (!state.agentDashboardDrawerOpen || state.agentDashboardDialogWorktreeId === workspaceId)
   )
 }
 

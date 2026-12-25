@@ -165,6 +165,9 @@ export type UISlicePreferences = {
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
   agentDashboardDrawerOpen: boolean
   setAgentDashboardDrawerOpen: (open: boolean) => void
+  /** Transient: workspace of the agent open in the drawer's dialog, or null. */
+  agentDashboardDialogWorktreeId: string | null
+  setAgentDashboardDialogWorktreeId: (worktreeId: string | null) => void
   statusBarItems: StatusBarItem[]
   toggleStatusBarItem: (item: StatusBarItem) => void
   statusBarVisible: boolean
