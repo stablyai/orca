@@ -5,7 +5,9 @@ import { parseExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { wslStatusRefusals, type WslReadRefusals } from './wsl-status-refusals'
 
-type StatusScheduler = { readonly current: { refreshNow: () => void } | null }
+type StatusScheduler = {
+  readonly current: { refreshNow: (options?: { bypassPacing?: boolean }) => void } | null
+}
 
 /** A status read before the runtime host answered (a relaunch) came back empty; read again once it does. */
 export function useRefreshOnHostContact(
@@ -33,9 +35,10 @@ export function useWslStatusRecovery(
   scheduler: StatusScheduler,
   canFetch: { readonly current: boolean }
 ): void {
-  useWslRefusalRecovery(wslStatusRefusals, worktreeId, () => {
+  useWslRefusalRecovery(wslStatusRefusals, worktreeId, (fromRestart) => {
     if (canFetch.current && isWindowVisible()) {
-      scheduler.current?.refreshNow()
+      // Backend restart lost its in-memory WSL watch, so bypass unfocused pacing to re-arm it.
+      scheduler.current?.refreshNow(fromRestart ? { bypassPacing: true } : undefined)
     }
   })
 }
@@ -44,7 +47,7 @@ export function useWslStatusRecovery(
 export function useWslRefusalRecovery(
   refusals: WslReadRefusals,
   worktreeId: string | null | undefined,
-  reread: () => void
+  reread: (fromRestart?: boolean) => void
 ): void {
   const rereadRef = useRef(reread)
   // Kept current from an effect, not render; the subscription below outlives renders.
@@ -55,11 +58,11 @@ export function useWslRefusalRecovery(
     if (!worktreeId) {
       return
     }
-    const refresh = (): void => rereadRef.current()
+    const refresh = (fromRestart: boolean): void => rereadRef.current(fromRestart)
     // Only the distro that refused this read re-reads it, never every observed worktree.
     const stopListening = subscribeWslDistroRunning((distro) => {
       if (refusals.hear(worktreeId, distro)) {
-        refresh()
+        refresh(distro === null)
       }
     })
     const stopWatching = refusals.watch(worktreeId, refresh)

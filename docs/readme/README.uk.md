@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.ru.md">Русский</a></sub>
 </p>
 
-<h2 align="center">Боти в IDE для роботи з агентами.</h2>
+<h2 align="center">Боти у вашому ADE</h2>
 
 <p align="center">
   Відкритий код. Користуйтеся власними Claude Code чи Codex, локальними чи віддаленими машинами та звичними інструментами. Давайте завдання зі Slack або з телефона. Коли боту потрібна ваша участь, достатньо відкрити його вкладку.
@@ -245,6 +245,7 @@
   <a href="https://zcode.z.ai/en/docs"><kbd><img src="../../src/shared/agent-icons/zcode.png" alt="Логотип ZCode" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
   <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="Логотип OpenCode" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
   <a href="https://mimo.xiaomi.com/coder"><kbd><img src="https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64" alt="Логотип MiMo Code" width="16" valign="middle" /> MiMo Code</kbd></a> &nbsp;
+  <a href="https://agent.minimax.io/download"><kbd><img src="../../src/shared/agent-icons/minimax-code.png" alt="Логотип MiniMax Code" width="16" valign="middle" /> MiniMax Code</kbd></a> &nbsp;
   <a href="https://ampcode.com/manual#install"><kbd><img src="https://www.google.com/s2/favicons?domain=ampcode.com&sz=64" alt="Логотип Amp" width="16" valign="middle" /> Amp</kbd></a> &nbsp;
   <a href="https://openclaude.gitlawb.com/"><kbd><img src="../../resources/openclaude-logo.png" alt="Логотип OpenClaude" width="16" valign="middle" /> OpenClaude</kbd></a> &nbsp;
   <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Логотип Antigravity" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;

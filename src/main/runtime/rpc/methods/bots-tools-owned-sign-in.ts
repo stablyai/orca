@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // bots.tools.signIn.*: Orca's own sign-in to a bot's app, run on the bot's host for the device that
 // asks. The app returns to this host's listener (a routed page) or the device pastes the returned
 // query; only that device may wait on, finish or cancel it, and the bot itself never signs in.
@@ -10,7 +10,7 @@ import {
   BotToolSignInWait
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { botOfCaller } from '../../../bots/bot-of-caller'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { BotToolSignInError } from '../../../bots/tool-oauth/bot-tool-oauth'
 import {
   botToolSignInMessage,
@@ -43,7 +43,7 @@ export async function inHostWords<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error.code)) : error
+    throw error instanceof BotToolSignInError ? new Error(botToolSignInMessage(error)) : error
   }
 }
 

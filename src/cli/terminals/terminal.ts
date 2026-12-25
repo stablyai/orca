@@ -42,7 +42,6 @@ import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
 } from '../../shared/shell/launch/windows-terminal-shell'
-import '../../shared/remote-runtime/protocol/protocol-version'
 import {
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
@@ -169,7 +168,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree.'
+        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree. Run `orca worktree ps --environment <host> --json` and pass --worktree id:<worktreeId>.'
       )
     }
     // An empty --command/--shell from an unset variable must fail: the host would run nothing or its default shell.
@@ -267,9 +266,10 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         status.result.runtime.capabilities?.includes(TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY) !==
         true
       ) {
+        const serverFlag = followUpServerFlag(flags)
         throw new RuntimeClientError(
           'incompatible_runtime',
-          'This Orca host does not support --retry-split and would split again. Nothing was split; check `orca terminal list --json` for the pane instead.'
+          `This Orca host does not support --retry-split and would split again. Nothing was split; check \`orca terminal list --json${serverFlag ? ` ${serverFlag}` : ''}\` for the pane instead.`
         )
       }
     }

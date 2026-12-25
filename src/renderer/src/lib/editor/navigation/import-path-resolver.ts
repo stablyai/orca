@@ -2,13 +2,15 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   buildRelativeImportCandidates,
   isRelativeSpecifier,
-  resolveFirstExistingCandidatePaths
+  resolveFirstExistingCandidatePaths,
+  resolveLiteralThenStrippedPath
 } from './import-candidate-paths'
 import {
   loadNearestPackageSubpathImports,
   resolvePackageSubpathCandidates
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
+import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
@@ -84,8 +86,9 @@ export function extractImportSpecifierAtColumn(
   if (family === 'ecmascript') {
     return extractEsImportSpecifierAtColumn(lineText, column, options.allowNonRelative === true)
   }
-  if (family === 'cpp') {
-    const match = CPP_INCLUDE_LINE.exec(lineText)
+  if (family === 'cpp' || family === 'python') {
+    const pattern = family === 'cpp' ? CPP_INCLUDE_LINE : PYTHON_RELATIVE_FROM_LINE
+    const match = pattern.exec(lineText)
     if (!match?.[1]) {
       return null
     }
@@ -96,17 +99,8 @@ export function extractImportSpecifierAtColumn(
       ? { specifier, startColumn, endColumn }
       : null
   }
-  if (family === 'python') {
-    const match = PYTHON_RELATIVE_FROM_LINE.exec(lineText)
-    if (!match?.[1]) {
-      return null
-    }
-    const specifier = match[1]
-    const startColumn = match.index + match[0].indexOf(specifier) + 1
-    const endColumn = startColumn + specifier.length
-    return column >= startColumn && column <= endColumn
-      ? { specifier, startColumn, endColumn }
-      : null
+  if (family === 'ruby' || family === 'php') {
+    return extractRequirePathAtColumn(lineText, column, family)
   }
   return null
 }
@@ -277,45 +271,46 @@ export async function resolveImportTargetPath(
   packageMode: PackageSubpathMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
-  let relCandidates: string[] = []
-  if (family === 'python' ? specifier.startsWith('.') : isRelativeSpecifier(specifier)) {
-    relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
-  } else if (family === 'ecmascript') {
-    if (specifier.startsWith('#')) {
-      const pkgConfig = await loadNearestPackageSubpathImports(
-        worktreePath,
-        currentRelativePath,
-        pathsExist,
-        readFile,
-        cacheScopeKey,
-        packageMode
-      )
-      if (signal?.aborted) {
-        return null
-      }
-      if (pkgConfig) {
-        const pkgMatch = resolvePackageSubpathCandidates(specifier, pkgConfig)
-        if (pkgMatch.matched) {
+  const resolvePath = async (targetPath: string) => {
+    let relCandidates: string[] = []
+    if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
+      relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
+    } else if (family === 'ecmascript') {
+      if (targetPath.startsWith('#')) {
+        const pkgConfig = await loadNearestPackageSubpathImports(
+          worktreePath,
+          currentRelativePath,
+          pathsExist,
+          readFile,
+          cacheScopeKey,
+          packageMode
+        )
+        if (signal?.aborted) {
+          return null
+        }
+        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {
             return null
           }
         }
       }
+      if (relCandidates.length === 0) {
+        const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+        relCandidates = buildTsconfigAliasCandidates(targetPath, config)
+      }
     }
-    if (relCandidates.length === 0) {
-      const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-      relCandidates = buildTsconfigAliasCandidates(specifier, config)
+    if (signal?.aborted || relCandidates.length === 0) {
+      return null
     }
+    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
+    const candidates = passive
+      ? relCandidates
+          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
+          .slice(0, MAX_PASSIVE_PROBES)
+      : relCandidates
+    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
   }
-  if (signal?.aborted || relCandidates.length === 0) {
-    return null
-  }
-  // Plain hover skips extensionless candidates, whose directory check costs an extra read.
-  const candidates = passive
-    ? relCandidates
-        .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
-        .slice(0, MAX_PASSIVE_PROBES)
-    : relCandidates
-  return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  return resolveLiteralThenStrippedPath(specifier, family, packageMode, resolvePath, signal)
 }

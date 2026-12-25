@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 import { takesTyping } from '@/components/languages/focus-return'
-import { isTerminalImeInputContextRefocusPending } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '../../../components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest,
   type BrowserFocusRequestDetail
-} from '../../../components/browser-pane/host-guest/input/browser-focus'
+} from '@/lib/browser/navigation/browser-focus'
 import {
   resolveModalReturnFocusAction,
   type ModalReturnFocusSurface

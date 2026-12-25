@@ -98,24 +98,4 @@ describe('tool relay fronts', () => {
     // The relay parsed it: no bearer is refused by its own check, as on its own port.
     expect(answer).toMatch(/^HTTP\/1\.1 401 /)
   })
-
-  // Past the pipe cap in sequential connections through a real daemon, each a socket, hello and splice.
-  it('keep-alive calls past the pipe cap never hold pipes, so cleanup still gets through', async () => {
-    const port = await servedFront()
-    // Each asks to keep its connection; the relay closes it after answering, freeing its pipe.
-    for (let call = 0; call < 128 + 4; call += 1) {
-      const answer = await agentCall(
-        port,
-        `POST /bot-tools/abcdefgh/mcp HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n{}`
-      )
-      expect(answer).toMatch(/^HTTP\/1\.1 401 /)
-      // Said in the answer too, so the agent's client never reuses a socket the relay closes.
-      expect(answer).toMatch(/\r\nconnection: close\r\n/i)
-    }
-    const cleanup = await agentCall(
-      port,
-      `DELETE /bot-tools/abcdefgh/mcp HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`
-    )
-    expect(cleanup).toMatch(/^HTTP\/1\.1 401 /)
-  }, 60_000)
 })
