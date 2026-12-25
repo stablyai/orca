@@ -379,7 +379,6 @@
 2 src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoCloneFlow.ts
 1 src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-wsl-host-paths.ts
 2 src/renderer/src/components/sidebar/setup-script-prompts/useRenderedSetupScriptPromptState.ts
-2 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-context-menu-commands.ts
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-context-menu-secondary-actions.ts
 1 src/renderer/src/components/sidebar/workspace-actions/parenting/WorktreeParentPickerPopover.tsx
 3 src/renderer/src/components/sidebar/workspace-actions/parenting/use-worktree-parent-picker-transition.ts

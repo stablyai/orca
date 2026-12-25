@@ -130,7 +130,8 @@ export function createProjectGroupMutationActions(
     },
 
     deleteProjectGroupWithContainedProjects: async (groupId, options) => {
-      const ownerHostId = resolveProjectGroupOwnerHostId(get(), groupId, options.hostId)
+      // A vanished host must not turn a confirmed delete into an unqualified one.
+      const ownerHostId = options.hostId ?? resolveProjectGroupOwnerHostId(get(), groupId)
       const targets = selectProjectGroupRemovalTargets(
         get().projectGroups,
         get().repos,

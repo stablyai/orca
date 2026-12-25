@@ -1,5 +1,5 @@
 import React from 'react'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { ProjectGroupManagementItems } from './ProjectGroupManagementItems'
 import { Layers, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -95,15 +95,10 @@ export function ProjectGroupHeaderMenuContent({
           {t('auto.components.sidebar.WorktreeList.refreshProjectGroup', 'Refresh projects')}
         </DropdownMenuItem>
       ) : null}
-      <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
-        {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
-      </DropdownMenuItem>
-      {/* Another window may show only some of the group's projects. */}
-      {!isSecondaryAppWindow() && (
-        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
-          {t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}
-        </DropdownMenuItem>
-      )}
+      <ProjectGroupManagementItems
+        onRename={() => onRename(groupId, label, hostId)}
+        onDelete={() => onDelete(groupId, label, hostId)}
+      />
     </DropdownMenuContent>
   )
 }

@@ -9623,8 +9623,6 @@
           "livePorts_one": "{{count}} etkin port"
         },
         "WorktreeContextMenu": {
-          "c39c37676a": "Bir grup oluşturun ve bu projeyi içine taşıyın.",
-          "6664418e98": "Yeni Proje Grubu",
           "e091caab15": "Proje bulunamadı",
           "579b1a8e61": "Üst Öğeden Kaldır",
           "8d9cd19d09": "Üst Worktree'yi Aç",

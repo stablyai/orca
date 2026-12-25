@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useRepoById } from '@/store/repos/use-repository-catalog'
+import type { ProjectGroupDialog } from '../../worktree-list/rows/use-project-group-dialogs'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
@@ -19,6 +19,7 @@ import {
 } from './worktree-context-menu-policy'
 import {
   type OpenedWorktreeDeleteTarget,
+  resolveWorktreeMenuRepository,
   useWorktreeContextMenuCommands
 } from './use-worktree-context-menu-commands'
 import {
@@ -63,9 +64,8 @@ export function useWorktreeContextMenuModel({
   const setWorktreesPinnedAndReveal = appStoreActions.setWorktreesPinnedAndReveal
   const openModal = appStoreActions.openModal
   const projectGroups = useAppStoreKey('projectGroups')
-  const createProjectGroup = appStoreActions.createProjectGroup
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
-  const repo = useRepoById(worktree.repoId)
+  const repo = useAppStoreKey('repos', (repos) => resolveWorktreeMenuRepository(repos, worktree))
   const deleteState = useAppStoreKey('deleteStateByWorktreeId', (states) =>
     getDeleteStateForWorktreeHost(worktree, states)
   )
@@ -80,8 +80,12 @@ export function useWorktreeContextMenuModel({
   const [contextWorktrees, setContextWorktrees] = useState<readonly Worktree[]>(
     effectiveSelectedWorktrees
   )
-  const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false)
-  const createGroupDialogActiveRef = useRef(false)
+  const [groupDialog, setGroupDialog] = useState<ProjectGroupDialog | null>(null)
+  const groupDialogActiveRef = useRef(false)
+  const changeGroupDialog = useCallback((dialog: ProjectGroupDialog | null) => {
+    groupDialogActiveRef.current = dialog !== null
+    setGroupDialog(dialog)
+  }, [])
   const [parentPicker, setParentPicker] = useState<PendingParentPicker | null>(null)
   const [parentPickerOpen, setParentPickerOpen] = useState(false)
   const pendingParentPickerRef = useRef<PendingParentPicker | null>(null)
@@ -226,22 +230,22 @@ export function useWorktreeContextMenuModel({
     if (
       !lifecycleStartedRef.current ||
       menuOpen ||
-      createGroupDialogOpen ||
-      createGroupDialogActiveRef.current ||
+      groupDialog ||
+      groupDialogActiveRef.current ||
       parentPicker !== null ||
       pendingParentPickerRef.current !== null
     ) {
       return
     }
     const timer = window.setTimeout(() => {
-      if (createGroupDialogActiveRef.current || pendingParentPickerRef.current !== null) {
+      if (groupDialogActiveRef.current || pendingParentPickerRef.current !== null) {
         return
       }
       lifecycleStartedRef.current = false
       onLifecycleComplete?.()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [createGroupDialogOpen, menuOpen, onLifecycleComplete, parentPicker])
+  }, [groupDialog, menuOpen, onLifecycleComplete, parentPicker])
 
   useEffect(() => {
     if (!menuOpen) {
@@ -264,8 +268,6 @@ export function useWorktreeContextMenuModel({
     getState: useAppStore.getState,
     activeContextWorktrees,
     batchDeleteWorktrees,
-    createGroupDialogActiveRef,
-    createProjectGroup,
     folderWorkspaceId,
     isMultiContext,
     moveProjectToGroup,
@@ -274,7 +276,6 @@ export function useWorktreeContextMenuModel({
     openModal,
     repo,
     scopeRef,
-    setCreateGroupDialogOpen,
     setMenuOpenState,
     setWorkspaceUnreadByUser,
     setWorktreesPinnedAndReveal,
@@ -337,7 +338,8 @@ export function useWorktreeContextMenuModel({
     contextDeletePending,
     contextMenuOpenedAtRef,
     contextWorkspaceStatus,
-    createGroupDialogOpen,
+    groupDialog,
+    changeGroupDialog,
     cyclicLineageIds,
     deleteLabel,
     deletingContext,

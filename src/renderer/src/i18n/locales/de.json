@@ -9625,8 +9625,6 @@
           "livePorts_other": "{{count}} aktive Ports"
         },
         "WorktreeContextMenu": {
-          "c39c37676a": "Eine Gruppe erstellen und dieses Projekt dorthin verschieben.",
-          "6664418e98": "Projektgruppe erstellen",
           "e091caab15": "Das Projekt konnte nicht gefunden werden",
           "579b1a8e61": "Aus übergeordnetem Worktree entfernen",
           "8d9cd19d09": "Übergeordneten Worktree öffnen",

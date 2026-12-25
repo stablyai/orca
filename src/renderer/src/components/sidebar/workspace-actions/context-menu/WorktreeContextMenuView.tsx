@@ -82,7 +82,7 @@ export default function WorktreeContextMenuView({
     return () => row?.removeAttribute(AGENT_ROW_MENU_OPEN_ATTR)
   }, [agentRow])
   const hasOpenedPopup = useLatchedOpen(
-    menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
+    menuOpen || model.groupDialog !== null || Boolean(model.parentPicker)
   )
 
   function handleMenuOpenChange(open: boolean): void {

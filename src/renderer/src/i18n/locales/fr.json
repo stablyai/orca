@@ -9357,8 +9357,6 @@
           "livePorts_many": "{{count}} ports actifs"
         },
         "WorktreeContextMenu": {
-          "c39c37676a": "Créez un groupe et déplacez-y ce projet.",
-          "6664418e98": "Nouveau groupe de projets",
           "e091caab15": "Le projet est introuvable",
           "579b1a8e61": "Retirer du parent",
           "8d9cd19d09": "Ouvrir le worktree parent",
