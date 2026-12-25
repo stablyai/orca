@@ -238,6 +238,11 @@ function claudeAccountMoveRefusalText(t: Translate, reason: ClaudeSessionMoveRef
         'components.agentSessionAccountMove.otherProgram',
         'Another program is running in this terminal. Quit it, then try again.'
       )
+    case 'unsent_text':
+      return t(
+        'components.agentSessionAccountMove.unsentText',
+        "This terminal's prompt has unsent text. Send or clear it, then try again."
+      )
     case 'working':
     case 'restart_failed':
       return t(
