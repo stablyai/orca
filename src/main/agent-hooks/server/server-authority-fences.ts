@@ -55,7 +55,11 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
     }
   }
 
-  retirePaneAuthority(paneKey: string, retirementId?: string): void {
+  retirePaneAuthority(
+    paneKey: string,
+    retirementId?: string,
+    options?: { emitCleared?: boolean }
+  ): void {
     const { paneKeys, authorityChanged } = this.revokeProcessAuthority(paneKey, retirementId)
     const retiredRows = [...paneKeys].flatMap((key) => {
       const row = this.state.lastStatusByPaneKey.get(key) as
@@ -75,6 +79,11 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
     if (hadStatus || authorityChanged) {
       this.statusPersistence.schedule()
       this.notifyStatusChangeListeners()
+    }
+    if (options?.emitCleared) {
+      for (const row of retiredRows) {
+        this.subscribers.emitPaneCleared({ paneKey: row.paneKey })
+      }
     }
   }
 

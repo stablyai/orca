@@ -156,6 +156,8 @@ export abstract class RuntimeHostServices extends OrcaRuntimeWithTerminalDrivers
 
   protected retireUserClosedPaneResumeFn: HostBindings['retireUserClosedPaneResume'] | null = null
 
+  protected retireClosedPaneAgentStatusFn: HostBindings['retireClosedPaneAgentStatus'] | null = null
+
   protected readonly checkHookAgentPresenceFn!: HostBindings['checkHookAgentPresence'] | null
 
   protected readonly reconcileAgentStatusForEndedProcessFn!:

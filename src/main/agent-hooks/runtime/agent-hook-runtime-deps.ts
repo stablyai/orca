@@ -92,6 +92,11 @@ export function agentHookRuntimeDeps(
         ? server.noteUserEndedAgent(paneKey, options.userEnded)
         : server.retireProcessAuthority(paneKey, options),
     retireUserClosedPaneResume: (paneKey) => server.retireUserClosedPaneResume(paneKey),
+    retireClosedPaneAgentStatus: (paneKey) => {
+      if (server.resolvePaneAuthorityOwner(paneKey) === paneKey) {
+        server.retirePaneAuthority(paneKey, undefined, { emitCleared: true })
+      }
+    },
     checkHookAgentPresence: (paneKey, exitedSince, options) =>
       options?.settleForSleep
         ? server.settleExitProofForSleep(paneKey)

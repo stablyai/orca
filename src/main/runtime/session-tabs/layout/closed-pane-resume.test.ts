@@ -158,3 +158,76 @@ it("a stale close of a moved pane's old address keeps the moved agent's status",
   expect(agentPanes()).toEqual([movedKey])
   agentHookServer.stop()
 })
+
+it.each(['visible', 'dismissed'] as const)(
+  'closing a %s sleeping split leaves no saved status row',
+  async (visibility) => {
+    const server = new AgentHookServer()
+    const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
+    const { runtime, terminals } = await setupTerminals(1, deps)
+    const sibling = terminals[0]!
+    const split = await runtime.splitTerminal(sibling.handle, { direction: 'horizontal' })
+    const leafId = split.leafId!
+    const paneKey = `${split.tabId}:${leafId}`
+    const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)
+    if (!ptyId) {
+      throw new Error('the split pane runs no terminal')
+    }
+    for (const [key, id] of [
+      [sibling.paneKey!, 'keep'],
+      [paneKey, 'sleep']
+    ] as const) {
+      server.recordLaunchResumeIdentity({
+        paneKey: key,
+        worktreeId: WORKTREE_ID,
+        agentType: 'claude',
+        providerSession: { key: 'session_id', id },
+        launchedAt: 1_000
+      })
+    }
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => true,
+      isPlaced: () => true
+    })
+    expect(server.settleTerminalPaneSleep(paneKey, ptyId)).toBe(true)
+    if (visibility === 'dismissed') {
+      server.dropStatusEntry(paneKey)
+      expect(server.getPublicStatusSnapshotForPane(paneKey)).toEqual([])
+    }
+    expect(server.paneAgentIdentity(paneKey)?.status.paneSleep).toEqual({ ptyId })
+    const sleepRecord = {
+      paneKey,
+      tabId: split.tabId,
+      worktreeId: WORKTREE_ID,
+      agent: 'claude' as const,
+      providerSession: { key: 'session_id' as const, id: 'sleep' },
+      prompt: 'task',
+      state: 'done' as const,
+      capturedAt: 1,
+      updatedAt: 1
+    }
+    expect(
+      await runtime.applyLayoutCommand({
+        type: 'sleep',
+        workspace: WORKTREE_ID,
+        tabId: split.tabId,
+        paneKeys: [paneKey],
+        records: [sleepRecord]
+      })
+    ).toMatchObject({ ok: true })
+
+    expect(
+      await runtime.applyLayoutCommand({
+        type: 'closePane',
+        workspace: WORKTREE_ID,
+        tabId: split.tabId,
+        leafId
+      })
+    ).toMatchObject({ ok: true })
+    expect(server.getStatusSnapshot().map((row) => row.paneKey)).toEqual([sibling.paneKey!])
+    expect(server.paneAgentIdentity(paneKey)).toBeNull()
+    server.stop()
+  }
+)
