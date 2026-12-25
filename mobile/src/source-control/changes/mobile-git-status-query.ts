@@ -9,7 +9,8 @@ import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusHostPayloadSchema,
-  type MobileGitStatusHostPayload
+  type MobileGitStatusHostPayload,
+  type MobileGitUpstreamStatus
 } from '../git/git-status-reply-schema'
 import { gitStatusHostPayloadRead, gitUpstreamStatusRead } from '../git/mobile-git-read-operations'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
@@ -30,23 +31,27 @@ export function gitStatusOpenKey(worktreeId: string): string {
 }
 
 export type GitStatusRead =
-  | { kind: 'ready'; status: MobileGitStatusHostPayload }
+  | {
+      kind: 'ready'
+      status: MobileGitStatusHostPayload
+      /** Kept apart from `status`: Create PR prepares from the plain status and must not act on this. */
+      heldUpstreamStatus?: MobileGitUpstreamStatus
+    }
   | { kind: 'unavailable' }
 
 // git.status has only counts; the host may still hold a comparison that found old copies.
-async function withHeldUpstreamComparison(
+async function readHeldUpstreamStatus(
   client: RpcClient,
   worktreeId: string,
-  status: MobileGitStatusHostPayload
-): Promise<MobileGitStatusHostPayload> {
-  const upstream = status.upstreamStatus
+  upstream: MobileGitUpstreamStatus | undefined
+): Promise<MobileGitUpstreamStatus | undefined> {
   if (
     !upstream ||
     upstream.ahead <= 0 ||
     upstream.behind <= 0 ||
     upstream.behindCommitsArePatchEquivalent !== undefined
   ) {
-    return status
+    return undefined
   }
   try {
     const held = gitUpstreamStatusRead.interpret(
@@ -60,10 +65,10 @@ async function withHeldUpstreamComparison(
       held.value.upstreamName === upstream.upstreamName &&
       held.value.ahead === upstream.ahead &&
       held.value.behind === upstream.behind
-      ? { ...status, upstreamStatus: held.value }
-      : status
+      ? held.value
+      : undefined
   } catch {
-    return status
+    return undefined
   }
 }
 
@@ -90,8 +95,11 @@ async function readGitStatus(
       const status = gitStatusHostPayloadRead.interpret(reply)
       return {
         kind: 'ready',
+        status,
         // Lists show no next step, so they skip the extra read.
-        status: lineStats ? await withHeldUpstreamComparison(client, worktreeId, status) : status
+        heldUpstreamStatus: lineStats
+          ? await readHeldUpstreamStatus(client, worktreeId, status.upstreamStatus)
+          : undefined
       }
     }
     if (isMobileGitUnavailableReply(reply)) {

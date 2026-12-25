@@ -246,7 +246,7 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
   const t = useMobileTranslation()
   const screenState = useMemo((): ScreenState => {
     if (statusRead?.kind === 'ready') {
-      return { kind: 'ready', status: statusRead.status }
+      return statusRead
     }
     if (statusRead?.kind === 'unavailable') {
       return {

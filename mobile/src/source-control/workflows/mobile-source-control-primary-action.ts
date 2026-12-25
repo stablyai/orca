@@ -17,7 +17,10 @@ import type { PRState } from '../../../../src/shared/github/pull-requests/pull-r
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../branches/git-compare-reply-schema'
-import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
+import type {
+  MobileGitStatusHostPayload as MobileGitStatusResult,
+  MobileGitUpstreamStatus
+} from '../git/git-status-reply-schema'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 
@@ -76,6 +79,8 @@ export function resolveMobileSourceControlReviewInputs(
 
 export type MobileSourceControlPrimaryActionArgs = {
   status: MobileGitStatusResult | null
+  /** Only the main button passes this, so it can offer Force Push after a stopped Sync. */
+  heldUpstreamStatus?: MobileGitUpstreamStatus
   hasUnresolvedConflicts: boolean
   stageablePaths: readonly string[]
   stagedCount: number
@@ -105,7 +110,7 @@ export function buildMobileSourceControlDecisionInputs(
     hasResolvableHostedReviewPushTargetLink: hasReviewLink,
     hostedReviewState: review.prState,
     isHostedReviewStateLoading: review.isPRStateLoading,
-    upstreamStatus: args.status?.upstreamStatus,
+    upstreamStatus: args.heldUpstreamStatus ?? args.status?.upstreamStatus,
     branchName: args.status?.branch?.replace(/^refs\/heads\//, '')
   })
   return {

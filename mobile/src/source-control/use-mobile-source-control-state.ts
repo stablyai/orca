@@ -98,6 +98,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
 
   const status = screenState.kind === 'ready' ? screenState.status : null
+  const heldUpstreamStatus =
+    screenState.kind === 'ready' ? screenState.heldUpstreamStatus : undefined
   const entries = status?.entries ?? []
   const derivedEntries = useMemo(() => buildMobileGitStatusEntryViews(entries), [entries])
   const sections = useMobileSourceControlSections(derivedEntries, settings.groupOrder)
@@ -260,6 +262,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     branchLabel,
     upstreamKnown,
     primaryActionArgs,
+    heldUpstreamStatus,
     createPrAction,
     loadStatus,
     rebaseBaseRef: loaders.rebaseBaseRef,

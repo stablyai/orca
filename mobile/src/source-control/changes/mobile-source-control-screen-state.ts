@@ -18,7 +18,8 @@ import type {
 } from '../branches/git-compare-reply-schema'
 import type {
   MobileGitStatusHostPayload,
-  MobileGitStatusEntry
+  MobileGitStatusEntry,
+  MobileGitUpstreamStatus
 } from '../git/git-status-reply-schema'
 import type { ConflictResolution } from '../../../../src/shared/source-control/listing/source-control-entry-actions'
 import {
@@ -31,7 +32,11 @@ import {
 
 export type ScreenState =
   | { kind: 'loading' }
-  | { kind: 'ready'; status: MobileGitStatusHostPayload }
+  | {
+      kind: 'ready'
+      status: MobileGitStatusHostPayload
+      heldUpstreamStatus?: MobileGitUpstreamStatus
+    }
   | { kind: 'unavailable'; message: string }
   | { kind: 'error'; message: string }
 
