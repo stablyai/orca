@@ -161,21 +161,52 @@ it.each([
   }
 )
 
+const saved = () => existsSync(getOrcaCloudSessionPath(profileId, userDataPath))
+
+/** A failed save removes the file, and the next ordinary read writes it again. */
+function rotateWithoutSaving(from: string, signInId: string): void {
+  const spent = sessionFromExchange(exchange(from, signInId))
+  const ticket = takeCloudSessionTicket(profileId, userDataPath)
+  const next = exchange(`${from}-next`, signInId)
+  sealed = false
+  commitCloudSessionRotation(profileId, userDataPath, ticket, spent, next)
+  sealed = true
+}
+
 it.each([
   ['another sign-in', NAMED, 'live'],
   ['this sign-in, live', OTHER, 'live'],
   ['this sign-in, offline', OTHER, 'offline']
 ] as const)('does not retry a failed save for %s', async (_, id, answer) => {
   network.fetch.mockReset().mockImplementation(answers[answer])
-  const spent = sessionFromExchange(exchange('first'))
-  const ticket = takeCloudSessionTicket(profileId, userDataPath)
-  sealed = false
-  commitCloudSessionRotation(profileId, userDataPath, ticket, spent, exchange('second'))
-  sealed = true
-  // A failed save removes the file, and the next ordinary read writes it again.
-  const saved = () => existsSync(getOrcaCloudSessionPath(profileId, userDataPath))
+  rotateWithoutSaving('first', OTHER)
   await confirmCloudSignInEnded(userDataPath, id).catch(() => undefined)
   expect(saved()).toBe(false)
+  readCloudSession(profileId, userDataPath)
+  expect(saved()).toBe(true)
+})
+
+it('leaves the next sign-in’s unsaved session alone when the old one is refused late', async () => {
+  let refuse = (): void => {}
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  network.fetch.mockReset().mockImplementation(async () => {
+    await held
+    return new Response('{"error":"invalid_token"}', { status: 401, headers: json })
+  })
+  const check = confirmCloudSignInEnded(userDataPath, OTHER)
+  signInCloudSession(profileId, userDataPath, exchange('replacement', NAMED))
+  rotateWithoutSaving('replacement', NAMED)
+  const io = countIo()
+  try {
+    const before = io.read()
+    refuse()
+    await check
+    expect(io.delta(before).fs).toBe(0)
+  } finally {
+    io.restore()
+  }
+  expect(saved()).toBe(false)
+  expect(network.fetch).toHaveBeenCalledTimes(1)
   readCloudSession(profileId, userDataPath)
   expect(saved()).toBe(true)
 })

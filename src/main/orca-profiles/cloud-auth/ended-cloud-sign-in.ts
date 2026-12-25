@@ -33,7 +33,11 @@ export async function confirmCloudSignInEnded(
       }
     }
     const latest = getActiveOrcaSignIn(userDataPath, signInId)?.session
-    if (latest && latest.refreshToken !== session.refreshToken) {
+    // Another sign-in took its place meanwhile, and this refusal is not about that one.
+    if (!latest) {
+      return
+    }
+    if (latest.refreshToken !== session.refreshToken) {
       continue
     }
     const rotating = isCloudSessionRefreshInFlight(profile.id, userDataPath, session)
