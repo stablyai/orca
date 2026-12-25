@@ -291,7 +291,7 @@ export function visibleHostedReviewRefreshInputsChanged(
     state.repos !== previous.repos ||
     state.settings !== previous.settings ||
     state.sshConnectionStates !== previous.sshConnectionStates ||
-    // A WSL host turning ready brings its rows back into the refresh (E9).
+    // A WSL host turning ready brings its rows back into the refresh.
     state.wslHostStatuses !== previous.wslHostStatuses ||
     state.prCache !== previous.prCache ||
     state.hostedReviewCache !== previous.hostedReviewCache

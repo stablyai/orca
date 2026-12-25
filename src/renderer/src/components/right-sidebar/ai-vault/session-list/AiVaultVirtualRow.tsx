@@ -26,7 +26,7 @@ import {
 import {
   canOpenAiVaultSessionLogInOrca,
   canUseLocalAiVaultSessionPathActions
-} from '../session-actions/ai-vault-session-path-actions'
+} from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import { canContinueAiVaultSessionInNewSession } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { resolveAiVaultSessionRowChatActions } from '../session-actions/ai-vault-session-chat-action'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'

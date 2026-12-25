@@ -17,7 +17,7 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import { refuseQueuedCommand } from './delivery/structured-agent-session-queued-command-refusal'
 import { STRUCTURED_AGENT_SESSION_COMPACT_COMMAND } from './operations/structured-agent-session-command-turn'
 import {

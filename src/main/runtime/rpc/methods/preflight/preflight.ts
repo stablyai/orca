@@ -73,7 +73,7 @@ export const PREFLIGHT_METHODS = [
         return runtime.detectProjectLaunchContext(params.project.repo)
       }
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
-      // A client's inventory read is background work: it must not start a stopped WSL distro (E9).
+      // A client's inventory read is background work: it must not start a stopped WSL distro.
       await assertAgentDetectionHostRunning(host)
       return detectAgentsOnHost(host, hostDetectionOptions(runtime))
     }

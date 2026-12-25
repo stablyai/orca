@@ -34,7 +34,7 @@ export function useTaskPageGitLabTodosLoading({
     ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
     : null
   const readPrimaryRepo = useEffectEvent(() => primaryRepo)
-  // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
+  // The act a settled read answered: entering the view or a Refresh may start a stopped distro.
   // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
   const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
   // The user's entry into todos, held until a todos read settles: a re-run before then still wakes.
