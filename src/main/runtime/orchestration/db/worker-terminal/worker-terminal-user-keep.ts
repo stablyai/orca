@@ -108,13 +108,11 @@ export function keptOpenReleaseRefusal(dispatchId: string): string {
   return `The user chose Keep open for Dispatch ${dispatchId}, so it was not released. worker-release clears that only once Orca can confirm that the worker's process exited and its worktree was deleted.`
 }
 
+/** Undefined for a pane that is no worker's own; null for a worker nothing closes. */
 export function getWorkerAutoCloseState(
   db: OrchestrationDb,
   paneKey: string
-): WorkerAutoCloseState | null {
-  if (db.workerAutoReleaseEnabled?.() === false) {
-    return null
-  }
+): WorkerAutoCloseState | null | undefined {
   const [candidate] = findPaneResources(
     db,
     paneKey,
@@ -124,6 +122,9 @@ export function getWorkerAutoCloseState(
     ? db.workerTerminals.getWorkerTerminalResource(candidate.id)
     : undefined
   if (!resource) {
+    return undefined
+  }
+  if (db.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   if (resource.release_state === 'retained') {
