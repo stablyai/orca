@@ -10,6 +10,7 @@ import {
   type PairedDeviceTypist
 } from './pairing/device-entry'
 import { AccountPhoneSessions } from './pairing/account-phone-sessions'
+import type { RemovedPhoneSignOut } from '../../../phone-account-access/signed-in-phones'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
@@ -80,14 +81,14 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return registry.listDevices({ fresh: true })
   }
 
-  /** `stillSignedIn`: gone from this computer, but Orca has yet to sign the phone out. */
-  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean; stillSignedIn?: true }> {
+  /** Resolves once the phone's sign-out was tried too. */
+  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean } & RemovedPhoneSignOut> {
     const device = this.deviceRegistry?.getDevice(deviceId)
     if (device?.scope !== 'mobile') {
       return { revoked: false }
     }
-    const { revoked, signedOut } = this.accountPhones.remove(device)
-    return { revoked, ...((await signedOut) === false ? { stillSignedIn: true } : {}) }
+    const { revoked, signOut } = this.accountPhones.remove(device)
+    return { revoked, ...(await signOut) }
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */

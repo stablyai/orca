@@ -1,5 +1,6 @@
 import { normalizeForgeWebHost } from '../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
 // Keep only the provider parsing and file/commit URL construction needed by source links.
@@ -40,21 +41,13 @@ function trimGitSuffix(path: string): string {
   return path.replace(/\.git$/i, '')
 }
 
-function decodeRemotePathPart(pathPart: string): string {
-  try {
-    return decodeURIComponent(pathPart)
-  } catch {
-    return pathPart
-  }
-}
-
 function cleanRemotePath(path: string): string | null {
   const normalized = trimGitSuffix(path.replace(/^\/+/, '').replace(/\/+$/, ''))
   const parts = normalized.split('/').filter(Boolean)
   if (parts.length < 2) {
     return null
   }
-  return parts.map(decodeRemotePathPart).join('/')
+  return parts.map(decodeURIComponentOrOriginal).join('/')
 }
 
 export function parseHostedRemote(remoteUrl: string): HostedRemote | null {

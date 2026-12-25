@@ -20,6 +20,7 @@ import {
 } from '@/runtime/window-ownership/window-ownership-routed-listeners'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -54,8 +55,7 @@ import { registerOsMarkdownFileOpenBridge } from './native-app/os-markdown-file-
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from './workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from './native-app/rate-limit-ipc-bridge'
-import { registerClaudeAccountSwitchIpcBridge } from '../../lib/provider-accounts/claude-account-switch-ipc-bridge'
-import { registerAntigravityAccountSwitchIpcBridge } from '../../lib/provider-accounts/antigravity-account-switch-ipc-bridge'
+import { registerAccountSwitchIpcBridges } from '../../lib/provider-accounts/account-switch-ipc-bridges'
 import { registerRuntimeClientIpcBridge } from './runtime-events/runtime-client-ipc-bridge'
 import { startActivityMarkHostSync } from '@/runtime/activity-marks/activity-mark-host-sync'
 import {
@@ -142,6 +142,9 @@ export function installAppLifetimeIpcEvents(): () => void {
   unsubs.push(
     window.api.workspaceCleanup.onRunFinished((run) =>
       emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId: null, run })
+    ),
+    window.api.workspaceCleanup.onCodexHistorySizeChanged(() =>
+      emitCodexHistorySizeChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     )
   )
 
@@ -237,8 +240,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerRateLimitIpcBridge(unsubs)
   registerPluginViewIpcBridge(unsubs)
   registerPluginLinkIpcBridge(unsubs)
-  registerClaudeAccountSwitchIpcBridge(unsubs)
-  registerAntigravityAccountSwitchIpcBridge(unsubs)
+  registerAccountSwitchIpcBridges(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)

@@ -21,10 +21,25 @@ const call: AgentJournalItemBody = {
   input: { command: 'orca bot reply --react :+1:' },
   state: 'completed'
 }
+const read: AgentJournalItemBody = {
+  kind: 'tool-call',
+  name: 'Read',
+  input: { file_path: 'a.ts' },
+  state: 'completed'
+}
 const diff: AgentJournalItemBody = {
   kind: 'diff',
   path: 'a.ts',
   patch: { head: '', byteLength: 0, digest: '', truncated: false }
+}
+
+const boundary: AgentJournalItemBody = {
+  kind: 'status',
+  text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
+  providerFrame: {
+    ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+    payload: { head: '', byteLength: 0, digest: '', truncated: false }
+  }
 }
 
 function botReply(bodies: AgentJournalItemBody[]) {
@@ -203,14 +218,6 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   })
 
   it('recovers an earlier reply before a reply boundary when a post-boundary wakeup runs tools and ends in NO_REPLY', () => {
-    const boundary: AgentJournalItemBody = {
-      kind: 'status',
-      text: AGENT_SESSION_REPLY_BOUNDARY_TEXT,
-      providerFrame: {
-        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
-        payload: { head: '', byteLength: 0, digest: '', truncated: false }
-      }
-    }
     const itemsOf = (bodies: AgentJournalItemBody[]): AgentJournalRenderItem[] =>
       bodies.map((body, n) => ({
         itemId: `i${n}`,
@@ -247,6 +254,43 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       toolsRan: true
     })
     expect(botReply([say('NO_REPLY'), boundary, statusA, say('NO_REPLY')])).toEqual(quiet)
+  })
+
+  const said = (role: 'user' | 'reasoning', text: string): AgentJournalItemBody => ({
+    kind: 'message',
+    role,
+    blocks: [{ type: 'text', text }]
+  })
+  const withImage: AgentJournalItemBody = {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [
+      { type: 'text', text: 'Done' },
+      { type: 'image-ref', path: '/tmp/chart.png' }
+    ]
+  }
+
+  it.each<[string, AgentJournalItemBody[], string]>([
+    ['directly', [say('Done'), boundary, say('Done')], 'Done'],
+    ['after thinking', [say('Done'), boundary, said('reasoning', 'Hm.'), say('Done')], 'Done'],
+    ['twice', [say('Done'), boundary, say('Done'), boundary, say('Done')], 'Done'],
+    ['then work and NO_REPLY', [say('Done'), boundary, say('Done'), call, say('NO_REPLY')], 'Done'],
+    ['then a read', [say('Done'), boundary, say('Done'), read], 'Done']
+  ])('says a reply repeated across a reply boundary once: %s', (_, bodies, reply) => {
+    expect(botReply(bodies)).toEqual(answered(reply))
+  })
+
+  it.each<[string, AgentJournalItemBody[], string]>([
+    ['no boundary', [say('Done'), say('Done')], 'Done\n\nDone'],
+    ['different words', [say('Done'), boundary, say('Done.')], 'Done\n\nDone.'],
+    ['an attachment', [say('Done'), boundary, withImage], 'Done\n\nDone'],
+    [
+      'a person in between',
+      [say('Done'), said('user', 'And now?'), boundary, say('Done')],
+      'Done\n\nDone'
+    ]
+  ])('keeps both replies with %s', (_, bodies, reply) => {
+    expect(botReply(bodies)).toEqual(answered(reply))
   })
 })
 

@@ -1,4 +1,4 @@
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { WORKTREE_BASE_POLL_INTERVAL_MS } from '../creation/worktree-base-poll-interval'
 
 // The base marker poller reports a new checkout up to one poll (plus its debounce) after the write.

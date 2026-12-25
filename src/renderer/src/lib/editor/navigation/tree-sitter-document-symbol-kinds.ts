@@ -70,9 +70,13 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Enum members: C++ `Red`, and TypeScript `A = 1` or the bare name of a shorthand `A`. */
+/** Enum members: Java, C#, C++ and Rust `Red`, PHP `case Red`, and TypeScript `A = 1` or the bare name of a shorthand `A`. */
 export function isEnumMember(decl: Node): boolean {
   return (
+    decl.type === 'enum_constant' ||
+    decl.type === 'enum_member_declaration' ||
+    decl.type === 'enum_case' ||
+    decl.type === 'enum_variant' ||
     decl.type === 'enumerator' ||
     decl.type === 'enum_assignment' ||
     decl.type === 'property_identifier'

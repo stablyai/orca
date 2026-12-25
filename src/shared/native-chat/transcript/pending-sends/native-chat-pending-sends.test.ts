@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import { prepareNativeChatMessages } from '../messages/native-chat-message-preparation'
+import { assignNativeChatPendingOccurrence } from './native-chat-pending-occurrence'
 import {
   prunePendingSends,
+  rejectNativeChatPendingSend,
   visibleNativeChatPendingSends,
   type NativeChatPendingSend
 } from './native-chat-pending-sends'
@@ -42,6 +45,14 @@ const remaining = (pending: NativeChatPendingSend[], merged: NativeChatMessage) 
   )
 const visible = (pending: NativeChatPendingSend[], merged: NativeChatMessage) =>
   visibleNativeChatPendingSends(pending, [prompt, busy, merged]).map((entry) => entry.text)
+
+it('keeps Retry on a failed write when its already queued duplicate lands', () => {
+  const first = send('a', 'run')
+  const second = assignNativeChatPendingOccurrence([first], send('b', 'run'))
+  const pending = rejectNativeChatPendingSend([first, second], first.id)
+  const transcript = [busy, row('echo', 'user', 'run'), row('reply', 'assistant', 'done')]
+  expect(prunePendingSends(pending, transcript)).toMatchObject([{ id: 'a', delivery: 'rejected' }])
+})
 
 // Claude Code delivers prompts typed during a turn as one user record joined by newlines.
 describe('merged prompt', () => {
@@ -309,5 +320,52 @@ describe('merged prompt', () => {
         (entry) => entry.id
       )
     ).toEqual(['0'])
+  })
+})
+
+// Claude records a plugin skill by its full name, whichever name was sent.
+describe('plugin skill invocation', () => {
+  const skillRow = (id: string) =>
+    row(
+      id,
+      'user',
+      '<command-message>plugin:skill</command-message>\n<command-name>/plugin:skill</command-name>\n<command-args>hello</command-args>'
+    )
+  const afterTurns = (pending: NativeChatPendingSend[], ...rows: NativeChatMessage[]) =>
+    prunePendingSends(
+      pending,
+      prepareNativeChatMessages(
+        [
+          prompt,
+          busy,
+          ...rows.flatMap((user) => [user, row(`${user.id}-reply`, 'assistant', 'ok')])
+        ],
+        'claude'
+      )
+    ).map((entry) => entry.id)
+
+  it('retires the echo of either name, and only when the arguments match', () => {
+    expect(afterTurns([send('1', '/plugin:skill hello')], skillRow('a'))).toEqual([])
+    expect(afterTurns([send('1', '/skill hello')], skillRow('a'))).toEqual([])
+    expect(afterTurns([send('1', '/plugin:skill bye')], skillRow('a'))).toEqual(['1'])
+    // An unknown /a:b stays a plain prompt.
+    expect(afterTurns([send('1', '/a:b hello')], row('a', 'user', '/a:b hello'))).toEqual([])
+  })
+
+  it('claims a raw or projected skill row once, leaving the other plugin pending', () => {
+    const raw = skillRow('a')
+    const [shown] = prepareNativeChatMessages([raw], 'claude')
+    const sent = [
+      send('1', '/other:skill hello'),
+      send('2', '/plugin:skill hello'),
+      send('3', '/skill hello')
+    ]
+    for (const echo of [raw, shown!]) {
+      const read = [busy, echo, row('reply', 'assistant', 'done')]
+      const pending = prunePendingSends(sent, read)
+      const again = prunePendingSends(pending, read)
+      expect(again.map((entry) => entry.id)).toEqual(['1', '3'])
+      expect(afterTurns(again, skillRow('b'))).toEqual(['1'])
+    }
   })
 })

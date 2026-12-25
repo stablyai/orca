@@ -21,7 +21,7 @@ import {
   syncWorktreeBaseDirectoryWatchers
 } from '../creation/worktree-base-directory-watcher'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
-import { registerWorktreeChangeInvalidator } from './worktree-change-invalidators'
+import { registerWorktreeChangeInvalidator } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
 import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
@@ -72,6 +72,7 @@ it('re-lists the repo and resyncs Files when a missing drive appears', async () 
     [linkedId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Task' })
   }
   const fixtureStore = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
     getProjectHostSetups: () => [],

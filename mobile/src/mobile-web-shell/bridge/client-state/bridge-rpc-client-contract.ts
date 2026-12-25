@@ -45,8 +45,8 @@ export type BridgeRpcClient = RpcClient &
     nativeRequestRoom: () => number
     // Only the page can report a painted tree; WebView commit and ready happen before that proof exists.
     notifyPagePainted: () => void
-    // Where the page has navigated inside its document, so the shell knows which session it shows.
-    notifyPageLocation: (href: string) => void
+    // Where the page has navigated inside its document, so the shell knows which session it shows; `trail` is its whole stack.
+    notifyPageLocation: (href: string, trail?: string[]) => void
     // Claim Back until disposal; invoke consumers newest-first with false fallthrough. Return unhandled presses to the shell so a race with sheet closure cannot swallow navigation.
     claimBack: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
     // Declare which connector sources this document is waiting on so the native shell routes return links only here.
@@ -57,6 +57,6 @@ export type BridgeRpcClient = RpcClient &
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.
     notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
-    // After applying a one-shot param, ask its holder to clear that value (ruling 34). A failed clear is repaired when init delivers the still-held request again.
+    // After applying a one-shot param, ask its holder to clear that value. A failed clear is repaired when init delivers the still-held request again.
     clearRouteParam: (param: BridgeClearableRouteParam, value: string) => boolean
   }

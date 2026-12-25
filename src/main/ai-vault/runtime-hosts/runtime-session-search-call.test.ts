@@ -1,5 +1,5 @@
 // #68338: Settings polled a running WSL host's search status untagged, so the poll counted as use
-// and the host never idle-stopped (E9). The poll goes out as background; the user's switch does not.
+// and the host never idle-stopped. The poll goes out as background; the user's switch does not.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const callRuntimeEnvironment = vi.hoisted(() =>

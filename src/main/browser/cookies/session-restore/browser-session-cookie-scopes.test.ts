@@ -53,7 +53,7 @@ function liveCookie(overrides: Partial<Cookie> = {}): Cookie {
   }
 }
 
-describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () => {
+describe('exact cookie identity through quit and inventory', () => {
   it('quit preserves unchanged siblings in a changed multi-member scope without resurrecting rotated values', () => {
     const unpartitioned = sessionCookie({ value: 'u1' })
     const partitioned = sessionCookie({
@@ -331,7 +331,7 @@ describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () =>
   })
 })
 
-describe('row validation and snapshot preservation (C5.2)', () => {
+describe('row validation and snapshot preservation', () => {
   let dir: string
 
   beforeEach(() => {

@@ -6,6 +6,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
@@ -21,6 +22,10 @@ describe('working-chat mail hold performance contract', () => {
   let reads: Map<string, number>
   let slowReads: boolean
   let idleReads: number
+  let writing: boolean
+  let marks: unknown[]
+  // Mail each selection read, by message id.
+  let selected: string[]
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -29,6 +34,9 @@ describe('working-chat mail hold performance contract', () => {
     reads = new Map()
     slowReads = false
     idleReads = 0
+    writing = false
+    marks = []
+    selected = []
     delivery = new OrchestrationStructuredMailboxPointerDelivery({
       getDb: () => db,
       getMessageWaiters: () => undefined,
@@ -49,6 +57,7 @@ describe('working-chat mail hold performance contract', () => {
       host: {
         send: async (input) => {
           cards.set(input.operationId, true)
+          marks.push(orchestrationMailNotice(input.body.from)?.messages[0]?.urgent)
           input.admitted?.()
           return { kind: 'queued' }
         },
@@ -67,6 +76,11 @@ describe('working-chat mail hold performance contract', () => {
         idle: async () => {
           idleReads++
           return false
+        },
+        writingAnswer: () => writing,
+        narrowBatch: (_sessionId, messages) => {
+          selected.push(...messages.map(({ id }) => id))
+          return { messages, ended: [] }
         },
         currentFence: () => 1,
         watchJournal: () => () => undefined
@@ -96,19 +110,20 @@ describe('working-chat mail hold performance contract', () => {
   }
 
   it('500 arrivals behind a waiting card read none of the mail they hold, then go 50 to a card', async () => {
-    send('first')
+    const first = send('first')
     delivery.deliverForHandle(MAILBOX)
     await drain()
     // The chat read once for the burst wait (a lone message has no mode to choose), once to hold.
     expect(idleReads).toBe(2)
-    const inboxReads = vi.spyOn(db, 'getUndeliveredUnreadMessages')
+    selected = []
     const lookups = vi.spyOn(db, 'getBotRequest')
+    const held: string[] = []
     for (let index = 0; index < 500; index++) {
-      send(`r${index}`)
+      held.push(send(`r${index}`))
       delivery.deliverForHandle(MAILBOX)
       await drain()
     }
-    expect(inboxReads.mock.calls.filter(([, types]) => types === undefined)).toHaveLength(0)
+    expect(selected).toEqual([])
     expect(lookups).not.toHaveBeenCalled()
     expect(cards.size).toBe(1)
     for (let edge = 0; edge < 10; edge++) {
@@ -116,6 +131,7 @@ describe('working-chat mail hold performance contract', () => {
     }
     // One card per selection page, every member rendered once.
     expect(cards.size).toBe(11)
+    expect(new Set(selected)).toEqual(new Set([first, ...held]))
     expect(lookups).toHaveBeenCalledTimes(500)
   })
 
@@ -159,5 +175,18 @@ describe('working-chat mail hold performance contract', () => {
       true
     ])
     expect([...reads.values()]).toEqual([1, 1, 1, 1])
+  })
+
+  it('only urgent mail passes the waiting card while Codex writes its answer, marked', async () => {
+    writing = true
+    const urgent = [{ type: 'question' }, { type: 'escalation' }, { priority: 'urgent' }] as const
+    for (const kind of [{}, ...urgent, { type: 'worker_done' as const }, {}]) {
+      db.insertMessage({ from: 'term_a', to: MAILBOX, subject: 'x', ...kind })
+      delivery.deliverForHandle(MAILBOX)
+      await drain()
+      // The chat takes each urgent card at once; the first card still waits.
+      ;[...cards.keys()].slice(1).forEach((id) => cards.set(id, false))
+    }
+    expect(marks).toEqual([undefined, true, true, true])
   })
 })

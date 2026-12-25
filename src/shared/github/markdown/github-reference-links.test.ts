@@ -1,7 +1,7 @@
-import type { RootContent } from 'mdast'
+import type { Root, RootContent } from 'mdast'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { linkGitHubReferences } from './github-reference-links'
 
 function linkedParagraph(markdown: string): RootContent | undefined {
@@ -63,4 +63,58 @@ it('links standalone references with sentence punctuation and issue separators',
     ['#5', 'https://github.com/acme/widgets/issues/5'],
     ['acme/other#8', 'https://github.com/acme/other/issues/8']
   ])
+})
+
+describe('marking the bare references it linked', () => {
+  const MIXED =
+    '#42 acme/widgets#42 [#42](https://github.com/acme/widgets/issues/42) [#42][ref] ' +
+    '<a href="https://example.com">#42 **#42**</a> *#7*\n\n[ref]: https://example.com/ref'
+
+  type Link = { label: string; url: string; marker: unknown }
+
+  function links(defaultRepo: { owner: string; repo: string } | null, markdown = MIXED): Link[] {
+    const tree = unified().use(remarkParse).parse(markdown)
+    linkGitHubReferences(tree, defaultRepo)
+    const found: Link[] = []
+    const walk = (node: Root | RootContent): void => {
+      if (node.type === 'link') {
+        const [label] = node.children
+        const data: { hProperties?: Record<string, unknown> } = node.data ?? {}
+        found.push({
+          label: label?.type === 'text' ? label.value : '',
+          url: node.url,
+          marker: data.hProperties?.dataGithubRef
+        })
+      } else if ('children' in node) {
+        node.children.forEach(walk)
+      }
+    }
+    walk(tree)
+    return found
+  }
+
+  it('marks only bare references outside authored links, and without a repo links only qualified ones', () => {
+    const url = 'https://github.com/acme/widgets/issues/42'
+    expect(links({ owner: 'acme', repo: 'widgets' })).toEqual([
+      { label: '#42', url, marker: 'bare' },
+      { label: 'acme/widgets#42', url, marker: undefined },
+      { label: '#42', url, marker: undefined },
+      { label: '#42', url, marker: undefined },
+      { label: '#42', url, marker: undefined },
+      { label: '#7', url: 'https://github.com/acme/widgets/issues/7', marker: 'bare' }
+    ])
+    expect(links(null)).toEqual([
+      { label: 'acme/widgets#42', url, marker: undefined },
+      { label: '#42', url, marker: undefined }
+    ])
+  })
+
+  it.each([
+    ['<span title="<a>">#123</span> #456', ['bare', 'bare']],
+    ['Here <a href="https://a.com">#123 <!-- </a> --> **#456**</a>', [undefined, undefined]],
+    ['Here <a href="https://a.com"/>#123 **#456**</a> #789', [undefined, undefined, 'bare']]
+  ])('reads only real anchor tags in %s', (markdown, markers) => {
+    const found = links({ owner: 'acme', repo: 'widgets' }, markdown)
+    expect(found.map((link) => link.marker)).toEqual(markers)
+  })
 })

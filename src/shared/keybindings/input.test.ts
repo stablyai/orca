@@ -6,6 +6,7 @@ import {
   shouldUseNonLatinShortcutPhysicalFallback
 } from './input'
 import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
+import type { KeybindingInput } from './types'
 import { resolveWindowShortcutAction } from './window-shortcut-policy'
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
@@ -105,4 +106,33 @@ it('records and matches macOS Shift+digit chords whose key is the shifted symbol
   expect(keybindingFromInputForAction('terminal.switchInputSource', typedAt, 'darwin').ok).toBe(
     false
   )
+})
+
+it('leaves a letter typed with Option to the text unless the user bound that chord', () => {
+  const optionZ = (key: string) => ({ key, code: 'KeyZ', altKey: true })
+  const wraps = (key: string, platform: NodeJS.Platform) =>
+    keybindingMatchesAction('editor.toggleWordWrap', optionZ(key), platform)
+  // Polish, Polish with Caps Lock, Latvian.
+  expect(['ż', 'Ż', 'ž'].map((key) => wraps(key, 'darwin'))).toEqual([false, false, false])
+  // US, Swedish, Russian, German, a dead key, Korean.
+  expect(['Ω', '÷', 'ђ', '¥', 'Dead', 'z'].map((key) => wraps(key, 'darwin'))).toEqual([
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ])
+  expect([wraps('z', 'linux'), wraps('z', 'win32'), wraps('ż', 'linux')]).toEqual([
+    true,
+    true,
+    true
+  ])
+  const optionO = { key: 'ø', code: 'KeyO', altKey: true }
+  const wrapsWhenSetTo = (binding: string, input: KeybindingInput) =>
+    keybindingMatchesAction('editor.toggleWordWrap', input, 'darwin', {
+      'editor.toggleWordWrap': [binding]
+    })
+  expect(wrapsWhenSetTo('Alt+O', optionO)).toBe(true)
+  expect(wrapsWhenSetTo('Alt+Z', optionZ('ż'))).toBe(true)
 })

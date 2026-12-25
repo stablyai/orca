@@ -81,10 +81,6 @@ export type GitHubRepoSources = {
   upstreamCandidate: GitHubOwnerRepo | null
 }
 
-export type TaskRuntimeStatus = {
-  capabilities?: string[]
-}
-
 export type TasksSupportState =
   | { kind: 'unknown'; client: RpcClient | null }
   | { kind: 'supported'; client: RpcClient }
@@ -187,6 +183,8 @@ export type DetailComment = {
   startLine?: number
   threadId?: string
   isResolved?: boolean
+  /** GitHub's reason for hiding it; absent from older hosts. */
+  hiddenReason?: string
 }
 
 // Unknown viewed states must reach equality checks unchanged; status stays closed because it round-trips to host validation.
