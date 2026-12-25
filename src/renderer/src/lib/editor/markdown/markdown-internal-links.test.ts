@@ -99,3 +99,54 @@ it.each([
 ])('reads %s in %s from the repository root %s', (href, source, root, expected) => {
   expect(repositoryRootHref(href, source, root)).toBe(expected)
 })
+
+describe('resolves local links in folders with a # in the name', () => {
+  it.each([
+    [
+      'docs/C#/guide.md',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'markdown', absolutePath: '/repo/docs/C#/guide.md', relativePath: 'docs/C#/guide.md' }
+    ],
+    [
+      '/repo/docs/C#/guide.md',
+      '/repo/README.md',
+      '/repo',
+      { kind: 'markdown', absolutePath: '/repo/docs/C#/guide.md', relativePath: 'docs/C#/guide.md' }
+    ],
+    [
+      'docs/C#/guide.md#L4',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        line: 4
+      }
+    ],
+    [
+      'docs/C#/guide.md#C#-heading',
+      '/repo/README.md',
+      '/repo',
+      {
+        kind: 'markdown',
+        absolutePath: '/repo/docs/C#/guide.md',
+        relativePath: 'docs/C#/guide.md',
+        anchor: 'C#-heading'
+      }
+    ]
+  ])('%s', (href, source, root, expected) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toEqual(expected)
+  })
+
+  it('keeps a repository-root link in a # folder pointing at the repository', () => {
+    const rootHref = repositoryRootHref('/docs/C#/guide.md', '/repo/x.md', '/repo')
+    expect(rootHref).toBe('file:///repo/docs/C#/guide.md')
+    expect(resolveMarkdownLinkTarget(rootHref ?? '', '/repo/x.md', '/repo')).toEqual({
+      kind: 'markdown',
+      absolutePath: '/repo/docs/C#/guide.md',
+      relativePath: 'docs/C#/guide.md'
+    })
+  })
+})
