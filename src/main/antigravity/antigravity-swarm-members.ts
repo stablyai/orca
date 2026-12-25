@@ -4,12 +4,12 @@ import { readFile, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
-import { isMissingFsError } from './antigravity-brain-paths'
 import {
   classifyReadAgainstCache,
   isStatCleanUnchanged,
   type CachedFileStat
 } from './antigravity-racy-stat'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const MAX_MEMBERS_BYTES = 256 * 1024
 
@@ -58,7 +58,7 @@ export async function readSwarmMembersFile(
   try {
     st = await stat(membersPath)
   } catch (error) {
-    return { kind: isMissingFsError(error) ? 'missing' : 'error' }
+    return { kind: isFileMissing(error) ? 'missing' : 'error' }
   }
   if (!st.isFile()) {
     return { kind: 'missing' }

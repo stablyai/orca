@@ -5,12 +5,14 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'list'],
     summary: 'List repos registered in Orca',
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo list [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
   {
     path: ['repo', 'add'],
     summary: 'Add a project to Orca by filesystem path',
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo add --path <path> [--kind git|folder] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind'],
     notes: [
@@ -22,6 +24,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'show'],
     summary: 'Show one registered repo',
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo show --repo <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo']
   },
@@ -29,6 +32,10 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     path: ['repo', 'set'],
     summary:
       "Clear a repo's GitHub project link, or set its non-Orca worktree visibility or browser profile",
+    rootHelp: {
+      section: 'Repos',
+      summary: "Clear a repo's GitHub link, or set worktree visibility or browser profile"
+    },
     usage:
       'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
     allowedFlags: [
@@ -53,6 +60,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'hide'],
     summary: "Hide a project from Orca's sidebar",
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo hide --repo <selector> [--host <host>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'host'],
     notes: [
@@ -65,6 +73,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'unhide'],
     summary: "Show a hidden project in Orca's sidebar again",
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo unhide --repo <selector> [--host <host>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'host'],
     notes: ["Shows one host's copy again; on a paired Orca server, for everyone connected to it."]
@@ -72,12 +81,14 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'set-base-ref'],
     summary: "Set the repo's default base ref for future worktrees",
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo set-base-ref --repo <selector> --ref <ref> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'ref']
   },
   {
     path: ['repo', 'search-refs'],
     summary: 'Search branch/tag refs within a repo',
+    rootHelp: { section: 'Repos' },
     usage: 'orca repo search-refs --repo <selector> --query <text> [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'query', 'limit']
   }

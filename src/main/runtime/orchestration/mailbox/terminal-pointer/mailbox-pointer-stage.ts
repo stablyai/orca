@@ -8,6 +8,7 @@ import {
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -34,6 +35,7 @@ function pointerEnterDelayMs(hostDelayMs: number | null): number {
 type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   deps: PointerDeliveryDependencies<TWaiter>
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
   terminal: OrchestrationMailboxTerminal
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
@@ -128,6 +130,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.settle(ptyId, flight)
   }
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
+  args.deps.noteTypedNotice?.(ptyId, pointer)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
@@ -169,11 +172,14 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
         {
           mailboxOwner: args.deps.mailboxOwner,
           state: args.state,
+          holds: args.holds,
+          getRunningTurnStart: args.deps.getRunningTurnStart,
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
           isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
+          confirmForegroundBeforeEnter: args.deps.confirmForegroundBeforeEnter,
           isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
           canResumeDeferredEnter: args.deps.canResumeDeferredEnter,
           readTypedInputRevision: args.deps.readTypedInputRevision,

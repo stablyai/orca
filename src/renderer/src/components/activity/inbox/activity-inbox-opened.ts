@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityInboxKind } from './activity-inbox'
 import { isRunningActivityState } from '../events/activity-event-state'
@@ -7,7 +8,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 /**
  * The last opened row stays until another opens, even once it stops being listed (its agent went back to work,
  * its item was answered). Agent rows follow their pane and bot ownership; missing panes/items are marked gone.
- * Access requests must stay live.
+ * Closed chats and decided access requests leave the list.
  */
 export function withOpenedEntry(
   entries: ActivityInboxEntry[],
@@ -26,7 +27,10 @@ export function withOpenedEntry(
   }
   const thread = threads.find((candidate) => candidate.paneKey === opened.thread.paneKey)
   if (!thread) {
-    // A closed running chat left nothing to read, and would still say Working.
+    if (chatPaneKeySessionId(opened.thread.paneKey) !== null) {
+      return entries
+    }
+    // A closed running pane left nothing to read, and would still say Working.
     if (opened.running) {
       return entries
     }

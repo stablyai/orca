@@ -14,7 +14,9 @@ export type RemoteRuntimeTransportSubscription = {
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    /** Background traffic: a host whose socket is passive doesn't count it as use. */
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 

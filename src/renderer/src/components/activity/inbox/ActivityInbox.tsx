@@ -100,7 +100,6 @@ export default function ActivityInbox({
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const itemMarks = useAppStoreKey('botItemActivityMarks')
-  // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
     key: string
@@ -195,14 +194,12 @@ export default function ActivityInbox({
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
-  // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
     (keys: readonly string[]) => {
-      if (!unreadsOnly || keys.length === 0) {
-        return
+      if (unreadsOnly && keys.length > 0) {
+        setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
       }
-      setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
     },
     [unreadsOnly]
   )
@@ -323,6 +320,7 @@ export default function ActivityInbox({
     listRef,
     fallbackFocusRef: scrollRef,
     orderedKeys,
+    openEntry: actions.openEntry,
     onToggleRead: actions.toggleReadByKey,
     onClear: actions.clearByKey,
     onPick: actions.pickByKey,
@@ -353,7 +351,7 @@ export default function ActivityInbox({
         popoverOpen={entry.key === popoverItemKey}
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
-        onOpened={actions.openEntry}
+        onOpened={keyboard.onOpened}
         onOpenThread={threadActions.selectThread}
       />
     ),
@@ -363,7 +361,7 @@ export default function ActivityInbox({
       popoverItemKey,
       handlePopoverOpenChange,
       closePopover,
-      actions.openEntry,
+      keyboard.onOpened,
       threadActions.selectThread
     ]
   )
@@ -416,6 +414,7 @@ export default function ActivityInbox({
               aria-label={t('appRail.activity', 'Activity')}
               data-picking={pickedEntries.length > 0 ? 'true' : undefined}
               className="group/inbox isolate"
+              onClickCapture={unreadsOnly ? keyboard.onClickCapture : undefined}
               onKeyDown={keyboard.onKeyDown}
               onFocus={keyboard.onFocus}
             >
