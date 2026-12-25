@@ -54,6 +54,9 @@ it('keeps a chat heading only until a newer link request, even one that opens no
   expect(armed()).toBeUndefined()
 
   // A link inside the editor keeps its heading, as before chat links could arm one.
+  open('replaced.md', beginLinkOpenRequest())
+  await drawn.settle()
+  expect(armed()).toBe('replaced.md')
   useAppStore.getState().setPendingMarkdownAnchor({ fileId: 'editor-link', anchor: 'inner' })
   beginLinkOpenRequest()
   expect(armed()).toBe('inner')
