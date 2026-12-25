@@ -2,6 +2,7 @@
 // progress (one written while the bot asks is the answer; a plain one while an ask is open leaves it
 // waiting), and any status on any number of items, each owing the item's chat a mail, or for an answer
 // the chat that asked; and snoozes, which mail nobody. A comment or status move brings a snoozed item back.
+import type SyncDatabase from '../../sqlite/sync-database'
 import {
   BOT_ITEM_LIMITS,
   botItemEventId,
@@ -16,7 +17,9 @@ import {
   BOT_ITEM_OWNER_VIEWER,
   botItemAuthorViewer
 } from './bot-item-author'
-import { BotItemsWrites } from './bot-items-writes'
+import type { BotItemsTables } from './bot-items-tables'
+import type { BotItemSteps } from './bot-item-steps'
+import type { BotItemTransactions } from './bot-item-transactions'
 import {
   assertBotItemText,
   botItemWaitText,
@@ -24,25 +27,36 @@ import {
   type BotItemWriteOutcome
 } from '../bot-items-input'
 import { ownerStatusShouldWake, type BotItemOwnerStatusInput } from './bot-item-passive-wake'
+export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemSlackAnswerGuard } from './bot-item-answer-format'
 import { assertBotItemOwnerQuestionTarget } from './bot-item-slack-answer-sql'
 import { skippedQuestionsOf } from '../bot-item-waiting-ask-keep'
-import { askingSiblingChat, chatQuestionsAnswered } from './bot-item-chat-questions'
-import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
+import { chatQuestionsAnswered } from './bot-item-chat-questions'
+import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
-const OWED_MAIL_PAGE = 50
+export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
-type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
-
-type BotItemOwnerSnoozeInput = {
+export type BotItemOwnerSnoozeInput = {
   /** Each item with the newest event by anyone but the owner that the owner's view showed. */
   items: readonly { uid: string; othersLastEventId: number }[]
   /** Null brings the items back. */
   until: number | null
 }
 
-export class BotItemsOwner extends BotItemsWrites {
+export type { BotItemSlackAnswerGuard }
+
+export class BotItemsOwner {
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly tables: Pick<BotItemsTables, 'columns' | 'links' | 'requireItem' | 'waitText'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
+    private readonly steps: Pick<
+      BotItemSteps,
+      'endSnooze' | 'moveToWait' | 'writeSnooze' | 'writeStatus'
+    >
+  ) {}
+
   /** `images` were admitted and claimed on the host first; attachments alone make a comment.
    *  `requestId`: the sender's id for this comment; sent again (a retry after a lost answer), it
    *  returns the comment it already made instead of a second one. */
@@ -67,8 +81,8 @@ export class BotItemsOwner extends BotItemsWrites {
     if (!commentText.trim() && images.length === 0) {
       throw new BotItemError('invalid_argument', 'A comment needs its text.')
     }
-    return this.transaction(() => {
-      const item = this.requireItem(uid)
+    return this.transactions.run(() => {
+      const item = this.tables.requireItem(uid)
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
         return { uid, eventId: made, unchanged: true }
@@ -79,7 +93,9 @@ export class BotItemsOwner extends BotItemsWrites {
           : null
       // The latest ask waits even when a later Needs you comment asks nothing, or an answer moved the
       // item on with a line still open: replies go to it.
-      const waitingAsk = isOpenBotItemStatus(item.status) ? this.waitingAsk(item) : null
+      const waitingAsk = isOpenBotItemStatus(item.status)
+        ? this.transactions.waitingAsk(item)
+        : null
       assertBotItemOwnerQuestionTarget(
         this.db,
         item,
@@ -126,13 +142,13 @@ export class BotItemsOwner extends BotItemsWrites {
             })
           : []
       )
-      this.endSnooze(uid, actor, now)
+      this.steps.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
       // (a Needs you comment in prose, or an ask already answered) there is no answer to wait on.
       if (item.status === 'needs_you' && !(waitingAsk !== null && plain)) {
-        this.writeStatus(uid, 'working', null, actor, now)
+        this.steps.writeStatus(uid, 'working', null, actor, now)
         const moved = { from: item.status, to: 'working', ...(answers ? { cause: 'answer' } : {}) }
-        this.appendEvent(uid, 'status', actor, moved, true, now)
+        this.transactions.appendEvent(uid, 'status', actor, moved, true, now)
       }
       return { uid, eventId }
     })
@@ -141,7 +157,7 @@ export class BotItemsOwner extends BotItemsWrites {
   /** The bot's question event; the owner's own Needs you note is no question to answer. */
   private botQuestion(eventId: number): BotItemEventRecord | null {
     const row = this.db
-      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE id = ?`)
+      .prepare(`SELECT ${this.tables.columns.event} FROM item_events WHERE id = ?`)
       .get(eventId)
     const event = row === undefined ? null : eventRecordOf(row)
     return event?.actor.kind === 'bot' ? event : null
@@ -183,7 +199,7 @@ export class BotItemsOwner extends BotItemsWrites {
       ...(skipped.length > 0 ? { skipped } : {}),
       ...chatQuestionsAnswered(this.db, item.uid, answers)
     }
-    return this.appendEvent(item.uid, 'commented', actor, data, true, now)
+    return this.transactions.appendEvent(item.uid, 'commented', actor, data, true, now)
   }
 
   /** One status for every item named, each its own event, in one transaction. */
@@ -201,7 +217,7 @@ export class BotItemsOwner extends BotItemsWrites {
             tooLong: `Keep what it waits on to one line, up to ${BOT_ITEM_LIMITS.wait} characters.`
           })
         : null
-    return this.transaction(() => ({
+    return this.transactions.run(() => ({
       items: input.uids.map((uid) => this.writeOwnerStatus(uid, input, wait, actor, now))
     }))
   }
@@ -213,28 +229,39 @@ export class BotItemsOwner extends BotItemsWrites {
     actor: BotItemOwnerActor,
     now: number
   ): BotItemOwnerOutcome {
-    const item = this.requireItem(uid)
+    const item = this.tables.requireItem(uid)
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null
-    if (item.status === input.to && (wait === null || wait === this.waitText(item))) {
+    if (item.status === input.to && (wait === null || wait === this.tables.waitText(item))) {
       if (comment !== null) {
-        this.endSnooze(uid, actor, now)
+        this.steps.endSnooze(uid, actor, now)
       }
       return { uid, eventId: comment, woke: comment !== null }
     }
-    this.endSnooze(uid, actor, now)
+    this.steps.endSnooze(uid, actor, now)
     const mail = ownerStatusShouldWake(item, input, uid, comment !== null, wait !== null, () =>
-      this.links(uid)
+      this.tables.links(uid)
     )
     if (wait !== null) {
-      return { uid, eventId: this.moveToWait(item, wait, actor, mail, now), woke: mail }
+      return { uid, eventId: this.steps.moveToWait(item, wait, actor, mail, now), woke: mail }
     }
     const closing = input.to === 'done' || input.to === 'canceled'
     const note = closing ? (input.reason?.trim() ? input.reason : null) : null
-    this.writeStatus(uid, input.to, input.to === 'needs_you' ? comment : null, actor, now, note)
+    this.steps.writeStatus(
+      uid,
+      input.to,
+      input.to === 'needs_you' ? comment : null,
+      actor,
+      now,
+      note
+    )
     const data = { from: item.status, to: input.to, ...(note ? { note } : {}) }
-    return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now), woke: mail }
+    return {
+      uid,
+      eventId: this.transactions.appendEvent(uid, 'status', actor, data, mail, now),
+      woke: mail
+    }
   }
 
   /** Snoozes the items until a time, or brings them back; the bot reads it, no mail. A snooze is refused
@@ -248,9 +275,9 @@ export class BotItemsOwner extends BotItemsWrites {
     if (until !== null && (until <= now || until > now + BOT_ITEM_SNOOZE_MAX_MS)) {
       throw new BotItemError('invalid_argument', 'Snooze until a time within the next year.')
     }
-    return this.transaction(() => ({
+    return this.transactions.run(() => ({
       items: input.items.map(({ uid, othersLastEventId }) => {
-        const item = this.requireItem(uid)
+        const item = this.tables.requireItem(uid)
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
@@ -263,11 +290,11 @@ export class BotItemsOwner extends BotItemsWrites {
         if (until === null && (item.snoozedUntil === null || item.snoozedUntil <= now)) {
           return { uid, eventId: null }
         }
-        this.writeSnooze(uid, until)
+        this.steps.writeSnooze(uid, until)
         const eventId =
           until === null
-            ? this.appendEvent(uid, 'unsnoozed', actor, {}, false, now)
-            : this.appendEvent(uid, 'snoozed', actor, { until }, false, now)
+            ? this.transactions.appendEvent(uid, 'unsnoozed', actor, {}, false, now)
+            : this.transactions.appendEvent(uid, 'snoozed', actor, { until }, false, now)
         return { uid, eventId }
       })
     }))
@@ -283,58 +310,5 @@ export class BotItemsOwner extends BotItemsWrites {
       )
       .get(uid, afterEventId, botItemAuthorViewer(actor) ?? BOT_ITEM_OWNER_VIEWER)
     return row !== undefined
-  }
-
-  /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */
-  latestEventId(botId: string): number {
-    const row = this.db
-      .prepare('SELECT COALESCE(MAX(last_event_id), 0) AS id FROM items WHERE owner_bot_id = ?')
-      .get(botId)
-    return Number(row?.id ?? 0)
-  }
-
-  /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
-   *  and chat. `through` is the page's last write, or null when none are left. */
-  owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
-    const columns = this.canMutateSchema ? `${this.columns.event}, action` : '*'
-    const rows = this.db
-      .prepare(
-        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
-           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
-            ORDER BY action LIMIT ?)
-          ORDER BY id`
-      )
-      .all(afterAction, OWED_MAIL_PAGE)
-    const mails = new Map<string, BotItemMail>()
-    const items = new Map<string, BotItemRecord | null>()
-    let through: number | null = null
-    for (const row of rows) {
-      const event = eventRecordOf(row)
-      let item = items.get(event.itemUid)
-      if (item === undefined) {
-        item = this.get(event.itemUid)
-        items.set(event.itemUid, item)
-      }
-      through = Math.max(through ?? 0, Number(row.action))
-      if (item) {
-        const { ownerBotId, chatId } = item
-        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
-        const mail = mails.get(key)
-        if (mail) {
-          mail.changes.push({ event, item })
-        } else {
-          const askedByChatId = askingSiblingChat(this.db, event, item)
-          const changes = [{ event, item }]
-          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes })
-        }
-      }
-    }
-    return { mails: [...mails.values()], through }
-  }
-
-  markMailSent(eventIds: readonly number[]): void {
-    const sql =
-      "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
-    this.transaction(() => this.db.prepare(sql).run(JSON.stringify(eventIds)))
   }
 }

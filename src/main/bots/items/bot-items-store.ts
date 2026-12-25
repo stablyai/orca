@@ -1,101 +1,69 @@
 // Bot items on this host (bot-items.sqlite, next to bot-work.sqlite): one row of current state per
 // item and an append-only event log, each write one transaction with any mail it owes. The status machine and who may write which field are enforced inside those transactions.
-import SyncDatabase from '../../sqlite/sync-database'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
-import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
-import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
-import { migrateBotItems } from './bot-items-schema'
-import { BotItemsOwner } from './bot-items-owner'
+import type SyncDatabase from '../../sqlite/sync-database'
 import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
-import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
-import { agentSessionAttachmentReferences } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { eventRecordOf } from './bot-items-rows'
+import { hasKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
+import { BotItemsReads, type BotItemListQuery } from '../bot-items-reads'
+import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
-import { readOwnerStatusTargets } from './bot-items-view-rows'
-import type { BotItemListQuery } from '../bot-items-reads'
+import { BotItemOrcaWrites } from './bot-item-orca-writes'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
-import {
-  ackSlackIntent,
-  hasItemSlackIntentsTable,
-  readDirtySlackIntents,
-  readItemSlackIntents,
-  reconcileSlackIntents,
-  retireBotSlackIntents,
-  syncSlackIntentsForAction
-} from './bot-item-slack-intents'
-import {
-  readDirtySlackIntentsPage,
-  readOpenSlackIntents,
-  retireSlackIntents
-} from './bot-item-slack-drain-sql'
+import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
+import { BotItemSteps } from './bot-item-steps'
+import { BotItemTransactions } from './bot-item-transactions'
+import { BotItemsEdits } from './bot-items-edits'
+import { openBotItemsFile } from './bot-items-file'
+import { BotItemsOwner } from './bot-items-owner'
+import { BotItemsTables } from './bot-items-tables'
+import { readOwnerStatusTargets } from './bot-items-view-rows'
+import { BotItemsWrites } from './bot-items-writes'
 
-const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
-  AND json_extract(actor, '$.kind') = 'owner'
-  AND (json_array_length(data, '$.images') > 0
-    OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
-
-export class BotItemsStore extends BotItemsOwner {
-  private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
-  private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
-    this.transaction(write)
-  )
-  private slackIntentsTable: boolean | null = null
+/** The items file's calls, each answered by the part that owns it; `BOT_ITEMS_OPS` names those a worker runs. */
+export class BotItemsStore {
+  private readonly tables: BotItemsTables
+  private readonly reads: BotItemsReads
+  private readonly transactions: BotItemTransactions
+  private readonly edits: BotItemsEdits
+  private readonly writes: BotItemsWrites
+  private readonly orcaWrites: BotItemOrcaWrites
+  private readonly ownerWrites: BotItemsOwner
+  private readonly mail: BotItemMailOutbox
+  private readonly needsYouCounts: BotItemNeedsYouCounts
+  private readonly prWatches: BotPrWatchTables
+  private readonly slackIntents: BotItemSlackIntentQueue
 
   constructor(
-    db: SyncDatabase,
-    readOnly: boolean,
-    canMutateSchema = !readOnly,
-    private slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    private readonly db: SyncDatabase,
+    /** A newer Orca changed this file in a way this one can't follow: reads only. */
+    readonly readOnly: boolean,
+    private readonly canMutateSchema = !readOnly,
+    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
   ) {
-    super(db, readOnly, canMutateSchema)
+    const tables = new BotItemsTables(db, canMutateSchema)
+    const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
+      this.slackIntents.planForAction(actionId)
+    )
+    const steps = new BotItemSteps(db, tables, transactions)
+    this.tables = tables
+    this.transactions = transactions
+    this.reads = new BotItemsReads(db, readOnly, canMutateSchema, tables, transactions)
+    this.edits = new BotItemsEdits(db, tables, transactions, steps)
+    this.writes = new BotItemsWrites(db, tables, transactions, steps)
+    this.orcaWrites = new BotItemOrcaWrites(db, readOnly, tables, this.reads, transactions, steps)
+    this.ownerWrites = new BotItemsOwner(db, tables, transactions, steps)
+    this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
+    this.needsYouCounts = new BotItemNeedsYouCounts(db)
+    this.prWatches = new BotPrWatchTables(db, readOnly, (write) => transactions.run(write))
+    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, slackIntentsEnabled, transactions)
   }
 
-  /** Updates the live host toggle for creating new Slack item-question intents without reopening. */
-  setSlackIntentsEnabled(enabled: boolean): void {
-    this.slackIntentsEnabled = enabled
-  }
-
-  private hasSlackIntents = (): boolean =>
-    (this.slackIntentsTable ??= hasItemSlackIntentsTable(this.db))
-
-  protected override beforeActionCommit(actionId: number | null): void {
-    if (actionId !== null && this.hasSlackIntents()) {
-      syncSlackIntentsForAction(this.db, actionId, this.slackIntentsEnabled)
-    }
-  }
-
-  /** The file lives in the profile folder, which exists before any runtime reads it. */
   static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
-    const db = new SyncDatabase(path, { timeout: 5000 })
-    db.exec(`
-      PRAGMA auto_vacuum = INCREMENTAL;
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-      PRAGMA journal_size_limit = 8388608;
-      PRAGMA temp_store = MEMORY;
-    `)
-    const access = migrateBotItems(db)
-    if (access === 'current') {
-      ensureKeptWaitingAsks(db)
-      db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
-        ON item_events(item_uid, json_extract(data, '$.requestId'))
-        WHERE kind = 'commented' AND json_extract(data, '$.requestId') IS NOT NULL;
-        CREATE INDEX IF NOT EXISTS idx_item_events_owed_attachment_comments
-        ON item_events(id) WHERE ${OWED_ATTACHMENT_COMMENTS};
-        CREATE INDEX IF NOT EXISTS idx_item_events_status_at
-        ON item_events(item_uid, created_at) WHERE kind = 'status';
-        CREATE INDEX IF NOT EXISTS idx_items_owner_chat
-        ON items(owner_bot_id, chat_id)`)
-      db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;')
-    }
-    if (path !== ':memory:') {
-      hardenSqliteDatabaseFiles(path)
-    }
+    const { db, access } = openBotItemsFile(path)
     return new BotItemsStore(
       db,
       access === 'read-only',
@@ -103,6 +71,54 @@ export class BotItemsStore extends BotItemsOwner {
       options?.slackIntentsEnabled
     )
   }
+
+  dispose(): void {
+    this.db.close()
+  }
+
+  shrinkMemory(): void {
+    if (!this.db.isTransaction) {
+      try {
+        this.db.pragma('shrink_memory')
+      } catch {
+        // Best-effort release of idle SQLite page cache.
+      }
+    }
+  }
+
+  // One item
+  get: BotItemsTables['get'] = (...args) => this.tables.get(...args)
+  getStatus: BotItemsTables['getStatus'] = (...args) => this.tables.getStatus(...args)
+  byNumber: BotItemsTables['byNumber'] = (...args) => this.tables.byNumber(...args)
+  newestNumber: BotItemsTables['newestNumber'] = (...args) => this.tables.newestNumber(...args)
+  links: BotItemsTables['links'] = (...args) => this.tables.links(...args)
+  events: BotItemsTables['events'] = (...args) => this.tables.events(...args)
+  eventsBefore: BotItemsTables['eventsBefore'] = (...args) => this.tables.eventsBefore(...args)
+
+  // Across items
+  linksTo: BotItemsReads['linksTo'] = (...args) => this.reads.linksTo(...args)
+  activeCleanupHolds: BotItemsReads['activeCleanupHolds'] = (...args) =>
+    this.reads.activeCleanupHolds(...args)
+  nextWaitingCheckBackAt: BotItemsReads['nextWaitingCheckBackAt'] = (...args) =>
+    this.reads.nextWaitingCheckBackAt(...args)
+  itemsLinking: BotItemsReads['itemsLinking'] = (...args) => this.reads.itemsLinking(...args)
+  reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
+  itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
+    this.reads.itemSlackOrigin(...args)
+  madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
+  linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>
+    this.reads.linkedDispatchRefs(...args)
+  workingDispatchItemUids: BotItemsReads['workingDispatchItemUids'] = (...args) =>
+    this.reads.workingDispatchItemUids(...args)
+  list: BotItemsReads['list'] = (...args) => this.reads.list(...args)
+  chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
+    this.reads.chatsHoldingItems(...args)
+  openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
+  markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
+  closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
+  viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)
+  showRows: BotItemsReads['showRows'] = (...args) => this.reads.showRows(...args)
+  latestEventId: BotItemsReads['latestEventId'] = (...args) => this.reads.latestEventId(...args)
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
   ownerStatusTargets(refs: readonly string[], includeWorkLinks = false) {
@@ -119,25 +135,40 @@ export class BotItemsStore extends BotItemsOwner {
     return this.needsYouCounts.read(botIds, now, legacyDays, people)
   }
 
-  /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
-  owedCommentAttachmentUploads(root: string): string[] {
-    const uploads = new Set<string>()
-    const rows = this.db
-      .prepare(
-        `SELECT ${this.columns.event} FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`
-      )
-      .iterate()
-    for (const row of rows) {
-      const body = ownerCommentAttachmentBody(eventRecordOf(row))
-      if (body) {
-        for (const id of agentSessionAttachmentReferences(root, body)) {
-          uploads.add(id)
-        }
-      }
-    }
-    return [...uploads]
-  }
+  // A bot's writes
+  add: BotItemsEdits['add'] = (...args) => this.edits.add(...args)
+  set: BotItemsEdits['set'] = (...args) => this.edits.set(...args)
+  comment: BotItemsWrites['comment'] = (...args) => this.writes.comment(...args)
+  close: BotItemsWrites['close'] = (...args) => this.writes.close(...args)
+  link: BotItemsWrites['link'] = (...args) => this.writes.link(...args)
+  reassign: BotItemsWrites['reassign'] = (...args) => this.writes.reassign(...args)
 
+  // Orca's writes
+  linkStartedWorker: BotItemOrcaWrites['linkStartedWorker'] = (...args) =>
+    this.orcaWrites.linkStartedWorker(...args)
+  usageLimitWait: BotItemOrcaWrites['usageLimitWait'] = (...args) =>
+    this.orcaWrites.usageLimitWait(...args)
+  usageLimitWaitUids: BotItemOrcaWrites['usageLimitWaitUids'] = (...args) =>
+    this.orcaWrites.usageLimitWaitUids(...args)
+  waitEnded: BotItemOrcaWrites['waitEnded'] = (...args) => this.orcaWrites.waitEnded(...args)
+  waitingCheckBacks: BotItemOrcaWrites['waitingCheckBacks'] = (...args) =>
+    this.orcaWrites.waitingCheckBacks(...args)
+  orcaComment: BotItemOrcaWrites['orcaComment'] = (...args) => this.orcaWrites.orcaComment(...args)
+
+  // The owner's writes
+  ownerComment: BotItemsOwner['ownerComment'] = (...args) => this.ownerWrites.ownerComment(...args)
+  ownerCommentByRequest: BotItemsOwner['ownerCommentByRequest'] = (...args) =>
+    this.ownerWrites.ownerCommentByRequest(...args)
+  ownerStatus: BotItemsOwner['ownerStatus'] = (...args) => this.ownerWrites.ownerStatus(...args)
+  ownerSnooze: BotItemsOwner['ownerSnooze'] = (...args) => this.ownerWrites.ownerSnooze(...args)
+
+  // Mail and the uploads it holds
+  owedMail: BotItemMailOutbox['owedMail'] = (...args) => this.mail.owedMail(...args)
+  markMailSent: BotItemMailOutbox['markMailSent'] = (...args) => this.mail.markMailSent(...args)
+  owedCommentAttachmentUploads: BotItemMailOutbox['owedCommentAttachmentUploads'] = (...args) =>
+    this.mail.owedCommentAttachmentUploads(...args)
+
+  // Pull requests bots watch
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)
   prWatchArm = (input: BotPrWatchArmInput) => this.prWatches.arm(input)
   prWatchUpdate = (botId: string, prSubject: string, patch: BotPrWatchPatch) =>
@@ -151,38 +182,23 @@ export class BotItemsStore extends BotItemsOwner {
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
 
-  slackIntentsDirty = (limit = 100) =>
-    this.hasSlackIntents() ? readDirtySlackIntents(this.db, limit) : []
-  slackIntentsDirtyPage = (
-    accountId: string,
-    hostId: string,
-    afterUid = '',
-    afterCycle = 0,
-    limit = 100
-  ) =>
-    this.hasSlackIntents()
-      ? readDirtySlackIntentsPage(this.db, accountId, hostId, afterUid, afterCycle, limit)
-      : []
-  slackIntentsOpen = (limit = 200, afterUid = '', afterCycle = 0) =>
-    this.hasSlackIntents() ? readOpenSlackIntents(this.db, limit, afterUid, afterCycle) : []
-  slackIntentsForItem = (uid: string) =>
-    this.hasSlackIntents() ? readItemSlackIntents(this.db, uid) : []
-  ackSlackIntent = (uid: string, cycle: number, revision: number) =>
-    !this.readOnly &&
-    this.hasSlackIntents() &&
-    this.transaction(() => ackSlackIntent(this.db, uid, cycle, revision))
-  retireSlackIntents = (
-    target: Parameters<typeof retireSlackIntents>[1],
-    reason?: Parameters<typeof retireSlackIntents>[2],
-    now = Date.now()
-  ) =>
-    !this.readOnly && this.hasSlackIntents()
-      ? this.transaction(() => retireSlackIntents(this.db, target, reason, now))
-      : 0
-  reconcileSlackIntents = (now = Date.now()) =>
-    !this.readOnly && this.hasSlackIntents()
-      ? this.transaction(() => reconcileSlackIntents(this.db, this.slackIntentsEnabled, now))
-      : { reconciledEvents: 0, retiredStale: 0 }
+  // Slack posts for questions
+  setSlackIntentsEnabled(enabled: boolean): void {
+    this.slackIntents.setEnabled(enabled)
+  }
+
+  slackIntentsDirty: BotItemSlackIntentQueue['dirty'] = (...args) =>
+    this.slackIntents.dirty(...args)
+  slackIntentsDirtyPage: BotItemSlackIntentQueue['dirtyPage'] = (...args) =>
+    this.slackIntents.dirtyPage(...args)
+  slackIntentsOpen: BotItemSlackIntentQueue['open'] = (...args) => this.slackIntents.open(...args)
+  slackIntentsForItem: BotItemSlackIntentQueue['forItem'] = (...args) =>
+    this.slackIntents.forItem(...args)
+  ackSlackIntent: BotItemSlackIntentQueue['ack'] = (...args) => this.slackIntents.ack(...args)
+  retireSlackIntents: BotItemSlackIntentQueue['retire'] = (...args) =>
+    this.slackIntents.retire(...args)
+  reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>
+    this.slackIntents.reconcile(...args)
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(
@@ -193,7 +209,7 @@ export class BotItemsStore extends BotItemsOwner {
       return { closedItems: 0, clearedOwedMail: 0, deletedPrWatches: false }
     }
     const byOwner = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
-    return this.transaction(() => {
+    return this.transactions.run(() => {
       const clearedOwedMail = Number(
         this.db
           .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
@@ -212,21 +228,8 @@ export class BotItemsStore extends BotItemsOwner {
       if (hasKeptWaitingAsks(this.db)) {
         this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
       }
-      if (this.hasSlackIntents()) {
-        reconcileSlackIntents(this.db, this.slackIntentsEnabled, now)
-        retireBotSlackIntents(this.db, botId, 'canceled', now)
-      }
+      this.slackIntents.retireBot(botId, now)
       return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
     })
-  }
-
-  shrinkMemory(): void {
-    if (!this.db.isTransaction) {
-      try {
-        this.db.pragma('shrink_memory')
-      } catch {
-        // Best-effort release of idle SQLite page cache.
-      }
-    }
   }
 }
