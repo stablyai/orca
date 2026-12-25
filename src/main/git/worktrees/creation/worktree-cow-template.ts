@@ -49,10 +49,7 @@ export {
   hasPendingCowTemplateWork,
   retryPendingCowTemplateDiscards
 } from './worktree-cow-template-registry'
-export {
-  trySeedWorktreeFromReadyCowTemplate,
-  type CowTemplateSeedOutcome
-} from './worktree-cow-template-seed'
+export { trySeedWorktreeFromReadyCowTemplate } from './worktree-cow-template-seed'
 
 // Clean template checkouts disable untracked cache and fsmonitor so cloned indexes never carry UNTR/FSMN.
 const TEMPLATE_CLEAN_INDEX_GIT_ARGS = [
@@ -179,6 +176,7 @@ export function ensureCowTemplateForRepo(
             entry.configFingerprint = await readEffectiveCheckoutConfigFingerprint(
               repoPath,
               entry.commonDir,
+              entry.gitDir,
               buildOptions
             )
             if (entry.configFingerprint === null) {

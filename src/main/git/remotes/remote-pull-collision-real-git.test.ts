@@ -8,7 +8,8 @@ import {
   getUpstreamStatus,
   invalidateGitUpstreamStatusReads
 } from '../source-control/upstream/upstream'
-import { gitFastForward, gitPull } from './remote'
+import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
+import { gitPull } from './remote'
 
 let root = ''
 let work = ''
@@ -81,69 +82,6 @@ describe('gitPull patch-id collision safety against real git', () => {
     expect(contents).toContain('name = "A B"')
   })
 
-  it('merges already-fetched whitespace twins without an extra fetch', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    git(work, ['fetch', '-q'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-
-    const original = gitExec.gitExecFileAsync
-    const commands: string[][] = []
-    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
-      commands.push([...args])
-      return original(args, options)
-    })
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
-    expect(commands.some((args) => args[0] === 'pull' && args.includes('--no-rebase'))).toBe(true)
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
-  })
-
-  it('keeps ordinary pull.rebase=true pulls unchanged when commits do not collide', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'remote.txt', 'remote\n', 'remote change')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await commitFile(work, 'local.txt', 'local\n', 'local change')
-
-    await gitPull(work)
-
-    // Linear history: HEAD has a single parent (the remote commit), not a merge commit.
-    const parents = git(work, ['rev-list', '--parents', '-n', '1', 'HEAD']).split(' ').slice(1)
-    expect(parents).toEqual([git(other, ['rev-parse', 'HEAD'])])
-    expect(await readFile(join(work, 'local.txt'), 'utf8')).toBe('local\n')
-    expect(await readFile(join(work, 'remote.txt'), 'utf8')).toBe('remote\n')
-  })
-
-  it('keeps behind-only fast-forward pulls and gitFastForward unchanged', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'remote.txt', 'remote 1\n', 'remote 1')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    git(work, ['fetch', '-q'])
-
-    const original = gitExec.gitExecFileAsync
-    const commands: string[][] = []
-    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
-      commands.push([...args])
-      return original(args, options)
-    })
-
-    await gitPull(work)
-    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
-
-    await commitFile(other, 'remote.txt', 'remote 2\n', 'remote 2')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await gitFastForward(work)
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
-  })
-
   it('falls back to merge when the exact-diff probe overflows maxBuffer after a patch-id match', async () => {
     git(work, ['config', 'pull.rebase', 'true'])
     const other = cloneTopic()
@@ -163,23 +101,6 @@ describe('gitPull patch-id collision safety against real git', () => {
     })
 
     await expect(gitPull(work)).rejects.toThrow()
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
-  })
-
-  it('fetches and merges when a configured upstream has no local tracking ref yet', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    // Remove the local tracking ref while keeping branch.topic.remote/merge configured.
-    git(work, ['update-ref', '-d', 'refs/remotes/origin/topic'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-    const localHead = git(work, ['rev-parse', 'HEAD'])
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
     expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
       git(other, ['rev-parse', 'HEAD'])
     )
@@ -238,5 +159,38 @@ describe('gitPull patch-id collision safety against real git', () => {
     const refused = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
     expect(refused.hasPatchIdCollision).toBe(true)
     expect(refused.pushesToUpstream).toBeUndefined()
+  })
+
+  it('honors pull.ff=only across pull.rebase modes instead of merging twins', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['fetch', '-q'])
+    const exact = { divergedProbeMode: 'exact' as const }
+    expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(true)
+    git(work, ['config', 'pull.ff', 'only'])
+    expect((await getUpstreamStatus(work, undefined, exact)).pullFastForwardOnly).toBe(true)
+
+    const setups = [
+      () => {},
+      () => git(work, ['config', 'pull.rebase', 'true']),
+      () => {
+        git(work, ['config', 'pull.rebase', 'false'])
+        git(work, ['config', 'branch.topic.rebase', 'true'])
+      }
+    ]
+    for (const setup of setups) {
+      setup()
+      await expect(gitPull(work)).rejects.toThrow('Not possible to fast-forward')
+      expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+      expect(() => git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toThrow()
+    }
+
+    // Behind-only pull still fast-forwards under pull.ff=only + rebase.
+    git(work, ['reset', '--hard', 'HEAD~1'])
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
   })
 })

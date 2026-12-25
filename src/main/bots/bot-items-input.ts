@@ -7,19 +7,28 @@ import {
   type BotItemCommentImage,
   type BotItemLinkKind,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
-import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { BotItemError } from './bot-item-error'
-import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
-import type { BotItemSlackOrigin } from './bot-item-slack-origin'
+} from '../../shared/bots/items/bot-items'
+import {
+  BotItemAskSchema,
+  botItemAskText,
+  type BotItemAsk
+} from '../../shared/bots/items/bot-item-ask'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
+import { BotItemError } from './items/bot-item-error'
+import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './items/bot-items-schema'
+import type { BotItemSlackOrigin } from './items/bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>
 
 export type BotItemOwnerActor = Extract<BotItemActor, { kind: 'owner' }>
 
-export type BotItemLinkInput = { kind: BotItemLinkKind; ref: string }
+export type BotItemLinkInput = {
+  kind: BotItemLinkKind
+  ref: string
+  /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
+  legacyUrl?: string
+}
 
 export type BotItemCloseOptions = {
   force?: boolean
@@ -227,11 +236,18 @@ export function botItemCommentData(
 }
 
 /** Each link once, first spelling kept: what an add checks and then stores. */
-export function uniqueBotItemLinks(links: readonly BotItemLinkInput[]): BotItemLinkInput[] {
-  const seen = new Set<string>()
+export function uniqueBotItemLinks(
+  links: readonly BotItemLinkInput[],
+  existing: readonly BotItemLinkInput[] = []
+): BotItemLinkInput[] {
+  const seen = new Set(existing.map(linkWords))
   return links.filter((link) => {
     const key = linkWords(link)
-    return seen.has(key) ? false : (seen.add(key), true)
+    if (seen.has(key) || (link.legacyUrl && seen.has(`url:${link.legacyUrl}`))) {
+      return false
+    }
+    seen.add(key)
+    return true
   })
 }
 

@@ -14,11 +14,11 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/bot-items'
+import { isBotItemSnoozed, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets
-} from '../../../../../shared/bots/bot-item-snooze'
+} from '../../../../../shared/bots/items/bot-item-snooze'
 import { botErrorMessage } from '../bot-presentation'
 import { botItemsByBot, snoozeBotItems } from './use-bot-items'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
@@ -87,11 +87,13 @@ export function useBotItemSnoozing(
 export function BotItemSnoozeMenuItems({
   items,
   snoozing,
-  inSubmenu = true
+  inSubmenu = true,
+  disabled = false
 }: {
   items: readonly BotItem[]
   snoozing: BotItemSnoozing
   inSubmenu?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // Read as the menu opens; the presets resolve against it.
@@ -102,13 +104,28 @@ export function BotItemSnoozeMenuItems({
   const options = (
     <>
       {botItemSnoozePresets(now).map((preset) => (
-        <DropdownMenuItem key={preset.id} onSelect={() => snoozing.snooze(items, preset.at)}>
+        <DropdownMenuItem
+          key={preset.id}
+          disabled={disabled}
+          onSelect={() => {
+            if (!disabled) {
+              snoozing.snooze(items, preset.at)
+            }
+          }}
+        >
           {botItemSnoozePresetName(preset, t)}
           <DropdownMenuShortcut>{formatBotItemSnoozeTime(preset.at, now)}</DropdownMenuShortcut>
         </DropdownMenuItem>
       ))}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={() => snoozing.pick(items)}>
+      <DropdownMenuItem
+        disabled={disabled}
+        onSelect={() => {
+          if (!disabled) {
+            snoozing.pick(items)
+          }
+        }}
+      >
         <CalendarDays />
         {t('bots.items.snooze.pick', 'Pick a time…')}
       </DropdownMenuItem>
@@ -118,7 +135,7 @@ export function BotItemSnoozeMenuItems({
     <>
       {inSubmenu ? (
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger disabled={disabled}>
             <AlarmClock />
             {snoozedUntil !== null
               ? t('bots.items.snooze.until', 'Snoozed until {{when}}', {
@@ -132,7 +149,14 @@ export function BotItemSnoozeMenuItems({
         options
       )}
       {anySnoozed ? (
-        <DropdownMenuItem onSelect={() => snoozing.snooze(items, null)}>
+        <DropdownMenuItem
+          disabled={disabled}
+          onSelect={() => {
+            if (!disabled) {
+              snoozing.snooze(items, null)
+            }
+          }}
+        >
           <AlarmClockOff />
           {t('bots.items.snooze.unsnooze', 'Unsnooze')}
         </DropdownMenuItem>

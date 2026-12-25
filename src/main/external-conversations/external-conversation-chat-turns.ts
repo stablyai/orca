@@ -5,24 +5,27 @@ import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversati
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
-import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
+import { settleReadTurnEnd } from './external-conversation-origin-turn-end'
+import { emitEndedTurn } from './local-turn-reply-queue'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
+import { opensRequest } from './external-conversation-turn-opener'
 import { TurnDates } from './external-conversation-turn-dates'
 import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import {
   endAdoptedTurn,
   endMirroredTurn,
-  endRepliedTurn,
   readOnce,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
-import { emitEndedTurn } from './local-turn-reply-queue'
 
-import { chatTurnFor, conversationOwnsTurn, leadOf } from './external-conversation-turn-state'
-export { conversationOwnsTurn, leadOf }
-export { conversationWorking } from './external-conversation-turn-state'
+import {
+  chatTurnFor,
+  conversationOwnsTurn,
+  leadOf,
+  TurnEndSettler
+} from './external-conversation-turn-state'
 
 /**
  * Chats' turn events: starts from the lead's state on the status row; prompts and ends from the host's
@@ -32,11 +35,13 @@ export class ChatTurns {
   private generation = 0
   // A chat turn's id is the start this told; the host's feed names none.
   private readonly startedAt = new Map<string, number>()
+  private readonly settling = new TurnEndSettler()
   private readonly leadState = new Map<string, AgentStatusState>()
   // The dates each chat's open (or last ended) turn showed on its status row: the turn's identity.
   readonly dates = new TurnDates()
-  // Chats whose current turn the conversation was told of.
-  private readonly told = new Set<string>()
+  // Chats whose current turn the conversation was told of; false for one it only `asked` for, whose
+  // end posts no words of its own.
+  private readonly told = new Map<string, boolean>()
   private readonly toldLinks: ToldWorkLinks
   private readonly prompts: PromptTurns
   readonly workers: ConversationWorkers
@@ -48,15 +53,15 @@ export class ChatTurns {
       ...deps,
       turnOf: (paneKey) => this.turnOf(paneKey),
       hears: (link) => this.hears(link),
-      remember: (paneKey, at) => {
-        this.startedAt.set(paneKey, at)
-        this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
-        const row = deps.readHookRow(paneKey)
-        if (row) {
-          this.leadState.set(paneKey, leadOf(row).state)
-        }
-      }
+      remember: this.remember
     })
+  }
+
+  private readonly remember = (paneKey: string, at: number): void => {
+    this.startedAt.set(paneKey, at)
+    this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
+    const row = this.deps.readHookRow(paneKey)
+    void (row && this.leadState.set(paneKey, leadOf(row).state))
   }
 
   /** The turn a chat is in: the one told, else (a watch begun mid-turn) its working lead's start. */
@@ -73,26 +78,29 @@ export class ChatTurns {
       : (this.deps.turnStartedAt?.(this.deps.linkedFor(paneKey)?.link.sessionId ?? '') ?? null)
   }
 
-  /** Whether the conversation hears of the chat's current turn: its start, prompts, end, snapshot. */
-  hears(link: ExternalConversationLink): boolean {
-    return this.prompts.adoptedTurn(link)
-      ? this.deps.promptsAudience()
-      : this.told.has(link.paneKey) || this.owns(link)
-  }
+  /** Whether a turn is running or still asynchronously settling its end on `paneKey`. */
+  readonly turnBusy = (paneKey: string): boolean =>
+    this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
-  shownPrompt(linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null {
-    return this.prompts.shownPrompt(linked, tellStart)
-  }
+  private readonly notifySettled = (...links: (ExternalConversationLink | undefined)[]): void =>
+    new Set(links.flatMap((l) => (l?.source === 'slack' ? [l.externalId] : []))).forEach((id) =>
+      this.deps.turnEndSettled?.(id)
+    )
+
+  /** Whether the conversation hears of the chat's current turn: its start, prompts, end, snapshot. */
+  readonly hears = (link: ExternalConversationLink): boolean =>
+    this.prompts.adoptedTurn(link)
+      ? this.deps.promptsAudience()
+      : this.told.has(link.paneKey) || this.owns(link) || this.asked(link)
+
+  readonly shownPrompt = (linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null =>
+    this.prompts.shownPrompt(linked, tellStart)
 
   /** Why `hears` holds, for a snapshot's trace. */
   heardBy(link: ExternalConversationLink): 'told' | 'delivery' | 'report' | 'none' {
-    if (this.told.has(link.paneKey)) {
-      return 'told'
-    }
-    if (!this.owns(link)) {
-      return 'none'
-    }
-    return this.deps.chatTurnDelivered(link.sessionId) ? 'delivery' : 'report'
+    const delivered = this.deps.chatTurnDelivered(link.sessionId) || this.asked(link)
+    const heard = delivered ? 'delivery' : this.owns(link) ? 'report' : 'none'
+    return this.told.has(link.paneKey) ? 'told' : heard
   }
 
   private owns(link: ExternalConversationLink): boolean {
@@ -102,16 +110,19 @@ export class ChatTurns {
     })
   }
 
+  /** By the journal: a delivery's mark is gone after a restart, and after the turn before ends. */
+  private readonly asked = (link: ExternalConversationLink): boolean =>
+    opensRequest(link, this.deps.turnOpener(link.sessionId))
+
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {
     const at = this.turnOf(paneKey)
     if (at !== null) {
-      this.startedAt.set(paneKey, at)
-      this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
-      this.leadState.set(paneKey, 'working')
+      this.remember(paneKey, at)
       // A turn adopted for its prompt stays adopted: its end tells no words.
       if (!this.prompts.adopted.has(paneKey)) {
-        this.told.add(paneKey)
+        const link = this.deps.linkedFor(paneKey)?.link
+        this.told.set(paneKey, !link || this.owns(link))
       }
     }
     return at
@@ -122,13 +133,13 @@ export class ChatTurns {
     linked: { link: ExternalConversationLink; workspace: { worktreeId: string } },
     at: number
   ): boolean {
-    if (!this.owns(linked.link)) {
+    if (!this.owns(linked.link) && !this.asked(linked.link)) {
       return false
     }
     if (this.prompts.adopted.has(paneKey)) {
       return true
     }
-    this.told.add(paneKey)
+    this.told.set(paneKey, this.owns(linked.link))
     const deliveryId = this.deps.chatTurnDelivery(linked.link.sessionId, at)
     this.deps.emit({
       kind: 'turn-started',
@@ -146,9 +157,8 @@ export class ChatTurns {
   }
 
   /** The chat's running turn, once its conversation was told it started; null for any other. */
-  toldTurn(paneKey: string): number | null {
-    return this.told.has(paneKey) ? (this.startedAt.get(paneKey) ?? null) : null
-  }
+  readonly toldTurn = (paneKey: string): number | null =>
+    this.told.has(paneKey) ? (this.startedAt.get(paneKey) ?? null) : null
 
   /** A turn starts when the lead starts working, except on resuming from an answered prompt. */
   observe(paneKey: string): void {
@@ -162,15 +172,13 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
-      if (this.workers.hasTasks(paneKey)) {
-        void this.workers.check(paneKey, 'tasks')
-      }
+      void (this.workers.hasTasks(paneKey) && this.workers.check(paneKey, 'tasks'))
+      void (previous === 'working' && !this.turnBusy(paneKey) && this.notifySettled(linked.link))
       return
     }
     if (
       // Resumed from an answered prompt: the same turn.
-      previous === 'blocked' ||
-      previous === 'waiting' ||
+      (open !== undefined && (previous === 'blocked' || previous === 'waiting')) ||
       open === lead.stateStartedAt ||
       // Still working with no delivery waiting to start another, a new date is the row re-dating its
       // turn (from the send to its handover), not a new turn.
@@ -180,6 +188,8 @@ export class ChatTurns {
     ) {
       if (open !== undefined) {
         this.dates.showed(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
+        // Its opener can come after the row reads working.
+        void (this.asked(linked.link) && this.delivered(paneKey, linked.link.sessionId))
       }
       return
     }
@@ -223,11 +233,13 @@ export class ChatTurns {
     const generation = this.generation
     const paneKey = chatPaneKey(news.sessionId)
     if (news.kind === 'closed') {
+      const linked = this.deps.linkedFor(paneKey)
       // Closed mid-turn, the turn ends with no completion: its delivery owns no later turn.
       this.deps.chatTurnOrigin(news.sessionId, this.startedAt.get(paneKey) ?? null)
       this.startedAt.delete(paneKey)
       this.told.delete(paneKey)
       this.dates.forget(paneKey)
+      this.notifySettled(linked?.link)
       return
     }
     if (news.kind !== 'prompt') {
@@ -247,10 +259,11 @@ export class ChatTurns {
     const at = conversationPane(linked.link, linked.workspace.worktreeId)
     const shared = linked.link.bot?.kind === 'bot-chat'
     if (news.kind === 'prompt') {
+      // Its start is told first, so its end names a turn even when no working row comes between.
+      const open = !this.told.has(paneKey) && this.asked(linked.link) && this.adopt(paneKey)
+      void (typeof open === 'number' && this.tell(paneKey, linked, open))
       const prompt = this.shownPrompt(linked, true)
-      if (prompt) {
-        this.deps.emit({ kind: 'prompt', ...at, prompt })
-      }
+      void (prompt && this.deps.emit({ kind: 'prompt', ...at, prompt }))
       return
     }
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
@@ -262,83 +275,74 @@ export class ChatTurns {
       stopReason: news.outcome,
       at: news.at
     }
-    this.startedAt.delete(paneKey)
-    this.dates.endedTurn(paneKey)
-    const heard = this.told.delete(paneKey) || origin === 'delivery'
-    const adopted = this.prompts.adopted.delete(paneKey)
-    const persistedAdopted = linked.link.adoptedTurn
-    if (persistedAdopted) {
-      this.deps.keepAdoptedTurn(linked, undefined)
-    }
     const live = () => generation === this.generation
-    const end: ChatTurnEnd = {
-      ended,
-      news,
-      agent: liveLinkAgent(this.deps.agentOf, linked.link),
-      emit: this.deps.emit,
-      turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),
-      workersChecked: () => this.workers.check(paneKey, 'turn-ended'),
-      current: live,
-      leave: turnLeave(linked.link, ended.turnId, this.deps.leaveLines, live)
-    }
-    // A synced Orca-typed turn the thread didn't hear posts its reply too.
-    if (mirrored && !heard) {
-      return endMirroredTurn(end, mirrored, linked.link)
-    }
-    // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
-    // whatever opened the turn.
-    if (adopted && !heard) {
-      end.leave.settle()
-      return endAdoptedTurn(end, this.deps.promptsAudience)
-    }
-    // A turn begun in Orca never reached the conversation, so its end doesn't either.
-    if (shared && !heard && !persistedAdopted) {
-      return end.leave.settle()
-    }
-    void news.readTurn().then(async (turn) => {
-      const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
-      // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
-      // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
-      const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended })
-      const { reported } = originEnd
-      const fill = this.deps.replyFill?.()
-      const reportLink = reported ? () => this.deps.linkedFor(paneKey)?.link : undefined
-      const replied = await endRepliedTurn(end, turn, linked.link, links, fill, reportLink)
-      if (replied === 'told') {
-        return
+    const settle = this.settling.begin(
+      paneKey,
+      () => live() && this.notifySettled(linked.link, this.deps.linkedFor(paneKey)?.link)
+    )
+    try {
+      this.startedAt.delete(paneKey)
+      this.dates.endedTurn(paneKey)
+      const heard = this.told.get(paneKey) === true || origin === 'delivery'
+      const told = this.told.delete(paneKey)
+      const adopted = this.prompts.adopted.delete(paneKey)
+      const persistedAdopted = linked.link.adoptedTurn
+      if (persistedAdopted) {
+        this.deps.keepAdoptedTurn(linked, undefined)
       }
-      const words = originEnd.words(replied)
-      if (!heard && !reported) {
-        // Only a turn adopted for a prompt before a restart or watch gap ends here.
-        if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
-          ended.turnId = persistedAdopted.at
-          endAdoptedTurn(end, this.deps.promptsAudience, turn)
-        }
-        return end.leave.settle()
+      const end: ChatTurnEnd = {
+        ended,
+        news,
+        agent: liveLinkAgent(this.deps.agentOf, linked.link),
+        emit: this.deps.emit,
+        turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),
+        workersChecked: () => this.workers.check(paneKey, 'turn-ended'),
+        current: live,
+        leave: turnLeave(linked.link, ended.turnId, this.deps.leaveLines, live)
       }
-      const [workLinks] = await Promise.all([links(), this.workers.check(paneKey, 'turn-ended')])
-      // Check both captured destination and live link synchronously right before emitting.
-      if (!live() || !originEnd.matches(this.deps.linkedFor(paneKey) ?? undefined)) {
-        return live() ? end.leave.settle() : undefined
+      // Capture confirmed shown async question ids before readTurn() so a new turn cannot clear them.
+      const shownAsyncIds = this.deps.shownAsyncPromptIds?.(paneKey)
+      // A synced Orca-typed turn the thread didn't hear posts its reply too.
+      if (mirrored && !heard) {
+        return settle.track(endMirroredTurn(end, mirrored, linked.link, shownAsyncIds))
       }
-      // Owner words steered in and posted to the thread go before the answer.
-      await emitEndedTurn({
-        end,
-        turn,
-        endFields: originEnd.endFields,
-        words,
-        workLinks,
-        mirrored,
-        enqueueLocalTurnReply: this.deps.enqueueLocalTurnReply
-      })
-      end.leave.settle(mirrored ? 'held' : 'end')
-    })
+      // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
+      // whatever opened the turn.
+      if (adopted && !heard) {
+        end.leave.settle()
+        return settle.track(endAdoptedTurn(end, this.deps.promptsAudience))
+      }
+      // A turn begun in Orca never reached the conversation, so its end doesn't either.
+      if (shared && !told && !heard && !persistedAdopted) {
+        end.leave.settle()
+        return settle.finish()
+      }
+      settle.track(
+        settleReadTurnEnd({
+          end,
+          linked,
+          origin,
+          paneKey,
+          heard,
+          persistedAdopted,
+          mirrored,
+          shownAsyncIds,
+          links: readOnce(() => this.toldLinks.next(paneKey, linked.link)),
+          emitEndedTurn,
+          deps: this.deps
+        })
+      )
+    } catch (error) {
+      settle.finish()
+      throw error
+    }
   }
 
   /** Signed out or another account: a turn end still being read reaches no one. */
   reset(): void {
     this.generation += 1
     this.dates.clear()
+    this.settling.clear()
     this.clear()
   }
 

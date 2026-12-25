@@ -6,7 +6,10 @@ import {
   workspaceKeyOfRow
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import { botOwnerOf, type BotWorkspacePlaceStore } from '../../../bots/bot-workspace-place'
+import {
+  botOwnerOf,
+  type BotWorkspacePlaceStore
+} from '../../../bots/workspaces/bot-workspace-place'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import {
@@ -140,13 +143,14 @@ export function openBrowserUrlOnClient(
   host: BrowserClientPageOpeningHost,
   params: { url: string; worktree: string },
   signal?: AbortSignal,
-  serverPage?: () => Promise<{ browserPageId: string }>
+  serverPage?: () => Promise<{ browserPageId: string }>,
+  browserProfileId: string = DEFAULT_BROWSER_PROFILE_ID
 ): Promise<{ browserPageId: string }> {
   assertClientOpenableUrl(params.url)
   return createBrowserPageOnPairedHost(
     host,
     { url: params.url, worktree: params.worktree, activate: true, navigation: 'caller' },
-    DEFAULT_BROWSER_PROFILE_ID,
+    browserProfileId,
     serverPage,
     signal
   )

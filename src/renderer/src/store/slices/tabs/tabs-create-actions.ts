@@ -1,10 +1,11 @@
 import { releaseUnreferencedEditorContent } from '../editor/tabs/editor-tab-retirement'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import { replaceablePreviewTab } from '../editor/tabs/replaceable-preview-tab'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { ensureWorktreeGroup, findGroupForTab, updateGroup } from './tab-group-state'
 import { recordRecentTabActivation, sanitizeRecentTabIds } from './tab-selection-history'
@@ -23,10 +24,11 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsCreateActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'createUnifiedTab' | 'createUnifiedTabInSplit'> {
   return {
     createUnifiedTab: (worktreeId, contentType, init) => {
@@ -73,11 +75,8 @@ export function createTabsCreateActions(
         let nextTabs = existingTabs
         let nextOrder = dedupeTabOrder(group.tabOrder)
         if (init?.isPreview) {
-          const existingPreview = existingTabs.find(
-            (tab) =>
-              tab.groupId === group.id &&
-              tab.isPreview &&
-              canReplacePreviewContentType(contentType, tab.contentType)
+          const existingPreview = replaceablePreviewTab(current, existingTabs, group.id, (tab) =>
+            canReplacePreviewContentType(contentType, tab.contentType)
           )
           if (existingPreview) {
             if (isEditorTabContentType(existingPreview.contentType)) {

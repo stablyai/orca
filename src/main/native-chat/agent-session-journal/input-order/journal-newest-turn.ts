@@ -1,12 +1,12 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { isDeepStrictEqual } from 'node:util'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import { compareTurnSources, type TurnSource } from './journal-newest-turn-tree'
-import type { JournalNewestTurnStorage } from '../journal-index-storage'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
+import type { JournalNewestTurnStorage } from './journal-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import {
   isTurnOrClear,
   settledFailure,

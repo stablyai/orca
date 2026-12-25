@@ -14,6 +14,7 @@ import { bumpWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '..
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { supportsGitHookRun } from './git-hook-run-support'
+import { hasBranchConditionalConfigInclude } from './worktree-cow-config-fingerprint'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
@@ -26,6 +27,13 @@ import { resolveWorktreeBaseCommitOid } from './worktree-base-ref-probe'
 import type { FinalizedPreparedWorktree } from './worktree-create-preparation'
 
 const HEX_OID_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
+
+/** Expected miss: the target branch may load Git config the detached checkout was not built with. */
+export class PreparedCheckoutBranchConfigError extends Error {
+  constructor() {
+    super('Git checkout configuration may differ on the target branch.')
+  }
+}
 
 async function readDetachedPreparedHeadOid(
   preparedPath: string,
@@ -149,7 +157,7 @@ export async function performPreparedWorktreeFinalization(
       captured.lockPath = lockPath
       const verifyOwnership = (): Promise<void> =>
         verifyWorktreePreparationLockAtPath(lockPath, expectedLockReason, finalizeGitOptions.signal)
-      const [targetResult, preparedResult, hookRunResult] = await Promise.allSettled([
+      const [targetResult, preparedResult, hookRunResult, branchProbe] = await Promise.allSettled([
         (async () => {
           const baseContext = await resolveWorktreeAddBaseContext(
             repoPath,
@@ -176,7 +184,8 @@ export async function performPreparedWorktreeFinalization(
           return { baseContext, targetHead }
         })(),
         readDetachedPreparedHeadOid(preparedPath, lockPath, finalizeGitOptions),
-        supportsGitHookRun(preparedPath, finalizeGitOptions)
+        supportsGitHookRun(preparedPath, finalizeGitOptions),
+        hasBranchConditionalConfigInclude(preparedPath, finalizeGitOptions)
       ])
       // Settle both reads before failure cleanup can remove the prepared checkout.
       if (targetResult.status === 'rejected') {
@@ -186,6 +195,14 @@ export async function performPreparedWorktreeFinalization(
       if (preparedResult.status === 'rejected') {
         await baseContext.pendingLocalBaseRefRefresh
         throw preparedResult.reason
+      }
+      if (branchProbe.status === 'rejected') {
+        await baseContext.pendingLocalBaseRefRefresh
+        throw branchProbe.reason
+      }
+      if (branchProbe.value) {
+        await baseContext.pendingLocalBaseRefRefresh
+        throw new PreparedCheckoutBranchConfigError()
       }
       const canUseGitHookRun = hookRunResult.status === 'fulfilled' && hookRunResult.value
       const preparedHeadReset = preparedResult.value !== targetHead
