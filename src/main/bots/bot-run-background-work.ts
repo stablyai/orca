@@ -20,7 +20,7 @@ import {
 } from '../../shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { awakeNow } from '../power/awake-clock'
-import { awakeClock, type BackgroundRunPower } from './bot-background-run'
+import { awakeClock, type BackgroundRunPower } from './automations/bot-background-run'
 
 /** Awake-time wait cap and blocking -> clear subscription for a bot run's background work. */
 export function createBackgroundWait(

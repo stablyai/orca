@@ -6,7 +6,7 @@ import {
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
 } from '../output/provider-sequence-reconciliation'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
+import type { TerminalBufferSelection } from '../output/terminal-buffer-selection'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
@@ -28,15 +28,7 @@ const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
 export type RemoteTerminalViewer = { deviceId: string | undefined; followsHostRespawn: boolean }
 
 export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged extends OrcaRuntimeWithRecordAgentPromptLifecycleState {
-  protected abstract serializeTerminalBufferFromAvailableState(
-    ptyId: string,
-    opts?: { scrollbackRows?: number }
-  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null>
-  protected abstract serializeProviderTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number },
-    wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
-  ): Promise<PtyProviderBufferSnapshot | null>
+  protected abstract readonly bufferSelection: TerminalBufferSelection
   protected abstract writeTerminalInputChunks(
     ptyId: string,
     text: string,
@@ -318,21 +310,21 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    return this.bufferSelection.serialize(ptyId, opts)
   }
 
   async serializeAuthoritativeTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    const providerSnapshot = await this.serializeProviderTerminalBuffer(ptyId, opts, {
+    const providerSnapshot = await this.providerBuffers.serialize(ptyId, opts, {
       timeoutMs: AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
       retireOnTimeout: true
     })
     if (providerSnapshot) {
       return providerSnapshot
     }
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    return this.bufferSelection.serialize(ptyId, opts)
   }
 
   /** Raw keystroke pass-through for the pop-out dashboard's terminal preview.

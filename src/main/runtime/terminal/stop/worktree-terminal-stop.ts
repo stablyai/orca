@@ -1,3 +1,4 @@
+import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
@@ -96,7 +97,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         (ptyId) =>
           this.ptysById.get(ptyId)?.connected === true ||
           mainBound.has(ptyId) ||
-          (this.isSshOwnedPtyId(ptyId) && this.ptysById.has(ptyId))
+          (isSshOwnedPtyId(ptyId) && this.ptysById.has(ptyId))
       )
       return {
         closed,

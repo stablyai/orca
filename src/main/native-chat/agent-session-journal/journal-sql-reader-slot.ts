@@ -5,7 +5,7 @@ import { JournalReaderRunningRecord, type PendingRead } from './journal-sql-read
 
 import { spawnJournalSqlReader, type JournalSqlReaderWorker } from './journal-sql-reader-spawn'
 
-import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { journalReaderStartTimeoutError, restoreJournalSqlFailure } from './journal-sql-failure'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import {
   abortSignalReason,
@@ -88,7 +88,7 @@ export class ReaderSlot {
     }
     this.running = new JournalReaderRunningRecord(claimJournalReaderRecord(this))
     const startup = setTimeout(() => {
-      this.fail(new Error('journal SQL reader did not open within 10000 ms'))
+      this.fail(journalReaderStartTimeoutError())
       void this.close()
     }, 10000)
     void this.ready.promise.finally(() => clearTimeout(startup)).catch(() => {})

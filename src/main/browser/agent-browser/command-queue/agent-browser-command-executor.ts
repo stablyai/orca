@@ -18,7 +18,8 @@ type EnqueueCommand = <T>(
 export type AgentBrowserCommandExecutor = {
   readonly browserManager: BrowserManager
   readonly sessions: Map<string, SessionState>
-  readonly pendingInterceptRestore: Map<string, string[]>
+  enableRoutes: (name: string, patterns?: string[]) => Promise<string[]>
+  disableRoutes: (name: string) => Promise<void>
   enqueueTargetedCommand: EnqueueCommand
   enqueuePageAction: EnqueueCommand
   enqueueInertAction: EnqueueCommand
