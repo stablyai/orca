@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { isTerminalPanePlaced } from '../../../ipc/pty/pane/terminal-pane-status-lifecycle'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
 import { AgentHookServer, agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import {
@@ -12,7 +12,7 @@ async function splitAgentPanes() {
   const server = new AgentHookServer()
   const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
   const retireUserClosedPaneResume = vi.fn(deps.retireUserClosedPaneResume)
-  const { runtime, terminals, showInWindow } = await setupTerminals(1, {
+  const { runtime, store, terminals, showInWindow } = await setupTerminals(1, {
     ...deps,
     retireUserClosedPaneResume
   })
@@ -60,6 +60,7 @@ async function splitAgentPanes() {
   return {
     server,
     runtime,
+    store,
     split,
     paneKey,
     legacy,
@@ -100,16 +101,13 @@ describe("a user's split-pane close retires only that pane's conversation", () =
   )
 
   it('clears a closed sleeping split and keeps its sibling', async () => {
-    const { server, runtime, split, paneKey, ptyId, closeFromWindow } = await splitAgentPanes()
+    const { server, runtime, store, split, paneKey, ptyId, closeFromWindow } =
+      await splitAgentPanes()
     server.setTerminalPaneLifecycle({
       ownsProcess: () => true,
       isStopping: () => false,
       isReversibleStop: () => true,
-      isPlaced: () => {
-        const session = runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)
-        const root = session?.terminalLayoutsByTabId?.[split.tabId]?.root
-        return root ? collectLeafIds(root).includes(split.leafId!) : undefined
-      }
+      isPlaced: (row) => isTerminalPanePlaced(store, row)
     })
     expect(server.settleTerminalPaneSleep(paneKey, ptyId)).toBe(true)
     expect(

@@ -35,6 +35,34 @@ function terminalTabLookupFor(session: WorkspaceSessionState): TerminalTabLookup
   return lookup
 }
 
+export function isTerminalPanePlaced(
+  store: Pick<Store, 'getWorkspaceSession'> | undefined,
+  row: { paneKey: string; worktreeId?: string; connectionId?: string | null }
+): boolean | undefined {
+  if (!store || !row.worktreeId) {
+    return undefined
+  }
+  const parsed = parsePaneKey(row.paneKey)
+  if (!parsed) {
+    return false
+  }
+  const session = store.getWorkspaceSession(
+    paneSessionPartition(
+      row.worktreeId,
+      isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
+    )
+  )
+  const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
+  if (root && !collectLeafIds(root).includes(parsed.leafId)) {
+    return false
+  }
+  // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
+  if (!terminalTabLookupFor(session).get(parsed.tabId)) {
+    return false
+  }
+  return root ? true : undefined
+}
+
 export function bindTerminalPaneStatusLifecycle(
   runtime: OrcaRuntimeService | undefined,
   store: Store | undefined
@@ -118,27 +146,7 @@ export function bindTerminalPaneStatusLifecycle(
     },
     isReversibleStop: (ptyId, incarnationId) =>
       runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
-    isPlaced: (row) => {
-      if (!store || !row.worktreeId) {
-        return undefined
-      }
-      const parsed = parsePaneKey(row.paneKey)
-      if (!parsed) {
-        return false
-      }
-      const session = store.getWorkspaceSession(
-        paneSessionPartition(
-          row.worktreeId,
-          isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
-        )
-      )
-      // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
-      if (!terminalTabLookupFor(session).get(parsed.tabId)) {
-        return false
-      }
-      const root = session.terminalLayoutsByTabId?.[parsed.tabId]?.root
-      return root ? collectLeafIds(root).includes(parsed.leafId) : undefined
-    }
+    isPlaced: (row) => isTerminalPanePlaced(store, row)
   })
   agentHookServer.pruneUnplacedPanes()
 }
