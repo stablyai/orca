@@ -21,19 +21,16 @@ export const CODEX_PERMISSION_CONFIG_ROOTS = [
   'sandbox_workspace_write'
 ] as const
 
-const CLAUDE_PERMISSION_VALUE_OPTIONS = [
+const CLAUDE_PERMISSION_OPTIONS = [
   '--permission-mode',
+  '--dangerously-skip-permissions',
+  '--allow-dangerously-skip-permissions',
   '--permission-prompt-tool',
   '--permission-prompts',
   '--allowedTools',
   '--allowed-tools',
   '--disallowedTools',
   '--disallowed-tools'
-]
-const CLAUDE_PERMISSION_OPTIONS = [
-  '--dangerously-skip-permissions',
-  '--allow-dangerously-skip-permissions',
-  ...CLAUDE_PERMISSION_VALUE_OPTIONS
 ]
 // Zero-operand switches from Claude's CLI help; optional-value options remain uncertain.
 const CLAUDE_SWITCHES = [
@@ -98,7 +95,6 @@ const CODEX_VALUES = [
   '--disable'
 ]
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
-  openclaude: CLAUDE_PERMISSION_VALUE_OPTIONS,
   codex: CODEX_VALUES,
   antigravity: ['-mode'],
   gemini: ['--approval-mode'],
@@ -229,7 +225,7 @@ export function analyzeAgentChoiceWords(
     const knownValue =
       inventory.values.has(name) ||
       required.includes(name) ||
-      (['claude', 'claude-agent-teams', 'openclaude', 'grok', 'codex'].includes(agent) &&
+      (['claude', 'claude-agent-teams', 'grok', 'codex'].includes(agent) &&
         MODEL_VALUES.includes(name))
     const known =
       knownValue ||

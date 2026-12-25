@@ -70,12 +70,22 @@ describe('OpenClaude permission argument recognition', () => {
     ])
   })
 
-  it('strips --yolo alongside Claude full-access forms when full access is blocked', () => {
-    expect(withoutFullAccessArgs('openclaude', '--model sonnet --yolo', 'posix')).toBe(
-      '--model sonnet'
+  it.each([
+    ['--yolo', ''],
+    ['--model sonnet --yolo', '--model sonnet'],
+    ['--provider openai --yolo', '--provider openai'],
+    ['--permission-mode fullAccess --verbose', '--verbose'],
+    ['--permission-mode=fullAccess --verbose', '--verbose'],
+    ['--permission-mode bypassPermissions', ''],
+    // A required value consumes `--`, so it ends no options.
+    ['--allowed-tools -- --yolo', '--allowed-tools --'],
+    ['--model -- --permission-mode fullAccess', '--model --'],
+    ['--provider -- --yolo', '--provider --'],
+    ['--permission-mode plan -- --yolo', '--permission-mode plan -- --yolo']
+  ])('cuts full access from %s when it is blocked', (args, allowed) => {
+    expect(withoutFullAccessArgs('openclaude', args, 'posix')).toBe(allowed)
+    expect(withoutFullAccessCommand('openclaude', `openclaude ${args}`, 'posix')).toBe(
+      `openclaude ${allowed}`.trim()
     )
-    expect(
-      withoutFullAccessCommand('openclaude', 'openclaude --model sonnet --yolo', 'posix')
-    ).toBe('openclaude --model sonnet')
   })
 })
