@@ -3,6 +3,7 @@ import { OrcaRuntimeWithApplyMobileDisplayMode } from './terminal-display-mode'
 import { addListenerToMap } from './terminal-listener-map'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 
+import { WorktreeSpawnPendingError } from '../../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from '../query/terminal-list-limit'
 import type {
   RuntimeTerminalListResult,
@@ -10,6 +11,8 @@ import type {
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+
+const LIST_SPAWN_WAIT_MS = 2000
 
 export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRuntimeWithApplyMobileDisplayMode {
   subscribeToTerminalResize(
@@ -41,13 +44,30 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
     opts: {
       handles?: readonly string[]
+      waitForSpawns?: boolean
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
       takes?: (filedIn: string) => boolean
       alternateScreenGridPreviews?: boolean
     } = {}
   ): Promise<RuntimeTerminalListResult> {
-    return this.terminalList.list(worktreeSelector, limit, opts)
+    if (!opts.waitForSpawns) {
+      return this.terminalList.list(worktreeSelector, limit, opts)
+    }
+    const deadline = Date.now() + LIST_SPAWN_WAIT_MS
+    for (;;) {
+      try {
+        return await this.terminalList.list(worktreeSelector, limit, opts)
+      } catch (error) {
+        if (
+          !(error instanceof WorktreeSpawnPendingError) ||
+          !(await this.terminalMutationLock.waitForSpawns(error.key, deadline)) ||
+          Date.now() >= deadline
+        ) {
+          throw error
+        }
+      }
+    }
   }
 
   protected getTerminalTopologyRevision(worktreeId: string): number {

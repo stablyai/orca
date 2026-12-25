@@ -10,6 +10,7 @@ import {
   teammateOfPty
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { WorktreeSpawnPendingError } from '../../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type {
   RuntimeTerminalRead,
@@ -79,13 +80,14 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
         ? null
         : this.getSavedPaneTitle(pty.worktreeId, recorded.tabId, pane.leafId)
     // A live process awaiting its pane binding is not evidence of an orphan.
-    if (
-      orphaned &&
-      !teammateOfPty(pty) &&
-      (this.pendingPtyRegistrationIncarnations.has(pty.ptyId) ||
-        this.terminalMutationLock.hasActiveSpawns(worktreeIdentityKey(pty.worktreeId)))
-    ) {
-      throw new Error('terminal_surface_ownership_unavailable')
+    if (orphaned && !teammateOfPty(pty)) {
+      const key = worktreeIdentityKey(pty.worktreeId)
+      if (this.terminalMutationLock.hasActiveSpawns(key)) {
+        throw new WorktreeSpawnPendingError(key)
+      }
+      if (this.pendingPtyRegistrationIncarnations.has(pty.ptyId)) {
+        throw new Error('terminal_surface_ownership_unavailable')
+      }
     }
     return {
       handle: this.issuePtyHandle(pty),
