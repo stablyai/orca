@@ -12,7 +12,7 @@ function isViewOnlyPreviewPath(filePath: string): boolean {
 
 /**
  * Whether a read-only grant can show a file another workspace holds with nothing lost: a file some
- * editor can write stays with its holder. Rejects when the host leaves its capability unanswered.
+ * editor can write stays with its holder. Rejects when the host or the plugin list gives no answer.
  */
 export async function grantPreviewsInPlace(
   environmentId: string,

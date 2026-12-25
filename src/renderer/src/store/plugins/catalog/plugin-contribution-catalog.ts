@@ -154,9 +154,13 @@ export function ensurePluginPanelsLoaded(): void {
   }
 }
 
-/** The plugin list once its load settles, or null when it could not be read. */
-export async function loadedPluginList(): Promise<readonly PluginHostListEntry[] | null> {
+/** The plugin list once its load settles; reads a failed one again, and rejects when that fails too. */
+export async function loadedPluginList(): Promise<readonly PluginHostListEntry[]> {
   ensurePluginPanelsLoaded()
+  const { fetchStatus, fetchPlugins } = usePluginPanelsStore.getState()
+  if (fetchStatus === 'error') {
+    void fetchPlugins()
+  }
   const settled = await new Promise<PluginPanelsState>((resolve) => {
     const current = usePluginPanelsStore.getState()
     if (current.fetchStatus !== 'loading') {
@@ -170,7 +174,10 @@ export async function loadedPluginList(): Promise<readonly PluginHostListEntry[]
       }
     })
   })
-  return settled.fetchStatus === 'ready' ? settled.plugins : null
+  if (settled.fetchStatus !== 'ready') {
+    throw new Error('Orca could not read the installed plugins.')
+  }
+  return settled.plugins
 }
 
 /** Enabled and consented, whether or not a worker runs: its contributions are offered. */

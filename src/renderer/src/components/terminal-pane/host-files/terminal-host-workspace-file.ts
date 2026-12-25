@@ -156,9 +156,9 @@ async function resolveInClickedWorkspace(
 }
 
 /** An unanswered probe opens the file where it lives, as before. */
-async function opensInPlace(environmentId: string): Promise<boolean> {
+async function opensInPlace(probe: Promise<boolean>): Promise<boolean> {
   try {
-    return await hostOpensGrantedFilesInPlace(environmentId)
+    return await probe
   } catch {
     return false
   }
@@ -250,13 +250,13 @@ export async function resolveHostWorkspaceFile(
     !source.existenceOnly &&
     !source.openWithSystemDefault &&
     !isHtmlFilePath(absolutePath) &&
-    (await opensInPlace(environmentId))
+    (await opensInPlace(hostOpensGrantedFilesInPlace(environmentId)))
       ? await resolveInClickedWorkspace(
           resolveOnHost,
           context.worktreeId,
           async (path) =>
             source.explicitDestination !== 'editor' &&
-            (await grantPreviewsInPlace(environmentId, path))
+            (await opensInPlace(grantPreviewsInPlace(environmentId, path)))
         )
       : await resolveOnHost(true)
   const relativePath = resolved.relativePath

@@ -79,14 +79,11 @@ export function customEditorsForFile(
   ]
 }
 
-/** Whether an enabled bytes editor could write this file; an unavailable plugin list counts as yes. */
+/** Whether an enabled bytes editor could write this file; rejects when the plugin list is unavailable. */
 export async function bytesCustomEditorClaims(filePath: string): Promise<boolean> {
   const plugins = await loadedPluginList()
-  return (
-    plugins === null ||
-    collectActivePluginCustomEditors(plugins).some(
-      (editor) => editor.contentKind === 'bytes' && matchPluginFile(filePath, editor) !== null
-    )
+  return collectActivePluginCustomEditors(plugins).some(
+    (editor) => editor.contentKind === 'bytes' && matchPluginFile(filePath, editor) !== null
   )
 }
 
