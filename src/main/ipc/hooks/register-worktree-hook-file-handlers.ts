@@ -10,7 +10,7 @@ import {
   readIssueCommandUnlessWslStopped,
   writeIssueCommandUnlessWslStopped
 } from '../../workspace-hooks/issue-command-file'
-import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
+import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 

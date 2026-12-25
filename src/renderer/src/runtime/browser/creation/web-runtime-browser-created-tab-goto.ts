@@ -1,6 +1,6 @@
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
 import { StagedWebRuntimeBrowserTabCancelledError } from './web-runtime-browser-tab-staging'
 import type {
