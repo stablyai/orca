@@ -122,7 +122,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   // Overlap independent username/base reads to remove one serial Git/config round trip.
   const usernamePromise =
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
-      ? resolveLocalGitUsername(repo.path)
+      ? resolveLocalGitUsername(repo)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
   assertTaskFolderGitMembersShareRootFilesystem(

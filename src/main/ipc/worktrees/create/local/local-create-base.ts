@@ -52,7 +52,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   // Resolve username only for generated username-prefixed branches; overlap its independent probe with base resolution.
   const usernamePromise =
     !args.branchNameOverride && settings.branchPrefix === 'git-username'
-      ? resolveLocalGitUsername(repo.path)
+      ? resolveLocalGitUsername(repo)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
