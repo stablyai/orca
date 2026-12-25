@@ -305,7 +305,6 @@
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-actions/deletion/DeleteNestedWorktreesDialog.tsx:wildcard
 4 src/renderer/src/components/sidebar/workspace-actions/deletion/RemoveFolderDialog.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeOpenInMenu.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRowOpenInSubMenu.tsx:wildcard
