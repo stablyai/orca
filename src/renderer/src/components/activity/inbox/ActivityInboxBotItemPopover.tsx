@@ -84,7 +84,7 @@ export function ActivityInboxBotItemPopover({
   item: BotItem
   open: boolean
   canOpenInBot?: boolean
-  onOpenChange: (open: boolean) => void
+  onOpenChange: (open: boolean, restoreFocus?: boolean) => void
   onOpenInBot: () => void
   renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
@@ -130,14 +130,13 @@ export function ActivityInboxBotItemPopoverFrame({
   itemTitle: string
   open: boolean
   canOpenInBot?: boolean
-  onOpenChange: (open: boolean) => void
+  onOpenChange: (open: boolean, restoreFocus?: boolean) => void
   onOpenInBot: () => void
   renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
 }): React.JSX.Element {
   const contentId = useId()
   const anchorRef = useRef<HTMLDivElement | null>(null)
-  const inboxRef = useRef<HTMLElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
@@ -148,8 +147,6 @@ export function ActivityInboxBotItemPopoverFrame({
   // Measured on open, before paint, so the popover never lands over the title bar.
   useLayoutEffect(() => {
     if (open) {
-      inboxRef.current =
-        anchorRef.current?.closest<HTMLElement>('[data-activity-inbox-scroll]') ?? null
       setHeaderHeight(readAppHeaderHeight(anchorRef.current))
     }
   }, [open])
@@ -160,7 +157,7 @@ export function ActivityInboxBotItemPopoverFrame({
 
   const closeFromInside = useLatestHandler((): void => {
     dismissedFromInsideRef.current = true
-    onOpenChange(false)
+    onOpenChange(false, true)
   })
 
   const closeFromOutside = useLatestHandler((): void => {
@@ -221,7 +218,10 @@ export function ActivityInboxBotItemPopoverFrame({
   }
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => onOpenChange(next, dismissedFromInsideRef.current)}
+    >
       <PopoverAnchor asChild>{renderAnchor(contentId, anchorRef)}</PopoverAnchor>
       <PopoverContent
         ref={contentRef}
@@ -247,11 +247,11 @@ export function ActivityInboxBotItemPopoverFrame({
             if (document.activeElement && document.activeElement !== document.body) {
               return
             }
-            const row = anchorRef.current?.querySelector<HTMLButtonElement>(
-              '[data-activity-inbox-row-button]'
-            )
-            const target = row ?? inboxRef.current
-            target?.focus({ preventScroll: true })
+            anchorRef.current
+              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+              ?.focus({
+                preventScroll: true
+              })
           }
         }}
         onEscapeKeyDown={(event) => {

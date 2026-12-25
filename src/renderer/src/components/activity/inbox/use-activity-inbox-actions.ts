@@ -107,7 +107,7 @@ export function useActivityInboxActions(inputs: Inputs) {
       } else if (entry.kind === 'item') {
         markRead([entry])
       }
-      return unreadsOnly && entry.kind === 'agent'
+      return unreadsOnly && entry.kind !== 'access'
     },
     [markRead]
   )

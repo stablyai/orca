@@ -1,4 +1,5 @@
 // Unreads shows unread news and to-dos. A read item stays only while anchoring its reply popover.
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -314,15 +315,20 @@ export default function ActivityInbox({
       )
     : null
 
-  const handlePopoverOpenChange = useCallback((key: string, open: boolean) => {
-    setPopoverItem((current) =>
-      open
-        ? { key, worktreeId: useAppStore.getState().activeWorktreeId }
-        : current?.key === key
-          ? null
-          : current
-    )
-  }, [])
+  const handlePopoverOpenChange = useLatestHandler(
+    (key: string, open: boolean, restoreFocus = false) => {
+      if (!open && restoreFocus && key === unreadAnchorKey) {
+        keyboard.restoreAfterDismiss(key)
+      }
+      setPopoverItem((current) =>
+        open
+          ? { key, worktreeId: useAppStore.getState().activeWorktreeId }
+          : current?.key === key
+            ? null
+            : current
+      )
+    }
+  )
   const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
   const renderRow = useCallback(
