@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_DICTATION_TERMS } from './dictation-dictionary'
-import { previewDictationImport } from './dictation-import'
+import { dictationImportKey, previewDictationImport } from './dictation-import'
 
 describe('previewDictationImport', () => {
   it('accepts lines, comma, semicolon, tab and Wispr CSV corrections', () => {
@@ -52,6 +52,65 @@ describe('previewDictationImport', () => {
       terms: [{ term: 'First' }],
       duplicates: 0,
       invalid: 1,
+      overCapacity: 1
+    })
+  })
+
+  it('reads text copied from the Wispr Flow dictionary page', () => {
+    const copied = [
+      'Dictionary',
+      'Teach the app the words you use.',
+      `Add names here, so they are spelled right everywhere${' and always'.repeat(6)}.`,
+      '',
+      'Kubernetes',
+      '',
+      '✨',
+      'Acme Robotics, Inc.',
+      '',
+      'cooper netties → Kubernetes',
+      '',
+      'acmy s r o → Acme, s.r.o.',
+      '',
+      'Acme Foods and Sons Ltd.',
+      '',
+      'Northwind Trading Company a.s.',
+      '',
+      'Wow!',
+      '.NET',
+      'https://example.com/docs',
+      'hello@example.com',
+      'Jane Doe, head of research',
+      'Ready to see what is next?'
+    ].join('\n')
+    expect(previewDictationImport(copied)).toEqual({
+      terms: [
+        { term: 'Dictionary' },
+        { term: 'Kubernetes', heardAs: 'cooper netties' },
+        { term: 'Acme Robotics, Inc.' },
+        { term: 'Acme, s.r.o.', heardAs: 'acmy s r o' },
+        { term: 'Acme Foods and Sons Ltd.' },
+        { term: 'Northwind Trading Company a.s.' },
+        { term: 'Wow!' },
+        { term: '.NET' },
+        { term: 'https://example.com/docs' },
+        { term: 'hello@example.com' },
+        { term: 'Jane Doe, head of research' }
+      ],
+      duplicates: 1,
+      invalid: 4,
+      overCapacity: 0
+    })
+  })
+
+  it('gives the place of a removed entry to the next one over the limit', () => {
+    const full = Array.from({ length: MAX_DICTATION_TERMS - 1 }, (_, index) => ({
+      term: `stored${index}`
+    }))
+    const removed = new Set([dictationImportKey({ term: 'First' })])
+    expect(previewDictationImport('First\nSecond\nThird', full, removed)).toEqual({
+      terms: [{ term: 'Second' }],
+      duplicates: 0,
+      invalid: 0,
       overCapacity: 1
     })
   })

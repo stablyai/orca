@@ -8,50 +8,71 @@ import {
 export type DictationImportPreview = {
   terms: DictationTerm[]
   duplicates: number
+  /** Entries that are too long, have no letters or digits, or are whole sentences. */
   invalid: number
   /** Valid new terms left out because the dictionary is full. */
   overCapacity: number
 }
 
-/** Parse plain word lists and Wispr Flow CSV. Its two-column rows are misspelling,correction. */
+type ImportRow = { fields: string[]; isCorrection: boolean }
+
+// Wispr Flow's Dictionary page shows a correction as "misspelling → correction".
+const CORRECTION_ARROW_RE = /\s(?:→|->)\s/u
+const LETTER_OR_DIGIT_RE = /[\p{L}\p{N}]/u
+// Four or more words ending in a lowercase one: "Pick up where you left off.", but not "Acme Foods and Sons Inc." or "Acme s. r. o."
+const SENTENCE_RE = /^(?:\S+\s+){3,}\p{Ll}[\p{Ll}\p{M}'’]+[.!?]$/u
+
+/**
+ * Parses plain word lists, CSV rows of misspelling,correction, and text copied from Wispr Flow's Dictionary
+ * page. `removed` holds the keys of entries to leave out, which frees their place for later ones.
+ */
 export function previewDictationImport(
   text: string,
-  current: readonly DictationTerm[] = []
+  current: readonly DictationTerm[] = [],
+  removed: ReadonlySet<string> = new Set()
 ): DictationImportPreview {
-  const rows = parseRows(text)
   const stored = normalizeDictationTerms(current) ?? []
   const seen = new Set(stored.map(dictationImportKey))
   const seenSpellings = new Set(stored.map((entry) => entry.term.toLowerCase()))
+  const bareIndexes = new Map<string, number>()
   const terms: DictationTerm[] = []
   let duplicates = 0
   let invalid = 0
-  for (const { fields, commaColumns } of rows) {
+  for (const { fields, isCorrection } of parseRows(text)) {
     const values = fields.map((field) => field.trim()).filter(Boolean)
     const candidates: DictationTerm[] =
-      commaColumns && values.length === 2
+      isCorrection && values.length === 2
         ? [{ term: values[1]!, heardAs: values[0]! }]
         : values.map((term) => ({ term }))
     for (const candidate of candidates) {
-      const term = candidate.term.trim()
-      const heardAs = candidate.heardAs?.trim()
-      if (
-        !term ||
-        term.length > MAX_DICTATION_TERM_LENGTH ||
-        (heardAs?.length ?? 0) > MAX_DICTATION_TERM_LENGTH
-      ) {
+      const { term, heardAs } = candidate
+      if (!isImportable(term) || (heardAs ? !isImportable(heardAs) : SENTENCE_RE.test(term))) {
         invalid += 1
         continue
       }
-      const normalized = { term, ...(heardAs ? { heardAs } : {}) }
-      const key = dictationImportKey(normalized)
-      // An entry with an alias already teaches its own spelling, so a bare one adds nothing.
-      if (seen.has(key) || (!heardAs && seenSpellings.has(term.toLowerCase()))) {
-        duplicates += 1
-      } else {
-        seen.add(key)
-        seenSpellings.add(term.toLowerCase())
-        terms.push(normalized)
+      const key = dictationImportKey(candidate)
+      if (removed.has(key)) {
+        continue
       }
+      const spelling = term.toLowerCase()
+      // An entry with an alias already teaches its own spelling, so a bare one adds nothing.
+      if (seen.has(key) || (!heardAs && seenSpellings.has(spelling))) {
+        duplicates += 1
+        continue
+      }
+      seen.add(key)
+      seenSpellings.add(spelling)
+      const bareIndex = heardAs ? bareIndexes.get(term) : undefined
+      if (bareIndex !== undefined) {
+        terms[bareIndex] = candidate
+        bareIndexes.delete(term)
+        duplicates += 1
+        continue
+      }
+      if (!heardAs) {
+        bareIndexes.set(term, terms.length)
+      }
+      terms.push(candidate)
     }
   }
   const remaining = MAX_DICTATION_TERMS - stored.length
@@ -61,6 +82,10 @@ export function previewDictationImport(
     invalid,
     overCapacity: Math.max(0, terms.length - remaining)
   }
+}
+
+function isImportable(value: string): boolean {
+  return value.length <= MAX_DICTATION_TERM_LENGTH && LETTER_OR_DIGIT_RE.test(value)
 }
 
 /** Identity of an entry in the preview: spelling and alias, ignoring case. */
@@ -88,8 +113,26 @@ function readQuotedField(text: string, start: number): { value: string; end: num
   return null
 }
 
-function parseRows(text: string): { fields: string[]; commaColumns: boolean }[] {
-  const rows: { fields: string[]; commaColumns: boolean }[] = []
+function parseRows(text: string): ImportRow[] {
+  const lines = text.split(/\r\n|\r|\n/)
+  // A copied Dictionary page has one entry per line, so commas there belong to the entry ("Acme, Inc.").
+  return lines.some((line) => CORRECTION_ARROW_RE.test(line))
+    ? lines.map(parseCopiedLine)
+    : parseDelimitedRows(text)
+}
+
+function parseCopiedLine(line: string): ImportRow {
+  const arrow = CORRECTION_ARROW_RE.exec(line)
+  return arrow
+    ? {
+        fields: [line.slice(0, arrow.index), line.slice(arrow.index + arrow[0].length)],
+        isCorrection: true
+      }
+    : { fields: [line], isCorrection: false }
+}
+
+function parseDelimitedRows(text: string): ImportRow[] {
+  const rows: ImportRow[] = []
   let fields: string[] = []
   let field = ''
   let commaColumns = false
@@ -100,7 +143,7 @@ function parseRows(text: string): { fields: string[]; commaColumns: boolean }[] 
   const finishRow = () => {
     finishField()
     if (fields.some((value) => value.trim())) {
-      rows.push({ fields, commaColumns })
+      rows.push({ fields, isCorrection: commaColumns })
     }
     fields = []
     commaColumns = false

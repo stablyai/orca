@@ -8,6 +8,7 @@ import {
   dictationImportKey,
   previewDictationImport
 } from '#shared/speech/dictation/dictation-import'
+import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Textarea } from '../../ui/textarea'
@@ -42,8 +43,11 @@ export function DictationImportDialog({
   const [savingFrom, setSavingFrom] = useState<readonly DictationTerm[] | null>(null)
   const saving = savingFrom !== null
   const baseline = savingFrom ?? existing
-  const preview = useMemo(() => previewDictationImport(text, baseline), [baseline, text])
-  const terms = preview.terms.filter((entry) => !removed.has(dictationImportKey(entry)))
+  const preview = useMemo(
+    () => previewDictationImport(text, baseline, removed),
+    [baseline, removed, text]
+  )
+  const { terms } = preview
   const close = () => {
     onOpenChange(false)
     setText('')
@@ -67,10 +71,19 @@ export function DictationImportDialog({
           <DialogDescription>
             {t(
               'components.settings.voice.vocabulary.importDescription',
-              'Paste words separated by lines, commas, semicolons, or tabs. Wispr Flow CSV accepts a word, or a misspelling and correction on each row.'
+              'Paste one word per line, or a CSV with a misspelling and its correction on each row.'
             )}
           </DialogDescription>
         </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'components.settings.voice.vocabulary.importWisprFlow',
+            'From Wispr Flow: open Dictionary, scroll to the end of the list, click in it, press {{selectAll}} and {{copy}}, then paste here.',
+            isMacUserAgent()
+              ? { selectAll: '⌘A', copy: '⌘C' }
+              : { selectAll: 'Ctrl+A', copy: 'Ctrl+C' }
+          )}
+        </p>
         <Textarea
           autoFocus
           variant="code"
@@ -83,7 +96,7 @@ export function DictationImportDialog({
           }}
           placeholder={t(
             'components.settings.voice.vocabulary.importPlaceholder',
-            'Orca\nWispr Flow\nWhisper,Wispr'
+            'Orca\nWispr Flow\nWhisper → Wispr'
           )}
           aria-label={t('components.settings.voice.vocabulary.importText', 'Word list')}
         />
