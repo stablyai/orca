@@ -320,7 +320,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     run?: Layout.RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
     // Wait for live terminal placement before creating the first workspace surface.
-    const placing = this.livePlacementSettledFor(command)
+    const placing = this.restoredTerminals.settledFor(command)
     const apply = (): Promise<LayoutApplyReply> =>
       Layout.applyWindowLayoutCommand(
         this.requireStore(),

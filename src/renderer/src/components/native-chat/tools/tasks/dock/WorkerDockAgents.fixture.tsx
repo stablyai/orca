@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { WorkerDockRowView } from './WorkerDockRow'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
 
 // Made-up agents, one per provider shape, all through the views every provider's host publishes.
@@ -70,7 +73,66 @@ const MANY = Array.from({ length: 8 }, (_, at) =>
   })
 )
 
-function Dock({ views }: { views: AgentChildWorkView[] }) {
+const NO_WORKERS: readonly WorkerDockRowView[] = []
+
+function worker(
+  id: string,
+  title: string,
+  agent: string,
+  model: string,
+  state: WorkerDockRowView['state'],
+  extra: Partial<WorkerDockRowView> = {}
+): WorkerDockRowView {
+  return {
+    kind: 'worker',
+    id,
+    dispatchId: `ctx_${id}`,
+    source: 'fixture-session',
+    name: agent,
+    title,
+    agent,
+    model,
+    state,
+    changedAt: ago(140),
+    startedAt: ago(140),
+    reason: null,
+    settlement: null,
+    resultId: null,
+    stoppable: true,
+    ownerActionsAvailable: true,
+    paneKey: `pane:${id}`,
+    ...extra
+  }
+}
+const WORKERS = [
+  worker('w1', 'Review the example dock', 'codex', 'gpt-6.3-astra', 'running'),
+  worker('w2', 'Check the sample keyboard flow', 'claude', 'claude-opus-5-6', 'running', {
+    progressNote: 'Two of five flows checked'
+  }),
+  worker('w3', 'Measure example list scrolling', 'antigravity', '', 'idle'),
+  worker('w4', 'Port the sample theme', 'codex', 'gpt-6.3-astra', 'failed', {
+    reason: 'The example build failed.',
+    settlement: 'fixture'
+  })
+]
+const status = (id: string, toolName: string, toolInput: string): AgentStatusEntry => ({
+  paneKey: `pane:${id}`,
+  state: 'working',
+  prompt: '',
+  updatedAt: T0,
+  stateStartedAt: ago(140),
+  stateHistory: [],
+  toolName,
+  toolInput
+})
+
+function Dock({
+  views,
+  workers = NO_WORKERS
+}: {
+  views: AgentChildWorkView[]
+  workers?: readonly WorkerDockRowView[]
+}) {
   const [expanded, setExpanded] = useState(true)
   return (
     <NativeChatBackgroundTasksStatus
@@ -78,6 +140,8 @@ function Dock({ views }: { views: AgentChildWorkView[] }) {
       tasks={[]}
       settledTasks={[]}
       childViews={views}
+      workerRows={new Map(workers.map((row) => [row.id, row]))}
+      workerIdentities={workers}
       supportsTaskStop
       offersStopAll={false}
       stoppingTaskIds={new Set()}
@@ -101,3 +165,13 @@ const chat = (views: AgentChildWorkView[]) =>
 export const codexAgents = chat(CODEX)
 export const antigravityAgents = chat(ANTIGRAVITY)
 export const manyAgents = chat(MANY)
+export const orchestrationWorkers = defineFixture({
+  width: 620,
+  store: {
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      ['pane:w1', status('w1', 'Bash', 'pnpm test src/example/dock')],
+      ['pane:w2', status('w2', 'Read', 'src/example/keyboard.ts')]
+    ])
+  },
+  render: () => workerDockFixturePane(<Dock views={[]} workers={WORKERS} />)
+})

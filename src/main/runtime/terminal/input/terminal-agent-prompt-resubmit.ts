@@ -106,7 +106,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     if (prompt === undefined || !cursorCollapsesPaste(prompt)) {
       return false
     }
-    const draft = readCursorAgentPasteDraft(this.readRuledScreen(ptyId)?.lines ?? [])
+    const draft = readCursorAgentPasteDraft(this.terminalScreens.readRuled(ptyId)?.lines ?? [])
     return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
   }
 
@@ -299,13 +299,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     const isAntigravity = agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     if (this.providerSnapshotPreferredPtys.has(ptyId)) {
       return verifyDeferredPointerOnProviderScreen(
-        this.readCurrentProviderVisibleState(ptyId),
+        this.terminalScreens.currentProviderFrame(ptyId),
         pointer,
         agent,
         isAntigravity
       )
     }
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     if (
       !state ||
       state.unrepaintedReflowGrid !== undefined ||
@@ -337,7 +337,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     }
     return readAgentComposerDraftFromScreen(
       screen,
-      this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ?? null,
+      this.terminalScreens.wholeModel(ptyId)?.emulator.getCursorLineContext() ?? null,
       agent,
       agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     )
