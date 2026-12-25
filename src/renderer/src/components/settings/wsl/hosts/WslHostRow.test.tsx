@@ -96,6 +96,24 @@ describe("a WSL host row while the user's own move waits for its host", () => {
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
   })
 
+  const hostIn = (state: 'connecting' | 'failed', detail: string | null = null) => ({
+    status: { environmentId: 'wsl:ubuntu', distro: 'Ubuntu', state, detail }
+  })
+
+  it('asks for no Check again while the host connects', () => {
+    for (const state of [{ kind: 'pending' } as const, refused]) {
+      renderRow(waiting(state), hostIn('connecting'))
+      expect(screen.queryByTestId('wsl-move-orchestrator-status')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it("gives the reason once when the host's own status has it too", () => {
+    renderRow(waiting(refused), hostIn('failed', 'no server'))
+    expect(document.body.textContent?.split('no server')).toHaveLength(2)
+    expect(screen.getByTestId('wsl-move-orchestrator-status').textContent).toContain('no server')
+  })
+
   it('names Connect on launch, not work that was busy before, until the host connects', () => {
     const busy = waiting({
       kind: 'deferred',

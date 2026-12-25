@@ -30514,7 +30514,7 @@
       "distroReplacedMoveRunning": "移至 {{distro}} 主機的作業已在進行中。完成後請再次選擇「移到主機」。",
       "deferred": "正在完成移至 {{distro}} 主機的操作：部分終端機或聊天仍在忙碌。",
       "waitingConnectFailed": "由於 Orca 無法連線，移至 {{distro}} 主機的操作正在等待。",
-      "waitingConnectOnLaunchOff": "由於「啟動時連線」已關閉，移至 {{distro}} 主機的操作正在等待。請開啟其中一個專案，或選擇「重新檢查」。",
+      "waitingConnectOnLaunchOff": "由於「啟動時連線」已關閉，移至 {{distro}} 主機的操作正在等待。選擇「重新檢查」以繼續。",
       "stuck": "先前一次移至 {{distro}} 主機的操作尚未完全結束。",
       "declined": "移動已暫停，因為你已將這些專案帶回這台電腦。",
       "stateLost": "Orca 遺失了你先前為 {{distro}} 所做的選擇，因此不會自動移動這些專案。",

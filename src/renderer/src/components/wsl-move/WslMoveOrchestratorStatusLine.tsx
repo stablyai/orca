@@ -152,7 +152,9 @@ export function WslMoveOrchestratorStatusLine({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-muted-foreground">{line.text}</div>
           {line.kind === 'host-not-connected' && line.detail ? (
-            <div className="wrap-anywhere text-muted-foreground">{line.detail}</div>
+            <div title={line.detail} className="line-clamp-3 wrap-anywhere text-muted-foreground">
+              {line.detail}
+            </div>
           ) : null}
           {blockers.map((blocker) => (
             <div

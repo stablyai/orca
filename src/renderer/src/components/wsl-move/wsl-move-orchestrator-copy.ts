@@ -17,7 +17,12 @@ export type WslMoveOrchestratorLine =
   | { kind: 'distro-gone'; text: string }
   | { kind: 'distro-replaced'; text: string }
 
-export type WslMoveLineHost = { connected: boolean; connectOnLaunch: boolean }
+export type WslMoveLineHost = {
+  connection: 'connected' | 'connecting' | 'off'
+  connectOnLaunch: boolean
+  /** Why it is not connected, in the user's language; null when the row already says it. */
+  failure?: string | null
+}
 
 export function wslMoveOrchestratorLine(
   record: WslMoveOrchestratorRecord | undefined,
@@ -29,9 +34,11 @@ export function wslMoveOrchestratorLine(
   if (!record || !state) {
     return null
   }
-  const notConnected = host && !host.connected ? hostNotConnectedLine(record, host, t) : null
+  const notConnected =
+    host && host.connection !== 'connected' ? hostNotConnectedLine(record, host, t) : null
   if (notConnected) {
-    return notConnected
+    // The row's status shows the connecting; the move goes on by itself after it.
+    return host?.connection === 'connecting' ? null : notConnected
   }
   if (state.kind === 'deferred') {
     return {
@@ -180,6 +187,7 @@ function hostNotConnectedLine(
     return null
   }
   if (state.kind === 'backoff' && state.reason === 'wsl_move_host_unavailable') {
+    const detail = host.failure === undefined ? state.error : host.failure
     return {
       kind: 'host-not-connected',
       text: t(
@@ -187,7 +195,7 @@ function hostNotConnectedLine(
         "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
         { distro }
       ),
-      ...(state.error ? { detail: state.error } : {})
+      ...(detail ? { detail } : {})
     }
   }
   return host.connectOnLaunch
@@ -196,7 +204,7 @@ function hostNotConnectedLine(
         kind: 'host-not-connected',
         text: t(
           'wslMove.orchestrator.waitingConnectOnLaunchOff',
-          'Your move to the {{distro}} host is waiting because Connect on launch is off. Open one of its projects or choose Check again.',
+          'Your move to the {{distro}} host is waiting because Connect on launch is off. Choose Check again to continue.',
           { distro }
         )
       }
