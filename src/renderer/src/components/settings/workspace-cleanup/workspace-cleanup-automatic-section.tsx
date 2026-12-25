@@ -9,6 +9,7 @@ import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cle
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { Button } from '../../ui/button'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
+import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 
@@ -41,6 +42,7 @@ function formatLastRun(
   }
   const removed = run.counts.removed + run.counts.archived
   const chats = run.chatHistory?.deleted ?? 0
+  const appStorageFreed = run.appStorage?.freedBytes ?? 0
   if (removed === 0 && chats > 0) {
     return t(
       'components.settings.workspaceCleanup.status.lastRunChats',
@@ -49,6 +51,16 @@ function formatLastRun(
         when,
         count: chats,
         defaultValue_one: 'Last run {{when}} deleted 1 chat from a deleted workspace.'
+      }
+    )
+  }
+  if (removed === 0 && appStorageFreed > 0) {
+    return t(
+      'components.settings.workspaceCleanup.status.lastRunAppStorage',
+      'Last run {{when}} freed {{size}} of caches and temporary data.',
+      {
+        when,
+        size: formatBytes(appStorageFreed)
       }
     )
   }
@@ -90,6 +102,9 @@ export function WorkspaceCleanupAutomaticSection({
   cleaningUp,
   onCleanUpNow,
   showRules,
+  presetRow,
+  rulesSummary,
+  forceRulesOpen = false,
   children
 }: {
   anyRuleOn: boolean
@@ -100,6 +115,12 @@ export function WorkspaceCleanupAutomaticSection({
   onCleanUpNow: () => void
   /** Whether the search matches a rule. */
   showRules: boolean
+  /** One-toggle master preset row rendered above the collapsible per-rule list. */
+  presetRow?: React.ReactNode
+  /** Concise summary shown on the collapsible Customize rules disclosure. */
+  rulesSummary?: string
+  /** Keeps per-rule rows expanded while searching or editing an individual rule. */
+  forceRulesOpen?: boolean
   /** The rule rows. */
   children: React.ReactNode
 }): React.JSX.Element {
@@ -148,20 +169,20 @@ export function WorkspaceCleanupAutomaticSection({
     })
   }
   const details: string[] = []
-  if (!anyRuleOn) {
-    details.push(
-      t(
-        'components.settings.workspaceCleanup.automatic.offDetail',
-        'Turn on a rule to remove workspaces on a schedule.'
-      )
-    )
-  } else if (running) {
+  if (running) {
     details.push(runningText)
   } else {
     if (lastRun) {
       details.push(formatLastRun(lastRun, readAt, t))
     }
-    if (report?.nextRunAt) {
+    if (!anyRuleOn) {
+      details.push(
+        t(
+          'components.settings.workspaceCleanup.automatic.offDetail',
+          'Turn on a rule to remove workspaces on a schedule.'
+        )
+      )
+    } else if (report?.nextRunAt) {
       details.push(
         t('components.settings.workspaceCleanup.status.nextRun', 'Next run {{when}}.', {
           when: formatRunTime(Math.max(0, report.nextRunAt - readAt), t)
@@ -195,7 +216,7 @@ export function WorkspaceCleanupAutomaticSection({
     details.length > 0 ? (
       <span className="tabular-nums [overflow-wrap:anywhere]">{joinSentences(details)}</span>
     ) : null
-  const action = anyRuleOn ? (
+  const action = (
     <Button
       variant="outline"
       size="sm"
@@ -210,10 +231,10 @@ export function WorkspaceCleanupAutomaticSection({
           {t('components.settings.workspaceCleanup.automatic.runningButton', 'Running…')}
         </>
       ) : (
-        t('components.settings.workspaceCleanup.automatic.runNow', 'Run rules now')
+        t('components.settings.workspaceCleanup.automatic.runNow', 'Clean up now')
       )}
     </Button>
-  ) : null
+  )
 
   const announcer = (
     <>
@@ -225,7 +246,7 @@ export function WorkspaceCleanupAutomaticSection({
       </span>
     </>
   )
-  const showHeading = showRules || matchesSettingsSearch(query, [search.status])
+  const showHeading = showRules || matchesSettingsSearch(query, [search.status, search.master])
   return (
     <>
       {announcer}
@@ -240,16 +261,43 @@ export function WorkspaceCleanupAutomaticSection({
               wrapAction
             />
           </div>
-          {showRules ? (
+          {showRules || presetRow ? (
             <SettingsGroup>
-              {children}
-              {query.trim() === '' ? (
-                <p data-settings-row="" className="py-3 text-xs text-muted-foreground">
-                  {t(
-                    'components.settings.workspaceCleanup.rules.branchNote',
-                    'Merged branches are deleted with their workspace. Unmerged branches are kept.'
-                  )}
-                </p>
+              {presetRow}
+              {showRules ? (
+                presetRow ? (
+                  <SettingsGroupDisclosure
+                    label={t(
+                      'components.settings.workspaceCleanup.automatic.customizeRules',
+                      'Customize rules'
+                    )}
+                    summary={rulesSummary}
+                    forceOpen={forceRulesOpen || query.trim() !== ''}
+                    flush
+                  >
+                    {children}
+                    {query.trim() === '' ? (
+                      <p data-settings-row="" className="py-3 text-xs text-muted-foreground">
+                        {t(
+                          'components.settings.workspaceCleanup.rules.branchNote',
+                          'Merged branches are deleted with their workspace. Unmerged branches are kept.'
+                        )}
+                      </p>
+                    ) : null}
+                  </SettingsGroupDisclosure>
+                ) : (
+                  <>
+                    {children}
+                    {query.trim() === '' ? (
+                      <p data-settings-row="" className="py-3 text-xs text-muted-foreground">
+                        {t(
+                          'components.settings.workspaceCleanup.rules.branchNote',
+                          'Merged branches are deleted with their workspace. Unmerged branches are kept.'
+                        )}
+                      </p>
+                    ) : null}
+                  </>
+                )
               ) : null}
             </SettingsGroup>
           ) : null}

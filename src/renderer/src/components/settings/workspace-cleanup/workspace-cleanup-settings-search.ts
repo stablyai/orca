@@ -36,6 +36,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ])
       },
       // The Automatic cleanup heading, shown whether rules are off, on or running.
+      master: {
+        title: translate(
+          'components.settings.workspaceCleanup.automatic.masterTitle',
+          'Automatic Orca cleanup'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.automatic.masterDescription',
+          'Automatically remove merged, unchanged, and 7-day inactive workspaces, finished bots and workers, and disposable app caches. Uncommitted work and unmerged branches are always kept.'
+        ),
+        keywords: cleanupKeywords()
+      },
       status: {
         title: translate(
           'components.settings.workspaceCleanup.automatic.title',

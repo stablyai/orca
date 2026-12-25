@@ -77,6 +77,14 @@ export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
       !json &&
       response.result.rows.length === 0 &&
       !response.result.error &&
+      !(
+        response.result.chatHistory &&
+        (response.result.chatHistory.deleted > 0 || response.result.chatHistory.failed > 0)
+      ) &&
+      !(
+        response.result.appStorage &&
+        (response.result.appStorage.removed > 0 || response.result.appStorage.freedBytes > 0)
+      ) &&
       (await callWorkspaceCleanup<WorkspaceCleanupReport>(client, 'workspaceCleanup.report').then(
         (report) => report.result.nextRunAt === null,
         () => false

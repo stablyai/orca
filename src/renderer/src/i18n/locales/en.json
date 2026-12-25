@@ -26612,7 +26612,8 @@
           "justNow": "just now",
           "inUnderAMinute": "in under a minute",
           "lastRunChats_one": "Last run {{when}} deleted 1 chat from a deleted workspace.",
-          "lastRunChats_other": "Last run {{when}} deleted {{count}} chats from deleted workspaces."
+          "lastRunChats_other": "Last run {{when}} deleted {{count}} chats from deleted workspaces.",
+          "lastRunAppStorage": "Last run {{when}} freed {{size}} of caches and temporary data."
         },
         "change": {
           "title": "Change {{rule}}?",
@@ -26664,7 +26665,13 @@
           "on": "On",
           "off": "Off",
           "runningButton": "Running…",
-          "runNow": "Run rules now"
+          "runNow": "Clean up now",
+          "customizeRules": "Customize rules",
+          "masterTitle": "Automatic Orca cleanup",
+          "masterDescription": "Automatically remove merged, unchanged, and 7-day inactive workspaces, finished bots and workers, and disposable app caches. Uncommitted work and unmerged branches are always kept.",
+          "summaryRecommended": "All recommended rules active",
+          "summaryCustom": "Custom rules active",
+          "summaryOff": "All rules off"
         },
         "folderCluster": {
           "label": "Folder workspace",

@@ -1906,6 +1906,8 @@
     "components.settings.voice.cleanup.consent.wait",
     "components.settings.voice.cleanup.consent.waitLabel",
     "components.settings.workspaceCleanup.activity.title",
+    "components.settings.workspaceCleanup.automatic.masterDescription",
+    "components.settings.workspaceCleanup.automatic.masterTitle",
     "components.settings.workspaceCleanup.automatic.title",
     "components.settings.workspaceCleanup.change.apply",
     "components.settings.workspaceCleanup.change.description",
