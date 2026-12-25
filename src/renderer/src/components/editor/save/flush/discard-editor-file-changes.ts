@@ -4,6 +4,7 @@ import {
   editorBufferSiblingViewIds,
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { markFrameBaselinesLocallyEdited } from '@/store/slices/editor/buffers/editor-draft-state'
 import { discardEditorGenerations } from './editor-discard-epoch'
 import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
 import { flushClosingEditorBuffers, flushPendingEditorBuffer } from './editor-pending-flush'
@@ -74,7 +75,15 @@ export async function discardEditorFileChangesAndClose(
 export function dropEditsOnClose(fileId: string): void {
   // Text still waiting to serialize belongs to the answer; arriving later it would look like a new edit.
   flushClosingEditorBuffers(useAppStore.getState(), [fileId])
-  markEditsDropped(editorBufferSiblingViewIds(useAppStore.getState(), fileId))
+  const viewIds = editorBufferSiblingViewIds(useAppStore.getState(), fileId)
+  markEditsDropped(viewIds)
+  // Main answers the dropped draft with a frame, which must not clear the text this window still holds.
+  useAppStore.setState((state) => ({
+    frameEditorDraftsByFileId: markFrameBaselinesLocallyEdited(
+      state.frameEditorDraftsByFileId,
+      viewIds
+    )
+  }))
   republishDrafts()
 }
 
