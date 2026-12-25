@@ -23,3 +23,11 @@ it.each([
     expect(chatFolderFileReference('pkg/app/src/x.ts', workspace, launch)).toBe(expected)
   }
 )
+
+it.each([
+  { path: '/notes/Project brief.md', expected: '@"/notes/Project brief.md"' },
+  { path: 'D:\\Notes\\plan.md', expected: '@D:\\Notes\\plan.md' },
+  { path: '\\\\server\\notes\\plan.md', expected: '@\\\\server\\notes\\plan.md' }
+])('keeps an open external file absolute from a sub-folder chat: %j', ({ path, expected }) => {
+  expect(chatFolderFileReference(path, '/repo', '/repo/pkg/app')).toBe(expected)
+})
