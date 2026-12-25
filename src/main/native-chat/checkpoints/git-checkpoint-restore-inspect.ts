@@ -10,6 +10,9 @@ import {
 } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
 
+// Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
+const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
+
 export function isPathWithinCheckpointRoot(
   root: string,
   candidate: string,
@@ -58,7 +61,7 @@ export async function listPopulatedSubmodules(target: CheckpointGitTarget): Prom
       continue
     }
     const raw = match[1]
-    const stripped = raw.replace(/ \([^()]+\)$/, '')
+    const stripped = raw.replace(SUBMODULE_DESCRIBE_SUFFIX, '')
     let resolved = resolveSubPath(raw)
     if (stripped !== raw && !(await pathExistsOnHost(resolved))) {
       resolved = resolveSubPath(stripped)
