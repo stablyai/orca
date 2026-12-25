@@ -2,6 +2,10 @@ import { projectHostSetupProjectionFromRepos } from '../../../../../shared/proje
 import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
@@ -106,7 +110,9 @@ export function buildNewWorkspaceProjectOptions(
 ): NewWorkspaceProjectOption[] {
   const { eligibleRepos } = input
   const { projects, projectHostSetups } = getProjectModel(input)
-  const eligibleRepoById = new Map(eligibleRepos.map((repo) => [repo.id, repo]))
+  const eligibleRepoByOwner = new Map(
+    eligibleRepos.map((repo) => [getRepoHostIdentity(repo), repo])
+  )
   const hostLabelById = new Map((input.hosts ?? []).map((host) => [host.id, host.label]))
   const liveHostIds = input.hosts ? new Set(input.hosts.map((host) => host.id)) : null
   const groupingIndex = buildProjectGroupingIndex({
@@ -120,7 +126,9 @@ export function buildNewWorkspaceProjectOptions(
   const checkoutSetups: ProjectHostSetup[] = []
 
   for (const setup of projectHostSetups) {
-    const eligibleRepo = eligibleRepoById.get(setup.repoId)
+    const eligibleRepo = eligibleRepoByOwner.get(
+      getRepoHostIdentityForParts(setup.repoId, setup.hostId)
+    )
     if (
       setup.setupState !== 'ready' ||
       !eligibleRepo ||
@@ -168,7 +176,9 @@ export function buildNewWorkspaceProjectOptions(
   const projectById = new Map(projects.map((project) => [project.id, project]))
   const checkoutOptions = checkoutSetups.flatMap((setup) => {
     const project = projectById.get(setup.projectId)
-    const checkoutRepo = eligibleRepoById.get(setup.repoId)
+    const checkoutRepo = eligibleRepoByOwner.get(
+      getRepoHostIdentityForParts(setup.repoId, setup.hostId)
+    )
     return project
       ? [
           {

@@ -18,7 +18,7 @@ export function readCodexThreadGoalStatus(
   }
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(dbPath, { readonly: true, fileMustExist: true, timeout: 250 })
+    db = new SyncDatabase(dbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const query = db.prepare('SELECT status FROM thread_goals WHERE thread_id = ? LIMIT 1')
     const lower = threadId.toLowerCase()
     const row: unknown = query.get(threadId) ?? (lower !== threadId ? query.get(lower) : undefined)

@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'native/rust-toolchain.toml'
       - 'native/**/*.rs'
       - 'native/**/Cargo.toml'
       - 'native/**/Cargo.lock'
@@ -17,6 +18,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      - 'native/rust-toolchain.toml'
       - 'native/**/*.rs'
       - 'native/**/Cargo.toml'
       - 'native/**/Cargo.lock'
@@ -49,41 +51,78 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # Cone mode includes the root package.json used for Windows version metadata.
+          sparse-checkout: |
+            config/scripts/native-build
+            native
       - name: Ensure clippy component
-        run: rustup component add clippy
-      - name: Cache Cargo artifacts (non-PR)
-        if: github.event_name != 'pull_request'
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            native/orca-sidecar/target
-            native/orca-terminal-host/target
-            native/windows-cli-launcher/target
-            native/windows-agent-hook/target
-          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
-          restore-keys: |
-            rust-native-${{ runner.os }}-${{ runner.arch }}-
-      - name: Restore Cargo artifacts (PR)
-        if: github.event_name == 'pull_request'
+        id: compiler
+        shell: bash
+        working-directory: native
+        run: |
+          rustup toolchain install
+          # Later steps run cargo from the repository root.
+          echo "RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "id=$(rustc -Vv | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo dependencies
+        id: cargo-cache
         uses: actions/cache/restore@v5
+        continue-on-error: true
         with:
-          path: |
+          path: &cargo-cache-paths |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             native/orca-sidecar/target
             native/orca-terminal-host/target
-            native/windows-cli-launcher/target
-            native/windows-agent-hook/target
-          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
-          restore-keys: |
-            rust-native-${{ runner.os }}-${{ runner.arch }}-
+            .build/rust-checks
+          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.id }}-${{ hashFiles('native/**/Cargo.lock') }}
+          # Only PRs reuse an older lockfile so main never republishes obsolete dependencies.
+          restore-keys: ${{ github.event_name == 'pull_request' && format('rust-native-{0}-{1}-{2}-', runner.os, runner.arch, steps.compiler.outputs.id) || '' }}
       - name: Run Clippy and Rust tests
+        id: rust-checks
+        background: true
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/.build/rust-checks
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
         run: node config/scripts/native-build/rust-clippy.mjs --require-toolchain --test
       - name: Build release orca-sidecar binary
         run: node config/scripts/native-build/build-orca-sidecar.mjs
       - name: Build release orca-terminal-host binary
         run: node config/scripts/native-build/build-orca-terminal-host.mjs
+      - wait: rust-checks
+      - name: Trim local crates and check Cargo cache size
+        id: trim
+        if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          for manifest in native/*/Cargo.toml; do
+            if [[ "$manifest" == native/windows-* && "$RUNNER_OS" != Windows ]]; then continue; fi
+            args=(--offline --locked --manifest-path "$manifest")
+            package=$(cargo metadata "${args[@]}" --no-deps --format-version 1 |
+              node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8')).packages[0].name)")
+            cargo clean "${args[@]}" --package "$package" --target-dir .build/rust-checks
+            target="${manifest%/Cargo.toml}/target"
+            for release in "$target/release" "$target"/*/release; do
+              [[ -d "$release" ]] || continue
+              triple="${release%/release}"
+              flags=(--release --target-dir "$target")
+              if [[ "$triple" != "$target" ]]; then flags+=(--target "${triple##*/}"); fi
+              cargo clean "${args[@]}" --package "$package" "${flags[@]}"
+            done
+          done
+          paths=(.build/rust-checks native/orca-{sidecar,terminal-host}/target "$HOME"/.cargo/registry/{index,cache})
+          if [[ -d "$HOME/.cargo/git/db" ]]; then paths+=("$HOME/.cargo/git/db"); fi
+          kib=$(du -sk "${paths[@]}" | awk '{n += $1} END {print n}')
+          echo "Rust cache inputs: $kib KiB"
+          if (( kib > 0 && kib <= 448 * 1024 )); then echo 'fits=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Save Cargo dependencies
+        if: github.ref == 'refs/heads/main' && steps.trim.outputs.fits == 'true' && steps.cargo-cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: *cargo-cache-paths
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}

@@ -7,7 +7,6 @@ import {
 } from './agent-status-child-work-liveness'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
 import type { AgentStatusState } from '../contracts/agent-status-types'
-import { groupedBy } from '../../collections/grouped-by'
 
 // Keep renderer-safe display policy separate from projection, whose status-subject owner resolution reaches host-only code.
 
@@ -16,17 +15,20 @@ type AgentChildWorkOwnershipView = Pick<
   'id' | 'kind' | 'state' | 'membership' | 'parentChildWorkId'
 >
 
-/** Liveness of all live work beneath a child, at any depth — the same input a parent row folds. */
+/** Liveness of all live work beneath a child, at any depth, from a pre-grouped owner index. */
 export function agentChildWorkOwnedLiveness(
-  views: readonly AgentChildWorkOwnershipView[],
+  ownedByOwner: ReadonlyMap<AgentChildWorkId | undefined, readonly AgentChildWorkOwnershipView[]>,
   ownerId: AgentChildWorkId
 ): AgentChildWorkLiveness {
-  const owned = groupedBy(views, (view) => view.parentChildWorkId)
+  const direct = ownedByOwner.get(ownerId)
+  if (!direct || direct.length === 0) {
+    return null
+  }
   const seen = new Set<AgentChildWorkId>([ownerId])
   const frontier = [ownerId]
   const liveDescendants: AgentChildWorkOwnershipView[] = []
   for (let owner = frontier.pop(); owner !== undefined; owner = frontier.pop()) {
-    for (const view of owned.get(owner) ?? []) {
+    for (const view of ownedByOwner.get(owner) ?? []) {
       if (!seen.has(view.id)) {
         seen.add(view.id)
         frontier.push(view.id)

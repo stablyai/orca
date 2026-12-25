@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { BookOpen, Check, CircleUserRound, Files, Info, Smartphone } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { BookOpen, CircleUserRound, Files, Info, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaProfileSignOutConfirmDialog } from '../../../orca-profiles/OrcaProfileSignOutConfirmDialog'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
 import { isOrcaCloudConsoleAvailable } from '../../../../../../shared/orca-cloud-console'
@@ -43,7 +42,7 @@ export function accountStatusCopy(
   if (state === 'local') {
     return t(
       'auto.components.settings.orcaAccount.signedOut',
-      'Sign in to extend Orca with cloud features, including Artifacts and Orca Relay.'
+      'Sign in to use Artifacts, Orca Relay and other cloud features.'
     )
   }
   return t('auto.components.settings.orcaAccount.checking', 'Checking account status…')
@@ -71,15 +70,13 @@ function AccountBenefit({
   )
 }
 
-/** An Orca account's row: who it is, Connected, its status line, then the row's actions. */
+/** An Orca account's row: who it is, its status line, then the row's actions. */
 export function OrcaAccountHeader({
   name,
-  connected,
   line,
   children
 }: {
   name: string | undefined
-  connected: boolean
   line: string
   children: React.ReactNode
 }): React.JSX.Element {
@@ -90,17 +87,9 @@ export function OrcaAccountHeader({
         <CircleUserRound className="size-5" />
       </div>
       <div className="min-w-0 grow basis-48 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-medium">
-            {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
-          </p>
-          {connected ? (
-            <Badge variant="outline" className="text-[11px] text-muted-foreground">
-              <Check />
-              {t('auto.components.settings.orcaAccount.connected', 'Connected')}
-            </Badge>
-          ) : null}
-        </div>
+        <p className="text-sm font-medium">
+          {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
+        </p>
         <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
       </div>
       {children}
@@ -111,7 +100,7 @@ export function OrcaAccountHeader({
 export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signOut = appStoreActions.signOutCurrentOrcaProfile
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -149,7 +138,6 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
       <div className="space-y-6">
         <OrcaAccountHeader
           name={authStatus?.cloud?.displayName}
-          connected={connected}
           line={accountStatusCopy(authStatus?.state, authStatus?.cloud?.email, t)}
         >
           {connected ? (
@@ -268,7 +256,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
               title={t('auto.components.settings.orcaAccount.skillsTitle', 'Skill sharing')}
               description={t(
                 'auto.components.settings.orcaAccount.skillsDescription',
-                'Share one skill or a whole set behind an unlisted link, and install them on any machine you use.'
+                'Share skills through an unlisted link and install them on other devices.'
               )}
             />
           </div>

@@ -151,7 +151,14 @@ export function resolveActiveUsageLimitStop(
   }
   const failure: AgentSessionFailureFact = {
     kind: 'usageLimitReached',
-    ...(cut.resetsAt !== undefined ? { usageLimit: { resetsAt: cut.resetsAt } } : {})
+    ...(cut.resetsAt !== undefined || cut.window
+      ? {
+          usageLimit: {
+            ...(cut.resetsAt !== undefined ? { resetsAt: cut.resetsAt } : {}),
+            ...(cut.window ? { window: cut.window } : {})
+          }
+        }
+      : {})
   }
   const block: NativeChatTextBlock = {
     type: 'text',

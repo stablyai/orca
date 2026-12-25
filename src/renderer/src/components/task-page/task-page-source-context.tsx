@@ -14,10 +14,7 @@ import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TaskPageRepoCacheRowInput } from './task-page-cache-selectors'
-import {
-  getLinkedWorkItemWorkspaceName,
-  getLinkedWorkItemSuggestedName
-} from '../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import {
   type TaskSourceContext,
@@ -55,31 +52,27 @@ export const GITHUB_TASK_ROW_HOVER_SURFACE_CLASS = 'group-hover/github-task-row:
 export const GITHUB_TASK_HEADER_SURFACE_CLASS =
   '[background:color-mix(in_srgb,var(--muted)_25%,var(--background))]'
 export function getGitHubWorkItemWorkspaceSeed(item: GitHubWorkItem): string {
-  return getLinkedWorkItemWorkspaceName(item)?.seedName ?? getLinkedWorkItemSuggestedName(item)
+  return getLinkedWorkItemWorkspaceName(item).seedName
 }
 export function getGitLabWorkItemWorkspaceSeed(item: GitLabWorkItem): string {
-  return (
-    getLinkedWorkItemWorkspaceName({
-      type: item.type,
-      provider: 'gitlab',
-      number: item.number,
-      title: item.title
-    })?.seedName ?? getLinkedWorkItemSuggestedName(item)
-  )
+  return getLinkedWorkItemWorkspaceName({
+    type: item.type,
+    provider: 'gitlab',
+    number: item.number,
+    title: item.title
+  }).seedName
 }
 export function getJiraIssueWorkspaceSeed(issue: JiraIssue): string {
-  return (
-    getLinkedWorkItemWorkspaceName(
-      {
-        type: 'issue',
-        provider: 'jira',
-        number: 0,
-        title: `${issue.key} ${issue.title}`,
-        jiraIdentifier: issue.key
-      },
-      getJiraIssueKeyCasingSeedOptions()
-    )?.seedName ?? getLinkedWorkItemSuggestedName(issue)
-  )
+  return getLinkedWorkItemWorkspaceName(
+    {
+      type: 'issue',
+      provider: 'jira',
+      number: 0,
+      title: `${issue.key} ${issue.title}`,
+      jiraIdentifier: issue.key
+    },
+    getJiraIssueKeyCasingSeedOptions()
+  ).seedName
 }
 /** The GitHub fan-out's repo arguments; a repo on a host known unreachable is marked, not dialled. */
 export function getTaskPageGitHubRepoArgs(

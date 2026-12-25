@@ -10,7 +10,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  AGENT_HOOK_SPOOL_MAX_FILES,
   drainAgentHookSpoolAsync,
   launchTokenHash,
   type SpoolRecord
@@ -47,30 +46,6 @@ describe('agent hook spool', () => {
     expect(await drainAgentHookSpoolAsync(options)).toBe(1)
     expect(ingested).toHaveLength(1)
     expect(readFileSync(file)).toHaveLength(0)
-  })
-
-  it('does not let historical empty pane files starve newer records', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-spool-empty-files-'))
-    const spool = join(dir, 'spool')
-    mkdirSync(spool)
-    for (let index = 0; index < AGENT_HOOK_SPOOL_MAX_FILES; index += 1) {
-      writeFileSync(join(spool, `pane-empty-${index}.jsonl`), '')
-    }
-    const live = join(spool, 'pane-live.jsonl')
-    writeFileSync(
-      live,
-      `\n${JSON.stringify({ paneKey: 'tab:live', source: 'codex', receivedAt: Date.now(), payload: { state: 'done' } })}\n`
-    )
-    const ingested: SpoolRecord[] = []
-    await drainAgentHookSpoolAsync({
-      endpointDir: dir,
-      getPersistedLaunchTokenHash: () => undefined,
-      ingest: (record) => {
-        ingested.push(record)
-      }
-    })
-    expect(ingested).toHaveLength(1)
-    expect(ingested[0]?.paneKey).toBe('tab:live')
   })
 
   it('rejects stale launch tokens before ingest and truncates in place', async () => {

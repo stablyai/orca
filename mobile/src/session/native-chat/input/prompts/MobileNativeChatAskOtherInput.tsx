@@ -26,6 +26,7 @@ export type AskDictation = {
   mic: MobileNativeChatMicProps
   /** Scope prefix per ask; each question step registers its own dictation destination under it. */
   scopePrefix: string
+  activeQuestionKey: string | null
   disabled?: boolean
 }
 

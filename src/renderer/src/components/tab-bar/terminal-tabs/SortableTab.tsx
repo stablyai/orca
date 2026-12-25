@@ -10,7 +10,7 @@ import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
@@ -33,6 +33,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
+import { forkMarkedNameText } from '../../native-chat/fork/fork-marked-name-text'
 
 import {
   LazyNativeChatNamingErrorBlock,
@@ -42,6 +43,7 @@ import {
 
 export default function SortableTab({
   tab,
+  titleIsUserNamed = false,
   signalTitle,
   agent: tabAgent,
   unifiedTabId,
@@ -80,12 +82,14 @@ export default function SortableTab({
   fork
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
-  const canClose = closable && !isPinned
+  // Middle-click never closes a pinned tab; its × and menu Close ask first.
+  const middleClickCloses = closable && !isPinned
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
-  const hasUnreadActivity = useAppStore(
+  const hasUnreadActivity = useAppStoreFields(
+    ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
     (s) =>
       unread ||
       terminalTabHasUnreadActivity({
@@ -106,7 +110,8 @@ export default function SortableTab({
 
   // Why: with a provider icon shown, strip the agent's own leading glyph so the tab doesn't show two icons for one agent.
   const displayTitle =
-    tab.customTitle ?? (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
+    tab.customTitle ??
+    (tabAgent && !titleIsUserNamed ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
 
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
@@ -194,6 +199,7 @@ export default function SortableTab({
       data-testid="sortable-tab"
       data-tab-id={tab.id}
       data-tab-title={tabTitle}
+      data-closes-on-middle-click={middleClickCloses && !isEditing}
       data-pinned={isPinned ? 'true' : 'false'}
       // Expose rendered selection so E2E catches visual regressions missed by store-only assertions.
       data-active={isActive ? 'true' : 'false'}
@@ -228,7 +234,7 @@ export default function SortableTab({
         if (e.button === 1) {
           e.preventDefault()
           e.stopPropagation()
-          if (!canClose) {
+          if (!middleClickCloses) {
             return
           }
           onClose(tab.id)
@@ -294,10 +300,11 @@ export default function SortableTab({
           <Minimize2 className="w-3 h-3" />
         </button>
       )}
-      {!isEditing && canClose && (
+      {!isEditing && closable && (
         <SortableTabCloseButton
-          tabTitle={fork?.markedTitle ?? tabTitle}
+          tabTitle={fork ? forkMarkedNameText(t, displayTitle) : tabTitle}
           isActive={isActive}
+          isPinned={isPinned}
           onClose={() => onClose(tab.id)}
         />
       )}

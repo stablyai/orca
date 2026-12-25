@@ -21,24 +21,76 @@ import {
   requestKindSchema,
   workspaceSourceSchema
 } from './telemetry-property-schemas'
+import {
+  agentHookProfileSchema,
+  agentHookSetupSchema,
+  agentHookStartHostSchema,
+  agentHookStateSchema,
+  agentHookSurfaceSchema
+} from './telemetry-agent-hook-event-schemas'
 import { workspaceCreatedTimingProperties } from './telemetry-workspace-create-schemas'
+import { openPerformanceSummarySchema } from './telemetry-open-performance-schemas'
 
-// Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate. See docs/onboarding-funnel-cohort-addendum.md.
+// Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate.
 export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegative().optional())
+
+export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'azure', 'unsigned']))
+
+const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
+
+export const activityBarPositionChangedSchema = lazyZodSchema(() =>
+  z.object({ position: activityBarPositionSchema }).strict()
+)
 
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
       nth_repo_added: nthRepoAddedSchema,
+      activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       automatic_account_switching: z.boolean().optional(),
+      signing_provider: signingProviderSchema.optional(),
+      // App rail adoption at launch, whichever way a profile turned it on.
+      app_rail_enabled: z.boolean().optional(),
+      activity_center_enabled: z.boolean().optional(),
+      app_rail_auto_hide: z.boolean().optional(),
+      slack_question_cards_enabled: z.boolean().optional(),
+      bot_workspace_cleanup_enabled: z.boolean().optional(),
+      hook_profile: agentHookProfileSchema.optional(),
+      hooks: agentHookStateSchema.optional(),
+      surface: agentHookSurfaceSchema.optional(),
       // Accept retired sampling fields from older callers; current builds no longer emit them.
       tab_close_sampled: z.boolean().optional(),
-      tab_close_sample_rate: z.literal(0.1).optional()
+      tab_close_sample_rate: z.literal(0.1).optional(),
+      health_sampled: z.boolean().optional()
     })
     .strict()
 )
+
+export const MAIN_WINDOW_LAUNCH_FAILED_REASONS = [
+  'renderer_gone',
+  'load_failed',
+  'page_never_loaded',
+  'app_not_started',
+  'not_painted'
+] as const
+
+export type MainWindowLaunchFailedReason = (typeof MAIN_WINDOW_LAUNCH_FAILED_REASONS)[number]
+
+export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reason: z.enum(MAIN_WINDOW_LAUNCH_FAILED_REASONS)
+    })
+    .strict()
+)
+
+export const appEventSchemas = {
+  app_opened: appOpenedSchema,
+  main_window_launch_failed: mainWindowLaunchFailedSchema,
+  open_performance_summary: openPerformanceSummarySchema
+} as const
 
 export const featureInteractionIdSchema = lazyZodSchema(() => z.enum(FEATURE_INTERACTION_IDS))
 export const featureInteractionCategorySchema = lazyZodSchema(() =>
@@ -141,7 +193,11 @@ export const agentStartedSchema = lazyZodSchema(() =>
       agent_kind: agentKindSchema,
       launch_source: launchSourceSchema,
       request_kind: requestKindSchema,
-      nth_repo_added: nthRepoAddedSchema
+      nth_repo_added: nthRepoAddedSchema,
+      hook_profile: agentHookProfileSchema.optional(),
+      hooks: agentHookStateSchema.optional(),
+      hook_setup: agentHookSetupSchema.optional(),
+      host: agentHookStartHostSchema.optional()
     })
     .strict()
 )

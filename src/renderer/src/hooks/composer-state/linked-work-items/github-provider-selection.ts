@@ -34,7 +34,6 @@ type GitHubProviderSelectionInput = Pick<
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildGitHubWorkspaceSource as toGitHubLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
@@ -46,6 +45,7 @@ import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/gi
 import { getForkPushWarning } from '../../../../../shared/new-workspace/fork-push-warning'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SmartGitHubPrStartPointSelection } from './source-selection-decisions'
 
 export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) {
@@ -169,9 +169,8 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
           toast.error(
-            error instanceof Error
-              ? error.message
-              : translate('auto.hooks.useComposerState.b2ead86962', 'Failed to resolve PR base.')
+            readIpcErrorDetail(error) ??
+              translate('auto.hooks.useComposerState.b2ead86962', 'Failed to resolve PR base.')
           )
         })
     },

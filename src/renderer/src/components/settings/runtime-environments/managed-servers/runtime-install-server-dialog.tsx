@@ -136,7 +136,7 @@ export function RuntimeInstallServerDialog({
                 <p>
                   {t(
                     'auto.components.settings.managedServers.reassurance',
-                    'Runs on each host, reached over your own SSH connection. Your code and files stay where they are. Only Orca’s list of projects, tabs and terminals moves to the host.'
+                    'Connect over SSH. Only Orca’s list of projects, tabs and terminals moves to the host. Code and files stay in place.'
                   )}
                 </p>
               </div>

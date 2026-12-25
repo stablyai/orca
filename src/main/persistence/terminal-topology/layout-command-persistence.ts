@@ -5,6 +5,7 @@ import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutEffects,
   LayoutRefusalCode
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -78,14 +79,16 @@ type LayoutCommandRuntime = Pick<
   | 'writesFrozen'
   | 'ptyBindingGenerations'
   | 'heldLayouts'
+  | 'loadProvedReposUnmoved'
 >
 
 const layoutCommandPersistenceContext = Symbol('LayoutCommandPersistence')
 type LayoutCommandPersistenceContext = {
   runtime: LayoutCommandRuntime
   sessions: SessionHostPartitionOperations
-  /** Retry failed profile writes later in layout-owner builds. */
+  /** Retries the profile write of a terminal close that failed to save. */
   writeLater?: () => void
+  leadChatOf?: LayoutLiveContext['leadChatOf']
 }
 
 export class LayoutCommandPersistence {
@@ -94,9 +97,10 @@ export class LayoutCommandPersistence {
   constructor(
     runtime: LayoutCommandRuntime,
     sessions: SessionHostPartitionOperations,
-    writeLater?: () => void
+    writeLater?: () => void,
+    leadChatOf?: LayoutLiveContext['leadChatOf']
   ) {
-    this[layoutCommandPersistenceContext] = { runtime, sessions, writeLater }
+    this[layoutCommandPersistenceContext] = { runtime, sessions, writeLater, leadChatOf }
   }
 
   /** Apply to every holder, routed first (local fallback); report routed effects only through onEffects. */
@@ -108,7 +112,7 @@ export class LayoutCommandPersistence {
       live?: LayoutLiveContext
       visibility?: LayoutClientVisibility
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
-      onEffects?: (effects: LayoutEffects) => void
+      onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
       durable?: boolean
@@ -122,7 +126,7 @@ export class LayoutCommandPersistence {
       resolved,
       (hostId) => context.sessions.getWorkspaceSession(hostId),
       applyLayout(resolved, command, topologyCommitContext(context), {
-        live: { ...run.live, visibility: run.visibility },
+        live: { leadChatOf: context.leadChatOf, ...run.live, visibility: run.visibility },
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
         onApplied: run.onApplied
@@ -158,7 +162,7 @@ export class LayoutCommandPersistence {
     }
     return applied.then((outcome) => {
       if (outcome.ok && effects) {
-        run.onEffects?.(effects)
+        run.onEffects?.(effects, outcome.result)
       }
       return outcome
     })
@@ -200,10 +204,10 @@ export class LayoutCommandPersistence {
     )
   }
 
-  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos). */
-  getLoadValidRepoIds(): ReadonlySet<string> {
-    const { state } = this[layoutCommandPersistenceContext].runtime
-    return loadValidRepoIds(state.repos, state)
+  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos); null: all. */
+  getLoadValidRepoIds(): ReadonlySet<string> | null {
+    const { state, loadProvedReposUnmoved } = this[layoutCommandPersistenceContext].runtime
+    return loadValidRepoIds(state.repos, state, loadProvedReposUnmoved)
   }
 
   /** Persist many chat-tab opens/closes across partitions in one durable write. */

@@ -7,10 +7,8 @@ import {
   nativeChatReasoningHeadline,
   type NativeChatReasoningHeadline
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import {
-  NativeChatReasoningBody,
-  NativeChatReasoningChevron
-} from './NativeChatReasoningDisclosure'
+import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
+import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import {
@@ -56,7 +54,7 @@ export function NativeChatReasoningRow({
   }
   const label = t('components.native-chat.reasoning', 'Reasoning')
   const headline = translatedHeadline(
-    nativeChatReasoningHeadline(message, { live: turnIsWorking }),
+    nativeChatReasoningHeadline(message, { live: turnIsWorking }, t),
     t
   )
 
@@ -66,14 +64,18 @@ export function NativeChatReasoningRow({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="group/reasoning flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="group/timeline-row flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {headline === label ? null : <span className="sr-only">{label}: </span>}
             <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
-            <span className="min-w-0 truncate text-sm leading-relaxed text-chat-foreground-faint transition-colors group-hover/reasoning:text-chat-foreground">
+            <span className="min-w-0 truncate text-sm leading-relaxed text-chat-foreground-faint transition-colors group-hover/timeline-row:text-chat-foreground">
               {headline}
             </span>
-            <NativeChatReasoningChevron />
+            <NativeChatTimelineRightSlot
+              kind="chevron"
+              open={disclosure.open}
+              className="ms-0 size-3.5"
+            />
           </button>
         </CollapsibleTrigger>
         <CollapsibleContent animation="height">

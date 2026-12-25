@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { removeTaskFolderSetupRunners } from '../../../workspace-hooks/folder-setup-runner-files'
 
 export type TaskFolderRootIdentity = {
   rootPath: string
@@ -22,19 +23,13 @@ export function isCanonicalPathContained(targetPath: string, basePath: string): 
   )
 }
 
-/** Links a loose top-level anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
-export async function linkTaskFolderRootEntry(
-  sourcePath: string,
-  targetPath: string,
-  isDir: boolean
-): Promise<void> {
-  const symlinkType =
-    process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
+/** Links a loose anchor entry into a TaskFolder root; unprivileged Windows falls back to an NTFS hardlink for files (#60833). */
+export async function linkLooseFile(sourcePath: string, targetPath: string): Promise<void> {
   try {
-    await fs.symlink(sourcePath, targetPath, symlinkType)
+    await fs.symlink(sourcePath, targetPath, 'file')
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-    if (process.platform !== 'win32' || isDir || (code !== 'EPERM' && code !== 'EACCES')) {
+    if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) {
       throw error
     }
     const sourceStat = await fs.stat(sourcePath)
@@ -247,7 +242,7 @@ export async function patchRealManifestFile(
   await writeRealManifestFile(identity, manifestPath, `${JSON.stringify(updated, null, 2)}\n`)
 }
 
-/** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */
+/** Unlinks loose file links and removes empty real intermediate directories inside `identity`. */
 export async function cleanupLinkedRootEntriesAndEmptyParents(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
@@ -257,17 +252,25 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   if (!identity || !(await verifyTaskFolderRootIdentity(identity))) {
     return
   }
+  const parents = new Set(memberCheckoutPaths.map((member) => path.dirname(path.resolve(member))))
   for (const entryName of linkedRootEntries) {
+    const segments = entryName.split('/')
     if (
-      !entryName ||
-      entryName === '.' ||
-      entryName === '..' ||
-      entryName.includes('/') ||
-      entryName.includes('\\')
+      segments.some((part) => !part || part === '.' || part === '..') ||
+      (process.platform === 'win32' && /[\\:]/.test(entryName))
     ) {
       continue
     }
     const candidate = path.join(taskFolderRoot, entryName)
+    if (
+      segments.length > 1 &&
+      (segments.some((part) => part.toLowerCase() === '.git') ||
+        memberCheckoutPaths.some((member) => isCanonicalPathContained(candidate, member)) ||
+        !(await assertPathContainedWithoutIntermediateSymlinks(identity, candidate)))
+    ) {
+      continue
+    }
+    parents.add(path.dirname(candidate))
     const stat = await fs.lstat(candidate).catch(() => null)
     // On Windows only unlink regular files that are still hardlinked elsewhere (nlink > 1), never a sole copy or user replacement.
     if (
@@ -279,8 +282,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   }
 
   const normalizedRoot = identity.rootPath
-  for (const checkoutPath of memberCheckoutPaths) {
-    let dir = path.dirname(path.resolve(checkoutPath))
+  for (let dir of parents) {
     while (
       isCanonicalPathContained(dir, normalizedRoot) &&
       path.relative(normalizedRoot, dir) !== ''
@@ -302,7 +304,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   }
 }
 
-/** Safely removes `<taskFolderRoot>/.orca` (only if a real directory, never following symlinks), manifest, and empty root. */
+/** Remove the manifest, Orca's setup runners and empty directories only. Users can store their own files in .orca. */
 export async function finalizeTaskFolderRootRemoval(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
@@ -314,7 +316,8 @@ export async function finalizeTaskFolderRootRemoval(
   const orcaDir = path.join(taskFolderRoot, '.orca')
   const orcaDirStat = await fs.lstat(orcaDir).catch(() => null)
   if (orcaDirStat && !orcaDirStat.isSymbolicLink() && orcaDirStat.isDirectory()) {
-    await fs.rm(orcaDir, { recursive: true, force: true }).catch(() => undefined)
+    await removeTaskFolderSetupRunners(orcaDir)
+    await fs.rmdir(orcaDir).catch(() => undefined)
   }
   const manifestStat = await fs.lstat(manifestPath).catch(() => null)
   if (manifestStat && !manifestStat.isSymbolicLink() && manifestStat.isFile()) {

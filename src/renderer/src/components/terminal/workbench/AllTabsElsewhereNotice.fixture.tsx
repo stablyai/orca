@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from '../../tab-group/TabGroupSplitLayout'
@@ -11,8 +11,8 @@ const WT = 'repo-orca::/repo/orca/acme-api'
 
 /** The workspace's window after its only group's tab popped out: no group is left here. */
 function OwnerWindow(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[WT])
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[WT])
+  const layout = useAppStoreEntry('layoutByWorktree', WT)
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', WT)
   return (
     <ConfirmationDialogProvider>
       <div className="relative flex h-[560px] border border-border bg-background">

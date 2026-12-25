@@ -1,9 +1,12 @@
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
+import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
+import { isUnusableDatabaseError } from '../../../sqlite/versioned-cache-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
+import { setAsideUnusableOrchestrationDb } from './orchestration-db-file'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
 import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
@@ -34,21 +37,32 @@ import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installOrchestrationCacheRevisions } from './cache-revisions/orchestration-cache-revisions'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
+import { BotGroupDb } from './bot-groups/bot-group-store-db'
+import { BotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
+import { BotRequestOutcomeStore } from './bot-requests/bot-request-outcomes'
+import { BotRequestStore } from './bot-requests/bot-request-store'
+import { BotRunResendStore } from './bot-requests/bot-run-resend-store'
+import { PeerMailStore } from './federation/peer-mail-store'
+import { MailWakeAttemptStore } from './messages/mail-wake-attempt-store'
+import { StructuredMailSendStore } from './messages/structured-mail-send-store'
+import { MutationReceiptStore } from './mutation-receipts/mutation-receipt-store'
+import { PeerRunStore } from './peer-runs/peer-run-store'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
-  db: Database.Database
-  // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
-  private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
+  workerStatusRevision = 0
+  db!: Database.Database
+  // Keep the 32 MiB page cache warm across active reads and writes; shrink after 60s of idleness.
+  private readonly idleShrink = new SqliteIdleShrinkTimer(60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
-  readonly workerDockSources: WorkerDockSourcePresence
+  workerDockSources!: WorkerDockSourcePresence
 
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
-  // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
-  armedAutoReleasePaneKeys: Set<string> | null = null
-  localMutationCallerFingerprint: string | undefined
+  // Invalidated on any worker_terminal_resources write via TEMP triggers.
+  armedAutoReleasePaneIdentities: Set<string> | null = null
   // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
   pendingMailHandBacks: MailHandBack[] = []
   /** The runtime's wake for mail a settlement handed to a Run, called once the transaction ends. */
@@ -84,8 +98,63 @@ class OrchestrationDbCore {
   /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
   readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
+  readonly botGroups: BotGroupDb
+  readonly botRequests: BotRequestStore
+  readonly botRequestOutcomes: BotRequestOutcomeStore
+  readonly botConversationActsFor: BotConversationActsForStore
+  readonly botRunResends: BotRunResendStore
+  readonly mailWakeAttempts: MailWakeAttemptStore
+  readonly structuredMailSends: StructuredMailSendStore
+  readonly peerMail: PeerMailStore
+  readonly peerRuns: PeerRunStore
+  readonly mutationReceipts: MutationReceiptStore
+
   constructor(dbPath: (string & {}) | ':memory:') {
-    this.db = new Database(dbPath)
+    try {
+      this.open(dbPath)
+    } catch (error) {
+      if (dbPath === ':memory:' || !(isSqliteCorruption(error) || isUnusableDatabaseError(error))) {
+        this.db?.close()
+        throw error
+      }
+      // Every later access would throw too and quit the app at each launch; keep the bytes for recovery.
+      const aside = setAsideUnusableOrchestrationDb(dbPath, () => this.db?.close())
+      console.warn(
+        `[orchestration] unreadable database moved to ${aside}; starting a new one`,
+        error
+      )
+      const failed = this.db
+      try {
+        this.open(dbPath)
+      } catch (retryError) {
+        // The replacement may have opened before init failed; the caller never receives it to close.
+        if (this.db !== failed) {
+          this.db?.close()
+        }
+        throw retryError
+      }
+    }
+    // After the open, which may have replaced the connection.
+    const { db } = this
+    const orchestration = this as unknown as OrchestrationDb
+    this.botGroups = new BotGroupDb(db)
+    this.botRequests = new BotRequestStore(db, orchestration)
+    this.botRequestOutcomes = new BotRequestOutcomeStore(db, orchestration)
+    this.botConversationActsFor = new BotConversationActsForStore(db)
+    this.botRunResends = new BotRunResendStore(db)
+    this.mailWakeAttempts = new MailWakeAttemptStore(db)
+    this.structuredMailSends = new StructuredMailSendStore(db, orchestration)
+    this.peerMail = new PeerMailStore(db, orchestration)
+    this.peerRuns = new PeerRunStore(db, orchestration)
+    this.mutationReceipts = new MutationReceiptStore(
+      db,
+      () => this.receiptWriteListener?.(),
+      () => this.crewChanges.notify()
+    )
+  }
+
+  private open(dbPath: string): void {
+    this.db = new Database(dbPath, { timeout: 5000 })
     // First, so opening beside another connection's checkpoint waits rather than failing.
     // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
     // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
@@ -99,14 +168,15 @@ class OrchestrationDbCore {
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
       PRAGMA cache_size = -32768;
+      PRAGMA analysis_limit = 400;
+      PRAGMA optimize = 0x10002;
     `)
-    createTables.call(this as unknown as OrchestrationDb)
+    createTables(this.db)
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
-    migrate.call(this as unknown as OrchestrationDb)
+    migrate(this as unknown as OrchestrationDb)
     migratePairedServerAccessFromAllowances(this.db)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
-    installWorkerDockSchema.call(this as unknown as OrchestrationDb)
+    installWorkerDockSchema(this.db)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
@@ -122,8 +192,8 @@ class OrchestrationDbCore {
     installUnreadWorkerReportDispatchesSchema(this.db)
     installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
-    createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
-    rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
+    createCoordinatorMailRoutingTrigger(this.db)
+    rememberCurrentRunCoordinatorHandles(this.db)
     installOrchestrationCacheRevisions(this.db)
     installWorkerStatusNotice(
       this.db,
@@ -132,6 +202,7 @@ class OrchestrationDbCore {
         if (this.workerStatusNoticeSuppressedDepth > 0) {
           return
         }
+        this.workerStatusRevision++
         const effectiveChange: DispatchRowChange =
           change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
         if (dispatchId) {
@@ -144,10 +215,11 @@ class OrchestrationDbCore {
         }
       },
       () => {
-        this.armedAutoReleasePaneKeys = null
+        this.armedAutoReleasePaneIdentities = null
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)
+    this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 
@@ -205,6 +277,10 @@ class OrchestrationDbCore {
     })
   }
 
+  get isClosed(): boolean {
+    return this.closed
+  }
+
   /** Runs once, just before the connection closes; returns its removal. */
   onClose(listener: () => void): () => void {
     this.closeListeners.add(listener)
@@ -213,13 +289,14 @@ class OrchestrationDbCore {
 
   close(): void {
     this.closed = true
+    this.db.onActivity(null)
     this.idleShrink.clear()
     for (const listener of this.closeListeners) {
       listener()
     }
     this.closeListeners.clear()
     this.briefFetchedListeners.clear()
-    this.armedAutoReleasePaneKeys = null
+    this.armedAutoReleasePaneIdentities = null
     this.db.close()
   }
 }
@@ -235,3 +312,5 @@ attachOrchestrationDbMethods(OrchestrationDbCore)
 export const OrchestrationDb = OrchestrationDbCore as new (
   dbPath: (string & {}) | ':memory:'
 ) => OrchestrationDb
+
+registerOrchestrationDbClass(OrchestrationDb)

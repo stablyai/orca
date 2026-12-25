@@ -24,6 +24,8 @@ export type CodexSessionResumePreparation =
       codexHomePath: string
       reconcileSharedRuntimeAuth?: boolean
       windowsRestartKeptOldAccount?: boolean
+      /** Synchronous pre-dispatch check verifying selection and owner eligibility on fresh dispatch. */
+      validateDispatch?: (launchCodexHomePath: string | null) => void
     }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 

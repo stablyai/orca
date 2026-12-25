@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
 import {
   isAccessPause,
@@ -12,6 +13,7 @@ import {
 import { requireIMessageHost } from './imessage-switch'
 import { readProblem, retryRead } from './imessage-retry'
 import type { Command, Result } from './imessage-transport'
+import type { SendFile } from './imessage-outbound-files'
 import { attemptReply, digest, readSelfChat, type Send } from './selfchat-engine'
 
 export function lockLogin(profile: string, home?: string): DatabaseSync {
@@ -34,7 +36,13 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   }
 }
 
-export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
+export function workerCommands(
+  state: SyncDatabase,
+  path: string,
+  send: Send,
+  now = Date.now,
+  sendFile?: SendFile
+) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
     requireIMessageHost()
@@ -149,10 +157,10 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')
           .run(JSON.stringify(command.keys))
         return {}
-      case 'reply':
-        return {
-          outcome: await attemptReply(current, command.reply, send, now(), Number.MAX_SAFE_INTEGER)
-        }
+      case 'reply': {
+        const max = Number.MAX_SAFE_INTEGER
+        return { outcome: await attemptReply(current, command.reply, send, now(), max, sendFile) }
+      }
       case 'disconnect':
         disconnect(state, current.connection, current.target)
         reader = undefined

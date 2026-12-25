@@ -1557,7 +1557,7 @@ def handshake_response():
         "supports": {
             "apps": {"list": True, "bundleIds": False, "pids": True},
             "windows": {"list": True, "targetById": False, "targetByIndex": True, "focus": False, "moveResize": False},
-            "observation": {"screenshot": has_screenshot, "annotatedScreenshot": False, "elementFrames": True, "ocr": False, "disabledState": True},
+            "observation": {"screenshot": has_screenshot, "annotatedScreenshot": False, "elementFrames": False, "ocr": False, "disabledState": True},
             "actions": {
                 "click": True,
                 "typeText": True,
@@ -2135,6 +2135,14 @@ def key_name(raw):
     return aliases.get(trimmed.lower(), trimmed)
 
 
+# Why: xdotool resolves a key through XStringToKeysym, which knows "comma" and not ","; an unknown name is
+# dropped, so ctrl+, pressed only Ctrl.
+X11_PUNCTUATION_KEYSYMS = {
+    "+": "plus", ",": "comma", ".": "period", "/": "slash", ";": "semicolon", "'": "apostrophe",
+    "[": "bracketleft", "]": "bracketright", "\\": "backslash", "-": "minus", "=": "equal", "`": "grave",
+}
+
+
 def split_key_spec(raw):
     trimmed = str(raw).strip(ASCII_WHITESPACE)
     if not trimmed:
@@ -2166,8 +2174,8 @@ def parse_hotkey_spec(raw):
             key_part = part
     if key_part is None:
         raise RuntimeError(f"unsupported key '{raw}'")
-    if key_part == "+":
-        formatted_key = "plus"
+    if key_part in X11_PUNCTUATION_KEYSYMS:
+        formatted_key = X11_PUNCTUATION_KEYSYMS[key_part]
     elif len(key_part) == 1 and modifiers:
         # xdotool treats an upper-case letter as its shifted keysym, so ctrl+A would press ctrl+shift+a.
         formatted_key = key_part.lower()

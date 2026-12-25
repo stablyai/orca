@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { decodeWslBase64Payload } from '../codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader'
 import { readWslDistroRunningState } from '../wsl/discovery/wsl-background-distro-gate'
-import { runWslProcess, type WslSpec } from '../wsl/execution/wsl-runner'
+import { runWslProcess, type WslResult, type WslSpec } from '../wsl/execution/wsl-runner'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { markPublishedError } from './native-file-credential-stage'
 import { antigravityCredentialSlotOf } from './native-credential-slot'
@@ -41,9 +41,7 @@ find "\${f%/*}" -maxdepth 1 -type f \\( -name '.antigravity-oauth-token.?*' -o -
 `
 
 // Same safety bar as the host file reader: a private regular file no larger than 64 KiB.
-const READ_SCRIPT = `
-${ACTIVE}
-${HEAL}
+const READ_TOKEN = `
 if [ -L "$f" ]; then echo unsafe; exit 0; fi
 if [ ! -e "$f" ]; then echo missing; exit 0; fi
 if [ ! -f "$f" ]; then echo unsafe; exit 0; fi
@@ -159,7 +157,12 @@ published=1
 
 type WslCredentialDeps = {
   runningState: (distro: string) => Promise<'running' | 'stopped' | 'unverifiable'>
-  run: (spec: WslSpec) => Promise<{ code: number | null; stdout: string; timedOut: boolean }>
+  run: (
+    spec: WslSpec
+  ) => Promise<
+    Pick<WslResult, 'code' | 'stdout' | 'timedOut'> &
+      Partial<Pick<WslResult, 'environmentResolved'>>
+  >
 }
 
 const defaultDeps: WslCredentialDeps = {
@@ -174,7 +177,8 @@ export function createAntigravityWslCredentialBackend(
 ): AntigravityCredentialBackend {
   const label = `WSL (${distro})`
   async function guest(
-    spec: Pick<WslSpec, 'args' | 'input' | 'maxOutputBytes' | 'signal'> & { script: string }
+    spec: Pick<WslSpec, 'args' | 'input' | 'maxOutputBytes' | 'signal'> & { script: string },
+    loginPath: 'none' | 'preferred' = 'none'
   ) {
     if (spec.signal?.aborted) {
       throw spec.signal.reason ?? new Error('Aborted')
@@ -190,15 +194,21 @@ export function createAntigravityWslCredentialBackend(
           : `Orca could not confirm that ${label} is running. Refresh Antigravity accounts to try again.`
       )
     }
-    return deps.run({ ...spec, distro, loginPath: 'none', timeoutMs: 10_000 })
+    return deps.run({ ...spec, distro, loginPath, timeoutMs: 10_000 })
   }
 
-  async function read(signal?: AbortSignal) {
-    const result = await guest({
-      script: READ_SCRIPT,
-      maxOutputBytes: 128 * 1024,
-      signal
-    })
+  async function readCredential(loginPath: 'none' | 'preferred', signal?: AbortSignal) {
+    const result = await guest(
+      {
+        script: ACTIVE + (loginPath === 'none' ? HEAL : '') + READ_TOKEN,
+        maxOutputBytes: 128 * 1024,
+        signal
+      },
+      loginPath
+    )
+    if (loginPath === 'preferred' && !result.environmentResolved) {
+      return null
+    }
     const row = result.stdout.trim()
     if (result.code === 0 && !result.timedOut && row === 'missing') {
       return null
@@ -214,7 +224,9 @@ export function createAntigravityWslCredentialBackend(
   }
 
   return {
-    read,
+    read: (signal) => readCredential('none', signal),
+    // Usage must sample the CLI's login HOME without repairing any guest files.
+    readForUsage: (signal) => readCredential('preferred', signal),
     async write(contents, expected) {
       const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(contents))
       const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
@@ -239,7 +251,7 @@ export function createAntigravityWslCredentialBackend(
         )
       }
       try {
-        if ((await read())?.contents !== contents) {
+        if ((await readCredential('none'))?.contents !== contents) {
           throw new Error(CONFLICT)
         }
       } catch (error) {

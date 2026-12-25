@@ -11,7 +11,7 @@ import {
   type BotItemEvent,
   type BotItemChatKind,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import type {
   BotItemEventRecord,
   BotItemLinkRecord,
@@ -51,11 +51,12 @@ const BOT_ITEM_EVENT_COLUMNS = 'id, item_uid, kind, actor, data, created_at'
 
 const CURRENT_COLUMNS = {
   item: ITEM_FIELDS.join(', '),
+  items: ITEM_FIELDS.map((field) => `items.${field}`).join(', '),
   joined: ITEM_FIELDS.map((field) => `i.${field}`).join(', '),
   link: 'item_uid, kind, ref, added_event',
   event: BOT_ITEM_EVENT_COLUMNS
 }
-const NEWER_COLUMNS = { item: '*', joined: 'i.*', link: '*', event: '*' }
+const NEWER_COLUMNS = { item: '*', items: 'items.*', joined: 'i.*', link: '*', event: '*' }
 
 // A newer build may have renamed a column. Keep reading the fields its rows still supply.
 export function itemColumns(currentSchema: boolean) {

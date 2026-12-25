@@ -195,7 +195,9 @@ export function handleNativeChatMediaDialogKey(
   const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
   if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
-    if (event.shiftKey ? editor.redo() : editor.undo()) {
+    const applied = event.shiftKey ? editor.redo() : editor.undo()
+    // Chromium can otherwise undo typing in a blurred note when history can't move.
+    if (applied || annotating) {
       event.preventDefault()
     }
     return
