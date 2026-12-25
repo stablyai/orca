@@ -1,5 +1,6 @@
 // What a workflow run's tree shows: the host's snapshot read against how the run stands.
 
+import { groupedBy } from '../../collections/grouped-by'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
 import type {
   AgentChildWorkWorkflow,
@@ -212,7 +213,8 @@ export function workflowRunView(
   }
   const state = options.unverifiable ? 'unknown' : runState(view)
   const ended = state === 'done' || state === 'failed'
-  const unphased = workflow.agents.filter((agent) => agent.phaseIndex === undefined)
+  const byPhase = groupedBy(workflow.agents, (agent) => agent.phaseIndex)
+  const unphased = byPhase.get(undefined) ?? []
   const unphasedCounts = workflow.unphased ?? countAgents(unphased)
   type Group = AgentChildWorkWorkflowCounts & {
     index: number | null
@@ -222,7 +224,7 @@ export function workflowRunView(
   const groups: Group[] = [
     ...workflow.phases.map((phase) => ({
       ...phase,
-      listed: workflow.agents.filter((agent) => agent.phaseIndex === phase.index)
+      listed: byPhase.get(phase.index) ?? []
     })),
     ...(unphasedCounts.total > 0
       ? [{ ...unphasedCounts, index: null, title: '', listed: unphased }]
