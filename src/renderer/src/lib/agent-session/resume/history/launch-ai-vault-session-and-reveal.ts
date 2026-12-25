@@ -4,7 +4,6 @@ import { translate } from '@/i18n/i18n'
 import { launchAiVaultSessionInNewTab } from './launch-ai-vault-session'
 import { activateAiVaultResumeWorkspace } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
 import { notifyAiVaultSessionQueued } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
-import '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 
 /** A launch that opened, with the new tab's local id (a paired host's mirrored one once it arrives),

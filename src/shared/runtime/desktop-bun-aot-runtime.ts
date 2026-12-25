@@ -6,6 +6,8 @@ export const ORCA_APP_RESOURCES_PATH_ENV = 'ORCA_APP_RESOURCES_PATH'
 export const ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_RUNTIME'
 /** Path of a `build:desktop:bun-aot-core` binary; unpackaged apps only. */
 export const ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME'
+/** Path of a `build:desktop:daemon-jit` binary; unpackaged apps only. */
+export const ORCA_DAEMON_JIT_RUNTIME_ENV = 'ORCA_DAEMON_JIT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
 const INSTALLED_PATH_SLOT = Symbol.for('orca.runtime.installedBunAotPath')
@@ -92,11 +94,43 @@ export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper)
   return getInstalledBunAotRuntimePath() ? null : resolveDesktopBunAotRuntimePath()
 }
 
+export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHelper>> = {
+  linux: 'linux-daemon-v2',
+  darwin: 'macos-daemon-v2',
+  win32: 'windows-daemon-v2'
+}
+
+export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
+
+/** The daemon-only runtime with a JIT, for builds that bundle it beside `orca-runtime`. */
+export function daemonJitRuntimePathBeside(aotRuntimePath: string): string {
+  return join(
+    dirname(aotRuntimePath),
+    `${DAEMON_JIT_RUNTIME_NAME}${process.platform === 'win32' ? '.exe' : ''}`
+  )
+}
+
+export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env): string | null {
+  const helper = DAEMON_JIT_HELPERS[process.platform]
+  if (!helper || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+    return null
+  }
+  const resolver = installedSlot()[STAGED_HELPER_SLOT]
+  if (resolver) {
+    return resolver(helper)
+  }
+  return resolveDevRuntimePath(ORCA_DAEMON_JIT_RUNTIME_ENV, env)
+}
+
 /** The installed runtime never contains the desktop core, so only a dev build can be selected. */
 export function resolveDevBunAotCoreRuntimePath(
   env: NodeJS.ProcessEnv = process.env
 ): string | null {
-  const configured = env[ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV]?.trim()
+  return resolveDevRuntimePath(ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV, env)
+}
+
+function resolveDevRuntimePath(name: string, env: NodeJS.ProcessEnv): string | null {
+  const configured = env[name]?.trim()
   return configured &&
     isAbsolute(configured) &&
     env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1' &&
