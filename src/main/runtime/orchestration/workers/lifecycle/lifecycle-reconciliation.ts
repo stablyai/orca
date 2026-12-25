@@ -101,7 +101,7 @@ export function reconcileLifecycleMessage(
 ): LifecycleReconciliationResult {
   switch (msg.type) {
     case 'worker_done':
-      return reconcileWorkerDoneMessage(db, msg, onLog)
+      return reconcileWorkerDoneMessage(db, msg, onLog, isRemoteWorkerTask)
     case 'heartbeat':
       return reconcileHeartbeatMessage(db, msg, onLog)
     case 'status':
@@ -160,10 +160,26 @@ function reconcileHeartbeatMessage(
   return { action: 'heartbeat_recorded', dispatchId }
 }
 
+/** A paired server settles its own worker. A follow-up task may exist only there. */
+function isRemoteWorkerTask(db: OrchestrationDb, dispatchId: string, taskId: string): boolean {
+  return getRemoteDispatch(db, dispatchId)?.task_id === taskId
+}
+
+/** A local worker reports inside its dispatch transaction. A missing dispatch is never remote. */
+export function reconcileLocalWorkerDoneMessage(
+  db: OrchestrationDb,
+  msg: MessageRow
+): LifecycleReconciliationResult {
+  return msg.type === 'worker_done'
+    ? reconcileWorkerDoneMessage(db, msg, noopLog)
+    : { action: 'ignored' }
+}
+
 function reconcileWorkerDoneMessage(
   db: OrchestrationDb,
   msg: MessageRow,
-  onLog: LogFn
+  onLog: LogFn,
+  isRemoteTask?: (db: OrchestrationDb, dispatchId: string, taskId: string) => boolean
 ): LifecycleReconciliationResult {
   onLog(`Worker done: ${msg.from_handle} — ${msg.subject}`)
 
@@ -214,8 +230,7 @@ function reconcileWorkerDoneMessage(
 
   // Task id alone cannot authorize completion across racing retries.
   const dispatch = db.getDispatchContextById(dispatchId)
-  // A paired server's own worker: the server settles it, and a follow-up it started has a Task only there.
-  if (!dispatch && getRemoteDispatch(db, dispatchId)?.task_id === taskId) {
+  if (!dispatch && isRemoteTask?.(db, dispatchId, taskId)) {
     return { action: 'ignored' }
   }
   const task = db.getTask(taskId)

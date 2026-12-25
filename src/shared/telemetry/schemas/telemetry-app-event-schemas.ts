@@ -29,6 +29,7 @@ import {
   agentHookSurfaceSchema
 } from './telemetry-agent-hook-event-schemas'
 import { workspaceCreatedTimingProperties } from './telemetry-workspace-create-schemas'
+import { openPerformanceSummarySchema } from './telemetry-open-performance-schemas'
 
 // Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate.
 export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegative().optional())
@@ -54,6 +55,8 @@ export const appOpenedSchema = lazyZodSchema(() =>
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
+      slack_question_cards_enabled: z.boolean().optional(),
+      bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
       surface: agentHookSurfaceSchema.optional(),
@@ -83,9 +86,10 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const appLaunchEventSchemas = {
+export const appEventSchemas = {
   app_opened: appOpenedSchema,
-  main_window_launch_failed: mainWindowLaunchFailedSchema
+  main_window_launch_failed: mainWindowLaunchFailedSchema,
+  open_performance_summary: openPerformanceSummarySchema
 } as const
 
 export const featureInteractionIdSchema = lazyZodSchema(() => z.enum(FEATURE_INTERACTION_IDS))

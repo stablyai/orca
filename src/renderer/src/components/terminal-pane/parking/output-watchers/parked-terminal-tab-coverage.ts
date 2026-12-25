@@ -1,4 +1,4 @@
-import { isTerminalNoticeLifetimeCurrent } from '../../provider-notices/terminal-notice-lifetime'
+import { isTerminalNoticeLifetimeCurrent } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { useAppStore } from '@/store/index'
 import {
   readRuntimeStatuses,

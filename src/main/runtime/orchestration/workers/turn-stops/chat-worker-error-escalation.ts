@@ -42,7 +42,7 @@ import {
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
-type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
+type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string; paneKey?: string }
 
 /** The open Dispatch this session works, as a chat assignee or as a structured worker. */
 export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
@@ -58,7 +58,7 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
   const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
   if (worker && dispatch && !found.some((entry) => entry.dispatch.id === dispatch.id)) {
-    found.push({ dispatch, from: worker.handle })
+    found.push({ dispatch, from: worker.handle, paneKey: worker.paneKey })
   }
   return found
 }
@@ -96,6 +96,8 @@ export async function escalateChatWorkerError(
 ): Promise<void> {
   // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
   const failedRun = restart?.settledRun(request.sessionId) ?? null
+  // Already aborted here is no proof of a newer turn: a turn first saved as failed never counts as started.
+  const nextTurn = request.turn?.superseded.aborted ? undefined : request.turn?.superseded
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -199,6 +201,7 @@ export async function escalateChatWorkerError(
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       if (
         !dispatchOpen() ||
+        nextTurn?.aborted ||
         (quotaTurn && request.turn?.superseded.aborted) ||
         ((!turnFailure || quotaTurn) && movedOnSince(db, dispatch.id, seen.get(dispatch.id)))
       ) {

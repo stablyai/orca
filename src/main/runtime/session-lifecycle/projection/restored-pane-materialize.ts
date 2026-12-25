@@ -47,21 +47,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     listener: Parameters<WorkspaceLayoutStream['subscribe']>[0]
   ): ReturnType<WorkspaceLayoutStream['subscribe']>
 
-  abstract isPtyStopRequested(ptyId: string): boolean
   private restoredPanes: PaneStarter | null = null
-
-  /** Publishes the pane's start status: starting, clear, or failed with its reason. */
-  protected abstract showRestoredPaneStart(
-    paneKey: string,
-    start: 'starting' | 'clear' | { failed: unknown }
-  ): void
-
-  /** Drops a `starting` status no bind or failure replaced. */
-  protected abstract endRestoredPaneStarting(paneKey: string): void
-
-  /** Whether the pane is held on `boundPtyId`. */
-  protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
-  protected abstract isRestoredPaneExited(paneKey: string, boundPtyId: string | undefined): boolean
 
   /** Start once if no terminal exists; all workspace wakes and non-window restore triggers use this in main-owned layouts. Null if main no longer holds the pane. */
   ensureRestoredPaneStarted(
@@ -110,16 +96,16 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         !this.isPtyStopRequested(ptyId) && this.ptysById.get(ptyId)?.connected === true,
       hasResumeRecord: (target) =>
         storedPaneResumeRecordIn(this.getWorkspaceSessionForWorktree(target.worktreeId), target),
-      isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),
+      isHeld: (target, bound) => this.paneStarts.isHeld(`${target.tabId}:${target.leafId}`, bound),
       isExited: (target, bound) =>
-        this.isRestoredPaneExited(`${target.tabId}:${target.leafId}`, bound),
+        this.paneStarts.isExited(`${target.tabId}:${target.leafId}`, bound),
       starting: (target) =>
-        this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),
+        this.paneStarts.showRestored(`${target.tabId}:${target.leafId}`, 'starting'),
       failed: (target, error) =>
-        this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, { failed: error }),
-      startEnded: (target) => this.endRestoredPaneStarting(`${target.tabId}:${target.leafId}`),
+        this.paneStarts.showRestored(`${target.tabId}:${target.leafId}`, { failed: error }),
+      startEnded: (target) => this.paneStarts.endStarting(`${target.tabId}:${target.leafId}`),
       clearStatus: (target) =>
-        this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'clear'),
+        this.paneStarts.showRestored(`${target.tabId}:${target.leafId}`, 'clear'),
       start: (...args) => this.startRestoredPaneTerminal(...args)
     })
     return this.restoredPanes

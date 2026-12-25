@@ -9,6 +9,8 @@ import {
   readWorkingTurnAfterSequence,
   readWorkingTurnStartedAt
 } from '../../db/worker-presence/worker-presence-store'
+import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { chatStop } from './chat-worker-stop'
 import { observeWorker } from './worker-presence-report'
@@ -22,6 +24,9 @@ import {
 } from '../approvals/chat-worker-approval-watch'
 import { workerApprovalPayload } from '../approvals/worker-approval'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+
+type WorkerStatus = Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> &
+  Partial<Pick<AgentSessionStatusSummary, 'agent'>>
 
 // Defer saved-report observation until the installed host is available.
 const ADOPT_AFTER_MS = 5_000
@@ -72,13 +77,8 @@ export function chatWorkerTurnStopReporter(
   })
   const onTurnAttention = (
     event: AgentSessionTurnCompletionEvent,
-    readStatus: (
-      sessionId: string
-    ) =>
-      | (Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> &
-          Partial<Pick<AgentSessionStatusSummary, 'agent'>>)
-      | undefined
-  ): void => {
+    readStatus: (sessionId: string) => WorkerStatus | undefined
+  ): void | Promise<ApprovalCoordinator | null> => {
     try {
       if (lifetime.signal.aborted) {
         return
@@ -139,10 +139,11 @@ export function chatWorkerTurnStopReporter(
           }
         }
       }
-      if (!stop || !db || !seen) {
+      if (!stop || !db || !seen?.size) {
         return
       }
       let approval: AgentJournalApprovalItem | null = null
+      let coordinator: ApprovalCoordinator | null = null
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -197,7 +198,7 @@ export function chatWorkerTurnStopReporter(
               return
             }
             const candidate =
-              approval && stop.promptId
+              approval && stop.promptId && status?.agent !== 'gemini-app'
                 ? workerApprovalPayload({
                     approvalId: stop.promptId,
                     item: approval,
@@ -206,7 +207,7 @@ export function chatWorkerTurnStopReporter(
                 : undefined
             // A prompt Orca can't answer either way is a plain prompt: only the worker's chat can.
             const payload = candidate?.allowedActions.length ? candidate : undefined
-            observeWorker(
+            const reported = observeWorker(
               current,
               { kind: 'local', dispatch },
               {
@@ -230,6 +231,19 @@ export function chatWorkerTurnStopReporter(
               approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
               // Answered between the read and this report: no later journal change would say so.
               void approvals.check(stop.sessionId)
+              if (
+                reported &&
+                !payload.personOnly &&
+                payload.allowedActions.includes('allow') &&
+                payload.allowedActions.includes('deny') &&
+                deps.coordinatorApprovals?.() === true
+              ) {
+                const live = deps.liveCoordinator?.(dispatchReportMailbox(current, dispatch))
+                // A chat stopped at its own approval cannot answer it.
+                if (live && live.sessionId !== stop.sessionId) {
+                  coordinator = live
+                }
+              }
             }
           }
         } catch (error) {
@@ -241,14 +255,17 @@ export function chatWorkerTurnStopReporter(
       } else if (stop.promptId) {
         // A permission prompt is reported with what it asks; anything else as a plain prompt.
         const promptId = stop.promptId
-        void readPrompt(stop.sessionId, promptId)
+        return readPrompt(stop.sessionId, promptId)
           .then((prompt) => {
             if (!lifetime.signal.aborted) {
               approval = prompt?.body.resolution.state === 'pending' ? prompt.body : null
             }
           })
           .catch(() => undefined)
-          .finally(deliver)
+          .then(() => {
+            deliver()
+            return coordinator
+          })
       } else {
         deliver()
       }

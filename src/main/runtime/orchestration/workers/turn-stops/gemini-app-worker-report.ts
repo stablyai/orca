@@ -5,7 +5,7 @@ import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storag
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { reconcileLifecycleMessage } from '../lifecycle/lifecycle-reconciliation'
+import { reconcileLocalWorkerDoneMessage } from '../lifecycle/lifecycle-reconciliation'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
@@ -49,6 +49,7 @@ export async function reportGeminiAppResult(
     const message = db.insertMessage({
       id,
       from: active[0].from,
+      senderPaneKey: active[0].paneKey,
       to,
       subject: 'Gemini App Tasks',
       body,
@@ -61,7 +62,7 @@ export async function reportGeminiAppResult(
         outcome: 'succeeded'
       })
     })
-    if (reconcileLifecycleMessage(db, message).action !== 'completed') {
+    if (reconcileLocalWorkerDoneMessage(db, message).action !== 'completed') {
       throw new Error('Gemini App worker is no longer current.')
     }
     return to

@@ -89,7 +89,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
           return answer
         }
         const caller = peerCoordinatorCaller(
-          server.db.admitPeerRun({
+          server.db.peerRuns.admitPeerRun({
             peerFingerprint: 'fp_home',
             peerRun: meta!.orchestrationPeerRun!
           })

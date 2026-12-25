@@ -18,8 +18,8 @@ import {
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { useBotWslSetup, type BotWslSetup } from '../use-bot-wsl-setup'
-import { useBotWslWakes } from '../use-bot-wsl-wakes'
+import { useBotWslSetup, type BotWslSetup } from '../hosts/use-bot-wsl-setup'
+import { useBotWslWakes } from '../hosts/use-bot-wsl-wakes'
 import { useBotCreateDefaultHost } from './bot-create-default-host'
 import { useServerAccounts } from './bot-create-server-accounts'
 
