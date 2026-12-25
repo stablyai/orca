@@ -8,6 +8,7 @@ import {
   journalDomainInputEligibility,
   selectJournalEligibleQueueCard
 } from '../input-order/journal-domain-input-eligibility'
+import { journalQueuePickAnswer } from '../submissions/journal-domain-submission-consume'
 import { journalSqlFailure } from '../journal-sql-failure'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -210,7 +211,7 @@ export function readJournalSqlWorkInput(
       operation.allowSteer,
       eligibility()
     )
-    return { kind: 'input', state, queue: { card: pick.kind === 'selected' ? pick.card : null } }
+    return { kind: 'input', state, queue: journalQueuePickAnswer(pick) }
   } catch (error) {
     return { kind: 'input', state, queue: { failure: journalSqlFailure(error) } }
   }
