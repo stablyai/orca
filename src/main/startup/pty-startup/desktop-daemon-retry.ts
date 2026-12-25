@@ -1,6 +1,6 @@
 import { classifyError } from '../../telemetry/classify-error'
 import { track } from '../../telemetry/client'
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
 import {
   registerDeferredDaemonProviderInitializer,
   type DeferredDaemonInitContext

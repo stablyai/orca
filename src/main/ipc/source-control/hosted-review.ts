@@ -89,7 +89,7 @@ export function registerHostedReviewHandlers(
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
       const repo = assertRegisteredRepoForBranch(args, store)
       const localGitOptions = getLocalProjectGhExecOptions(store, repo)
-      // Source Control asks on mount; only the user's Create PR may start a stopped distro (E9).
+      // Source Control asks on mount; only the user's Create PR may start a stopped distro.
       return guardWslUncPathAccess(
         repo.path,
         async () => {

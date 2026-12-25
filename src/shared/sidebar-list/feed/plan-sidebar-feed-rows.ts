@@ -39,6 +39,7 @@ import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { orderFolderWorkspaces } from '../folders/folder-workspace-order'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
@@ -234,10 +235,9 @@ export function planSidebarFeedRows(
     pairedDeviceIdsByEnvironment
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
-  const visibleFolderWorkspaces = withoutRelayedWslCopies(
-    foldersHere,
-    getFolderWorkspaceHostIdentity,
-    relayedWslCopies
+  const visibleFolderWorkspaces = orderFolderWorkspaces(
+    withoutRelayedWslCopies(foldersHere, getFolderWorkspaceHostIdentity, relayedWslCopies),
+    rankedIdentities
   )
   const visibleProjectGroups = withoutPoppedOutProjectGroups(
     folderScope.visibleProjectGroups,
@@ -263,6 +263,7 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
+    doneLaneOrder: extras.doneLaneOrder,
     repoMap,
     repos,
     repoOfWorktree: index.repoOf,

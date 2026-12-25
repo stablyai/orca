@@ -20,7 +20,7 @@ import {
   measureDragHeaderRects
 } from './project-group-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
-import { keepListRect } from './worktree-sidebar-pointer-drag-dom'
+import { keepListRect } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
 import { watchLostDragCapture } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'

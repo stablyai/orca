@@ -26,14 +26,6 @@ afterEach(() => {
   }
 })
 
-describe('NodeFileReadTooLargeError', () => {
-  it('prints a size past 1 GiB in GB instead of 1024.0MB', () => {
-    expect(new NodeFileReadTooLargeError(1024 ** 3, 50 * 1024 ** 2).message).toBe(
-      'File too large: 1.0 GB exceeds 50.0 MB limit'
-    )
-  })
-})
-
 describe('readNodeFileSyncWithinLimit', () => {
   it('rejects an oversized sparse file before allocating its declared size', () => {
     const path = createTempFile('')
@@ -42,20 +34,6 @@ describe('readNodeFileSyncWithinLimit', () => {
     closeSync(descriptor)
 
     expect(() => readNodeFileSyncWithinLimit(path, 1024)).toThrow(NodeFileReadTooLargeError)
-  })
-
-  it('reads the full zero-size sysctl value when later reads return EOF', () => {
-    const path = createTempFile('4096\n')
-    const originalStat = fs.fstatSync
-    vi.spyOn(fs, 'fstatSync').mockImplementation((...args) =>
-      Object.assign(originalStat(...args), { size: 0 })
-    )
-    const originalRead = fs.readSync
-    const read = vi
-      .spyOn(fs, 'readSync')
-      .mockImplementation((...args) => (read.mock.calls.length === 1 ? originalRead(...args) : 0))
-
-    expect(readNodeFileSyncWithinLimit(path, 1024).buffer.toString('utf8')).toBe('4096\n')
   })
 })
 

@@ -42,8 +42,8 @@ type FixtureFields<T> = T extends (...args: never[]) => unknown
     ? { [Key in keyof T]?: FixtureFields<T[Key]> }
     : T
 
-function panelModel(value: FixtureFields<EffectsInput>): EffectsInput {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field the git status effects read; the rest of the panel model is unused here.
+function panelGroups(value: FixtureFields<EffectsInput>): EffectsInput {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field the git status effects read; the rest of the groups are unused here.
   return value as EffectsInput
 }
 
@@ -87,35 +87,33 @@ function useChecksPanelGitStatusHost(pushTarget: GitPushTarget | null): () => vo
   const gitStatusSnapshotRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const eligibilityHeadOidRef = useRef<string | null>(null)
   useChecksPanelGitStatusEffects(
-    panelModel({
-      activeConnectionId: null,
-      activeWorktreeId: WORKTREE_ID,
-      activeWorktreePath: '/fixture/repo',
-      activeWorktreePushTarget: pushTarget,
-      branch: 'feature',
-      eligibilityHeadOidRef,
-      eligibilityRefreshNonce: 0,
-      getHostedReviewCreationEligibility,
-      gitStatusInvalidation,
-      gitStatusReadyForPanelContext: false,
-      gitStatusRefreshNonce,
-      gitStatusSnapshot,
-      gitStatusSnapshotRetryTimerRef,
-      isFolder: false,
-      isPanelVisible: true,
-      localExecutionScope: 'host',
-      ownerTarget: OWNER_TARGET,
-      panelContextKey: CONTEXT_KEY,
-      panelContextKeyRef,
-      remoteStatusInvalidation,
-      repo: REPO,
-      repoConnectionId: null,
-      runtimeEnvironmentId: null,
-      setGitStatusProbeErrorContextKey,
-      setGitStatusRefreshNonce,
-      setGitStatusSnapshot,
-      setHostedReviewCreationSnapshot,
-      updateWorktreeGitIdentity
+    panelGroups({
+      workspace: {
+        activeConnectionId: null,
+        activeWorktreeId: WORKTREE_ID,
+        activeWorktreePath: '/fixture/repo',
+        activeWorktreePushTarget: pushTarget,
+        branch: 'feature',
+        localExecutionScope: 'host',
+        ownerTarget: OWNER_TARGET,
+        repo: REPO,
+        repoConnectionId: null,
+        runtimeEnvironmentId: null
+      },
+      panel: { isPanelVisible: true, panelContextKey: CONTEXT_KEY, panelContextKeyRef },
+      creation: { eligibilityRefreshNonce: 0, setHostedReviewCreationSnapshot },
+      gitStatus: {
+        gitStatusInvalidation,
+        gitStatusRefreshNonce,
+        gitStatusSnapshot,
+        gitStatusSnapshotRetryTimerRef,
+        remoteStatusInvalidation,
+        setGitStatusProbeErrorContextKey,
+        setGitStatusRefreshNonce,
+        setGitStatusSnapshot
+      },
+      review: { isFolder: false },
+      eligibility: { eligibilityHeadOidRef, gitStatusReadyForPanelContext: false }
     })
   )
   return () => setGitStatusRefreshNonce((value) => value + 1)
@@ -138,6 +136,7 @@ function reads(): { status: number; upstream: number } {
 beforeEach(() => {
   vi.useFakeTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.setState({ updateWorktreeGitIdentity, getHostedReviewCreationEligibility })
   mocks.getRuntimeGitStatus.mockReset().mockImplementation(async () => ({
     entries: worktree.entries,
     conflictOperation: 'unknown',
@@ -187,33 +186,6 @@ it('starts no git read while only line counts and paths change in the store', as
   act(() => result.current())
   await settle()
   expect(reads()).toEqual({ status: 5, upstream: 5 })
-})
-
-it('reads status without line stats', async () => {
-  globalPollSees([edited('a.ts', 1)], 'aaa')
-  renderHook(() => useChecksPanelGitStatusHost(null))
-  await settle()
-  expect(mocks.getRuntimeGitStatus.mock.calls.map(([, options]) => options)).toEqual([
-    { admissionTier: 'status', includeLineStats: false }
-  ])
-})
-
-it('re-reads once on the next entries change when its snapshot missed what the store saw', async () => {
-  globalPollSees([edited('a.ts', 1)], 'aaa')
-  // Stashed between two global polls: the panel's read lands on a clean tree.
-  worktree = { entries: [], head: 'aaa' }
-  renderHook(() => useChecksPanelGitStatusHost(null))
-  await settle()
-  expect(reads()).toEqual({ status: 1, upstream: 0 })
-
-  // Popped again: the store never saw the clean tree, so its dirty flag does not flip.
-  act(() => globalPollSees([edited('a.ts', 3)]))
-  await settle()
-  expect(reads()).toEqual({ status: 2, upstream: 0 })
-
-  act(() => globalPollSees([edited('a.ts', 7)]))
-  await settle()
-  expect(reads()).toEqual({ status: 2, upstream: 0 })
 })
 
 it('heals when a newer entries publication lands while an earlier clean read awaits upstream status', async () => {

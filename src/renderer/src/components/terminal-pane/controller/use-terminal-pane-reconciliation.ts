@@ -11,6 +11,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
     closeTerminalLinkActions,
     containerRef,
     executeClosePane,
+    expandedPaneIdRef,
     hostRetiredLeafIdsRef,
     isActive,
     isRendererVisible,
@@ -26,6 +27,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
     restoredLayout,
     suppressLayoutPersistRef,
     tabId,
+    toggleExpandPane,
     worktreeId
   } = controller
   // Retain the last host layout to prove leaf retirement, which may wait for PTY exit.
@@ -41,6 +43,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
   useHostTerminalLayoutReconciliation({
     terminalManager,
     executeClosePane,
+    expandedPaneIdRef,
     hostRetiredLeafIdsRef,
     isActive,
     managerRef,
@@ -51,6 +54,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
     restoredLayout,
     suppressLayoutPersistRef,
     tabId,
+    toggleExpandPane,
     worktreeId,
     hostLayoutLeafIdsRef
   })

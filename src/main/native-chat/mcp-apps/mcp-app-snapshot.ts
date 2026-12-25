@@ -3,6 +3,7 @@
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  MAX_RESOURCE_URI_LENGTH,
   MCP_APP_MAX_SNAPSHOT_BYTES,
   MCP_APP_MIME_TYPE,
   readMcpAppCsp,
@@ -28,6 +29,20 @@ export type McpAppCaptureTarget = {
 }
 
 const SNAPSHOT_FILE = 'mcp-app'
+
+const isNonText = (block: unknown) => isPlainRecord(block) && block.type !== 'text'
+export function hasAppData(result: unknown) {
+  const { content, structuredContent, _meta, isError } = isPlainRecord(result) ? result : {}
+  const data = isPlainRecord(structuredContent) || isPlainRecord(_meta) || isError === true
+  return data || (Array.isArray(content) && content.some(isNonText))
+}
+
+// Two content paths, names, and a URI that can take six JSON bytes per code unit.
+export function mcpAppReferenceBytes(identity?: Pick<AgentJournalMcpApp, 'server' | 'tool'>) {
+  const root = getAgentSessionAttachmentStore()?.rootDir ?? ''
+  const paths = Buffer.byteLength(JSON.stringify([root, root, identity]))
+  return 512 + paths + MAX_RESOURCE_URI_LENGTH * 6
+}
 
 /** The first app document among a `resources/read` reply's contents, bounded before decoding. */
 export function readMcpAppDocument(
@@ -135,6 +150,7 @@ export async function captureMcpAppSnapshot(
     resourceUri: target.resourceUri,
     snapshotPath,
     documentPath,
+    ...(hasAppData(target.result) ? { hasAppData: true } : {}),
     ...(typeof document.meta.prefersBorder === 'boolean'
       ? { prefersBorder: document.meta.prefersBorder }
       : {})

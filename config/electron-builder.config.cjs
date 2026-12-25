@@ -95,7 +95,6 @@ const {
   bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
-  stageBundledDaemonJitRuntime,
   verifyBundledBunAotRuntimeSmoke
 } = require('./bundled-bun-aot-runtime.cjs')
 const {
@@ -744,11 +743,6 @@ module.exports = {
       platform: context.electronPlatformName,
       arch: packagedArch
     })
-    const bundledDaemonJitPath = stageBundledDaemonJitRuntime({
-      resourcesDir,
-      platform: context.electronPlatformName,
-      arch: packagedArch
-    })
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
     if (context.electronPlatformName === 'linux') {
@@ -776,14 +770,6 @@ module.exports = {
       await signMacStandaloneHelper(
         bundledBunAotPath,
         'bun aot runtime',
-        context.packager,
-        resolve(__dirname, '../resources/build/entitlements.mac.plist')
-      )
-    }
-    if (context.electronPlatformName === 'darwin' && bundledDaemonJitPath) {
-      await signMacStandaloneHelper(
-        bundledDaemonJitPath,
-        'daemon JIT runtime',
         context.packager,
         resolve(__dirname, '../resources/build/entitlements.mac.plist')
       )
@@ -1138,7 +1124,14 @@ module.exports = {
   dmg: {
     artifactName: 'orca-macos-${arch}.${ext}',
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
-    format: 'ULFO'
+    format: 'ULFO',
+    // The 1x size sets the Finder window frame; its last 28pt allow for the title bar.
+    background: 'resources/build/dmg-background.png',
+    iconSize: 96,
+    contents: [
+      { x: 132, y: 133 },
+      { x: 388, y: 133, type: 'link', path: '/Applications' }
+    ]
   },
   linux: {
     // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)

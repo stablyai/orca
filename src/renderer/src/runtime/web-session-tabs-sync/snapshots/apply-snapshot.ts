@@ -17,18 +17,24 @@ import { applyBrowserRecordUpdates } from './apply-browser-records'
 import { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { applyActiveStateUpdates } from './apply-active-state'
 import { buildWebSessionTabsFinalPatch } from './apply-final-patch'
+import { scopeSessionTabsFrame } from './paired-desktop-browser-frame'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { buildFrameDrawnWorkspaceStatusPatch } from '../frame-drawn/frame-drawn-workspace-status-patch'
 import { indexMirroredTerminalTabs } from '../terminal-handles/mirrored-terminal-tab-index'
 
 export function applyWebSessionTabsSnapshotWithContext(
   state: WebSessionTabsSyncState,
-  rawSnapshot: RuntimeMobileSessionTabsResult,
+  receivedSnapshot: RuntimeMobileSessionTabsResult,
   environmentId: string,
   now = Date.now(),
   batchContext?: WebSessionTabsBatchContext,
-  options?: WebSessionTabsSnapshotApplyOptions
+  receivedOptions?: WebSessionTabsSnapshotApplyOptions
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
+  const {
+    snapshot: rawSnapshot,
+    options,
+    isPairedDesktopFrame
+  } = scopeSessionTabsFrame(receivedSnapshot, environmentId, receivedOptions)
   // Why: the floating panel is this machine's own, so only its local chat inventory may write it.
   const isLocalChatInventory =
     environmentId === LOCAL_STRUCTURED_SESSION_OWNER && options?.contentScope === 'agent-session'
@@ -53,7 +59,9 @@ export function applyWebSessionTabsSnapshotWithContext(
       ? indexMirroredTerminalTabs(environmentId, rawSnapshot)
       : null
   const frameDrawnPreviousTabIds =
-    previousSnapshotTabIds && isFrameDrawnServerWorkspace(environmentId, worktreeId)
+    previousSnapshotTabIds &&
+    !isPairedDesktopFrame &&
+    isFrameDrawnServerWorkspace(environmentId, worktreeId)
       ? previousSnapshotTabIds
       : null
   if (frameDrawnPreviousTabIds) {
@@ -69,8 +77,8 @@ export function applyWebSessionTabsSnapshotWithContext(
     )
     return identityPatch.agentSenderPublicationsByHost ? { ...patch, ...identityPatch } : patch
   }
-  // Interim (ledger L240): from here on only for a server without `layout.remoteClient.v1`, until the
-  // Phase 2 server cutoff retires the mirror's tab ids, close and focus intents.
+  // Interim: from here on only for a server without `layout.remoteClient.v1`, until a
+  // server cutoff retires the mirror's tab ids, close and focus intents.
   const base = prepareWebSessionTabsSnapshotBase(
     state,
     rawSnapshot,

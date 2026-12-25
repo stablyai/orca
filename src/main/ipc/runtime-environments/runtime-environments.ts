@@ -11,6 +11,7 @@ import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { noteWslHostWorktreeListing } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   registerRuntimeEnvironmentConnectivityHandlers,
@@ -294,14 +295,21 @@ export async function registerRuntimeEnvironmentHandlers(
   })
   registerRuntimeEnvironmentPortForwardHandlers({
     getUserDataPath,
-    store,
+    savedForwards: store.parts.pairedPortForwards,
     getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
   })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
-    (environment, method, response) =>
-      recordHostRepoCatalogAnswer(store, environment, method, response),
+    (environment, method, response) => {
+      recordHostRepoCatalogAnswer(
+        store.parts.hostRepoCatalogSnapshots,
+        environment,
+        method,
+        response
+      )
+      noteWslHostWorktreeListing(environment, method, response)
+    },
     store
   )
   registerLazyRuntimeEnvironmentHandlers({
@@ -320,7 +328,7 @@ export async function registerRuntimeEnvironmentHandlers(
         return
       }
       // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store, environmentId, method, response)
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
     }
   })
   await startSavedRuntimeEnvironments(store, hostInitialization)
