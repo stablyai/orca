@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLIENT_HOSTED_BROWSER_PAGE_MAX_AGE_MS } from '../../../../shared/workspace-session/client-hosted-browser-page-record'
-import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import {
+  DESKTOP_TAB_KEPT_AT,
+  type BrowserTabClientHost
+} from '../../../../shared/browser/client-hosting/browser-tab-client-host'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   closeTrackedTopologyStores,
@@ -224,7 +227,7 @@ describe('a desktop-hosted page whose tab closes while it starts', () => {
 })
 
 describe('the startup sweep', () => {
-  it('drops pages no desktop runs and own tabs not re-adopted in time, and the drop is saved', async () => {
+  it('drops unbacked hosted pages, keeps old desktop-only tabs with the lasting stamp, and does nothing on the next start', async () => {
     const { directory, store, runtime } = await openServer()
     const now = 1_800_000_000_000
     await openOwnTab(store, 'own-fresh', {
@@ -242,12 +245,36 @@ describe('the startup sweep', () => {
     const restarted = await reopenTopologyStore(store, directory)
     const runtimeAfter = new OrcaRuntimeService(restarted)
 
-    dropUnhostedClientBrowserTabs(runtimeAfter, now)
+    dropUnhostedClientBrowserTabs(runtimeAfter)
     await runtimeAfter.serveBrowserTabs.closesSettled()
 
-    const kept = [{ id: 'own-fresh', device: 'a' }]
+    const kept = [
+      { id: 'own-fresh', device: 'a' },
+      { id: 'own-stale', device: 'b' }
+    ]
+    const savedStamps = (s: Store) =>
+      (s.getWorkspaceSession().browserTabsByWorktree?.[WT] ?? []).map((tab) => ({
+        id: tab.id,
+        savedAt: tab.clientHost?.savedAt ?? null
+      }))
     expect(savedTabs(restarted)).toEqual(kept)
-    expect(savedTabs(await reopenTopologyStore(restarted, directory))).toEqual(kept)
+    expect(savedStamps(restarted)).toEqual([
+      { id: 'own-fresh', savedAt: DESKTOP_TAB_KEPT_AT },
+      { id: 'own-stale', savedAt: DESKTOP_TAB_KEPT_AT }
+    ])
+
+    const reloaded = await reopenTopologyStore(restarted, directory)
+    expect(savedTabs(reloaded)).toEqual(kept)
+    expect(savedStamps(reloaded)).toEqual([
+      { id: 'own-fresh', savedAt: DESKTOP_TAB_KEPT_AT },
+      { id: 'own-stale', savedAt: DESKTOP_TAB_KEPT_AT }
+    ])
+
+    const applySpy = vi.spyOn(reloaded, 'applyLayoutCommand')
+    const runtimeSecond = new OrcaRuntimeService(reloaded)
+    dropUnhostedClientBrowserTabs(runtimeSecond)
+    await runtimeSecond.serveBrowserTabs.closesSettled()
+    expect(applySpy).not.toHaveBeenCalled()
   })
 })
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { DESKTOP_TAB_KEPT_AT } from '../../browser/client-hosting/browser-tab-client-host'
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
 import { build, terminalTab, testContext, WS } from './workspace-layout-command.test-fixture'
@@ -621,5 +622,74 @@ describe('layout command effects', () => {
         ctx
       )
     ).toEqual({ ok: false, code: 'tab_not_found' })
+  })
+
+  it('openBrowserTab repeat with the same stamp and device returns the same layout object, while a new device updates it', () => {
+    const { model, ctx } = setup()
+    const open = (
+      clientHost: NonNullable<CommandOf<'openBrowserTab'>['clientHost']>
+    ): LayoutCommand => ({
+      type: 'openBrowserTab',
+      workspace: WS,
+      tabId: 'tab-own',
+      browserTabId: 'br-own',
+      pageId: 'page-own',
+      clientHost
+    })
+    const opened = applyLayoutCommand(
+      model,
+      open({
+        browserHostClientId: 'host-a',
+        pairedDeviceId: 'dev-1',
+        desktopOnly: true,
+        savedAt: DESKTOP_TAB_KEPT_AT
+      }),
+      ctx
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    const same = applyLayoutCommand(
+      opened.model,
+      open({
+        browserHostClientId: 'host-a',
+        pairedDeviceId: 'dev-1',
+        desktopOnly: true,
+        savedAt: DESKTOP_TAB_KEPT_AT
+      }),
+      ctx
+    )
+    expect(same.ok && same.model).toBe(opened.model)
+
+    const omittedDevice = applyLayoutCommand(
+      opened.model,
+      open({
+        browserHostClientId: 'host-a',
+        desktopOnly: true,
+        savedAt: DESKTOP_TAB_KEPT_AT
+      }),
+      ctx
+    )
+    expect(omittedDevice.ok && omittedDevice.model).toBe(opened.model)
+
+    const repaired = applyLayoutCommand(
+      opened.model,
+      open({
+        browserHostClientId: 'host-a',
+        pairedDeviceId: 'dev-2',
+        desktopOnly: true,
+        savedAt: DESKTOP_TAB_KEPT_AT
+      }),
+      ctx
+    )
+    expect(repaired.ok).toBe(true)
+    if (!repaired.ok) {
+      return
+    }
+    expect(repaired.model).not.toBe(opened.model)
+    expect(
+      repaired.model.workspaces[WS]!.browserTabs?.find((t) => t.id === 'br-own')?.clientHost
+    ).toMatchObject({ pairedDeviceId: 'dev-2', savedAt: DESKTOP_TAB_KEPT_AT })
   })
 })

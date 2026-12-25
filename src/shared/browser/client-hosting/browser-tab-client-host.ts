@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+/** Largest valid JS Date timestamp; a desktop-only tab with this `savedAt` stays until closed or unpaired. */
+export const DESKTOP_TAB_KEPT_AT = 8_640_000_000_000_000
+
 /** A server browser tab whose page runs on one paired desktop, not on the server. */
 export type BrowserTabClientHost = {
   /** The hosting desktop's persisted identity; it survives restart and re-pair. */
