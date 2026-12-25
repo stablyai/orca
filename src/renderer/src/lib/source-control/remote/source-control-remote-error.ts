@@ -121,6 +121,53 @@ export const unwrapRemoteOperationRawError = (error: unknown): string | null =>
       )
     : null
 
+type OperationPrecedence<T extends RemoteOperation> = readonly (readonly [
+  keyof RemoteOperationErrorOptions,
+  T
+])[]
+
+// Callers can set several flags; the first one set names the operation.
+const PUSH_LIKE_OPERATION_PRECEDENCE = [
+  ['publish', 'publish'],
+  ['isSync', 'sync'],
+  ['isForcePush', 'forcePush'],
+  ['isPush', 'push']
+] as const satisfies OperationPrecedence<PushLikeOperation>
+
+const OPERATION_PRECEDENCE = [
+  ...PUSH_LIKE_OPERATION_PRECEDENCE,
+  ['isFetch', 'fetch'],
+  ['isFastForward', 'fastForward'],
+  ['isRebase', 'rebase']
+] as const satisfies OperationPrecedence<RemoteOperation>
+
+const PULL_LIKE_OPERATION_PRECEDENCE = [
+  ['isRebase', 'rebase'],
+  ['isSync', 'sync'],
+  ['isFastForward', 'fastForward']
+] as const satisfies OperationPrecedence<PullLikeOperation>
+
+// A push hook can block a sync only once it reaches its push stage.
+const PUSH_STAGE_OPERATION_PRECEDENCE = [
+  ['publish', 'publish'],
+  ['isSyncPushStage', 'sync'],
+  ['isForcePush', 'forcePush'],
+  ['isPush', 'push']
+] as const satisfies OperationPrecedence<PushLikeOperation>
+
+function requestedOperation<T extends RemoteOperation>(
+  options: RemoteOperationErrorOptions | undefined,
+  precedence: OperationPrecedence<T>
+): T | undefined {
+  return precedence.find(([flag]) => options?.[flag])?.[1]
+}
+
+function isPushLikeOperation(
+  operation: RemoteOperation | undefined
+): operation is PushLikeOperation {
+  return PUSH_LIKE_OPERATION_PRECEDENCE.some(([, pushLike]) => pushLike === operation)
+}
+
 export function resolveRemoteOperationErrorMessage(
   error: unknown,
   options?: RemoteOperationErrorOptions
@@ -140,13 +187,7 @@ export function resolveRemoteOperationErrorMessage(
     )
   }
 
-  const pullLikeOperation: PullLikeOperation = options?.isRebase
-    ? 'rebase'
-    : options?.isSync
-      ? 'sync'
-      : options?.isFastForward
-        ? 'fastForward'
-        : 'pull'
+  const pullLikeOperation = requestedOperation(options, PULL_LIKE_OPERATION_PRECEDENCE) ?? 'pull'
 
   if (UNCONCLUDED_MERGE_ERROR_PATTERN.test(message)) {
     return unconcludedMergeMessage(pullLikeOperation)
@@ -156,19 +197,11 @@ export function resolveRemoteOperationErrorMessage(
     return mergeConflictsMessage(pullLikeOperation)
   }
 
-  const submoduleOperation = options?.publish
-    ? 'publish'
-    : options?.isSync
-      ? 'sync'
-      : options?.isForcePush
-        ? 'forcePush'
-        : options?.isPush
-          ? 'push'
-          : null
-  if (submoduleOperation) {
+  const operation = requestedOperation(options, OPERATION_PRECEDENCE)
+  if (isPushLikeOperation(operation)) {
     const detail = translateSubmodulePushFailureDetail(message)
     if (detail) {
-      return operationFailedWithDetail(submoduleOperation, truncateDetail(detail))
+      return operationFailedWithDetail(operation, truncateDetail(detail))
     }
   }
 
@@ -187,17 +220,9 @@ export function resolveRemoteOperationErrorMessage(
     }
   }
 
-  const isPushLikeOperation =
-    options?.isPush || options?.isForcePush || options?.publish || options?.isSyncPushStage
-  if (isPushLikeOperation && isPushHookFailure(message)) {
-    const operation: PushLikeOperation = options?.publish
-      ? 'publish'
-      : options?.isSyncPushStage
-        ? 'sync'
-        : options?.isForcePush
-          ? 'forcePush'
-          : 'push'
-    return pushHookBlockedMessage(operation, summarizePushFailure(message))
+  const pushStageOperation = requestedOperation(options, PUSH_STAGE_OPERATION_PRECEDENCE)
+  if (pushStageOperation && isPushHookFailure(message)) {
+    return pushHookBlockedMessage(pushStageOperation, summarizePushFailure(message))
   }
 
   // Sync already pulled; NFF means the remote raced before its inner push. Choose sync wording before the shared push path, never misleading Pull first advice.
@@ -236,23 +261,8 @@ export function resolveRemoteOperationErrorMessage(
 
   // Why: the normalized auth message has no `fatal:` line and usually arrives IPC/RPC-wrapped.
   if (message.includes(GIT_AUTHENTICATION_FAILED_MESSAGE)) {
-    const operation: RemoteOperation = options?.publish
-      ? 'publish'
-      : options?.isSync
-        ? 'sync'
-        : options?.isForcePush
-          ? 'forcePush'
-          : options?.isPush
-            ? 'push'
-            : options?.isFetch
-              ? 'fetch'
-              : options?.isFastForward
-                ? 'fastForward'
-                : options?.isRebase
-                  ? 'rebase'
-                  : 'pull'
     return operationFailedWithDetail(
-      operation,
+      operation ?? 'pull',
       translate(
         'sourceControl.remoteError.authenticationFailed',
         'Authentication failed. Check your remote credentials.'
@@ -260,35 +270,14 @@ export function resolveRemoteOperationErrorMessage(
     )
   }
 
-  if (options?.publish) {
-    // Unwrap publish git/IPC errors while preserving actionable fatal reasons.
-    return remoteAccessFailedMessage('publish', extractPublishFailureDetail(message))
+  // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
+  if (isPushLikeOperation(operation)) {
+    return remoteAccessFailedMessage(operation, extractPublishFailureDetail(message))
   }
 
-  if (options?.isSync) {
-    // Sync reports its own failure, retaining push detail extraction for auth/protected-branch guidance.
-    return remoteAccessFailedMessage('sync', extractPublishFailureDetail(message))
-  }
-
-  if (options?.isForcePush) {
-    return remoteAccessFailedMessage('forcePush', extractPublishFailureDetail(message))
-  }
-
-  if (options?.isPush) {
-    // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
-    return remoteAccessFailedMessage('push', extractPublishFailureDetail(message))
-  }
-
-  const verbatimOperation: RemoteOperation | null = options?.isFetch
-    ? 'fetch'
-    : options?.isFastForward
-      ? 'fastForward'
-      : options?.isRebase
-        ? 'rebase'
-        : null
-  if (verbatimOperation) {
+  if (operation) {
     const detail = extractPublishFailureDetail(message) ?? truncateDetail(message)
-    return operationFailedWithDetail(verbatimOperation, detail)
+    return operationFailedWithDetail(operation, detail)
   }
 
   return message

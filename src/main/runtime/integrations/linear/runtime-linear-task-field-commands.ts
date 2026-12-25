@@ -1,8 +1,12 @@
-import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-support'
+import {
+  LinearWriteFailure,
+  type LinearIssueWriteRecord
+} from '../../../linear/issues/linear-issue-write-support'
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import { runLinearWriteAction } from './runtime-linear-write-action'
 import type { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
 import { sameStringSet } from './linear-label-id-equality'
+import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
 import type { LinearIssueTaskUpdateRequest } from '../../../../shared/linear/agent-access'
 import type {
   LinearIssueTaskUpdateResult,
@@ -80,21 +84,27 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearCommandBase {
   }
 }
 
+type LinearTaskFields = Pick<
+  LinearIssueUpdate,
+  | 'assigneeId'
+  | 'priority'
+  | 'estimate'
+  | 'dueDate'
+  | 'labelIds'
+  | 'addedLabelIds'
+  | 'removedLabelIds'
+>
+
+function linearRecordLabelIds({ labelIds, labels }: LinearIssueWriteRecord): string[] {
+  return labelIds ?? labels?.map((label) => label.id) ?? []
+}
+
 async function buildLinearTaskUpdate(
   params: LinearIssueTaskUpdateRequest,
   current: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
   workspaceId: string,
   signal?: AbortSignal
-): Promise<{
-  fields: {
-    assigneeId?: string | null
-    priority?: number
-    estimate?: number | null
-    dueDate?: string | null
-    labelIds?: string[]
-  }
-  labels?: { id: string; name: string }[]
-} | null> {
+): Promise<{ fields: LinearTaskFields } | null> {
   signal?.throwIfAborted()
   if (params.operation === 'assignee') {
     const assigneeId = params.assigneeMe
@@ -131,16 +141,15 @@ async function buildLinearTaskUpdate(
     }
     const labels = await resolveLinearLabelsForIssue(current, inputs, workspaceId, signal)
     const requestedIds = labels.map((label) => label.id)
-    const existingIds = current.labelIds ?? current.labels?.map((label) => label.id) ?? []
-    const nextIds =
-      mode === 'set'
-        ? requestedIds
-        : mode === 'add'
-          ? Array.from(new Set([...existingIds, ...requestedIds]))
-          : existingIds.filter((id) => !requestedIds.includes(id))
+    if (mode === 'set') {
+      return { fields: { labelIds: requestedIds } }
+    }
+    const existingIds = linearRecordLabelIds(current)
     return {
-      fields: { labelIds: nextIds },
-      labels: labelsForIds(nextIds, [...(current.labels ?? []), ...labels])
+      fields:
+        mode === 'add'
+          ? { addedLabelIds: requestedIds.filter((id) => !existingIds.includes(id)) }
+          : { removedLabelIds: requestedIds.filter((id) => existingIds.includes(id)) }
     }
   }
   return null
@@ -149,15 +158,7 @@ async function buildLinearTaskUpdate(
 function linearTaskFieldAlreadySet(
   operation: LinearIssueTaskUpdateRequest['operation'],
   record: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
-  update: {
-    fields: {
-      assigneeId?: string | null
-      priority?: number
-      estimate?: number | null
-      dueDate?: string | null
-      labelIds?: string[]
-    }
-  }
+  update: { fields: LinearTaskFields }
 ): boolean {
   if (operation === 'assignee') {
     return (record.assignee?.id ?? null) === update.fields.assigneeId
@@ -172,8 +173,12 @@ function linearTaskFieldAlreadySet(
     return (record.dueDate ?? null) === update.fields.dueDate
   }
   if (operation === 'labels') {
-    const recordLabelIds = record.labelIds ?? record.labels?.map((label) => label.id) ?? []
-    return sameStringSet(recordLabelIds, update.fields.labelIds ?? [])
+    const recordLabelIds = linearRecordLabelIds(record)
+    const { labelIds, addedLabelIds = [], removedLabelIds = [] } = update.fields
+    return labelIds
+      ? sameStringSet(recordLabelIds, labelIds)
+      : addedLabelIds.every((id) => recordLabelIds.includes(id)) &&
+          !removedLabelIds.some((id) => recordLabelIds.includes(id))
   }
   return false
 }
@@ -205,14 +210,4 @@ function linearTaskResultFields(
     dueDate: record.dueDate ?? null,
     labels: record.labels ?? []
   }
-}
-
-function labelsForIds(
-  ids: string[],
-  labels: { id?: string | null; name?: string | null; color?: string | null }[]
-): { id: string; name: string; color?: string | null }[] {
-  return ids.map((id) => {
-    const label = labels.find((candidate) => candidate.id === id)
-    return { id, name: label?.name ?? id, ...(label?.color ? { color: label.color } : {}) }
-  })
 }

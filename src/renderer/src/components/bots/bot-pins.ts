@@ -5,7 +5,7 @@ import { askSet } from '@/lib/bot-catalog-attention'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
-import type { FolderRow } from './bot-sidebar-folders'
+import type { FolderRow } from './folders/bot-sidebar-folders'
 
 /** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
 type BotPins = { keys: readonly string[]; folded: boolean }
@@ -81,7 +81,7 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
   }
 }
 
-/** Pins or unpins, with Undo until the pins change again. `opens`: nothing is listed in Pinned yet. */
+/** Pins silently; unpins with Undo until the pins change again. `opens`: nothing is listed in Pinned yet. */
 export function toggleBotPin(id: string, name: string, opens: boolean): void {
   let before = NONE.keys
   const pinned = isBotPin(id)
@@ -93,11 +93,12 @@ export function toggleBotPin(id: string, name: string, opens: boolean): void {
   if (!saved) {
     return
   }
+  if (!pinned) {
+    toast.dismiss('bot-pins')
+    return
+  }
   const own = edition
-  const message = pinned
-    ? translate('bots.pins.removed', '{{name}} unpinned', { name })
-    : translate('bots.pins.added', '{{name}} pinned', { name })
-  toast(message, {
+  toast(translate('bots.pins.removed', '{{name}} unpinned', { name }), {
     id: 'bot-pins',
     // Time to reach it from the keyboard.
     duration: 10_000,

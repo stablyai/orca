@@ -4,7 +4,7 @@ import {
   isLiveBotItemWorker,
   type BotItemLinkView,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '../../shared/bots/items/bot-items'
 import { linkWords } from './bot-items-input'
 import type { BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'

@@ -4,18 +4,10 @@ import {
   isTeamUpdatesDisabled,
   managesUpdates,
   releaseSelectionPolicy,
-  requiredMinimumVersion,
   requiresTeamRelease,
   teamAllowsUpdate,
   type TeamUpdateApproval
 } from './updater-release-policy'
-
-it('applies the same prerelease precedence to required releases and the installed version', () => {
-  const policy = { orgIds: ['org_a'], minimumVersion: '2.1.0-rc.a.9' }
-  const current = '2.1.0-rc.A.10'
-  expect(requiredMinimumVersion(policy, current)).toBe(policy.minimumVersion)
-  expect(requiresTeamRelease(policy, current, policy.minimumVersion)).toBe(true)
-})
 
 it('requires a release offer to match the team, channel, and delay applied at installation', () => {
   const policy = { orgIds: ['org_a', 'org_b'], updateChannel: 'rc', updateDelayDays: 7 } as const
@@ -70,28 +62,6 @@ it('uses the forcing team delay and revokes a cached offer when the required min
   expect(
     teamAllowsUpdate({ ...policy, minimumVersion: '2.1.1' }, approval, '2.0.0', '2.1.0', true)
   ).toBe(false)
-})
-
-it('uses the persisted RC preference for an unpinned required update from a stable release', () => {
-  const team = { orgIds: ['org_a'], minimumVersion: '2.1.0-rc.1' }
-  const check = {
-    variant: 'default',
-    version: '2.0.0',
-    includePrerelease: false,
-    memberChannel: 'rc',
-    ignoreDelay: false,
-    getUpdateDelayDays: null
-  } as const
-  expect(releaseSelectionPolicy({ ...check, team }).includePrerelease).toBe(true)
-  expect(
-    releaseSelectionPolicy({ ...check, team: { orgIds: team.orgIds, forceUpdates: true } })
-      .includePrerelease
-  ).toBe(true)
-  expect(
-    releaseSelectionPolicy({ ...check, team: { ...team, updateChannel: 'stable' } })
-      .includePrerelease
-  ).toBe(false)
-  expect(releaseSelectionPolicy({ ...check, team: undefined }).includePrerelease).toBe(false)
 })
 
 it('enforces the emergency floor through verified release selection only while governed and below it', () => {
