@@ -36,6 +36,7 @@ function renderPane(rows: TreeNode[], shownDirCache: Record<string, DirCache>): 
     paneState: {
       scrollRef: { current: null },
       fileDropOwnerRef: { current: null },
+      paste: { canPasteUI: false },
       statusByRelativePath: new Map(),
       folderStatusByRelativePath: new Map(),
       deletion: { deleteShortcutLabel: '' },
