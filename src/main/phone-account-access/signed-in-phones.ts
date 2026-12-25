@@ -7,6 +7,14 @@ import type { AccountPhonesStore } from './account-phones-store'
 // The sign-in service tries a failed email again no sooner than this.
 const REPORT_AGAIN_MS = 60_000
 
+/** What is still owed after a removal; empty once the phone is signed out of Orca. */
+export type RemovedPhoneSignOut = {
+  /** The sign-in service has not taken the sign-out yet. */
+  stillSignedIn?: true
+  /** Nor could that be saved, so it is asked again only until Orca quits. */
+  signOutUnsaved?: true
+}
+
 export class SignedInPhones {
   // As Orca Cloud last listed them; the ones removed here are in the store.
   private listed: readonly string[] = []
@@ -57,20 +65,27 @@ export class SignedInPhones {
     }
   }
 
-  /** Cuts a phone off here at once and for good, then signs it out of Orca. False while the sign-in
-   *  service has not taken that yet: each register asks again. */
-  async remove(phone: AccountPhone): Promise<boolean> {
+  /** Cuts a phone off here at once and for good, then signs it out of Orca. While the sign-in
+   *  service has not taken that yet, each register asks again. */
+  async remove(phone: AccountPhone): Promise<RemovedPhoneSignOut> {
     const { store } = this.deps
-    const saved = store.remove(phone)
+    const written = store.remove(phone)
     this.deps.endPhones([phone.sessionId])
-    await saved
+    await written
     await this.signOutRemoved()
-    return !store.toSignOut(phone.accountId).includes(phone.sessionId)
+    await store.retrySave()
+    if (!store.toSignOut(phone.accountId).includes(phone.sessionId)) {
+      return {}
+    }
+    return {
+      stillSignedIn: true,
+      ...(store.isRemovalSaved(phone.sessionId) ? {} : { signOutUnsaved: true })
+    }
   }
 
   async signOutRemoved(): Promise<void> {
     const { signedInAccount, signOutPhone, store } = this.deps
-    store.retrySave()
+    void store.retrySave()
     const account = signedInAccount()
     const waiting = account ? store.toSignOut(account) : []
     await Promise.all(

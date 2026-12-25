@@ -20,6 +20,7 @@ import {
   preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
 } from '../../../../../shared/quick-open/quick-open-query-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -170,7 +171,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         closeModal()
       } catch (error) {
         if (interaction.isCurrent()) {
-          setOpenError(error instanceof Error ? error.message : String(error))
+          setOpenError(errorMessage(error))
         }
       } finally {
         interaction.finish()

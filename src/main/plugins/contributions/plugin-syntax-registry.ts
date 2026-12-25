@@ -6,6 +6,7 @@ import type {
   PluginSyntaxMetadata,
   PluginSyntaxPayload
 } from '../../../shared/plugins/artifacts/plugin-syntax-artifact'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
@@ -58,9 +59,7 @@ async function loadSyntax(
       configuration: parsePluginLanguageConfiguration(configurationText)
     }
   } catch (error) {
-    throw new Error(
-      `syntax "${contribution.id}": ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new Error(`syntax "${contribution.id}": ${errorMessage(error)}`)
   }
 }
 
@@ -120,7 +119,7 @@ export class PluginSyntaxRegistry {
       try {
         validatePluginGrammarIncludes(grammars)
       } catch (error) {
-        this.includeErrors.set(pluginKey, error instanceof Error ? error.message : String(error))
+        this.includeErrors.set(pluginKey, errorMessage(error))
       }
     }
   }

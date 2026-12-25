@@ -1,4 +1,4 @@
-import type { BotChatIdentity } from '../bots/use-bot-chat-identity'
+import type { BotChatIdentity } from '../bots/chats/use-bot-chat-identity'
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatTurnActivity } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
@@ -40,6 +40,7 @@ export type NativeChatMessageListProps = {
   railOutline?: readonly NativeChatRailOutlineEntry[] | null
   isVisible?: boolean
   isWorking: boolean
+  queueSendsNext?: boolean
   /** Toolbar-driven desired open state for every tool run; each flip re-syncs. */
   expandSignal: boolean
   workingStartedAt?: number | null
