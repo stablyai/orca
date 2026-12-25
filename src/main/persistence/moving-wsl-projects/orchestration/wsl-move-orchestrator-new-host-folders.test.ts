@@ -9,7 +9,7 @@ import {
   useNewHostRig
 } from './wsl-move-orchestrator-new-host.test-support'
 
-describe('R38 Move to a replaced distro’s host re-takes only projects whose folder it has', () => {
+describe('Move to a replaced distro’s host re-takes only projects whose folder it has', () => {
   const { rig, chain, rowOf, start, moveToHost, hostGuid } = useNewHostRig()
 
   it('keeps an empty replacement’s moves journaled, names the missing projects, and settles', async () => {

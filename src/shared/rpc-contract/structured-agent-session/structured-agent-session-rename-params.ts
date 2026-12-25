@@ -3,6 +3,11 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 import { z } from 'zod'
 import { OptionsParams } from './structured-agent-session-params'
+import { SessionId } from './structured-agent-session-identifiers'
+
+export const AdoptCodexThreadNamesParams = lazyZodSchema(() =>
+  z.strictObject({ sessionIds: z.array(SessionId).min(1).max(1000) })
+)
 
 // Why `legacyAlias`: a window uploading a tab rename it saved before names lived on the host must
 // not overwrite a rename the user has made since. The host trims and bounds `name` itself.

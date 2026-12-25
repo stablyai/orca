@@ -1,7 +1,7 @@
 import { revealMarkdownNavigationDetails } from '../../markdown/navigation/markdown-navigation-details'
 import type { MarkdownPreviewDocument } from '../document-worker/markdown-preview-document-types'
 import type { VirtualMarkdownPreviewNavigation } from './use-markdown-preview-navigation'
-import { useCallback, useEffect, useLayoutEffect, type MutableRefObject } from 'react'
+import { useCallback, useEffect, type MutableRefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveMarkdownPreviewAddReviewNoteKey } from '../review/markdown-preview-annotation-shortcut'
 import {
@@ -14,11 +14,10 @@ import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-rev
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
+import { useMarkdownPreviewInitialAnchor } from './use-markdown-preview-initial-anchor'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-
-const MAX_INITIAL_ANCHOR_ATTEMPTS = 30
 
 export function useMarkdownPreviewViewport({
   foundation,
@@ -46,6 +45,7 @@ export function useMarkdownPreviewViewport({
     bodyRef,
     inputRef,
     matchesRef,
+    scrollMarks,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
     setIsSearchOpen,
@@ -187,47 +187,17 @@ export function useMarkdownPreviewViewport({
 
   useMarkdownPreviewDomSearch(foundation, largePreview)
 
-  useLayoutEffect(() => {
-    if (!initialAnchor) {
-      // Why: a cleared anchor ends that request, so asking for the same heading again reveals it again.
-      lastAppliedInitialAnchorRef.current = null
-      return
-    }
-    if (initialAnchor === lastAppliedInitialAnchorRef.current) {
-      return
-    }
-
-    let frameId = 0
-    let attempts = 0
-
-    const tryRevealAnchor = (): void => {
-      attempts += 1
-      // Why: top fallback only on the last try, so a late id="top" still wins.
-      const reveal = attempts < MAX_INITIAL_ANCHOR_ATTEMPTS ? revealAnchor : scrollToAnchor
-      if (reveal(initialAnchor)) {
-        lastAppliedInitialAnchorRef.current = initialAnchor
-        onInitialAnchorSettled?.()
-        return
-      }
-
-      if (attempts < MAX_INITIAL_ANCHOR_ATTEMPTS) {
-        frameId = window.requestAnimationFrame(tryRevealAnchor)
-      } else {
-        onInitialAnchorSettled?.()
-      }
-    }
-
-    tryRevealAnchor()
-    return () => window.cancelAnimationFrame(frameId)
-  }, [
-    content,
-    initialAnchor,
-    largeDocument,
+  useMarkdownPreviewInitialAnchor({
+    rootRef,
+    scrollMarks,
     lastAppliedInitialAnchorRef,
+    initialAnchor,
     onInitialAnchorSettled,
+    content,
+    largeDocument,
     revealAnchor,
     scrollToAnchor
-  ])
+  })
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {

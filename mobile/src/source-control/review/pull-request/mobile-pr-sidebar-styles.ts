@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native'
 import { radii, spacing, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
-// Dock width leaves diff ~380px at 700px breakpoint (KTD2/U4).
+// Dock width leaves diff ~380px at 700px breakpoint.
 export const PR_SIDEBAR_DOCK_WIDTH = 320
 
 export const mobilePrSidebarStylesSheet = themedStyleSheet((colors) => ({

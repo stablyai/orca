@@ -131,11 +131,13 @@ export function useNativeChatSideChatCommand(args: {
           }
           return
         }
-        if (result.started && clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
-          if (isCurrent()) {
-            onError(null)
-            setCaret(0)
-          }
+        if (
+          result.started &&
+          clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted) &&
+          isCurrent()
+        ) {
+          onError(null)
+          setCaret(0)
         }
       })
       return true

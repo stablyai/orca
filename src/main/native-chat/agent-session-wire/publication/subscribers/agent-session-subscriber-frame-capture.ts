@@ -1,6 +1,7 @@
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
-import type { JournalDomainHistoryWork } from '../../../agent-session-journal/journal-domain-history-page'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import type { JournalDomainHistoryWork } from '../../../agent-session-journal/history/journal-domain-history-page'
 import { AgentSessionJournalError } from '../../../agent-session-journal/writing/journal-write-guards'
+import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
 import { journalOpenRefusalError } from '../../../agent-session-journal/replay/journal-open-failure'
 import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -27,6 +28,34 @@ export class SubscriberFrameSuperseded extends Error {
   constructor() {
     super('the journal moved past this frame before it was emitted')
     this.name = 'SubscriberFrameSuperseded'
+  }
+}
+
+/** The capture gave up on a frame the subscriber still needs, and nothing may ever publish again. */
+export class SubscriberFrameOwed extends Error {
+  constructor() {
+    super('live work kept changing while this chat frame was read')
+    this.name = 'SubscriberFrameOwed'
+  }
+}
+
+/** An owed frame leaves what follows it to run: the catch-up that replaces it resends none of that. */
+export async function followSubscriberFrame(
+  frame: Promise<unknown>,
+  follow: () => Promise<unknown>
+): Promise<void> {
+  const owed = await frame.then(
+    () => undefined,
+    (error: unknown) => {
+      if (error instanceof SubscriberFrameOwed) {
+        return error
+      }
+      throw error
+    }
+  )
+  await follow()
+  if (owed) {
+    throw owed
   }
 }
 
@@ -76,7 +105,8 @@ export async function captureJournalFrame<T>(
 
 const SUBSCRIBER_FRAME_ATTEMPTS = 3
 
-/** Retries bounded transient authority churn so opening/catch-up frames cannot strand on a silent authority change. */
+/** Retries bounded transient authority churn. Undefined means nothing is owed: the subscriber left,
+ *  or its journal closed with every row sent. A frame still owed throws instead of stranding. */
 export async function captureSubscriberFrame<T>(
   port: SubscriberDeliveryPort,
   subscriber: Subscriber,
@@ -92,7 +122,7 @@ export async function captureSubscriberFrame<T>(
   }
   for (let attempt = 0; attempt < SUBSCRIBER_FRAME_ATTEMPTS; attempt += 1) {
     if (!live()) {
-      return undefined
+      break
     }
     const captured = await captureJournalFrame(
       port.hooks,
@@ -104,6 +134,12 @@ export async function captureSubscriberFrame<T>(
     if (captured !== undefined) {
       return captured
     }
+  }
+  const rowsOwed =
+    subscriber.owedSnapshotFence !== undefined ||
+    !sameJournalCursor(subscriber.cursor, journal.cursor())
+  if (port.isActive(subscriber) && (live() || rowsOwed)) {
+    throw new SubscriberFrameOwed()
   }
   return undefined
 }

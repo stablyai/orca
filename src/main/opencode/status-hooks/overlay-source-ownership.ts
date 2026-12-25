@@ -3,12 +3,9 @@ import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } fr
 import { isSafeDescendCandidate } from '../../pty/scrollback/overlay-mirror'
 import type { OpenCodeOverlayManifest } from './opencode-overlay-manifest'
 import { sourceOverlayDirName } from './overlay-dir-names'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type SourceDirectoryPresence = 'present' | 'absent' | 'unverifiable'
-
-function isAbsent(error: unknown): boolean {
-  return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'
-}
 
 export async function inspectSourceDirectory(path: string): Promise<SourceDirectoryPresence> {
   if (!isAbsolute(path)) {
@@ -24,7 +21,7 @@ export async function inspectSourceDirectory(path: string): Promise<SourceDirect
         return 'unverifiable'
       }
     } catch (error) {
-      return isAbsent(error) ? 'absent' : 'unverifiable'
+      return isFileMissing(error) ? 'absent' : 'unverifiable'
     }
   }
   return 'present'

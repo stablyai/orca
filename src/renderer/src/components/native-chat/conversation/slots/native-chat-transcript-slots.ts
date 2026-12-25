@@ -21,6 +21,7 @@ import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/nati
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+import { nativeChatUnsettledTurnKey } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
 import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagent-scope'
 import { compareNativeChatDisplayMessages as compareMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
@@ -132,6 +133,8 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
+  /** The closed turn that hides this loaded message, if one does. */
+  foldedTurnOf: (messageId: string) => string | undefined
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -144,8 +147,6 @@ export function buildNativeChatTranscript(
     turnDiffs,
     openedPullRequests: openedPullRequestsByTurn,
     expandedTurnKeys,
-    isWorking,
-    lifecycleWorking,
     subagentHeads = NO_SUBAGENT_HEADS,
     liveReasoningId = null,
     forkOffer,
@@ -159,7 +160,8 @@ export function buildNativeChatTranscript(
   const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
   const actingTurns = nativeChatActingTurnKeys(messages, turnKeys)
-  const working = isWorking || lifecycleWorking
+  const working = input.isWorking || input.lifecycleWorking
+  const unsettledTurnKey = nativeChatUnsettledTurnKey(liveTurnKey, working, input.queueSendsNext)
   const workingRows = messages.map((message, index) =>
     isNativeChatRowInLiveWorkingTurn(
       turnKeys[index],
@@ -232,7 +234,7 @@ export function buildNativeChatTranscript(
           ? (turnStatuses.active ?? undefined)
           : (turnStatuses.completedByTurn[turnKey] ?? undefined)
     const endsTurn = turnKey !== undefined && lastRowByTurn.get(turnKey) === index
-    const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
+    const turnDiff = endsTurn && turnKey !== unsettledTurnKey ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
     const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
@@ -337,6 +339,10 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
+    foldedTurnOf: (messageId) => {
+      const index = messages.findIndex(({ id }) => id === messageId)
+      return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
+    },
     forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
   }
 }
