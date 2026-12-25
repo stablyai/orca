@@ -16,12 +16,16 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     oscLinks: options.oscLinks,
     pendingEscapeTailAnsi: options.pendingEscapeTailAnsi,
     // Additive fields need no negotiation: older clients ignore them, newer clients treat absence as unknown.
-    // Flags require their own seq so clients can order them (docs/reference/remote-wire-compatibility.md).
+    // Flags require their own seq so clients can order them.
     ...(typeof options.seq === 'number' && options.kittyKeyboardFlags !== undefined
       ? { kittyKeyboardFlags: options.kittyKeyboardFlags }
       : {}),
     ...(typeof options.seq === 'number' && options.terminalOwner
       ? { terminalOwner: options.terminalOwner }
+      : {}),
+    // Clients judge live-agent reattach modes by this image's own title, not a separately published one.
+    ...(typeof options.seq === 'number' && options.lastTitle
+      ? { lastTitle: options.lastTitle }
       : {}),
     // Consumers do not recheck terminalOwner; ungated alternateScreen changes mouse-reset selection on live TUI reattach.
     ...(typeof options.seq === 'number' &&

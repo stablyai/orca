@@ -1,8 +1,13 @@
-import type { FsChangeEvent } from '../../../../shared/filesystem-entry-types'
-import { PhysicalExitTracker } from '../../../../shared/physical-exit-tracker'
+import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
+import { PhysicalExitTracker } from '../../../../shared/process-observation/physical-exit-tracker'
 import { watch as watchFs } from 'node:fs'
-import { WatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { watchBatchFlushDelayMs } from '../../../../shared/filesystem-watch-batch-window'
+import { WatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { watchBatchFlushDelayMs } from '../../../../shared/file-watch/filesystem-watch-batch-window'
+import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
+import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+import { errorMessage } from '../../../../shared/errors/error-message'
+
+const ignoredWatchDirectories = new Set(WATCHER_IGNORE_DIRS)
 
 // Whole-tree refreshes need a slower pace than precise batches.
 export const WINDOWS_RUNTIME_FILE_WATCH_REFRESH_MS = 500
@@ -49,8 +54,26 @@ export function watchWindowsRuntimeFileExplorer(
     )
   }
 
+  const isRootDeleted = watchedDirectoryDeletionCheck(rootPath)
   // Parcel's Watchman probe can crash Windows serve; use conservative overflow refreshes.
-  const watcher = watchFs(rootPath, { recursive: true }, scheduleOverflow)
+  const watcher = watchFs(rootPath, { recursive: true }, (eventType, filename) => {
+    if (isRootDeleted(eventType, filename)) {
+      // Node reports no error here; closing ends libuv's re-arm loop.
+      watcher.close()
+      onError(new Error('File watcher root was deleted'))
+      return
+    }
+    if (typeof filename === 'string') {
+      const components = filename.split(/[\\/]/)
+      // Keep changes to the directory itself visible, but discard churn within excluded trees.
+      for (let index = 0; index < components.length - 1; index++) {
+        if (ignoredWatchDirectories.has(components[index])) {
+          return
+        }
+      }
+    }
+    scheduleOverflow()
+  })
   const onClose = (): void => {
     watcher.removeListener('error', onError)
     physicalClose.markExited()
@@ -99,7 +122,7 @@ export function watchWindowsRuntimeFileExplorer(
     } catch (error) {
       // Late close still owns directory handles; expose completion before permitting root reuse.
       throw new WatcherProcessFailure(
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
         'supervisor',
         'process_unavailable',
         physicalClose.exitedPromise

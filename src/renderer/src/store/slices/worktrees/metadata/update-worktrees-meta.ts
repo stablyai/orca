@@ -1,23 +1,25 @@
-import type { WorktreeMetaBatchUpdate, WorktreeSlice } from '../../worktree-helpers'
+import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { applyWorktreeUpdates, getRepoIdFromWorktreeId } from '../../worktree-helpers'
+import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
-  applyDetectedWorktreeUpdates,
+  applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { withPendingSidebarRowWrites } from '@/lib/sidebar-pending-layer'
+import { withPendingSidebarRowWrites } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
-import { getIndexedWorktreesById } from '../../../worktree-repo-index'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
-function getKnownOwnerHostIds(
-  state: ReturnType<WorktreeSliceGet>,
-  worktreeId: string
-): ExecutionHostId[] {
+function getKnownOwnerHostIds(state: AppState, worktreeId: string): ExecutionHostId[] {
   const hostIds = new Set<ExecutionHostId>()
   for (const worktree of getIndexedWorktreesById(state.worktreesByRepo, worktreeId)) {
     const hostId = parseExecutionHostId(worktree.hostId)?.id
@@ -28,8 +30,8 @@ function getKnownOwnerHostIds(
   return [...hostIds]
 }
 export function createUpdateWorktreesMeta(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreesMeta'] {
   const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
     if (updates.length === 0) {
@@ -56,35 +58,26 @@ export function createUpdateWorktreesMeta(
       }
     }
 
-    set((s) => {
-      let nextWorktrees = s.worktreesByRepo
-      let nextDetectedWorktrees = s.detectedWorktreesByRepo
-      for (const entry of gitWorktreeUpdates) {
-        nextWorktrees = applyWorktreeUpdates(
-          nextWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
+    if (gitWorktreeUpdates.length > 0) {
+      set((s) => {
+        const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
+        const nextDetectedWorktrees = applyDetectedWorktreeUpdateBatch(
+          s.detectedWorktreesByRepo,
+          gitWorktreeUpdates
         )
-        nextDetectedWorktrees = applyDetectedWorktreeUpdates(
-          nextDetectedWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
-        )
-      }
-      return nextWorktrees === s.worktreesByRepo &&
-        nextDetectedWorktrees === s.detectedWorktreesByRepo
-        ? s
-        : {
-            ...(nextWorktrees !== s.worktreesByRepo
-              ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
-              : {}),
-            ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
-              ? { detectedWorktreesByRepo: nextDetectedWorktrees }
-              : {})
-          }
-    })
+        return nextWorktrees === s.worktreesByRepo &&
+          nextDetectedWorktrees === s.detectedWorktreesByRepo
+          ? s
+          : {
+              ...(nextWorktrees !== s.worktreesByRepo
+                ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
+                : {}),
+              ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
+                ? { detectedWorktreesByRepo: nextDetectedWorktrees }
+                : {})
+            }
+      })
+    }
 
     await Promise.all([
       ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates }) =>

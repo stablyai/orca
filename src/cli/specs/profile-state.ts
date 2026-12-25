@@ -1,12 +1,12 @@
-import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import type { CommandSpec } from '../discovery/command-spec'
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 export const PROFILE_STATE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['profile', 'state', 'exports'],
     summary: 'List retained SQLite backups and JSON exports for profile-state recovery',
     usage: 'orca profile state exports [--profile-id <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'profile-id']
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'profile-id']
   },
   {
     path: ['profile', 'state', 'rollback'],
@@ -16,7 +16,7 @@ export const PROFILE_STATE_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca profile state rollback (--repair | --backup <id> | --revision <revision> | --current-json | --current-sqlite | --latest-json) [--profile-id <id>] [--json]',
     allowedFlags: [
-      ...GLOBAL_FLAGS,
+      ...LOCAL_COMMAND_FLAGS,
       'repair',
       'revision',
       'backup',
@@ -25,6 +25,7 @@ export const PROFILE_STATE_COMMAND_SPECS: CommandSpec[] = [
       'latest-json',
       'profile-id'
     ],
+    booleanFlags: ['repair'],
     notes: [
       '--profile-id selects another profile without changing the active profile. Prepare each profile before installing a JSON-only build.',
       'Orca must be stopped. Recovery validates the selected artifact and archives the current database family, JSON, and retained recovery artifacts before replacing state.',

@@ -1,0 +1,228 @@
+/**
+ * Migration-outcome telemetry for a WSL move: started, then finished, reset, refused or
+ * waiting for its host, with the phase it reached, a reason code and duration and size buckets.
+ * Every raw code is narrowed onto the schema's enums here; nothing a user or host named leaves.
+ */
+import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import {
+  WSL_MOVE_LEFT_OUT_REASON_VALUES,
+  WSL_MOVE_REFUSAL_VALUES
+} from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+import type {
+  WslMoveRefusal,
+  WslMoveRefusedProject,
+  WslMoveRefusalCode,
+  WslMoveResult
+} from '../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../shared/errors/error-message'
+import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
+import { track } from './client'
+import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveResetReason } from './wsl-move-reset-reason'
+
+type Props = EventProps<'wsl_move'>
+
+// Why: a new refusal code must get its own telemetry value, not fall into `other` unnoticed.
+type RefusalSuffix = WslMoveRefusalCode extends `wsl_move_${infer Suffix}` ? Suffix : never
+type UnlistedRefusal = Exclude<RefusalSuffix, (typeof WSL_MOVE_REFUSAL_VALUES)[number]>
+const everyRefusalListed: [UnlistedRefusal] extends [never] ? true : never = true
+void everyRefusalListed
+
+function pick<T extends string>(values: readonly T[], value: string, fallback: T): T {
+  return values.find((candidate) => candidate === value) ?? fallback
+}
+
+export function durationBucket(durationMs: number): Props['duration_bucket'] {
+  if (durationMs < 5_000) {
+    return 'lt_5s'
+  }
+  if (durationMs < 15_000) {
+    return '5s_15s'
+  }
+  return durationMs < 60_000 ? '15s_60s' : 'gte_60s'
+}
+
+function bytesBucket(bytes: number): Props['bytes_bucket'] {
+  const mb = 1024 * 1024
+  if (bytes <= 0) {
+    return '0'
+  }
+  if (bytes < mb) {
+    return 'lt_1mb'
+  }
+  if (bytes < 10 * mb) {
+    return '1mb_10mb'
+  }
+  return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
+}
+
+function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
+  if (count === 0) {
+    return {}
+  }
+  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
+}
+
+function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
+  switch (phase) {
+    case null:
+      return 'none'
+    case 'destination-staged':
+      return 'destination_staged'
+    case 'blobs-transferred':
+      return 'blobs_transferred'
+    case 'destination-committed':
+    case 'client-rewritten':
+    case 'retained':
+      return 'destination_committed'
+    case 'prepared':
+    case 'source-fenced':
+    case 'quiesced':
+      return 'before_stage'
+  }
+}
+
+/** Why a `pause_failed` move could not pause; nothing for any other refusal. */
+export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'pause_reason'> {
+  return refusal.code === 'wsl_move_pause_failed'
+    ? { pause_reason: refusal.pauseReason ?? 'other' }
+    : {}
+}
+
+/** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
+export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
+  return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
+}
+
+/** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
+export function wslMoveLeftOutReasonProps(
+  refused: readonly WslMoveRefusedProject[] | undefined
+): Pick<Props, 'left_out_reasons'> {
+  const codes = new Set(refused?.map(({ reason }) => reason.replaceAll('-', '_')))
+  const reasons = WSL_MOVE_LEFT_OUT_REASON_VALUES.filter((value) => codes.has(value))
+  return reasons.length > 0 ? { left_out_reasons: reasons } : {}
+}
+
+export function wslMoveOutcomeProps(
+  result: WslMoveResult,
+  observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
+): Props {
+  const base = {
+    duration_bucket: durationBucket(observed.durationMs),
+    bytes_bucket: bytesBucket(observed.bytesTotal)
+  }
+  switch (result.outcome) {
+    case 'moved':
+      return {
+        outcome: 'finished',
+        refusal: 'none',
+        phase: phaseValue(result.phase),
+        reset_reason: 'none',
+        ...wslMoveLeftOutReasonProps(result.refused),
+        ...base
+      }
+    case 'refused':
+      return {
+        outcome: 'refused',
+        refusal: pick(WSL_MOVE_REFUSAL_VALUES, result.code.replace(/^wsl_move_/u, ''), 'other'),
+        phase: phaseValue(observed.phase),
+        // A pause refusal after a reset carries the reason in its detail.
+        reset_reason: result.detail
+          ? wslMoveResetReason(result.detail)
+          : wslMoveRefusalReason(result),
+        ...wslMovePauseReasonProps(result),
+        ...wslMoveLeftOutReasonProps(result.refused),
+        ...base
+      }
+    case 'reset':
+    case 'waiting-for-host':
+      return {
+        outcome: result.outcome === 'reset' ? 'reset' : 'waiting_for_host',
+        refusal: 'none',
+        phase: phaseValue(observed.phase),
+        reset_reason: wslMoveResetReason(result.detail, result.errorCode),
+        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
+        ...base
+      }
+  }
+}
+
+export function trackWslMove(props: Props): void {
+  try {
+    // track() applies the consent gate and validates against the strict schema.
+    track('wsl_move', props)
+  } catch {
+    // Telemetry never costs a move.
+  }
+}
+
+/**
+ * Runs one move with its start and outcome reported; the move's own result is returned as is.
+ * The initiator rides on every row and in the move's journal, for its later undo and host health.
+ */
+export async function runTrackedWslMove(
+  deps: WslMoveDriverDeps,
+  initiator: WslMoveInitiator,
+  run: (deps: WslMoveDriverDeps) => Promise<WslMoveResult>
+): Promise<WslMoveResult> {
+  const startedAt = deps.now().getTime()
+  const observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number } = {
+    phase: null,
+    bytesTotal: 0
+  }
+  // By id: a move sleeps its chats twice, and again after a failure.
+  const unprovenChats = new Set<string>()
+  const tracked: WslMoveDriverDeps = {
+    ...deps,
+    initiator,
+    quiesce: {
+      ...deps.quiesce,
+      sleepWorkspaces: async (workspaceIds, pausedIds) => {
+        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
+        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
+        return slept
+      }
+    },
+    progress: (event) => {
+      observed.phase = event.phase ?? observed.phase
+      observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
+      // The window keeps Orca's own move out of the move dialog.
+      deps.progress({ ...event, initiator })
+    }
+  }
+  trackWslMove({
+    outcome: 'started',
+    refusal: 'none',
+    phase: 'none',
+    reset_reason: 'none',
+    duration_bucket: 'lt_5s',
+    bytes_bucket: '0',
+    initiator
+  })
+  let result: WslMoveResult
+  try {
+    result = await run(tracked)
+  } catch (error) {
+    trackWslMove({
+      outcome: 'reset',
+      refusal: 'none',
+      phase: phaseValue(observed.phase),
+      reset_reason: wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error)),
+      duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
+      bytes_bucket: bytesBucket(observed.bytesTotal),
+      ...unprovenChatsProps(unprovenChats.size),
+      initiator
+    })
+    throw error
+  }
+  trackWslMove({
+    ...wslMoveOutcomeProps(result, {
+      ...observed,
+      durationMs: Math.max(0, deps.now().getTime() - startedAt)
+    }),
+    ...unprovenChatsProps(unprovenChats.size),
+    initiator
+  })
+  return result
+}

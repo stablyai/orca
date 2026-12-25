@@ -1,0 +1,64 @@
+import { useCallback } from 'react'
+import { useAppStore } from '../../../store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import type {
+  TerminalQuickCommand,
+  TerminalQuickCommandScope
+} from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
+import { getCachedTerminalGroupIdForWorktree } from '../controller/tab-state/terminal-unified-tab-lookup'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
+
+export function useTerminalQuickCommandEditor({
+  tabSurface,
+  dialogs
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'dialogs'>) {
+  const { worktreeId, tabId } = tabSurface
+  const {
+    setQuickCommandDraft,
+    setQuickCommandEditorHostId,
+    setQuickCommandEditorOpen,
+    quickCommandEditorHostId
+  } = dialogs
+  const quickCommandRepoId =
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
+  const quickCommandRepo = useRepoById(quickCommandRepoId)
+  const quickCommandRepoLabel = quickCommandRepo
+    ? quickCommandRepo.displayName || quickCommandRepo.path
+    : quickCommandRepoId
+      ? 'This Repo'
+      : null
+  const quickCommandGroupId =
+    useAppStoreFields(
+      ['unifiedTabsByWorktree', 'activeGroupIdByWorktree'],
+      (state) =>
+        getCachedTerminalGroupIdForWorktree(state.unifiedTabsByWorktree, worktreeId, tabId) ??
+        state.activeGroupIdByWorktree[worktreeId] ??
+        null
+    ) ?? null
+
+  const openQuickCommandEditor = useCallback(
+    (scope: TerminalQuickCommandScope, hostId: ExecutionHostId): void => {
+      setQuickCommandDraft(createTerminalQuickCommandDraft(scope))
+      setQuickCommandEditorHostId(hostId)
+      setQuickCommandEditorOpen(true)
+    },
+    [setQuickCommandDraft, setQuickCommandEditorHostId, setQuickCommandEditorOpen]
+  )
+  const saveQuickCommand = useCallback(
+    (command: TerminalQuickCommand): Promise<boolean> =>
+      useAppStore.getState().upsertTerminalQuickCommand(quickCommandEditorHostId, command),
+    [quickCommandEditorHostId]
+  )
+  return {
+    quickCommandRepoId,
+    quickCommandRepoLabel,
+    quickCommandGroupId,
+    openQuickCommandEditor,
+    saveQuickCommand
+  }
+}

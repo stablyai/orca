@@ -1,10 +1,8 @@
-import { uniqueDraggedIds, type DraggedWorktreeCopies } from './dragged-worktree-copies'
+import { getWorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import { useCallback } from 'react'
 import type React from 'react'
-import { getWorkspaceKanbanSidebarDropTarget } from '../../workspace-kanban-sidebar-drop'
-import { getFullDropIndexForWorktreeDragUnit } from '../../worktree-drag-units'
-import { getWorktreeSidebarDragRectsForGroup } from '../../worktree-sidebar-drag-autoscroll'
-import { getWorktreeSidebarDragGrab } from '../../worktree-sidebar-drag-geometry'
+import { getWorkspaceKanbanSidebarDropTarget } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
+import { getFullDropIndexForWorktreeDragUnit } from './worktree-drag-units'
 import { getPointerDropStatusTarget } from './status-target'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { WorktreeDragRuntime } from './use-runtime'
@@ -13,7 +11,6 @@ import { useWorktreeNativeDragAutoscroll } from './use-native-autoscroll'
 import {
   applyWorktreeDropPreview,
   clearWorktreeDropPreview,
-  EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
   NO_WORKTREE_SIDEBAR_DROP_TARGET
 } from './row-state'
 
@@ -29,7 +26,7 @@ export function useWorktreeNativeDrag(args: {
     nativeLatestPointRef,
     clearWorktreeDrag,
     setWorktreeDragState,
-    setNativeLineageDropTargetId
+    setNativeLineageDropTargetIdentity
   } = runtime
 
   const startWorktreeNativeAutoscroll = useWorktreeNativeDragAutoscroll({
@@ -39,55 +36,6 @@ export function useWorktreeNativeDrag(args: {
     scrollRef,
     markScrollMovement
   })
-
-  const handleWorktreeCardDragStart = useCallback(
-    (
-      event: React.DragEvent<HTMLDivElement>,
-      worktreeId: string,
-      draggedCopies: DraggedWorktreeCopies
-    ) => {
-      const draggedIds = draggedCopies.map((copy) => copy.id)
-      const sourceGroupKey =
-        ctx.worktreeDragGroups.find((group) => group.worktreeIds.includes(worktreeId))?.key ?? null
-      if (!sourceGroupKey) {
-        return
-      }
-      const reorderDraggedCopies = session.getReorderDraggedCopies(draggedCopies)
-      const reorderDraggedIds = uniqueDraggedIds(reorderDraggedCopies)
-      const reorderUnitDraggedIds = session.getReorderUnitDraggedIds(
-        sourceGroupKey,
-        reorderDraggedIds
-      )
-      const rects = scrollRef.current
-        ? getWorktreeSidebarDragRectsForGroup(scrollRef.current, sourceGroupKey)
-        : []
-      const sourceRect = event.currentTarget.getBoundingClientRect()
-      session.worktreeDragSessionRef.current = {
-        draggingWorktreeId: worktreeId,
-        sourceGroupKey,
-        draggedIds,
-        draggedCopies: reorderDraggedCopies,
-        reorderDraggedIds,
-        reorderUnitDraggedIds,
-        rects,
-        grab: getWorktreeSidebarDragGrab({
-          offsetY: event.clientY - sourceRect.top,
-          height: sourceRect.height
-        }),
-        anchor: null
-      }
-      setWorktreeDragState({
-        draggingWorktreeId: worktreeId,
-        sourceGroupKey,
-        lineageDropTargetId: null,
-        dropIndex: null,
-        dropIndicatorY: null,
-        previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
-        pointerY: null
-      })
-    },
-    [ctx.worktreeDragGroups, scrollRef, session, setWorktreeDragState]
-  )
 
   const handleWorktreeDragOver = useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
@@ -107,16 +55,16 @@ export function useWorktreeNativeDrag(args: {
           x: event.clientX,
           y: event.clientY
         }),
-        dragSession.draggedIds
+        dragSession.pickedCopies
       )
-      if (target.lineageParentId) {
+      if (target.lineageParentIdentity) {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
-        setNativeLineageDropTargetId(target.lineageParentId)
+        setNativeLineageDropTargetIdentity(target.lineageParentIdentity)
         setWorktreeDragState((prev) => clearWorktreeDropPreview(prev, { pointerY: event.clientY }))
         return
       }
-      setNativeLineageDropTargetId(null)
+      setNativeLineageDropTargetIdentity(null)
 
       const drop = ctx.computeWorktreeDrop(event.clientY)
       if (!drop) {
@@ -124,7 +72,7 @@ export function useWorktreeNativeDrag(args: {
           ? ctx.computeWorktreeStatusDrop({
               pointerY: event.clientY,
               status: target.status,
-              draggedIds: dragSession.reorderDraggedIds
+              draggedKeys: dragSession.reorderDraggedKeys
             })
           : null
         if (statusDrop) {
@@ -149,7 +97,7 @@ export function useWorktreeNativeDrag(args: {
       ctx,
       nativeLatestPointRef,
       session,
-      setNativeLineageDropTargetId,
+      setNativeLineageDropTargetIdentity,
       setWorktreeDragState,
       startWorktreeNativeAutoscroll
     ]
@@ -180,13 +128,13 @@ export function useWorktreeNativeDrag(args: {
               y: event.clientY
             })
           : NO_WORKTREE_SIDEBAR_DROP_TARGET,
-        dragSession.draggedIds
+        dragSession.pickedCopies
       )
 
-      if (target.lineageParentId) {
+      if (target.lineageParentIdentity) {
         event.preventDefault()
         event.stopPropagation()
-        ctx.commitWorktreeLineageParentDrop(dragSession.draggedIds, target.lineageParentId)
+        ctx.commitWorktreeLineageParentDrop(dragSession.pickedCopies, target.lineageParentIdentity)
         clearWorktreeDrag()
         return
       }
@@ -197,7 +145,7 @@ export function useWorktreeNativeDrag(args: {
           ? ctx.computeWorktreeStatusDrop({
               pointerY: event.clientY,
               status: target.status,
-              draggedIds: dragSession.reorderDraggedIds
+              draggedKeys: dragSession.reorderDraggedKeys
             })
           : null
         if (target.status && statusDrop) {
@@ -207,7 +155,7 @@ export function useWorktreeNativeDrag(args: {
             worktreeIds: dragSession.reorderDraggedIds,
             status: target.status,
             dropIndex: statusDrop.dropIndex,
-            groups: ctx.worktreeDragGroups
+            groups: ctx.getWorktreeDragGroups()
           })
           clearWorktreeDrag()
           return
@@ -216,24 +164,33 @@ export function useWorktreeNativeDrag(args: {
         return
       }
       event.preventDefault()
+      const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
+      const dropPoint =
+        ctx.captureParentRetention?.(
+          rawDropPoint,
+          dragSession.pickedCopies,
+          dragSession.sourceGroupKey
+        ) ?? rawDropPoint
       ctx.onReorderWorktrees({
-        groups: ctx.worktreeDragGroups,
+        groups: ctx.getWorktreeDragGroups(),
         sourceGroupKey: dragSession.sourceGroupKey,
-        draggedIds: dragSession.reorderDraggedIds,
+        draggedKeys: dragSession.reorderDraggedKeys,
         dropIndex: getFullDropIndexForWorktreeDragUnit({
-          groups: ctx.worktreeDragUnitGroups,
+          groups: ctx.getWorktreeDragUnitGroups(),
           sourceGroupKey: dragSession.sourceGroupKey,
           dropIndex: drop.dropIndex
         })
       })
       ctx.clearReorderedWorktreeParents({
         draggedIds: dragSession.draggedIds,
-        sourceGroupKey: dragSession.sourceGroupKey
+        sourceGroupKey: dragSession.sourceGroupKey,
+        pickedCopies: dragSession.pickedCopies,
+        dropPoint
       })
       clearWorktreeDrag()
     },
     [clearWorktreeDrag, ctx, scrollRef, session]
   )
 
-  return { handleWorktreeCardDragStart, handleWorktreeDragOver, handleWorktreeDrop }
+  return { handleWorktreeDragOver, handleWorktreeDrop }
 }

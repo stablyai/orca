@@ -1,30 +1,44 @@
-import type { BrowserCookieImportResult } from '../../../../shared/browser-workspace-types'
+import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   isGoogleSourceBoundCookie,
-  isNonTransplantableCookieDomain,
-  normalizeCookieImportDomain,
-  importedDomainScope
-} from '../browser-cookie-import-policy'
-import { prepareStagedCookiesForImport } from '../browser-cookie-staged-import'
-import {
-  chromiumTimestampToUnix,
-  buildChromiumCookieInsertParams
-} from '../sources/browser-cookie-sqlite'
+  isNonTransplantableCookieDomain
+} from '../policy/cookie-import-exclusions'
+import { normalizeCookieImportDomain } from '../policy/cookie-domain'
+import { isExpiredImportRow } from '../browser-cookie-import-write'
+import { chromiumTimestampToUnix } from '../sources/chromium-cookie-time'
 import { databaseSameSite } from '../sources/browser-cookie-validation'
 import {
   buildUndecryptableWarning,
   cookieEncryptionVersion,
-  decryptCookieValueRaw
+  decodeCookieValueBytes,
+  decryptChromiumCookieValue
 } from '../sources/browser-cookie-decryption'
 import { diag } from '../browser-cookie-import-diagnostics'
 import type { ChromiumImportContext } from './import-context'
+import type { CookiePriority } from '../storage/cookie-store-contracts'
 
-/** Build one accepted-row set for live writes and scoped staged replay. */
+// Chromium stores net::CookiePriority as 0 (low), 1 (medium) or 2 (high).
+const CHROMIUM_COOKIE_PRIORITIES: readonly CookiePriority[] = ['Low', 'Medium', 'High']
+
+export type ChromiumRowScanContext = Omit<
+  ChromiumImportContext,
+  | 'browser'
+  | 'targetSession'
+  | 'sourceSnapshot'
+  | 'nativePlan'
+  | 'memoryLoaded'
+  | 'memoryFailed'
+  | 'domainSet'
+> & { browser: { label: string } }
+
+/** Decrypt readable source rows for the live merge. */
 export function scanChromiumCookieRows(
-  context: ChromiumImportContext
+  context: ChromiumRowScanContext
 ): BrowserCookieImportResult | null {
-  const { sourceRows, sourceKey, plannedSourceRows, partitionBySourceRow, targetColumnInfo } =
-    context
+  const { sourceRows, sourceKey, plannedSourceRows, partitionBySourceRow } = context
+
+  let v11KeyringFailed = 0
+  let v12KeyringFailed = 0
 
   for (const sourceRow of sourceRows) {
     const domain = sourceRow.host_key as string
@@ -43,36 +57,56 @@ export function scanChromiumCookieRows(
     // node:sqlite returns BLOBs as Uint8Array, rather than Buffer.
     const encBuf = encRaw instanceof Uint8Array ? Buffer.from(encRaw) : null
     const plainRaw = sourceRow.value
-    let decryptedValue: Buffer
+    let value: string
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
       const appBoundIneligible = version === 'v20'
-      const keyringIneligible =
-        version === 'v11' &&
-        sourceKey?.mode === 'aes-128-cbc' &&
-        sourceKey.keyringUnavailable === true
-      const raw =
-        sourceKey && !appBoundIneligible && !keyringIneligible
-          ? decryptCookieValueRaw(encBuf, sourceKey, domain)
+      const decrypted =
+        sourceKey && !appBoundIneligible
+          ? decryptChromiumCookieValue(encBuf, sourceKey, domain, context.sourceSchemaVersion)
           : null
-      if (!raw) {
+      if (decrypted === null) {
         // Attribute failures while the encryption version is still available.
         context.decryptFailed++
         if (appBoundIneligible) {
           context.appBoundFailed++
-        } else if (keyringIneligible) {
-          context.keyringUnavailableFailed++
+        } else if (sourceKey?.mode === 'aes-128-cbc') {
+          if (version === 'v11' && sourceKey.keyringUnavailable === true) {
+            context.keyringUnavailableFailed++
+            v11KeyringFailed++
+          } else if (
+            version === 'v12' &&
+            !sourceKey.portalKeys?.length &&
+            sourceKey.portalKeyFailure !== undefined
+          ) {
+            context.keyringUnavailableFailed++
+            v12KeyringFailed++
+          }
+        }
+        // Keep an existing live cookie at this slot if the source row is live and readable-partitioned.
+        if (plannedSourceRows.has(sourceRow)) {
+          const expiresUtc = chromiumTimestampToUnix(sourceRow.expires_utc as bigint)
+          if (!isExpiredImportRow({ expirationDate: expiresUtc > 0 ? expiresUtc : undefined })) {
+            const path =
+              typeof sourceRow.path === 'string' && sourceRow.path.length > 0 ? sourceRow.path : '/'
+            context.protectedSlots.push({
+              name,
+              domain,
+              path,
+              partition: partitionBySourceRow.get(sourceRow)!
+            })
+          }
         }
         context.skipped++
         continue
       }
-      decryptedValue = raw
+      value = decrypted
     } else if (plainRaw instanceof Uint8Array) {
-      decryptedValue = Buffer.from(plainRaw)
+      value = decodeCookieValueBytes(Buffer.from(plainRaw))
     } else if (typeof plainRaw === 'string') {
-      decryptedValue = Buffer.from(plainRaw, 'latin1')
+      value = plainRaw
     } else {
-      decryptedValue = Buffer.alloc(0)
+      value = ''
     }
 
     let validDomain = context.sourceDomainValidity.get(domain)
@@ -84,7 +118,7 @@ export function scanChromiumCookieRows(
       context.skipped++
       continue
     }
-    // Decryption failures were counted above; count other family-suppressed rows here.
+    // Unreadable partition identities cannot be imported faithfully.
     if (!plannedSourceRows.has(sourceRow)) {
       context.skipped++
       continue
@@ -96,72 +130,52 @@ export function scanChromiumCookieRows(
     // Missing SameSite values use Chromium’s unspecified fallback.
     const sameSite = databaseSameSite(Number(sourceRow.samesite ?? -1))
     const expiresUtc = chromiumTimestampToUnix(sourceRow.expires_utc as bigint)
+    if (isExpiredImportRow({ expirationDate: expiresUtc > 0 ? expiresUtc : undefined })) {
+      context.skipped++
+      continue
+    }
     const partition = partitionBySourceRow.get(sourceRow)!
-    // latin1 preserves raw cookie bytes without UTF-8 replacement.
-    const value = decryptedValue.toString('latin1')
-    context.scanned.push({
-      entry: {
-        decryptedValue,
-        value,
-        domain,
-        name,
-        path,
-        secure,
-        httpOnly,
-        sameSite,
-        expirationDate: expiresUtc > 0 ? expiresUtc : undefined,
-        partition
-      },
-      sourceRow
+    const priority = CHROMIUM_COOKIE_PRIORITIES[Number(sourceRow.priority ?? 1)]
+    context.decryptedCookies.push({
+      value,
+      domain,
+      name,
+      path,
+      secure,
+      httpOnly,
+      sameSite,
+      expirationDate: expiresUtc > 0 ? expiresUtc : undefined,
+      ...(priority ? { priority } : {}),
+      partition
     })
-  }
-
-  for (const { entry } of context.scanned) {
-    context.domainSet.add(entry.domain.startsWith('.') ? entry.domain.slice(1) : entry.domain)
-  }
-  // Live removal and staged replay must use the same scope as the write plan.
-  context.importScope = importedDomainScope([...context.domainSet])
-
-  if (context.stagingDb && context.insertStmt) {
-    try {
-      prepareStagedCookiesForImport(context.stagingDb, context.importScope)
-    } catch (err) {
-      context.disableStaging(String(err))
-    }
-  }
-
-  for (const { entry, sourceRow } of context.scanned) {
-    context.decryptedCookies.push(entry)
-    if (context.insertStmt && targetColumnInfo) {
-      try {
-        const params = buildChromiumCookieInsertParams(
-          targetColumnInfo,
-          sourceRow,
-          entry.decryptedValue
-        )
-        context.insertStmt.run(...params)
-      } catch (err) {
-        context.disableStaging(String(err))
-      }
-    }
-    // Count importable cookies even when staging is unavailable.
-    context.imported++
   }
 
   diag(
     `  skipped ${context.integritySkipped} Google integrity cookies (SIDCC/STRP/AEC) and ${context.nonTransplantableSkipped} non-transplantable-domain cookies`
   )
-  context.googleCookiesSkipped = context.integritySkipped + context.nonTransplantableSkipped
+  context.googleCookiesSkipped = context.nonTransplantableSkipped
+  const keyringCause =
+    sourceKey?.mode === 'aes-128-cbc'
+      ? v12KeyringFailed > v11KeyringFailed
+        ? sourceKey.portalKeyFailure
+        : v11KeyringFailed > v12KeyringFailed
+          ? sourceKey.keyringFailure
+          : sourceKey.keyringFailure === 'keyring-locked' ||
+              sourceKey.portalKeyFailure === 'keyring-locked'
+            ? 'keyring-locked'
+            : (sourceKey.keyringFailure ?? sourceKey.portalKeyFailure)
+      : undefined
   context.undecryptableWarning = buildUndecryptableWarning({
     decryptFailed: context.decryptFailed,
     appBoundFailed: context.appBoundFailed,
-    keyringUnavailableFailed: context.keyringUnavailableFailed
+    keyringUnavailableFailed: context.keyringUnavailableFailed,
+    keyringFailure: keyringCause
+      ? { cause: keyringCause, browser: context.browser.label }
+      : undefined
   })
 
   // Refuse before live mutation if an older client cannot report partition skips.
   if (context.partitionSkipped > 0 && context.options.canReportPartitionSkippedCookies === false) {
-    context.closeStagingDb()
-    context.discardStagingFile()
     return {
       ok: false,
       reason:
