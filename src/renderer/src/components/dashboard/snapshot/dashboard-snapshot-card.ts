@@ -17,7 +17,7 @@ import type { DashboardCardContext } from './dashboard-card-context'
 import {
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
-} from './dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   boundedLabel,
   boundedLabelOrUndefined,

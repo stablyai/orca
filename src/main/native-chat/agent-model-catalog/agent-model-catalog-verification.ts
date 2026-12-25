@@ -111,17 +111,6 @@ export function invalidateAgentModelCatalogVerification(
   }
 }
 
-/** The next Claude check may be another account's, so it replaces these lists even signed out. */
-export function forgetSignedInClaudeLists(
-  state: Parameters<typeof invalidateAgentModelCatalogVerification>[0]
-): void {
-  for (const { agent, fingerprint } of state.entries.values()) {
-    if (agent === 'claude') {
-      invalidateAgentModelCatalogVerification(state, fingerprint)
-    }
-  }
-}
-
 /** A half-finished Claude check holds off the next one for 15 minutes; other agents wait for a change. */
 export function claudePartialAttemptHeld(
   attempts: Map<string, { agent: string; at: number }>,

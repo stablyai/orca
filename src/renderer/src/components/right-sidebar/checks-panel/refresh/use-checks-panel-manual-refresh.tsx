@@ -26,7 +26,7 @@ import {
 import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
 
-// The manual Refresh is a user act: it may start a stopped WSL distro (E9).
+// The manual Refresh is a user act: it may start a stopped WSL distro.
 const MANUAL_STATUS_READ = {
   admissionTier: 'interactive',
   wakeWslDistro: true,

@@ -12,7 +12,6 @@ import {
   agentModelCatalogEntryIsStale,
   agentModelCatalogEntryIsVerified,
   claudePartialAttemptHeld,
-  forgetSignedInClaudeLists,
   invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogListingFailure,
   recordAgentModelCatalogProbeFailure
@@ -178,8 +177,11 @@ export class AgentModelCatalogStore {
         retireAgentModelCatalogListing(this.refreshes, this.listingWaiters, fingerprint, flight)
       }
     }
-    if (agent === 'claude') {
-      forgetSignedInClaudeLists(this.lifetimeState())
+    // The next Claude check may be another account's, so it replaces these lists even signed out.
+    for (const entry of agent === 'claude' ? this.entries.values() : []) {
+      if (entry.agent === agent) {
+        invalidateAgentModelCatalogVerification(this.lifetimeState(), entry.fingerprint)
+      }
     }
   }
 

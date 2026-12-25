@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { shouldSeedCacheTimerOnInitialTitle } from '../../titles/cache-timer-seeding'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
 
 export type PaneTitleObservation = {
   hasConsideredInitialCacheTimerSeed: boolean
@@ -14,7 +15,18 @@ export type PaneTitleObservation = {
   ) => void
 }
 
-export function installPaneTitleObservation(session: ConnectPanePtySession): void {
+type PaneTitleObservationSession = PaneSessionBase &
+  PaneAgentTurn &
+  PaneTitleObservation &
+  Pick<
+    ConnectPanePtySession,
+    | 'paneForegroundAgentTracker'
+    | 'getPaneScopedRendererOwner'
+    | 'manager'
+    | 'allowInitialIdleCacheSeed'
+  >
+
+export function installPaneTitleObservation(session: PaneTitleObservationSession): void {
   session.onTitleChange = (
     title: string,
     rawTitle: string,

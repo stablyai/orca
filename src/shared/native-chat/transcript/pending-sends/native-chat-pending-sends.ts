@@ -2,7 +2,7 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { nativeChatPendingMatchKey } from './native-chat-pending-occurrence'
 import { reconcilePendingSends } from './native-chat-pending-reconciliation'
 
-// Bounds reconciliation cost; each open send rescans the transcript.
+// Each candidate row can match against every open send.
 export const NATIVE_CHAT_PENDING_SEND_LIMIT = 8
 
 export type NativeChatPendingSend = {

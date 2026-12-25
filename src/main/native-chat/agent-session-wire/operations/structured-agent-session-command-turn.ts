@@ -3,7 +3,7 @@ export {
   isStructuredAgentSessionStopNote,
   structuredAgentSessionStopNoteIdentity
 } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 // Delivery opens command turns; provider receipts settle sends and translator frames end turns.
 // Running commands block input; the host ends refused commands or recovers exited children.
 
@@ -30,7 +30,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { agentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionAdapter

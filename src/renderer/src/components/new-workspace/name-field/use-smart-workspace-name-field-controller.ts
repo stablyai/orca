@@ -132,10 +132,10 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
         void loadWorkspaceEmojiShortcodeDataset()
       }
-      pendingEmojiShortcodes.edit(nextValue, nextCursor)
+      pendingEmojiShortcodes.edit(nextValue, nextCursor, localInputRef.current?.selectionEnd)
       return replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
     },
-    [pendingEmojiShortcodes]
+    [localInputRef, pendingEmojiShortcodes]
   )
   useJiraUrlAutoSelect({
     value,

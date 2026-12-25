@@ -1,4 +1,4 @@
-import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
+import type { JournalOpenRecoveryResult } from './writing/journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type {

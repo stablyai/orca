@@ -123,7 +123,10 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
   if (ownership.onMoveFailed) {
     unsubs.push(
       ownership.onMoveFailed((notice) => {
-        toast.error(moveFailedMessage(notice))
+        // Main may report one failed move twice.
+        toast.error(moveFailedMessage(notice), {
+          id: `window-move-failed:${notice.targetWindowKey}`
+        })
       })
     )
   }

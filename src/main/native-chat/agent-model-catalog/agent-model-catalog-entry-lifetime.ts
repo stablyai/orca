@@ -100,15 +100,6 @@ export function createAgentModelCatalogEntryFactory(
 const liveListWins = ({ discovered, live }: AgentModelCatalogEntry): boolean =>
   newestModelList(discovered, live) === live
 
-/** Signed out, Claude lists only what needs no login: no reason to drop a stamped, signed-in list. */
-function signedOutAddsNothing(saved: AgentModelCatalogEntry, success: AgentModelCatalogSuccess) {
-  if (!success.unavailable || saved.inputStamp === undefined) {
-    return false
-  }
-  const listed = new Set(saved.discovered?.models.map(({ id }) => id))
-  return success.models.every(({ id }) => listed.has(id))
-}
-
 function writeAgentModelCatalogSuccess(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
@@ -164,22 +155,23 @@ function writeAgentModelCatalogSuccess(
     previous?.discovered?.complete === true &&
     !state.retiredObservations.has(fingerprint)
   ) {
-    // A half-finished check says nothing about the saved list, so its doubts and verdict stay too.
+    // A half-finished check says nothing about the saved list; only one that read the account
+    // changes its verdict, never its doubts.
     if (settled) {
       state.efforts.catalogAttempted(fingerprint, agent, false)
       if (previous.unavailable) {
         state.dueEntries.add(fingerprint)
+      }
+      if (accountKnown) {
+        const { unavailable: _verdict, ...rest } = previous
+        state.entries.set(fingerprint, success.unavailable ? { ...rest, unavailable: true } : rest)
+        state.failures.listed(fingerprint, agent, success.origin, success.unavailable)
       }
     }
     return null
   }
   const observed =
     (unchanged ? previous : undefined) ??
-    (previous && claudeDiscovery && signedOutAddsNothing(previous, success)
-      ? previous.unavailable
-        ? previous
-        : { ...previous, unavailable: true as const }
-      : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
   if (!observed) {
     if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
