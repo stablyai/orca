@@ -363,7 +363,6 @@ export function parseGitHubPrRefOrLink(raw: string): string | null {
   return match ? `${match[1]}/${match[2]}#${match[3]}` : null
 }
 
-export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
 
 export const BOT_ITEM_DAY_MS = 24 * 60 * 60_000

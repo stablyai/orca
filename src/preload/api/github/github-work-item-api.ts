@@ -68,7 +68,7 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
-    /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+    /** A submit, pasted link or Refresh may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemByOwnerRepo: (args: {
@@ -81,6 +81,7 @@ export type GithubWorkItemApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
+    speculative?: boolean
     wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
@@ -90,7 +91,7 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
-      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro. */
       wakeWslDistro?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
@@ -148,7 +149,7 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
     includeColors?: boolean
-    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro (E9). */
+    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<GitHubLabelListItem[]>
   listAssignableUsers: (args: {

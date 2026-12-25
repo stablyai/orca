@@ -10,12 +10,12 @@ import { useRouteHandoff } from '../../navigation/route-handoff'
 import { feedback, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { botSessionStart } from '../bot-sheet-operations'
+import { botSessionStart } from '../core/bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { hostBotsKey, openBotHomeChat } from '../host-bots-read'
+import { hostBotsKey, openBotHomeChat } from '../core/host-bots-read'
 import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
-import { MobileBotChatTree, type BotChatTreeNote } from '../MobileBotChatTree'
-import { usePhoneBotChatTree } from '../use-phone-bot-chat-tree'
+import { MobileBotChatTree, type BotChatTreeNote } from '../chat-tree/MobileBotChatTree'
+import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import {
   MobileSharedAgentNavBar,
   MobileSharedAgentOfflineLine,

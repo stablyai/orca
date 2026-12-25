@@ -227,7 +227,7 @@ export function setPRFileViewedForRepo(args: {
       path: args.path,
       viewed: args.viewed
     }
-    return callRuntimeRpc<boolean>(target, 'github.setPRFileViewed', params, {
+    return callRuntimeRpc(target, 'github.setPRFileViewed', params, {
       timeoutMs: 30_000,
       ...(expectedGhAccount !== undefined
         ? {

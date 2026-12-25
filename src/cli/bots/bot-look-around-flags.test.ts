@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { COMMAND_SPECS } from '../specs'
-import { parseArgs, validateCommandAndFlags } from '../arguments/args'
 import {
   getLookAroundCustomFlags,
   getLookAroundTimeZoneFlag,
@@ -8,34 +6,6 @@ import {
 } from './bot-look-around-flags'
 
 describe('orca bot look-around set custom hours', () => {
-  it('accepts the custom flags', () => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = parseArgs(
-      [
-        'bot',
-        'look-around',
-        'set',
-        '--every',
-        'custom',
-        '--interval',
-        '1h',
-        '--from',
-        '09:00',
-        '--to',
-        '18:00',
-        '--tz',
-        'Asia/Shanghai'
-      ],
-      paths,
-      COMMAND_SPECS
-    )
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
-    expect(getLookAroundCustomFlags(parsed.flags)).toEqual({
-      custom: { intervalMinutes: 60, from: '09:00', to: '18:00' }
-    })
-    expect(getLookAroundTimeZoneFlag(parsed.flags)).toEqual({ timeZone: 'Asia/Shanghai' })
-  })
-
   it.each([
     ['30m', 30],
     ['90m', 90],

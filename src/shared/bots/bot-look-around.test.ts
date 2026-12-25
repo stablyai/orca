@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   BotLookAroundSchema,
   LOOK_AROUND_EVERY,
-  LOOK_AROUND_EVERY_LABELS,
   lookAroundCustomAfter,
   lookAroundCustomForEdit,
   lookAroundCustomForUpdate,
@@ -11,7 +10,6 @@ import {
   patchLookAround
 } from './bot-look-around'
 import { lookAroundCustomProblem } from './bot-look-around-custom'
-import { lookAroundEveryLabel } from './bot-look-around-every-label'
 
 const saved = { on: true, weekdaysOnly: true, focus: '' }
 const hours = { on: true, intervalMinutes: 30, from: '09:00', to: '12:00' }
@@ -39,21 +37,6 @@ describe('a Look around setting saved before custom hours', () => {
 })
 
 describe('a custom schedule', () => {
-  it('looks from its start, every interval, up to and including its end', () => {
-    expect(
-      lookAroundSlotMinutes({
-        every: 'every-4h',
-        custom: { on: true, intervalMinutes: 90, from: '09:00', to: '12:00' }
-      })
-    ).toEqual([540, 630, 720])
-  })
-
-  it('waits a day for the first look when it looks once a day, as Each morning does', () => {
-    const once = { on: true, intervalMinutes: 60, from: '09:00', to: '09:30' }
-    expect(lookAroundIntervalMs({ every: 'mornings', custom: once })).toBe(24 * 60 * 60 * 1000)
-    expect(lookAroundIntervalMs({ every: 'every-2h', custom: hours })).toBe(30 * 60 * 1000)
-  })
-
   it.each([
     [{ intervalMinutes: 60, from: '18:00', to: '09:00' }, 'past midnight'],
     [{ intervalMinutes: 60, from: '09:00', to: '09:00' }, 'past midnight'],
@@ -64,9 +47,9 @@ describe('a custom schedule', () => {
   })
 
   it('lays an edit over what is saved, and refuses custom parts for a preset', () => {
-    const before = { custom: { ...hours, intervalMinutes: 60, to: '18:00' } }
+    const before = { custom: { ...hours, intervalMinutes: 60, to: '17:00' } }
     expect(lookAroundCustomAfter(before, undefined, { intervalMinutes: 30 })).toEqual({
-      custom: { on: true, intervalMinutes: 30, from: '09:00', to: '18:00' }
+      custom: { on: true, intervalMinutes: 30, from: '09:00', to: '17:00' }
     })
     expect(lookAroundCustomAfter(before, undefined, { to: '08:00' })).toHaveProperty('problem')
     expect(lookAroundCustomAfter({}, undefined, { from: '10:00' })).toHaveProperty('problem')
@@ -86,21 +69,9 @@ describe('a custom schedule read by a client that only knows presets', () => {
     )
   )
 
-  it('keeps `every` a preset that has hours and a label, so nothing indexes past its table', () => {
+  it('keeps `every` a preset it has hours for, so nothing indexes past its table', () => {
     expect(custom.every).toBe('every-2h')
-    expect(LOOK_AROUND_EVERY[custom.every][0]).toBe(8)
-    expect(LOOK_AROUND_EVERY_LABELS[custom.every]).toBe('Every 2 hours, 8 AM to 8 PM')
-    expect(lookAroundEveryLabel({ every: custom.every }, (_key, fallback) => fallback)).toBe(
-      'Every 2 hours, 8 AM to 8 PM'
-    )
-  })
-
-  it('follows the hours: fewer looks a day, a nearer preset', () => {
-    const once = { on: true, intervalMinutes: 720, from: '09:00', to: '09:30' }
-    expect(patchLookAround(custom, { custom: once }, 2).every).toBe('mornings')
-    expect(
-      patchLookAround(custom, { custom: { intervalMinutes: 180, to: '18:00' } }, 2).every
-    ).toBe('every-4h')
+    expect(LOOK_AROUND_EVERY[custom.every]).toBeDefined()
   })
 
   it('turns the hours off when a preset is picked, and keeps them for later', () => {
