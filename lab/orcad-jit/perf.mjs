@@ -140,6 +140,8 @@ async function boot(v) {
   }
   const x = (S[v] = {
     v,
+    fr: {},
+    daemon,
     c,
     rpc,
     pair,
@@ -175,6 +177,12 @@ async function boot(v) {
     onBinary: (b) => {
       const f = C.decodeTerminalStreamFrame(b),
         s = f && streams.get(f.streamId)
+      if (f) {
+        const k = `${f.streamId}:${f.opcode}`,
+          q = (x.fr[k] ??= [0, 0])
+        q[0]++
+        q[1] += f.payload.length
+      }
       if (!s) {
         return
       }
@@ -327,6 +335,32 @@ const OPS = {
     return { a }
   }
 }
+const c_ = (pid, v) =>
+  spawn(
+    'sudo',
+    [
+      'perf',
+      'record',
+      '-F',
+      '1999',
+      '-g',
+      '-p',
+      String(pid),
+      '-o',
+      `perf-${v}.data`,
+      '--',
+      'sleep',
+      '3'
+    ],
+    { stdio: 'inherit' }
+  )
+if (process.env.ONLY) {
+  for (const k of Object.keys(OPS)) {
+    if (!process.env.ONLY.split(',').includes(k)) {
+      delete OPS[k]
+    }
+  }
+}
 let code = 0
 try {
   for (const v of V) {
@@ -340,19 +374,46 @@ try {
         .sort((p, q) => p[0] - q[0])
         .map((q) => q[1])) {
         const x = S[v],
-          c0 = x.cpu()
+          c0 = x.cpu(),
+          t0 = performance.now()
+        x.fr = {}
         let res
+        const pf = r === 1 && op === 'typingFlood'
+        const rec = pf
+          ? [c_(x.c.pid, v)]
+          : r === 2 && op === 'typingFlood'
+            ? [
+                spawn(
+                  'sudo',
+                  [
+                    'timeout',
+                    '-s',
+                    'INT',
+                    '3',
+                    'strace',
+                    '-f',
+                    '-c',
+                    '-o',
+                    `st-${v}.txt`,
+                    '-p',
+                    String(x.c.pid)
+                  ],
+                  { stdio: 'ignore' }
+                )
+              ]
+            : []
         try {
           res = await f(x)
         } catch (e) {
           res = { err: e.message.slice(0, 300) }
           await recover(x)
         }
-        await sleep(150)
+        void rec
+        await sleep(rec.length ? 5000 : 150)
         const c1 = x.cpu()
         appendFileSync(
           OUT,
-          `${JSON.stringify({ job: process.env.JOB_N ?? '0', r, op, v, ...res, cpu: c1[0] - c0[0], dcpu: c1[1] - c0[1], ...(op === 'ctrlC' ? { pd: x.pd() } : {}) })}\n`
+          `${JSON.stringify({ job: process.env.JOB_N ?? '0', r, op, v, ...res, cpu: c1[0] - c0[0], dcpu: c1[1] - c0[1], ms: Math.round(performance.now() - t0), fr: x.fr, ...(op === 'ctrlC' ? { pd: x.pd() } : {}) })}\n`
         )
       }
     }
