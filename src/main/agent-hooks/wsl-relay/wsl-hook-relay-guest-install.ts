@@ -3,6 +3,7 @@ import {
   WSL_POLYTOKEN_ADMISSION_METHOD,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
@@ -188,19 +189,14 @@ export async function installWslRelayGuestFromHome(
   mux: SshChannelMultiplexer,
   instanceKey: string
 ): Promise<void> {
-  const homeResult = (await mux.request(WSL_HOOK_FS_METHODS.home)) as {
-    ok?: boolean
-    home?: string
-    portFallback?: boolean
-    boundPort?: number
-    polytokenAdmission?: boolean
-  }
-  if (homeResult?.ok !== true || typeof homeResult.home !== 'string') {
+  const homeResult = await mux.request(WSL_HOOK_FS_METHODS.home)
+  if (!isPlainRecord(homeResult) || homeResult.ok !== true || typeof homeResult.home !== 'string') {
     throw new Error(`relay for '${state.distro}' returned no home dir`)
   }
   if (homeResult.portFallback === true) {
+    const port = typeof homeResult.boundPort === 'number' ? homeResult.boundPort : 'unknown'
     deps.warn(
-      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${homeResult.boundPort ?? 'unknown'} (endpoint-file re-coordination)`
+      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${port} (endpoint-file re-coordination)`
     )
   }
   // Grants belong to this relay, not to a durable script or an unacknowledged rename.
