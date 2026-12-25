@@ -228,6 +228,16 @@ it('stays quiet about a worker that reported in the turn silence ended', async (
   expect(worker.mail()).toEqual([])
 })
 
+it('stays quiet when silence ends a later turn with nothing new for the coordinator', async () => {
+  const worker = await startWorker()
+  await worker.say('Checking the result.', 'msg_1')
+  worker.report('Waiting for your go-ahead')
+  await worker.advance(MINUTE)
+  await worker.say('ok', 'msg_2')
+  await worker.advance(60 * MINUTE)
+  expect(worker.mail()).toEqual([])
+})
+
 it('still reports a confirmed end right away, also after an inferred one', async () => {
   const worker = await startWorker()
   await worker.say('Checking the result.', 'msg_1')

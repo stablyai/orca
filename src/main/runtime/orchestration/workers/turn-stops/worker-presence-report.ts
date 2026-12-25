@@ -60,7 +60,7 @@ export type WorkerObservation =
       legacyReportId?: string
       /** A rest the coordinator already knows of: recorded with nothing to report. */
       unreported?: true | ((current: WorkerPresenceRow | null) => boolean)
-      /** Only silence ended the turn: a rest that isn't deliberate leaves the worker working. */
+      /** Only silence ended the turn: a rest that would be news leaves the worker working. */
       endInferred?: boolean
     }
   | {
@@ -282,9 +282,6 @@ function reconcileWorkerReport(
     }
     return keep()
   }
-  if (endInferred) {
-    return false
-  }
   if (
     (finishedMail !== undefined &&
       row.reportedMailCount !== null &&
@@ -292,6 +289,9 @@ function reconcileWorkerReport(
     reportedByEarlierBuild(db, target, rest, row, finishedMail)
   ) {
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
+    return false
+  }
+  if (endInferred) {
     return false
   }
   // A background wait is one fact however often a prompt interrupts it.
