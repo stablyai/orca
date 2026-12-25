@@ -1,8 +1,8 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { useMobileDictationSpeech } from '../../dictation/use-mobile-dictation-announcements'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { formatWorkerAutoCloseCountdown } from '../../../../src/shared/orchestration/workers/worker-auto-close'
@@ -17,84 +17,82 @@ export type MobileWorkerAutoCloseStripController = Pick<
   'connection' | 'tabState'
 >
 
+// Clears the hidden text once read, so a screen reader can't swipe onto an old time.
+const ANNOUNCEMENT_CLEAR_MS = 1500
+
 /** Above a temporary orchestration worker's terminal or chat: when it closes, and Keep open. */
 export const MobileWorkerAutoCloseStrip = memo(function MobileWorkerAutoCloseStrip({
   controller
 }: {
   controller: MobileWorkerAutoCloseStripController
 }) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const announce = useAccessibilityAnnouncer()
   const { client, connState } = controller.connection
   const { sessionTabs, activeSessionTabId } = controller.tabState
   const subject = workerSubjectOf(sessionTabs.find((tab) => tab.id === activeSessionTabId))
   const { state, nowMs, keepOpen } = useMobileWorkerAutoClose(client, connState, subject)
   // Only once the countdown runs: while the worker works, the rule it states doesn't matter yet.
-  if (!state || state.kept || state.closesAt === null) {
-    return null
-  }
-  // No exit fade: a leaving banner would show Worker beside the header's.
-  return (
-    <WorkerClosingBanner
-      key={JSON.stringify(subject)}
-      isWorker={showsWorkerBadge(state)}
-      closesAt={state.closesAt}
-      nowMs={nowMs}
-      onKeepOpen={keepOpen}
-    />
-  )
-})
-
-function WorkerClosingBanner({
-  isWorker,
-  closesAt,
-  nowMs,
-  onKeepOpen
-}: {
-  isWorker: boolean
-  closesAt: string
-  nowMs: number
-  onKeepOpen: () => void
-}) {
-  const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const { say, liveText } = useMobileDictationSpeech()
+  const closesAt = state && !state.kept ? state.closesAt : null
+  const isWorker = showsWorkerBadge(state)
   const closesIn = (now: number) =>
     t('session.workerAutoClose.finished', 'Closes in {{countdown}}', {
-      countdown: formatWorkerAutoCloseCountdown(closesAt, now)
+      countdown: formatWorkerAutoCloseCountdown(closesAt ?? '', now)
     })
-  // Said once, when the countdown appears; the ticking text stays out of live regions.
-  const [announcement] = useState(() =>
-    [
-      ...(isWorker ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : []),
-      closesIn(Date.now())
-    ].join(', ')
-  )
-  useEffect(() => say(announcement), [announcement, say])
+  const countdownId = closesAt === null ? null : JSON.stringify([subject, closesAt])
+  const announcedRef = useRef<string | null>(null)
+  const [unspoken, setUnspoken] = useState('')
+  // Once per countdown: a failed poll hides the banner and the next brings it back.
+  useEffect(() => {
+    if (countdownId === null || announcedRef.current === countdownId) {
+      return
+    }
+    announcedRef.current = countdownId
+    const time = closesIn(Date.now())
+    const message = isWorker
+      ? `${t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')}, ${time}`
+      : time
+    void announce(message).then((spoken) => setUnspoken(spoken ? '' : message))
+  })
+  useEffect(() => {
+    const timer = unspoken ? setTimeout(() => setUnspoken(''), ANNOUNCEMENT_CLEAR_MS) : undefined
+    return () => clearTimeout(timer)
+  }, [unspoken])
   return (
-    <View style={styles.band}>
+    <>
+      {/* Always mounted: a live region that arrives with its text may not be read. */}
       <View aria-live="polite" pointerEvents="none" style={styles.liveRegion}>
-        {liveText.text ? <Text>{liveText.text}</Text> : null}
+        {unspoken ? <Text>{unspoken}</Text> : null}
       </View>
-      <View style={styles.info}>
-        {isWorker ? (
-          // The header's spoken name already says it.
-          <View aria-hidden style={styles.badge}>
-            <Text style={styles.badgeText}>{t('session.workerAutoClose.badge', 'Worker')}</Text>
+      {/* No exit fade: a leaving banner would show Worker beside the header's. */}
+      {closesAt !== null && (
+        <View style={styles.band}>
+          <View style={styles.info}>
+            {isWorker ? (
+              // The header's spoken name already says it.
+              <View aria-hidden style={styles.badge}>
+                <Text style={styles.badgeText}>{t('session.workerAutoClose.badge', 'Worker')}</Text>
+              </View>
+            ) : null}
+            <Text style={styles.message}>{closesIn(nowMs)}</Text>
           </View>
-        ) : null}
-        <Text style={styles.message}>{closesIn(nowMs)}</Text>
-      </View>
-      <Pressable
-        style={({ pressed }) => [styles.keepTarget, pressed && pressedStyle]}
-        onPress={onKeepOpen}
-        accessibilityRole="button"
-      >
-        <View style={styles.keep}>
-          <Text style={styles.keepText}>{t('session.workerAutoClose.keepOpen', 'Keep open')}</Text>
+          <Pressable
+            style={({ pressed }) => [styles.keepTarget, pressed && pressedStyle]}
+            onPress={keepOpen}
+            accessibilityRole="button"
+          >
+            <View style={styles.keep}>
+              <Text style={styles.keepText}>
+                {t('session.workerAutoClose.keepOpen', 'Keep open')}
+              </Text>
+            </View>
+          </Pressable>
         </View>
-      </Pressable>
-    </View>
+      )}
+    </>
   )
-}
+})
 
 const stylesSheet = themedStyleSheet((colors) => ({
   // Keep open wraps under the time on narrow widths, long locales and large text.
@@ -117,6 +115,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     rowGap: spacing.xs,
     flexGrow: 1,
     flexShrink: 1,
+    minWidth: 0,
     maxWidth: '100%'
   },
   badge: {
