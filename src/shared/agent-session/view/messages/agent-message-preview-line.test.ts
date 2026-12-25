@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest'
+import { agentMessagePreviewLine } from './agent-message-preview-line'
+
+describe('agentMessagePreviewLine inline code spans', () => {
+  it('keeps inline code text as written while dropping marks around it', () => {
+    expect(agentMessagePreviewLine('Call `__init__` with **all** `*args` now').line).toBe(
+      'Call __init__ with all *args now'
+    )
+    expect(agentMessagePreviewLine('Run `*x*` and `~~old~~` with **bold**').line).toBe(
+      'Run *x* and ~~old~~ with bold'
+    )
+    expect(agentMessagePreviewLine('# **Done** `a__b__c` in `**kwargs`').line).toBe(
+      'Done a__b__c in **kwargs'
+    )
+    expect(agentMessagePreviewLine('[`__init__`](https://example.com)').line).toBe('__init__')
+  })
+})
