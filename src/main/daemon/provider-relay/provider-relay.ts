@@ -27,7 +27,7 @@ export class ProviderRelay {
   readonly spawnedAtMs = Date.now()
   readonly pending = new ProviderRelayPendingRequests(() => this.spool.ackedSeq)
   private readonly spool: ProviderRelaySpool
-  private attachment: ProviderRelayAttachment | null = null
+  attachment: ProviderRelayAttachment | null = null
   private exitStatus: ProviderRelayExit | null = null
   /** Set by the idle stop or the detached cap before it closes the agent; its exit says which. */
   stoppedBy: ProviderRelayStop = null
@@ -37,7 +37,7 @@ export class ProviderRelay {
   stdoutEnded = false
   /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
   closeRequested = false
-  private disposed = false
+  disposed = false
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
   private spoolPaused = false
@@ -52,7 +52,7 @@ export class ProviderRelay {
   /** What a paused relay asks its client to ack: only while streaming live, never mid-replay. */
   private readonly askedSeq = () => (this.spool.streaming ? this.spool.nextSeq - 1 : null)
 
-  constructor(private readonly options: RelayOptions) {
+  constructor(readonly options: RelayOptions) {
     this.relayId = options.relayId
     this.chatKey = options.chatKey
     this.idleStopPolicy = ProviderRelayIdleStop.forRelay(this, options, () => this.spool.unacked())

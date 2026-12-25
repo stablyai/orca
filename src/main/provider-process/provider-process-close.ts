@@ -1,5 +1,6 @@
 import type { ProviderChild } from './provider-child'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
+import type { VerifyDescendantSnapshotReadonlyDeps } from '../pty/process-retirement/pty-descendant-observation'
 import { waitForProcessExitUntil } from './provider-process-exit-deadline'
 import {
   PROVIDER_SUPERVISOR_MAX_STOP_MS,
@@ -11,6 +12,8 @@ export type ProviderProcessTree = {
   capture(): Promise<void>
   refresh?: () => Promise<void>
   reap(): Promise<DescendantTreeVerdict>
+  /** Read-only observational re-verification of retained evidence; absent where unsupported. */
+  reverify?(deps?: VerifyDescendantSnapshotReadonlyDeps): Promise<DescendantTreeVerdict>
   readonly treeVerdict: DescendantTreeVerdict
   /** A live root targeted by a reap can no longer count as a voluntary exit. */
   readonly forcedReapAttempted?: boolean

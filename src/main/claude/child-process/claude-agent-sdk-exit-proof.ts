@@ -16,6 +16,10 @@ import {
 import { mergeClaudeDescendantSnapshots } from './claude-child-tree-snapshot'
 import { terminateClaudeRoot } from './claude-child-root-termination'
 import { killProviderWriter } from '../../provider-process/provider-process-teardown'
+import {
+  verifyDescendantSnapshotReadonly,
+  type VerifyDescendantSnapshotReadonlyDeps
+} from '../../pty/process-retirement/pty-descendant-observation'
 import { FORCED_EXIT_MS } from './claude-child-exit-proof-ladder'
 
 // Preserve observed exits and live descendants across later unreadable tables.
@@ -67,6 +71,8 @@ export type ClaudeChildTreeReaper = {
   refresh?: () => Promise<void>
   /** Concurrent calls share one reap; later calls reverify the retained snapshot. */
   reap(): Promise<DescendantTreeVerdict>
+  /** Signal-free observational re-verification of the retained snapshot; never terminates anything. */
+  reverify?(deps?: VerifyDescendantSnapshotReadonlyDeps): Promise<DescendantTreeVerdict>
   /** Latched evidence: POSIX observations, Windows taskkill reports or snapshot checks; unreadable tables cannot erase it. */
   readonly treeVerdict: DescendantTreeVerdict
   /** Once a reap reaches the live root, its later exit cannot count as voluntary. */
@@ -281,6 +287,14 @@ export function createClaudeChildTreeReaper(
         }
       })
       return attempt
+    },
+    async reverify(deps?: VerifyDescendantSnapshotReadonlyDeps) {
+      // Read-only counterpart of reap: same retained evidence, same ladder, zero signals. A still-
+      // alive descendant is preserved ('live'), never terminated; unreadable tables prove nothing.
+      const verdict = await verifyDescendantSnapshotReadonly(snapshot, deps)
+      treeVerdict =
+        TREE_VERDICT_TRUST[verdict] > TREE_VERDICT_TRUST[treeVerdict] ? verdict : treeVerdict
+      return verdict
     },
     get treeVerdict() {
       return treeVerdict

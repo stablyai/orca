@@ -4,11 +4,12 @@ import * as preparedLaunch from './provider-relay-prepared-no-write'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
+import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
+import { runWithRelaySpawnAdmission } from './provider-relay-spawn-sequence'
 export {
   dropListedProviderRelay,
   stopListedDedicatedProviderRelay
 } from './provider-relay-chat-drop'
-import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
@@ -215,13 +216,10 @@ async function launchRelayed(
   if (verdict === 'gone' && providerRelayRebinding(chatKey)) {
     throw new KeptProviderRelayEndedError(chatKey)
   }
-  if (relay.only === 'spawn' && inventory.keptProviderRelay(chatKey)) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
-  }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
   return (
     kept ??
-    relayRoute.withRelaySpawnAdmission(installed, async () => {
+    runWithRelaySpawnAdmission(installed, chatKey, relay.only, async () => {
       const current = (mode?: 'existing-only') =>
         relayRoute.currentRelaySpawnClient(installed, mode)
       // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.

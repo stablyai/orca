@@ -31,6 +31,7 @@ export class ProviderRelayCloseState {
   private closingCount = 0
   private liveClosingCount = 0
   private treeUnproven = false
+  private treeProvenExited = false
   /**
    * The agent exited before its descendants could be captured, so no retry can prove its tree;
    * its owner proved the process group it led gone (on Windows, ended the job that held its tree),
@@ -57,6 +58,9 @@ export class ProviderRelayCloseState {
     const retryable = this.closingCount > 0 || (this.treeUnproven && !this.treeUnobservable)
     return {
       ...(this.treeCloseUnproven ? { treeCloseUnproven: true as const } : {}),
+      ...(this.treeProvenExited && !this.treeCloseUnproven
+        ? { treeCloseProven: true as const }
+        : {}),
       ...(retryable ? { treeCloseRetryable: true as const } : {})
     }
   }
@@ -82,12 +86,32 @@ export class ProviderRelayCloseState {
 
   proveTreeExited(result: ProviderProcessCloseResult): boolean {
     const proven = this.treeProven(result)
+    if (this.treePositivelyProven(result)) {
+      this.treeProvenExited = true
+    }
     this.treeUnproven ||= !proven
+    if (this.treeUnproven) {
+      this.treeProvenExited = false
+    }
     return proven
+  }
+
+  /**
+   * A reaper re-check after the root's exit proved the descendants are gone: the close settles
+   * and the relay may leave the listing again.
+   */
+  settleReprovedTree(): boolean {
+    this.treeUnproven = false
+    this.treeProvenExited = true
+    return this.settled
   }
 
   private treeProven({ root, tree, selfExit }: ProviderProcessCloseResult): boolean {
     return root === 'exited' && (tree === 'exited' || selfExit === true || this.groupClosed)
+  }
+
+  private treePositivelyProven({ root, tree }: ProviderProcessCloseResult): boolean {
+    return root === 'exited' && (tree === 'exited' || this.groupClosed)
   }
 
   async close(
@@ -112,8 +136,12 @@ export class ProviderRelayCloseState {
           this.endOwnedTree())
       if (this.treeProven(result)) {
         this.treeUnproven = false
+        if (this.treePositivelyProven(result)) {
+          this.treeProvenExited = true
+        }
       } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
         this.treeUnproven = true
+        this.treeProvenExited = false
       }
       return result
     } finally {

@@ -16,13 +16,16 @@ import {
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
-  providerRelayRunAskProvenGone,
   placeKeptProviderRelay,
   providerRelayMayKeep,
   providerRelayAgentReattachable,
   type ProviderRelayRunGoneProof,
   type ProviderRelayRunUnknownRequirement
 } from './provider-relay-launch-inventory'
+import {
+  adoptConcurrentGone,
+  keptSnapshotRecordsExit
+} from './provider-relay-run-liveness-settlement'
 import {
   providerRelayAttachedByOther,
   sharedProviderRelayPartEnded
@@ -228,6 +231,27 @@ async function decide(
   if (alreadyGone) {
     return alreadyGone
   }
+  // Terminal case: its start can't answer, and this app's own kept row for the same relay under
+  // that same unreachable start already records the root's exit with the tree's close proven.
+  // The start saw the exit and the close before it died, so the recorded exit converges the run
+  // instead of holding it at 'unknown' where a process proof may never complete (no start-time
+  // table, a reused pid, a probe past its deadline). A root exit whose close left the tree
+  // unproven is not such evidence: it falls through to the process proof below instead of
+  // forgetting a possibly-live subtree.
+  if (client === null && keptSnapshotRecordsExit(record.sessionId, placement)) {
+    settleProviderRelay(placement.daemon.instance, placement.relayId)
+    forget()
+    return {
+      verdict: 'gone',
+      goneProof: {
+        instance: placement.daemon.instance,
+        relayId: placement.relayId,
+        fresh: true,
+        treeCloseProven: true,
+        retention: 'all'
+      }
+    }
+  }
   // Its daemon start can't answer: only proven process exit ends the run. A daemon can lose its
   // endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
   const proven = await processesProvenGone(
@@ -277,36 +301,6 @@ async function decide(
     )
   }
   return { verdict: 'unknown', unknownReq: req }
-}
-
-function adoptConcurrentGone(
-  chatKey: string,
-  ask: number | null,
-  req: ProviderRelayRunUnknownRequirement,
-  settleOwnRetention: () => void,
-  forget: () => void
-): DecideOutcome | null {
-  if (ask === null) {
-    return null
-  }
-  const prior = providerRelayRunAskProvenGone(
-    chatKey,
-    ask,
-    req.instance,
-    req.relayId,
-    req.requireTreeCloseProof,
-    req.requireFresh
-  )
-  if (!prior) {
-    return null
-  }
-  if (prior.retention === 'all') {
-    settleProviderRelay(req.instance, req.relayId)
-  } else if (prior.retention === 'observation') {
-    settleOwnRetention()
-  }
-  forget()
-  return { verdict: 'gone', goneProof: prior }
 }
 
 /**

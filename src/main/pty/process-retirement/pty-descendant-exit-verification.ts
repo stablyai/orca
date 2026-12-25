@@ -16,7 +16,7 @@ import type { ProcessTableRow } from './pty-process-table-parser'
 
 export const DESCENDANT_KILL_VERIFY_MS = 3_500
 
-function waitForDelay(ms: number, keepAlive = false): Promise<void> {
+export function waitForDelay(ms: number, keepAlive = false): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms)
     if (!keepAlive) {
@@ -25,7 +25,7 @@ function waitForDelay(ms: number, keepAlive = false): Promise<void> {
   })
 }
 
-function matchingSnapshotRows(
+export function matchingSnapshotRows(
   snapshot: DescendantSnapshot,
   table: readonly ProcessTableRow[],
   rejectDuplicatePids = false
@@ -75,7 +75,7 @@ function rederiveSnapshotPids(
   return undefined
 }
 
-function hasDuplicateSnapshotPids(
+export function hasDuplicateSnapshotPids(
   snapshot: DescendantSnapshot,
   table: readonly ProcessTableRow[]
 ): boolean {
@@ -265,4 +265,45 @@ export async function terminateDescendantSnapshotWithVerdict(
     return exitedExcept(finalMatches, 2) ? 'exited' : 'unverifiable'
   }
   return 'exited'
+}
+
+/**
+ * Shared identity tracker over a retained snapshot: two fresh absences after the last sighting
+ * prove an identity exited. Used by the signal-free read-only observation ladder in
+ * pty-descendant-observation and by the close-path verification above.
+ */
+export function createDescendantIdentityTracker(snapshot: DescendantSnapshot): {
+  record: (capture: ProcessTableCapture, matches: readonly ProcessTableRow[]) => void
+  provenExited: (matches: readonly ProcessTableRow[]) => boolean
+} {
+  const missingObservations = new Map(snapshot.descendants.map((row) => [row.pid, 0]))
+  // Absence counts only from reads started after the last sighting; older in-flight scans can miss new forks.
+  const lastSeenAtMs = new Map(
+    snapshot.descendants.map((row) => [
+      row.pid,
+      snapshot.capturedAtMsByPid?.[String(row.pid)] ?? snapshot.capturedAtMs
+    ])
+  )
+  return {
+    record: (capture, matches): void => {
+      const observed = new Set(matches.map((current) => current.pid))
+      for (const row of snapshot.descendants) {
+        const lastSeen = lastSeenAtMs.get(row.pid) ?? Infinity
+        if (observed.has(row.pid)) {
+          missingObservations.set(row.pid, 0)
+          // A read that started earlier but resolved later must not move the sighting back.
+          lastSeenAtMs.set(row.pid, Math.max(lastSeen, capture.capturedAtMs))
+        } else if (capture.capturedAtMs > lastSeen) {
+          missingObservations.set(row.pid, (missingObservations.get(row.pid) ?? 0) + 1)
+        }
+      }
+    },
+    provenExited: (matches): boolean => {
+      // An identity-matched zombie has exited; its PID and group still need independent reaping.
+      const zombies = new Set(matches.filter((row) => row.zombie).map((row) => row.pid))
+      return snapshot.descendants.every(
+        (row) => zombies.has(row.pid) || (missingObservations.get(row.pid) ?? 0) >= 2
+      )
+    }
+  }
 }
