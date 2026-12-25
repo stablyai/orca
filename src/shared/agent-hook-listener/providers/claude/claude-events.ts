@@ -220,15 +220,8 @@ export function normalizeClaudeEvent(
       Date.now()
     )
   }
-  if (subagentOriginId) {
-    const lead = state.claudeLeadStateByPaneKey.get(paneKey)
-    if (lead?.state !== 'waiting' || lead.waitingAgentId !== subagentOriginId) {
-      return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload, {
-        workingChildEvidence: claudeRosterHasRuntimeWorkingSubagent(
-          state.claudeSubagentRosterByPaneKey.get(paneKey)
-        )
-      })
-    }
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (subagentOriginId && lead?.state === 'waiting' && lead.waitingAgentId === subagentOriginId) {
     if (isParallelClaudeToolCompletion(eventName, eventToolUseId, lead.waitingToolUseId)) {
       // Restating the wait would replace the prompt row a receiver holds against other agents.
       return null
