@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { MAX_DICTATION_TERMS } from './dictation-dictionary'
+import { previewDictationImport } from './dictation-import'
+
+describe('previewDictationImport', () => {
+  it('accepts lines, comma, semicolon, tab and Wispr CSV corrections', () => {
+    expect(previewDictationImport('Orca\nWispr,Whisper Flow\nOne;Two\tThree')).toEqual({
+      terms: [
+        { term: 'Orca' },
+        { term: 'Whisper Flow', heardAs: 'Wispr' },
+        { term: 'One' },
+        { term: 'Two' },
+        { term: 'Three' }
+      ],
+      duplicates: 0,
+      invalid: 0,
+      overCapacity: 0
+    })
+  })
+
+  it('parses quoted CSV commas and drops existing and in-file duplicates without case sensitivity', () => {
+    expect(
+      previewDictationImport('"mis,spelling","Correct, Spelling"\nOrca\nORCA', [{ term: 'orca' }])
+    ).toEqual({
+      terms: [{ term: 'Correct, Spelling', heardAs: 'mis,spelling' }],
+      duplicates: 2,
+      invalid: 0,
+      overCapacity: 0
+    })
+  })
+
+  it('counts a bare word as a duplicate when its spelling is already stored with an alias', () => {
+    expect(previewDictationImport('Orca', [{ term: 'Orca', heardAs: 'or ca' }])).toEqual({
+      terms: [],
+      duplicates: 1,
+      invalid: 0,
+      overCapacity: 0
+    })
+  })
+
+  it('reports invalid overly long terms and ignores empty fields', () => {
+    const result = previewDictationImport(`${'x'.repeat(101)}\n\n,;\t`)
+    expect(result.terms).toEqual([])
+    expect(result.invalid).toBe(1)
+  })
+
+  it('reports terms over the dictionary limit apart from invalid ones', () => {
+    const full = Array.from({ length: MAX_DICTATION_TERMS - 1 }, (_, index) => ({
+      term: `stored${index}`
+    }))
+    expect(previewDictationImport(`First\nSecond\n${'x'.repeat(101)}`, full)).toEqual({
+      terms: [{ term: 'First' }],
+      duplicates: 0,
+      invalid: 1,
+      overCapacity: 1
+    })
+  })
+
+  it.each([
+    ['both words of a spaced comma list', 'Orca, Expo', ['Orca', 'Expo']],
+    ['a quote inside a word', '6" bolt\nOrca', ['6" bolt', 'Orca']],
+    ['an unclosed quote', '"Orca\nExpo', ['"Orca', 'Expo']],
+    ['text after a closing quote', '"Big" Orca\nExpo', ['"Big" Orca', 'Expo']],
+    ['an escaped quote in a CSV field', '"6"" bolt";Orca', ['6" bolt', 'Orca']]
+  ])('keeps %s', (_name, text, expected) => {
+    expect(previewDictationImport(text).terms.map((entry) => entry.term)).toEqual(expected)
+  })
+})
