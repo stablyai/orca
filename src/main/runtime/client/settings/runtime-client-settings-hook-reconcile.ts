@@ -19,7 +19,10 @@ import {
   hermesLaunchNeedsPlugin,
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
-import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  isWslHostOrcadProcess,
+  isWslHostOrcadProcessAsync
+} from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeClientSettingsController } from './runtime-client-settings'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
@@ -76,12 +79,11 @@ export async function runManagedHookReconcile(args: {
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-  // COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop with the bridge.
-  const keepSharedEntries = isWslHostOrcadProcess()
   const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
     agents: hermesOnly ? ['hermes'] : undefined,
-    keepSharedEntries,
+    // COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop with the bridge.
+    keepSharedEntries: isWslHostOrcadProcess(),
     shouldHydrateShellPath: getAppEnvironment().isPackaged(),
     onInstallError: recordManagedHookInstallFailure,
     shouldContinue: (agent) => {
@@ -98,8 +100,7 @@ export async function runManagedHookReconcile(args: {
   if (heldProof && hermesOnly) {
     releaseHeldHermesRepair(heldProof, claimOwner, statuses)
   }
-  // A WSL host keeps its shared hooks, so off returns plain readings, not removals.
-  return !enabled && keepSharedEntries ? [] : statuses
+  return statuses
 }
 
 const latestHookSwitch = new WeakMap<RuntimeClientSettingsController, RuntimeClientSettingsUpdate>()
@@ -124,7 +125,8 @@ export async function updateNamingHooksLeft(
 
 async function failedHookRemovals(statuses: readonly AgentHookInstallStatus[]) {
   const failed = statuses.filter((status) => status.state === 'error')
-  if (!failed.length) {
+  // A WSL host keeps its shared hooks: these are then plain readings, not removals.
+  if (!failed.length || (await isWslHostOrcadProcessAsync())) {
     return []
   }
   const { scanText } =

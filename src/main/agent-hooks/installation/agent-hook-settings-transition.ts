@@ -194,19 +194,12 @@ export function prepareAgentHookEdit(
         isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }
     if (full) {
-      let keptShared = false
-      const statuses = await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+      return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
         ...options,
         ...(source === 'runtime'
-          ? {
-              keepSharedEntries: async () => {
-                keptShared = await isWslHostOrcadProcessAsync()
-                return keptShared
-              }
-            }
+          ? { keepSharedEntries: isWslHostOrcadProcessAsync }
           : { userInitiated: explicitEnable })
       })
-      return edit.agentStatusHooksEnabled === false && keptShared ? [] : statuses
     }
     if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
       agents.push('hermes')
