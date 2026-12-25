@@ -22,12 +22,14 @@ import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
 import { detectConflictOperation } from '../mutations/git-conflict-operation'
+import { readBranchNamedDetached } from '../resolve-git-dir'
 import {
   readOperationRunIdentity,
   readStableRunIdentity
 } from '../mutations/operation-run-identity'
 import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
 import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
 import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
@@ -93,7 +95,7 @@ const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 
 function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
-  const text = stderr || (error instanceof Error ? error.message : String(error))
+  const text = stderr || errorMessage(error)
   return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
 }
 
@@ -146,7 +148,11 @@ async function runGetStatus(
   }
 
   let entries: GitStatusEntry[] = []
-  const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
+  const { head, upstreamName, upstreamAheadBehind } = parser.branch
+  let { branch } = parser.branch
+  if (head && !branch && (await readBranchNamedDetached(worktreePath, options))) {
+    branch = 'refs/heads/(detached)'
+  }
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 

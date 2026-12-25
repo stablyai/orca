@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import type { HostToWatcherMessage } from '../parcel-watcher-process-protocol'
+import type { HostToWatcherMessage } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 
 export function isWatcherChildConnected(
   proc: ChildProcess | null | undefined

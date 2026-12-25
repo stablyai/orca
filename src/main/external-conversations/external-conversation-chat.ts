@@ -9,7 +9,6 @@ import {
   endedTurnAttribution,
   type EndedChatTurn
 } from './external-conversation-ended-turn'
-export type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -50,11 +49,19 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
+    readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
+    willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
-        getConversation(sessionId: string): { currentFence: number; provider?: string } | null
+        getConversation(
+          sessionId: string
+        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      journalDatabase?: Pick<
+        StructuredAgentSessionHost['deps']['journalDatabase'],
+        'isClosed' | 'readers'
+      >
     }
   }
 
@@ -129,6 +136,7 @@ export function watchChatNews(
     chat?.subscribeTurnCompletions({
       id: 'external-conversations',
       includePrompts: true,
+      includeReopened: true,
       // Two writes can have the same preview and therefore no pane change.
       onObserved: onPlan
         ? (sessionId, running) => {
@@ -180,7 +188,7 @@ export function watchChatNews(
 
 /** Whether mail finishing its conversation's ask (isConversationReport) opened the chat's running turn;
  *  read from its journal, so it holds across watches and restarts. */
-export function runningTurnOpenedByConversationReport(
+function runningTurnOpenedByConversationReport(
   chats: ConversationChatHost | undefined,
   sessionId: string,
   link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'> | undefined

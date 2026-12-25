@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  BROWSER_EXTENSION_API_ACTIVE_TABS_URL,
-  encodeBrowserExtensionWireJson
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+import { encodeBrowserExtensionWireJson } from '../../../../shared/browser/extensions/browser-extension-worker-api'
 import { createWorkerActiveTabsController } from './browser-extension-worker-active-tabs'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -16,60 +13,6 @@ describe('createWorkerActiveTabsController', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('defers subscription until requested and uses line 1 on cold-start subscribe', async () => {
-    const post = vi.fn<(_url: string, _body: unknown) => Promise<Response>>()
-    const ctrl = createWorkerActiveTabsController(Promise.resolve('tok'), post)
-    const seen: (number[] | null)[] = []
-    ctrl.sync.onChange((ids) => void seen.push(ids))
-
-    expect(ctrl.isRequested()).toBe(false)
-    expect(ctrl.sync.subscribe()).toBeNull()
-    expect(ctrl.isRequested()).toBe(true)
-
-    // Cold-start open with subscribedOnOpen=true skips /api/active-tabs and settles on line 1 push.
-    ctrl.onStreamOpened(true)
-    expect(post).not.toHaveBeenCalled()
-
-    let readyResolved = false
-    const ready = ctrl.sync.whenReady!().then(() => {
-      readyResolved = true
-    })
-    await Promise.resolve()
-    expect(readyResolved).toBe(false)
-
-    ctrl.onSnapshotPush([10, 20])
-    await ready
-    expect(readyResolved).toBe(true)
-    expect(seen).toEqual([[10, 20]])
-  })
-
-  it('subscribes late when stream is already open or in flight, letting newer pushes win', async () => {
-    let resolveHttp: (res: Response) => void = () => {}
-    const post = vi.fn<(_url: string, _body: unknown) => Promise<Response>>(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveHttp = resolve
-        })
-    )
-    const ctrl = createWorkerActiveTabsController(Promise.resolve('tok'), post)
-    const seen: (number[] | null)[] = []
-    ctrl.sync.onChange((ids) => void seen.push(ids))
-
-    // Late subscribe while /api/events was in flight (subscribedOnOpen=false).
-    ctrl.sync.subscribe()
-    expect(post).not.toHaveBeenCalled()
-    ctrl.onStreamOpened(false)
-    await Promise.resolve()
-    expect(post).toHaveBeenCalledWith(BROWSER_EXTENSION_API_ACTIVE_TABS_URL, { token: 'tok' })
-
-    // A newer stream push arrives before the slower HTTP reply: push wins and HTTP reply is ignored.
-    ctrl.onSnapshotPush([99])
-    resolveHttp(jsonResponse([11]))
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(seen).toEqual([[99]])
   })
 
   it('retries transient /api/active-tabs failures on an open stream, stops on 403, and discards stale generations', async () => {

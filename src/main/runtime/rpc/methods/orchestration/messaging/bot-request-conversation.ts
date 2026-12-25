@@ -11,8 +11,11 @@ import {
   requireStructuredHost,
   startBotSession
 } from '../../../../../bots/bot-chat-session'
-import { showBotSessionTab } from '../../../../../bots/bot-session-tab-show'
-import { botRequestChatTitle, type BotRequestRecord } from '../../../../../bots/bot-request-view'
+import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
+import {
+  botRequestChatTitle,
+  type BotRequestRecord
+} from '../../../../../bots/requests/bot-request-view'
 import { teammateTabListKey } from '../../../../../bots/team-share/teammate-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'

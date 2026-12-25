@@ -1,10 +1,14 @@
 // Where a bot's new memories came from, as Orca saw it: the messages that started its turns, never
 // the bot's say-so. A label is what MEMORY.md and Settings show after "from"; null is the owner.
+import type { AgentJournalCursor } from '../agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
-import { isOwnerSourcedBotItemMail } from './bot-item-owner'
+import { isOwnerSourcedBotItemMail } from './items/bot-item-owner'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+
+/** After a sequence, or after a saved position while the chat is still in its epoch. */
+export type BotMemoryAfter = number | AgentJournalCursor | null
 
 const MAX_LABEL_LENGTH = 200
 const MAX_URL_LENGTH = 300

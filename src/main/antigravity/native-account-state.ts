@@ -1,5 +1,6 @@
 import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   parseAntigravityNativeCredential,
   resolveAntigravityLoginEmail,
@@ -7,13 +8,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import type { AntigravityLoginResolver } from './native-account-match'
-export {
-  antigravityStrongLoginMatches,
-  resolveAntigravityLogin,
-  type AntigravityLoginResolution,
-  type AntigravityLoginResolver,
-  type AntigravityStrongLoginMatcher
-} from './native-account-match'
+export { resolveAntigravityLogin, type AntigravityLoginResolver } from './native-account-match'
 import { rememberRemovedLogin } from './native-account-removed-logins'
 import { antigravityOAuthGrant } from './native-account-usage-schema'
 import type { AntigravityLoginView } from './native-account-login-view'
@@ -28,7 +23,7 @@ import type {
 export class AntigravityLaunchRestoreError extends Error {
   readonly holder: string | null
   constructor(cause: unknown, holder: string | null) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'AntigravityLaunchRestoreError'
     this.holder = holder
   }

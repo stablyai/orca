@@ -1,6 +1,6 @@
 import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import type { StructuredTab } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'

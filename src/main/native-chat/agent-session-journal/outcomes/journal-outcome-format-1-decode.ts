@@ -1,4 +1,4 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -50,15 +50,6 @@ export function decodeOutcomeFormat1Onto(
     remove: (path, key) => target(path).remove(key),
     finish: () => state
   }
-}
-
-// Live Stop settlement belongs to its process; only the row-derived pause facts are stored, so a
-// stored value decodes as it is.
-export function durableQueuePauseMarks(
-  marks: JournalReducerState['queuePauseMarks']
-): JournalReducerState['queuePauseMarks'] {
-  const stop = marks.latestStop
-  return { ...marks, latestStop: stop && { sequence: stop.sequence, event: stop.event } }
 }
 
 const f = outcomeFormat1StoredScalars.shape
