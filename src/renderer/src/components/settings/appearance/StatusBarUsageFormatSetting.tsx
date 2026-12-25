@@ -4,7 +4,8 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../store/index'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import {
@@ -19,8 +20,7 @@ type StatusBarUsageFormatSettingProps = {
   onChange: (format: StatusBarUsageFormat) => void
 }
 
-/** The built-in Detailed text as a template: the field starts from it while the setting is empty.
- *  Like any saved template, it has no mini bar and no extra-usage balance; those stay built-in only. */
+/** The built-in Detailed text as a template: the field starts from it while the setting is empty. */
 export const DEFAULT_USAGE_TEMPLATE =
   '[{5h}][ {5h.reset}][[ · ]][{7d}][ {7d.reset}][[ · ]][{fable} Fable][[ · ]][{30d}][ {30d.reset}][[ · ]][{buckets}]'
 
@@ -122,7 +122,7 @@ export function StatusBarUsageFormatSetting({
       )
     ]
   ]
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const entry = getStatusBarUsageFormatEntry()
   const hasTemplate = format.template.trim().length > 0
   // Why a draft: an empty setting means the built-in text, so the field shows that as a template;
@@ -140,6 +140,7 @@ export function StatusBarUsageFormatSetting({
     setDraft(shown)
     onChange({ ...format, template })
   }
+  const offerUndo = useResetUndo({ label: entry.title, atDefault: format.template === '' })
   // Why: the sample's reset times are relative to `now`, so a mount-time clock keeps the preview stable.
   const [now] = useState(() => Date.now())
   const preview = useMemo(() => {
@@ -160,7 +161,14 @@ export function StatusBarUsageFormatSetting({
         description={entry.description}
         control={
           hasTemplate || draft !== DEFAULT_USAGE_TEMPLATE ? (
-            <Button variant="outline" size="sm" onClick={() => save('', DEFAULT_USAGE_TEMPLATE)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                save('', DEFAULT_USAGE_TEMPLATE)
+                offerUndo(() => save(format.template, draft))
+              }}
+            >
               {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
             </Button>
           ) : null

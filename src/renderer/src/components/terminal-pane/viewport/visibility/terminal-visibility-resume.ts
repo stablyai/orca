@@ -1,4 +1,5 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPaneInternal } from '@/lib/pane-manager/pane-manager-types'
 import type { ScrollState } from '@/lib/pane-manager/terminal-scroll/pane-scroll-snapshot'
 import { resetAndRefreshAllTerminalWebglAtlases } from '@/lib/pane-manager/pane-manager-registry'
 import {
@@ -7,8 +8,11 @@ import {
 } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   enforceTerminalCurrentScrollIntent,
+  getTerminalScrollIntentKind,
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
+import { getActiveDomRenderer } from '@/lib/pane-manager/terminal-rendering/terminal-hidden-dom-renderer'
+import { shouldUseTerminalWebgl } from '@/lib/pane-manager/terminal-rendering/pane-webgl-renderer'
 import {
   isTerminalLinkifierHoverActive,
   resetTerminalLinkifierHoverState
@@ -17,8 +21,9 @@ import { focusActivePane } from '../../input/focus/mounted-pane-focus'
 import { useAppStore } from '@/store/index'
 import { auditPaneWeightParity } from '../../render-health/terminal-render-desync-weight-probe'
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
-import { repairPaneWebglCanvasDprMismatch } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
+import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
+import { getWindowVisibilityState } from './stale-document-visibility-state'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
 const WINDOW_WAKE_FLUSH_CHARS = 64 * 1024
@@ -29,6 +34,7 @@ type ResumeTerminalVisibilityArgs = {
   manager: PaneManager
   isActive: boolean
   isChatViewMode: boolean
+  chatViewChanged: boolean
   wasVisible: boolean
   shouldUseLightTabResume: boolean
   captureViewportPositions: (useRememberedSnapshots: boolean) => Map<number, ScrollState>
@@ -51,15 +57,31 @@ type HideTerminalVisibilityResult = {
 
 type RecoverVisibleTerminalWindowWakeArgs = {
   manager: PaneManager
-  isActive: boolean
-  isChatViewMode: boolean
-  clearGlyphAtlases: boolean
+  resumeGeneration?: number
+  phase: 'immediate' | 'settled'
+}
+
+function needsChatRevealRefresh(pane: ManagedPaneInternal): boolean {
+  const { terminal } = pane
+  // A temporary DOM fallback still needs the settled WebGL reattachment.
+  if (
+    !getActiveDomRenderer(terminal) ||
+    pane.webglDisabledAfterContextLoss ||
+    (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane))
+  ) {
+    return true
+  }
+  const buffer = terminal.buffer.active
+  return (
+    buffer.viewportY !== buffer.baseY || getTerminalScrollIntentKind(terminal) !== 'followOutput'
+  )
 }
 
 export function resumeTerminalVisibility({
   manager,
   isActive,
   isChatViewMode,
+  chatViewChanged,
   wasVisible,
   shouldUseLightTabResume,
   captureViewportPositions,
@@ -75,13 +97,14 @@ export function resumeTerminalVisibility({
   let repairedDpr = false
   withSuppressedScrollTracking(() => {
     if (shouldUseLightTabResume) {
+      manager.resumeRendering('light')
       let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
           cellMetricsChanged = true
         }
         // Light reveal otherwise has no renderer/fit repair for hidden-time DPR changes.
-        if (repairPaneWebglCanvasDprMismatch(pane)) {
+        if (repairPaneWebglCanvasDpr(pane) === 'repaired') {
           cellMetricsChanged = true
         }
       }
@@ -94,6 +117,15 @@ export function resumeTerminalVisibility({
       }
       if (isActive && !isChatViewMode) {
         focusActivePane(manager)
+      }
+      // A chat toggle leaves these panes visible. A zero-distance scroll and a settled reveal each repaint every row.
+      if (
+        wasVisible &&
+        chatViewChanged &&
+        !cellMetricsChanged &&
+        !manager.forEachInternalPane(needsChatRevealRefresh)
+      ) {
+        return
       }
     } else {
       // Flush after WebGL attachment to avoid a redundant suspended-DOM refresh while preserving first paint.
@@ -135,17 +167,24 @@ export function hideTerminalVisibility({
     captureViewportPositions(false)
   }
   if (!isWorktreeActive && (wasVisible || surfaceBecameHidden)) {
+    // Never-shown tabs mounting in an inactive worktree dispose without shrinking the active workspace's warm-tab budget.
+    if (!surfaceBecameHidden && !hasCompletedVisibleResume) {
+      manager.suspendRendering({ mode: 'full', retain: false })
+      return { hiddenReason: 'surface', renderingSuspended: true }
+    }
     // xterm.write() keeps updating the hidden buffer; suspension only changes renderer lifetime.
-    manager.suspendRendering()
+    // Already-hidden tabs keep their existing LRU position on worktree leave instead of jumping ahead of the tab just left.
+    manager.suspendRendering({ mode: 'full', preserveOrderIfRetained: !wasVisible })
     return { hiddenReason: 'surface', renderingSuspended: true }
   }
   if (!hasCompletedVisibleResume && wasVisible && wasWorktreeActive && isWorktreeActive) {
-    // Initially hidden tabs must still suspend WebGL or exhaust Chromium’s limited context budget.
-    manager.suspendRendering()
+    // Initially hidden tabs must still suspend WebGL without shrinking the active workspace's warm-tab budget.
+    manager.suspendRendering({ mode: 'full', retain: false })
     return { hiddenReason: 'tab', renderingSuspended: true }
   }
   if (wasVisible && isWorktreeActive) {
-    return { hiddenReason: 'tab', renderingSuspended: false }
+    const renderingSuspended = manager.suspendRendering('tab')
+    return { hiddenReason: 'tab', renderingSuspended }
   }
   if (!isWorktreeActive) {
     return { hiddenReason: 'surface', renderingSuspended: false }
@@ -155,17 +194,14 @@ export function hideTerminalVisibility({
 
 export function recoverVisibleTerminalWindowWake({
   manager,
-  isActive,
-  isChatViewMode,
-  clearGlyphAtlases
+  resumeGeneration,
+  phase
 }: RecoverVisibleTerminalWindowWakeArgs): void {
-  // Display wake can leave visible xterm renderer/input stale without triggering hidden-state resume.
+  // Display wake can leave visible xterm rendering stale without triggering hidden-state resume.
   syncTerminalViewportIntents(manager)
   for (const pane of manager.getPanes()) {
     // Undock/monitor moves can change DPR without box changes the addon detects; repair on wake/refocus too.
-    if (repairPaneWebglCanvasDprMismatch(pane)) {
-      presentPaneViewport(pane)
-    }
+    repairPaneWebglCanvasDpr(pane, 'wake')
     requestTerminalBacklogRecovery(pane.terminal)
     flushTerminalOutput(pane.terminal, { maxChars: WINDOW_WAKE_FLUSH_CHARS })
     // Blur leaves stale hover-cell cache; reset on refocus unless a hovered link would flicker.
@@ -176,18 +212,16 @@ export function recoverVisibleTerminalWindowWake({
   manager.resumeRendering()
   // Why: wake re-attaches WebGL — same transient cell-metric wobble guard as the heavy resume.
   manager.fitAllRevealedPanes()
-  if (isActive && !isChatViewMode) {
-    focusActivePane(manager)
-  }
   enforceTerminalViewportIntents(manager)
-  if (clearGlyphAtlases) {
-    // Only real wake may clear the shared atlas: concurrent rasterization can lose xterm’s single-consumer clear-model flag and garble siblings (#4480).
-    resetAndRefreshAllTerminalWebglAtlases('system-resume')
-    manager.scheduleRevealRepaint()
-  } else {
-    // Plain refocus must present without shared-atlas reset or it reopens the streaming garble race.
-    manager.scheduleRevealPresent()
+  if (resumeGeneration !== undefined) {
+    // Every visible group fits its own panes, but the shared atlas sweep already covers all groups.
+    const swept = getWindowVisibilityState().atlasSweepGeneration
+    if (swept[phase] < resumeGeneration) {
+      resetAndRefreshAllTerminalWebglAtlases('system-resume', { synchronous: true })
+      swept[phase] = resumeGeneration
+    }
   }
+  manager.scheduleRevealPresent()
 }
 
 function requestLightTabBacklogRecovery(manager: PaneManager): void {
@@ -208,7 +242,7 @@ function resumeTerminalVisibilityHeavy(manager: PaneManager, shouldFocus: boolea
   // Unchanged grid can still have stale backing-store DPR; repair before final shared-atlas presentation.
   let repairedDpr = false
   for (const pane of manager.getPanes()) {
-    if (repairPaneWebglCanvasDprMismatch(pane)) {
+    if (repairPaneWebglCanvasDpr(pane) === 'repaired') {
       repairedDpr = true
     }
   }

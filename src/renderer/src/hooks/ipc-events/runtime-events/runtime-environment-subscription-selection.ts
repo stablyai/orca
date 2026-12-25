@@ -5,11 +5,20 @@ import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-env
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { AppState } from '../../../store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  isFollowableRelayedWslHost,
+  relayedWslHostsSnapshot
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 
 export type RuntimeEnvironmentStoreSyncState = Pick<
   AppState,
   'runtimeEnvironments' | 'settings' | 'sshStateByEnvironment'
-> & { runtimeStatusByEnvironmentId: RuntimeStatuses }
+> & {
+  runtimeStatusByEnvironmentId: RuntimeStatuses
+  /** Paired machines' own WSL hosts, as last listed (relayed-wsl-hosts.ts); not store state. */
+  relayedWslHosts?: ReadonlyMap<string, RelayedWslHostView>
+}
 
 export function pickRuntimeEnvironmentSyncState(
   state: AppState,
@@ -19,7 +28,8 @@ export function pickRuntimeEnvironmentSyncState(
     runtimeEnvironments: state.runtimeEnvironments,
     settings: state.settings,
     sshStateByEnvironment: state.sshStateByEnvironment,
-    runtimeStatusByEnvironmentId: statuses
+    runtimeStatusByEnvironmentId: statuses,
+    relayedWslHosts: relayedWslHostsSnapshot()
   }
 }
 
@@ -74,10 +84,21 @@ export function getRuntimeClientEventEnvironmentIds(
       ids.add(environmentId)
     }
   }
+  // A paired machine's own WSL host streams through that machine while the machine lists it as
+  // reachable and awake and is itself in contact; a stopped or idle-stopped host gets no stream,
+  // since opening one would start it with no one asking.
+  for (const host of state.relayedWslHosts?.values() ?? []) {
+    if (
+      isFollowableRelayedWslHost(host) &&
+      isRuntimeHostStillInContact(state, host.pairedEnvironmentId)
+    ) {
+      ids.add(host.environmentId)
+    }
+  }
   return [...ids]
 }
 
-/** Use transport evidence, not nullable probe status: unverifiable probes can coexist with live events and must not drop subscriptions (ssh-execution-boundary.md). */
+/** Use transport evidence, not nullable probe status: unverifiable probes can coexist with live events and must not drop subscriptions (docs/agents-md-refs/ssh-execution-boundary.md). */
 function isRuntimeHostStillInContact(
   state: RuntimeEnvironmentStoreSyncState,
   environmentId: string
@@ -107,6 +128,7 @@ export function canSkipRuntimeEnvironmentStoreSync(
     state.runtimeEnvironments === previousState.runtimeEnvironments &&
     state.runtimeStatusByEnvironmentId === previousState.runtimeStatusByEnvironmentId &&
     state.sshStateByEnvironment === previousState.sshStateByEnvironment &&
+    state.relayedWslHosts === previousState.relayedWslHosts &&
     getActiveRuntimeEnvironmentId(state) === getActiveRuntimeEnvironmentId(previousState)
   )
 }
@@ -136,16 +158,27 @@ function getNewlyDisconnectedRuntimeEnvironmentIds(
   return getNewlyConnectedRuntimeEnvironmentIds(next, previous)
 }
 
+function runtimeEnvironmentSessionKey(environmentId: string): string {
+  return `${getRuntimeEnvironmentConnectionGeneration(environmentId)}:${getRuntimeEnvironmentRevision(environmentId) ?? 'unknown'}`
+}
+
 function getRuntimeProjectRefreshEnvironmentIds(args: {
   previousDesired: readonly string[]
   nextDesired: readonly string[]
   previousReachable: readonly string[]
   nextReachable: readonly string[]
+  previousReachableSessions: ReadonlyMap<string, string>
+  nextReachableSessions: ReadonlyMap<string, string>
 }): string[] {
+  const sessionChanged = args.nextReachable.filter((environmentId) => {
+    const previous = args.previousReachableSessions.get(environmentId)
+    return previous !== undefined && previous !== args.nextReachableSessions.get(environmentId)
+  })
   return [
     ...new Set([
       ...getNewlyConnectedRuntimeEnvironmentIds(args.previousDesired, args.nextDesired),
-      ...getNewlyConnectedRuntimeEnvironmentIds(args.previousReachable, args.nextReachable)
+      ...getNewlyConnectedRuntimeEnvironmentIds(args.previousReachable, args.nextReachable),
+      ...sessionChanged
     ])
   ]
 }
@@ -174,6 +207,9 @@ export function createRuntimeEnvironmentStoreSyncSubscriber(
   let desiredEnvironmentKey = deps.buildEnvironmentKey(desiredEnvironmentIds)
   let reachableEnvironmentIds = deps.initialReachableEnvironmentIds
   let reachableEnvironmentKey = deps.buildEnvironmentKey(reachableEnvironmentIds)
+  let reachableSessionKeys = new Map(
+    reachableEnvironmentIds.map((id) => [id, runtimeEnvironmentSessionKey(id)])
+  )
   let handlingStoreWrite = false
 
   return (state, previousState) => {
@@ -186,11 +222,16 @@ export function createRuntimeEnvironmentStoreSyncSubscriber(
     try {
       const nextDesiredEnvironmentIds = deps.getDesiredEnvironmentIds(state)
       const nextReachableEnvironmentIds = deps.getReachableEnvironmentIds(state)
+      const nextReachableSessionKeys = new Map(
+        nextReachableEnvironmentIds.map((id) => [id, runtimeEnvironmentSessionKey(id)])
+      )
       const refreshEnvironmentIds = getRuntimeProjectRefreshEnvironmentIds({
         previousDesired: desiredEnvironmentIds,
         nextDesired: nextDesiredEnvironmentIds,
         previousReachable: reachableEnvironmentIds,
-        nextReachable: nextReachableEnvironmentIds
+        nextReachable: nextReachableEnvironmentIds,
+        previousReachableSessions: reachableSessionKeys,
+        nextReachableSessions: nextReachableSessionKeys
       })
       const disconnectedEnvironmentIds = getNewlyDisconnectedRuntimeEnvironmentIds(
         reachableEnvironmentIds,
@@ -199,6 +240,7 @@ export function createRuntimeEnvironmentStoreSyncSubscriber(
 
       desiredEnvironmentIds = nextDesiredEnvironmentIds
       reachableEnvironmentIds = nextReachableEnvironmentIds
+      reachableSessionKeys = nextReachableSessionKeys
       for (const environmentId of refreshEnvironmentIds) {
         deps.requestProjectRefresh(environmentId)
       }

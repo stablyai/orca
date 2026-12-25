@@ -6,7 +6,7 @@ import { useAppStore } from '../../../../store/index'
 
 /**
  * True once for a chat mount the user's own switch to its workspace caused, so only that open may
- * start a stopped WSL distro (E9). A launch restore, reload or remount is false, and so is a chat
+ * start a stopped WSL distro. A launch restore, reload or remount is false, and so is a chat
  * in another workspace mounting inside the switch window.
  */
 export function takeNativeChatOpenWake(

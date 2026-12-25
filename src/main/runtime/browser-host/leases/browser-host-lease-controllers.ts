@@ -2,16 +2,30 @@ import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/br
 import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserHostPageInitializations } from '../client-pages/browser-host-page-initialization'
 import { BrowserHostPageReconciliationOrchestrator } from '../reconciliation/browser-host-page-reconciliation-orchestration'
-import { BROWSER_HOST_WEBVIEW_CAPABILITY } from './browser-host-capability-selection'
+import {
+  activeBrowserDesktopDeviceIds,
+  BROWSER_HOST_WEBVIEW_CAPABILITY
+} from './browser-host-capability-selection'
 import { BrowserHostLeaseReconnectController } from './browser-host-lease-reconnect'
 import type { BrowserHostLeaseRegistry } from './browser-host-lease-registry'
-import type { BrowserHostLeaseIdentity, BrowserHostLeaseState } from './browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseIdentity,
+  type BrowserHostLeaseState
+} from './browser-host-lease-records'
 import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser-host-page-placement'
 import type { BrowserClientPageExecutionHostGrant } from '../client-pages/browser-host-client-page-creation'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 import type { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
 
 const activePairedPageHostsByRegistry = new WeakMap<object, ReadonlySet<string>>()
+const leasesByRegistry = new WeakMap<object, ReadonlyMap<string, BrowserHostLeaseState>>()
+
+/** Active or reconnecting owner desktop devices for a real lease registry. */
+export function activeBrowserDesktopDeviceIdsForRegistry(registry: object): Set<string> {
+  const leases = leasesByRegistry.get(registry)
+  return leases ? activeBrowserDesktopDeviceIds(leases) : new Set()
+}
 
 function isCapablePairedPageHost(state: BrowserHostLeaseState): boolean {
   return (
@@ -63,17 +77,19 @@ export function createBrowserHostLeaseControllers(
   )
   const activePairedPageHosts = new Set<string>()
   activePairedPageHostsByRegistry.set(registry, activePairedPageHosts)
+  leasesByRegistry.set(registry, dependencies.leases)
   const reconciliations = new BrowserHostPageReconciliationOrchestrator(registry, placements)
   const fenceReconciliation = (state: BrowserHostLeaseState): void => {
-    if (dependencies.leases.get(state.lease.browserHostClientId) === state) {
-      activePairedPageHosts.delete(state.lease.browserHostClientId)
+    const key = browserHostLeaseKey(state.lease)
+    if (dependencies.leases.get(key) === state) {
+      activePairedPageHosts.delete(key)
     }
     initializations.fence(state)
     reconciliations.fence(state)
   }
   const reconnects = new BrowserHostLeaseReconnectController({
     graceMs: dependencies.reconnectGraceMs ?? 15_000,
-    leasesByClientId: dependencies.leases,
+    leasesByKey: dependencies.leases,
     fenceReconciliation,
     fenceLease: dependencies.fence,
     fenceRoute: (state, reason) => dependencies.tunnels.fence(state, reason)
@@ -87,7 +103,7 @@ export function createBrowserHostLeaseControllers(
       identity: BrowserHostLeaseIdentity & { connectionId?: string },
       blocked: boolean
     ) => {
-      const state = dependencies.leases.get(identity.browserHostClientId)
+      const state = dependencies.leases.get(browserHostLeaseKey(identity))
       if (
         !state ||
         state.status !== 'active' ||
@@ -105,10 +121,11 @@ export function createBrowserHostLeaseControllers(
         state: BrowserHostLeaseState,
         inventory: readonly BrowserClientHostedPageInventory[] | undefined
       ) => {
+        const key = browserHostLeaseKey(state.lease)
         if (isCapablePairedPageHost(state)) {
-          activePairedPageHosts.add(state.lease.browserHostClientId)
+          activePairedPageHosts.add(key)
         } else {
-          activePairedPageHosts.delete(state.lease.browserHostClientId)
+          activePairedPageHosts.delete(key)
         }
         initializations.observeAttach(state, inventory, complete)
         reconciliations.observeInventory(state)

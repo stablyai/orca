@@ -4,7 +4,6 @@ import {
   type HookDefinition,
   type HooksConfig
 } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   createManagedCommandMatcher,
   type ManagedCommandPredicate
@@ -18,6 +17,7 @@ import {
 import {
   activeEntryField,
   activeHooksArray,
+  hasNoCustomArgs,
   indexRawAntigravityBundleFields,
   isManagedCommandEntry,
   preserveRecordKeyOrder,
@@ -25,20 +25,18 @@ import {
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
 import { resolveManagedHookTimeout } from './hook-timeout-policy'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export { indexRawAntigravityBundleFields } from './hook-raw-json-fields'
 export { bundleHasStaleManagedCommand, hasManagedCommand } from './hooks-json-status'
 export {
   getAntigravityDefaultTimeoutSeconds,
-  isValidAntigravityHookTimeoutSeconds,
-  MAX_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS,
-  resolveAntigravityManagedTimeoutSeconds,
-  WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS
+  resolveAntigravityManagedTimeoutSeconds
 } from './hook-timeout-policy'
 
 export function getBundle(config: HooksConfig): Record<string, unknown> {
   const existing = config[ANTIGRAVITY_HOOK_BUNDLE_NAME]
-  return isPlainObject(existing) ? { ...existing } : {}
+  return isPlainRecord(existing) ? { ...existing } : {}
 }
 
 export function createAntigravityManagedCommandMatcher(): (command: string | undefined) => boolean {
@@ -57,7 +55,7 @@ function cleanEventDefinitions(
   let removed = false
   for (let defIndex = 0; defIndex < definitions.length; defIndex++) {
     const definition = definitions[defIndex]
-    if (!isPlainObject(definition)) {
+    if (!isPlainRecord(definition)) {
       // Preserve non-object entries verbatim.
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hooks.json is user-editable and may contain non-object array entries.
       cleaned.push(definition as HookDefinition)
@@ -80,7 +78,7 @@ function cleanEventDefinitions(
       nextHooks = []
       for (let hookIndex = 0; hookIndex < activeHooks.hooks.length; hookIndex++) {
         const hook = activeHooks.hooks[hookIndex]
-        if (!isPlainObject(hook)) {
+        if (!isPlainRecord(hook)) {
           nextHooks.push(hook)
           continue
         }
@@ -115,10 +113,15 @@ function cleanEventDefinitions(
         })
     const nextDefinition: Record<string, unknown> = { ...base }
     let altRemoved = false
-    for (const altKey of ['bash', 'powershell'] as const) {
-      if (typeof nextDefinition[altKey] === 'string' && isManagedCommand(nextDefinition[altKey])) {
-        delete nextDefinition[altKey]
-        altRemoved = true
+    if (hasNoCustomArgs(directArgs?.value)) {
+      for (const altKey of ['bash', 'powershell'] as const) {
+        if (
+          typeof nextDefinition[altKey] === 'string' &&
+          isManagedCommand(nextDefinition[altKey])
+        ) {
+          delete nextDefinition[altKey]
+          altRemoved = true
+        }
       }
     }
     if (activeHooks && nextHooks !== undefined && nestedRemoved) {

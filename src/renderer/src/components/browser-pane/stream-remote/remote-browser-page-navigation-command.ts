@@ -9,11 +9,11 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { isChromiumErrorPage } from '../describe-page/browser-page-url-display'
-import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
+import { deferBrowserPageNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   clearRemoteBrowserPendingInitialOpen,
   writeRemoteBrowserLocalLoading
-} from './remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import { translate } from '@/i18n/i18n'
 
@@ -146,12 +146,10 @@ export async function runRemoteBrowserNavigationCommand(
     let commandError: unknown
     let result: BrowserGotoResult | BrowserBackResult | BrowserReloadResult | undefined
     try {
-      result = await callRuntimeRpc<BrowserGotoResult | BrowserBackResult | BrowserReloadResult>(
-        target,
-        method,
-        params,
-        { timeoutMs: 30_000, suppressFeatureInteraction: true }
-      )
+      result = await callRuntimeRpc(target, method, params, {
+        timeoutMs: 30_000,
+        suppressFeatureInteraction: true
+      })
     } catch (error) {
       if (isRemoteBrowserPageMissingError(error)) {
         throw error

@@ -1,4 +1,5 @@
 import { useWorktreeJumpPaletteStoreState } from './state/use-worktree-jump-palette-store-state'
+import { useWorktreeJumpPaletteTypedQuery } from './state/use-worktree-jump-palette-typed-query'
 import { useWorktreeJumpPaletteLocalState } from './state/use-worktree-jump-palette-local-state'
 import { useWorktreeJumpPaletteFilter } from './results/use-worktree-jump-palette-filter'
 import { useWorktreeJumpPaletteWorktrees } from './workspaces/use-worktree-jump-palette-worktrees'
@@ -19,25 +20,32 @@ import { useWorktreeJumpPaletteBotScopeEntries } from './worktree-jump-palette-b
 import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/useWorkspaceEmojiShortcodeInput'
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
-import { useMemo } from 'react'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import { useMemo, useState } from 'react'
 
 export function useWorktreeJumpPaletteController({
   visible,
   lingering,
-  resultsReady,
+  paintReady,
   revealResultsNow,
   createLookupGuard
 }: {
   visible: boolean
   lingering: boolean
-  resultsReady: boolean
+  paintReady: boolean
   revealResultsNow: () => void
   createLookupGuard: WorktreePaletteRequestGuard
 }) {
-  const storeState = useWorktreeJumpPaletteStoreState({ visible, lingering, resultsReady })
-  const localState = useWorktreeJumpPaletteLocalState({ createLookupGuard, visible })
+  const localState = useWorktreeJumpPaletteLocalState({ createLookupGuard })
   // Showing only bots, every other section keeps the inputs it had, so none of its work reruns.
   const scoped = localState.scope === 'bots'
+  const storeState = useWorktreeJumpPaletteStoreState({
+    visible,
+    lingering,
+    paintReady,
+    settingsState: localState.settingsState,
+    includesSettings: localState.includesSettings
+  })
   const othersLocal = scoped
     ? {
         ...localState,
@@ -74,7 +82,7 @@ export function useWorktreeJumpPaletteController({
   const paletteSearchContext = usePaletteSearchEvaluationContext(paletteEvaluationSnapshot)
   const evaluation = { paletteSearchContext }
   const taskUrl = useWorktreeJumpPaletteTaskUrl({
-    visible,
+    openSession: localState.openSession,
     createWorktreeName: othersLocal.createWorktreeName,
     taskSourceUrl: localState.taskSourceUrl,
     createLookupGuard
@@ -183,13 +191,24 @@ export function useWorktreeJumpPaletteController({
     ...selectionLifecycle,
     botScope
   })
+  const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     inputRef: localState.inputRef,
     onValueChange: selectionLifecycle.handleQueryChange,
+    pendingShortcodes,
     value: localState.query
   })
+  const handleOpenAutoFocus = useWorktreeJumpPaletteTypedQuery({
+    inputRef: localState.inputRef,
+    openSession: localState.openSession,
+    botsEnabled: botScope.botsEnabled,
+    enterBotScope: botScope.enterBotScope,
+    handleValueChange: emojiInput.handleValueChange
+  })
   const createAction = useWorktreeJumpPaletteCreateAction({
+    pendingShortcodes,
     revealResultsNow,
+    recentTabsReady: recentTabs.recentTabsReady,
     ...storeState,
     ...localState,
     ...filter,
@@ -221,6 +240,7 @@ export function useWorktreeJumpPaletteController({
     botScopeNote: botScopeEntries.botScopeNote,
     paletteNowMs: worktrees.hasQuery ? paletteSearchContext.nowMs : storeState.paletteNowMs,
     emojiInput,
+    handleOpenAutoFocus,
     ...createAction
   }
 }

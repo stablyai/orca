@@ -52,7 +52,7 @@ export function getKnownExecutionHostIdForWorktree(
   if (!worktreeId) {
     return 'local'
   }
-  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId)
+  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId, state)
   if (fixedRoute) {
     return fixedRoute.executionHostId
   }
