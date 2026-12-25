@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { PluginHostImage } from '../../../../../shared/plugins/images/plugin-image-url'
 
 /** A verified plugin picture that fills its positioned parent: a shimmer while it downloads, and
@@ -36,7 +37,11 @@ export function PluginImage({
         onError={() => setSettled({ url: image.url, failed: true })}
       />
       {current ? null : (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <span
+          ref={observeOffscreenAnimation}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity delay-200 duration-0 starting:opacity-0"
+        >
           <span className="palette-skeleton-bar block size-full" />
         </span>
       )}

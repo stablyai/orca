@@ -92,6 +92,7 @@ export async function fetchCatalogRound(
   // Once past the retained cap or once the remaining budget shrinks below the smallest image limit,
   // one size-limited fetch brings the rest that could still fit; any still missing are larger.
   // It also resends local blobs, so it runs only while every blob of the commit at its limit fits its cap.
+  // Only monorepo releases listed without images reach this.
   const maxRequested = Math.max(0, ...pending.values())
   const budgetNearlySpent = fetchedBytes > 0 && maxRequested < PLUGIN_IMAGE_RULES.icon.maxBytes
   const waiting =

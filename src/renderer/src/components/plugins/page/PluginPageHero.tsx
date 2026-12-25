@@ -56,6 +56,11 @@ export function PluginScreenshots({
   if (shots.length === 0) {
     return null
   }
+  const missingShot = (
+    <span className="flex aspect-[16/10] items-center justify-center text-muted-foreground">
+      <ImageOff className="size-5" aria-hidden="true" />
+    </span>
+  )
   const shown = open === null ? null : shots[open]
   const step = (delta: number): void =>
     setOpen((current) =>
@@ -90,11 +95,7 @@ export function PluginScreenshots({
                 image={shot}
                 lazy
                 className="block aspect-[16/10] w-full"
-                fallback={
-                  <span className="flex aspect-[16/10] items-center justify-center text-muted-foreground">
-                    <ImageOff className="size-5" />
-                  </span>
-                }
+                fallback={missingShot}
               />
             </button>
           </li>
@@ -123,11 +124,14 @@ export function PluginScreenshots({
           {shown ? (
             <>
               {/* Why the top margin: the close button sits above the image, never over it. */}
-              <img
-                src={shown.url}
-                alt={shown.alt}
-                className="mt-6 block max-h-[calc(100vh-14rem)] w-full rounded-lg object-contain"
-              />
+              <div className="relative mt-6 overflow-hidden rounded-lg">
+                <PluginImage
+                  image={shown}
+                  alt={shown.alt}
+                  className="block max-h-[calc(100vh-14rem)] w-full object-contain"
+                  fallback={missingShot}
+                />
+              </div>
               <div className="flex items-center gap-2">
                 <DialogDescription className="min-w-0 flex-1">
                   {shown.caption ?? shown.alt}
