@@ -58,6 +58,8 @@ export type InstalledAgentSkillState = {
   settled: boolean
   // A negative this scan cannot vouch for: render it as unknown, not as undone.
   installedUnverifiable: boolean
+  // A failed request affects every agent. An unreadable folder affects only its readers.
+  scanFailed: boolean
   error: string | null
   skills: readonly DiscoveredSkill[]
   sources: readonly SkillDiscoverySource[]
@@ -129,11 +131,8 @@ export function useInstalledAgentSkillNames(
   const { enabled = true, discoveryTarget, sourceKinds, agent } = options
   const skillNamesKey = skillNames.map(normalizeSkillName).join('\n')
   const candidateSkillNames = useMemo(() => skillNamesKey.split('\n'), [skillNamesKey])
-  const activeRuntimeTarget = useActiveSkillDiscoveryRuntimeTarget(
-    options.runtimeTarget === undefined
-  )
-  const runtimeTarget =
-    options.runtimeTarget === undefined ? activeRuntimeTarget : options.runtimeTarget
+  const defaultTarget = useActiveSkillDiscoveryRuntimeTarget(options.runtimeTarget === undefined)
+  const { runtimeTarget = defaultTarget } = options
   const discoveryTargetKey = runtimeTarget
     ? getRuntimeScopedSkillDiscoveryKey(
         runtimeTarget,
@@ -325,6 +324,7 @@ export function useInstalledAgentSkillNames(
     installed,
     loading: loadingForRender,
     settled,
+    scanFailed: errorForRender !== null,
     ...getInstalledAgentSkillVerdict(scan, t),
     skills,
     sources,
