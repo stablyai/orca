@@ -33,6 +33,9 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
+import { TaskPageGitHubBlockedBadge } from '@/components/task-page/github/listing/task-page-github-blocked-badge'
+import { GitHubLabelChip } from '@/components/github/github-label-chip'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { GHAssigneesCell } from './AssigneesCell'
 import { PRReviewCell } from '../pull-requests/ReviewCell'
@@ -172,6 +175,7 @@ export function TaskPageGitHubRows({
                       className="shrink-0 px-1.5 py-0"
                     />
                   ) : null}
+                  <TaskPageGitHubBlockedBadge item={item} />
                   {selectedRepos.length > 1 && itemRepo ? (
                     // Why: disambiguate rows in the merged multi-repo list; a single-repo view doesn't need it.
                     <RepoBadgeLabel
@@ -208,12 +212,11 @@ export function TaskPageGitHubRows({
                     </span>
                   ) : null}
                   {item.labels.slice(0, 3).map((label) => (
-                    <span
+                    <GitHubLabelChip
                       key={label}
-                      className="rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-[10px] text-muted-foreground"
-                    >
-                      {label}
-                    </span>
+                      name={label}
+                      color={getGitHubLabelColor(item.labelColors, label)}
+                    />
                   ))}
                 </div>
               </div>
@@ -244,7 +247,7 @@ export function TaskPageGitHubRows({
                     <PRChecksCell
                       item={item}
                       onOpen={() => openGitHubDetailPage(item, 'checks')}
-                      onLoadChecks={() => ensurePRChecksLoaded(item)}
+                      onLoadChecks={ensurePRChecksLoaded}
                     />
                   </div>
 

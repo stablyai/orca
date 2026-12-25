@@ -1,3 +1,4 @@
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { toast } from 'sonner'
 import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
@@ -18,6 +19,7 @@ import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
@@ -129,6 +131,7 @@ function forkCreationHostId(
 }
 
 export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Promise<boolean> {
+  refreshGitBashBeforeCreate()
   const store = useAppStore.getState()
   const sourceWorktree = store.getKnownWorktreeById(fork.worktreeId)
   if (!sourceWorktree) {
@@ -211,12 +214,11 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     )
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.fd3d12a1e1',
-            'Failed to create fork workspace.'
-          )
+      readIpcErrorDetail(error) ??
+        translate(
+          'auto.components.terminal.pane.terminal.agent.session.fork.fd3d12a1e1',
+          'Failed to create fork workspace.'
+        )
     )
     return false
   }
@@ -266,11 +268,4 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     activate: true,
     focusSource: fork.focusSource
   }).completion
-}
-
-export async function forkAgentSessionFromPane(args: ForkAgentSessionFromPaneArgs): Promise<void> {
-  const fork = prepareAgentSessionForkFromPane(args)
-  if (fork) {
-    await startAgentSessionFork(fork)
-  }
 }

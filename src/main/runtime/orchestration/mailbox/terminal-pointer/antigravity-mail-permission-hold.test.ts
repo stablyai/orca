@@ -277,7 +277,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       primaryTracker.scan('\x1b[?1049l')
       runtime['providerSnapshotPreferredPtys'].add(PTY_ID)
       runtime['providerModeTrackersByPtyId'].set(PTY_ID, primaryTracker)
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
 
       // 1. Pre-write fail-closed: provider returns null initially, so no wake text or '1' is typed.
       const run = createBoundRun(db, 'Reattached primary-screen agy')
@@ -299,7 +299,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         alternateScreen: false,
         visibleProjection: { lines: [...STANDARD_PROMPT_ROWS] }
       }
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
       expect(write).not.toHaveBeenCalled()
       expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
@@ -314,15 +314,15 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         alternateScreen: false,
         visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
       }
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(2_100)
       expect(pointerCount(write)).toBe(1)
 
       // 2. Pre-Enter fail-closed: before Enter fires, invalidate cached provider frame and make
-      // provider return null. loadVisibleTerminalState would have returned synthetic { lines: [] }.
+      // provider return null. TerminalScreens.readVisible would have returned synthetic { lines: [] }.
       providerSnapshot = null
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(enterCount(write)).toBe(0)
@@ -342,7 +342,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
             alternateScreen: false,
             visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
           }
-          runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+          runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
         }
         return true
       })
@@ -355,7 +355,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         alternateScreen: false,
         visibleProjection: { lines: [RULE, `> ${staged}`, RULE, '? for shortcuts'] }
       }
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(pointerCount(write)).toBe(1)
@@ -561,7 +561,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       })
       runtime.onPtyData(PTY_ID, composer('agy', staged), 3)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
-      runtime['clearDeliveryRecheck'](PTY_ID)
+      runtime['deliveryRecheck'].clear(PTY_ID)
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'draft text')
       runtime.onPtyData(PTY_ID, '\x1b]0;✳ agy\x07', 4)
       await vi.advanceTimersByTimeAsync(1_000)
@@ -569,7 +569,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       // observeAgentIdle must hold during active typing (< 1500 ms) and re-arm delivery recheck.
       expect(enterCount(write)).toBe(0)
       expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(true)
 
       // Once active typing settles, the re-armed delivery recheck confirms the staged pointer still
       // owns the composer and submits Enter without another title edge.
@@ -577,7 +577,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(1)
       expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(false)
     } finally {
       db.close()
     }
@@ -624,7 +624,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       // Recheck fired multiple times while neutral: Enter stays withheld and recheck stays armed.
       expect(enterCount(write)).toBe(0)
       expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(true)
 
       // Pane resumes taking input without a new title edge; the armed recheck submits Enter and clears itself.
       pty!.lastAgentStatus = 'idle'
@@ -633,7 +633,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(1)
       expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(false)
     } finally {
       db.close()
     }
@@ -752,7 +752,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       await vi.advanceTimersByTimeAsync(1_000)
 
       expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(true)
 
       // Handover without any explicit deliver call for PTY B: PTY A's recheck must release and redrive PTY B.
       db.bindRun({
@@ -763,7 +763,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
-      expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+      expect(runtime['deliveryRecheck']['timersByPtyId'].has(PTY_ID)).toBe(false)
       expect(
         write.mock.calls.filter(
           ([id, payload]) => id === SECOND_PTY_ID && isMailboxPointer(payload)

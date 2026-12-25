@@ -113,7 +113,8 @@ vi.mock('./BotGroupTranscriptOwner', () => ({
   useBotGroupFileContexts: () => new Map()
 }))
 vi.mock('./use-bot-group-composer-room', () => ({
-  useBotGroupComposerRoom: () => ({ room: undefined, mentionNames: [], recipientId: null })
+  useBotGroupComposerRoom: () => ({ room: undefined, mentionNames: [], recipientId: null }),
+  useBotGroupRoomNotices: () => ({ notices: [], setError: () => {} })
 }))
 vi.mock('./use-bot-group-composer-transport', () => ({
   useBotGroupComposerTransport: () => ({})
@@ -133,6 +134,7 @@ vi.mock('./use-bot-transcript-follow', () => ({
 }))
 vi.mock('../native-chat/use-native-chat-surface', () => ({
   useNativeChatSurface: () => ({
+    find: { isOpen: false },
     onLinkClick: vi.fn(),
     requestLinkActions: vi.fn(),
     rootRef: { current: null }
@@ -320,7 +322,7 @@ it('does not throw React #185 when mounting a group with many bots emitting stag
   readerMode.mode = 'real'
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
   const view = render(
-    <BotGroupChat roomId="large-group" tabId="tab-large" isVisible={true} isFocusedGroup={true} />
+    <BotGroupChat roomId="large-group" tabId="tab-large" isVisible isFocusedGroup />
   )
   await waitFor(() => {
     expect(readerMode.sessionListeners.size).toBe(LARGE_BOT_COUNT)

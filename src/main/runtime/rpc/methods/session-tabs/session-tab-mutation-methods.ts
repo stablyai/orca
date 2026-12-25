@@ -183,7 +183,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.moveMobileSessionLeafToNewTab(
+      return runtime.headlessPaneMoves.toNewTab(
         tabTarget.selector,
         {
           sourceTabId: params.sourceTabId,

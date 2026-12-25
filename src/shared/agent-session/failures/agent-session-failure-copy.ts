@@ -67,6 +67,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
   antigravitySystemNotSignedIn:
     "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+  antigravityAuthUnreachable: "Antigravity couldn't reach Google to verify your sign-in.",
   agentCommandNotSignedIn:
     'Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.',
   interactiveAgentNotSignedIn:
@@ -113,6 +114,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+  conversationHeldByOrcaServer:
+    "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
   claudeBackgroundSessionOwned:
     'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
@@ -200,6 +203,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
+  hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
+  freeDiskSpace: 'Free up space on that disk, then try again.',
   hostStopped: '{{agent}} never finished starting, so Orca stopped it.',
   providerRateLimited: '{{agent}} is rate-limited and retrying.',
   providerRetrying: '{{agent}} hit a temporary problem and is retrying.',
@@ -222,6 +227,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
     'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  sessionReplacedForMcpServers:
+    "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
   agentSwitchUnavailable:
     "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
   agentSwitchNoAccount:

@@ -7,7 +7,7 @@ import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume }
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { isAgentLaunchRunningIn } from '../../../agent-launch/agent-launch-pane-attachment'
+import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -53,9 +53,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   protected abstract shouldPersistHeadlessMobileSessionActivation(
     ...args: Parameters<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
   ): ReturnType<MobileSessionNavigation['shouldPersistHeadlessMobileSessionActivation']>
-  protected abstract saveHeadlessHostTabPick(
-    ...args: Parameters<MobileSessionNavigation['saveHeadlessHostTabPick']>
-  ): ReturnType<MobileSessionNavigation['saveHeadlessHostTabPick']>
+  protected abstract saveHeadlessHostPick(worktreeId: string, tabId: string, ticket: number): void
   protected abstract activateHeadlessMobileSessionTerminalTab(
     ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
   ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
@@ -169,9 +167,8 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     const check = (sessionId?: string, actualWorktreeId = worktreeId) =>
       opts.beforeActivate?.({ sessionId, worktreeId: toWireWorkspaceId(actualWorktreeId) })
     check(tab.type === 'agent-session' ? tab.sessionId : undefined)
-    const { hostPicks } = this.mobileSessionTabsByWorktree
     if (targetsHost) {
-      hostPicks.record(worktreeId, ticket)
+      this.mobileSessionTabsByWorktree.hostPicks.record(worktreeId, ticket)
     }
     if (tab.type === 'terminal') {
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
@@ -186,16 +183,21 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
       )
       const session = this.getWorkspaceSessionForWorktree(worktreeId)
-      const shouldMaterializePendingTerminal =
+      const needsStart =
         publicTab?.type === 'terminal' &&
         // A window may still list a slept pane's stopped terminal: main's own record decides.
-        (publicTab.status !== 'ready' || sleptPaneAwaitsWake(session, pane, this.ptysById)) &&
+        (publicTab.status !== 'ready' || sleptPaneAwaitsWake(session, pane, this.ptysById))
+      const heldByRemoval =
+        automatic && needsStart && this.isRemovingTabWorkspace(worktreeId, pane.tabId)
+      const shouldMaterializePendingTerminal =
+        needsStart &&
+        !heldByRemoval &&
         // Explicit tab opens wake slept panes (#11598); refuse only automatic probes.
         (!automatic ||
           (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
             !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
-        // An early launch tab must wait for its launch's own spawn.
-        !isAgentLaunchRunningIn(worktreeId, { kind: 'pane', ...pane }) &&
+        // An early launch tab waits for its launch's own spawn; a failed launch's pane, for a Restart.
+        !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||
           !windowOwns(worktreeId) ||
           !this.notifier?.focusTerminal ||
@@ -271,17 +273,15 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       if (!automatic) {
         recordShownTerminalUserOpen(this, worktreeId, targetTab.id)
       }
-      if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusTerminal)) {
+      const focusHost = targetsHost && !heldByRemoval
+      if (focusHost && (!windowOwns(worktreeId) || !this.notifier?.focusTerminal)) {
         if (
           !targetTab.isActive &&
-          hostPicks.isLatest(worktreeId, ticket) &&
           this.shouldPersistHeadlessMobileSessionActivation(snapshot!, targetTab)
         ) {
-          hostPicks.credit(ticket, () =>
-            this.activateHeadlessMobileSessionTerminalTab(worktreeId, snapshot!, targetTab)
-          )
+          this.activateHeadlessMobileSessionTerminalTab(worktreeId, snapshot!, targetTab, ticket)
         }
-      } else if (targetsHost) {
+      } else if (focusHost) {
         this.notifier?.focusTerminal?.(targetTab.parentTabId, worktreeId, targetTab.leafId)
       }
       return this.applyMobileSessionTabNavigation(
@@ -299,7 +299,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
     }
     // A window owns desktop order/group authority; without one the host records the pick itself.
     if (targetsHost && (!windowOwns(worktreeId) || !this.notifier?.focusEditorTab)) {
-      this.saveHeadlessHostTabPick(worktreeId, tab.id, ticket)
+      this.saveHeadlessHostPick(worktreeId, tab.id, ticket)
     } else if (targetsHost) {
       this.notifier?.focusEditorTab?.(tab.id, worktreeId)
     }

@@ -2,6 +2,7 @@
 // A look is a new conversation in the bot's home whose session the store records before it starts,
 // which is how its launch, its tool calls and Orca's own commands know it may only read.
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
@@ -9,9 +10,11 @@ import type { Bot } from '../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { LookUsageLimit } from './bot-background-run-history'
+import { botOrcaCliCommand } from './bot-orca-cli-command'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
   beginRun,
+  continuable,
   endRun,
   lookHistory,
   withoutBackgroundRun,
@@ -27,7 +30,6 @@ import {
 import { lookAroundPrompt } from './bot-look-around-prompt'
 import { lookAroundDueAt } from './bot-look-around-schedule'
 import {
-  BACKGROUND_RUN_STOP_GRACE_MS,
   awaitRunEnd,
   stopIfKept,
   runGate,
@@ -40,9 +42,6 @@ import { UnsettledBotSessions } from './bot-unsettled-sessions'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
 export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
-/** How long a stopped look's turn gets to end before its Stop is asked again. */
-export const LOOK_STOP_GRACE_MS = BACKGROUND_RUN_STOP_GRACE_MS
-
 export const LOOK_FAILURE_CODES = {
   unfinished: botFailure('lookUnfinished'),
   timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
@@ -128,13 +127,13 @@ export class BotLookAroundRunner {
           continue
         }
         const account = this.deps.selectedAccount?.(bot.agent)
-        const slot = lookAroundDueAt(setting, state, now, true, account)
+        const slot = lookAroundDueAt(bot, state, now, true, account)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
         if (
           slot !== null &&
           !(
-            limited?.usageLimited &&
+            continuable(state, limited) &&
             limited.startedAt >= slot &&
             (await this.deps.usageLimitContinues(limited.sessionId).catch(() => false))
           )
@@ -208,13 +207,8 @@ export class BotLookAroundRunner {
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)
     return (
-      lookAroundDueAt(
-        botLookAround(bot),
-        state,
-        this.deps.now(),
-        true,
-        this.deps.selectedAccount?.(bot.agent)
-      ) === slot
+      lookAroundDueAt(bot, state, this.deps.now(), true, this.deps.selectedAccount?.(bot.agent)) ===
+      slot
     )
   }
 
@@ -250,7 +244,8 @@ export class BotLookAroundRunner {
     const startedAt = this.deps.now()
     const text = lookAroundPrompt({
       focus: botLookAround(bot).focus,
-      history: lookHistory(this.deps.store.get(bot.id), startedAt)
+      history: lookHistory(this.deps.store.get(bot.id), startedAt),
+      cliCommand: botOrcaCliCommand(bot.agent, { executionHostId: LOCAL_EXECUTION_HOST_ID })
     })
     // Recorded before the session exists, so its launch already knows it only reads.
     let before: BotLookState | undefined

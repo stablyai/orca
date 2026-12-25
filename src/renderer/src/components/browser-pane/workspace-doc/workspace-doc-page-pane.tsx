@@ -1,7 +1,14 @@
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { useAppStore } from '@/store'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectWorktreeHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useShallow } from '@/store/shallow'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { HtmlDocPreview } from './HtmlDocPreview'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -19,10 +26,14 @@ export function WorkspaceDocPagePane({
   const docLocation = page.docLocation ?? null
   const worktreeId = docLocation?.worktreeId ?? page.worktreeId
   const filePath = docLocation?.filePath ?? ''
-  const worktreeRoot = useAppStore((store) => store.getKnownWorktreeById(worktreeId)?.path ?? null)
   // Resolve current ownership; persisted pages may predate pairing or SSH reconnects.
-  const runtimeEnvironmentId = useAppStore((store) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
+  const { worktreeRoot, runtimeEnvironmentId, hostLabel } = useAppStoreFields(
+    [...workspaceOwnerKeys, ...EXECUTION_HOST_LABEL_FIELDS, 'floatingWorkspacePath'],
+    useShallow((store) => ({
+      worktreeRoot: findKnownWorktreeById(store, worktreeId)?.path ?? null,
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId),
+      hostLabel: selectWorktreeHostDisplayLabel(store, worktreeId)
+    }))
   )
   const relativePath = useMemo(
     () => getRelativePathInsideRoot(filePath, worktreeRoot) ?? filePath,
@@ -32,7 +43,8 @@ export function WorkspaceDocPagePane({
   // Why the page's workspace: a folder pane can show an attached worktree's file, and the
   // selection is recorded where the tab lives, not where the document is read from.
   const placementWorkspaceId = page.worktreeId
-  const isReaderSurface = useAppStore(
+  const isReaderSurface = useAppStoreFields(
+    ['activeTabTypeByWorktree', 'activeBrowserTabIdByWorktree'],
     (store) =>
       store.activeTabTypeByWorktree[placementWorkspaceId] === 'browser' &&
       store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId
@@ -54,6 +66,8 @@ export function WorkspaceDocPagePane({
         filePath={filePath}
         relativePath={relativePath}
         worktreeId={worktreeId}
+        worktreeRoot={worktreeRoot}
+        hostLabel={hostLabel}
         runtimeEnvironmentId={runtimeEnvironmentId}
         convertedFrom={page.convertedFrom ?? null}
         convertedTo={page.convertedTo ?? null}

@@ -8,7 +8,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { Store } from '../../../persistence/loading-store/store'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { adoptStablePane } from './adopt-stable'
 import { takeReplacedPaneOwner, type PaneSpawnOperation } from './pane-spawn-operation'
 import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
@@ -163,7 +163,7 @@ describe('a pane whose terminal the host no longer has', () => {
           spawned = true
           return { id: DEAD_PTY_ID }
         })
-      ).rejects.toThrow('terminal_pane_owner_unverified')
+      ).rejects.toThrow('terminal_pane_owner_unverified_unasked_daemon')
       expect(spawned).toBe(false)
       expect(retired).toEqual([])
     })

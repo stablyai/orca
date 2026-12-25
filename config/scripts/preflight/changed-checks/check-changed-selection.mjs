@@ -185,6 +185,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'startup and worktree localization coverage',
+    runtime: 'bun',
     args: [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check',
@@ -208,6 +209,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'mobile localization',
+    runtime: 'bun',
     args: ['config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'],
     inputs: [
       'mobile/app/',
@@ -229,6 +231,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'mobile localization coverage',
+    runtime: 'bun',
     args: [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check',
@@ -299,7 +302,14 @@ export const VERIFY_CHECKS = [
   {
     name: 'readme local links',
     args: ['config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs'],
-    inputs: ['README.md', 'docs/readme/']
+    // A code move can orphan a path the guides name.
+    inputs: [
+      ...SOURCE_ROOTS,
+      'README.md',
+      'docs/readme/',
+      'docs/ARCHITECTURE.md',
+      '.github/CONTRIBUTING.md'
+    ]
   },
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.

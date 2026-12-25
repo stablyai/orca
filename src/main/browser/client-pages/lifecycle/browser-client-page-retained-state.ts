@@ -28,6 +28,7 @@ export type BrowserClientPageLifecycleRegistry = Pick<
       | 'grantReconciledNavigation'
       | 'initializeGuest'
       | 'retireObservedGuest'
+      | 'whenGuestExtensionsReady'
     >
   >
 
@@ -44,6 +45,8 @@ export type BrowserClientRetainedPage = {
   cleanup?: (() => Promise<void>) & { nativeNetworkRetired?(): boolean }
   retiring: Promise<void> | null
   reconciling: boolean
+  metadataRevision?: number
+  pendingRestoreUrl?: string
   releaseAvailabilityWatch?: () => void
 }
 
@@ -73,6 +76,18 @@ export function findBrowserClientPageByWebContentsId(
     }
   }
   return undefined
+}
+
+export function detachPage(
+  pages: Map<string, BrowserClientRetainedPage>,
+  browserPageId: string,
+  page: BrowserClientRetainedPage,
+  guestBinding: { release(reg: BrowserRoutePageGuestIdentity, reason: 'guest-destroyed'): void }
+): void {
+  page.releaseAvailabilityWatch?.()
+  page.releaseAvailabilityWatch = undefined
+  pages.delete(browserPageId)
+  guestBinding.release(page.registration, 'guest-destroyed')
 }
 
 export function forgetBrowserClientRetainedPage(

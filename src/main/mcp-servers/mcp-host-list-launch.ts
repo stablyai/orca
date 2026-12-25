@@ -22,6 +22,7 @@ import {
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 // An entry whose workspaces Orca can't read is on nowhere, never everywhere.
 const NO_WORKSPACES: McpServerWorkspaces = { later: false, on: [], off: [] }
@@ -112,13 +113,11 @@ export async function mcpServersWithDigestsForLaunch(
 ): Promise<McpLaunchServers & { digests: Record<string, string>; configFileMissing: boolean }> {
   const entries = await launchEntries(agent, workspace, folder, read)
   const { servers, sharedProcesses } = launchServersIn(entries)
-  const known = digestsOf(entries.snapshot)
   const digests = Object.fromEntries(
-    servers.map((server) => {
-      const digest = known.get(server.name) ?? digestOf(server, entries.snapshot, sharedProcesses)
-      known.set(server.name, digest)
-      return [server.name, digest]
-    })
+    servers.map((server) => [
+      server.name,
+      cachedDigestOf(server, entries.snapshot, sharedProcesses)
+    ])
   )
   return {
     servers,
@@ -131,10 +130,20 @@ export async function mcpServersWithDigestsForLaunch(
 // A server's digest depends on the list alone, so chats comparing against one shared read hash it once.
 const digestsBySnapshot = new WeakMap<BotToolsSnapshot, Map<string, string>>()
 
-function digestsOf(snapshot: BotToolsSnapshot): Map<string, string> {
+function cachedDigestOf(
+  server: BotToolServer,
+  snapshot: BotToolsSnapshot,
+  sharedProcesses: ReadonlyMap<string, string>
+): string {
   const known = digestsBySnapshot.get(snapshot) ?? new Map<string, string>()
   digestsBySnapshot.set(snapshot, known)
-  return known
+  const existing = known.get(server.name)
+  if (existing !== undefined) {
+    return existing
+  }
+  const digest = digestOf(server, snapshot, sharedProcesses)
+  known.set(server.name, digest)
+  return digest
 }
 
 function digestOf(
@@ -151,8 +160,8 @@ function digestOf(
           ? JSON.stringify(snapshot.credentials.get(server.credential) ?? null)
           : ''
       )
-      // Sharing switched on or off changes where its sessions reach it.
-      .update(sharedProcesses.has(server.name) ? 'shared' : '')
+      // Re-adding the same shared command changes the id in its relay URL.
+      .update(sharedProcesses.get(server.name) ?? '')
       .digest('hex')
   )
 }
@@ -195,8 +204,12 @@ export async function mcpServerEntriesForLaunch(
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder(),
   read?: McpHostListRead
-): Promise<{ entries: McpLaunchEntry[]; sharedProcesses: ReadonlyMap<string, string> }> {
-  const { all, on } = await launchEntries(agent, workspace, folder, read)
+): Promise<{
+  entries: McpLaunchEntry[]
+  sharedProcesses: ReadonlyMap<string, string>
+  digestOf: (server: BotToolServer) => string
+}> {
+  const { snapshot, all, on } = await launchEntries(agent, workspace, folder, read)
   const seen = new Set<string>()
   const entries = on.map(({ server, extras }) => {
     const given =
@@ -208,9 +221,11 @@ export async function mcpServerEntriesForLaunch(
     return { id, server }
   })
   const names = new Set(on.map(({ server }) => server.name))
+  const sharedProcesses = new Map([...sharedIds(all)].filter(([name]) => names.has(name)))
   return {
     entries,
-    sharedProcesses: new Map([...sharedIds(all)].filter(([name]) => names.has(name)))
+    sharedProcesses,
+    digestOf: (server) => cachedDigestOf(server, snapshot, sharedProcesses)
   }
 }
 
@@ -235,13 +250,10 @@ export async function mcpServerProblemTargets(
   return { ids, names }
 }
 
-const isEnoent = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-
 async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean> {
   const launchOrcaState = await lstat(dirname(botToolsPath(launchDirectory))).then(
     (entry) => (entry.isDirectory() && !entry.isSymbolicLink() ? 'dir' : 'reject'),
-    (error: unknown) => (isEnoent(error) ? 'absent' : 'reject')
+    (error: unknown) => (isFileMissing(error) ? 'absent' : 'reject')
   )
   if (launchOrcaState === 'absent') {
     return true
@@ -251,7 +263,7 @@ async function isLaunchBotToolsAbsent(launchDirectory: string): Promise<boolean>
   }
   return lstat(botToolsPath(launchDirectory)).then(
     () => false,
-    (error: unknown) => isEnoent(error)
+    (error: unknown) => isFileMissing(error)
   )
 }
 
@@ -276,7 +288,7 @@ export async function isHostMcpConfigDirAbsent(
   }
   const hostDirAbsentOrPlainDir = await lstat(hostFolder).then(
     (entry) => entry.isDirectory() && !entry.isSymbolicLink(),
-    (error: unknown) => isEnoent(error)
+    (error: unknown) => isFileMissing(error)
   )
   if (!hostDirAbsentOrPlainDir) {
     return false
@@ -284,7 +296,7 @@ export async function isHostMcpConfigDirAbsent(
   const [orcaDirAbsent, launchBotToolsAbsent] = await Promise.all([
     lstat(dirname(botToolsPath(hostFolder))).then(
       () => false,
-      (error: unknown) => isEnoent(error)
+      (error: unknown) => isFileMissing(error)
     ),
     isLaunchBotToolsAbsent(launchDirectory)
   ])

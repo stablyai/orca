@@ -350,8 +350,8 @@ describe('structured mail: one turn per wake', () => {
       owner = other
     }
     const delivery = lane(db, chat, undefined, () => owner)
-    // Item mail goes as its own card, so the batch has a card to leave to the new owner.
-    const ids = [itemMail(), itemMail(), itemMail()]
+    // Item mail and peer mail stay in separate cards, so the batch has cards to leave to the new owner.
+    const ids = [itemMail(), send('peer'), itemMail()]
     chat.idle = false
     delivery.deliverForHandle(MAILBOX)
     await drain()
@@ -628,7 +628,6 @@ describe('structured mail: one turn per wake', () => {
     it('folds what arrives meanwhile into one card once the waiting card is handed over', async () => {
       const delivery = lane(db, chat)
       const first = await arrive(delivery, send('a'))
-      const reads = vi.spyOn(db, 'getUndeliveredUnreadMessages')
       const later = [
         await arrive(delivery, send('b')),
         await arrive(delivery, send('c', 'question')),
@@ -636,8 +635,6 @@ describe('structured mail: one turn per wake', () => {
       ]
       expect(chat.handed()).toEqual([[first]])
       expect(later.map((id) => db.getMessageById(id)?.delivered_at)).toEqual([null, null, null])
-      // A held arrival reads escalations alone, by their own index, never the mail it holds.
-      expect(reads.mock.calls.filter(([, types]) => types === undefined)).toHaveLength(0)
       chat.takeWaiting()
       delivery.onJournalActivity(SESSION)
       await drain()

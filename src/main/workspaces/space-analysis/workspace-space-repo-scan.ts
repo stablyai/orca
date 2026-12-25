@@ -1,4 +1,4 @@
-import type { Store } from '../../persistence/loading-store/store'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { platform } from 'node:process'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -21,7 +21,7 @@ import {
   resolveGitRouteForHost
 } from '../../providers/execution-host-provider-dispatch'
 import { createFolderWorktree, listRepoWorktrees } from '../catalog/repo-worktrees'
-import { mergeWorktree } from '../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../catalog/worktree-metadata-merge'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import {
   WorkspaceSpaceScanCancelledError,
@@ -42,6 +42,7 @@ type WorktreeListResult =
 export type WorkspaceSpaceAnalyzeOptions = {
   signal?: AbortSignal
   scanId?: string
+  hostOwnedOnly?: boolean
   onProgress?: (progress: WorkspaceSpaceScanProgress) => void
 }
 
@@ -82,7 +83,7 @@ export function summarizeWorkspaceSpaceRows(
 }
 
 async function listWorktreesForSpaceScan(
-  store: Store,
+  store: RuntimeStore,
   repo: Repo,
   signal?: AbortSignal
 ): Promise<WorktreeListResult> {
@@ -136,7 +137,11 @@ function reportProgress(
   })
 }
 
-function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Store): Worktree {
+function mergeForSpaceScan(
+  repo: Repo,
+  gitWorktree: GitWorktreeInfo,
+  store: RuntimeStore
+): Worktree {
   const worktreeId = `${repo.id}::${gitWorktree.path}`
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
@@ -152,7 +157,7 @@ function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Stor
 export async function scanWorkspaceSpaceRepo(args: {
   repo: Repo
   scannedAt: number
-  store: Store
+  store: RuntimeStore
   limiters: WorkspaceSpaceScanLimiters
   progress: WorkspaceSpaceScanProgress
   options: WorkspaceSpaceAnalyzeOptions

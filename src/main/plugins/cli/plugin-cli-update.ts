@@ -4,6 +4,7 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
+  PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
   PluginCliError,
@@ -13,6 +14,7 @@ import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
@@ -111,18 +113,29 @@ export async function updatePluginFromCli(
     )
   }
   const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true)
-  if (isCandidate(next) && next.contentHash !== entry.contentHash) {
+  if (isCandidate(next)) {
     try {
-      return {
-        status: 'updated',
-        ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+      if (next.pluginKey !== pluginKey) {
+        throw new PluginCliError(
+          PLUGIN_INSTALL_FAILED_CODE,
+          `Cannot update ${pluginKey}: its source now contains ${next.pluginKey}.`,
+          {
+            pluginKey,
+            nextSteps: [
+              `Install ${next.pluginKey} with \`orca plugin install\`, or restore the source's plugin id to keep updating ${pluginKey}.`
+            ]
+          }
+        )
+      }
+      if (next.contentHash !== entry.contentHash) {
+        return {
+          status: 'updated',
+          ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+        }
       }
     } finally {
       await next.dispose()
     }
-  }
-  if (isCandidate(next)) {
-    await next.dispose()
   }
   const settled = isCandidate(next)
     ? { status: 'up-to-date' as const, reason: 'Nothing newer.' }
@@ -173,7 +186,7 @@ export async function updateAllPluginsFromCli(
             error instanceof PluginCliError || error instanceof PluginApprovalRequiredError
               ? error.code
               : 'plugin_install_failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: errorMessage(error)
         })
       }
     }

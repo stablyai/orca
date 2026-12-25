@@ -6,6 +6,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
+import { noteRunQuestionTakers } from '../questions/run-question-takers'
 import {
   mailboxAddressOf,
   runBoundToCoordinator,
@@ -39,6 +40,7 @@ export function bindRun(
   const changed = new Set<string>()
   let movedLegacyMail = false
   let coordinatorBound = false
+  let rebound = false
   // Chats whose Other chats rows count workers on the Runs this call rebinds or unbinds.
   const coordinatorSources = new Set<OrcaSessionId>()
   const runMailbox = `run:${params.runId}`
@@ -185,16 +187,16 @@ export function bindRun(
       !sameBinding ||
       run.coordinator_handle !== params.coordinatorHandle
     ) {
-      if (adoptedRun && (params.takeoverLegacy || !activeLegacyAssignment)) {
-        if (
-          coordinatorPrincipal?.status === 'committed' &&
-          (params.takeoverLegacy ||
-            coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
-            params.coordinatorPaneKey === null ||
-            !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
-        ) {
-          this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
-        }
+      if (
+        adoptedRun &&
+        (params.takeoverLegacy || !activeLegacyAssignment) &&
+        coordinatorPrincipal?.status === 'committed' &&
+        (params.takeoverLegacy ||
+          coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
+          params.coordinatorPaneKey === null ||
+          !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
+      ) {
+        this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
       }
       this.db
         .prepare(
@@ -212,6 +214,7 @@ export function bindRun(
           params.runId
         )
       changed.add(runMailbox)
+      rebound = true
       coordinatorBound =
         coordinator.terminalHandle !== null ||
         coordinator.paneKey !== null ||
@@ -255,6 +258,9 @@ export function bindRun(
     this.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
     )
+  }
+  if (rebound) {
+    noteRunQuestionTakers(this, params.runId)
   }
   if (coordinatorBound) {
     this.runCoordinatorBoundListener?.(params.runId)

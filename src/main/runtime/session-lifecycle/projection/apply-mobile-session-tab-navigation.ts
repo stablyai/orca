@@ -1,3 +1,4 @@
+import { hasServeOrSshOwnedBinding } from './runtime-owned-pty-id'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   resolveMobileSessionActiveTab,
@@ -9,7 +10,7 @@ import {
   withSavedShownTab
 } from '../../session-tabs/layout/saved-active-session-tab'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as MobileSessionPreservation } from '../../session-tabs/restoration/mobile-session-publication-preservation'
+import { isHeadlessPublication } from '../../session-tabs/restoration/mobile-session-publication-epoch'
 import { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh } from './perform-mobile-session-pty-records-refresh'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
 import type { ServerPagePopupPresentation } from '../../../browser/guest-lifecycle/popups/browser-popup-ownership'
@@ -40,10 +41,6 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   protected abstract emitMobileSessionTabsSnapshotToClient(
     ...args: Parameters<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
   ): ReturnType<MobileSessionPublication['emitMobileSessionTabsSnapshotToClient']>
-  protected abstract isHeadlessMobileSessionPublication(
-    ...args: Parameters<MobileSessionPreservation['isHeadlessMobileSessionPublication']>
-  ): ReturnType<MobileSessionPreservation['isHeadlessMobileSessionPublication']>
-
   protected abstract markHeadlessBrowserSessionTabActive(
     worktreeId: string | undefined,
     browserPageId: string,
@@ -201,10 +198,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     snapshot: RuntimeMobileSessionTabsSnapshot,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    return (
-      this.isHeadlessMobileSessionPublication(snapshot.publicationEpoch) ||
-      this.hasServeOrSshOwnedBinding(tab)
-    )
+    return isHeadlessPublication(snapshot.publicationEpoch) || hasServeOrSshOwnedBinding(tab)
   }
 
   protected shouldPersistHeadlessMobileSessionActivation(
@@ -227,7 +221,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   }
 
   /** Saves and publishes a chat, editor or browser pick no window will, unless a newer one stands. */
-  protected saveHeadlessHostTabPick(worktreeId: string, tabId: string, ticket: number): void {
+  protected saveHeadlessHostPick(worktreeId: string, tabId: string, ticket: number): void {
     const snapshots = this.mobileSessionTabsByWorktree
     const snapshot = snapshots.get(worktreeId)
     const tab = snapshot?.tabs.find((candidate) => candidate.id === tabId)
@@ -252,8 +246,13 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   protected activateHeadlessMobileSessionTerminalTab(
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot,
-    activeTab: RuntimeMobileSessionTerminalTab
+    activeTab: RuntimeMobileSessionTerminalTab,
+    ticket: number
   ): void {
+    const { hostPicks } = this.mobileSessionTabsByWorktree
+    if (!hostPicks.isLatest(worktreeId, ticket)) {
+      return
+    }
     const tabs = snapshot.tabs.map((candidate) => ({
       ...candidate,
       isActive: candidate.id === activeTab.id
@@ -281,7 +280,9 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
     )
     const nextSnapshot = withLivePickHistory(snapshot, selected)
     this.persistHeadlessActiveSessionTab(worktreeId, activeTab, nextSnapshot, 'pick')
-    this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    hostPicks.credit(ticket, () =>
+      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    )
   }
 
   protected persistHeadlessActiveSessionTab(

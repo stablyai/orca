@@ -7,6 +7,7 @@ import { fetchOpenCodeGoUsage } from '../../../../rate-limits/providers/opencode
 import { fetchZcodeRateLimits } from '../../../../rate-limits/providers/zcode/zcode-usage-fetcher'
 import { fetchCodexRateLimits } from '../../../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+import { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { ACCOUNT_METHODS } from './accounts'
 
@@ -250,3 +251,65 @@ it.each([10, 100])(
     }
   }
 )
+
+it('never initiates inactive Claude sweeps from mobile broad or subscriber refresh, and bounds explicit claude inactive wait to remaining 25s RPC budget', async () => {
+  vi.useFakeTimers()
+  const [rl, ctrl] = [new RateLimitService(), new RuntimeAccountController()]
+  const empty = await rl.getState()
+  const inactiveSpy = vi.spyOn(rl, 'fetchInactiveClaudeAccountsOnOpen').mockResolvedValue()
+  const spies = [
+    vi.spyOn(rl, 'refresh').mockResolvedValue(empty),
+    vi.spyOn(rl, 'refreshIfStale').mockResolvedValue(empty),
+    vi.spyOn(rl, 'fetchInactiveCodexAccountsOnOpen').mockResolvedValue(),
+    vi.spyOn(rl, 'fetchInactiveAntigravityAccountsOnOpen').mockResolvedValue(),
+    inactiveSpy
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mobile refresh methods only access rateLimits.
+  ctrl.setServices({ rateLimits: rl } as Parameters<typeof ctrl.setServices>[0])
+  try {
+    await ctrl.refreshForMobile(['claude'])
+    await ctrl.refreshForMobile()
+    await ctrl.refreshForMobileSubscriber()
+    expect(spies.map((s) => s.mock.calls.length)).toEqual([2, 1, 3, 2, 0])
+    const ctx: RpcContext = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: accounts.list only touches getUsageRateLimits and getAccountsSnapshot.
+      runtime: {
+        getUsageRateLimits: () => rl,
+        getAccountsSnapshot: async () => ({ rateLimits: await rl.getState() })
+      } as unknown as RpcContext['runtime'],
+      caller: { kind: 'local-cli' }
+    }
+    if ('stream' in listMethod) {
+      throw new Error('accounts.list streams')
+    }
+    const mk = <T = void>() => Promise.withResolvers<T>()
+    const params = listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'claude' })
+    for (const [activeMs, waitMs] of [
+      [0, 10_000],
+      [21_000, 4_000],
+      [26_000, 0]
+    ] as const) {
+      const [aS, iS, iG, aG] = [mk(), mk(), mk(), mk<typeof empty>()]
+      const ord: string[] = []
+      vi.spyOn(rl, 'refreshClaudeForTarget').mockImplementationOnce(
+        () => (ord.push('a'), aS.resolve(), aG.promise)
+      )
+      inactiveSpy.mockImplementationOnce(() => (ord.push('i'), iS.resolve(), iG.promise))
+      let settled = false
+      const rpc = Promise.resolve(listMethod.handler(params, ctx)).then(() => void (settled = true))
+      await aS.promise
+      expect(ord).toEqual(['a'])
+      await (activeMs && vi.advanceTimersByTimeAsync(activeMs))
+      await (aG.resolve(empty), iS.promise)
+      expect(ord).toEqual(['a', 'i'])
+      if (waitMs > 0) {
+        await vi.advanceTimersByTimeAsync(waitMs - 1)
+        expect(settled).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+      }
+      await (await rpc, expect(settled).toBe(true), iG.resolve())
+    }
+  } finally {
+    void (rl.stop(), vi.useRealTimers())
+  }
+})

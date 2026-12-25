@@ -13,6 +13,16 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+// Matches the whole message: a forwarding denial can end the same way but prints other lines first.
+// OpenSSH before 9.5 adds the kex line.
+const CLOSED_PROXY_PROBE =
+  /^System SSH probe failed \(exit 255\)\. stderr: (?:kex_exchange_identification: Connection closed by remote host\r?\n)?Connection closed by UNKNOWN port 65535$/
+
+/** The ProxyCommand ended before the server answered, so no control master is at fault. */
+export function isClosedProxyProbeError(err: unknown): boolean {
+  return err instanceof Error && CLOSED_PROXY_PROBE.test(err.message)
+}
+
 function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
 }
@@ -23,6 +33,10 @@ export function isAuthError(err: Error): boolean {
     msg.includes('all configured authentication methods failed') ||
     msg.includes('authentication failed') ||
     msg.includes('too many authentication failures') ||
+    msg.includes('fido_err_pin') ||
+    msg.includes('cannot sign with security key') ||
+    msg.includes('user verification required') ||
+    /key type sk-\S+ not supported/.test(msg) ||
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||
@@ -51,7 +65,8 @@ export function isTransientError(err: Error): boolean {
   if (err.message.includes('ECONNRESET')) {
     return true
   }
-  return false
+  // After a prompt the server may have refused the login, and a retry would ask the user again.
+  return isClosedProxyProbeError(err) && !('promptedUser' in err)
 }
 
 const SYSTEM_SSH_FALLBACK_ERROR_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH'])
@@ -89,6 +104,9 @@ const OPENSSH_HOST_CONNECT_FAILURE =
 
 const EMPTY_SYSTEM_SSH_PROBE_EXIT_255 = /^system ssh probe failed \(exit 255\)\.$/
 
+// ssh2 reports errnos where OpenSSH prints "could not resolve hostname", "network is down" or "host is down".
+const RECONNECT_ONLY_ERRNO_CODES = new Set(['ENOTFOUND', 'ENETDOWN', 'EHOSTDOWN'])
+
 /** Keep broad network recovery in the bounded ladder: widening initial retries multiplies timeouts/key touches. Authentication remains permanent on both paths. */
 export function isTransientReconnectError(err: Error): boolean {
   // Typed host-key denial stays final regardless of network-like reason text.
@@ -98,8 +116,8 @@ export function isTransientReconnectError(err: Error): boolean {
   if (isAuthError(err) || isPassphraseError(err)) {
     return false
   }
-  // ssh2's ENOTFOUND is OpenSSH's "could not resolve hostname": a known host's DNS is not back yet.
-  if (isTransientError(err) || ('code' in err && err.code === 'ENOTFOUND')) {
+  const code = 'code' in err ? err.code : undefined
+  if (isTransientError(err) || (typeof code === 'string' && RECONNECT_ONLY_ERRNO_CODES.has(code))) {
     return true
   }
   const message = err.message.toLowerCase()

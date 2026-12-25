@@ -1,49 +1,61 @@
+import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import { readWholeAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type HostUsageLimitOnwardCause
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import type { JournalStatusItem } from './journal-status-items'
+import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import {
+  readJournalSqlRootTurnPosition,
+  readJournalSqlTurnPredictionDenied,
+  readJournalSqlTurnUsageLimit,
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary
 } from './journal-sql-usage-limit-lookup'
+import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
 import {
   latestRequestBoundary,
   readUsageLimitChain,
-  usageLimitCutForBoundary,
-  type LatestRequestBoundary
+  usageLimitCutForBoundary
 } from './journal-sql-status-cuts'
+
+const isAgyTurn = (itemId: string): boolean => itemId.startsWith('legacy:antigravity:')
+const isFailedTurn = (
+  turn: ReturnType<typeof readAgentJournalTurn>
+): turn is NonNullable<ReturnType<typeof readAgentJournalTurn>> =>
+  Boolean(turn) &&
+  agentTurnVerdict({ state: turn!.state, outcome: readAgentJournalTurnOutcome(turn!) }) ===
+    'failure'
+
+type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number }
 
 function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor: number): boolean {
   const row = state.scope.db
     .prepare(
-      `SELECT 1 AS hit FROM journal_items INDEXED BY journal_items_stop_turn
+      `SELECT 1 AS hit FROM journal_items INDEXED BY journal_items_signed_out
       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
         AND signed_out=1 ${floor ? 'AND sequence>?' : ''} LIMIT 1`
     )
     .get(...state.scope.prefix, turnItemId, ...(floor ? [floor] : []))
-  if (row) {
-    state.scope.examined(row)
-  }
-  return Boolean(row)
+  return row ? (state.scope.examined(row), true) : false
 }
 
-function signedOutOpener(
+function failedContinueOpener(
   state: JournalSqlStatusContext,
   candidate: JournalStatusItem,
-  floor: number
+  floor: number,
+  classified?: Failure
 ) {
   const { item } = candidate
   let input: ReturnType<JournalSqlStatusContext['inputForItem']>
@@ -52,11 +64,17 @@ function signedOutOpener(
   let fence: number | undefined
   if (item.body.kind === 'message' && item.body.role === 'user') {
     input = state.inputForItem(item.itemId)
+    if (!input || input.dispatchState !== 'rejected') {
+      return null
+    }
+    const fact = readWholeAgentSessionFailureFact(input.rejection)
     if (
-      !input ||
-      input.dispatchState !== 'rejected' ||
-      readWholeAgentSessionFailureFact(input.rejection)?.kind !== 'notSignedIn'
+      fact?.kind === 'providerRejected' &&
+      fact.predictionPermissionDenied &&
+      !fact.neverReachedAgent
     ) {
+      classified = { cause: 'prediction-denied' }
+    } else if (fact?.kind !== 'notSignedIn') {
       return null
     }
     openerId = item.itemId
@@ -66,9 +84,8 @@ function signedOutOpener(
     const turn = readAgentJournalTurn(item.body)
     if (
       !turn?.userItemId ||
-      agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) }) !==
-        'failure' ||
-      !turnSignedOut(state, item.itemId, floor)
+      !isFailedTurn(turn) ||
+      (!classified && !turnSignedOut(state, item.itemId, floor))
     ) {
       return null
     }
@@ -87,28 +104,91 @@ function signedOutOpener(
     at = item.recoveredAt ?? turn.completedAt ?? input.submittedAt
     fence = state.itemFence(item.itemId) ?? input.fence
   }
+  classified ??= { cause: 'signed-out' }
   const tag =
     input.origin === 'host'
       ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
       : undefined
-  return tag && at !== undefined
+  return tag &&
+    at !== undefined &&
+    (classified.cause === 'signed-out' || input.usageLimitContinuation?.resetFromSwitch === true)
     ? {
         tag,
         input,
         openerKeys: new Set([openerId, agentJournalSubmissionKey(input.clientMessageId)]),
         at,
-        fence
+        fence,
+        turnItemId: item.body.kind === 'turn' ? item.itemId : undefined,
+        ...classified
       }
     : null
 }
 
-/** Sibling sweep-only read: sees through signed-out host continues to the original usage-limit cut. */
+function resolveSwitchedContinueRoot(
+  state: JournalSqlStatusContext,
+  head: NonNullable<ReturnType<typeof failedContinueOpener>>,
+  headPosition: JournalStatusItem['position'],
+  floor: number
+): HostUsageLimitCut | null {
+  const ptr = head.input.usageLimitContinuation
+  if (
+    ptr?.resetFromSwitch !== true ||
+    usageLimitContinueTag({ turnItemId: ptr.turnItemId, resetsAt: ptr.resetsAt }) !== head.tag ||
+    (head.cause === 'quota' && !isAgyTurn(ptr.turnItemId))
+  ) {
+    return null
+  }
+  const rootPos = readJournalSqlRootTurnPosition(state, ptr.turnItemId)
+  if (!rootPos) {
+    return null
+  }
+  const rootItem =
+    compareJournalStatusPositions(rootPos, headPosition) < 0 && (!floor || rootPos.sequence > floor)
+      ? state.displayed(ptr.turnItemId)
+      : null
+  const rootTurn = rootItem && readAgentJournalTurn(rootItem.body)
+  if (!rootItem || !isFailedTurn(rootTurn)) {
+    return null
+  }
+  const fence = state.itemFence(ptr.turnItemId)
+  const base = {
+    turnItemId: ptr.turnItemId,
+    ...(fence !== undefined && { fence }),
+    turnEndedAt: rootItem.recoveredAt ?? rootTurn.completedAt,
+    signedOut: {
+      at: head.at,
+      ...(head.fence !== undefined && { fence: head.fence }),
+      ...(head.cause !== 'signed-out' && {
+        cause: head.cause,
+        ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId })
+      }),
+      ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
+    }
+  }
+  const origLimit = readJournalSqlTurnUsageLimit(state, ptr.turnItemId, floor)
+  if (origLimit) {
+    return origLimit.resetsAt === undefined || origLimit.resetsAt === ptr.resetsAt
+      ? {
+          ...base,
+          chain: readUsageLimitChain(state, ptr.turnItemId, rootPos).chain,
+          turnEndedAt: rootTurn.completedAt ?? rootItem.recoveredAt,
+          ...(origLimit.resetsAt !== undefined && { resetsAt: origLimit.resetsAt })
+        }
+      : null
+  }
+  return isAgyTurn(ptr.turnItemId) &&
+    readJournalSqlTurnPredictionDenied(state, ptr.turnItemId, floor)
+    ? { ...base, chain: 0, switchOnly: true }
+    : null
+}
+
+/** Sibling sweep-only read: direct prediction-denied roots and failed host continues back to the original cut. */
 export function readJournalSqlSignedOutContinue(
   state: JournalSqlStatusContext,
   floor = 0,
-  latest?: LatestRequestBoundary
+  boundary = latestRequestBoundary(state, floor),
+  quota = usageLimitCutForBoundary(state, boundary, floor)
 ): HostUsageLimitCut | null {
-  const boundary = latest ?? latestRequestBoundary(state, floor)
   if (boundary.kind !== 'user' && (boundary.kind !== 'turn' || boundary.verdict !== 'failure')) {
     return null
   }
@@ -116,8 +196,41 @@ export function readJournalSqlSignedOutContinue(
     boundary.kind === 'user'
       ? boundary.candidate
       : { item: boundary.item, position: boundary.position }
-  const head = signedOutOpener(state, headItem, floor)
+  const id = headItem.item.itemId
+  if (quota && !isAgyTurn(id)) {
+    return null
+  }
+  const failure: Failure | undefined =
+    boundary.kind === 'user'
+      ? undefined
+      : quota
+        ? { cause: 'quota', resetsAt: quota.resetsAt }
+        : turnSignedOut(state, id, floor)
+          ? { cause: 'signed-out' }
+          : isAgyTurn(id) && readJournalSqlTurnPredictionDenied(state, id, floor)
+            ? { cause: 'prediction-denied' }
+            : undefined
+  if (boundary.kind === 'turn' && !failure) {
+    return null
+  }
+  const head = failedContinueOpener(state, headItem, floor, failure)
   if (!head) {
+    if (boundary.kind !== 'turn' || failure?.cause !== 'prediction-denied') {
+      return null
+    }
+    const fence = state.itemFence(boundary.item.itemId)
+    return {
+      turnItemId: boundary.item.itemId,
+      chain: 0,
+      switchOnly: true,
+      ...(fence === undefined ? {} : { fence }),
+      turnEndedAt: boundary.item.recoveredAt ?? boundary.lifecycle.completedAt
+    }
+  }
+  if (head.input.usageLimitContinuation?.resetFromSwitch === true) {
+    return resolveSwitchedContinueRoot(state, head, headItem.position, floor)
+  }
+  if (head.cause !== 'signed-out') {
     return null
   }
   const commands = commandTurnsByBody((id) => {
@@ -131,16 +244,8 @@ export function readJournalSqlSignedOutContinue(
       state.select({ kind: 'turns', root: true, floor, beforePosition })[Symbol.iterator](),
       state.select({ kind: 'users', floor, before: beforePosition })[Symbol.iterator](),
       undefined,
-      ({ item }) => {
-        if (openerKeys.has(item.itemId) || isStructuredAgentSessionNonRequestRow(item, commands)) {
-          return true
-        }
-        if (item.body.kind !== 'message' || item.body.role !== 'user') {
-          return false
-        }
-        const send = state.inputForItem(item.itemId)
-        return send !== undefined && agentJournalSubmissionReturnedToCard(send)
-      }
+      ({ item }) =>
+        openerKeys.has(item.itemId) || isJournalSqlSkippedRequestRow(state, item, commands)
     )
     if (scan.kind !== 'found') {
       return null
@@ -151,15 +256,10 @@ export function readJournalSqlSignedOutContinue(
       ? readJournalSqlTurnUsageLimitBetween(state, prev.item.itemId, prev.position, beforePosition)
       : null
     if (prevTurn && limit) {
-      const reset =
-        limit.resetsAt ??
-        (head.input.usageLimitContinuation?.resetFromSwitch === true &&
-        head.input.usageLimitContinuation.turnItemId === prev.item.itemId
-          ? head.input.usageLimitContinuation.resetsAt
-          : undefined)
       if (
-        reset === undefined ||
-        usageLimitContinueTag({ turnItemId: prev.item.itemId, resetsAt: reset }) !== head.tag
+        limit.resetsAt === undefined ||
+        usageLimitContinueTag({ turnItemId: prev.item.itemId, resetsAt: limit.resetsAt }) !==
+          head.tag
       ) {
         return null
       }
@@ -168,34 +268,32 @@ export function readJournalSqlSignedOutContinue(
         turnItemId: prev.item.itemId,
         chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
         ...(fence === undefined ? {} : { fence }),
-        ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-        turnEndedAt: prev.item.recoveredAt ?? prevTurn.completedAt,
+        resetsAt: limit.resetsAt,
+        turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,
         signedOut: { at: head.at, ...(head.fence !== undefined ? { fence: head.fence } : {}) }
       }
     }
-    const prior = signedOutOpener(state, prev, floor)
-    const sameSwitchCut =
-      prior !== null &&
-      head.input.usageLimitContinuation?.resetFromSwitch === true &&
-      prior.input.usageLimitContinuation?.resetFromSwitch === true &&
-      head.input.usageLimitContinuation.turnItemId ===
-        prior.input.usageLimitContinuation.turnItemId &&
-      usageLimitContinueTag({
-        turnItemId: prior.input.usageLimitContinuation.turnItemId,
-        resetsAt: prior.input.usageLimitContinuation.resetsAt
-      }) === prior.tag
-    if (!prior || (prior.tag !== head.tag && !sameSwitchCut)) {
+    const prior = failedContinueOpener(state, prev, floor)
+    if (!prior || prior.cause !== 'signed-out' || prior.tag !== head.tag) {
       return null
     }
-    beforePosition = prev.position
-    openerKeys = prior.openerKeys
+    ;[beforePosition, openerKeys] = [prev.position, prior.openerKeys]
   }
   return null
 }
 
-export function readJournalSqlSweepCut(state: JournalSqlStatusContext): HostUsageLimitCut | null {
+export function readJournalSqlSweepCut(
+  state: JournalSqlStatusContext,
+  requestedTurn?: string
+): HostUsageLimitCut | null {
   const latest = latestRequestBoundary(state, 0)
-  return (
-    usageLimitCutForBoundary(state, latest, 0) ?? readJournalSqlSignedOutContinue(state, 0, latest)
-  )
+  const quota = usageLimitCutForBoundary(state, latest, 0)
+  return quota && requestedTurn === quota.turnItemId
+    ? quota
+    : (readJournalSqlSignedOutContinue(state, 0, latest, quota) ?? quota)
+}
+export function readJournalSqlUsageLimitStopWithdrawal(
+  state: JournalSqlStatusContext
+): UsageLimitContinueIdentity | undefined {
+  return usageLimitStopWithdrawal(readJournalSqlSweepCut(state))
 }

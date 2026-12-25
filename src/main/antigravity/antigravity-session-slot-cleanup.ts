@@ -4,8 +4,6 @@ import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
-import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
-import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
 import {
   ANTIGRAVITY_PLUGIN_BIN_DIR,
   isAntigravityPluginBinBackup,
@@ -16,15 +14,13 @@ import {
   resolveAntigravitySessionSlot,
   withAntigravitySlotTurn
 } from './antigravity-session-store'
+import { isAgyLoginArtifactFileName } from './native-credential-slot'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
-const AGY_LOGIN_TOKEN_PREFIX = 'antigravity-oauth-token'
-
-const hasCode = (e: unknown, ...c: readonly string[]) =>
-  typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
 
 const lstatSafe = (path: string) =>
-  fs.lstat(path).catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
+  fs.lstat(path).catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
 
 function antigravitySlotDirsForSession(
   dataDir: string,
@@ -57,16 +53,11 @@ export function stripAntigravitySessionSlotDir(
     }
     const names = await fs
       .readdir(slotDir)
-      .catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
+      .catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
     if (!names) {
       return false
     }
-    const hasLoginToken = names.some(
-      (n) =>
-        n === AGY_LOGIN_TOKEN_PREFIX ||
-        n === AGY_UNIFIED_SESSION_FLAG ||
-        (n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`) && n !== AGY_NO_LOGIN_MARKER)
-    )
+    const hasLoginToken = names.some(isAgyLoginArtifactFileName)
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null

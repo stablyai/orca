@@ -136,7 +136,7 @@ function HostAutomations(props: {
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
-  const { client } = useHostClient(props.host.id)
+  const { client } = useHostClient(props.host.id, { passive: true })
   const catalog = useAutomationCatalog(props.host.id, client)
   const history = useAutomationRuns(
     client,
@@ -205,7 +205,7 @@ function HostAutomations(props: {
               row={row}
               project={projectName(row.automation)}
               enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected}
+              disabled={!catalog.connected || catalog.busy}
               onToggle={enabled.toggle}
               onOpen={props.onOpen}
             />
