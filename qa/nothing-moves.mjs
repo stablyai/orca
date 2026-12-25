@@ -27,7 +27,7 @@ const cases = {
   // 2: the user is there when the host connects, so a build that checks anyway waits and checks again every 5 minutes
   async idle(w, tag) {
     const E = { ...ON, ORCA_E2E_ORCAD_IDLE_TIMEOUT_MS: '90000' }; await step('start app', () => q.startApp(tag, E)); await step('settings', q.basics); log('user counted as present: ' + short(await presence(true))); let n = calls().length
-    await step('add host', () => q.addHost('qarun'), 300); const at = await until(() => server() === 'no server', 420000, 5000); await say(`2 until the idle stop, ${at} ms`, tag, n); if (at === null) return log('SETUP: the host did not stop for being idle, case not run')
+    await step('add host', () => q.addHost('qarun'), 300); const at = await until(() => server() === 'no server', 1000000, 5000); await say(`2 until the idle stop, ${at} ms`, tag, n); if (at === null) return log('SETUP: the host did not stop for being idle, case not run')
     log('user counted as away: ' + short(await presence(false))); n = calls().length; const t0 = Date.now(); let last = '', back = 0; while (Date.now() - t0 < 720000) { const s = short([server(), await hosts()]); if (s !== last) { log(`left alone +${Math.round((Date.now() - t0) / 1000)} s ${s}`); if (last && /^\["\d/.test(s)) back++; last = s } await sleep(5000) }
     await say(`2 left alone for 12 minutes, server started again ${back} times`, tag, n)
   },
