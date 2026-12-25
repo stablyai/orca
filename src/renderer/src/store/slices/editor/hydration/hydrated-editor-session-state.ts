@@ -174,6 +174,7 @@ export function buildHydratedEditorSessionState(
         runtimeEnvironmentId: pf.runtimeEnvironmentId,
         mirroredFromRuntimeSession: pf.mirroredFromRuntimeSession,
         externalSshTargetId: pf.externalSshTargetId,
+        ...(pf.fromProjectMove ? { fromProjectMove: true } : {}),
         ...(isReadOnly ? { readOnly: true } : {}),
         ...(isReadOnly && pf.liveTail === true ? { liveTail: true } : {}),
         ...(pf.isUntitled === true

@@ -22,7 +22,7 @@ export function wslMoveFocusInScope(
   return workspaceId && workspaceIds.includes(workspaceId) ? focus : null
 }
 
-/** E9: selecting a workspace wakes its terminals, so a stopped distro waits for the user. Boots nothing. */
+/** Selecting a workspace wakes its terminals, so a stopped distro waits for the user. Boots nothing. */
 export async function wslMoveResumeWhen(distro: string): Promise<ProjectMoveResumeWhen> {
   return (await isWslDistroRunningForBackgroundWork(distro)) ? 'now' : 'user-input'
 }

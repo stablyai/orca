@@ -6825,8 +6825,6 @@
             "8c17d6786d": "Bereich schließen",
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
-            "39809d152f": "Titel festlegen…",
-            "clearPaneTitle": "Bereichstitel leeren",
             "06c2b0f043": "Bereichsgrößen angleichen",
             "98bccf4fa2": "Terminal nach unten teilen",
             "20e565d865": "Terminal nach rechts teilen",
@@ -16800,8 +16798,10 @@
           "searchLanguages": "Sprachen suchen…"
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex-Anmeldung wurde nicht abgeschlossen",
           "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
           "codexSignInUnavailable": "Die Codex-Anmeldung ist vorübergehend nicht verfügbar. Bitte versuche es in einer Minute erneut.",
+          "claudeSignInClosedEarly": "Claude-Anmeldung wurde nicht abgeschlossen",
           "claudeSignInFailed": "Claude-Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
           "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `{{command}}` in deinem {{pathVariable}} liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut."
         },
@@ -24080,7 +24080,10 @@
         "show": "Anzeigen",
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
-        }
+        },
+        "loadingSteps": "Schritte werden geladen…",
+        "earlierSteps": "Frühere Schritte werden nicht angezeigt",
+        "stepsUnread": "Die Schritte konnten nicht gelesen werden"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -25155,7 +25158,12 @@
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
         "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_one": "{{count}} Workflow",
+        "workflowCount_other": "{{count}} Workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Hintergrundaufgaben",
+        "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -25240,7 +25248,7 @@
         "statusCanContinueNow": "{{agent}} kann jetzt fortfahren.",
         "titleCanContinueNow": "{{agent}} kann jetzt fortfahren",
         "turnOnAutoContinue": "Beim Zurücksetzen automatisch fortsetzen",
-        "titleLimitHit": "{{agent}} hat das Limit erreicht",
+        "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
         "titleIsBack": "{{agent}} ist wieder verfügbar",
@@ -25525,6 +25533,23 @@
       },
       "groupMember": {
         "sendInRoom": "Sende Nachrichten im Gruppenchat."
+      },
+      "workflowRun": {
+        "failed": "Fehlgeschlagen",
+        "running": "Läuft",
+        "queued": "In Warteschlange",
+        "stopped": "Gestoppt",
+        "unknown": "Status unbekannt",
+        "notRun": "Nicht ausgeführt",
+        "done": "Fertig",
+        "failedCount": "{{count}} fehlgeschlagen",
+        "runFailed": "Lauf fehlgeschlagen",
+        "progress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
+        "unphased": "Agenten",
+        "more": "+{{count}} weitere",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} weitere nicht aufgeführt"
       }
     },
     "tab": {
@@ -30174,7 +30199,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}} wurde zu {{distro}} hinzugefügt",
+    "addedNext": "Starten Sie Agenten und Terminals über den neuen Eintrag. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag.",
+    "back": "Zurück",
     "choice": "Auf {{drive}} lassen, Agenten in {{distro}} ausführen",
+    "confirm": "Bestätigen",
+    "done": "Fertig",
     "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
     "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
@@ -30841,7 +30871,7 @@
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
       "serveSimNoEndpoints": "serve-sim hat keine Stream-Endpunkte zurückgegeben.",
       "serveSimEndpointUnreachable": "serve-sim wurde gestartet, aber der Stream-Endpunkt ist nicht erreichbar.",
-      "deviceHubInputBlocked": "Device Hub von Xcode hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe nicht an. Beende Device Hub und verbinde den Simulator erneut.",
+      "deviceHubInputBlocked": "Device Hub von Xcode oder ein anderes Automatisierungstool hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe möglicherweise nicht an. Beende das Tool und verbinde den Simulator erneut, oder nutze „Eingabe reparieren“ im Emulatorbereich.",
       "androidSdkMissing": "Android SDK nicht gefunden. Android Studio installieren und ANDROID_HOME setzen.",
       "adbUnavailable": "adb ist nicht verfügbar.",
       "noAndroidDevices": "Keine Android-Geräte oder AVDs gefunden. Eines in Android Studio erstellen.",
@@ -30970,6 +31000,16 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Kein Rahmen"
+    },
+    "repair": {
+      "title": "Eingabe auf {{device}} reparieren?",
+      "description": "Dadurch wird die Systemoberfläche des Simulators neu gestartet und laufende Apps werden geschlossen. Nicht gespeicherte App-Daten können verloren gehen. Der Simulator bleibt eingeschaltet.",
+      "action": "Eingabe reparieren",
+      "shared": "Dieser Simulator wird auch in anderen Arbeitsbereichen verwendet. Deren Verbindung wird getrennt.",
+      "restarted": "Die Eingabedienste des Simulators wurden neu gestartet. Tippe zum Testen auf den Bildschirm.",
+      "failed": "Die Eingabe des Simulators konnte nicht repariert werden.",
+      "working": "Eingabe wird repariert und neu verbunden…",
+      "open": "Eingabe reparieren…"
     }
   },
   "ephemeralVm": {

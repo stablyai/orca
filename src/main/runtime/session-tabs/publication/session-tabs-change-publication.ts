@@ -4,7 +4,7 @@ import {
   type SessionTabsFrameCacheInputs
 } from './session-tabs-inventory-frame-coalescer'
 import { createMobileSessionTabsDelivery } from './mobile-session-tabs-delivery'
-import { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab } from '../restoration/mobile-session-publication-preservation'
+import { RuntimeMobileSessionTabNotifications } from './mobile-session-tab-notifications'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RuntimeMobileSessionMarkdownTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
@@ -20,7 +20,7 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import { toWireTabList, toWireWorkspaceId, windowOwns } from '../person/person-workspace-target'
 
-export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
+export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends RuntimeMobileSessionTabNotifications {
   private readonly sessionTabsFrameCoalescer = new SessionTabsInventoryFrameCoalescer()
 
   protected abstract readSessionTabsFrameCacheInputs(): SessionTabsFrameCacheInputs
@@ -98,7 +98,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
           delivery
         ),
       source: (worktree) => this.sessionTabListDeliverySource(list, worktree),
-      epoch: () => this.getAuthoritativeSessionTabsInventoryEpoch(),
+      epoch: () => this.sessionTabsInventoryPublication.getAuthoritativeEpoch(),
       releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
     })
   }
@@ -196,7 +196,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
         : (() => {
             // A windowless desktop has no publisher coming, so its hydrated absence is the answer.
             const publishedEpoch =
-              this.getAuthoritativeSessionTabsInventoryEpoch() ??
+              this.sessionTabsInventoryPublication.getAuthoritativeEpoch() ??
               (this.authoritativeWindowId === null ? this.rendererGraphEpoch : null)
             if (publishedEpoch === null) {
               this.notifyEmptyWorktreeOnPublication(worktreeId)
@@ -245,10 +245,10 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       return
     }
     this.worktreesAwaitingSessionTabsPublication.add(worktreeId)
-    const onPublished = (): void => {
-      this.sessionTabsInventoryWaiters.delete(onPublished)
+    const stopWaiting = this.sessionTabsInventoryPublication.onPublished(() => {
+      stopWaiting()
       this.worktreesAwaitingSessionTabsPublication.delete(worktreeId)
-      const publishedEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
+      const publishedEpoch = this.sessionTabsInventoryPublication.getAuthoritativeEpoch()
       if (
         publishedEpoch === null ||
         [...this.mobileSessionTabsByWorktree.keys()].some((id) => worktreeIdsEqual(id, worktreeId))
@@ -257,8 +257,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       }
       const result = this.emptyMobileSessionTabsResult(worktreeId, publishedEpoch, false)
       this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
-    }
-    this.sessionTabsInventoryWaiters.add(onPublished)
+    })
   }
 
   protected emitMobileSessionTabsSnapshotToClient(

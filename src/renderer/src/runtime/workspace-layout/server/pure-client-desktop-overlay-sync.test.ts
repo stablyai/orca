@@ -228,4 +228,32 @@ describe('createPureClientDesktopOverlaySync', () => {
       recoveredDraftPatches({ ...after, openFiles: [] }, [stranded]).get(ENV_ID)?.draftsRemove
     ).toEqual([KEY])
   })
+
+  it('remembers across a restart that a draft came with a move', () => {
+    const FILE = '/srv/ws-1/a.txt'
+    const file = {
+      filePath: FILE,
+      relativePath: 'a.txt',
+      worktreeId: WORKTREE_ID,
+      language: 'plaintext',
+      runtimeEnvironmentId: ENV_ID,
+      fromProjectMove: true as const
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    }).sync(
+      {
+        ...makeBaseState(),
+        openFiles: [{ ...file, id: FILE, mode: 'edit', isDirty: true }],
+        editorDrafts: { [FILE]: 'moved' }
+      },
+      true
+    )
+    expect(patches[0]?.draftsSet?.[pureClientDraftTabKey(WORKTREE_ID, FILE)]).toMatchObject({
+      dirtyDraftContent: 'moved',
+      fromProjectMove: true
+    })
+  })
 })

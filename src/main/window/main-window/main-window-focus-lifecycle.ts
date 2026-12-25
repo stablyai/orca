@@ -99,6 +99,7 @@ export function installMainWindowFocusLifecycle(args: {
     focusMirror.reset()
   }
   let rendererProcessGone = false
+  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
     resetAllFocus()
@@ -120,6 +121,9 @@ export function installMainWindowFocusLifecycle(args: {
   // A live blank load emits no failure and no renderer death; only the watchdog detects this stall.
   const recoveryReloadWatchdog = createLazyRendererRecoveryReloadWatchdog({
     isRecoveryPending: () => rendererRecoveryTimer !== null,
+    canRetryLaunch: () =>
+      lastGoneDetails !== null &&
+      opts?.shouldRecoverRenderer?.(lastGoneDetails, rendererWebContentsId) !== false,
     isWindowClosing,
     mainWindow,
     opts,
@@ -221,7 +225,6 @@ export function installMainWindowFocusLifecycle(args: {
     }
     rendererRecoveryTimer = setTimeout(recover, launchRetryDelayMs ?? 250)
   }
-  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
   // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
   const unsubscribeRecoveryResume = opts?.subscribeRendererRecoveryResume?.(() => {
     if (!disposed && rendererProcessGone && lastGoneDetails && !mainWindow.isDestroyed()) {

@@ -21,10 +21,7 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
   >
 
 export type FrameEditorDraftPatch = Partial<
-  Pick<
-    AppState,
-    'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
-  >
+  Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
 >
 
 export type FrameEditorDraftResult = {
@@ -85,28 +82,29 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
-  readonly droppedFiles: readonly OpenFile[]
-  /** False for a workspace that is gone: its removal has its own notice for unsaved files. */
-  readonly isWorkspaceShown: (worktreeId: string) => boolean
+  readonly droppedFileIds: readonly string[]
 }): FrameEditorDraftResult {
-  const { state, built, keptFiles, addedFiles, droppedFiles, isWorkspaceShown } = params
+  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
   let baselines = state.frameEditorDraftsByFileId
 
-  const siblingIdsOf = (fileId: string): readonly string[] => {
-    const { editorBufferIdOf, editorBufferViews } = state
-    return editorBufferIdOf && editorBufferViews
-      ? editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, fileId)
-      : []
-  }
-
   const setDraftEntry = (fileId: string, content: string | undefined): void => {
     if (editorDrafts === undefined) {
       return
     }
-    const viewIds = [fileId, ...siblingIdsOf(fileId)]
+    const siblingIds =
+      state.editorBufferIdOf && state.editorBufferViews
+        ? editorBufferSiblingViewIds(
+            {
+              editorBufferIdOf: state.editorBufferIdOf,
+              editorBufferViews: state.editorBufferViews
+            },
+            fileId
+          )
+        : []
+    const viewIds = [fileId, ...siblingIds]
     for (const id of viewIds) {
       if (content === undefined) {
         if (id in editorDrafts) {
@@ -136,25 +134,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     baselines[fileId] = { draft: next, locallyEdited }
   }
 
-  let stranded = state.strandedEditorDrafts
-  // Views of one file share its text, so one that stays open, or was stranded already, holds it.
-  const holdingIds = new Set(openFiles.map((file) => file.id))
-  for (const file of droppedFiles) {
-    const fileId = file.id
-    const lost = localDraftBaselineOf(file, state.editorDrafts ?? {})
-    // The server closed the tab; a tab closed here has saved or discarded its text by now.
-    if (
-      lost &&
-      stranded &&
-      file.runtimeEnvironmentId &&
-      isWorkspaceShown(file.worktreeId) &&
-      !siblingIdsOf(fileId).some((id) => holdingIds.has(id))
-    ) {
-      holdingIds.add(fileId)
-      const { worktreeId, filePath, relativePath, language, runtimeEnvironmentId } = file
-      const draft = { filePath, relativePath, worktreeId, language, runtimeEnvironmentId, ...lost }
-      stranded = { ...stranded, [worktreeId]: [...(stranded[worktreeId] ?? []), draft] }
-    }
+  for (const fileId of droppedFileIds) {
     if (editorDrafts !== undefined && fileId in editorDrafts) {
       editorDrafts = editorDrafts === state.editorDrafts ? { ...editorDrafts } : editorDrafts
       delete editorDrafts[fileId]
@@ -230,9 +210,6 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   const patch: FrameEditorDraftPatch = {}
   if (editorDrafts !== state.editorDrafts) {
     patch.editorDrafts = editorDrafts
-  }
-  if (stranded !== state.strandedEditorDrafts) {
-    patch.strandedEditorDrafts = stranded
   }
   if (editorBuffers !== state.editorBuffers) {
     patch.editorBuffers = editorBuffers

@@ -154,7 +154,7 @@ it('keeps every window as it is while the move is not committed', async () => {
   expect(withWslMovedWindowItems(WINDOWS, userDataPath)).toEqual(WINDOWS)
 })
 
-it('keeps a pulled-out tab until the host lists its workspace, then only while its split exists', async () => {
+it('keeps a pulled-out tab until the host lists its workspace, then only while the workspace is there', async () => {
   const { ownership, layouts, claims } = await openWindows([WINDOWS[2]])
   commitMove()
   ownership.remapItems(wslMovedWindowItems(userDataPath))
@@ -163,11 +163,17 @@ it('keeps a pulled-out tab until the host lists its workspace, then only while i
   await ownership.waitForOwnershipSettled()
   expect(claims()).toHaveLength(1)
 
-  layouts.set(workspaceIdentityOf(HOST, HOST_APP), {
+  const app = workspaceIdentityOf(HOST, HOST_APP)
+  layouts.set(app, {
     worktreeId: HOST_APP,
     tabs: [],
-    groups: []
+    groups: [{ id: 'group-notes', worktreeId: HOST_APP, activeTabId: null, tabOrder: [] }]
   })
+  ownership.groups.noteLayoutCommitted()
+  await ownership.waitForOwnershipSettled()
+  expect(claims()).toHaveLength(1)
+
+  layouts.delete(app)
   ownership.groups.noteLayoutCommitted()
   await ownership.waitForOwnershipSettled()
   expect(claims()).toEqual([])
