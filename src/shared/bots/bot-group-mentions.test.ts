@@ -197,7 +197,8 @@ describe('HTML code and comments', () => {
     '<!-- @Alice -->',
     '<!--\n@everyone\n-->',
     '<!-- @Alice',
-    'Use <code> here. <!-- @Alice -->'
+    'Use <code> here. <!-- @Alice -->',
+    '`<code>` <code>@Alice</code>'
   ])('ignores mentions inside %j', async (text) => {
     expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
     expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: false })
@@ -208,8 +209,11 @@ describe('HTML code and comments', () => {
     '<code>@Bob</code> @Alice please check',
     '<!-- @Bob --> @Alice please check',
     '<!-- "-->" @Alice',
+    '<!-- @/tmp--> @Alice',
     '<!-- <code --> @Alice',
     '<!--> @Alice',
+    '"@/tmp" @Alice "tail"',
+    '"@/tmp" @Alice "tail" <b>hi</b>',
     '\\<code> @Alice \\</code>',
     "<span title='<code>'></span> @Alice <span title='</code>'></span>",
     '`<code>` @Alice `</code>`',

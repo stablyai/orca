@@ -1,3 +1,4 @@
+const blank = (span: string): string => ' '.repeat(span.length)
 const blankPreservingNewlines = (span: string): string => span.replace(/[^\r\n]/g, ' ')
 
 function isEscaped(text: string, index: number): boolean {
@@ -6,6 +7,17 @@ function isEscaped(text: string, index: number): boolean {
     slashes += 1
   }
   return slashes % 2 === 1
+}
+
+function scanCommentEnd(text: string, start: number): number {
+  if (text.startsWith('<!-->', start)) {
+    return start + 5
+  }
+  if (text.startsWith('<!--->', start)) {
+    return start + 6
+  }
+  const close = text.indexOf('-->', start + 4)
+  return close === -1 ? text.length : close + 3
 }
 
 /** Scans an HTML tag from `<` at `start`, stopping at unquoted `<` so incomplete tags stay O(n). */
@@ -48,36 +60,19 @@ function scanHtmlTag(
   return null
 }
 
-/** Blanks HTML `<code>`, `<pre>` and `<!-- ... -->` spans in place, keeping every offset intact. */
-export function blankHtmlCodeAndComments(text: string): string {
-  if (!text.includes('<') || !text.includes('@')) {
-    return text
-  }
-  const ranges: [number, number][] = []
-  let openTag: 'code' | 'pre' | null = null
-  let depth = 0
-  let tagStart = 0
-  for (let i = 0; i < text.length;) {
+/** Finds the end of the matching closing tag for `target`, skipping HTML comments along the way. */
+function findClosingTagEnd(text: string, target: 'code' | 'pre', from: number): number {
+  for (let i = from; i < text.length;) {
     const lt = text.indexOf('<', i)
     if (lt === -1) {
-      break
+      return -1
     }
     if (isEscaped(text, lt)) {
       i = lt + 1
       continue
     }
     if (text.startsWith('<!--', lt)) {
-      let end: number
-      if (text.startsWith('<!-->', lt)) {
-        end = lt + 5
-      } else if (text.startsWith('<!--->', lt)) {
-        end = lt + 6
-      } else {
-        const close = text.indexOf('-->', lt + 4)
-        end = close === -1 ? text.length : close + 3
-      }
-      ranges.push([lt, end])
-      i = end
+      i = scanCommentEnd(text, lt)
       continue
     }
     const tag = scanHtmlTag(text, lt)
@@ -85,40 +80,83 @@ export function blankHtmlCodeAndComments(text: string): string {
       i = lt + 1
       continue
     }
+    if (tag.closing && tag.name === target) {
+      return tag.end
+    }
     i = tag.end
-    const selfClosing = !tag.closing && text[tag.end - 2] === '/'
-    if (selfClosing || (tag.name !== 'code' && tag.name !== 'pre')) {
-      continue
-    }
-    if (!tag.closing) {
-      if (openTag === null) {
-        openTag = tag.name
-        tagStart = lt
-        depth = 1
-      } else if (openTag === tag.name) {
-        depth += 1
-      }
-    } else if (openTag === tag.name) {
-      depth -= 1
-      if (depth === 0) {
-        ranges.push([tagStart, tag.end])
-        openTag = null
-      }
-    }
   }
-  if (ranges.length === 0) {
-    return text
+  return -1
+}
+
+/** Blanks `unaddressed` spans and HTML `<code>`/`<pre>`/`<!-- ... -->` in one left-to-right pass,
+ *  so whichever construct opens first owns its closing delimiter and all offsets stay intact. */
+export function blankUnaddressedWithHtml(text: string, unaddressed: RegExp): string {
+  if (!text.includes('<') || !text.includes('@')) {
+    return text.replace(unaddressed, blank)
   }
-  ranges.sort((a, b) => a[0] - b[0])
+  const pattern = new RegExp(unaddressed.source, unaddressed.flags)
+  const unclosed = new Set<'code' | 'pre'>()
   let result = ''
   let cursor = 0
-  for (const [start, end] of ranges) {
-    if (end <= cursor) {
-      continue
+  let htmlPos = 0
+  let match = pattern.exec(text)
+  while (cursor < text.length) {
+    while (match && match.index < cursor) {
+      pattern.lastIndex = cursor
+      match = pattern.exec(text)
     }
-    const from = Math.max(start, cursor)
-    result += text.slice(cursor, from) + blankPreservingNewlines(text.slice(from, end))
-    cursor = end
+    const matchStart = match ? match.index : text.length
+    let htmlSpan: [number, number] | null = null
+    let i = Math.max(cursor, htmlPos)
+    while (i < matchStart) {
+      const lt = text.indexOf('<', i)
+      if (lt === -1 || lt >= matchStart) {
+        i = matchStart
+        break
+      }
+      if (isEscaped(text, lt)) {
+        i = lt + 1
+        continue
+      }
+      if (text.startsWith('<!--', lt)) {
+        htmlSpan = [lt, scanCommentEnd(text, lt)]
+        break
+      }
+      const tag = scanHtmlTag(text, lt)
+      if (!tag) {
+        i = lt + 1
+        continue
+      }
+      i = tag.end
+      const selfClosing = !tag.closing && text[tag.end - 2] === '/'
+      if (selfClosing || tag.closing || (tag.name !== 'code' && tag.name !== 'pre')) {
+        continue
+      }
+      if (unclosed.has(tag.name)) {
+        continue
+      }
+      const closeEnd = findClosingTagEnd(text, tag.name, tag.end)
+      if (closeEnd === -1) {
+        unclosed.add(tag.name)
+        continue
+      }
+      htmlSpan = [lt, closeEnd]
+      break
+    }
+    if (htmlSpan) {
+      const [start, end] = htmlSpan
+      result += text.slice(cursor, start) + blankPreservingNewlines(text.slice(start, end))
+      cursor = end
+      htmlPos = end
+    } else if (match) {
+      const end = match.index + match[0].length
+      result += text.slice(cursor, match.index) + blank(match[0])
+      cursor = end
+      htmlPos = end
+      match = pattern.exec(text)
+    } else {
+      break
+    }
   }
   return result + text.slice(cursor)
 }

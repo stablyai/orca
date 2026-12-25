@@ -6,7 +6,7 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './groups/bot-group-compact-command'
-import { blankHtmlCodeAndComments } from './groups/bot-group-mention-html'
+import { blankUnaddressedWithHtml } from './groups/bot-group-mention-html'
 import { mentionStarts } from './groups/bot-group-mention-starts'
 import { addressBotReply } from './groups/bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
@@ -43,18 +43,16 @@ const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // `~~~` fences only from the start of a line or list item, up to a `~~~` later on that line or a
 // line led by as many tildes.
 const UNADDRESSED_PROSE =
-  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
 // A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
 // closing quote or backtick.
-const ROOTED_FILE_REFERENCES = /@(?:[\\/~]|[a-zA-Z]:[\\/])\S*/gmu
-const UNADDRESSED_TEXT = new RegExp(
-  `${ROOTED_FILE_REFERENCES.source}|${UNADDRESSED_PROSE.source}`,
-  'gmu'
-)
-const UNADDRESSED_REPLY = ROOTED_FILE_REFERENCES
+const withFileReferences = (unaddressed: RegExp) =>
+  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
+const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
 // Only a blank line ends a quote: indented text right under one continues it.
 const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
@@ -192,9 +190,7 @@ export function roomMentions(
   nameEnd?: RegExp,
   unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
-  const prose = blankHtmlCodeAndComments(
-    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank)
-  ).replace(QUOTED_STRINGS, blank)
+  const prose = blankUnaddressedWithHtml(text.replace(QUOTED_FILE_REFERENCES, blank), unaddressed)
   return botGroupMentions(prose, roomNamed(group, bots), roomMemberIds(group), nameEnd)
 }
 
