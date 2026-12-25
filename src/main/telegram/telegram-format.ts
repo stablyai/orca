@@ -11,7 +11,8 @@ export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
 const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
 // `[![CI](badge.svg)](run)`: a linked image, whose alt text is the link's words where images can't show.
-const LINKED_IMAGE_OPEN = /\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(/g
+// An escaped or titled outer link stays text, so its image keeps a link of its own.
+const LINKED_IMAGE_OPEN = /(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\((?=\S+\))/g
 const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
