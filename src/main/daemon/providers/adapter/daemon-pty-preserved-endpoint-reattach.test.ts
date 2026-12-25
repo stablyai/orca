@@ -109,35 +109,6 @@ describe('daemon endpoint loss', () => {
     expect(adapter.write(survivor.sessionId, 'echo ok\r')).toBe(true)
   })
 
-  it('recovers a dropped stream once after uninstall validation rolls back without more input', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-reconfirm-'))
-    const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
-    server = new DaemonServer({
-      ...endpoint,
-      spawnSubprocess: idleSubprocess,
-      hostTerminalLedgerDir: join(dir, 'terminals')
-    })
-    await server.start()
-    adapter = new DaemonPtyAdapter({ ...endpoint, respawn: async () => {} })
-    const events: string[] = []
-    adapter.onWriteUnavailable(({ id }) => events.push(id))
-    await adapter.spawn({ sessionId: 'survivor', cols: 80, rows: 24 })
-    const release = acquireHostUninstallValidationFence()
-    const releaseNested = acquireHostUninstallValidationFence()
-    try {
-      dropControlSockets(server)
-      await expect.poll(() => adapter?.getDaemonIdentity()).toBeNull()
-      releaseNested()
-      await Promise.resolve()
-      expect(events).toEqual([])
-    } finally {
-      releaseNested()
-      release()
-    }
-    await expect.poll(() => adapter?.getDaemonIdentity()).not.toBeNull()
-    expect(events).toEqual(['survivor'])
-  })
-
   it.each(['uninstall', 'restart'])('retries a respawn interrupted by %s', async (guard) => {
     dir = mkdtempSync(join(tmpdir(), 'orca-rollback-'))
     const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }

@@ -21,8 +21,8 @@ import { useNativeChatHostOutage } from '../native-chat/host-access/use-native-c
 import { useNativeChatHostOutageNotice } from '../native-chat/host-access/use-native-chat-host-outage-notice'
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../native-chat/drafts/native-chat-draft-views'
-import { BotAvatar } from './BotAvatar'
-import { BotGroupReplyPicker } from './BotGroupReplyPicker'
+import { BotAvatar } from './avatars/BotAvatar'
+import { BotGroupReplyPicker } from './groups/BotGroupReplyPicker'
 
 /** The group composer's room: `@` lists members, and who would answer the current draft. */
 export function useBotGroupComposerRoom(
@@ -110,7 +110,8 @@ export function useBotGroupComposerRoom(
             icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" />
           }
         ],
-        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot')
+        placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
+        holdsContextUsage: true
       },
     [changeGroup, group, localBots, memberBots, sentDraft, t]
   )

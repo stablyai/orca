@@ -17,6 +17,7 @@ import {
   resolveRuntimeHookLiveAgentRow,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
+import { publishedSessionFields } from './published-session-fields'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -57,33 +58,12 @@ export function buildRuntimeMobileAgentStatus(
   if (!pty?.lastAgentStatus && !retained && !hookRow.agentType && !hookRow.providerSession) {
     return {}
   }
-  const providerSession = hookRow.providerSession
-    ? {
-        providerSession: hookRow.providerSession,
-        ...(hookRow.orcaSessionId !== undefined ? { orcaSessionId: hookRow.orcaSessionId } : {})
-      }
-    : retained?.providerSession
-      ? {
-          providerSession: retained.providerSession,
-          ...(retained.orcaSessionId !== undefined ? { orcaSessionId: retained.orcaSessionId } : {})
-        }
-      : {}
+  const providerSession = publishedSessionFields(hookRow.providerSession ? hookRow : retained)
   const leaf = host.getLeaf(tab)
   const trackerOnlyTitle = host.getTrackedTitle(pty?.ptyId ?? leaf?.ptyId ?? null)
-  const titleCandidate = pty
-    ? getLatestAgentCandidate(
-        {
-          title: pty.title,
-          updatedAt: pty.titleUpdatedAt,
-          observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
-        },
-        {
-          title: pty.lastOscTitle,
-          updatedAt: pty.lastOscTitleAt,
-          observedAtEpochMs: pty.lastOscTitleEpochMs
-        }
-      )
-    : leaf
+  // Pane titles win: a phone or CLI rename stamps pty.title with a name that says nothing of the agent.
+  const leafCandidate =
+    leaf && (pty === null || leaf.ptyId === pty.ptyId)
       ? getLatestAgentCandidate(
           { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt, observedAtEpochMs: null },
           {
@@ -93,6 +73,22 @@ export function buildRuntimeMobileAgentStatus(
           }
         )
       : null
+  const titleCandidate =
+    leafCandidate ??
+    (pty
+      ? getLatestAgentCandidate(
+          {
+            title: pty.title,
+            updatedAt: pty.titleUpdatedAt,
+            observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
+          },
+          {
+            title: pty.lastOscTitle,
+            updatedAt: pty.lastOscTitleAt,
+            observedAtEpochMs: pty.lastOscTitleEpochMs
+          }
+        )
+      : null)
   const ptyTitle = titleCandidate?.title?.trim() || null
   const ptyTitleClassification = classifyAgentTitle(ptyTitle)
   const nonAgentTitle = ptyTitle !== null && ptyTitleClassification !== 'agent'

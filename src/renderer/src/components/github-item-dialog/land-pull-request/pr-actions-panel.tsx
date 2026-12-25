@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,8 +13,8 @@ import {
   getGitHubRuntimeRepoId
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
-import { useGitHubPRMergeabilityRecheck } from '@/components/github/use-github-pr-mergeability-recheck'
 import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -62,13 +62,7 @@ export function PRActionsPanel({
   const patchWorkItem = appStoreActions.patchWorkItem
   const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
-  const panelRef = useRef<HTMLElement>(null)
-  const rechecked = useGitHubPRMergeabilityRecheck(
-    { ...item, state: localState },
-    { url: item.url, repoPath, repoId: item.repoId ?? repoId, sourceContext },
-    panelRef
-  )
-  const actionItem = { ...item, ...rechecked, state: localState }
+  const actionItem = { ...item, state: localState }
   const mergePresentation = presentGitHubPRMergeState(actionItem, t)
   const mergeMethods = resolveGitHubPRMergeMethods(actionItem.mergeMethodSettings)
   const mergeTarget = useAppStore(
@@ -96,10 +90,21 @@ export function PRActionsPanel({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
-      patchWorkItem(item.id, { state }, item.repoId, { sourceContext })
+      patchWorkItem(item.id, { state }, item.repoId, {
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+      })
       patchProjectRowIfNeeded(state)
     },
-    [item.id, item.repoId, onStateChange, patchProjectRowIfNeeded, patchWorkItem, sourceContext]
+    [
+      item.id,
+      item.repoId,
+      item.url,
+      onStateChange,
+      patchProjectRowIfNeeded,
+      patchWorkItem,
+      sourceContext
+    ]
   )
 
   const handleStateChange = async (): Promise<void> => {
@@ -135,7 +140,8 @@ export function PRActionsPanel({
       repoId: item.repoId,
       itemId: item.id,
       state: nextState,
-      sourceContext
+      sourceContext,
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
     })
     applyStatePatch(nextState)
     try {
@@ -193,7 +199,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.mergePR',
               {
@@ -226,7 +232,8 @@ export function PRActionsPanel({
         repoId: item.repoId,
         itemId: item.id,
         state: 'merged',
-        sourceContext
+        sourceContext,
+        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
       })
       applyStatePatch('merged')
       if (mergeTarget.kind === 'environment') {
@@ -264,7 +271,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.setPRAutoMerge',
               {
@@ -326,7 +333,7 @@ export function PRActionsPanel({
   }
 
   return (
-    <aside ref={panelRef} className="rounded-lg border border-border/50 bg-card/50 p-3 shadow-xs">
+    <aside className="rounded-lg border border-border/50 bg-card/50 p-3 shadow-xs">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <GitPullRequest className="size-3.5 text-muted-foreground" />
@@ -337,7 +344,7 @@ export function PRActionsPanel({
         <WorkItemStateBadge item={actionItem} />
       </div>
 
-      <div className="grid gap-2 [&>[data-checking]]:opacity-50">
+      <div className="grid gap-2">
         <PRActionsMergeMenu
           itemUrl={item.url}
           mergePending={mergePending}

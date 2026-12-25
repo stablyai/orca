@@ -2,6 +2,9 @@
 export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as const
 // The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
 export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobile.v1' as const
+// Phones that re-check on agentCliUpdateFinished; older phones expect agentCliUpdate.check to wait for a running update.
+export const AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY =
+  'agent-cli-update.finish-event.v1' as const
 
 /** Every agent whose own CLI a native chat runs. */
 export const AGENT_CLI_UPDATE_AGENTS = [
@@ -74,7 +77,13 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
 export type AgentCliUpdateRunResult =
   | { ok: true }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
-  | { ok: false; output: string; command?: string }
+  | {
+      ok: false
+      output: string
+      command?: string
+      /** The release the update aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
+    }
 
 /** Models on Orca's list that even the newest release on this install channel does not yet bring. */
 export type AgentCliChannelLag = {

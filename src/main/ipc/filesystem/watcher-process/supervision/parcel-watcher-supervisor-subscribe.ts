@@ -12,23 +12,23 @@ import {
   resetPendingSubscribeAttempt,
   takePendingSubscribe
 } from './parcel-watcher-pending-subscribe'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { isFilesystemDriveRoot } from '../../../../../shared/file-watch/filesystem-drive-root'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../../shared/file-watch/runtime-file-watch-limits'
 import {
   rewriteWatcherEvents,
   resolveWatcherRootPaths
-} from '../root-paths/watcher-event-root-path-rewrite'
+} from '../../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import type {
   HostToWatcherMessage,
   WatcherProcessSubscribeOptions
-} from '../parcel-watcher-process-protocol'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type {
   WatcherProcessCallback,
   WatcherProcessHooks,
   WatcherProcessSubscription,
   WatcherProcessSubscriptionRecord
-} from '../parcel-watcher-process-subscription'
+} from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 type WatcherSupervisorSubscribeOptions = {
   dir: string
@@ -130,7 +130,9 @@ export function subscribeThroughWatcherSupervisor({
   }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
   const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
-  if (opts.mode !== 'shallow' && isFilesystemDriveRoot(watchRoot)) {
+  // Shallow and file watches set up in milliseconds and never crawl.
+  const crawls = opts.mode !== 'shallow' && opts.mode !== 'file'
+  if (crawls && isFilesystemDriveRoot(watchRoot)) {
     return Promise.reject(
       new WatcherProcessFailure(
         `refusing recursive watch on filesystem root: ${watchRoot}`,
@@ -141,7 +143,7 @@ export function subscribeThroughWatcherSupervisor({
   }
   // Bound every recursive crawl so no subscriber can evade the crash fuse via repeated canary restarts.
   const effectiveHooks: WatcherProcessHooks =
-    opts.mode !== 'shallow' && hooks.subscribeTimeoutMs === undefined
+    crawls && hooks.subscribeTimeoutMs === undefined
       ? { ...hooks, subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS }
       : hooks
   const callback: WatcherProcessCallback = (error, events) =>
@@ -194,12 +196,12 @@ export function subscribeThroughWatcherSupervisor({
       })
     record.pendingSubscribe = { resolve: () => resolve(release()), reject }
     installPendingSubscribeControls(record, (error) => {
-      const pending = opts.mode === 'shallow' ? takePendingSubscribe(record) : undefined
+      const pending = crawls ? undefined : takePendingSubscribe(record)
       if (!pending) {
         cancelPendingSubscribe(record, error)
         return
       }
-      // Cancelling a setup mid-crawl restarts the shared child; unsubscribe waits out a brief shallow setup.
+      // Cancelling a setup mid-crawl restarts the shared child; unsubscribe waits out a brief setup.
       void release()
         .unsubscribe()
         .then(() => pending.reject(error), pending.reject)

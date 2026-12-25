@@ -1,6 +1,8 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Bot, BotAgent } from '../../shared/bot-types'
-import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import {
   botHome,
   botHomeAgent,
@@ -12,18 +14,14 @@ import {
 } from '../../shared/bots/bot-home-of'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { readBotHomePicture } from './bot-avatar-revision'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { readBotHomePicture } from './avatars/bot-avatar-revision'
+import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './workspaces/bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,
-  | 'getBotOfferRow'
-  | 'saveBotOfferRow'
-  | 'saveBotOfferDraft'
-  | 'flushPendingOrThrowAsync'
-  | 'getBotsIncludingPending'
+  'saveBotOfferDraft' | 'flushPendingOrThrowAsync' | 'getBotsIncludingPending'
 >
 
 export type BotStore = Required<
@@ -38,14 +36,17 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
-  OfferStorage
+  OfferStorage &
+  Pick<RuntimeStore, 'parts'>
 
-export type BotOfferStore = BotStore & Required<OfferStorage>
+export type BotOfferStore = BotStore &
+  Required<OfferStorage> &
+  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' }>
 
 export function requireBotOfferStore(store: BotStore): asserts store is BotOfferStore {
   if (
-    !store.getBotOfferRow ||
-    !store.saveBotOfferRow ||
+    !store.parts?.bots?.getBotOfferRow ||
+    !store.parts.bots.saveBotOfferRow ||
     !store.saveBotOfferDraft ||
     !store.flushPendingOrThrowAsync ||
     !store.getBotsIncludingPending
@@ -65,8 +66,6 @@ function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStor
     store?.getBots &&
     store.saveBot &&
     store.removeBot &&
-    store.getProjectGroups &&
-    store.createProjectGroup &&
     store.getFolderWorkspaces &&
     store.updateFolderWorkspace
   )
@@ -161,13 +160,15 @@ export type BotHomeSave = BotHomePointer & {
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }
 
-/** Per-Home entry changes (null removes one); `replace` starts from none. */
+/** Per-Home/group entry changes (null removes one); `replace` starts from none. */
 export type BotHomeFollowChanges = {
   replace?: true
   entries: Record<string, BotHomeFollowEntry | null>
+  /** When supplied by a full sync pass, stale removed group member session entries are pruned. */
+  activeGroupSessionIds?: readonly string[]
 }
 
-/** The bot's per-Home follow entries after `changes`, kept to its current Homes. */
+/** The bot's per-Home (and active group member) follow entries after `changes`. */
 export function homesFollowed(
   bot: Bot,
   changes?: BotHomeFollowChanges
@@ -185,7 +186,14 @@ export function homesFollowed(
     }
   }
   const homes = new Set(botHomes(bot).map((home) => home.sessionId))
-  const kept = Object.entries(entries).filter(([sessionId]) => homes.has(sessionId))
+  const activeGroups = changes?.activeGroupSessionIds
+    ? new Set(changes.activeGroupSessionIds)
+    : null
+  const kept = Object.entries(entries).filter(
+    ([sessionId]) =>
+      homes.has(sessionId) ||
+      (isBotGroupMemberSession(sessionId) && (!activeGroups || activeGroups.has(sessionId)))
+  )
   return kept.length > 0 ? Object.fromEntries(kept) : undefined
 }
 

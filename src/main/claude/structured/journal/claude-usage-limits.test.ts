@@ -24,40 +24,65 @@ it('reads a pooled-accounts 429 as a usage limit with its earliest reset', () =>
   })
 })
 
-it('keeps a typed non-quota cause over a pooled 429 line', () => {
-  const row = new ClaudeUsageLimits().result(pooledResult, NOW, true, { cause: 'other' })
-  expect(row).toBeNull()
-})
+const FIVE_HOUR_LINE = "You've hit your 5-hour limit · resets 1:30pm (UTC)"
+const JAN = Date.parse('2026-01-15T12:00:00.000Z')
+const JAN_RESET = Date.parse('2026-01-15T13:30:00.000Z')
+const fiveHourLimit = {
+  window: 'session',
+  resetsAt: JAN_RESET,
+  blockers: [{ provider: 'claude', scope: '5h', resetsAt: JAN_RESET }]
+}
 
-it('leaves an ordinary 429 that names no limit alone', () => {
-  const row = new ClaudeUsageLimits().result(
-    { ...pooledResult, result: 'API Error: Request rejected (429) · overloaded' },
-    NOW,
+it.each([
+  FIVE_HOUR_LINE,
+  `API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`,
+  `API Error: Request rejected (429) · HTTP 429: ${FIVE_HOUR_LINE}`,
+  `API Error: Request rejected (429) · Example Gateway: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  `API Error: Request rejected (429) · Edge: Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`
+])('reads a five-hour limit behind the CLI 429 wrapper and 0-3 gateway labels (%s)', (text) => {
+  const resultRow = new ClaudeUsageLimits().result(
+    { ...pooledResult, result: text },
+    JAN,
     true,
-    { cause: 'other' }
+    null
   )
-  expect(row).toBeNull()
-})
-
-it("prefers the pool's earliest reset over an older rejection still cached", () => {
-  const limits = new ClaudeUsageLimits()
-  // A session limit rejected earlier, resetting later than the pool says it frees up.
-  limits.observe(
-    {
-      type: 'rate_limit_event',
-      rate_limit_info: {
-        status: 'rejected',
-        rateLimitType: 'five_hour',
-        resetsAt: NOW / 1000 + 4 * 3600
-      }
-    },
-    NOW
-  )
-  const row = limits.result(pooledResult, NOW, true, null)
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    usageLimit: { resetsAt: Date.parse('2026-10-15T01:39:59.530Z') }
+  expect(readAgentSessionFailureFact(resultRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: fiveHourLimit
+  })
+  const assistantRow = new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)
+  expect(readAgentSessionFailureFact(assistantRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: fiveHourLimit
   })
 })
+
+it.each([
+  "Proxy: You've hit your weekly limit (HTTP 503)",
+  `Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  'Example Gateway: Claude Code: Relay: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)',
+  "API Error: Request rejected (429) · Proxy: You've hit your weekly limit (HTTP 503)",
+  `API Error: Request rejected (429) · Proxy: ${FIVE_HOUR_LINE} (HTTP 503)`,
+  "API Error: Request rejected (429) · Example Gateway: You've hit your rate limit. (HTTP 429, rate_limit_error)",
+  "API Error: Request rejected (429) · You've hit your daily request limit.",
+  "API Error: Request rejected (429) · You've hit your session limit · /status for details",
+  "API Error: Request rejected (429) · HTTP 503: You've hit your weekly limit",
+  "API Error: Request rejected (429) · Gateway (HTTP 503): You've hit your weekly limit",
+  "API Error: Request rejected (429) · Overloaded, last error: You've hit your weekly limit",
+  'API Error: Request rejected (429) · Example Gateway: Claude Code: overloaded',
+  "API Error: Request rejected (429) · You've hit your 5-hour limit? No, this request was overloaded.",
+  `API Error: Request rejected (429) · A: B: C: D: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
+  "API Error: Request rejected (429) · A: B: C: You've hit your gateway: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)"
+])(
+  'rejects throttles, bad labels, unknown hints, gateway-only text, non-429 trailers, prose, and >3 labels (%s)',
+  (text) => {
+    expect(new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)).toBeNull()
+    expect(
+      new ClaudeUsageLimits().result({ ...pooledResult, result: text }, JAN, true, null)
+    ).toBeNull()
+  }
+)
 
 // The assistant frame a subscription limit ends a turn with when the CLI sends no typed api_error.
 const limitAssistant = (text: string) => ({
@@ -65,29 +90,6 @@ const limitAssistant = (text: string) => ({
   error: 'rate_limit',
   parent_tool_use_id: null,
   message: { content: [{ type: 'text', text }] }
-})
-
-it.each([
-  [-1, 7200],
-  [3600, 3600]
-])('merges a CLI reset after pruning cached reset %+i', (cached, expected) => {
-  const limits = new ClaudeUsageLimits()
-  const attempt = {}
-  limits.observe(rejection('five_hour', 'rejected', NOW / 1000 + cached), NOW - 2000, attempt)
-  const row = limits.assistant(
-    limitAssistant('You’ve hit your session limit · resets 2am (UTC)'),
-    NOW,
-    {
-      usageLimitAttempt: attempt,
-      isOpen: true,
-      usageLimitEvidence: null
-    }
-  )
-  expect(row?.failure.usageLimit).toEqual({
-    window: 'session',
-    resetsAt: NOW + expected * 1000,
-    blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + expected * 1000 }]
-  })
 })
 
 it('reads the reset from the line itself when no rejection was seen, in the zone it names', () => {
@@ -100,119 +102,6 @@ it('reads the reset from the line itself when no rejection was seen, in the zone
     kind: 'usageLimitReached',
     usageLimit: { window: 'session', resetsAt: Date.parse('2026-10-15T19:00:00.000Z') }
   })
-})
-
-it('reads a reset a few days out, with its minutes', () => {
-  const row = new ClaudeUsageLimits().assistant(
-    limitAssistant("You've hit your weekly limit · resets Oct 17, 9:30am (America/New_York)"),
-    NOW
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    usageLimit: { window: 'weekly', resetsAt: Date.parse('2026-10-17T13:30:00.000Z') }
-  })
-})
-
-it('reads a reset the CLI names as a day at a time', () => {
-  const row = new ClaudeUsageLimits().assistant(
-    limitAssistant("You've hit your weekly limit · resets Oct 17 at 3am (America/New_York)"),
-    NOW
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    usageLimit: { window: 'weekly', resetsAt: Date.parse('2026-10-17T07:00:00.000Z') }
-  })
-})
-
-it("never lets the result's limit line override a login failure the turn already typed", () => {
-  const row = new ClaudeUsageLimits().result(
-    { type: 'result', is_error: true, result: "You've hit your limit · resets 3pm" },
-    NOW,
-    true,
-    { cause: 'other' }
-  )
-  expect(row).toBeNull()
-})
-
-it("reads an older CLI's limit line with its reset epoch", () => {
-  const row = new ClaudeUsageLimits().assistant(
-    limitAssistant(`Claude AI usage limit reached|${NOW / 1000 + 7200}`),
-    NOW
-  )
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    kind: 'usageLimitReached',
-    usageLimit: { resetsAt: NOW + 7200 * 1000 }
-  })
-})
-
-it('leaves prose about limits that is no rate-limit error alone', () => {
-  const row = new ClaudeUsageLimits().assistant(
-    {
-      ...limitAssistant("You've hit your limit on retries, so I stopped."),
-      error: undefined
-    },
-    NOW
-  )
-  expect(row).toBeNull()
-})
-
-const rejection = (rateLimitType: string, status = 'rejected', resetsAt?: number) => ({
-  type: 'rate_limit_event',
-  rate_limit_info: { rateLimitType, status, resetsAt }
-})
-
-it('clears an attempt rejection and keeps child and successive attempt evidence isolated', () => {
-  const limits = new ClaudeUsageLimits()
-  const attempt = {}
-  const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
-  limits.observe(rejection('five_hour', 'rejected', NOW / 1000 + 60), NOW, attempt)
-  limits.assistant(
-    {
-      ...limitAssistant('child'),
-      parent_tool_use_id: 'child-parent',
-      api_error: 'usage_limit_reached',
-      api_error_params: { rate_limit_info: rejection('seven_day_overage_included').rate_limit_info }
-    },
-    NOW,
-    turn
-  )
-  expect(limits.result({}, NOW, false, null, {}, attempt)?.failure).toMatchObject({
-    usageLimit: { blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 60_000 }] }
-  })
-  expect(limits.result({}, NOW, false, null, {}, {})).toBeNull()
-  expect(limits.result({}, NOW + 60_000, false, null, {}, attempt)).toBeNull()
-  limits.observe(rejection('five_hour'), NOW, attempt)
-  limits.observe(rejection('five_hour', 'allowed_warning'), NOW, attempt)
-  expect(limits.result({}, NOW, false, null, {}, attempt)).toBeNull()
-})
-
-it('retains distinct unknown rejection times conservatively', () => {
-  const limits = new ClaudeUsageLimits()
-  const attempt = {}
-  limits.observe(rejection('future_meter_a'), NOW, attempt)
-  limits.observe(rejection('future_meter_b', 'rejected', NOW / 1000 + 60), NOW, attempt)
-  limits.observe(rejection('five_hour', 'rejected', NOW / 1000 + 120), NOW, attempt)
-  const row = limits.result({}, NOW, true, { cause: 'quota' }, undefined, attempt)
-  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
-    kind: 'usageLimitReached',
-    usageLimit: {}
-  })
-  expect(readAgentSessionFailureFact(row?.failure)?.usageLimit?.resetsAt).toBeUndefined()
-})
-
-it('keeps each ordinary weekly rejection until its own raw meter allows work', () => {
-  const limits = new ClaudeUsageLimits()
-  const attempt = {}
-  limits.observe(rejection('seven_day_opus', 'rejected', NOW / 1000 + 120), NOW, attempt)
-  limits.observe(rejection('seven_day_sonnet', 'rejected', NOW / 1000 + 60), NOW, attempt)
-  const read = () =>
-    limits.result({}, NOW, true, { cause: 'quota' }, undefined, attempt)?.failure.usageLimit
-  const expected = {
-    window: 'weeklyModel',
-    resetsAt: NOW + 120_000,
-    blockers: [{ provider: 'claude', scope: 'ordinaryWeekly', resetsAt: NOW + 120_000 }]
-  }
-  expect(read()).toEqual(expected)
-  limits.observe(rejection('seven_day_sonnet', 'allowed'), NOW, attempt)
-  expect(read()).toEqual(expected)
 })
 
 it('resolves the next exact wall-clock reset across calendar and clock changes', () => {

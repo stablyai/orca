@@ -10,8 +10,7 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
 import type { AgentSessionPromptSuggestion } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import * as dispatch from './structured-agent-session-dispatch'
-export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
@@ -184,6 +183,7 @@ export type StructuredAgentSessionEventTarget = {
   publishLiveText?: (read: LiveTextRead) => void
   /** Turn rows any writer's commit left terminal on this journal. */
   observeSettledTurns?: (listener: (turnItemIds: readonly string[]) => void) => () => void
+  onCompacted?: () => void
 }
 
 export type DeferredStructuredAgentSessionEventSink = {
@@ -234,6 +234,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
 }): DeferredStructuredAgentSessionEventSink {
   const exit = new exits.StructuredAgentSessionExitObservation()
   const rootExit = new exits.StructuredAgentSessionRootExitReceipt()
+  rootExit.listen(() => (exit.rootExited = true))
   const watermarks = { ...DEFAULT_WATERMARKS, ...deps.watermarks }
   const failed = (error: unknown): void => {
     deps.logger.error('writing provider events to the chat journal failed', {
@@ -244,7 +245,6 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     deps.onFailed?.(error)
   }
   const queue = new StructuredAgentSessionSinkQueue({ ...deps, watermarks, onFailed: failed })
-  const resolvedAppend = createStructuredAgentSessionResolvedAppend(queue)
 
   const appendLifecycleBatch = (
     settlementId: string,
@@ -293,7 +293,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       appendItem: (identity, body, options, onCommitted) =>
         void appendItem(identity, body, options, onCommitted),
       tryAppendItem: appendItem,
-      ...resolvedAppend,
+      ...createStructuredAgentSessionResolvedAppend(queue),
       ...createStructuredAgentSessionTransitionMembers(queue),
       journalEpoch: queue.journalEpoch,
       observeSettledTurns: queue.observeSettledTurns,

@@ -1,10 +1,12 @@
+import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type {
+  JournalStepOutcome,
   JournalWriterStep,
   JournalStepsResult
 } from '../../agent-session-journal/writing/journal-writer-step'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   StructuredAgentSessionEventTarget,
@@ -183,6 +185,7 @@ export class StructuredAgentSessionDispatch {
       const result = steps.length
         ? await bound.journal.appendSteps(steps)
         : await bound.journal.readInOrder((): JournalStepsResult => ({ outcomes: [] }))
+      notifyCompactedSteps(bound, steps, result.outcomes)
       let offset = 0
       for (const { operation, steps: selected } of prepared) {
         if (selected) {
@@ -232,6 +235,40 @@ export function runStructuredAgentSessionSinkOperation(
   } catch (error) {
     return Promise.reject(error)
   }
+}
+
+export function notifyCompactedSteps(
+  bound: Pick<StructuredAgentSessionEventTarget, 'onCompacted'>,
+  steps: readonly JournalWriterStep[],
+  outcomes: readonly JournalStepOutcome[]
+): void {
+  if (bound.onCompacted && compactedBySteps(steps, outcomes)) {
+    bound.onCompacted()
+  }
+}
+
+/** Whether committed steps say the chat's context was compacted. */
+export function compactedBySteps(
+  steps: readonly JournalWriterStep[],
+  outcomes: readonly JournalStepOutcome[]
+): boolean {
+  return steps.some((step, i) => {
+    const outcome = outcomes[i]
+    if (outcome?.kind !== 'committed') {
+      return false
+    }
+    if (step.kind === 'settlement') {
+      // An import can find a compaction and nothing to write.
+      return step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true
+    }
+    return (
+      outcome.wrote &&
+      ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
+        (step.kind === 'resolved-item' &&
+          'body' in step.resolution &&
+          isAgentSessionCompactionRow(step.resolution.body)))
+    )
+  })
 }
 
 function sinkWorkOperations(operation: StructuredAgentSessionSinkOperation): number {

@@ -1,9 +1,14 @@
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
+import { cancelledAcpPromptRefusal } from '../protocol/acp-prompt-request'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import type { AcpSteerCancel } from './acp-steer-cancel'
-import type { AcpInFlightTurn, AcpTurnSettlementSink } from './acp-structured-turn-settlement'
+import {
+  settleAcpActiveAgentFailure,
+  type AcpInFlightTurn,
+  type AcpTurnSettlementSink
+} from './acp-structured-turn-settlement'
 import type { AcpWaitingSteers } from './acp-waiting-steers'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
 
@@ -18,7 +23,7 @@ export type AcpTurnFlightContext = {
   markEnded: () => void
   clearStop: () => void
   advanceSteers: () => void
-  notifyIdle: () => void
+  notifyIdle: (promptsDone?: boolean) => void
 }
 
 /** The active prompt, the steers waiting behind it, and a cancel to apply when they are promoted. */
@@ -71,6 +76,11 @@ export function settleAcpAnsweredPrompt(
         : ctx.holdsSteers()
           ? 'steer'
           : 'stop'
+  const refusal = cancel === 'steer' && cancelledAcpPromptRefusal(result)
+  if (refusal) {
+    settleAcpActiveAgentFailure(ctx.deps, ctx.sink, send, refusal)
+    return
+  }
   const nextTurn =
     !retire && !ctx.isEnded() && next ? acpPromptTurnId(next.clientMessageId) : undefined
   lane.apply(

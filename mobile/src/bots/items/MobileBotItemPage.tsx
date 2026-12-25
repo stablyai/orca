@@ -1,8 +1,8 @@
 // One item's page inside the bot panel, in the desktop's order: title, description (three lines, Show
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
-// card in the box's place. Back returns to the list; up and down under the box step through it, "4 of 6".
-import { useRef } from 'react'
+// card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
+import { useCallback, useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -16,25 +16,24 @@ import {
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+import { isBotItemReplyingTo } from '../../../../src/shared/bots/items/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
-import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
+import { ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
@@ -45,6 +44,7 @@ import {
 } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
+import type { OpenBotItemFileOptions } from './bot-item-file-open'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
@@ -67,6 +67,7 @@ import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
+import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
 
 export function MobileBotItemPage({
   client,
@@ -78,6 +79,7 @@ export function MobileBotItemPage({
   reads,
   online,
   hostName,
+  direct = false,
   onBack,
   setSheet,
   onOpenChat,
@@ -105,16 +107,18 @@ export function MobileBotItemPage({
   reads: number
   online: boolean
   hostName: string
+  /** Opened with no list behind it, so Back names none. */
+  direct?: boolean
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
   onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
-  onOpenFile: (path: string) => void
+  onOpenFile: (path: string, options?: OpenBotItemFileOptions) => void
   /** The docked box's height, so a toast sits just above it. */
   onCommentBoxHeight: (height: number) => void
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(mobileBotItemPageStyles)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   // One item on one host: its view, its pending comments and its asks' held answers.
@@ -174,7 +178,23 @@ export function MobileBotItemPage({
     hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
-  const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
+  const allowHostFiles = !bot.shareViewer
+  // Links stay confined, attachment cards use the store route, and owner comments open host files.
+  const openLinkFile = useCallback((path: string) => onOpenFile(path), [onOpenFile])
+  const openAttachmentFile = useCallback(
+    (path: string) => onOpenFile(path, { attachment: true }),
+    [onOpenFile]
+  )
+  const openCommentFile = useCallback(
+    (path: string) => onOpenFile(path, { allowHostFiles }),
+    [onOpenFile, allowHostFiles]
+  )
+  const links = useMobileBotItemLinks({
+    bot,
+    links: view.item?.links,
+    onOpenWorker,
+    onOpenFile: openLinkFile
+  })
   const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The row under the box hides while the keyboard is up; the header then names the place itself.
@@ -186,6 +206,7 @@ export function MobileBotItemPage({
       item={item}
       stepper={stepRow ? null : stepper}
       titleScrolledAway={titleScroll.away}
+      direct={direct}
       onBack={onBack}
       onTitlePress={item ? titleScroll.scrollToTop : undefined}
     />
@@ -220,8 +241,8 @@ export function MobileBotItemPage({
       ? { ...waitingLine, asker: item.owner.name ?? bot.name }
       : null
   return links.around(
-    // Paths in the item's text open as the item's file links do, as chat's do in chat.
-    <MobileNativeChatOpenFileContext value={onOpenFile}>
+    // Owner comments and description open host paths like chat; shared-bot teammates stay confined.
+    <MobileNativeChatOpenFileContext value={openCommentFile}>
       <View style={styles.page}>
         {back}
         <MobileNativeChatComposerMenuHost style={styles.scroll}>
@@ -333,7 +354,7 @@ export function MobileBotItemPage({
                   item={item}
                   events={view.events}
                   botName={item.owner.name ?? bot.name}
-                  attachments={{ client, onOpenFile }}
+                  attachments={{ client, onOpenFile: openAttachmentFile }}
                   botAvatar={mobileBotAvatarSource(bot)}
                   pending={pending}
                   onReveal={jump.center}
@@ -362,6 +383,7 @@ export function MobileBotItemPage({
             {/* Kept mounted under the card, so its draft and photos stay put. */}
             <View style={askShown ? styles.hidden : undefined}>
               <MobileBotItemCommentBox
+                hidden={askShown}
                 {...{
                   client,
                   item,
@@ -388,32 +410,3 @@ export function MobileBotItemPage({
     </MobileNativeChatOpenFileContext>
   )
 }
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  hidden: { display: 'none' },
-  // As chat caps its card: the activity stays in view and a tall card scrolls inside.
-  askDock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  // The card's own inset is the chat's screen edge; here the page already has one, so its edge meets the groups'.
-  askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
-  scroll: { flex: 1 },
-  content: { gap: spacing.sm, paddingBottom: spacing.lg },
-  // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
-  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
-  // more row, whose height is that space).
-  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
-  titleOnly: { paddingBottom: spacing.sm },
-  title: { ...type.detailTitle, color: colors.textPrimary },
-  note: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup
-  },
-  noteText: { ...type.footnote, color: colors.textMuted },
-  noteBody: { color: colors.textPrimary },
-  value: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: 180 },
-  valueText: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1 },
-  doneMeans: { gap: 2 },
-  doneMeansLabel: { ...type.footnote, color: colors.textMuted },
-  doneMeansText: { ...type.body, color: colors.textPrimary }
-}))

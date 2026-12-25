@@ -41,46 +41,19 @@ const EMPTY_COMMENTS: PRComment[] = []
 export type { ChecksPanelHostTarget }
 
 export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
-  const { rightSidebarOpen, rightSidebarTab, isPanelVisible, activeWorktree, activeWorktreeId } =
-    target
+  const { isPanelVisible, activeWorktree, activeWorktreeId } = target
   const repo = useAppStore((s) => selectReviewRepositoryForWorkspace(s, activeWorktree))
   const activeConnectionId = activeWorktreeId
     ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)
     : null
   const settings = useAppStoreKey('settings')
-  const updateSettings = appStoreActions.updateSettings
-  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
-  const updateRepo = appStoreActions.updateRepo
-  const fetchPRForBranch = appStoreActions.fetchPRForBranch
-  const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
-  const expireGitHubPRRefreshState = appStoreActions.expireGitHubPRRefreshState
-  const getHostedReviewCreationEligibility = appStoreActions.getHostedReviewCreationEligibility
-  const createHostedReview = appStoreActions.createHostedReview
-  const createStackedHostedReview = appStoreActions.createStackedHostedReview
-  const enqueueGitHubPRRefresh = appStoreActions.enqueueGitHubPRRefresh
   const statusWorktreeId = activeWorktreeId || null
   const conflictOperation =
     useAppStoreEntry('gitConflictOperationByWorktree', statusWorktreeId) ?? 'unknown'
   const gitStatusInvalidation = useAppStoreEntry('gitStatusByWorktree', statusWorktreeId)
   const remoteStatusInvalidation = useAppStoreEntry('remoteStatusesByWorktree', statusWorktreeId)
   const isRemoteOperationActive = useAppStoreKey('isRemoteOperationActive')
-  const pushBranch = appStoreActions.pushBranch
-  const syncBranch = appStoreActions.syncBranch
-  const pullBranch = appStoreActions.pullBranch
-  const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
-  const setRightSidebarOpen = appStoreActions.setRightSidebarOpen
-  const setRightSidebarTab = appStoreActions.setRightSidebarTab
-  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
-  const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
-  const openModal = appStoreActions.openModal
 
-  const fetchPRChecks = appStoreActions.fetchPRChecks
-  const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
-  const fetchPRComments = appStoreActions.readPRComments
-  const addPRConversationComment = appStoreActions.addPRConversationComment
-  const addPRReviewCommentReply = appStoreActions.addPRReviewCommentReply
-  const setPRCommentReaction = appStoreActions.setPRCommentReaction
-  const resolveReviewThread = appStoreActions.resolveReviewThread
   const detectedAgentIds = useAppStore((s) =>
     activeWorktreeId ? readDetectedAgentsForWorktree(s, activeWorktreeId) : s.detectedAgentIds
   )
@@ -130,9 +103,6 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const [isCreatingPr, setIsCreatingPr] = useState(false)
   const [createPrError, setCreatePrError] = useState<string | null>(null)
   const [isPublishingBranch, setIsPublishingBranch] = useState(false)
-  const [isSyncingBranch, setIsSyncingBranch] = useState(false)
-  const isResolvingConflictsWithAI = false
-  const [isFixingChecksWithAI, setIsFixingChecksWithAI] = useState(false)
   const [agentComposerState, setAgentComposerState] = useState<ChecksAgentComposerState | null>(
     null
   )
@@ -184,10 +154,6 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const conflictSummaryRefreshKeyRef = useRef<string | null>(null)
   commentsRef.current = comments
   const prGenerationRecords = useAppStoreKey('pullRequestGenerationRecords')
-  const allocatePullRequestGenerationRequestId =
-    appStoreActions.allocatePullRequestGenerationRequestId
-  const setPullRequestGenerationRecord = appStoreActions.setPullRequestGenerationRecord
-  const updatePullRequestGenerationRecord = appStoreActions.updatePullRequestGenerationRecord
 
   const saveLaunchActionDefault = useCallback(
     async (
@@ -197,14 +163,14 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     ): Promise<void> => {
       await saveSourceControlAiActionRecipeForTarget({
         getStoreState: useAppStore.getState,
-        updateSettings: updateSettingsOrThrow,
-        updateRepo,
+        updateSettings: appStoreActions.updateSettingsOrThrow,
+        updateRepo: appStoreActions.updateRepo,
         target,
         actionId,
         recipe
       })
     },
-    [updateRepo, updateSettingsOrThrow]
+    []
   )
   const asyncResultKeyRef = useRef<string>('')
   const refreshRequestKeyRef = useRef<string | null>(null)
@@ -241,10 +207,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId)
   const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId)
   // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
-  const orcaRebase = useStore(
-    getWorktreeOperationStore(activeWorktreeId, ownerCopyHostId, activeWorktree?.instanceId),
-    (s) => s.orcaRebase
+  const operationStore = getWorktreeOperationStore(
+    activeWorktreeId,
+    ownerCopyHostId,
+    activeWorktree?.instanceId
   )
+  const orcaRebase = useStore(operationStore, (s) => s.orcaRebase)
   const repoConnectionId = repo?.connectionId?.trim() || null
   // Separate local host/WSL distros; remote IDs already scope SSH/runtime contexts.
   const localExecutionScope = useMemo<string | null>(() => {
@@ -275,142 +243,127 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const panelContextKeyRef = useRef(panelContextKey)
   panelContextKeyRef.current = panelContextKey
   return {
-    rightSidebarOpen,
-    rightSidebarTab,
-    isPanelVisible,
-    activeWorktree,
-    activeWorktreeId,
-    repo,
-    activeConnectionId,
-    settings,
-    updateSettings,
-    updateRepo,
-    fetchPRForBranch,
-    fetchHostedReviewForBranch,
-    expireGitHubPRRefreshState,
-    getHostedReviewCreationEligibility,
-    createHostedReview,
-    createStackedHostedReview,
-    enqueueGitHubPRRefresh,
-    conflictOperation,
-    gitStatusInvalidation,
-    remoteStatusInvalidation,
-    isRemoteOperationActive,
-    pushBranch,
-    syncBranch,
-    pullBranch,
-    fetchUpstreamStatus,
-    setRightSidebarOpen,
-    setRightSidebarTab,
-    updateWorktreeMeta,
-    updateWorktreeGitIdentity,
-    openModal,
-    fetchPRChecks,
-    fetchPRCheckDetails,
-    fetchPRComments,
-    addPRConversationComment,
-    addPRReviewCommentReply,
-    setPRCommentReaction,
-    resolveReviewThread,
-    detectedAgentIds,
-    checks,
-    checksLoaded: checksState !== null,
-    gitLabPipelineCheck,
-    setChecks,
-    checksLoading,
-    setChecksLoading,
-    checksError,
-    setChecksError,
-    comments,
-    commentsLoaded: commentsState != null,
-    commentsUnavailable: commentsState === null,
-    setComments,
-    commentsError,
-    setCommentsError,
-    commentsLoading,
-    setCommentsLoading,
-    commentsRef,
-    commentsSelectionClearRequest,
-    setCommentsSelectionClearRequest,
-    commentsSelectionClearTokenRef,
-    emptyRefreshing,
-    setEmptyRefreshing,
-    isRefreshing,
-    setIsRefreshing,
-    refreshInFlightRef,
-    conflictDetailsRefreshing,
-    setConflictDetailsRefreshing,
-    createPrInFlightRef,
-    isCreatingPr,
-    setIsCreatingPr,
-    createPrError,
-    setCreatePrError,
-    isPublishingBranch,
-    setIsPublishingBranch,
-    isSyncingBranch,
-    setIsSyncingBranch,
-    isResolvingConflictsWithAI,
-    isFixingChecksWithAI,
-    setIsFixingChecksWithAI,
-    agentComposerState,
-    setAgentComposerState,
-    pendingCommentResolutionRef,
-    claimedCommentResolutionRef,
-    commentResolutionLaunchAcceptedRef,
-    commentResolutionAckBusy,
-    commentResolutionAckBusyRef,
-    setCommentResolutionAckBusyNow,
-    hostedReviewCreationSnapshot,
-    setHostedReviewCreationSnapshot,
-    hardRefreshError,
-    setHardRefreshError,
-    gitStatusSnapshot,
-    setGitStatusSnapshot,
-    gitStatusProbeErrorContextKey,
-    setGitStatusProbeErrorContextKey,
-    gitStatusRefreshNonce,
-    setGitStatusRefreshNonce,
-    eligibilityRefreshNonce,
-    setEligibilityRefreshNonce,
-    editingTitle,
-    setEditingTitle,
-    titleDraft,
-    setTitleDraft,
-    titleSaving,
-    setTitleSaving,
-    titleInputRef,
-    titleInputFocusTimerRef,
-    pollIntervalRef,
-    mountedRef,
-    confirm,
-    prevChecksRef,
-    gitLabProjectRefRef,
-    conflictSummaryRefreshKeyRef,
-    prGenerationRecords,
-    allocatePullRequestGenerationRequestId,
-    setPullRequestGenerationRecord,
-    updatePullRequestGenerationRecord,
-    saveLaunchActionDefault,
-    asyncResultKeyRef,
-    refreshRequestKeyRef,
-    refreshContextKeyRef,
-    gitStatusSnapshotRetryTimerRef,
-    gitIdentityDisplay,
-    detachedHeadDisplay,
-    branch,
-    activeWorktreePath,
-    activeWorktreePushTarget,
-    activeSourceControlLaunchPlatform,
-    runtimeEnvironmentId,
-    ownerSettings,
-    ownerTarget,
-    ownerCopyHostId,
-    orcaRebase,
-    repoConnectionId,
-    localExecutionScope,
-    sshConnectionStatus,
-    panelContextKey,
-    panelContextKeyRef
+    workspace: {
+      activeWorktree,
+      activeWorktreeId,
+      activeWorktreePath,
+      activeWorktreePushTarget,
+      repo,
+      branch,
+      activeConnectionId,
+      settings,
+      ownerSettings,
+      ownerTarget,
+      ownerCopyHostId,
+      operationStore,
+      runtimeEnvironmentId,
+      repoConnectionId,
+      localExecutionScope,
+      sshConnectionStatus,
+      detachedHeadDisplay,
+      activeSourceControlLaunchPlatform,
+      detectedAgentIds
+    },
+    panel: {
+      isPanelVisible,
+      panelContextKey,
+      panelContextKeyRef,
+      mountedRef,
+      confirm
+    },
+    checksRead: {
+      checks,
+      checksLoaded: checksState !== null,
+      gitLabPipelineCheck,
+      setChecks,
+      checksLoading,
+      setChecksLoading,
+      checksError,
+      setChecksError
+    },
+    commentsRead: {
+      comments,
+      commentsLoaded: commentsState != null,
+      commentsUnavailable: commentsState === null,
+      setComments,
+      commentsError,
+      setCommentsError,
+      commentsLoading,
+      setCommentsLoading,
+      commentsRef,
+      commentsSelectionClearRequest,
+      setCommentsSelectionClearRequest,
+      commentsSelectionClearTokenRef
+    },
+    refreshState: {
+      emptyRefreshing,
+      setEmptyRefreshing,
+      isRefreshing,
+      setIsRefreshing,
+      refreshInFlightRef,
+      conflictDetailsRefreshing,
+      setConflictDetailsRefreshing,
+      refreshRequestKeyRef,
+      refreshContextKeyRef,
+      conflictSummaryRefreshKeyRef
+    },
+    readTracking: {
+      asyncResultKeyRef,
+      pollIntervalRef,
+      prevChecksRef,
+      gitLabProjectRefRef
+    },
+    creation: {
+      createPrInFlightRef,
+      isCreatingPr,
+      setIsCreatingPr,
+      createPrError,
+      setCreatePrError,
+      hostedReviewCreationSnapshot,
+      setHostedReviewCreationSnapshot,
+      hardRefreshError,
+      setHardRefreshError,
+      eligibilityRefreshNonce,
+      setEligibilityRefreshNonce,
+      prGenerationRecords
+    },
+    gitStatus: {
+      conflictOperation,
+      gitStatusInvalidation,
+      remoteStatusInvalidation,
+      isRemoteOperationActive,
+      isPublishingBranch,
+      setIsPublishingBranch,
+      orcaRebase,
+      gitStatusSnapshot,
+      setGitStatusSnapshot,
+      gitStatusProbeErrorContextKey,
+      setGitStatusProbeErrorContextKey,
+      gitStatusRefreshNonce,
+      setGitStatusRefreshNonce,
+      gitStatusSnapshotRetryTimerRef
+    },
+    agentLaunch: {
+      agentComposerState,
+      setAgentComposerState,
+      pendingCommentResolutionRef,
+      claimedCommentResolutionRef,
+      commentResolutionLaunchAcceptedRef,
+      commentResolutionAckBusy,
+      commentResolutionAckBusyRef,
+      setCommentResolutionAckBusyNow,
+      saveLaunchActionDefault
+    },
+    title: {
+      editingTitle,
+      setEditingTitle,
+      titleDraft,
+      setTitleDraft,
+      titleSaving,
+      setTitleSaving,
+      titleInputRef,
+      titleInputFocusTimerRef
+    }
   }
 }
 

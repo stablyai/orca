@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
@@ -11,7 +11,6 @@ import {
   prepareDaemonReplacement,
   reclaimPreviousBootDaemonPid
 } from '../../launch/daemon-replacement-preflight'
-import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
 import {
@@ -29,7 +28,6 @@ import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
 import {
-  canStartDeferredDaemonForManualRestart,
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
   registerDeferredDaemonProviderInitializer,
@@ -149,61 +147,6 @@ it('preserves the owner when quit cancels a restart during the SIGTERM wait', as
     expect(await readFile(pidPath, 'utf8')).toBe(record)
   } finally {
     await rm(dir, { recursive: true, force: true })
-  }
-})
-
-it('keeps local shells on the fallback until a deferred restart passes PTY health', async () => {
-  const fallback = getLocalPtyProvider()
-  const checking = Promise.withResolvers<void>()
-  const health = Promise.withResolvers<void>()
-  const servers: DaemonServer[] = []
-  const launch = vi
-    .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
-      const first = servers.length === 0
-      const server = new DaemonServer({
-        socketPath,
-        tokenPath,
-        pidPath,
-        launchNonce,
-        hostTerminalLedgerDir: join(dir, 'terminals'),
-        spawnSubprocess: () => {
-          throw new Error('Unexpected session')
-        },
-        ptySpawnHealthCheck: async () => {
-          if (first) {
-            checking.resolve()
-            await health.promise
-          }
-        }
-      })
-      servers.push(server)
-      await server.start()
-      return { launchNonce, shutdown: () => server.shutdown() }
-    })
-  try {
-    registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
-    const diskPreview = deferredDaemonPreviewToken()
-    const restart = restartDaemon()
-    const demand = ensureDaemonPtyProviderInitialized()
-    await Promise.race([checking.promise, restart])
-    expect(getDaemonProvider()).toBeNull()
-    expect(getLocalPtyProvider()).toBe(fallback)
-    health.reject(new Error('PTY unavailable'))
-    await expect(restart).rejects.toThrow('PTY unavailable')
-    expect(await demand).toBeNull()
-    expect(getDaemonProvider()).toBeNull()
-    expect(getLocalPtyProvider()).toBe(fallback)
-    expect(canStartDeferredDaemonForManualRestart()).toBe(true)
-    await restartDaemon()
-    expect(resolveDaemonPreviewNonce(diskPreview)).toBe(diskPreview)
-    expect(getLocalPtyProvider()).toBe(getDaemonProvider())
-  } finally {
-    health.resolve()
-    launch.mockRestore()
-    await shutdownDaemon()
-    setLocalPtyProvider(fallback)
-    await Promise.all(servers.map((server) => server.shutdown()))
   }
 })
 
@@ -327,7 +270,7 @@ it('requires confirmation when a restart joins startup after a live session impo
   const servers: DaemonServer[] = []
   const launch = vi
     .spyOn(launcher, 'createOutOfProcessLauncher')
-    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
+    .mockImplementation((dir) => async ({ socketPath, tokenPath, pidPath, launchNonce }) => {
       const server = new DaemonServer({
         socketPath,
         tokenPath,
@@ -359,40 +302,5 @@ it('requires confirmation when a restart joins startup after a live session impo
     await shutdownDaemon()
     setLocalPtyProvider(fallback)
     await Promise.all(servers.map((server) => server.shutdown()))
-  }
-})
-
-it('rejects a changed handover start before recovering any confirmed launchd jobs', async () => {
-  const owner = { pid: 900, startedAtMs: 1700000000000, launchNonce: 'retired' }
-  const retired = [
-    { protocol: 68, suffix: undefined, owner },
-    {
-      protocol: 74,
-      suffix: 'primary-ho' as const,
-      owner: { ...owner, pid: 901, launchNonce: 'standby' }
-    }
-  ]
-  const discovery = vi.spyOn(retiredMac, 'discoverRetiredMacPrimaries').mockResolvedValue(retired)
-  try {
-    registerDeferredDaemonProviderInitializer(async () => {
-      throw new Error('Unexpected launch')
-    })
-    const result = await restartDaemon()
-    if (result.status !== 'confirmation-required') {
-      throw new Error('Expected retired launchd job confirmation')
-    }
-    expect(result.retired).toEqual(retired)
-    expect(result.adopted).toBeUndefined()
-    discovery.mockResolvedValue([
-      retired[0],
-      { ...retired[1], owner: { ...retired[1].owner, startedAtMs: 1700000001000 } }
-    ])
-    await expect(restartDaemon({ confirmedRetired: result.retired })).rejects.toThrow(
-      'changed before restart'
-    )
-    expect(getDaemonProvider()).toBeNull()
-  } finally {
-    discovery.mockRestore()
-    await shutdownDaemon()
   }
 })

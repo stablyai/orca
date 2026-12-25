@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import { ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { useCopyConfirmation } from '@/hooks/clipboard/use-copy-confirmation'
+import { Check, ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,8 @@ type PanZoomImageDialogProps = Omit<
   /** Shown over the image from when it has a source until it loads or fails, e.g. while a remote
    *  image downloads; the image stays mounted underneath so it can load. */
   loadingFallback?: React.ReactNode
+  /** Placed immediately before Copy, for a caller whose primary action leads Copy. */
+  leadingToolbarActions?: React.ReactNode
   toolbarActions?: React.ReactNode
   /** In a set of images: steps back or on, by the toolbar arrows or ← and →. Null at that end; both
    *  omitted for a lone image, which shows no arrows. */
@@ -56,19 +59,20 @@ type PanZoomImageDialogProps = Omit<
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
   /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
-  onImageLoad?: () => void
+  onImageLoad?: (size?: PanZoomSize) => void
 }
 
 export async function copyImageAsPng(
   src: string,
   size: PanZoomSize,
-  background: string | undefined
+  background: string | undefined,
+  onCopied: (message: string) => void = toast.success
 ): Promise<void> {
   try {
     await window.api.ui.writeClipboardImage(
       await imageClipboardPngDataUrl(src, size, background ?? null)
     )
-    toast.success(translate('auto.components.editor.PanZoomImageDialog.copiedPng', 'Copied as PNG'))
+    onCopied(translate('auto.components.editor.PanZoomImageDialog.copiedPng', 'Copied as PNG'))
   } catch (error) {
     toast.error(imageCopyFailedMessage(), {
       description: clipboardImageCopyErrorDescription(error)
@@ -105,6 +109,7 @@ export function PanZoomImageDialog({
   background,
   fallback,
   loadingFallback,
+  leadingToolbarActions,
   toolbarActions,
   onPrevious,
   onNext,
@@ -185,6 +190,7 @@ export function PanZoomImageDialog({
           background={background}
           fallback={fallback}
           loadingFallback={loadingFallback}
+          leadingToolbarActions={leadingToolbarActions}
           toolbarActions={toolbarActions}
           onPrevious={onPrevious}
           onNext={onNext}
@@ -210,6 +216,7 @@ function PanZoomImageCanvas({
   background,
   fallback,
   loadingFallback,
+  leadingToolbarActions,
   toolbarActions,
   onPrevious,
   onNext,
@@ -229,6 +236,7 @@ function PanZoomImageCanvas({
   | 'background'
   | 'fallback'
   | 'loadingFallback'
+  | 'leadingToolbarActions'
   | 'toolbarActions'
   | 'onPrevious'
   | 'onNext'
@@ -239,6 +247,7 @@ function PanZoomImageCanvas({
   | 'onImageLoad'
 > & { onClose: () => void; closeOnBackdrop: boolean }): React.JSX.Element {
   const t = useTranslate()
+  const { beginCopy, message, statusRegion } = useCopyConfirmation()
   const [loaded, setLoaded] = useState<{ src: string; size: PanZoomSize } | null>(null)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   // The source whose load or error last fired: until then the image is still on its way.
@@ -269,12 +278,13 @@ function PanZoomImageCanvas({
         fallback={fallback}
         onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-          if (imageSrc && width > 0 && height > 0) {
-            setLoaded({ src: imageSrc, size: { width, height } })
+          const intrinsic = width > 0 && height > 0 ? { width, height } : undefined
+          if (imageSrc && intrinsic) {
+            setLoaded({ src: imageSrc, size: intrinsic })
           }
           if (imageSrc) {
             setSettledSrc(imageSrc)
-            onImageLoad?.()
+            onImageLoad?.(intrinsic)
           }
         }}
         onError={() => {
@@ -310,7 +320,12 @@ function PanZoomImageCanvas({
               {title}
             </span>
           ) : null}
-          <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs">
+          <div
+            className={cn(
+              'pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs',
+              gallery && 'max-w-full overflow-x-auto'
+            )}
+          >
             {onPrevious !== undefined || onNext !== undefined ? (
               <>
                 <ToolbarButton
@@ -354,15 +369,22 @@ function PanZoomImageCanvas({
             >
               <Maximize />
             </ToolbarButton>
+            {leadingToolbarActions}
             <ToolbarButton
-              label={t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')}
+              label={
+                message ?? t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')
+              }
               disabled={!canCopy || !imageSrc || !content}
               onClick={() =>
-                canCopy && imageSrc && content && void copyImageAsPng(imageSrc, content, background)
+                canCopy &&
+                imageSrc &&
+                content &&
+                void copyImageAsPng(imageSrc, content, background, beginCopy())
               }
             >
-              <Copy />
+              {message ? <Check className="text-status-success" /> : <Copy />}
             </ToolbarButton>
+            {canCopy && imageSrc && content ? statusRegion : null}
             {toolbarActions}
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.close', 'Close')}

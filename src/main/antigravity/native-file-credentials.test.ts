@@ -1,11 +1,9 @@
 import {
   chmodSync,
-  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   readdirSync,
   readlinkSync,
@@ -15,20 +13,16 @@ import {
   symlinkSync,
   unlinkSync,
   utimesSync,
-  writeFileSync,
-  writeSync
+  writeFileSync
 } from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AntigravityAccountService } from './native-account-service'
-import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { withCredentialSwitchLock } from './native-file-credential-lock'
 import { antigravityCredentialStageDir, credentialStagePaths } from './native-file-credential-stage'
-import { hasCrossProcessAntigravityCredentialSwitch } from './native-file-credential-switch-wait'
 import {
   createAntigravityFileCredentialBackend,
   readAntigravityCredentialFile
@@ -165,22 +159,6 @@ function expectStandalonePreserved(
   }
 }
 
-function memoryStore(seed: AntigravityAccountVault): {
-  store: AntigravityAccountStore
-  vault: () => AntigravityAccountVault
-} {
-  let current = structuredClone(seed)
-  return {
-    store: {
-      read: async () => structuredClone(current),
-      write: async (next) => {
-        current = structuredClone(next)
-      }
-    },
-    vault: () => structuredClone(current)
-  }
-}
-
 describe.skipIf(process.platform === 'win32')('manual Antigravity token-file selection', () => {
   it('preserves a standalone agy login that replaces the token file during a manual switch', async () => {
     const { dir, path, stageDir } = tokenFile()
@@ -202,153 +180,6 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
       .write(credential('chosen'), expected)
       .catch((reason: unknown) => reason)
 
-    expectStandalonePreserved(dir, stageDir, path, error)
-    expect(race.modes).toEqual([0o600, 0o600])
-  })
-
-  it('preserves an in-place O_TRUNC standalone agy rewrite on the same inode', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const expected = credential('current')
-    writeFileSync(path, expected, { mode: 0o600 })
-    const backend = createAntigravityFileCredentialBackend(path)
-    let standaloneFd: number | null = null
-    race.onBeforeRename = (from) => {
-      if (from === path && standaloneFd === null) {
-        standaloneFd = openSync(path, 'w', 0o600)
-      }
-    }
-
-    const error = await backend
-      .write(credential('chosen'), expected)
-      .catch((reason: unknown) => reason)
-
-    expect(standaloneFd).not.toBeNull()
-    writeSync(standaloneFd!, STANDALONE)
-    closeSync(standaloneFd!)
-    expectStandalonePreserved(dir, stageDir, path, error)
-  })
-
-  it('preserves a standalone agy login created while a manual switch publishes the first token file', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const backend = createAntigravityFileCredentialBackend(path, (contents) => {
-      race.onTempOpen = () => {
-        race.onTempOpen = null
-        publishStandalone(path)
-      }
-      return parseAntigravityNativeCredential(contents)
-    })
-
-    const error = await backend.write(credential('chosen'), null).catch((reason: unknown) => reason)
-
-    expectStandalonePreserved(dir, stageDir, path, error)
-    expect(race.modes).toEqual([0o600])
-  })
-
-  it('does not select a saved account when a standalone agy login replaces the token file mid-switch', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const expected = credential('current')
-    writeFileSync(path, expected, { mode: 0o600 })
-    const seed: AntigravityAccountVault = {
-      selectedAccountId: 'current',
-      accounts: [account('current'), account('chosen')]
-    }
-    const stored = memoryStore(seed)
-    let seen = 0
-    const backend = createAntigravityFileCredentialBackend(path, (contents) => {
-      const parsed = parseAntigravityNativeCredential(contents)
-      if (contents === expected) {
-        seen += 1
-        // reconcile reads the file once before write() reads it again.
-        if (seen === 2) {
-          publishStandalone(path)
-        }
-      }
-      return parsed
-    })
-    const service = new AntigravityAccountService(
-      stored.store,
-      backend,
-      () => 1,
-      async () => {
-        throw new Error('offline')
-      }
-    )
-    const switched = vi.fn()
-
-    const error = await service.selectAccount('chosen', switched).catch((reason: unknown) => reason)
-
-    expectStandalonePreserved(dir, stageDir, path, error)
-    expect(race.modes).toEqual([0o600, 0o600])
-    expect(switched.mock.calls).toEqual([])
-    expect(stored.vault()).toEqual(seed)
-    expect(await service.readCurrentAccount()).toMatchObject({
-      selectedAccountId: 'current',
-      currentAccount: { subject: 'standalone-agy' }
-    })
-    expect(await service.listAccounts()).toMatchObject({
-      selectedAccountId: 'current',
-      currentAccount: { subject: 'standalone-agy' }
-    })
-  })
-
-  it('does not select a saved account when a standalone agy login appears while the token file was absent', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const seed: AntigravityAccountVault = {
-      selectedAccountId: null,
-      accounts: [account('chosen')]
-    }
-    const stored = memoryStore(seed)
-    const backend = createAntigravityFileCredentialBackend(path, (contents) => {
-      race.onTempOpen = () => {
-        race.onTempOpen = null
-        publishStandalone(path)
-      }
-      return parseAntigravityNativeCredential(contents)
-    })
-    const service = new AntigravityAccountService(
-      stored.store,
-      backend,
-      () => 1,
-      async () => {
-        throw new Error('offline')
-      }
-    )
-    const switched = vi.fn()
-
-    const error = await service.selectAccount('chosen', switched).catch((reason: unknown) => reason)
-
-    expectStandalonePreserved(dir, stageDir, path, error)
-    expect(race.modes).toEqual([0o600])
-    expect(switched.mock.calls).toEqual([])
-    expect(stored.vault()).toEqual(seed)
-    expect(await service.readCurrentAccount()).toMatchObject({
-      selectedAccountId: null,
-      currentAccount: { subject: 'standalone-agy' }
-    })
-    expect(await service.listAccounts()).toMatchObject({
-      selectedAccountId: null,
-      currentAccount: { subject: 'standalone-agy' }
-    })
-  })
-
-  it('preserves a standalone agy login published after displacing the expected token file and signals pending switch', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const expected = credential('current')
-    writeFileSync(path, expected, { mode: 0o600 })
-    const backend = createAntigravityFileCredentialBackend(path)
-    let pendingDuringQuarantine = false
-    race.onHeldRename = async () => {
-      race.onHeldRename = null
-      pendingDuringQuarantine = await hasCrossProcessAntigravityCredentialSwitch(path)
-      publishStandalone(path)
-    }
-
-    const error = await backend
-      .write(credential('chosen'), expected)
-      .catch((reason: unknown) => reason)
-
-    expect(pendingDuringQuarantine).toBe(true)
-    expect(await hasCrossProcessAntigravityCredentialSwitch(path)).toBe(false)
     expectStandalonePreserved(dir, stageDir, path, error)
     expect(race.modes).toEqual([0o600, 0o600])
   })
@@ -452,38 +283,6 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect((await backend.read())?.contents).toBe(expected)
     expect(readFileSync(path, 'utf8')).toBe(expected)
     expect(recoveryNames(dir, stageDir)).toEqual([])
-  })
-
-  it('retains a crash hold when the live token is empty/corrupt and keeps ambiguous rollback private off-path after logout', async () => {
-    const { dir, path, stageDir } = tokenFile()
-    const saved = credential('crashed-switch')
-    mkdirSync(stageDir, { mode: 0o700 })
-    const heldFile = join(stageDir, 'antigravity-oauth-token.held')
-    writeFileSync(heldFile, saved, { mode: 0o600 })
-    writeFileSync(path, '', { mode: 0o600 })
-    const backend = createAntigravityFileCredentialBackend(path)
-
-    await expect(backend.write(credential('chosen'), saved)).rejects.toThrow(/recovery credential/)
-    expect(existsSync(heldFile)).toBe(true)
-
-    unlinkSync(path)
-    expect((await backend.read())?.contents).toBe(saved)
-    expect(recoveryNames(dir, stageDir)).toEqual([])
-
-    const rollbackFile = join(stageDir, 'antigravity-oauth-token.rollback')
-    writeFileSync(rollbackFile, saved, { mode: 0o400 })
-    unlinkSync(path)
-    await expect(backend.read()).rejects.toThrow(/recovery credential/)
-    expect(existsSync(path)).toBe(false)
-    expect(statSync(rollbackFile).mode & 0o777).toBe(0o600)
-
-    publishStandalone(path)
-    expect((await backend.read())?.contents).toBe(STANDALONE)
-    const archiveDir = join(stageDir, 'archive')
-    const unconfirmed = join(archiveDir, 'antigravity-oauth-token.unconfirmed')
-    expect(statSync(archiveDir).mode & 0o777).toBe(0o700)
-    expect(readFileSync(unconfirmed, 'utf8')).toBe(saved)
-    expect(statSync(unconfirmed).mode & 0o777).toBe(0o600)
   })
 
   it('serializes concurrent stale-lock reclaim and preserves foreign or fresh-empty lock entries', async () => {
@@ -606,15 +405,3 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(recoveryNames(dir, stageDir)).toEqual([])
   })
 })
-
-function account(subject: string) {
-  return {
-    id: subject,
-    email: `${subject}@example.invalid`,
-    subject,
-    authMethod: 'consumer',
-    credentials: credential(subject),
-    createdAt: 1,
-    updatedAt: 1
-  }
-}

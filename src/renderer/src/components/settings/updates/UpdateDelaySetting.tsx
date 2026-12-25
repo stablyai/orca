@@ -73,6 +73,7 @@ export function UpdateDelaySetting({
     const shouldRecheck = canRecheckAfterDelayChange(updateStatus)
     void updateSettings({ updateDelayDays: next }).then(() => {
       if (shouldRecheck) {
+        appStoreActions.setUpdateStartedInSettings(true)
         void window.api.updater.check({ ignoreUpdateDelay: false })
       }
     })
@@ -88,7 +89,8 @@ export function UpdateDelaySetting({
       <SettingsRow
         label={title}
         labelId={labelId}
-        className={teamDelayDays === undefined ? 'flex-nowrap' : undefined}
+        description={description}
+        descriptionId={descriptionId}
         control={
           teamDelayDays === undefined ? (
             <Select
@@ -115,9 +117,6 @@ export function UpdateDelaySetting({
           )
         }
       />
-      <span id={descriptionId} className="sr-only">
-        {description}
-      </span>
     </SearchableSetting>
   )
 }

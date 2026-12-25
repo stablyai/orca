@@ -1,6 +1,7 @@
 import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
-// Select moved and newly created tabs with the frame showing them (L120); a later reply may already be superseded.
+// Select moved and newly created tabs with the frame showing them; a later reply may already be superseded.
 
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '../../types'
 import {
   withFocusedChatTabsSelected,
@@ -62,7 +63,7 @@ function movedTabSelectionPatch(state: AppState, intent: MovedTabSelection): Par
     ...selected,
     // As focusing a group does: only the active workspace's surface follows.
     ...(state.activeWorktreeId === worktreeId
-      ? buildActiveSurfacePatch({ ...state, ...selected }, worktreeId, tab.groupId)
+      ? buildActiveSurfacePatch(createDraftOverlay(state, selected), worktreeId, tab.groupId)
       : {})
   }
 }
@@ -83,7 +84,7 @@ export function withMovedTabSelections(
       dropMovedTabSelection(intent)
       continue
     }
-    const selected = movedTabSelectionPatch({ ...before, ...next }, intent)
+    const selected = movedTabSelectionPatch(createDraftOverlay(before, next), intent)
     if (Object.keys(selected).length > 0) {
       dropMovedTabSelection(intent)
       taken.push(intent)
@@ -120,7 +121,7 @@ function createdTabSelectionPatch(state: AppState, intent: CreatedTabSelection):
     { preservePreview: false, recordFocus: false },
     endsPreviewHere(state, worktreeId)
   )
-  const withGroup = { ...state, ...selected }
+  const withGroup = createDraftOverlay(state, selected)
   return {
     ...selected,
     ...(ownsGlobalSelection(state, worktreeId)
@@ -142,7 +143,7 @@ export function withCreatedTabSelections(
       dropCreatedTabSelection(intent)
       continue
     }
-    const selected = createdTabSelectionPatch({ ...before, ...next }, intent)
+    const selected = createdTabSelectionPatch(createDraftOverlay(before, next), intent)
     if (Object.keys(selected).length > 0) {
       dropCreatedTabSelection(intent)
       taken.push(intent)
@@ -204,7 +205,7 @@ function withSyncedGlobalSurface(before: AppState, patch: Partial<AppState>): Pa
   if (!patch.activeGroupIdByWorktree && !patch.groupsByWorktree) {
     return patch
   }
-  const after: AppState = { ...before, ...patch }
+  const after: AppState = createDraftOverlay(before, patch)
   const worktreeId = after.activeWorktreeId
   if (!worktreeId) {
     return patch
@@ -247,7 +248,7 @@ export function showFramePatch(
   const moved = withMovedTabSelections(before, patch)
   const created = withCreatedTabSelections(before, moved.patch)
   const focused = withPendingChatFocusSelections(before, created.patch, rebuiltWorkspaces)
-  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch, rebuiltWorkspaces)
+  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch)
   const finalPatch = withSyncedGlobalSurface(storeBefore, followed.patch)
   const nextTabsByWorktree = finalPatch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {

@@ -9,10 +9,14 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
+import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import {
+  editorTabFile,
   editorTabNamesFile,
+  hasOtherEditorView,
   sameEditorFile
 } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
@@ -57,7 +61,7 @@ function editorTab(
     title: editorTabFileName(file.relativePath, file.filePath) || 'File',
     filePath: file.filePath,
     relativePath: file.relativePath,
-    isDirty: file.dirtyDraftContent !== undefined,
+    isDirty: holdsUnsavedText(file),
     isActive:
       session.activeTabTypeByWorktree?.[worktreeId] === 'editor' &&
       !!activeFileId &&
@@ -82,7 +86,7 @@ function editorTab(
   return { ...common, type: 'file', language: file.language, mode: 'edit' }
 }
 
-export const HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR = 'editor_tab_has_unsaved_draft'
+export const HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR = EDITOR_TAB_UNSAVED_DRAFT_ERROR
 
 export function buildHeadlessMobileSessionEditorTabs(
   worktreeId: string,
@@ -117,16 +121,39 @@ export function retireHeadlessEditorTab(
   tab: Pick<HeadlessEditorTab, 'id' | 'filePath'>,
   force = false
 ): WorkspaceSessionState | null {
-  const files = session.openFilesByWorktree?.[worktreeId] ?? []
-  const file = findListedEditorFile(files, session, worktreeId, tab)
+  const workspace = editorWorkspace(session, worktreeId)
+  const files = workspace.editorFiles ?? []
+  const exactTab = workspace.tabs.find((entry) => entry.id === tab.id)
+  let file: PersistedOpenFile | undefined
+  if (exactTab) {
+    if (exactTab.contentType !== 'editor') {
+      return null
+    }
+    const resolved = editorTabFile(workspace, exactTab.entityId)
+    file =
+      resolved?.mirroredFromRuntimeSession !== true && resolved?.filePath === tab.filePath
+        ? resolved
+        : undefined
+  } else {
+    const tabless = files.filter(
+      (candidate) =>
+        candidate.mirroredFromRuntimeSession !== true &&
+        candidate.filePath === tab.filePath &&
+        candidate.filePath === tab.id &&
+        !editorUnifiedTab(session, worktreeId, candidate)
+    )
+    file = tabless.length === 1 ? tabless[0] : undefined
+  }
   if (!file) {
     return null
   }
+  const hasOtherView =
+    exactTab !== undefined && hasOtherEditorView(workspace, exactTab.id, exactTab.entityId)
   // No window here can prompt to save, and the draft lives nowhere else.
-  if (file.dirtyDraftContent !== undefined && !force) {
+  if (!hasOtherView && holdsUnsavedText(file) && !force) {
     throw new Error(HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR)
   }
-  const unifiedTabId = editorUnifiedTab(session, worktreeId, file)?.id ?? tab.id
+  const unifiedTabId = exactTab?.id ?? tab.id
   const withoutTab = (ids: readonly string[] | undefined): string[] | undefined =>
     ids?.filter((id) => id !== unifiedTabId)
   const groups = (session.tabGroups?.[worktreeId] ?? []).map((group) => ({
@@ -137,18 +164,20 @@ export function retireHeadlessEditorTab(
   }))
   const activeFileId = session.activeFileIdByWorktree?.[worktreeId]
   const wasActiveFile =
-    !!activeFileId && editorTabNamesFile(editorWorkspace(session, worktreeId), activeFileId, file)
+    !hasOtherView && !!activeFileId && editorTabNamesFile(workspace, activeFileId, file)
   return {
     ...session,
-    openFilesByWorktree: {
-      ...session.openFilesByWorktree,
-      [worktreeId]: files.filter((candidate) => !sameEditorFile(candidate, file))
-    },
+    ...(hasOtherView
+      ? {}
+      : {
+          openFilesByWorktree: {
+            ...session.openFilesByWorktree,
+            [worktreeId]: files.filter((candidate) => !sameEditorFile(candidate, file))
+          }
+        }),
     unifiedTabs: {
       ...session.unifiedTabs,
-      [worktreeId]: (session.unifiedTabs?.[worktreeId] ?? []).filter(
-        (candidate) => candidate.id !== unifiedTabId
-      )
+      [worktreeId]: workspace.tabs.filter((candidate) => candidate.id !== unifiedTabId)
     },
     ...(session.tabGroups ? { tabGroups: { ...session.tabGroups, [worktreeId]: groups } } : {}),
     ...(wasActiveFile

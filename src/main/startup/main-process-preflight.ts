@@ -54,14 +54,13 @@ import {
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
-import { installMainProcessTreeKillGate } from '../pty/process-retirement/own-chromium-tree-kill-guard'
+import { installMainProcessTreeHooks } from '../pty/process-retirement/main-process-tree-hooks'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
 import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-options'
-import '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
@@ -190,7 +189,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     )
   }
   // Register before spawning so CLI/relay-shared tree killing can reach main's gate and breadcrumbs.
-  installMainProcessTreeKillGate()
+  installMainProcessTreeHooks()
   configureDevUserDataPath(isDev)
   configureOrcaUserDataPathEnv()
   // #16761: install the lazy environment accessor immediately after userData selection or early resolves can throw/memoize the wrong profile.

@@ -85,8 +85,6 @@ const pullRequestSchema = z
     mergeStateStatus: prNullableText('mergeStateStatus'),
     headSha: prText('headSha'),
     headRefName: prText('headRefName'),
-    baseSha: prText('baseSha'),
-    baseRefName: prText('baseRefName'),
     confirmedContainedHeadOid: prText('confirmedContainedHeadOid'),
     headDivergedFromMergedPRAtOid: prText('headDivergedFromMergedPRAtOid'),
     prRepo: prRepoIdentity('prRepo'),
@@ -112,8 +110,6 @@ const pullRequestSchema = z
           mergeStateStatus: pr.mergeStateStatus,
           headSha: pr.headSha,
           headRefName: pr.headRefName,
-          baseSha: pr.baseSha,
-          baseRefName: pr.baseRefName,
           confirmedContainedHeadOid: pr.confirmedContainedHeadOid,
           headDivergedFromMergedPRAtOid: pr.headDivergedFromMergedPRAtOid,
           prRepo: pr.prRepo,
@@ -241,6 +237,7 @@ export const githubWorkItemDetailsSchema = z
   .looseObject({
     item: workItemSchema,
     body: prText('body'),
+    bodyUnavailable: prFlag('bodyUnavailable'),
     comments: prCommentList('comments'),
     headSha: prText('headSha'),
     baseSha: prText('baseSha'),
@@ -259,6 +256,7 @@ export const githubWorkItemDetailsSchema = z
       : {
           item: details.item,
           body: details.body ?? '',
+          ...(details.bodyUnavailable === true ? { bodyUnavailable: true } : {}),
           comments: details.comments ?? [],
           headSha: details.headSha,
           baseSha: details.baseSha,

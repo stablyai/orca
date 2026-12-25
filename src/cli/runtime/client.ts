@@ -36,14 +36,16 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import { resolveRuntimeMethodTimeoutMs } from './connection/runtime-request-timeout'
+import {
+  resolveRemoteReplyTimeoutMs,
+  resolveRuntimeMethodTimeoutMs
+} from './connection/runtime-request-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
 } from '../orchestration/recovery/orchestration-recovery-command'
 import {
   loadOpenLocalOrca,
-  loadRecordRuntimeEnvironmentUsage,
   loadRemoteRuntimeCompatGate,
   loadResolveRemoteConnection,
   loadWebSocketTransport
@@ -72,7 +74,9 @@ export class RuntimeClient {
     remotePairingCode = process.env.ORCA_PAIRING_CODE ?? process.env.ORCA_REMOTE_PAIRING ?? null,
     environmentSelector = process.env.ORCA_ENVIRONMENT ?? null,
     private readonly cliExecutable = resolveOrchestrationCliExecutable(),
-    originalArgs?: readonly string[]
+    originalArgs?: readonly string[],
+    /** Off for listings, scripts' ambient servers and helpers: only a command that names its server asks. */
+    private readonly mayAskWslReconnect = false
   ) {
     this.userDataPath = userDataPath
     this.environmentSelector = environmentSelector
@@ -95,7 +99,8 @@ export class RuntimeClient {
             new CompatGate(
               this.userDataPath,
               this.relayed?.pairedEnvironmentId ?? this.environmentSelector,
-              this.relayed
+              this.relayed,
+              this.mayAskWslReconnect
             )
         )
         .catch((error: unknown) => {
@@ -169,10 +174,9 @@ export class RuntimeClient {
       compatibilityEnvelope
     )
     if (this.remoteSelected) {
-      const [transport, remoteCompat, recordRuntimeEnvironmentUsage] = await Promise.all([
+      const [transport, remoteCompat] = await Promise.all([
         loadWebSocketTransport(),
-        this.getRemoteCompat(),
-        loadRecordRuntimeEnvironmentUsage()
+        this.getRemoteCompat()
       ])
       let response
       try {
@@ -182,22 +186,17 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          responseTimeoutMs: resolveRemoteReplyTimeoutMs(method, effectiveTimeoutMs, options),
           signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection,
-          relayedStatusProbe: options?.relayedStatusProbe === true
+          statusProbe: options?.statusProbe === true
         })
       } catch (error) {
         throw recover(error, null)
       }
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
-      }
-      // A relayed reply names the WSL host's runtime; the gate records its machine's own.
-      if (this.environmentSelector && !this.relayed) {
-        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
-          runtimeId: response._meta.runtimeId
-        })
       }
       return response
     }
@@ -226,7 +225,7 @@ export class RuntimeClient {
       const response = await this.call<RuntimeStatus>(
         'status.get',
         undefined,
-        options?.probe ? { relayedStatusProbe: true } : undefined
+        options?.probe ? { statusProbe: true } : undefined
       )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus
