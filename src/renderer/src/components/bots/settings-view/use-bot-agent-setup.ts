@@ -8,7 +8,7 @@ import {
   savedChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { newBotAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
 import { offerAgentUnpicked } from '#shared/bots/create/bot-offer-access'
 import type { BotAgentMenu } from './use-bot-agent-choices'
