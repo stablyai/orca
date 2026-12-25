@@ -64,13 +64,20 @@ describe('a plugin acting on chats', () => {
     expect(await attachChat(r.host, AGENTS_CHAT, 'thread-agent')).toMatchObject({ ok: true })
     await r.host.setSessionTabVisibility(AGENTS_CHAT, true)
 
-    const state = {
+    const state: {
+      focused: string
+      pinned: boolean
+      active: boolean
+      people: TabPerson[]
+      shown: string[]
+      /** Runs after admission, before the tab is recorded. */
+      beforePublish: () => void
+    } = {
       focused: MINE,
       pinned: false,
       active: true,
-      people: ['owner'] satisfies TabPerson[] as TabPerson[],
-      shown: [] as string[],
-      /** Runs after admission, before the tab is recorded. */
+      people: ['owner'],
+      shown: [],
       beforePublish: () => {}
     }
     const runtime = asRuntime({
