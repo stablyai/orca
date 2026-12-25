@@ -17,10 +17,10 @@ import { TerminalModelWaits } from './terminal-model-waits'
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
   protected readonly localHooks = new LocalHookAdmission((paneKey) =>
-    this.resolvePaneKeyAlias(paneKey)
+    this.paneKeyAliases.resolve(paneKey)
   )
   protected readonly modelWaits = new TerminalModelWaits(this.state.lastStatusByPaneKey, {
-    resolvePaneKey: (paneKey) => this.resolvePaneKeyAlias(paneKey),
+    resolvePaneKey: (paneKey) => this.paneKeyAliases.resolve(paneKey),
     screenCheck: () => this.terminalPaneLifecycle?.modelWaitElapsed
   })
   protected readonly transcriptPolls = new HookTranscriptPolls(this.state, {
