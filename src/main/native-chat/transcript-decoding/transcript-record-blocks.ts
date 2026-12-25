@@ -56,7 +56,11 @@ export function toolResultOutput(value: unknown): string {
       continue
     }
     const record = asRecord(item)
-    const text = contentString(record?.text) ?? contentString(record?.content)
+    // Why: ToolSearch results are `tool_reference` blocks that name each found tool in `tool_name`.
+    const text =
+      contentString(record?.text) ??
+      contentString(record?.content) ??
+      (record?.type === 'tool_reference' ? contentString(record.tool_name) : null)
     if (text) {
       parts.push(text)
     }

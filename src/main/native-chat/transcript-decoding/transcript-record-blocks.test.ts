@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { claudeContentBlocks } from './transcript-record-blocks'
+import { claudeToolResults } from '../../claude/structured/journal/claude-structured-item-translation'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import { foldToolMessages } from '../../../shared/native-chat/tools/native-chat-tool-fold'
 import {
@@ -27,6 +28,36 @@ describe('claudeContentBlocks', () => {
       { type: 'text', text: '    indented()' },
       { type: 'text', text: '\tplan' },
       { type: 'tool-result', callId: 'read', output: '  1\tx\n  2\ty' }
+    ])
+  })
+
+  it('keeps the tool names a ToolSearch result returns', () => {
+    // Why: `tool_reference` blocks carry the name in `tool_name`, so the result came out empty.
+    const content = [
+      { type: 'tool_reference', tool_name: 'mcp__github__list_pull_requests' },
+      { type: 'tool_reference', tool_name: 'mcp__github__search_pull_requests' }
+    ]
+    expect(claudeContentBlocks([{ type: 'tool_result', tool_use_id: 'ts', content }])).toEqual([
+      {
+        type: 'tool-result',
+        callId: 'ts',
+        output: 'mcp__github__list_pull_requests\nmcp__github__search_pull_requests'
+      }
+    ])
+    expect(
+      claudeToolResults({
+        sessionId: 's',
+        uuid: 'r',
+        role: 'user',
+        messageId: null,
+        parentToolUseId: null,
+        content: [{ type: 'tool_result', tool_use_id: 'ts', content }]
+      })
+    ).toMatchObject([
+      {
+        toolUseId: 'ts',
+        output: 'mcp__github__list_pull_requests\nmcp__github__search_pull_requests'
+      }
     ])
   })
 })
