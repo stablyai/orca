@@ -1,3 +1,7 @@
+import {
+  BOT_HANDOFF_LAUNCH_RELAY_REFUSAL,
+  hasBotHandoffLaunchOptions
+} from '#shared/orchestration/bot-handoff-launch-options'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcRequest } from '../../../rpc/core'
 import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -26,6 +30,11 @@ export async function refuseRemoteItemMail(
   subject: ItemMailSubject,
   values: Record<string, unknown>
 ): Promise<void> {
+  if (request.method === 'orchestration.send' && hasBotHandoffLaunchOptions(values)) {
+    throw new OrchestrationError('capability_unsupported', BOT_HANDOFF_LAUNCH_RELAY_REFUSAL, {
+      effectsApplied: false
+    })
+  }
   const item = typeof values.item === 'string' ? values.item : undefined
   const chat = typeof values.chat === 'string' ? values.chat.trim() : undefined
   // Every CLI send carries a request id, so it proves no retry.

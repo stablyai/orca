@@ -5,6 +5,7 @@ import type { BotRunFields } from '../runs/bot-run-message-body'
 
 export type BotSessionStart = {
   sessionId?: string
+  launchOptions?: Readonly<Record<string, string>>
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true

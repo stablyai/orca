@@ -1,7 +1,10 @@
 // Where a new bot request sits in its chain, kept on its record for tracing: a turn a request woke
 // continues that request's chain.
 import { createHash } from 'node:crypto'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
+import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
+import { exposeMessage } from './mailbox-message-receipt'
 import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -44,14 +47,16 @@ export function botRequestSendKey(
   bot: Pick<Bot, 'id' | 'chatSessionId'>,
   chat: string | null,
   purpose: string,
-  text: { subject: string; body?: string | null; payload?: string }
+  text: { subject: string; body?: string | null; payload?: string; model?: string; effort?: string }
 ): string {
+  const selection = text.model === undefined ? [] : [text.model, text.effort ?? null]
   const digest = createHash('sha256')
     .update(
       JSON.stringify([
         text.subject,
         text.body ?? '',
-        ...(text.payload === undefined ? [] : [text.payload])
+        ...(text.payload === undefined ? [] : [text.payload]),
+        ...selection
       ])
     )
     .digest('hex')
@@ -59,4 +64,22 @@ export function botRequestSendKey(
   const landsIn = chat === null ? null : root(chat)
   const home = bot.chatSessionId === null ? null : root(bot.chatSessionId)
   return JSON.stringify([turnKey, bot.id, purpose, digest, landsIn === home ? null : landsIn])
+}
+
+export function duplicateBotRequestReceipt(
+  db: OrchestrationDb,
+  name: string,
+  blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
+): { sent: false; receipt: OrchestrationSendResult } {
+  const earlier = db.inbox.getMessageById(blocked.messageId)
+  return {
+    sent: false,
+    receipt: {
+      ...(earlier ? { message: exposeMessage(earlier) } : {}),
+      duplicate: true,
+      next: earlier
+        ? `${name} already has this request, so no second message was sent.`
+        : `Orca cannot confirm that ${name} received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again.`
+    }
+  }
 }

@@ -13,6 +13,10 @@ import { orchestrationMigrationFence } from '../orchestration/compatibility/orch
 import { managedAuthRpcFence } from './managed-auth-rpc-fence'
 import { runtimeSourceFence } from './runtime-source-admission'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
+import {
+  BOT_HANDOFF_LAUNCH_RELAY_REFUSAL,
+  hasBotHandoffLaunchOptions
+} from '#shared/orchestration/bot-handoff-launch-options'
 import { mapDispatcherError } from '../responses/dispatcher-error-response'
 import { parseRpcRequestParams } from './dispatcher-request-parsing'
 import {
@@ -108,6 +112,26 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   const migrationFence = orchestrationMigrationFence(rawRequest, meta)
   if (migrationFence) {
     return reject(migrationFence)
+  }
+
+  // Peer caller admission can write its Run, so refuse before it runs.
+  if (
+    rawRequest.method === 'orchestration.send' &&
+    (callerScope.kind !== 'owner' ||
+      options?.pairedDeviceId !== undefined ||
+      options?.caller?.kind === 'paired-device' ||
+      rawRequest.orchestrationPeerRun !== undefined) &&
+    hasBotHandoffLaunchOptions(rawRequest.params)
+  ) {
+    return reject(
+      errorResponse(
+        rawRequest.id,
+        meta,
+        'capability_unsupported',
+        BOT_HANDOFF_LAUNCH_RELAY_REFUSAL,
+        { effectsApplied: false }
+      )
+    )
   }
 
   let peer: ReturnType<typeof admitOrchestrationPeerCall>

@@ -12,6 +12,8 @@ import {
   startBotSession
 } from '../../../../../bots/chats/bot-chat-session'
 import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
+import { botHandoffStartOptions } from '../../../../../bots/chats/bot-handoff-launch-selection'
+import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import {
   botRequestChatTitle,
   type BotRequestRecord
@@ -28,10 +30,12 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string,
-  teammate: { accountId: string } | undefined
+  teammate: { accountId: string } | undefined,
+  launchOptions: Readonly<Record<string, string>> | undefined
 ): Promise<string> {
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
+    launchOptions,
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
@@ -58,14 +62,41 @@ export async function admitInNewChat<Receipt>(
   from: string,
   subject: string,
   teammate: { accountId: string } | undefined,
-  reservation: {
-    admit: (address: string) => { sent: boolean; receipt: Receipt }
-    release: () => void
-  }
+  reserve: () =>
+    | { admit: (address: string) => { sent: boolean; receipt: Receipt }; release: () => void }
+    | { sent: false; receipt: Receipt },
+  launch?: { model: string; effort?: string; recheck: () => void }
 ): Promise<Receipt> {
+  const launchOptions =
+    launch &&
+    (await botHandoffStartOptions(
+      bot,
+      () => runtime.parts.host.requireStore().getSettings(),
+      launch,
+      async () =>
+        (await runtime.parts.chatHost.structuredAgentModelCatalog())?.prepareSaved({
+          agent: bot.agent,
+          workspacePath: botHomeFolder(bot),
+          verifiedOnly: true
+        })
+    ))
+  launch?.recheck()
+  // A refusal has no reservation for a concurrent send to mistake for admitted mail.
+  const reservation = reserve()
+  if ('receipt' in reservation) {
+    return reservation.receipt
+  }
   let sessionId: string
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
+    sessionId = await requestConversation(
+      runtime,
+      bot,
+      record,
+      from,
+      subject,
+      teammate,
+      launchOptions
+    )
   } catch (error) {
     reservation.release()
     throw error

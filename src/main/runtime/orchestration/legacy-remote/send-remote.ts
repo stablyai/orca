@@ -1,3 +1,7 @@
+import {
+  BOT_HANDOFF_LAUNCH_RELAY_REFUSAL,
+  hasBotHandoffLaunchOptions
+} from '#shared/orchestration/bot-handoff-launch-options'
 import type { MessageType, WorkerDispatchState } from '../db/orchestration-records'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
@@ -35,6 +39,11 @@ export async function sendRemoteMessage(args: {
   replyTo?: string
 }) {
   const { params, runtime, db, from, senderPaneKey, remoteAttachment } = args
+  if (hasBotHandoffLaunchOptions(params)) {
+    throw new OrchestrationError('capability_unsupported', BOT_HANDOFF_LAUNCH_RELAY_REFUSAL, {
+      effectsApplied: false
+    })
+  }
   rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
   assertWorkerCanReport({
     dispatchId: remoteAttachment.dispatch_id,

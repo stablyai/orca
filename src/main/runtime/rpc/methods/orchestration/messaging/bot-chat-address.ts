@@ -82,6 +82,12 @@ export async function routeBotMail(
   if (toBot) {
     return { receipt: toBot.receipt }
   }
+  if (mail.params.model !== undefined) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'This sender cannot start a bot handoff Chat. Nothing was sent.'
+    )
+  }
   // Ordinary mail takes no image blocks: its admitted files all go in its body.
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
 }

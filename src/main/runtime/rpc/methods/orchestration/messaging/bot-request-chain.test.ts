@@ -28,3 +28,24 @@ it('tells two sends with the same text apart by payload, and a retry of either s
     '["turn:1","bot-1","handoff","95f1d31bf112874031d21b7d2cf2300ef49585412a21d34ef520feea09936de8",null]'
   )
 })
+
+it('does not replay an earlier handoff with a different launch selection', () => {
+  const plain = botRequestSendKey('turn:1', bot, null, 'handoff', text)
+  const high = botRequestSendKey('turn:1', bot, null, 'handoff', {
+    ...text,
+    model: 'sonnet',
+    effort: 'high'
+  })
+  const low = botRequestSendKey('turn:1', bot, null, 'handoff', {
+    ...text,
+    model: 'sonnet',
+    effort: 'low'
+  })
+  const highWithPayload = botRequestSendKey('turn:1', bot, null, 'handoff', {
+    ...text,
+    model: 'sonnet',
+    effort: 'high',
+    payload: '{"batch":1}'
+  })
+  expect(new Set([plain, high, low, highWithPayload]).size).toBe(4)
+})

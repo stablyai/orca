@@ -8,6 +8,7 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bo
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
+import { assertBotHandoffTarget } from '../../../../../bots/chats/bot-handoff-launch-selection'
 import {
   failureHeldChat,
   heldChatSentNext,
@@ -17,7 +18,6 @@ import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
-import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
@@ -41,8 +41,8 @@ import { exposeMessage } from './mailbox-message-receipt'
 import { botChatMailReachNow } from '../../bots/chats/chat-reach'
 import { resolveItem } from '../../bots/items/write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
-import { botRequestChain, botRequestSendKey } from './bot-request-chain'
-import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
+import { botRequestChain, botRequestSendKey, duplicateBotRequestReceipt } from './bot-request-chain'
+import { askedInConversation, recordForBotRequest } from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
@@ -166,35 +166,15 @@ async function admitBotRequestMail(
   const item = params.item
     ? await resolveItem(runtime.parts.bots.botItems.store(), params.item)
     : null
-  const record: BotRequestRecord = {
-    ...(groupScope
-      ? {
-          group: {
-            id: groupScope.group.id,
-            rootRequestId: groupScope.rootRequestId,
-            rootSequence: groupScope.rootSequence,
-            sourceSessionId: groupScope.source.sessionId,
-            targetSessionId: groupScope.target.sessionId
-          }
-        }
-      : {}),
-    ...(item ? { item: item.uid } : {}),
-    ...botRequestSender(acting, args),
-    ...(acting.worker ? { fromWorker: true } : {}),
-    toBotId: target.id,
-    toBotName: target.name,
+  const record = recordForBotRequest(
+    args,
+    target,
     purpose,
-    depth: chain.depth,
-    askers: requestAskersOf(acting.turn),
-    askedBy: acting.turn.askedBy,
-    request: groupScope?.originalHumanInstruction ?? acting.turn.request,
-    conversation: acting.conversation,
-    ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
-    ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
-    ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
-    ...asked,
-    ...answersRequest(db, acting)
-  }
+    chain.depth,
+    groupScope,
+    asked,
+    item?.uid
+  )
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
   const key = {
@@ -205,26 +185,11 @@ async function admitBotRequestMail(
     toBotId: target.id,
     purpose
   }
-  const blockedReceipt = (
-    blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
-  ): { sent: false; receipt: BotSendReceipt } => {
-    const earlier = db.inbox.getMessageById(blocked.messageId)
-    return {
-      sent: false,
-      receipt: {
-        ...(earlier ? { message: exposeMessage(earlier) } : {}),
-        duplicate: true,
-        next: earlier
-          ? `${target.name} already has this request, so no second message was sent.`
-          : `Orca cannot confirm that ${target.name} received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again.`
-      }
-    }
-  }
   const messageId = args.messageId ?? generateId('msg')
   // Checked before a conversation is made for it; the store checks again as it stores.
   const blocked = db.botRequests.botRequestBlocked(key)
   if (blocked) {
-    return blockedReceipt(blocked).receipt
+    return duplicateBotRequestReceipt(db, target.name, blocked).receipt
   }
   const questionLinked =
     record.fromBotId !== null &&
@@ -262,8 +227,11 @@ async function admitBotRequestMail(
     if (!recipient.ok) {
       throw new OrchestrationError(recipient.code, recipient.message)
     }
-    // The bot may have been paused or removed while the Chat was found.
-    check(landsInOtherChat)
+    // The bot may have changed while the Chat was found.
+    const { bot } = check(landsInOtherChat)
+    if (params.model !== undefined) {
+      assertBotHandoffTarget(target, bot)
+    }
     room?.groups.assertPeerScope(groupScope)
     const mail = {
       id: messageId,
@@ -284,7 +252,7 @@ async function admitBotRequestMail(
       ? { kind: 'sent', message: db.botRequests.admitReservedBotRequest(mail, args.onAdmitted) }
       : db.botRequests.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
     if (admission.kind !== 'sent') {
-      return blockedReceipt(admission)
+      return duplicateBotRequestReceipt(db, target.name, admission)
     }
     const { message } = admission
     room?.groups.noteMailed(groupScope, target.id, message.id)
@@ -306,15 +274,30 @@ async function admitBotRequestMail(
   }
   /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
   const inNewChat = () => {
-    // Held before the chat is made, so a competing send makes none.
-    const reservation = db.botRequests.reserveBotRequest({ ...request, messageId })
-    if (reservation.kind !== 'reserved') {
-      return Promise.resolve(blockedReceipt(reservation).receipt)
-    }
-    return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
-      admit: (address) => admit(address, true),
-      release: () => db.botRequests.releaseBotRequest(messageId)
-    })
+    return admitInNewChat(
+      runtime,
+      target,
+      record,
+      args.from,
+      params.subject,
+      teammate,
+      () => {
+        const reservation = db.botRequests.reserveBotRequest({ ...request, messageId })
+        return reservation.kind === 'reserved'
+          ? {
+              admit: (address: string) => admit(address, true),
+              release: () => db.botRequests.releaseBotRequest(messageId)
+            }
+          : duplicateBotRequestReceipt(db, target.name, reservation)
+      },
+      params.model === undefined
+        ? undefined
+        : {
+            model: params.model,
+            effort: params.effort,
+            recheck: () => assertBotHandoffTarget(target, check(true).bot)
+          }
+    )
   }
   if (groupScope) {
     const { sessionId } = groupScope.target
