@@ -47,7 +47,7 @@ function listedAsGroupedSelector(
     ({ label, efforts, effortsKnown, runningOnly }) =>
       label === row.label && effortsKnown !== false && !runningOnly && efforts.length > 0
   )
-  return match !== undefined && rival === undefined && match.id !== row.id
+  return match !== undefined && rival === undefined
 }
 
 /** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds
