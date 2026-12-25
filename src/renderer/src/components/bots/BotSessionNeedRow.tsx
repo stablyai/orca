@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
+  botLinkManualSelectionGeneration,
   selectBotLinkPrompt,
   useBotLinkItemTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
@@ -54,8 +55,12 @@ export function SessionNeedRow({
         onOpen()
         return
       }
+      const generation = botLinkManualSelectionGeneration()
       const publish = (): void => {
-        if (useBotLinkItemTarget.getState().prompt !== link) {
+        if (
+          botLinkManualSelectionGeneration() !== generation ||
+          useBotLinkItemTarget.getState().prompt !== link
+        ) {
           return
         }
         selectBotLinkPrompt(sessionId, prompt?.itemId, asyncItemId)

@@ -10,6 +10,17 @@ export const useBotLinkItemTarget = create<{
   prompt: BotLinkTarget | null
 }>()(() => ({ target: null, prompt: null }))
 
+let manualSelectionGeneration = 0
+
+/** A member picked by hand in the group dock invalidates pending async jumps. */
+export function markBotLinkManualSelection(): void {
+  manualSelectionGeneration += 1
+}
+
+export function botLinkManualSelectionGeneration(): number {
+  return manualSelectionGeneration
+}
+
 export function targetBotLinkItem(sessionId: string, itemId?: string): void {
   const target = itemId ? { sessionId, itemId } : null
   useBotLinkItemTarget.setState({ target, prompt: target })

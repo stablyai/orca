@@ -376,6 +376,34 @@ describe('BotGroupApprovalDock async question jump', () => {
     expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-b')
   })
 
+  it('does not publish a late async jump after the user manually switches members', async () => {
+    const sessions = new Map([
+      ['bot-group-member-b', sessionFor('bot-group-member-b', FULL_B_MESSAGES)],
+      ['bot-group-member-a', sessionFor('bot-group-member-a', SIMPLE_A_MESSAGES)]
+    ])
+    const gate = deferred<boolean>()
+    render(dock(sessions, true, true, () => gate.promise))
+    expect(stepText()).toContain('1 of 4')
+
+    clickNeedRow()
+    expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-b')
+    act(() => {
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bot-a' } })
+    })
+    expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-a')
+    expect(stepText()).toContain('Other member?')
+
+    await act(async () => {
+      gate.resolve(true)
+    })
+    expect(screen.getByRole('combobox')).toHaveProperty('value', 'bot-a')
+    expect(stepText()).toContain('Other member?')
+    expect(useBotLinkItemTarget.getState().prompt).toEqual({
+      sessionId: 'bot-group-member-b',
+      itemId: undefined
+    })
+  })
+
   it('clears a dropped shared asyncItemId so remounting does not revive the old jump', () => {
     const partial = new Map([
       ['bot-group-member-b', sessionFor('bot-group-member-b', PARTIAL_B_MESSAGES)],

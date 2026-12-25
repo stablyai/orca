@@ -1,7 +1,9 @@
 // Pieces of the question card: another surface's look and draft for it, Enter on the card, Escape to fold it, and its box classes.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
+import { Button } from '@/components/ui/button'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { focusPromptCard } from './use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -73,12 +75,17 @@ export function useReportNativeChatQuestionDraft(
   useEffect(() => report(), [selections, otherText])
 }
 
-/** Escape folds the card, unless it comes from a text field: Escape there is editing, and folding would
- *  hide the draft. */
+/** Escape closes an active context overlay first, then folds the card unless it comes from a text field. */
 export function foldNativeChatQuestionOnEscape(
   event: React.KeyboardEvent,
-  collapse: (() => void) | undefined
+  collapse: (() => void) | undefined,
+  overlayRef?: RefObject<{ escape: () => boolean } | null>
 ): void {
+  if (event.key === 'Escape' && !event.nativeEvent.isComposing && overlayRef?.current?.escape()) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (
     event.key === 'Escape' &&
     !event.nativeEvent.isComposing &&
@@ -170,5 +177,42 @@ export function nativeChatQuestionFooterClassName(inlineAnswer: boolean): string
   return cn(
     'native-chat-question-card-footer relative flex shrink-0 flex-wrap gap-x-2 gap-y-1.5 px-2 pb-2',
     inlineAnswer ? 'items-end justify-end pt-1' : 'items-center pt-2'
+  )
+}
+
+export function QuestionFooterBackButtons(p: {
+  stepBack?: () => void
+  stepBackDisabled?: boolean
+  draftBack?: () => void
+  disabled: boolean
+  full?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const draftRef = useRef<HTMLButtonElement>(null)
+  const hasDraftBack = Boolean(p.draftBack)
+  useLayoutEffect(() => {
+    if (hasDraftBack) {
+      draftRef.current?.focus({ preventScroll: true })
+    }
+  }, [hasDraftBack])
+  const base = { type: 'button', variant: 'ghost-muted', size: 'sm' } as const
+  const draftBtn = p.draftBack && (
+    <Button {...base} ref={draftRef} disabled={p.disabled} onClick={p.draftBack}>
+      {t('components.native-chat.question.backToDraft', 'Back to draft')}
+    </Button>
+  )
+  return (
+    <>
+      {p.stepBack && (
+        <Button {...base} disabled={p.stepBackDisabled} onClick={p.stepBack} className="-ml-1">
+          {t('components.native-chat.question.back', 'Back')}
+        </Button>
+      )}
+      {draftBtn && p.full ? (
+        <div className="order-first flex basis-full justify-start">{draftBtn}</div>
+      ) : (
+        draftBtn
+      )}
+    </>
   )
 }

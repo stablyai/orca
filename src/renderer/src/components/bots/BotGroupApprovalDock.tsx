@@ -18,6 +18,7 @@ import { botGroupAnswerDraft } from '../../../../shared/bots/bot-group-answer-dr
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
 import {
   consumeBotLinkPromptAsync,
+  markBotLinkManualSelection,
   useBotLinkItemTarget,
   useBotLinkPrompt,
   type BotLinkTarget
@@ -115,6 +116,7 @@ export function BotGroupApprovalDock({
     }
   }, [isVisible, isFocusedGroup, linked, pendingJump])
   const chooseMember = (botId: string): void => {
+    markBotLinkManualSelection()
     setSelected(botId)
     setPendingJump(null)
     const cleared = linked ? consumeBotLinkPromptAsync(linked) : null
