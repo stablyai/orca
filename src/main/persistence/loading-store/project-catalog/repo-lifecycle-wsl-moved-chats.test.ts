@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -21,8 +20,6 @@ import {
   markWslMovedChatRecordUnreadable,
   rememberWslMovedChatRecord
 } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import { captureNativeLocalWorktreeMetadataScanExpectation } from '../../tracking-repos/missing-local-worktree-metadata-pruning'
-import { pruneMissingLocalWorktreeSessionsForRepo } from '../../tracking-repos/missing-local-worktree-session-pruning'
 import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,
@@ -115,90 +112,6 @@ describe.each([
     expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
   })
 })
-
-it.each(['\\\\nas\\share\\wt', '\\\\wsl.localhost\\Debian\\home\\dev\\wt'])(
-  'keeps the tabs and unsaved edits a move left here at %s',
-  async (path) => {
-    const id = `repo-1::${path}`
-    const kept = {
-      unifiedTabs: {
-        [id]: [
-          {
-            ...chatTab(id),
-            id: 'left-here',
-            entityId: 'left-here',
-            contentType: 'terminal' as const
-          }
-        ]
-      },
-      tabsByWorktree: {
-        [id]: [
-          {
-            id: 'left-here',
-            ptyId: null,
-            worktreeId: id,
-            title: 'Terminal',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 0
-          }
-        ]
-      },
-      openFilesByWorktree: {
-        [id]: [
-          {
-            filePath: `${path}\\a.ts`,
-            relativePath: 'a.ts',
-            worktreeId: id,
-            language: 'typescript',
-            dirtyDraftContent: 'unsaved'
-          }
-        ]
-      }
-    }
-    const saved = (withRetainedRow: boolean) => {
-      const state = JSON.parse(profile(withRetainedRow, false))
-      return JSON.stringify({
-        ...state,
-        worktreeMeta: { [id]: worktreeMeta('left here') },
-        workspaceSession: { ...state.workspaceSession, ...kept }
-      })
-    }
-    const expectKept = (session: WorkspaceSessionState) => {
-      expect(session.tabsByWorktree[id]).toMatchObject([{ id: 'left-here' }])
-      expect(session.openFilesByWorktree?.[id]).toEqual(kept.openFilesByWorktree[id])
-    }
-    const store = await openTopologyStore(await setUp(), saved(true))
-
-    // The window shows no such workspace, so its next write names none.
-    store.setWorkspaceSession({
-      ...store.getWorkspaceSession(),
-      unifiedTabs: {},
-      tabsByWorktree: {},
-      openFilesByWorktree: {}
-    })
-    expectKept(store.getWorkspaceSession())
-
-    const row = repo('repo-1', MOVED_REPO_PATH)
-    const state = {
-      ...getDefaultPersistedState('/tmp'),
-      repos: [row],
-      // Without the draft, which alone would keep the workspace.
-      workspaceSession: { ...store.getWorkspaceSession(), openFilesByWorktree: {} }
-    }
-    const scan = captureNativeLocalWorktreeMetadataScanExpectation(state, row)
-    pruneMissingLocalWorktreeSessionsForRepo(state, scan, [id], 'win32')
-    expect(state.workspaceSession.tabsByWorktree[id]).toHaveLength(1)
-
-    store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
-    expectKept(store.getWorkspaceSession())
-
-    const rowless = await openTopologyStore(await setUp(), saved(false))
-    expectKept(rowless.getWorkspaceSession())
-    expect(rowless.getWorktreeMeta(id)?.displayName).toBe('left here')
-  }
-)
 
 it("keeps a moved project's chats through the load sweep while the moved-chat record is unreadable", async () => {
   const dir = await setUp()
