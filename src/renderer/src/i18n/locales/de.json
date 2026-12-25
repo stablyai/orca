@@ -24716,6 +24716,8 @@
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
         "unconfirmed": "{{agent}} konnte das Abzweigen nicht bestätigen",
         "unconfirmedDetail": "Der Chat wurde möglicherweise dennoch geöffnet. Prüfe den Sitzungsverlauf, bevor du erneut abzweigst.",
+        "sourceRuns": "Worker berichten weiterhin an den ursprünglichen Chat",
+        "sourceRunsDetail": "Worker-Fragen und -Berichte für {{runs}} bleiben dort. Um stattdessen vom Zweig aus zu koordinieren, bitte ihn, {{command}} auszuführen. Der Zweig gibt dann jeden anderen Run frei, den er koordiniert.",
         "failed": "{{agent}} konnte diesen Chat nicht abzweigen",
         "hostUnsupported": "Auf diesem Host läuft eine ältere Orca-Version. Aktualisiere Orca auf dem Host und versuche es erneut.",
         "failedDetail": "Dein Chat ist unverändert. Versuche es erneut.",
@@ -36496,6 +36498,8 @@
       "runsOnTargetHost": "Das Klonen läuft nicht interaktiv (BatchMode=yes) auf dem Rechner, auf dem das Repository gespeichert wird. Dabei werden die SSH-Schlüssel und der SSH-Agent des Zielrechners verwendet, nicht die dieses Computers.",
       "sshPassphrase": "Ein durch eine Passphrase geschützter Schlüssel kann dort keine Eingabe anfordern. Lade ihn daher auf dem Zielrechner in einen SSH-Agenten (ssh-add) und versuche es erneut.",
       "untrustedHostKey": "Diesem Hostschlüssel wird dort noch nicht vertraut — stelle einmal über eine Shell auf dem Zielrechner eine Verbindung her, um ihn in dessen known_hosts zu speichern.",
+      "destinationNotEmpty": "Der Zielordner existiert bereits und ist nicht leer. Unter einem anderen Ordnernamen klonen, den vorhandenen Ordner löschen oder stattdessen das vorhandene Repository hinzufügen.",
+      "destinationNotEmptyAtPath": "Der Zielordner existiert bereits und ist nicht leer: {{path}}. Unter einem anderen Ordnernamen klonen, den vorhandenen Ordner löschen oder stattdessen das vorhandene Repository hinzufügen.",
       "httpsSignIn": "Dieser Klonvorgang kann dich nicht zur Anmeldung auffordern. Git benötigt daher gespeicherte Zugangsdaten für diesen Host auf dem Rechner, der das Klonen ausführt (melde dich für GitHub mit gh auth login an und führe dann gh auth setup-git aus). Wenn mehrere Konten gespeichert sind, gib das gewünschte Konto in der URL an: https://<username>@<host>/<owner>/<repo>.git"
     }
   }
