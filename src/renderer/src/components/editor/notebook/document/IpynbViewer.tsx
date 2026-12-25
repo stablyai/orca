@@ -27,6 +27,7 @@ import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
 import { parseIpynb } from './ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
+import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
@@ -87,7 +88,6 @@ export default function IpynbViewer({
     () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext } }),
     [filePath, imageRuntimeContext]
   )
-  const [editingCellKey, setEditingCellKey] = useState<string | null>(null)
   const parsed = useMemo(() => {
     try {
       const notebook = parseIpynb(content)
@@ -102,7 +102,10 @@ export default function IpynbViewer({
       }
     }
   }, [content])
-  const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
+  const [editing, setEditing] = useState(() =>
+    retainedIpynbEditingCell(parsed.notebook, scrollCacheKey)
+  )
+  const deactivateEditor = useCallback((): void => setEditing(null), [])
   const {
     rootRef,
     setRootRef,
@@ -123,7 +126,15 @@ export default function IpynbViewer({
     onDirtyStateHint,
     onDeactivateEditor: deactivateEditor
   })
+  const { cellEditorRef, rememberCellOnFocusLeave } = useIpynbEditingCellRetention({
+    editing,
+    notebook: parsed.notebook,
+    sourceDrafts,
+    cacheKey: scrollCacheKey
+  })
   const execution = useIpynbCellExecution({
+    fileId,
+    notebook: parsed.notebook,
     filePath,
     worktreeId,
     rootPath,
@@ -203,7 +214,10 @@ export default function IpynbViewer({
       className="h-full min-h-0 overflow-auto bg-editor-surface scrollbar-editor"
       style={{ fontSize }}
       onKeyDownCapture={handleNotebookKeyDownCapture}
-      onBlur={flushOnFocusLeave}
+      onBlur={(event) => {
+        rememberCellOnFocusLeave(event)
+        flushOnFocusLeave(event)
+      }}
     >
       <div
         data-ipynb-header
@@ -271,10 +285,11 @@ export default function IpynbViewer({
                       }
                       cell={cell}
                       source={source}
-                      active={editingCellKey === cellKey}
-                      onActivate={() => setEditingCellKey(cellKey)}
+                      editing={editing?.key === cellKey ? editing : null}
+                      editorRef={cellEditorRef}
+                      onActivate={() => setEditing({ key: cellKey })}
                       onDeactivate={() =>
-                        setEditingCellKey((current) => (current === cellKey ? null : current))
+                        setEditing((current) => (current?.key === cellKey ? null : current))
                       }
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
@@ -287,6 +302,8 @@ export default function IpynbViewer({
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
+                    canEdit={cell.editable}
+                    canDelete={cell.deletable}
                     canMoveUp={index > 0}
                     canMoveDown={index < notebook.cells.length - 1}
                     onKindChange={(kind) => updateCellKind(index, kind)}

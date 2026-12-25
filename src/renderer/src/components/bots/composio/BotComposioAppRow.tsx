@@ -10,14 +10,18 @@ import {
   composioAppLine,
   composioAppName
 } from '../../../../../shared/composio/composio-curated-apps'
-import { BotToolLogo } from '../apps/BotToolAppRow'
-import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import type { ComposioProblem } from '../bot-connector-entries'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { BotToolLogo } from '../apps/BotToolLogo'
+import {
+  BotConnectorDetails,
+  BotConnectorRowFrame,
+  type BotConnectorFix
+} from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import type { ComposioProblem } from '../connectors/bot-connector-entries'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { ComposioAppLogo } from './ComposioAppLogo'
-import { composioSlugLine } from '../../../../../shared/bots/bot-app-lines'
+import { composioSlugLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 import {
   connectComposioApp,
   disconnectComposioApp,

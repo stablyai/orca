@@ -11,31 +11,34 @@ import {
   formatBotItemNumber,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
+import type { BotItemSearchMatch } from '../../../../../shared/bots/items/bot-items-search'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
-  botItemGroupNextStep,
-  botItemGroupPageStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   isBotItemUnseen,
   type BotItemGroupId,
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
-import { botErrorMessage } from '../bot-presentation'
-import { BotPanelSectionHeader } from '../BotPanelSection'
-import { useBotPanelFold, type BotPanelFoldId } from '../use-bot-panel-fold'
-import { BotNeedsYouSection, type BotNeedsYouAsks } from '../BotNeedsYouSection'
-import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
+import { botErrorMessage } from '../core/bot-presentation'
+import { BotPanelSectionHeader } from '../panel/BotPanelSection'
+import { useBotPanelFold, type BotPanelFoldId } from '../panel/use-bot-panel-fold'
+import { BotNeedsYouSection, type BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
+import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
+import { NEEDS_YOU_CAP } from '../../../../../shared/bots/needs-you/needs-you-fold'
 import { shownRowCount } from '../../../../../shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
-import { botItemGroupName } from '../../../../../shared/bots/bot-item-status-name'
+import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
+import { BotItemStaleCancelConfirm } from './BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
+import { BotItemGroupPaging, useBotItemGroupPaging } from './BotItemGroupPaging'
+import { useEmptySearchGroupFocus } from './use-bot-item-row-focus-recovery'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
   useBotItemsViewport,
@@ -43,11 +46,9 @@ import {
 } from './bot-items-viewport'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
 
-export type { BotItemsListMembers }
-
 const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
 
-export type BotItemsListProps = {
+type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
   allClear?: React.JSX.Element | null
   /** The bot whose items these are, or a group's members. */
@@ -73,6 +74,12 @@ export type BotItemsListProps = {
   scroller?: React.RefObject<HTMLDivElement | null>
   /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
   personMark?: ((item: BotItem) => string | null) | null
+  /** Active search matches keyed by item uid; null when not searching. */
+  searchMatches?: ReadonlyMap<string, BotItemSearchMatch> | null
+  /** First visible search match uid: quietly highlighted while the search field has focus. */
+  enterTargetUid?: string | null
+  /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
+  numberItems?: readonly BotItem[]
 }
 
 const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () => null }
@@ -86,14 +93,15 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const [anchor, setAnchor] = useState<string | null>(null)
   const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
+  const numberSource = props.numberItems ?? ordered
   const numberColumn = useMemo(
     (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
-      '--bot-item-number-chars': ordered.reduce(
+      '--bot-item-number-chars': numberSource.reduce(
         (widest, item) => Math.max(widest, formatBotItemNumber(item.number).length),
         0
       )
     }),
-    [ordered]
+    [numberSource]
   )
   const selectedItems = useMemo(
     () => ordered.filter((item) => selected.has(item.uid)),
@@ -152,10 +160,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
-    } else if (action.kind === 'done') {
-      void move([item], 'done')
     } else {
-      void move([item], 'canceled')
+      void move([item], action.kind === 'done' ? 'done' : 'canceled')
     }
   })
 
@@ -163,12 +169,16 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     props.staleDays === null
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: props.staleDays })
+  const enterTargetUid = props.offline ? null : (props.enterTargetUid ?? null)
   const list = (
     <div
       ref={listRef}
       className="flex flex-col gap-2"
       style={numberColumn}
-      onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
+      // The menus and dialogs inside bubble here through their portals; one that took this Escape prevented it.
+      onKeyDown={(event) =>
+        event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
+      }
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
@@ -181,6 +191,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
+          listRef={listRef}
+          enterTargetUid={enterTargetUid}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
         />
@@ -224,10 +236,14 @@ function BotItemGroup({
   asks = NO_ASKS,
   offline = false,
   focusFallback,
-  viewport
+  viewport,
+  listRef,
+  searchMatches = null,
+  enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
+  listRef: React.RefObject<HTMLDivElement | null>
   owner: ListOwner
   selected: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
@@ -238,31 +254,57 @@ function BotItemGroup({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const items = groups[id]
+  const searching = searchMatches !== null
+  const needsYou = id === 'needs_you'
+  const useNeedsYouSection = needsYou && !searching
   const fold = useBotPanelFold(owner.foldKey, foldId(id))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
-  const open = foldedByDefault ? !fold.open : fold.open
+  const savedOpen = foldedByDefault ? !fold.open : fold.open
+  const open = searching || savedOpen
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
+  const closed = id === 'closed'
   // Back's row, taken as the list mounts: past the five shown rows, the group shows down to it.
   const [focusIndex] = useState(() =>
     focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
   )
-  const [shown, setShown] = useState(Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1))
+  const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
+  const {
+    listed: pagedCount,
+    moreReady,
+    showMore,
+    resetPreview
+  } = useBotItemGroupPaging({
+    initialShown: Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1),
+    loaded: items.length,
+    total,
+    onReadMore: !searching && closed ? onMoreClosed : null,
+    folded: closed && !savedOpen
+  })
+  // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
+  const activeAsks = searching ? NO_ASKS : asks
+  const [needsYouExpanded, setNeedsYouExpanded] = useState(
+    () =>
+      needsYou &&
+      focusIndex >= 0 &&
+      activeAsks.needs.length + activeAsks.stoppedForSignIn.length + focusIndex >= NEEDS_YOU_CAP
+  )
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
-  const total = id === 'closed' ? Math.max(closedTotal, items.length) : items.length
-  const listed = Math.min(items.length, shownRowCount(total, shown))
-  const drawnRows = open ? (id === 'needs_you' ? items.length : listed) : -1
+  const listed = searching ? items.length : pagedCount
+  const drawnRows = open ? (useNeedsYouSection ? items.length : listed) : -1
   const present = items.length > 0
   const hasAllClear = allClear != null
-  useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, viewport])
-  // Only an open window draws rows: a folded group, or Needs you, copies none.
+  useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, searching, viewport])
+  // Only an open window draws rows: a folded group, or Needs you outside search, copies none.
   const shownItems = useMemo(
-    () => (open && id !== 'needs_you' ? items.slice(0, listed) : []),
-    [open, id, items, listed]
+    () =>
+      open && !useNeedsYouSection ? (listed === items.length ? items : items.slice(0, listed)) : [],
+    [open, useNeedsYouSection, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
+  useEmptySearchGroupFocus(section, listRef, searching, present)
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
@@ -273,10 +315,10 @@ function BotItemGroup({
     unfold
   })
   const [confirming, setConfirming] = useState(false)
-  const [reading, setReading] = useState(false)
-  const needsYou = id === 'needs_you'
-  // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
-  const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
+  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
+  if (useNeedsYouSection && needsYouExpanded && !backItem && (!open || count === 0)) {
+    setNeedsYouExpanded(false)
+  }
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
   if (count === 0) {
     return null
@@ -284,6 +326,7 @@ function BotItemGroup({
   const row = (item: BotItem, tabbable?: boolean): React.JSX.Element => (
     <BotItemRow
       key={item.uid}
+      bot={owner.botOf(item)}
       item={item}
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
@@ -300,33 +343,21 @@ function BotItemGroup({
       // In a window, the window's slot is the list item and the Tab stop is chosen there.
       tabbable={tabbable}
       listItem={tabbable === undefined}
+      searchMatch={searchMatches?.get(item.uid)}
+      enterTarget={enterTargetUid === item.uid}
     />
   )
-  const fresh =
-    id === 'closed' ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
-  const more = total - listed
-  const showMore = async (): Promise<void> => {
-    const next = botItemGroupNextStep({
-      shown,
-      step: botItemGroupPageStep(shown, items.length),
-      loaded: items.length,
-      total
-    })
-    if (next.read && onMoreClosed && id === 'closed') {
-      setReading(true)
-      await onMoreClosed().catch((error: unknown) => toast.error(botErrorMessage(error)))
-      setReading(false)
-    }
-    setShown(next.shown)
-  }
+  const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
   return (
     <section ref={section} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
         title={botItemGroupName(id, t)}
-        fold={{ open, onOpenChange: setOpen }}
-        // Open, the rows count themselves; folded, nothing else says what it hides.
+        fold={searching ? undefined : { open, onOpenChange: setOpen }}
+        // Open, the rows count themselves; folded or searching, the count shows beside the title.
         summary={
-          open ? null : (
+          searching ? (
+            count
+          ) : open ? null : (
             <>
               {count}
               {fresh.length > 0 ? (
@@ -339,7 +370,7 @@ function BotItemGroup({
           )
         }
         actions={
-          onCancelAll && items.length > 0 ? (
+          onCancelAll && !searching && items.length > 0 ? (
             <Button variant="ghost" size="xs" className="h-6" onClick={() => setConfirming(true)}>
               {t('bots.items.stale.cancelAll', 'Cancel all')}
             </Button>
@@ -347,48 +378,27 @@ function BotItemGroup({
         }
       />
       {confirming && onCancelAll ? (
-        <div className="mx-1 my-1 flex flex-col gap-2 rounded-md border border-border bg-popover p-2.5 text-xs">
-          <span className="font-medium text-foreground">
-            {t('bots.items.stale.confirm', 'Cancel {{count}} stale items?', {
-              count: items.length,
-              defaultValue_one: 'Cancel {{count}} stale item?'
-            })}
-          </span>
-          <span className="text-muted-foreground">
-            {t(
-              'bots.items.stale.confirmWhy',
-              'Reason sent to the bot: “{{reason}}” Nothing is deleted.',
-              {
-                reason: staleReason
-              }
-            )}
-          </span>
-          <span className="flex justify-end gap-1">
-            <Button variant="ghost" size="xs" onClick={() => setConfirming(false)}>
-              {t('bots.items.cancel.keep', 'Keep')}
-            </Button>
-            <Button
-              size="xs"
-              onClick={() => {
-                setConfirming(false)
-                void onCancelAll()
-              }}
-            >
-              {t('bots.items.cancel.confirmMany', 'Cancel {{count}}', { count: items.length })}
-            </Button>
-          </span>
-        </div>
+        <BotItemStaleCancelConfirm
+          count={items.length}
+          reason={staleReason}
+          onKeep={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            void onCancelAll()
+          }}
+        />
       ) : null}
-      {open && needsYou ? (
+      {open && useNeedsYouSection ? (
         <div className="flex flex-col gap-0.5">
           <BotNeedsYouSection
             backRow={backItem ? { uid: backItem.uid, ref: backRowRef } : null}
             bot={owner.needBot}
-            asks={asks}
+            asks={activeAsks}
             items={items}
             renderItem={row}
             revealUid={focusUid}
             offline={offline}
+            expansion={{ open: needsYouExpanded, onOpenChange: setNeedsYouExpanded }}
             focusFallback={focusFallback}
           />
         </div>
@@ -403,16 +413,19 @@ function BotItemGroup({
             backUid={backItem?.uid ?? null}
             onBackFocused={backFocused}
             disabled={offline}
+            recoverFocus={searching}
+            searchArrows={searching}
           />
-          {more > 0 ? (
-            <button
-              type="button"
-              disabled={reading}
-              className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => void showMore()}
-            >
-              {t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
-            </button>
+          {!searching ? (
+            <BotItemGroupPaging
+              closed={closed}
+              more={total - listed}
+              moreReady={moreReady}
+              onMore={showMore}
+              onFewer={
+                closed && listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? resetPreview : null
+              }
+            />
           ) : null}
         </>
       ) : null}

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import type { PureClientDesktopOverlayPatch } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type {
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
@@ -19,13 +20,13 @@ vi.mock('@/store/index', () => ({
   }
 }))
 
-vi.mock('@/components/editor/save/flush/editor-pending-flush', () => ({
+vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
   flushClosingEditorBuffers: vi.fn(),
   flushEditorFrames: vi.fn(async () => true),
   hasEditorFrameFlush: vi.fn(() => false)
 }))
 
-vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-scheduler', () => ({
+vi.mock('@/lib/simulator/tabs/simulator-pane-shutdown-timers', () => ({
   cancelPendingSimulatorPaneShutdown: vi.fn()
 }))
 
@@ -41,6 +42,8 @@ import {
 import { clearNativeChatComposerDraftsForTests } from '@/components/native-chat/drafts/native-chat-draft-reset'
 import { captureOwnershipHeldInput } from './pty-ownership-release-hold'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
+import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
 
 describe('window ownership release listener draft flush budget', () => {
   let onReleaseHandler: ((request: OwnershipReleaseRequest) => void) | null = null
@@ -130,19 +133,58 @@ describe('window ownership release listener draft flush budget', () => {
     }
   })
 
-  it('omits flushIncomplete when all flush lanes settle within budget', async () => {
-    dispose = installWindowOwnershipReleaseListener({
-      flushPendingSessionWrite: async () => {},
-      flushBudgetMs: 100
+  it("sends a paired server's just typed text to main before it lets the tab go", async () => {
+    const sent: string[] = []
+    vi.stubGlobal('window', {
+      api: {
+        ownership: {
+          ...window.api.ownership,
+          replyReleased: () => sent.push('released')
+        },
+        session: {
+          savePureClientDesktopOverlay: async (
+            _environmentId: string,
+            { draftsSet }: PureClientDesktopOverlayPatch
+          ) =>
+            void sent.push(...Object.values(draftsSet ?? {}).map((f) => f.dirtyDraftContent ?? ''))
+        }
+      }
     })
+    const store = createTestStore()
+    const typeText = (content: string): void => {
+      store.setState({
+        openFiles: [
+          {
+            id: 'file-1',
+            filePath: '/w1/a.txt',
+            relativePath: 'a.txt',
+            worktreeId: 'repo::/w1',
+            language: 'plaintext',
+            mode: 'edit',
+            isDirty: true,
+            runtimeEnvironmentId: 'env-1'
+          }
+        ],
+        editorDrafts: { 'file-1': content }
+      })
+      controller.onStoreChange(store.getState(), true)
+    }
+    const controller = createPureClientFreezeController('env-1', store.getState)
+    controller.settle(true, false)
+    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
+    // Past the time after another test's release, when typing goes out at once.
+    await vi.advanceTimersByTimeAsync(20_000)
+    typeText('typed')
+    expect(sent).toEqual([])
 
     onReleaseHandler?.({
-      transferId: 'tx-fast',
-      workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+      transferId: 'tx-typed',
+      workspaces: [workspaceIdentityOf('runtime:env-1', 'repo::/w1')],
+      tabIds: ['tab-file-1']
     })
     await vi.advanceTimersByTimeAsync(0)
-
-    expect(replies).toEqual([{ transferId: 'tx-fast', heldInput: {} }])
+    expect(sent).toEqual(['typed', 'released'])
+    controller.close(true)
   })
 
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {

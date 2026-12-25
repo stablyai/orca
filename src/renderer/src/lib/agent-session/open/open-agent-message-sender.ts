@@ -3,14 +3,15 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
-import { pairedServerTerminalFeedback } from './paired-server-open'
+import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import { useAppStore } from '@/store/index'
 import {
@@ -52,27 +53,16 @@ export function openAgentMessageSender(
 ): Promise<void> {
   const state = useAppStore.getState()
   // Read at click time, so a stale render cannot open what the host has since rejected.
-  const resolved = resolveAgentMessageSenderTarget(
-    state,
-    sender,
-    chatWorktreeId,
-    target,
-    dispatchId
-  )
+  const resolve = (snapshot: typeof state) =>
+    resolveAgentMessageSenderTarget(snapshot, sender, chatWorktreeId, target, dispatchId)
+  const resolved = resolve(state)
   // A blank snapshot name falls back to what the sender's address calls it.
   const label = name ?? agentMessageShownName(sender) ?? undefined
   const reopen = () =>
     openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
   if (resolved.kind === 'located') {
     return openLocatedAgentMessageSender(resolved.location, label, {
-      current: () =>
-        resolveAgentMessageSenderTarget(
-          useAppStore.getState(),
-          sender,
-          chatWorktreeId,
-          target,
-          dispatchId
-        ),
+      current: () => resolve(useAppStore.getState()),
       reopen
     })
   }
@@ -149,18 +139,22 @@ async function openSender(
     { target: host, retry }
   )
   if (result.kind === 'terminal') {
+    const targetEnvId = terminalEnvironmentId(host, result)
+    const terminalTarget: RuntimeClientTarget = targetEnvId
+      ? { kind: 'environment', environmentId: targetEnvId }
+      : { kind: 'local' }
     if (
       agentMessageSenderReplacedOnHandle(
         useAppStore.getState(),
         sender,
-        executionHostIdForStructuredTarget(host),
+        executionHostIdForStructuredTarget(terminalTarget),
         result.handle
       )
     ) {
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
     }
-    await focusTerminal(result.handle, terminalEnvironmentId(host, result), {
+    await focusTerminal(result.handle, targetEnvId, {
       lookupFailure: (failure) => showLookupFailure(failure, name)
     })
   }
@@ -168,23 +162,15 @@ async function openSender(
 
 type TerminalFocusFeedback = Parameters<typeof focusTerminal>[2]
 
-/** The server a located terminal runs on: the answering host, or the paired server this desktop's own
- *  host says started it (a remote host's server ids name its own pairings, not this desktop's). */
-export function terminalEnvironmentId(
-  host: RuntimeClientTarget,
-  result: { environmentId?: string }
-): string | null {
-  return host.kind === 'environment' ? host.environmentId : (result.environmentId ?? null)
-}
-
 /** Opens an orchestration party by address on its host; a terminal worker Orca closed reopens there. */
 export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
   feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
-  pairedServer?: string
-): Promise<void> {
+  pairedServer?: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
   }
@@ -199,24 +185,35 @@ export async function openOrchestrationDispatch(
       {
         target: host,
         pairedServer,
+        deps: sessionOpenDeps(signal),
         feedback: feedback?.open,
         retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
       }
     )
+    if (signal?.aborted) {
+      return false
+    }
     if (result.kind === 'terminal') {
       // An agent known to have ended says how it ended, wherever its exited terminal ran.
       const ended = feedback?.open?.ended
       const onServer = ended
         ? { ...terminal, gone: () => ended(label) }
         : pairedServerTerminalFeedback(terminal, host, result, label)
-      await focusTerminal(result.handle, terminalEnvironmentId(host, result), onServer)
+      return await focusTerminal(
+        result.handle,
+        terminalEnvironmentId(host, result),
+        onServer,
+        signal
+      )
     }
+    return result.kind === 'opened'
   } catch (error) {
     showLookupFailure(
       isRuntimeCompatBlockError(error) ? 'update' : 'unreachable',
       label,
       feedback?.open
     )
+    return false
   }
 }
 

@@ -3,6 +3,7 @@ import type { RuntimeServerEnvironmentCommands } from '../files/server-browse/ru
 import type { RuntimeNestedRepoImport } from '../repositories/runtime-nested-repo-import'
 import type { RuntimeRepositoryCloneController } from '../repositories/runtime-repository-clone-controller'
 import type { RuntimeRepositoryRefQueries } from '../repositories/runtime-repository-ref-queries'
+import { canProbeRepositoryMetadata } from '../repositories/repository-fork-backfill-candidate'
 import type { RuntimeRepositoryForkBackfill } from '../repositories/runtime-repository-fork-backfill'
 import type { RuntimeRepositoryRegistrationController } from '../repositories/runtime-repository-registration-controller'
 import type { RuntimeRepositorySettingsController } from '../repositories/runtime-repository-settings-controller'
@@ -147,6 +148,9 @@ export class LazyRuntimeRepositoryRegistrationController {
   create: RuntimeRepositoryRegistrationController['create'] = async (...args) =>
     (await this.load()).create(...args)
 
+  findGitRepoRoot: RuntimeRepositoryRegistrationController['findGitRepoRoot'] = async (...args) =>
+    (await this.load()).findGitRepoRoot(...args)
+
   defaultCreateParent: RuntimeRepositoryRegistrationController['defaultCreateParent'] = () => {
     const store = this.deps.getStore()
     if (!store) {
@@ -225,14 +229,11 @@ export class LazyRuntimeRepositoryForkBackfill {
     const missing = (this.getStore()?.getRepos() ?? []).filter(
       (repo) => repo.upstream === undefined
     )
-    if (missing.length === 0) {
-      return
-    }
-    await (await this.load()).enqueue(missing)
+    await this.enqueue(missing)
   }
 
   async enqueue(repos: Parameters<RuntimeRepositoryForkBackfill['enqueue']>[0]): Promise<void> {
-    if (repos.length === 0) {
+    if (!repos.some(canProbeRepositoryMetadata)) {
       return
     }
     await (await this.load()).enqueue(repos)
@@ -242,5 +243,11 @@ export class LazyRuntimeRepositoryForkBackfill {
     ...args: Parameters<RuntimeRepositoryForkBackfill['resolve']>
   ): ReturnType<RuntimeRepositoryForkBackfill['resolve']> {
     return (await this.load()).resolve(...args)
+  }
+
+  async proveOriginIsNotFork(
+    ...args: Parameters<RuntimeRepositoryForkBackfill['proveOriginIsNotFork']>
+  ): ReturnType<RuntimeRepositoryForkBackfill['proveOriginIsNotFork']> {
+    return (await this.load()).proveOriginIsNotFork(...args)
   }
 }

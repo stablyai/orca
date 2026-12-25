@@ -96,6 +96,9 @@ public static class OrcaDesktopWin32 {
     public static extern bool IsIconic(IntPtr hwnd);
 
     [DllImport("user32.dll")]
+    public static extern bool IsWindowEnabled(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
 
     [DllImport("user32.dll")]
@@ -177,6 +180,20 @@ public static class OrcaDesktopWin32 {
         return owner;
     }
 
+    // The topmost enabled dialog the target owns, or zero. A modal dialog disables its owner, so keys go to the dialog.
+    public static IntPtr FindOwnedDialog(IntPtr target, int processId) {
+        var found = IntPtr.Zero;
+        EnumWindows((hwnd, _) => {
+            IntPtr dialog;
+            if (ControlProcessId(hwnd, processId, target, out dialog) == 0 || dialog != hwnd || !IsWindowEnabled(hwnd)) {
+                return true;
+            }
+            found = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     // Process.MainWindowHandle's rule (first visible unowned window in z-order) without transient popups.
     public static IntPtr FindMainTargetWindow(int processId) {
         const uint ownerWindow = 4;
@@ -189,6 +206,19 @@ public static class OrcaDesktopWin32 {
             return false;
         }, IntPtr.Zero);
         return found;
+    }
+
+    // WinForms opens each menu in its own top-level window, so when the target is the only one, all its menus are closed.
+    public static bool AreWinFormsMenusClosed(IntPtr target, int processId) {
+        var className = new System.Text.StringBuilder(256);
+        GetClassName(target, className, className.Capacity);
+        if (!className.ToString().StartsWith("WindowsForms", StringComparison.Ordinal)) { return false; }
+        var closed = true;
+        EnumWindows((hwnd, _) => {
+            closed = hwnd == target || !IsTargetWindow(hwnd, processId);
+            return closed;
+        }, IntPtr.Zero);
+        return closed;
     }
 
     // Reads the caption Windows stores, without sending the target a message, so a hung window cannot block it.
@@ -986,6 +1016,38 @@ function Assert-OrcaKeyboardFocus([IntPtr]$WindowHandle, $Operation, $RestoreFai
     throw (New-OrcaForegroundRefusal $Process "$verb sends keys, which go only to the window in front" $alternative "takes the user's keyboard")
 }
 
+# The foreground window when it is a dialog the target window owns and may take input; otherwise $null.
+function Get-OrcaForegroundDialog($Process) {
+    $front = [OrcaDesktopWin32]::GetForegroundWindow()
+    $dialog = [IntPtr]::Zero
+    [void][OrcaDesktopWin32]::ControlProcessId($front, $Process.Id, $Process.TargetWindow, [ref]$dialog)
+    if ($dialog -eq [IntPtr]::Zero -or $dialog -ne $front) { return $null }
+    Assert-OrcaWindowOwner $front $Process -PassThru
+}
+
+# The window keys for the target go to. Why: a modal dialog disables its owner, so the owner is never the foreground
+# window while the dialog is open, and Return to confirm a file picker was refused even with the picker in front (#68322).
+function Resolve-OrcaKeyboardWindow($Process, [IntPtr]$WindowHandle, $RootElement, $Operation) {
+    $dialog = Get-OrcaForegroundDialog $Process
+    if ($null -ne $dialog) { return $dialog }
+    $failure = $null
+    if ([bool]$Operation.restoreWindow) {
+        $modal = [IntPtr]::Zero
+        if (-not [OrcaDesktopWin32]::IsWindowEnabled($WindowHandle)) {
+            $modal = [OrcaDesktopWin32]::FindOwnedDialog($WindowHandle, $Process.Id)
+        }
+        if ($modal -eq [IntPtr]::Zero) {
+            $failure = Restore-OrcaWindow $WindowHandle $RootElement
+        } else {
+            Assert-OrcaWindowOwner $modal $Process
+            $failure = Restore-OrcaWindow $modal (Get-OrcaRootElement $Process $modal)
+            if ($null -eq $failure) { return $modal }
+        }
+    }
+    Assert-OrcaKeyboardFocus $WindowHandle $Operation $failure $Process
+    $WindowHandle
+}
+
 # Raises the target for real mouse input, then returns its frame read after the raise (restoring moves it).
 function Restore-OrcaPointerWindow($Process, [IntPtr]$WindowHandle, $RootElement) {
     $failure = Restore-OrcaWindow $WindowHandle $RootElement
@@ -1413,8 +1475,8 @@ function Format-OrcaValueSegment([string]$RoleKey, [string]$Title, [string]$Valu
     ", Value: $clean"
 }
 
-function Test-OrcaSuppressChildren([string]$RoleKey, [string]$Title, [string]$Value, [string]$Summary) {
-    $hasCompactLabel = -not [string]::IsNullOrWhiteSpace($Title) -or -not [string]::IsNullOrWhiteSpace((Format-OrcaSnapshotText $Value)) -or -not [string]::IsNullOrWhiteSpace((Format-OrcaSnapshotText $Summary))
+function Test-OrcaSuppressChildren([string]$RoleKey, [string]$Title, [string]$Value) {
+    $hasCompactLabel = -not [string]::IsNullOrWhiteSpace($Title) -or -not [string]::IsNullOrWhiteSpace((Format-OrcaSnapshotText $Value))
     $hasCompactLabel -and $RoleKey -in @(
         "button",
         "check box",
@@ -1533,7 +1595,7 @@ function Test-OrcaElementSelected($Element) {
     }
 }
 
-function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs = $false) {
+function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs = $false, [bool]$WinFormsMenusClosed = $false) {
     $records = New-Object System.Collections.Generic.List[object]
     $lines = New-Object System.Collections.Generic.List[string]
     $seen = New-Object System.Collections.Generic.HashSet[string]
@@ -1564,14 +1626,21 @@ function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         if (-not $seen.Add($identity)) { return }
 
         $record = New-OrcaElementRecord $Node $nextIndex.Value $WindowFrame
-        $children = @()
-        try {
-            $children = @($Node.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition))
-        } catch {}
         $meaningfulActions = @(Get-OrcaMeaningfulActions $record.actions)
         $title = if ([string]::IsNullOrWhiteSpace($record.name)) { $record.automationId } else { $record.name }
         $role = if ([string]::IsNullOrWhiteSpace($record.localizedControlType)) { $record.controlType } else { $record.localizedControlType }
         $roleKey = $role.ToLowerInvariant()
+        # Role names are localized, so match the type. Older WinForms menu items report neither a state nor a framework.
+        $isClosedMenuItem = $record.controlType -eq "ControlType.MenuItem" -and $record.actions -notcontains "Collapse" -and
+            ($record.actions -contains "Expand" -or ($WinFormsMenusClosed -and (Get-OrcaProperty $Node "FrameworkId") -eq ""))
+        $childrenHidden = Test-OrcaSuppressChildren $(if ($isClosedMenuItem) { "menu item" } else { $roleKey }) $title $record.value
+        $children = @()
+        # Asking a closed WinForms menu for its children builds the whole drop-down, which can take seconds.
+        if (-not $childrenHidden) {
+            try {
+                $children = @($Node.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition))
+            } catch {}
+        }
         $genericSummary = $null
         if (($roleKey -in @("pane", "group", "custom", "unknown")) -and [string]::IsNullOrWhiteSpace($title) -and [string]::IsNullOrWhiteSpace($record.value)) {
             $snippets = @(Get-OrcaTextSnippets $Node 8 4)
@@ -1610,7 +1679,7 @@ function Render-OrcaTree($RootElement, $WindowFrame, [bool]$CompactBrowserTabs =
         }
         $lines.Add(("`t" * $Depth) + $line)
 
-        if (-not [string]::IsNullOrWhiteSpace($genericSummary) -or (Test-OrcaSuppressChildren $roleKey $title $record.value $genericSummary)) { return }
+        if (-not [string]::IsNullOrWhiteSpace($genericSummary) -or $childrenHidden) { return }
         $childLineStart = $lines.Count
         Visit-OrcaChildren $children ($Depth + 1)
         if ($CompactBrowserTabs) {
@@ -1835,7 +1904,7 @@ function New-OrcaSnapshot([string]$Query, $ScreenshotRequest, $WindowId = $null,
             throw "stale element: element $($TreeRoot.index) is gone; run get-app-state again and use a fresh element index"
         }
     }
-    $tree = Render-OrcaTree $walkRoot $windowFrame (Test-OrcaBrowserProcess $process)
+    $tree = Render-OrcaTree $walkRoot $windowFrame (Test-OrcaBrowserProcess $process) ([OrcaDesktopWin32]::AreWinFormsMenusClosed($handle, $process.Id))
     $screenshot = Get-OrcaScreenshot $ScreenshotRequest $windowFrame $handle
 
     [pscustomobject]@{
@@ -2008,7 +2077,7 @@ function Get-OrcaHandshake {
         supports = [pscustomobject]@{
             apps = [pscustomobject]@{ list = $true; bundleIds = $false; pids = $true; launch = $true }
             windows = [pscustomobject]@{ list = $true; targetById = $true; targetByIndex = $true; focus = $false; moveResize = $false }
-            observation = [pscustomobject]@{ screenshot = $true; annotatedScreenshot = $false; elementFrames = $true; ocr = $false; disabledState = $true }
+            observation = [pscustomobject]@{ screenshot = $true; annotatedScreenshot = $false; elementFrames = $false; ocr = $false; disabledState = $true }
             actions = [pscustomobject]@{
                 click = $true
                 typeText = $true
@@ -2779,9 +2848,9 @@ function Invoke-OrcaOperation($Operation) {
     $fromElement = Find-OrcaElement $root $Operation.fromElement
     $toElement = Find-OrcaElement $root $Operation.toElement
     $typesIntoElement = $Operation.tool -eq "type_text" -and $null -ne $Operation.element
+    $keyWindow = $handle
     if ($Operation.tool -in @("type_text", "press_key", "hotkey", "paste_text") -and -not $typesIntoElement) {
-        $restoreFailure = if ($restoreWindow) { Restore-OrcaWindow $handle $root } else { $null }
-        Assert-OrcaKeyboardFocus $handle $Operation $restoreFailure $process
+        $keyWindow = Resolve-OrcaKeyboardWindow $process $handle $root $Operation
     }
     $foregroundBefore = [OrcaDesktopWin32]::GetForegroundWindow()
     # Why: a stale or frameless target must fail before any refusal or raise; a minimized window has no frames until restored.
@@ -2814,6 +2883,9 @@ function Invoke-OrcaOperation($Operation) {
                 }
                 $pointerNeed = "element $($Operation.element.index) has no Invoke, Select or Toggle action, so clicking it needs the real mouse"
                 $alternative = "For a text field, use set-value instead."
+                if (@(Get-OrcaExpandCollapseActions $element) -contains "Expand") {
+                    $alternative += " This element lists Expand, so try perform-secondary-action --action Expand first."
+                }
             }
             $clickHandle = $handle
             $clickRoot = $root
@@ -2926,20 +2998,20 @@ function Invoke-OrcaOperation($Operation) {
             if ($typesIntoElement) {
                 $action = Invoke-OrcaElementTextInsertion $element $Operation.element $process $handle $root $Operation $text
             } else {
-                Send-OrcaText $handle $text
+                Send-OrcaText $keyWindow $text
                 $action = [pscustomobject]@{ path = "synthetic"; actionName = "typeText"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
             }
         }
         "press_key" {
-            Send-OrcaKey $handle (Get-OrcaRequiredString $Operation.key "key")
+            Send-OrcaKey $keyWindow (Get-OrcaRequiredString $Operation.key "key")
             $action = [pscustomobject]@{ path = "synthetic"; actionName = "pressKey"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
         }
         "hotkey" {
-            Send-OrcaHotkey $handle (Get-OrcaRequiredString $Operation.key "key")
+            Send-OrcaHotkey $keyWindow (Get-OrcaRequiredString $Operation.key "key")
             $action = [pscustomobject]@{ path = "synthetic"; actionName = "hotkey"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "synthetic_input" } }
         }
         "paste_text" {
-            Send-OrcaPasteText $handle (Get-OrcaRequiredString $Operation.text "text")
+            Send-OrcaPasteText $keyWindow (Get-OrcaRequiredString $Operation.text "text")
             $action = [pscustomobject]@{ path = "clipboard"; actionName = "paste"; fallbackReason = $null; verification = [pscustomobject]@{ state = "unverified"; reason = "clipboard_paste" } }
         }
         "set_value" {

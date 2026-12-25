@@ -13,9 +13,15 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { isBotPage } from '@/components/bots/bot-workspace'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+import { isBotPage } from '@/components/bots/workspaces/bot-workspace'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { writeNativeChatViewMemory } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
+import { roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
+import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -69,6 +75,17 @@ function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | und
   // The host's pick, not a user visit: recent-tab order stays the user's.
   store.activateTab(tab.id, { worktreeId, recordFocus: false })
   store.setActiveTabType('agent-session', worktreeId)
+}
+
+/** Asks the member's room for its newest posts, if that room is now in front in this window. */
+function showLatestInFrontRoom(session: Parameters<typeof botGroupRoomOfRow>[1]): void {
+  const room = botGroupRoomOfRow(readBotGroupsOnHost(LOCAL_EXECUTION_HOST_ID) ?? [], session)
+  const state = useAppStore.getState()
+  const tab = room && roomTab(state, room.group, room.roomId)
+  if (tab && tab === selectFrontTab(state) && !roomTabIsElsewhere(room.group, tab.id)) {
+    const viewTab = { tabId: tab.id, worktreeId: tab.worktreeId }
+    writeNativeChatViewMemory(viewTab, 'bot-group-show-latest', {})
+  }
 }
 
 type TerminalOwnershipEvidence = {
@@ -162,6 +179,14 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
   requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [request.tabId] })
 }
 
+function dismissWorkspaceOverlays(): void {
+  const { agentDashboardDrawerOpen, setAgentDashboardDrawerOpen } = useAppStore.getState()
+  if (agentDashboardDrawerOpen) {
+    setAgentDashboardDrawerOpen(false)
+  }
+  window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
+}
+
 export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(window.api.ui.onSplitTerminal(routeRuntimeTerminalSplitRequest))
 
@@ -173,9 +198,12 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
     })
   )
 
-  // Why: during an in-place renderer reload an older preload can linger; keep this listener additive at that seam.
+  // Why: during an in-place renderer reload an older preload can linger; keep these listeners additive at that seam.
   if (window.api.ui.onSetPaneTitle) {
     unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
+  }
+  if (window.api.ui.onDismissWorkspaceOverlays) {
+    unsubs.push(window.api.ui.onDismissWorkspaceOverlays(dismissWorkspaceOverlays))
   }
 
   unsubs.push(
@@ -232,9 +260,17 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
-          void activateAiVaultStructuredSession({
-            structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-          })
+          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+            .then(async ({ activateAiVaultStructuredSession }) => {
+              const session = {
+                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+              }
+              // Only a notification click names the pane.
+              if ((await activateAiVaultStructuredSession(session)) && paneKey) {
+                showLatestInFrontRoom(session)
+              }
+            })
+            .catch(() => {})
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {

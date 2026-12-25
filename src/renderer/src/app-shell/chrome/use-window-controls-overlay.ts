@@ -24,7 +24,7 @@ export function resolveWindowControlsOverlayState(
   previous: WindowControlsOverlayState
 ): WindowControlsOverlayState {
   if (!overlay?.visible) {
-    // Linux fullscreen hides the overlay; keep it active so frameless fallback controls do not appear.
+    // Fullscreen hides the overlay; keep it active so frameless fallback controls do not appear.
     return previous.active ? ACTIVE_HIDDEN : INACTIVE
   }
   const rect = overlay.getTitlebarAreaRect()
@@ -40,17 +40,9 @@ export function resolveInitialWindowControlsOverlayState(
   viewportWidth: number,
   hasNativeTitleBarOverlay: boolean
 ): WindowControlsOverlayState {
-  // Linux fullscreen hides a native overlay on first mount/reload before geometrychange fires.
+  // Fullscreen hides a native overlay on first mount/reload before geometrychange fires.
   const seed = overlay && hasNativeTitleBarOverlay ? ACTIVE_HIDDEN : INACTIVE
   return resolveWindowControlsOverlayState(overlay, viewportWidth, seed)
-}
-
-/** Windows keeps the overlay visible in fullscreen but paints no caption buttons, so reserve no space for them. */
-export function withFullScreenInsets(
-  state: WindowControlsOverlayState,
-  isFullScreen: boolean
-): WindowControlsOverlayState {
-  return isFullScreen && state.active ? ACTIVE_HIDDEN : state
 }
 
 function isWindowControlsOverlay(value: unknown): value is WindowControlsOverlayLike {
@@ -67,7 +59,7 @@ function sameState(a: WindowControlsOverlayState, b: WindowControlsOverlayState)
 }
 
 /** Track where the native window buttons sit; the desktop's button layout decides the side on Linux. */
-export function useWindowControlsOverlay(isFullScreen: boolean): WindowControlsOverlayState {
+export function useWindowControlsOverlay(): WindowControlsOverlayState {
   const [state, setState] = useState(() =>
     resolveInitialWindowControlsOverlayState(
       readOverlay(),
@@ -95,5 +87,5 @@ export function useWindowControlsOverlay(isFullScreen: boolean): WindowControlsO
       window.removeEventListener('resize', update)
     }
   }, [])
-  return withFullScreenInsets(state, isFullScreen)
+  return state
 }

@@ -1,19 +1,18 @@
 import { setBrowserGuestVisible } from '../browser-guest-activity'
 import { OFFSCREEN_ANIMATION_ATTRIBUTE } from '@/lib/window-activity/offscreen-animation-pause'
+import { notifyBrowserAgentPageRevealed } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   getBrowserPageChromeInsetHeight,
   rememberBrowserPageChromeInsetHeight
 } from './browser-page-chrome-inset-heights'
 import {
   applyViewportPresetSizeStyles,
-  BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME,
   disconnectScreencastFitObserver,
   readBrowserPageViewportScrollState,
   subscribeBrowserPageViewportScroll,
   syncBrowserPageBoxSizeStyles,
   updateBrowserPageBoxSizeMap,
-  type BrowserPageBoxSize,
-  type BrowserPageViewportScrollState
+  type BrowserPageBoxSize
 } from './browser-page-viewport-box-sizing'
 import {
   getBrowserPageAgentViewport,
@@ -22,10 +21,8 @@ import {
 
 export {
   applyViewportPresetSizeStyles,
-  BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME,
   readBrowserPageViewportScrollState,
-  subscribeBrowserPageViewportScroll,
-  type BrowserPageViewportScrollState
+  subscribeBrowserPageViewportScroll
 }
 
 // Keep guests in stable overlay-slot parents across chrome unmounts; Electron destroys them on DOM removal/reparenting.
@@ -183,7 +180,7 @@ export function ensureBrowserPageViewport(
 
   const content = document.createElement('div')
   content.dataset.browserPageContent = ''
-  content.className = 'relative mx-auto'
+  content.className = 'relative mx-auto overflow-clip'
 
   scroller.appendChild(content)
   container.appendChild(scroller)
@@ -289,7 +286,7 @@ export function removeBrowserPageViewport(browserPageId: string): void {
   }
 }
 
-export type BrowserPageViewportLayout = {
+type BrowserPageViewportLayout = {
   paintable: boolean
   active: boolean
 }
@@ -321,6 +318,9 @@ export function applyBrowserPageViewportLayout(
   viewport.shell.toggleAttribute(OFFSCREEN_ANIMATION_ATTRIBUTE, !layout.active)
   viewport.shell.style.pointerEvents = layout.active ? 'auto' : 'none'
   viewport.shell.style.zIndex = layout.active ? '1' : '0'
+  if (layout.active) {
+    notifyBrowserAgentPageRevealed(browserPageId)
+  }
 }
 
 export function syncBrowserPageChromeInset(browserPageId: string, heightPx: number): void {

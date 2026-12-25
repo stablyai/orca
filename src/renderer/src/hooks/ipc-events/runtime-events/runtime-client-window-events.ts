@@ -1,11 +1,13 @@
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
-import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
 /** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
@@ -31,12 +33,20 @@ export function emitRuntimeClientWindowEvent(
     emitMcpServersChangedWindowEvent(toRuntimeExecutionHostId(environmentId))
     return true
   }
+  if (event.type === 'codexHistorySizeChanged') {
+    emitCodexHistorySizeChangedWindowEvent(toRuntimeExecutionHostId(environmentId))
+    return true
+  }
   if (event.type === 'agentOrchestrationChanged') {
     noteRemoteAgentOrchestrationChanged(environmentId)
     return true
   }
   if (event.type === 'activityMarksChanged') {
     noteRemoteActivityMarksChanged(environmentId)
+    return true
+  }
+  if (event.type === 'terminalAgentAttention') {
+    wakeSessionMirrorsForAgentAttention(environmentId)
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {

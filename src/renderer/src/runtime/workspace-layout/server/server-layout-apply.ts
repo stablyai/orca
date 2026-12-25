@@ -1,6 +1,8 @@
-// Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported (H5c). Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs (H5d).
+// Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { translateDrawnGroupRatios } from '../commands/layout-apply-group-ratios'
 
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
@@ -18,15 +20,12 @@ import {
   desktopResultForServerCommand,
   isRemoteClientRoutedCommand,
   routesSplitCommandThroughDesktopMain,
-  SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS,
   translateRemoteClientLayoutCommand,
   type ServerRemoteClientDrawn
 } from './server-remote-client-apply'
 
-export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
-
-/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens, a desktop's own browser tabs (open, pages, close) and closes of tabs session.tabs cannot name. Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
-export const SERVER_ROUTED_LAYOUT_COMMANDS = [
+/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens/preview promotions, a desktop's own browser tabs (open, pages, close) and closes of tabs session.tabs cannot name. Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
+const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
   'createEmptyGroup',
@@ -35,16 +34,19 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'setPaneRatios',
   'equalizePanes',
   'movePane',
+  'movePaneToTab',
   'setTabProps',
   'setChatPane',
   'renameTab',
   'movePaneToNewTab',
   'setDefaultTabsApplied',
   'openEditorTab',
+  'promotePreviewTab',
   'clearEditorFileUntitled',
   'openBrowserTab',
   'openBrowserPage',
   'closeBrowserPage',
+  'openRoomTab',
   'closeTabs'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
@@ -88,10 +90,10 @@ function isServerRouted(
 }
 
 /** An intent as it goes to a server's main, and how its answer shows here. */
-export type ServerLayoutApply = {
+type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
-  /** When true, desktop main runs S6/S7 ownership routing (claim joining/quiesce) before forwarding to the server. */
+  /** When true, desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server. */
   viaDesktopMain?: true
 }
 
@@ -128,21 +130,36 @@ export function serverLayoutApplyFor(
     const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
     return translated ? { route, command: translated } : null
   }
+  if (command.type === 'setGroupRatios') {
+    if (!route.guardsDrawnGroupRatios) {
+      return { route, command }
+    }
+    return {
+      route,
+      command: translateDrawnGroupRatios(command, route.serverLayout?.(), {
+        worktreeId,
+        browserTabs: drawn.browserTabsByWorktree?.[worktreeId] ?? []
+      })
+    }
+  }
   if (
-    command.type === 'setGroupRatios' ||
     command.type === 'createEmptyGroup' ||
     command.type === 'closeEmptyGroup' ||
     command.type === 'setDefaultTabsApplied' ||
     command.type === 'openBrowserTab' ||
     command.type === 'openBrowserPage' ||
-    command.type === 'closeBrowserPage'
+    command.type === 'closeBrowserPage' ||
+    command.type === 'openRoomTab'
   ) {
     // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
     return { route, command }
   }
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
-    return { route, command: serverEditorOpen(worktreeId, command) }
+    const opened = serverEditorOpen(worktreeId, command)
+    // Draft-holding tabs under the server's ids; one it never held is no preview it could replace.
+    const dirtyTabIds = command.dirtyTabIds?.flatMap((id) => route.serverTabId(id) ?? [])
+    return { route, command: dirtyTabIds ? { ...opened, dirtyTabIds } : opened }
   }
   if (command.type === 'clearEditorFileUntitled') {
     // Translate desktop's server-owned file id to the server's own (unowned) file id.
@@ -161,6 +178,24 @@ export function serverLayoutApplyFor(
   const tabId = route.serverTabId(command.tabId)
   if (!tabId) {
     return null
+  }
+  if (command.type === 'movePaneToTab') {
+    const targetTabId = route.serverTabId(command.targetTabId)
+    const pane = route
+      .serverLayout?.()
+      ?.tabs.find((tab) => tab.id === tabId)
+      ?.terminal?.panes.find((p) => p.leafId === command.leafId)
+    if (
+      !route.movesPanesToTabs ||
+      !targetTabId ||
+      !pane?.ptyId ||
+      !pane.terminalHandle ||
+      pane.status ||
+      toRemoteRuntimePtyId(pane.terminalHandle, environmentId) !== command.expectedPtyId
+    ) {
+      return null
+    }
+    return { route, command: { ...command, tabId, targetTabId, expectedPtyId: pane.ptyId } }
   }
   if (command.type === 'moveTab') {
     const order = drawnGroupOrder(drawn, worktreeId, command.toGroupId)

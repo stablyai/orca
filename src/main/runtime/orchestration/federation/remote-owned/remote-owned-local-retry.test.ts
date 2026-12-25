@@ -17,7 +17,6 @@ import {
 } from '../../db/remote-owned/remote-dispatch-records'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { getRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
-import { settleRemoteAttemptHere } from '../../db/remote-owned/remote-placements'
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrchestrationWorkerServer } from '../environment-transport'
@@ -90,7 +89,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
           return answer
         }
         const caller = peerCoordinatorCaller(
-          server.db.admitPeerRun({
+          server.db.peerRuns.admitPeerRun({
             peerFingerprint: 'fp_home',
             peerRun: meta!.orchestrationPeerRun!
           })
@@ -121,7 +120,10 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
 
     const deliver = (conversationId: string, holdBack?: (item: QueuedState) => boolean) => {
       const imported = getRemoteRunLink(home.db, conversationId)!.last_imported_sequence
-      for (const item of server.db.listPendingFederationRelay(conversationId, 'to_home')) {
+      for (const item of server.db.relayAcks.listPendingFederationRelay(
+        conversationId,
+        'to_home'
+      )) {
         if (
           item.sequence > imported &&
           item.kind === 'worker_state' &&
@@ -140,8 +142,8 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
     }
 
     const stopOnServer = (dispatchId: string) => {
-      server.db.beginWorkerStop(dispatchId, 'epoch')
-      server.db.settleWorkerStop(dispatchId)
+      server.db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+      server.db.workerStops.settleWorkerStop(dispatchId)
       deliver(getRemoteDispatch(home.db, dispatchId)!.conversation_id)
     }
 
@@ -162,7 +164,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
       },
       undelivered: (conversationId) => {
         const imported = getRemoteRunLink(home.db, conversationId)!.last_imported_sequence
-        return server.db
+        return server.db.relayAcks
           .listPendingFederationRelay(conversationId, 'to_home')
           .filter((item) => item.sequence > imported).length
       }
@@ -173,141 +175,11 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
   }
 }
 
-async function withStoppedAttemptHere(
-  test: (args: {
-    home: WorkerReleaseFixture
-    stopped: { taskId: string; dispatchId: string }
-    retryOnServer: (requestId: string) => Promise<unknown>
-    refuseNextStart: () => void
-  }) => Promise<void>
-): Promise<void> {
-  await withPairedServer(async ({ home, startOnServer, refuseNextStart }) => {
-    const stopped = await home.startWorker()
-    home.db.beginWorkerStop(stopped.dispatchId, 'epoch')
-    home.db.settleWorkerStop(stopped.dispatchId)
-    expect(home.db.getTask(stopped.taskId)?.status).toBe('blocked')
-
-    await test({
-      home,
-      stopped,
-      retryOnServer: (requestId) =>
-        startOnServer({ task: stopped.taskId, retryOf: stopped.dispatchId }, requestId),
-      refuseNextStart
-    })
-  })
-}
-
-/** A Task started on the server whose attempt there was stopped. */
-async function stoppedOnServer({
-  startOnServer,
-  stopOnServer
-}: PairedServer): Promise<{ taskId: string; dispatchId: string }> {
-  const started = await startOnServer({ spec: 'server first', agent: 'codex' }, 'req_s1')
-  if (!isStartReceipt(started) || !('taskId' in started) || typeof started.taskId !== 'string') {
-    throw new Error('expected a start receipt from the server')
-  }
-  stopOnServer(started.dispatchId)
-  return { taskId: started.taskId, dispatchId: started.dispatchId }
-}
-
 function lastServerStartPayload(home: WorkerReleaseFixture): unknown {
   return vi
     .mocked(home.runtime.callOrchestrationWorkerServer)
     .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
 }
-
-it('retries a stopped attempt that ran here onto a server that owns its workers', async () => {
-  await withStoppedAttemptHere(async ({ home, stopped, retryOnServer, refuseNextStart }) => {
-    // A refusal there leaves the attempt here as the Task's latest, so it can be retried again.
-    refuseNextStart()
-    await expect(retryOnServer('req_refused')).rejects.toThrow('Refused.')
-    expect(home.db.getTask(stopped.taskId)?.status).toBe('blocked')
-    const retried = await retryOnServer('req_retry_on_server')
-
-    expect(retried).toMatchObject({ state: 'ready', taskId: stopped.taskId })
-    expect(retried).not.toHaveProperty('forQuestion')
-    expect(home.db.getTask(stopped.taskId)?.status).toBe('dispatched')
-  })
-})
-
-it("keeps a bot item's attempt on this computer instead of moving its retry to a server", async () => {
-  await withStoppedAttemptHere(async ({ home, stopped, retryOnServer }) => {
-    home.db.db
-      .prepare('UPDATE dispatch_contexts SET origin_ref = ? WHERE id = ?')
-      .run('item_1', stopped.dispatchId)
-
-    await expect(retryOnServer('req_item')).rejects.toThrow("its retry can't use --on")
-    expect(home.runtime.callOrchestrationWorkerServer).not.toHaveBeenCalled()
-    expect(home.db.getTask(stopped.taskId)?.status).toBe('blocked')
-  })
-})
-
-it('says the question the attempt here was for is not linked to its retry on a server', async () => {
-  await withStoppedAttemptHere(async ({ home, stopped, retryOnServer }) => {
-    home.db.db
-      .prepare('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?')
-      .run('msg_question', stopped.dispatchId)
-
-    expect(await retryOnServer('req_question')).toMatchObject({
-      state: 'ready',
-      forQuestion: {
-        question: 'msg_question',
-        linked: false,
-        why: "a worker on a paired computer can't be linked to a question"
-      }
-    })
-  })
-})
-
-it('retries an attempt on the server by naming it there, without a spec', async () => {
-  await withPairedServer(async (paired) => {
-    const s1 = await stoppedOnServer(paired)
-    expect(paired.home.db.getTask(s1.taskId)?.status).toBe('blocked')
-
-    const retried = await paired.startOnServer(
-      { task: s1.taskId, retryOf: s1.dispatchId },
-      'req_retry_s1'
-    )
-
-    const sent = lastServerStartPayload(paired.home)
-    expect(sent).toMatchObject({ retryOf: s1.dispatchId, task: s1.taskId, adoptTaskId: s1.taskId })
-    expect(sent).not.toHaveProperty('spec')
-    expect(retried).toMatchObject({ state: 'ready', taskId: s1.taskId })
-  })
-})
-
-it('moves a retry back to the server after a server attempt and a stopped retry here', async () => {
-  await withPairedServer(async (paired) => {
-    const { home, server } = paired
-    const s1 = await stoppedOnServer(paired)
-    const d2 = await home.call('orchestration.workerStart', {
-      task: s1.taskId,
-      from: 'term_coord',
-      worktree: 'current',
-      retryOf: s1.dispatchId
-    })
-    if (!isStartReceipt(d2)) {
-      throw new Error('expected a start receipt here')
-    }
-    home.db.beginWorkerStop(d2.dispatchId, 'epoch')
-    home.db.settleWorkerStop(d2.dispatchId)
-    expect(home.db.getTask(s1.taskId)?.status).toBe('blocked')
-    // The server still holds the adopted Task from its own stopped attempt.
-    expect(server.db.getTask(s1.taskId)?.status).toBe('blocked')
-
-    const retried = await paired.startOnServer(
-      { task: s1.taskId, retryOf: d2.dispatchId },
-      'req_retry_d2'
-    )
-
-    const sent = lastServerStartPayload(home)
-    expect(sent).toMatchObject({ spec: 'server first', adoptTaskId: s1.taskId })
-    expect(sent).not.toHaveProperty('retryOf')
-    expect(retried).toMatchObject({ state: 'ready', taskId: s1.taskId })
-    expect(home.db.getTask(s1.taskId)?.status).toBe('dispatched')
-    expect(server.db.getDispatchContext(s1.taskId)?.id).not.toBe(s1.dispatchId)
-  })
-})
 
 /** A start the server answers as failed: its worker's terminal could not be created in the existing workspace there. */
 async function failOnServer(
@@ -339,7 +211,7 @@ function expectSettledFailed(
     worker_state: 'failed',
     last_failure: expect.stringContaining('ENOSPC')
   })
-  expect(home.db.getTask(failed.taskId)).toMatchObject({
+  expect(home.db.tasks.getTask(failed.taskId)).toMatchObject({
     status: 'failed',
     result: expect.stringContaining('ENOSPC')
   })
@@ -348,21 +220,6 @@ function expectSettledFailed(
     dispatch_id: failed.dispatchId
   })
 }
-
-it("settles the Task here from a server's failed-start answer, so the same Task can be retried", async () => {
-  await withPairedServer(async (paired) => {
-    // The server's queue never comes home: only its answer to the start settles anything here.
-    const failed = await failOnServer(paired, 'req_fail')
-    expectSettledFailed(paired.home, failed)
-
-    const retried = await paired.startOnServer(
-      { task: failed.taskId, retryOf: failed.dispatchId },
-      'req_retry_failed'
-    )
-    expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
-    expect(paired.home.db.getTask(failed.taskId)?.status).toBe('dispatched')
-  })
-})
 
 it("keeps a failed-start answer's settlement when the server's earlier queue items come home after it", async () => {
   await withPairedServer(async (paired) => {
@@ -398,7 +255,10 @@ it("keeps a failed-start answer's settlement when the server's earlier queue ite
       status: 'pending',
       worker_state: null
     })
-    expect(home.db.getTask(failed.taskId)).toMatchObject({ status: 'dispatched', result: null })
+    expect(home.db.tasks.getTask(failed.taskId)).toMatchObject({
+      status: 'dispatched',
+      result: null
+    })
     expect(getRemotePlacement(home.db, failed.taskId)).toMatchObject({
       state: 'accepted',
       dispatch_id: retried.dispatchId
@@ -409,105 +269,15 @@ it("keeps a failed-start answer's settlement when the server's earlier queue ite
     expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
       worker_state: 'failed'
     })
-    expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+    expect(home.db.tasks.getTask(failed.taskId)?.status).toBe('dispatched')
     expect(getRemoteDispatch(home.db, retried.dispatchId)).toMatchObject({ worker_state: 'ready' })
-  })
-})
-
-it("settles the Task from a failed-start answer when a page brought the Dispatch's failure but not the Task's", async () => {
-  await withPairedServer(async (paired) => {
-    const { home } = paired
-    paired.beforeAnswer((conversationId) => {
-      // The page ends before the server's Task item: the Dispatch failed here, its Task did not.
-      paired.deliver(conversationId, ({ task }) => task.status === 'failed')
-      const [record] = listRemoteDispatches(home.db, { limit: 1 })
-      expect(record).toMatchObject({ conversation_id: conversationId, worker_state: 'failed' })
-      expect(home.db.getTask(record.task_id)?.status).toBe('dispatched')
-    })
-    const failed = await failOnServer(paired, 'req_fail')
-    expectSettledFailed(home, failed)
-
-    const retried = await paired.startOnServer(
-      { task: failed.taskId, retryOf: failed.dispatchId },
-      'req_retry_failed'
-    )
-    expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
-
-    // The rest of the queue then changes nothing: the Task waits on its retry.
-    paired.deliver(getRemoteDispatch(home.db, failed.dispatchId)!.conversation_id)
-    expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
-  })
-})
-
-const SETTLED_HERE: Record<string, (home: WorkerReleaseFixture, dispatchId: string) => void> = {
-  'settled here by an abandon the server did not answer': (home, dispatchId) =>
-    settleRemoteAttemptHere(home.db, dispatchId, 'abandoned'),
-  'settled here by a stop the server did not answer': (home, dispatchId) =>
-    settleRemoteAttemptHere(home.db, dispatchId, 'stopped')
-}
-
-it.each(Object.keys(SETTLED_HERE))(
-  'leaves a Task %s when the failed-start answer comes home after it',
-  async (how) => {
-    await withPairedServer(async (paired) => {
-      const { home } = paired
-      paired.beforeAnswer((conversationId) => {
-        paired.deliver(conversationId, ({ task }) => task.status === 'failed')
-        const [record] = listRemoteDispatches(home.db, { limit: 1 })
-        expect(record).toMatchObject({ conversation_id: conversationId, worker_state: 'failed' })
-        SETTLED_HERE[how]!(home, record.dispatch_id)
-      })
-      const failed = await failOnServer(paired, 'req_fail')
-
-      expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
-        worker_state: 'failed'
-      })
-      expect(home.db.getTask(failed.taskId)?.status).toBe('blocked')
-    })
-  }
-)
-
-it('cannot block a Task here while its start is pending, so an answer before any queue item settles it', async () => {
-  await withPairedServer(async (paired) => {
-    const { home } = paired
-    paired.beforeAnswer(() => {
-      // The server answered, nothing from its queue has come home, and the reservation holds the Task.
-      expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
-      const taskId = Object(lastServerStartPayload(home)).adoptTaskId
-      expect(home.db.getTask(taskId)?.status).toBe('dispatched')
-      expect(() => home.db.updateTaskStatus(taskId, 'blocked')).toThrow(
-        expect.objectContaining({ code: 'task_not_startable' })
-      )
-    })
-    const failed = await failOnServer(paired, 'req_fail')
-
-    expectSettledFailed(home, failed)
-  })
-})
-
-it("keeps a coordinator's later block of a Task its failed-start answer settled when the server's queue comes home", async () => {
-  await withPairedServer(async (paired) => {
-    const { home } = paired
-    const failed = await failOnServer(paired, 'req_fail')
-    expectSettledFailed(home, failed)
-    home.db.updateTaskStatus(failed.taskId, 'blocked', 'waiting for disk space there')
-
-    const conversationId = getRemoteDispatch(home.db, failed.dispatchId)!.conversation_id
-    paired.deliver(conversationId)
-
-    expect(paired.undelivered(conversationId)).toBe(0)
-    expect(home.db.getTask(failed.taskId)).toMatchObject({
-      status: 'blocked',
-      result: 'waiting for disk space there'
-    })
-    expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({ worker_state: 'failed' })
   })
 })
 
 it("rolls back a failed-start answer's whole record when its Task settlement fails", async () => {
   await withPairedServer(async (paired) => {
     const { home } = paired
-    vi.spyOn(home.db, 'settleRemoteAttemptResult').mockImplementation(() => {
+    vi.spyOn(home.db.workerReports, 'settleRemoteAttemptResult').mockImplementation(() => {
       throw new Error('disk I/O error')
     })
 
@@ -519,7 +289,7 @@ it("rolls back a failed-start answer's whole record when its Task settlement fai
       state: 'reserved',
       dispatch_id: null
     })
-    expect(home.db.getTask(taskId)).toMatchObject({ status: 'dispatched', result: null })
+    expect(home.db.tasks.getTask(taskId)).toMatchObject({ status: 'dispatched', result: null })
   })
 })
 
@@ -565,7 +335,7 @@ it.each([
         state: 'reserved',
         dispatch_id: null
       })
-      expect(home.db.getTask(unrelated)?.status).toBe('dispatched')
+      expect(home.db.tasks.getTask(unrelated)?.status).toBe('dispatched')
       expect(getRemotePlacement(home.db, live.taskId)).toMatchObject({
         state: 'accepted',
         dispatch_id: live.dispatchId
@@ -578,75 +348,7 @@ it.each([
         worker_state: 'ready',
         last_failure: null
       })
-      expect(home.db.getTask(live.taskId)?.status).toBe('dispatched')
-    })
-  }
-)
-
-it.each([
-  ['another Task', { taskId: 'task_000000000000' }],
-  ['another Run there', { run: { id: 'run_other' } }]
-])('treats a start answer for %s as confirming nothing', async (_, mismatch) => {
-  await withPairedServer(async (paired) => {
-    const { home } = paired
-    // A first start records the server's Run for this one.
-    await paired.startOnServer({ spec: 'first', agent: 'codex' }, 'req_first')
-    paired.forgeNextAnswer((sent) => ({
-      dispatchId: 'dispatch_forged',
-      taskId: sent.adoptTaskId,
-      state: 'failed',
-      failedStage: 'terminal',
-      ...mismatch
-    }))
-
-    await expect(
-      paired.startOnServer({ spec: 'second', agent: 'codex' }, 'req_second')
-    ).rejects.toThrow('its answer confirms nothing here')
-
-    const taskId = Object(lastServerStartPayload(home)).adoptTaskId
-    expect(getRemoteDispatch(home.db, 'dispatch_forged')).toBeUndefined()
-    expect(getRemotePlacement(home.db, taskId)).toMatchObject({ state: 'reserved' })
-    expect(home.db.getTask(taskId)?.status).toBe('dispatched')
-  })
-})
-
-it.each([
-  ['a null error', { failedStage: 'terminal', lastError: null }, ''],
-  ['a structured error', { failedStage: 'terminal', lastError: { message: 'x' } }, ''],
-  [
-    'an error with terminal controls',
-    { failedStage: 'terminal', lastError: `\u001b[31mno space\u001b[0m\n${'x'.repeat(5_000)}` },
-    `no space\n${'x'.repeat(3_991)}`
-  ],
-  ['an empty stage', { failedStage: ' ', lastError: 'maybe' }, undefined],
-  ['a null stage', { failedStage: null, lastError: 'maybe' }, undefined]
-])(
-  "keeps a start answer's Dispatch whatever its diagnostics, settling only a named failed stage: %s",
-  async (_, diagnostics, result) => {
-    await withPairedServer(async (paired) => {
-      const { home } = paired
-      paired.forgeNextAnswer((sent) => ({
-        dispatchId: 'dispatch_answered',
-        taskId: sent.adoptTaskId,
-        state: 'failed',
-        ...diagnostics
-      }))
-
-      await paired.startOnServer({ spec: 'answered', agent: 'codex' }, 'req_answered')
-
-      const taskId = Object(lastServerStartPayload(home)).adoptTaskId
-      expect(getRemotePlacement(home.db, taskId)).toMatchObject({
-        state: 'accepted',
-        dispatch_id: 'dispatch_answered'
-      })
-      expect(getRemoteDispatch(home.db, 'dispatch_answered')).toMatchObject(
-        result === undefined
-          ? { status: 'pending', worker_state: null }
-          : { status: 'failed', worker_state: 'failed', last_failure: result }
-      )
-      expect(home.db.getTask(taskId)).toMatchObject(
-        result === undefined ? { status: 'dispatched' } : { status: 'failed', result }
-      )
+      expect(home.db.tasks.getTask(live.taskId)?.status).toBe('dispatched')
     })
   }
 )

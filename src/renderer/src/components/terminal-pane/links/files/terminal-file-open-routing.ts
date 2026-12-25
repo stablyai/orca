@@ -22,17 +22,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import {
-  CLIENT_LOCAL_FILE_TARGET,
-  hostGrantedEditorFields,
-  resolveHostWorkspaceFile,
-  type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
+import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
-import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
+import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -42,8 +36,10 @@ import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl
 import {
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
+  resolveOrStatTerminalFile,
   routeFileOpenToOwnerWindow,
   statConfinedFile,
+  type ResolvedTerminalOpenState,
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
 
@@ -94,12 +90,12 @@ export function openDetectedFilePath(
       getConnectionExecutionHostId(fileContext.connectionId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
-    let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
+    let hostGrant: ResolvedTerminalOpenState['hostGrant'] = null
     let clientLocal = false
     if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
       return
     }
-    if (!openWithSystemDefault && !deps.confineToWorktree) {
+    if (!openWithSystemDefault && !deps.confineTo) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
         mappedFilePath,
         useAppStore.getState(),
@@ -121,43 +117,43 @@ export function openDetectedFilePath(
       }
     }
 
-    // Every route below asks the link's host; a distro last seen stopped is not asked (E9). Only a
+    // Every route below asks the link's host; a distro last seen stopped is not asked. Only a
     // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
     }
-    if (deps.confineToWorktree) {
-      statResult = await statConfinedFile(fileContext, mappedFilePath, isCurrentRequest, deps)
+    if (deps.wakeHost) {
+      await deps.wakeHost()
+    }
+    if (deps.confineTo) {
+      statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
       if (!statResult) {
         return
       }
     } else {
       try {
-        const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
-          ...deps,
-          openWithSystemDefault
-        })
-        if (linkOwner?.kind === 'grant') {
-          hostGrant = hostGrantedEditorFields(linkOwner)
-          mappedFilePath = linkOwner.absolutePath
-          statResult = { isDirectory: false, escapesWorktree: true }
-        } else if (linkOwner?.kind === 'client') {
-          clientLocal = true
-          fileContext = {
-            ...fileContext,
-            target: CLIENT_LOCAL_FILE_TARGET,
-            connectionId: undefined
-          }
-          statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-        } else if (linkOwner?.kind === 'host') {
-          hostWorkspaceFile = linkOwner
-          // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
-          ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
-          fileContext = { ...fileContext, worktreeId, worktreePath }
-          statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
-        } else {
-          statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+        const resolved = await resolveOrStatTerminalFile(
+          fileContext,
+          worktreeId,
+          worktreePath,
+          mappedFilePath,
+          deps,
+          openWithSystemDefault,
+          isCurrentRequest
+        )
+        if (!resolved) {
+          return
         }
+        ;({
+          worktreeId,
+          worktreePath,
+          mappedFilePath,
+          fileContext,
+          hostWorkspaceFile,
+          hostGrant,
+          clientLocal,
+          statResult
+        } = resolved)
       } catch (error) {
         reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
         return
@@ -208,7 +204,10 @@ export function openDetectedFilePath(
         worktreePath,
         hostWorkspaceFile,
         sourceHostId: sourceFileHostId,
-        openWithSystemDefault: canOpenWithSystemDefault,
+        runtimeEnvironmentId,
+        openWithSystemDefault: openWithSystemDefault || clientLocal,
+        canOpenWithSystemDefault,
+        isCurrentRequest,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.
           if (isCurrentRequest()) {

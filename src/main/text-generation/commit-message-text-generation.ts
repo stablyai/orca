@@ -15,11 +15,13 @@ import {
 } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { AiTextOperation } from '../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   discoverModelsLocal,
   type CommitMessageModelDiscoveryLocalOptions
 } from './models/commit-message-model-discovery'
 import { discoverModelsWithHostCache } from './models/model-discovery-host-cache'
+import { hideModelsOutsideOmpScope } from './models/omp-enabled-models-discovery'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import { spawnSourceControlAgent } from './execution/source-control-agent-launch'
 import { generateConversationName } from './requests/conversation-name-generation-request'
@@ -50,42 +52,40 @@ export function resolveCommitMessageSettings(
   settings: Parameters<typeof resolveSourceControlAiForOperation>[0]['settings'],
   discoveryHostKey = LOCAL_COMMIT_MESSAGE_HOST_KEY,
   operation: AiTextOperation = 'commitMessage',
-  repo?: Pick<Repo, 'sourceControlAi'> | null
+  repo?: Pick<Repo, 'sourceControlAi'> | null,
+  workspaceAgent?: string
 ): ResolveCommitMessageSettingsResult {
   const resolved = resolveSourceControlAiForOperation({
     settings,
     repo,
     operation,
+    workspaceAgent,
     discoveryHostKey
   })
   return resolved.ok ? { ok: true, params: resolved.value.params } : resolved
 }
 
-export function discoverCommitMessageModelsLocal(
+export async function discoverCommitMessageModelsLocal(
   agentId: TuiAgent,
   env: NodeJS.ProcessEnv | undefined,
   agentCommandOverride?: string,
   options: CommitMessageModelDiscoveryLocalOptions = {}
 ): Promise<DiscoverCommitMessageModelsResult> {
-  return discoverModelsWithHostCache({ agentId, agentCommandOverride, env, options }, async () => {
-    // Pickers list models on open, which is not a start: a stopped distro keeps its seed list (E9).
-    const refused = options.wslDistro ? await wslDiscoveryRefusal(options.wslDistro) : null
-    if (refused) {
-      return refused
-    }
-    return discoverModelsLocal({
-      agentId,
-      env,
-      agentCommandOverride,
-      options,
-      backslash: commandBackslashMode({
-        kind: 'local',
-        cwd: options.cwd ?? '',
-        wslDistro: options.wslDistro
-      }),
-      spawnAgent: spawnSourceControlAgent
-    })
-  })
+  const { cwd, wslDistro } = options
+  const probe = {
+    env,
+    agentCommandOverride,
+    backslash: commandBackslashMode({ kind: 'local', cwd: cwd ?? '', wslDistro }),
+    spawnAgent: spawnSourceControlAgent
+  }
+  // Pickers list models on open, which is not a start: a stopped distro keeps its seed list.
+  const refusal = async () => (wslDistro ? wslDiscoveryRefusal(wslDistro) : null)
+  const readsOmpScope = agentId === 'omp' && cwd !== undefined && !(await refusal())
+  const listing = discoverModelsWithHostCache(
+    { agentId, agentCommandOverride, env, options },
+    async () => (await refusal()) ?? discoverModelsLocal({ agentId, options, ...probe })
+  )
+  return readsOmpScope ? hideModelsOutsideOmpScope(listing, { cwd, wslDistro, ...probe }) : listing
 }
 
 async function wslDiscoveryRefusal(
@@ -95,7 +95,7 @@ async function wslDiscoveryRefusal(
     await assertWslDistroRunningForExec(wslDistro)
     return null
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : String(error) }
+    return { success: false, error: errorMessage(error) }
   }
 }
 

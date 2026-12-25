@@ -16,46 +16,12 @@ import type {
 } from './integrations-pane-status'
 import { appStoreActions } from '@/store/actions'
 
-type CliStatus = {
-  installed?: boolean
-  authenticated?: boolean
-}
-
-export type CliProviderCardState =
-  | 'checking'
-  | 'connected'
-  | 'not-installed'
-  | 'not-authenticated'
-  | 'unavailable'
-
-export function deriveCliProviderCardState(input: {
-  cliStatus?: CliStatus
-  preflightStatusAvailable: boolean
-  preflightStatusChecked: boolean
-  preflightStatusCurrent: boolean
-  preflightStatusError: string | null
-  preflightStatusLoading: boolean
-}): CliProviderCardState {
-  if (
-    input.preflightStatusLoading ||
-    !input.preflightStatusChecked ||
-    !input.preflightStatusCurrent
-  ) {
-    return 'checking'
-  }
-  if (input.preflightStatusError !== null || !input.preflightStatusAvailable || !input.cliStatus) {
-    return 'unavailable'
-  }
-  if (!input.cliStatus.installed) {
-    return 'not-installed'
-  }
-  return input.cliStatus.authenticated ? 'connected' : 'not-authenticated'
-}
-
 export type PreflightCardStatuses = {
   statuses: PreflightIntegrationStatuses
   unavailable: boolean
   unreachableNote?: string | null
+  /** False when Re-check cannot reach anything, such as a server that is no longer saved. */
+  canRecheck?: boolean
   /** The host the shown status came from; null until a current answer exists. */
   host: PreflightStatusHost | null
   refresh: () => void
@@ -78,6 +44,7 @@ export function usePickedPreflightCardStatuses(
     statuses: getPreflightIntegrationStatuses(picked.status, new Set()),
     unavailable: picked.unreachableNote !== null,
     unreachableNote: picked.unreachableNote,
+    canRecheck: hostScope.available,
     host: { target: hostScope.target, followsWorkspace: false },
     refresh: () => picked.recheck(),
     refreshAfterWrite: () => picked.recheck({ supersedePending: true })
